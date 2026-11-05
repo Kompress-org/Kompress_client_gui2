@@ -1,6 +1,7 @@
 import { listAction } from "@/lib/keybindings";
 import { Command, CommandItem, CommandList } from "@/components/ui/command";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { accountSuggestionsFromResponse, type AccountSuggestion } from "@/lib/forms/accountSuggestions";
@@ -8,13 +9,14 @@ import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 
-export function AccountPathInput({
+export function AccountNumberInput({
   profile,
   value,
   onChange,
   placeholder,
   autoFocus,
   problem,
+  id,
 }: {
   profile: string;
   value: string;
@@ -22,6 +24,7 @@ export function AccountPathInput({
   placeholder?: string;
   autoFocus?: boolean;
   problem?: ReactNode;
+  id?: string;
 }) {
   const [listId, setListId] = useState<string>();
   const [focused, setFocused] = useState(false);
@@ -31,6 +34,7 @@ export function AccountPathInput({
   const [suggestions, setSuggestions] = useState<AccountSuggestion[]>([]);
   const [highlighted, setHighlighted] = useState<number | null>(null);
   const requestSequence = useRef(0);
+  const normalizationSequence = useRef(0);
   const typed = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [activeOptionId, setActiveOptionId] = useState<string>();
@@ -64,8 +68,9 @@ export function AccountPathInput({
   }, [dismissed, focused, profile, value]);
 
   function choose(suggestion: AccountSuggestion) {
+    ++normalizationSequence.current;
     typed.current = false;
-    onChange(suggestion.path);
+    onChange(suggestion.number);
     setDismissed(true);
     setHighlighted(null);
   }
@@ -96,12 +101,20 @@ export function AccountPathInput({
     <Popover open={open} onOpenChange={(nextOpen) => { if (!nextOpen) setFocused(false); }}>
       <PopoverAnchor asChild>
         <Input
+          id={id}
+          type="text"
           value={value}
           onChange={(event) => {
             typed.current = true;
             setHighlighted(null);
             setDismissed(false);
-            onChange(event.target.value);
+            const input = event.target.value;
+            onChange(input);
+            const sequence = ++normalizationSequence.current;
+            if (!input) { setError(""); return; }
+            invoke<string>("normalize_account_number", { value: input }).then((number) => {
+              if (sequence === normalizationSequence.current) { onChange(number); setError(""); }
+            }).catch((cause) => { if (sequence === normalizationSequence.current) setError(translateError(cause)); });
           }}
           onFocus={() => {
             typed.current = false;
@@ -113,6 +126,7 @@ export function AccountPathInput({
           placeholder={placeholder}
           className="h-8 min-w-0 flex-1 text-sm"
           autoFocus={autoFocus}
+          aria-invalid={!!error}
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={open}
@@ -128,18 +142,19 @@ export function AccountPathInput({
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
         {problem}
+        {error && <p className="px-3 py-2 text-xs text-destructive">{error}</p>}
         <Command ref={menuRef} shouldFilter={false} /* With an empty value the list highlights its first row by itself, which Enter and Tab would not see. */ value={highlighted === null ? "none" : String(highlighted)}>
           <CommandList className="max-h-64">
           {suggestions.map((suggestion, index) => (
             <CommandItem
-              key={`${suggestion.id}:${suggestion.path}`}
+              key={`${suggestion.id}:${suggestion.number}`}
               value={String(index)}
               onSelect={() => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && menuRef.current?.contains(selection.anchorNode)) return; choose(suggestion); }}
               className="gap-3"
               onPointerMove={() => setHighlighted(index)}
               tabIndex={-1}
             >
-              <span className="min-w-0 flex-1 truncate font-medium">{suggestion.path}</span>
+              <span className="min-w-0 flex-1 truncate font-medium">{suggestion.display}</span>
               {suggestion.currency && <span className="shrink-0 text-xs text-muted-foreground">{suggestion.currency}</span>}
             </CommandItem>
           ))}

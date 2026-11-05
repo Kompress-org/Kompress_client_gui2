@@ -27,7 +27,7 @@ ctes=[]
 for name,(schema,cols) in sources.items():
  fields=', '.join(['id']+[f'"{k}" AS "{v}"' for k,v in cols.items()])
  ctes.append(f'"{name}" AS (SELECT {fields} FROM "{schema}"."{name}" WHERE NOT deleted)')
-ctes.append("""ledger_accounts AS (SELECT id,full_path FROM public.ledger_accounts WHERE NOT deleted AND schema_id=(SELECT id FROM schemas WHERE name='rok_2017'))""")
+ctes.append("""ledger_accounts AS (SELECT id,number FROM public.ledger_accounts WHERE NOT deleted AND schema_id=(SELECT id FROM schemas WHERE name='rok_2017'))""")
 queries=[]
 for path in Path('client-gui2/docs/management-reports').glob('*.json'):
  for q in json.loads(path.read_text())['content']['Dashboard']['queries']:
@@ -39,7 +39,7 @@ print('Planned',len(queries),'queries in multi_rust_dev2, read-only; DataFusion 
 
 fixtures = [
 """ "Uc_Osnova" AS (SELECT * FROM (VALUES (1,'Revenue','V'),(2,'Expense','N'),(3,'Asset','A'),(4,'Duplicate','N'),(4,'Duplicate','N')) v("C.Uctu","Nazov","APNV")) """,
-""" "ledger_accounts" AS (SELECT * FROM (VALUES (1,'600'),(2,'500'),(3,'100'),(4,'501')) v(id,full_path)) """,
+""" "ledger_accounts" AS (SELECT * FROM (VALUES (1,'600'),(2,'500'),(3,'100'),(4,'501')) v(id,number)) """,
 """ "Uctovnictvo" AS (SELECT * FROM (VALUES
  (1,DATE '2017-01-01',0.0,1000.0,1,'A',1),
  (2,DATE '2017-01-02',400.0,0.0,2,'A',1),

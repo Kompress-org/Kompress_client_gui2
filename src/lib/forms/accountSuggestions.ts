@@ -1,10 +1,11 @@
 export type AccountSuggestion = {
   id: string;
-  path: string;
+  number: string;
+  display: string;
   currency: string;
 };
 
-export function isAccountingAccountPath(logicalType: unknown, generatedFrom: unknown): boolean {
+export function isAccountingAccountNumber(logicalType: unknown, generatedFrom: unknown): boolean {
   return String(logicalType ?? "").trim().toLowerCase() === "link(ledger_accounts)"
     && String(generatedFrom ?? "").trim().toLowerCase() === "accounting";
 }
@@ -24,13 +25,14 @@ export function accountSuggestionsFromResponse(response: any): AccountSuggestion
   const suggestions: AccountSuggestion[] = [];
   for (const hit of response?.hits ?? []) {
     const content = contentObject(hit?.content_json ?? hit?.contentJson);
-    const displayValues = hit?.row_display_values ?? hit?.rowDisplayValues ?? [];
-    const path = String(displayValues[0] ?? content.account ?? "").trim();
-    if (!path || seen.has(path)) continue;
-    seen.add(path);
+    const number = String(hit?.account_number ?? "");
+    const display = String(hit?.account_display ?? "");
+    if (!number || !display || seen.has(number)) continue;
+    seen.add(number);
     suggestions.push({
       id: String(hit?.id ?? ""),
-      path,
+      number,
+      display,
       currency: String(content.denomination_currency ?? content.denominationCurrency ?? "").trim(),
     });
   }

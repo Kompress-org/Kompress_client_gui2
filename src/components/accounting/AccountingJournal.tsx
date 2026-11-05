@@ -1,3 +1,4 @@
+import { AccountNumber } from "@/components/accounting/AccountNumber";
 import { formatTemporal } from "@/lib/temporal";
 import { useEffect, useState } from "react";
 import { ArrowDownUp, X } from "lucide-react";
@@ -99,7 +100,7 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
         {!isBalanced(detail.balance) && <ErrorAlert>{t("accounting-journal-difference", { amount: detail.balance, currency: detail.currency })}</ErrorAlert>}
         <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>{t("accounting-date")}</TableHead><TableHead>{t("accounting-account")}</TableHead><TableHead>{t("accounting-side")}</TableHead><TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("accounting-source-record")}</TableHead></TableRow></TableHeader><TableBody>
           {detail.lines.map((line) => <TableRow key={line.id} className={account && accountContains(account, line.account) ? "bg-muted" : undefined}>
-            <TableCell className="whitespace-nowrap">{formatTemporal(line.postingDate)}</TableCell><TableCell>{line.account}</TableCell><TableCell>{journalSideLabel(line.side)}</TableCell><TableCell className={uiTable.numericCell}>{line.amount} {detail.currency}</TableCell>
+            <TableCell className="whitespace-nowrap">{formatTemporal(line.postingDate)}</TableCell><TableCell><AccountNumber value={line.account} /></TableCell><TableCell>{journalSideLabel(line.side)}</TableCell><TableCell className={uiTable.numericCell}>{line.amount} {detail.currency}</TableCell>
             <TableCell>{line.sourceTableName && /^[1-9]\d*$/.test(line.sourceRecordId)
               ? <Button variant="link" className="h-auto px-0" disabled={!permitsTable(auth.permissions, profile, line.sourceTableName, "read")} onClick={() => onOpenRecords(detail.id, readableSources, { table: line.sourceTableName, id: line.sourceRecordId })}>{t("accounting-open-source", { table: line.sourceTableName, id: line.sourceRecordId })}</Button>
               : <span className={uiText.help}>{t("accounting-generated-entry")}</span>}</TableCell>
@@ -119,7 +120,7 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
         {(["all", "open", "unbalanced", "closed", "closing"] as const).map((value) => <SelectItem key={value} value={value}>{t(`accounting-filter-${value}`)}</SelectItem>)}
       </SelectContent></Select></div>
       <Button variant="outline" onClick={() => setAscending((value) => !value)}><ArrowDownUp aria-hidden className="size-4" />{t(ascending ? "accounting-sort-oldest" : "accounting-sort-newest")}</Button>
-      {account && <Button variant="outline" onClick={onClearAccount}>{account} · {t("accounting-clear-account")}</Button>}
+      {account && <Button variant="outline" onClick={onClearAccount}><AccountNumber value={account} /> · {t("accounting-clear-account")}</Button>}
     </div>
     {filter === "closing" && <p className={uiText.help}>{t("accounting-through-end", { date: formatTemporal(period?.period_end ?? "—") })}</p>}
     {listError ? <ErrorAlert>{listError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={listLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>

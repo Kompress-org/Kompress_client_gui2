@@ -14,7 +14,7 @@ import {
 import { useAuth } from "@/stores/app";
 import { LedgerLineTable, LedgerTotals, type LedgerLine } from "@/components/accounting/LedgerLines";
 import { moduleUnavailable } from "@/components/modules/ModuleNotice";
-import { AccountPathInput } from "@/components/records/AccountPathInput";
+import { AccountNumberInput } from "@/components/records/AccountNumberInput";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
@@ -130,7 +130,7 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
   function inputControl(input: PostingTemplateInput) {
     const value = values[input.key] ?? "";
     const link = form?.links[input.key];
-    if (input.kind === "account") return <AccountPathInput profile={profile} value={value} onChange={(next) => setValue(input.key, next)} />;
+    if (input.kind === "account") return <AccountNumberInput profile={profile} value={value} onChange={(next) => setValue(input.key, next)} />;
     if (input.kind === "record" && link?.linkTargetTable) return <RecordLinkInput profile={profile} targetTable={link.linkTargetTable} displayColumns={link.linkDisplayColumns ?? []}
       selected={!!value} selectedDisplay={displays[input.key] ?? value}
       onClearSelection={() => setValue(input.key, "")}

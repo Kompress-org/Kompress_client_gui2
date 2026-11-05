@@ -1,3 +1,5 @@
+import { AccountNumber } from "@/components/accounting/AccountNumber";
+import { AccountNumberInput } from "@/components/records/AccountNumberInput";
 import { translateSystemMessage } from "@/i18n";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -228,7 +230,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
             {selections.map((selection) => <div key={selection.key} className="layout-cards grid items-end gap-3 rounded-md border p-3">
               <div className="grid min-w-0 gap-1"><Label htmlFor={`closing-journal-${selection.key}`}>{t("financial-journal")}</Label><Select value={selection.journal_id} disabled={saving} onValueChange={(journal_id) => updateSelection(selection.key, { journal_id })}><SelectTrigger id={`closing-journal-${selection.key}`}><SelectValue placeholder={t("financial-select-journal")} /></SelectTrigger><SelectContent>{closedJournals.map((journal) => <SelectItem key={journal.journal_id} value={journal.journal_id} disabled={selections.some((other) => other.key !== selection.key && other.journal_id === journal.journal_id)}>{journal.journal_name} · #{journal.journal_id}</SelectItem>)}</SelectContent></Select></div>
               <div className="grid gap-1"><Label htmlFor={`closing-kind-${selection.key}`}>{t("financial-closing-kind")}</Label><Select value={String(selection.kind)} disabled={saving} onValueChange={(value) => { if (value === "1" || value === "2") updateSelection(selection.key, { kind: value === "1" ? ClosingKind.Income : ClosingKind.Balance }); }}><SelectTrigger id={`closing-kind-${selection.key}`}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="1">{t("financial-income-transfer")}</SelectItem><SelectItem value="2">{t("financial-balance-transfer")}</SelectItem></SelectContent></Select></div>
-              <div className="grid gap-1"><Label htmlFor={`closing-account-${selection.key}`}>{t("financial-closing-account")}</Label><Input id={`closing-account-${selection.key}`} value={selection.closing_account} onChange={(event) => updateSelection(selection.key, { closing_account: event.target.value })} placeholder={t("financial-account-placeholder")} /></div>
+              <div className="grid gap-1"><Label htmlFor={`closing-account-${selection.key}`}>{t("financial-closing-account")}</Label><AccountNumberInput id={`closing-account-${selection.key}`} profile={profile} value={selection.closing_account} onChange={(closing_account) => updateSelection(selection.key, { closing_account })} placeholder={t("financial-account-placeholder")} /></div>
               <Button size="icon" variant="ghost" aria-label={t("financial-remove-journal")} onClick={() => setSelections((rows) => rows.filter((row) => row.key !== selection.key))}><Trash2 aria-hidden className="size-4" /></Button>
             </div>)}
             <Button variant="outline" disabled={!closedJournals.length} onClick={() => setSelections((rows) => [...rows, { key: ++selectionId.current, journal_id: "", kind: ClosingKind.Income, closing_account: "" }])}><Plus aria-hidden className="size-4" />{t("financial-add-journal")}</Button>
@@ -271,8 +273,8 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
         <div className="mt-3 space-y-3">
           <p>{t("financial-source-catalogue", { table: report.source.account_catalogue })}</p>
           {report.source.periods.map((source) => <p key={source.id}>{formatTemporal(source.period_start)} – {formatTemporal(source.period_end)} · {t(source.status === PERIOD_CLOSED ? "accounting-closed" : "accounting-open")}</p>)}
-          {report.source.closing_journals.map((selection) => <p key={selection.journal_id}>#{selection.journal_id} · {t(selection.kind === ClosingKind.Income ? "financial-income-transfer" : "financial-balance-transfer")} · {selection.closing_account}</p>)}
-          {report.issues.filter((issue) => issue.kind !== ReportIssue.OpenPeriod).map((issue, index) => <div key={index} className="space-y-1 border-t pt-2"><p className="font-medium">{issue.account && <>{issue.account}: </>}{t(issueLabels[issue.kind])}</p><p className={uiText.help}>{translateSystemMessage(issue.message)}</p></div>)}
+          {report.source.closing_journals.map((selection) => <p key={selection.journal_id}>#{selection.journal_id} · {t(selection.kind === ClosingKind.Income ? "financial-income-transfer" : "financial-balance-transfer")} · <AccountNumber value={selection.closing_account} /></p>)}
+          {report.issues.filter((issue) => issue.kind !== ReportIssue.OpenPeriod).map((issue, index) => <div key={index} className="space-y-1 border-t pt-2"><p className="font-medium">{issue.account && <><AccountNumber value={issue.account} />: </>}{t(issueLabels[issue.kind])}</p><p className={uiText.help}>{translateSystemMessage(issue.message)}</p></div>)}
         </div>
       </DisclosureContent></Disclosure>
       {screen === "current" && <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t bg-background py-3">

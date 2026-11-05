@@ -29,8 +29,8 @@ test("saving needs both sides and at most one balancing line", () => {
 });
 
 test("rows carry only the columns of their amount kind", () => {
-  assert.deepEqual(lineRow("4", { account: " 343 ", side: "debit", amount: { kind: "rate", rate: " 0.23 " } }, 1), {
-    template_id: "4", ordinal: "1", account: "343", side: "debit", amount_kind: "rate", amount_input: "amount", amount_rate: "0.23",
+  assert.deepEqual(lineRow("4", { account: "013/343", side: "debit", amount: { kind: "rate", rate: " 0.23 " } }, 1), {
+    template_id: "4", ordinal: "1", account: "013/343", side: "debit", amount_kind: "rate", amount_input: "amount", amount_rate: "0.23",
   });
   assert.deepEqual(lineRow("4", { account: "321", side: "credit", amount: { kind: "rest" } }, 2), {
     template_id: "4", ordinal: "2", account: "321", side: "credit", amount_kind: "rest",

@@ -15,8 +15,8 @@ export type CarryLineRow = {
   whenSign: string;
   targetMode: string;
   targetAccountId: string;
-  /** Path of the target account; empty when it is not known. */
-  targetPath: string;
+  /** Number of the target account; empty when it is not known. */
+  targetNumber: string;
   rewriteFrom: string;
 };
 
@@ -37,7 +37,7 @@ export type CarrySource =
   | { kind: "income" }
   | { kind: "accounts"; accounts: string[] };
 
-export type CarryTarget = { kind: "account"; path: string } | { kind: "same" };
+export type CarryTarget = { kind: "account"; number: string } | { kind: "same" };
 
 /** A line the stream screen edits: accounts into one target. */
 export type SimpleLine = { kind: "simple"; source: CarrySource; except: string[]; sign: CarrySign; target: CarryTarget };
@@ -64,15 +64,15 @@ export function lineShape(row: CarryLineRow, conditions: CarryConditionRow[]): C
   if (row.rewriteFrom.trim() || row.takeQuantity.trim()) return other;
   if (row.kind === "manual") {
     if (row.take !== "fixed" || row.groupBy !== "total" || row.whenSign !== "any" || row.targetMode !== "fixed" || conditions.length > 0) return other;
-    if (!row.targetPath || !row.takeAmount.trim()) return other;
-    return { kind: "typed", amount: row.takeAmount.trim(), target: row.targetPath };
+    if (!row.targetNumber || !row.takeAmount.trim()) return other;
+    return { kind: "typed", amount: row.takeAmount.trim(), target: row.targetNumber };
   }
   if (row.kind !== "query" || row.takeAmount.trim()) return other;
   const sign = row.whenSign as CarrySign;
   if (sign === "any" ? row.take !== "rest" : (sign !== "positive" && sign !== "negative") || row.take !== "all") return other;
   let target: CarryTarget;
   if (row.targetMode === "same" && !row.targetAccountId) target = { kind: "same" };
-  else if (row.targetMode === "fixed" && row.targetPath) target = { kind: "account", path: row.targetPath };
+  else if (row.targetMode === "fixed" && row.targetNumber) target = { kind: "account", number: row.targetNumber };
   else return other;
   const accounts: string[] = [];
   const except: string[] = [];
@@ -149,7 +149,7 @@ export type StreamsView = {
   others: CarryLine[];
 };
 
-const byPath = (left: string, right: string) => left.localeCompare(right, undefined, { numeric: true });
+const byNumber = (left: string, right: string) => left.localeCompare(right, undefined, { numeric: true });
 
 function entry(allocation: CarryForwardAllocation): StreamEntry {
   return {
@@ -171,7 +171,7 @@ export function buildStreams(lines: CarryLine[], allocations: CarryForwardAlloca
   const unchanged: StreamsView["unchanged"] = { lines: [], entries: [] };
   const others: CarryLine[] = [];
   for (const line of lines) {
-    if (line.row.targetMode === "fixed" && line.row.targetPath) stream(line.row.targetPath).lines.push(line);
+    if (line.row.targetMode === "fixed" && line.row.targetNumber) stream(line.row.targetNumber).lines.push(line);
     else if (line.row.targetMode === "same") unchanged.lines.push(line);
     else others.push(line);
   }
@@ -182,20 +182,20 @@ export function buildStreams(lines: CarryLine[], allocations: CarryForwardAlloca
     const found = streams.get(allocation.target_account);
     (found ? found.entries : unchanged.entries).push(entry(allocation));
   }
-  for (const found of streams.values()) found.entries.sort((left, right) => byPath(left.source, right.source));
-  unchanged.entries.sort((left, right) => byPath(left.source, right.source));
-  return { streams: [...streams.values()].sort((left, right) => byPath(left.target, right.target)), unchanged, others };
+  for (const found of streams.values()) found.entries.sort((left, right) => byNumber(left.source, right.source));
+  unchanged.entries.sort((left, right) => byNumber(left.source, right.source));
+  return { streams: [...streams.values()].sort((left, right) => byNumber(left.target, right.target)), unchanged, others };
 }
 
 /** Where a left-behind account goes: added to the plain stream into `target`
  *  when there is one, otherwise a new stream. `target` equal to the account
  *  carries it to the same account. */
 export function assignAccount(lines: CarryLine[], account: string, target: string): { line?: CarryLine; shape: SimpleLine } {
-  const wanted: CarryTarget = target === account ? { kind: "same" } : { kind: "account", path: target };
+  const wanted: CarryTarget = target === account ? { kind: "same" } : { kind: "account", number: target };
   const line = lines.find((candidate) => {
     const shape = candidate.shape;
     if (shape.kind !== "simple" || shape.sign !== "any" || shape.source.kind !== "accounts") return false;
-    return wanted.kind === "same" ? shape.target.kind === "same" : shape.target.kind === "account" && shape.target.path === wanted.path;
+    return wanted.kind === "same" ? shape.target.kind === "same" : shape.target.kind === "account" && shape.target.number === wanted.number;
   });
   if (line && line.shape.kind === "simple" && line.shape.source.kind === "accounts") {
     const accounts = line.shape.source.accounts.includes(account) ? line.shape.source.accounts : [...line.shape.source.accounts, account];

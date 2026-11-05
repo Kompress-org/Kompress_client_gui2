@@ -1,42 +1,40 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "@/i18n";
 import { amountOf, type Money } from "@/lib/money";
 import { uiTable } from "@/lib/uiTable";
 import { uiText } from "@/lib/uiText";
 import { Button } from "@/components/ui/button";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export type AmountRow = { account: string; amount: Money };
-export type Node<T> = { path: string; row?: T; children: Node<T>[]; accounts: number };
+export type Node<T> = { path: string; number: string; label: string; row?: T; total?: T; display_amount?: Money; contra?: boolean; children: Node<T>[]; accounts: number };
 type Line = { kind: "node"; node: Node<AmountRow>; depth: number } | { kind: "more"; parent: string; depth: number; remaining: number };
-type Props = { groupTotal?: (path: string) => string | undefined; onAccount?: (account: string) => void; label: string; rows: AmountRow[]; total: Money | null; currency: string; query: string; extra?: ReactNode };
+type Props = { natural?: "debit" | "credit"; onAccount?: (account: string) => void; label: string; rows: AmountRow[]; total: Money | null; currency: string; query: string; extra?: ReactNode };
 const PAGE = 50;
-const collapse = (node: Node<AmountRow>): Node<AmountRow> => node.children.length === 1 && !node.row ? collapse(node.children[0]) : node;
 // Small statements start fully open; large ones start closed so the page stays light.
 const OPEN_ALL_LIMIT = 40;
 
-export function buildTree<T extends { account: string }>(rows: T[], counted: (row: T) => boolean = () => true): Node<T>[] {
-  const roots: Node<T>[] = [], index = new Map<string, Node<T>>();
-  for (const row of rows) {
-    const parts = row.account.split("/");
-    let siblings = roots;
-    parts.forEach((_, position) => {
-      const path = parts.slice(0, position + 1).join("/");
-      let node = index.get(path);
-      if (!node) { node = { path, children: [], accounts: 0 }; index.set(path, node); siblings.push(node); }
-      if (counted(row)) node.accounts++;
-      if (position === parts.length - 1) node.row = row;
-      siblings = node.children;
-    });
-  }
-  return roots;
+export function useAccountTree<T extends { account: string }>(rows: T[]) {
+  const [tree, setTree] = useState<Node<T>[]>([]);
+  const [error, setError] = useState("");
+  const key = JSON.stringify(rows);
+  useEffect(() => {
+    let active = true;
+    setTree([]);
+    setError("");
+    invoke<Node<T>[]>("account_report_tree", { rows: JSON.parse(key) }).then((next) => { if (active) setTree(next); }).catch((error) => { if (active) setError(String(error)); });
+    return () => { active = false; };
+  }, [key]);
+  return { tree, error };
 }
 
-export function BalanceSheetSection({ label, rows, total, currency, query, extra, onAccount, groupTotal }: Props) {
+export function BalanceSheetSection({ label, rows, total, currency, query, extra, onAccount, natural }: Props) {
   const { t } = useTranslation();
-  const tree = useMemo(() => buildTree(rows), [rows]);
+  const { tree, error } = useAccountTree(rows);
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const [limits, setLimits] = useState<Record<string, number>>({});
   const needle = query.trim().toLocaleLowerCase();
@@ -47,7 +45,7 @@ export function BalanceSheetSection({ label, rows, total, currency, query, extra
     const walk = (nodes: Node<AmountRow>[], parent: string, depth: number) => {
       const shown = needle ? nodes.filter(hit) : nodes;
       const limit = limits[parent] ?? PAGE;
-      shown.slice(0, limit).map(collapse).forEach((node) => {
+      shown.slice(0, limit).forEach((node) => {
         out.push({ kind: "node", node, depth });
         if (node.children.length && (needle ? true : toggled[node.path] ?? defaultOpen)) walk(node.children, node.path, depth + 1);
       });
@@ -59,10 +57,11 @@ export function BalanceSheetSection({ label, rows, total, currency, query, extra
   const numeric = `${uiTable.numericCell} font-mono`;
   const money = (value: Money | null) => `${amountOf(value)} ${currency}`;
   const indent = (depth: number) => ({ paddingLeft: `${depth + 0.75}rem` });
-  const parents = (nodes: Node<AmountRow>[]): string[] => nodes.map(collapse).flatMap((node) => node.children.length ? [node.path, ...parents(node.children)] : []);
+  const parents = (nodes: Node<AmountRow>[]): string[] => nodes.flatMap((node) => node.children.length ? [node.path, ...parents(node.children)] : []);
   const setAll = (open: boolean) => setToggled(Object.fromEntries(parents(tree).map((path) => [path, open])));
 
   return <div className="space-y-2">
+    {error && <ErrorAlert>{error}</ErrorAlert>}
     <div className="flex justify-end gap-2">
       <Button variant="ghost" size="sm" onClick={() => setAll(true)}>{t("financial-expand-all")}</Button>
       <Button variant="ghost" size="sm" onClick={() => setAll(false)}>{t("financial-collapse-all")}</Button>
@@ -76,14 +75,14 @@ export function BalanceSheetSection({ label, rows, total, currency, query, extra
           return <TableRow key={node.path} className={node.children.length ? "bg-muted/50" : undefined}>
             <TableCell style={indent(line.depth)}>
               {node.children.length
-                ? <button type="button" className="flex items-center gap-1 font-medium" aria-expanded={open} onClick={() => setToggled((current) => ({ ...current, [node.path]: !open }))}>{open ? <ChevronDown aria-hidden className="size-4" /> : <ChevronRight aria-hidden className="size-4" />}{node.path}<span className={`${uiText.help} font-normal`}>· {t("financial-accounts-count", { count: node.accounts })}</span></button>
-                : node.row && onAccount ? <Button variant="link" className="h-auto p-0" onClick={() => onAccount(node.path)}>{node.path}</Button> : node.path}
+                ? <button type="button" className="flex items-center gap-1 font-medium" aria-expanded={open} onClick={() => setToggled((current) => ({ ...current, [node.path]: !open }))}>{open ? <ChevronDown aria-hidden className="size-4" /> : <ChevronRight aria-hidden className="size-4" />}{node.label}<span className={`${uiText.help} font-normal`}>· {t("financial-accounts-count", { count: node.accounts })}</span></button>
+                : node.row && onAccount ? <Button variant="link" className="h-auto p-0" onClick={() => onAccount(node.number)}>{node.label}</Button> : node.label}
             </TableCell>
-            <TableCell className={numeric}>{node.row ? money(node.row.amount) : groupTotal?.(node.path) ?? ""}</TableCell>
+            <TableCell className={numeric}>{money((natural ? node.display_amount : undefined) ?? (node.row ?? node.total)?.amount ?? null)}{node.contra && natural && ` (${t(natural === "debit" ? "financial-credit" : "financial-debit")})`}</TableCell>
           </TableRow>;
         })}
         {extra}
-        {!lines.length && !extra && <TableRow><TableCell colSpan={2} className="text-center"><Placeholder>{t(needle ? "financial-no-matches" : "financial-no-activity")}</Placeholder></TableCell></TableRow>}
+        {!error && !lines.length && !extra && <TableRow><TableCell colSpan={2} className="text-center"><Placeholder>{t(needle ? "financial-no-matches" : "financial-no-activity")}</Placeholder></TableCell></TableRow>}
       </TableBody>
     </Table>
     <div className="flex justify-between gap-3 border-t bg-muted px-3 py-2 text-sm font-semibold"><span>{t(label)}</span><span className={numeric}>{money(total)}</span></div></div>

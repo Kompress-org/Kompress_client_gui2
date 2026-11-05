@@ -180,7 +180,28 @@ async fn prepare_record_data(
         .await
         .map_err(crate::commands::command_error)?;
     let selections = take_link_selections(&mut data)?;
-    let raw = json_to_string_map(data)?;
+    let mut raw = json_to_string_map(data)?;
+    for column in &schema.columns {
+        use common::field_type::{AccountingField, FieldType};
+        let field_type = FieldType::parse(&column.field_type).map_err(|error| error.to_string())?;
+        let account = matches!(field_type, FieldType::Accounting(AccountingField::Account | AccountingField::RevaluationAdjustment | AccountingField::RevaluationGain | AccountingField::RevaluationLoss))
+            || (matches!(&field_type, FieldType::Link(target) if target == "ledger_accounts") && column.generated_from == "accounting");
+        if account {
+            if let Some(value) = raw.get_mut(&column.name).filter(|value| !value.is_empty()) {
+                *value = super::accounting::normalize_account_number(value.clone())?;
+            }
+        }
+    }
+    if table_name == "post_lines" {
+        if let Some(value) = raw.get_mut("account").filter(|value| !value.is_empty()) {
+            *value = super::accounting::normalize_account_number(value.clone())?;
+        }
+    }
+    if table_name == "carryover_conditions" && raw.get("attribute").is_some_and(|value| value == "account") {
+        if let Some(value) = raw.get_mut("value") {
+            *value = super::accounting::normalize_account_number(value.clone())?;
+        }
+    }
     let mut map = komp_app::value::convert_and_validate_data(&raw, &schema)
         .map_err(crate::commands::command_error)?;
     for (name, (id, version)) in selections {

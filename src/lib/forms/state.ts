@@ -34,8 +34,7 @@ export type FieldDefinition = {
   companySource?: { linkColumn: string; options: { value: string; directory: import("./companies").CompanyDirectory }[] };
   catalogReference?: "table" | "column";
   isLink: boolean;
-  isAccountPath?: boolean;
-  accountPathEncoding?: import("./accountPathEncoding").AccountPathEncoding;
+  isAccountNumber?: boolean;
   isComputed: boolean;
   linkTargetTable?: string;
   linkDisplayColumns?: string[];

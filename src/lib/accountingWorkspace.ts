@@ -80,7 +80,7 @@ export function journalSources(lines: readonly { sourceTableName: string; source
 }
 
 export function accountContains(parent: string, account: string): boolean {
-  return !parent || account === parent || account.startsWith(`${parent}/`);
+  return account.startsWith(parent);
 }
 
 export function isBalanced(value: string): boolean {

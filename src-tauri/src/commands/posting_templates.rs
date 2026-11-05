@@ -49,6 +49,26 @@ fn apply_request(
     })
 }
 
+async fn normalize_inputs(
+    service: &mut PostingTemplatesClient<tonic::transport::Channel>,
+    token: Option<&str>,
+    payload: &mut api::ApplyPostingTemplateRequest,
+) -> Result<(), String> {
+    let request = komp_app::transport::authenticated_request(token, api::DescribePostingTemplateRequest {
+        profile_name: payload.profile_name.clone(), template_id: payload.template_id,
+    }).map_err(command_error)?;
+    let description = service.describe_posting_template(request).await.map_err(command_error)?.into_inner();
+    for input in description.inputs {
+        let kind = api::PostingTemplateInputKind::try_from(input.kind).map_err(command_error)?;
+        if kind == api::PostingTemplateInputKind::Account {
+            if let Some(value) = payload.inputs.get_mut(&input.key).filter(|value| !value.is_empty()) {
+                *value = super::accounting::normalize_account_number(value.clone())?;
+            }
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn describe_posting_template(
     state: State<'_, AppState>,
@@ -81,7 +101,8 @@ pub async fn preview_posting_template(
     inputs: HashMap<String, String>,
 ) -> Result<serde_json::Value, String> {
     let (mut service, token) = service(&state)?;
-    let payload = apply_request(profile_name, &template_id, document, date, inputs)?;
+    let mut payload = apply_request(profile_name, &template_id, document, date, inputs)?;
+    normalize_inputs(&mut service, token.as_deref(), &mut payload).await?;
     let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     json_with_string_ids(
@@ -105,7 +126,8 @@ pub async fn apply_posting_template(
     operation_created_at: String,
 ) -> Result<serde_json::Value, String> {
     let (mut service, token) = service(&state)?;
-    let payload = apply_request(profile_name, &template_id, document, date, inputs)?;
+    let mut payload = apply_request(profile_name, &template_id, document, date, inputs)?;
+    normalize_inputs(&mut service, token.as_deref(), &mut payload).await?;
     let mut request = komp_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     let operation = komp_app::transport::PostOperation {

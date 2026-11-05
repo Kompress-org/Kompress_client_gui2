@@ -7,7 +7,7 @@ import { assignAccount, buildStreams, conditionChanges, lineConditions, lineReco
 function row(id: string, fields: Partial<CarryLineRow> = {}): CarryLineRow {
   return {
     id, revision: 1, transferId: "1", label: "", kind: "query", groupBy: "account", take: "rest", takeAmount: "", takeQuantity: "",
-    whenSign: "any", targetMode: "fixed", targetAccountId: "9", targetPath: "431", rewriteFrom: "", ...fields,
+    whenSign: "any", targetMode: "fixed", targetAccountId: "9", targetNumber: "431", rewriteFrom: "", ...fields,
   };
 }
 
@@ -26,14 +26,14 @@ function allocation(lineId: string, source: string, target: string, amount: stri
 
 test("the screen reads plain streams, balance sheet and income classes, typed amounts and signs", () => {
   assert.deepEqual(lineShape(row("1"), conditions("1", ["account", "under", "501"], ["account", "not", "504"])),
-    { kind: "simple", source: { kind: "accounts", accounts: ["501"] }, except: ["504"], sign: "any", target: { kind: "account", path: "431" } });
-  assert.deepEqual(lineShape(row("2", { targetMode: "same", targetAccountId: "", targetPath: "" }), conditions("2", ["class", "is", "a"], ["class", "is", "P"])),
+    { kind: "simple", source: { kind: "accounts", accounts: ["501"] }, except: ["504"], sign: "any", target: { kind: "account", number: "431" } });
+  assert.deepEqual(lineShape(row("2", { targetMode: "same", targetAccountId: "", targetNumber: "" }), conditions("2", ["class", "is", "a"], ["class", "is", "P"])),
     { kind: "simple", source: { kind: "balance-sheet" }, except: [], sign: "any", target: { kind: "same" } });
   assert.deepEqual(lineShape(row("3"), conditions("3", ["class", "is", "N"], ["class", "is", "V"])).kind, "simple");
   assert.deepEqual(lineShape(row("4", { kind: "manual", groupBy: "total", take: "fixed", takeAmount: "5000" }), []),
     { kind: "typed", amount: "5000", target: "431" });
-  assert.deepEqual(lineShape(row("5", { take: "all", whenSign: "negative", targetPath: "231" }), conditions("5", ["account", "under", "221"])),
-    { kind: "simple", source: { kind: "accounts", accounts: ["221"] }, except: [], sign: "negative", target: { kind: "account", path: "231" } });
+  assert.deepEqual(lineShape(row("5", { take: "all", whenSign: "negative", targetNumber: "231" }), conditions("5", ["account", "under", "221"])),
+    { kind: "simple", source: { kind: "accounts", accounts: ["221"] }, except: [], sign: "negative", target: { kind: "account", number: "231" } });
 });
 
 test("lines the screen cannot edit are other", () => {
@@ -48,7 +48,7 @@ test("lines the screen cannot edit are other", () => {
 });
 
 test("a plain stream takes the rest, a signed one takes its accounts whole", () => {
-  const plain: SimpleLine = { kind: "simple", source: { kind: "income" }, except: ["504"], sign: "any", target: { kind: "account", path: "431" } };
+  const plain: SimpleLine = { kind: "simple", source: { kind: "income" }, except: ["504"], sign: "any", target: { kind: "account", number: "431" } };
   assert.deepEqual(lineConditions(plain), [
     { attribute: "class", operator: "is", value: "N" }, { attribute: "class", operator: "is", value: "V" },
     { attribute: "account", operator: "not", value: "504" },
@@ -80,7 +80,7 @@ test("saving a line only adds and deletes the conditions that changed", () => {
 test("every target account gets one stream with everything flowing into it", () => {
   const result = line(row("1"), conditions("1", ["class", "is", "N"], ["class", "is", "V"]));
   const typed = line(row("2", { kind: "manual", groupBy: "total", take: "fixed", takeAmount: "500" }), []);
-  const unchanged = line(row("3", { targetMode: "same", targetAccountId: "", targetPath: "" }), conditions("3", ["class", "is", "A"], ["class", "is", "P"]));
+  const unchanged = line(row("3", { targetMode: "same", targetAccountId: "", targetNumber: "" }), conditions("3", ["class", "is", "A"], ["class", "is", "P"]));
   const view = buildStreams([result, typed, unchanged], [
     allocation("1", "602", "431", "3000"), allocation("1", "501", "431", "-1400"), allocation("2", "", "431", "500"),
     allocation("3", "211", "211", "900"), allocation("3", "431", "431", "200"), allocation("3", "221", "221", "50.5"),

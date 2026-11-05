@@ -107,7 +107,7 @@ export function validFinancialRequest(request: FinancialReportRequest): boolean 
     for (const selection of request.closing_journals) {
       closingSelection(selection);
       const canonicalId = BigInt(selection.journal_id).toString();
-      if (ids.has(canonicalId) || !selection.closing_account || /\s|^\/|\/$|\/\//.test(selection.closing_account)) return false;
+      if (ids.has(canonicalId) || !selection.closing_account) return false;
       ids.add(canonicalId);
     }
     return true;

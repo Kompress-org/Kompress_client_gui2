@@ -39,22 +39,24 @@ test("a document preserves distinct source records across tables without roundin
 });
 
 test("return navigation keeps accounting scope and filters without interpreting names as URL syntax", () => {
-  const url = new URL(accountingLocation("Company & 2027", "9007199254740993", "journal", "221/A&B", true, "9007199254740994"), "https://local.invalid");
+  const url = new URL(accountingLocation("Company & 2027", "9007199254740993", "journal", "013001", true, "9007199254740994"), "https://local.invalid");
   assert.equal(url.pathname, "/accounting");
   assert.equal(url.searchParams.get("profile"), "Company & 2027");
   assert.equal(url.searchParams.get("period"), "9007199254740993");
-  assert.equal(url.searchParams.get("account"), "221/A&B");
+  assert.equal(url.searchParams.get("account"), "013001");
   assert.equal(url.searchParams.get("closing"), "1");
   assert.equal(url.searchParams.get("journal"), "9007199254740994");
   assert.equal(accountingView("unknown"), "balances");
   assert.equal(accountingView("opening"), "opening");
 });
 
-test("account drill-down follows hierarchy boundaries, not matching sibling prefixes", () => {
+test("account drill-down matches digit prefixes and preserves leading zeros", () => {
   assert.equal(accountContains("221", "221"), true);
-  assert.equal(accountContains("221", "221/001"), true);
-  assert.equal(accountContains("221", "2210"), false);
-  assert.equal(accountContains("221/1", "221/10"), false);
+  assert.equal(accountContains("221", "221001"), true);
+  assert.equal(accountContains("221", "2210"), true);
+  assert.equal(accountContains("2211", "22110"), true);
+  assert.equal(accountContains("221", "222"), false);
+  assert.equal(accountContains("013", "13"), false);
 });
 
 test("readiness never rounds a small nonzero difference to zero", () => {

@@ -1,3 +1,4 @@
+import { AccountNumber } from "@/components/accounting/AccountNumber";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/lib/temporal";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AgGridReact } from "ag-grid-react";
@@ -11,7 +12,6 @@ import {
 } from "ag-grid-community";
 import { Columns3, ExternalLink, Plus, Search, SlidersHorizontal } from "lucide-react";
 
-import { displayAccountPath, storeAccountPath } from "@/lib/forms/accountPathEncoding";
 import { linkDisplayValue } from "@/lib/forms/linkSuggestions";
 import { saveOperation, type SaveOperation } from "@/lib/forms/saveOperation";
 import { api } from "@/api/tauri";
@@ -505,13 +505,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           && (params.data?.__new === "true" ? canInsert : canUpdate),
         filter: true,
         sortable: true,
-        cellEditor: references || choices || type.includes("bool") ? "agSelectCellEditor" : temporalInputType(type) ? "agTextCellEditor" : undefined,
-        cellDataType: temporalInputType(type) ? false : undefined,
+        cellEditor: references || choices || type.includes("bool") ? "agSelectCellEditor" : field.isAccountNumber || temporalInputType(type) ? "agTextCellEditor" : undefined,
+        cellDataType: field.isAccountNumber || temporalInputType(type) ? false : undefined,
         filterValueGetter: temporalInputType(type) ? (params) => formatFieldValue(String(params.data?.[field.dataKey] ?? ""), type) : undefined,
-        cellEditorParams: references ? { values: ["", ...references.map((choice) => choice.value)] } : choices ? { values: choices } : type.includes("bool") ? { values: ["", "true", "false"] } : field.accountPathEncoding || temporalInputType(type) ? { useFormatter: true } : undefined,
+        cellEditorParams: references ? { values: ["", ...references.map((choice) => choice.value)] } : choices ? { values: choices } : type.includes("bool") ? { values: ["", "true", "false"] } : temporalInputType(type) ? { useFormatter: true } : undefined,
         valueFormatter: type === "exchange_rate_mode" ? (params) => params.value ? rateModeLabel(String(params.value)) : "" : references ? (params) => params.value ? references.find((choice) => choice.value === String(params.value))?.label ?? tr("pricing-selection-unavailable") : ""
-          : field.accountPathEncoding ? (params) => displayAccountPath(String(params.value ?? ""), field.accountPathEncoding) : (params) => formatFieldValue(String(params.value ?? ""), type),
-        valueParser: field.accountPathEncoding ? (params) => storeAccountPath(String(params.newValue ?? ""), field.accountPathEncoding) : temporalInputType(type) ? (params) => parseTemporal(String(params.newValue ?? "")) : undefined,
+          : (params) => formatFieldValue(String(params.value ?? ""), type),
+        ...(field.isAccountNumber ? { cellRenderer: (params: { value: unknown }) => <AccountNumber value={String(params.value ?? "")} /> } : {}),
+        valueParser: temporalInputType(type) ? (params) => parseTemporal(String(params.newValue ?? "")) : undefined,
         cellClassRules: {
           "record-grid-cell-computed": () => field.isComputed,
           "record-grid-cell-dirty": (params) => {
@@ -577,7 +578,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   /** What the currency notice calls a source: its own name, or the link column's when that is unavailable. */
   async function currencySourceName(field: (typeof fields)[number] | undefined, fieldKey: string, link: string) {
     const fallback = field?.displayName ?? fieldKey;
-    if (field?.isAccountPath) return displayAccountPath(link, field.accountPathEncoding) || fallback;
+    if (field?.isAccountNumber) return link || fallback;
     if (!field?.linkTargetTable) return fallback;
     const record: any = await api.getRecord(profile, field.linkTargetTable, link).catch(() => null);
     const data: Record<string, string> = record?.row?.data ?? record?.data ?? {};
@@ -606,7 +607,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const amounts = source.amounts.map((amount) => before[amount] ?? "");
         const paired = shown || pairedCurrencies.current.get(pairedKey) || "";
         const baseline = baselineRef.current.get(row.__key);
-        const followed = await api.followCurrencySource(profile, table, source.currency, link, !!field?.isAccountPath,
+        const followed = await api.followCurrencySource(profile, table, source.currency, link, !!field?.isAccountNumber,
           baseline?.[fieldKey] ?? "", baseline?.[source.currency] ?? "", paired, source.fill, shown, amounts.some((amount) => amount.trim() !== "")).catch(() => null);
         const current = rowsRef.current.find((candidate) => candidate.__key === row.__key);
         if (currencyGeneration.current !== generation || metadataRef.current !== metadata || currencyRequests.current.get(pairedKey) !== request || !current || current[fieldKey] !== link || current.__rowRevision !== before.__rowRevision) return;

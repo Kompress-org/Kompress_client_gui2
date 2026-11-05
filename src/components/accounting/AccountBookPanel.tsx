@@ -1,3 +1,4 @@
+import { AccountNumber } from "@/components/accounting/AccountNumber";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { api } from "@/api/tauri";
@@ -53,7 +54,7 @@ export function AccountBookPanel({ profile, account, journals, summary, currency
 
   return <aside className="sticky top-2 flex max-h-[80vh] flex-col gap-3 overflow-hidden rounded-lg border p-4" aria-label={account}>
     <div className="flex items-start justify-between gap-2">
-      <div><h3 className="font-semibold">{account}</h3><p className={uiText.help}>{currency}</p></div>
+      <div><h3 className="font-semibold"><AccountNumber value={account} /></h3><p className={uiText.help}>{currency}</p></div>
       <Button variant="ghost" size="icon" aria-label={t("financial-close-panel")} onClick={onClose}><X aria-hidden className="size-4" /></Button>
     </div>
     {summary && <Table>
@@ -70,7 +71,7 @@ export function AccountBookPanel({ profile, account, journals, summary, currency
               {lines.map((line) => <TableRow key={line.key}>
                 <TableCell className="whitespace-normal">
                   <div className="font-medium">{line.document}</div>
-                  <div className={uiText.help}>{formatTemporal(line.date)}{line.account !== account && <> · {line.account}</>}{line.description && <> · {line.description}</>}</div>
+                  <div className={uiText.help}>{formatTemporal(line.date)}{line.account !== account && <> · <AccountNumber value={line.account} /></>}{line.description && <> · {line.description}</>}</div>
                 </TableCell>
                 <TableCell className={`${uiTable.numericCell} font-mono`}>{line.side === "debit" ? <>{line.amount}{line.original && <div className={uiText.help}>{line.original}</div>}</> : ""}</TableCell>
                 <TableCell className={`${uiTable.numericCell} font-mono`}>{line.side === "credit" ? <>{line.amount}{line.original && <div className={uiText.help}>{line.original}</div>}</> : ""}</TableCell>

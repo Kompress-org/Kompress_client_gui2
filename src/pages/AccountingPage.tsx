@@ -1,3 +1,4 @@
+import { AccountNumber } from "@/components/accounting/AccountNumber";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Toolbar, ToolbarField } from "@/components/layout/Toolbar";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
@@ -531,7 +532,7 @@ function BookBalanceTable({ rows, locale, t, onAccount }: { onAccount: (account:
         <TableBody>
           {rows.map((row) => (
             <TableRow key={`${row.account}:${row.currency}`}>
-              <TableCell><Button variant="link" className="h-auto p-0" onClick={() => onAccount(row.account)}>{row.account}</Button></TableCell>
+              <TableCell><Button variant="link" className="h-auto p-0" onClick={() => onAccount(row.account)}><AccountNumber value={row.account} /></Button></TableCell>
               <TableCell className={uiTable.numericCell}>
                 {amount(row.opening_balance, row.currency, locale)}
               </TableCell>
@@ -570,7 +571,7 @@ function DenominationTable({ rows, locale, t, onAccount }: { onAccount: (account
         <TableBody>
           {rows.map((row) => (
             <TableRow key={`${row.account}:${row.denomination_currency}`}>
-              <TableCell><Button variant="link" className="h-auto p-0" onClick={() => onAccount(row.account)}>{row.account}</Button></TableCell>
+              <TableCell><Button variant="link" className="h-auto p-0" onClick={() => onAccount(row.account)}><AccountNumber value={row.account} /></Button></TableCell>
               <TableCell>{row.denomination_currency}</TableCell>
               <TableCell className={uiTable.numericCell}>
                 {amount(row.opening_quantity, "", locale)}

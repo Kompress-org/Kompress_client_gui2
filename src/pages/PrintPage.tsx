@@ -23,7 +23,7 @@ import { invoiceCollectionParentColumn, invoiceCollectionScopes, projectInvoiceT
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
 import { invoiceFileStem } from "@/lib/invoiceIdentity";
-import { isAccountingAccountPath } from "@/lib/forms/accountSuggestions";
+import { isAccountingAccountNumber } from "@/lib/forms/accountSuggestions";
 import { moneyIn } from "@/lib/money";
 import { canonicalTableName } from "@/lib/tableNames";
 import { InvoiceDataReview } from "@/components/invoices/InvoiceDataReview";
@@ -269,7 +269,7 @@ export default function PrintPage() {
           }
           const behavior = behaviors[column.name];
           const generatedFrom = behavior?.generated_from ?? behavior?.generatedFrom ?? column.generated_from ?? column.generatedFrom;
-          if (isAccountingAccountPath(fieldType, generatedFrom)) continue;
+          if (isAccountingAccountNumber(fieldType, generatedFrom)) continue;
           const link = /^link\(([^()]+)\)$/i.exec(fieldType)?.[1]?.trim();
           if (!link) continue;
           if (ignoredTarget && canonicalTableName(link) === canonicalTableName(ignoredTarget)) { delete hydrated[column.name]; continue; }

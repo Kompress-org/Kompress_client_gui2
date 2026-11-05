@@ -12,13 +12,13 @@ const amounts = { opening_debit: eur("0"), opening_credit: eur("0"), period_debi
 function report(): FinancialReportBundle {
   return { calculation_version: 2,
     source: { period: { ...period }, periods: [{ ...period }], currency: "EUR", account_catalogue: "My renamed accounts", account_catalogue_id: "9007199254740995", basis: ReportBasis.Posted, closing_journals: [] },
-    trial_balance: { period: { ...period }, currency: "EUR", totals: { ...amounts }, rows: [{ ...amounts, account: "cash/001", depth: 2, is_summary: false, currency: "EUR" }] },
-    balance_sheet: { rows: [{ account: "cash/001", statement_class: 1, amount: eur("100.00000000000000000001") }], assets: eur("100.00000000000000000001"), equity_and_liabilities: eur("0"), untransferred_result: eur("100.00000000000000000001"), difference: eur("0") },
-    profit_and_loss: { rows: [{ account: "sales", statement_class: 4, amount: eur("100.00000000000000000001") }], revenue: eur("100.00000000000000000001"), expenses: eur("0"), result: eur("100.00000000000000000001") }, issues: [],
+    trial_balance: { period: { ...period }, currency: "EUR", totals: { ...amounts }, rows: [{ ...amounts, account: "211001", depth: 0, is_summary: false, currency: "EUR" }] },
+    balance_sheet: { rows: [{ account: "211001", statement_class: 1, amount: eur("100.00000000000000000001") }], assets: eur("100.00000000000000000001"), equity_and_liabilities: eur("0"), untransferred_result: eur("100.00000000000000000001"), difference: eur("0") },
+    profit_and_loss: { rows: [{ account: "604", statement_class: 4, amount: eur("100.00000000000000000001") }], revenue: eur("100.00000000000000000001"), expenses: eur("0"), result: eur("100.00000000000000000001") }, issues: [],
   };
 }
 function request(): FinancialReportRequest { return { profile_name: "books", period_id: period.id, first_period_id: "0", basis: ReportBasis.Posted, closing_journals: [] }; }
-const closing = { journal_id: "42", kind: ClosingKind.Income, closing_account: "closing/income" };
+const closing = { journal_id: "42", kind: ClosingKind.Income, closing_account: "710" };
 
 test("financial responses preserve exact monetary values and 64-bit identities", () => {
   const parsed = parseFinancialReport(report());
@@ -36,11 +36,11 @@ test("ordinary reporting needs no groups, mappings or closing selections", () =>
   assert.equal(validFinancialRequest({ ...request(), period_id: "9223372036854775808" }), false);
 });
 
-test("technical closing requires explicit unique journals and complete account paths", () => {
+test("technical closing requires explicit unique journals and account selections", () => {
   const input = { ...request(), basis: ReportBasis.BeforeClosing };
   assert.equal(validFinancialRequest(input), false);
   assert.equal(validFinancialRequest({ ...input, closing_journals: [closing] }), true);
-  for (const closing_account of ["", "   ", "closing//income", "/closing", "closing/"]) {
+  for (const closing_account of [""]) {
     assert.equal(validFinancialRequest({ ...input, closing_journals: [{ ...closing, closing_account }] }), false);
   }
   assert.equal(validFinancialRequest({ ...input, closing_journals: [closing, { ...closing, journal_id: "042" }] }), false);
@@ -50,7 +50,7 @@ test("a changed basis or closing account invalidates the preview, reordering doe
   const input = { ...request(), basis: ReportBasis.BeforeClosing, closing_journals: [closing, { ...closing, journal_id: "43", kind: ClosingKind.Balance }] };
   assert.equal(financialRequestKey(input), financialRequestKey({ ...input, closing_journals: [...input.closing_journals].reverse() }));
   assert.notEqual(financialRequestKey(input), financialRequestKey(request()));
-  assert.notEqual(financialRequestKey(input), financialRequestKey({ ...input, closing_journals: [{ ...closing, closing_account: "closing/other" }] }));
+  assert.notEqual(financialRequestKey(input), financialRequestKey({ ...input, closing_journals: [{ ...closing, closing_account: "702" }] }));
 });
 
 test("saving requires every source generation to be closed", () => {
@@ -65,7 +65,7 @@ test("saving requires every source generation to be closed", () => {
 
 test("unexpected-side warnings permit saving; reconciliation issues prevent it", () => {
   const input = report();
-  input.issues = [{ kind: ReportIssue.UnexpectedSide, account: "cash", message: "Contra balance" }];
+  input.issues = [{ kind: ReportIssue.UnexpectedSide, account: "211", message: "Contra balance" }];
   assert.equal(finalizationBlock(input), null);
   for (const kind of [ReportIssue.Opening, ReportIssue.Movement, ReportIssue.Closing, ReportIssue.OpenPeriod]) {
     input.issues = [{ kind, account: "", message: "Review" }];
@@ -176,7 +176,7 @@ test("an empty scope is distinguished from carried balances and activity with ze
   const zero = { opening_debit: eur("0"), opening_credit: eur("0.00"), period_debit: eur("-0"), period_credit: eur("0"), closing_debit: eur("0"), closing_credit: eur("0") };
   input.trial_balance.rows = [];
   assert.equal(reportHasActivity(input), false);
-  input.trial_balance.rows = [{ ...zero, account: "cash", depth: 1, is_summary: false, currency: "EUR" }];
+  input.trial_balance.rows = [{ ...zero, account: "211", depth: 0, is_summary: false, currency: "EUR" }];
   assert.equal(reportHasActivity(input), false);
   input.trial_balance.rows[0].opening_debit = eur("0.00000000000000000001");
   assert.equal(reportHasActivity(input), true);

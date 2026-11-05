@@ -1,3 +1,4 @@
+import { AccountNumber } from "@/components/accounting/AccountNumber";
 import { useKeybindingSettings } from "@/lib/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerKeymapBlocker, subscribeUnhandledPlainKeys } from "@/lib/keybindings";
 import { companyFieldDirectory } from "@/lib/forms/companies";
@@ -69,7 +70,7 @@ import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, newe
 import { RecordCommandBar, type RecordBarConfirm, type RecordCommand } from "@/components/records/RecordCommandBar";
 import { RecordTabs } from "@/components/records/RecordTabs";
 import { RecordSearch, type SearchMode, type SearchOpenKind } from "@/components/records/RecordSearch";
-import { AccountPathInput } from "@/components/records/AccountPathInput";
+import { AccountNumberInput } from "@/components/records/AccountNumberInput";
 import { revaluationChoices } from "@/lib/forms/revaluation";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
 import { SalesRecordTools } from "@/features/sales/SalesRecordTools";
@@ -78,7 +79,6 @@ import { LedgerLineTable, LedgerTotals, type LedgerLine } from "@/components/acc
 import { RefreshIcon } from "@/components/layout/RefreshButton";
 import { saveOperation } from "@/lib/forms/saveOperation";
 import { PostingTemplateDialog } from "@/components/accounting/PostingTemplateDialog";
-import { displayAccountPath, storeAccountPath } from "@/lib/forms/accountPathEncoding";
 import { CurrencySourceNotice } from "@/components/records/CurrencySourceNotice";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/lib/forms/moneyLayout";
 import { useCurrencyCodes } from "@/hooks/useCurrencyCodes";
@@ -809,7 +809,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
         value,
         displayValue: def.dataType === "exchange_rate_mode" && value ? rateModeLabel(value) : def.catalogReference && value
           ? catalogReferenceChoices(pricingCatalog.tables, def.catalogReference).find((choice) => choice.value === value)?.label ?? tr("pricing-selection-unavailable")
-          : formatFieldValue(displayAccountPath(value, def.accountPathEncoding), def.dataType) || "—",
+          : formatFieldValue(value, def.dataType) || "—",
         diagnostic,
         diagnosticLevel,
         details: tr("record-field-details", { type: def.dataType, link: def.isLink ? ` → ${def.linkTargetTable}` : "", auto: def.isComputed ? tr("record-field-auto-suffix") : "", validated: validation ? tr("record-field-validated-suffix") : "" }),
@@ -856,7 +856,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
           if (seen?.link === link) break;
           const paired = shown || (link && seen?.currency) || "";
           const amounts = source.amounts.map((amount) => before.values[before.fields.findIndex((field) => field.dataKey === amount)] ?? "");
-          const followed = await api.followCurrencySource(profile, table, source.currency, link, !!before.fields[linkIndex].isAccountPath,
+          const followed = await api.followCurrencySource(profile, table, source.currency, link, !!before.fields[linkIndex].isAccountNumber,
             before.baselineValues[linkIndex] ?? "", before.baselineValues[currencyIndex] ?? "", paired, source.fill, shown, amounts.some((amount) => amount.trim() !== "")).catch(() => null);
           if (cancelled || currencyGeneration.current !== generation) return;
           if (!followed) break;
@@ -2183,12 +2183,12 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
                                 {f.choices.map((value) => <SelectItem key={value} value={`choice:${value}`}>{f.def.dataType === "exchange_rate_mode" ? rateModeLabel(value) : value || "—"}</SelectItem>)}
                               </SelectContent>
                             </Select>
-                          ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isAccountPath ? (
+                          ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isAccountNumber ? (
                             <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
-                              <AccountPathInput
+                              <AccountNumberInput
                                 profile={profile}
-                                value={displayAccountPath(f.value, f.def.accountPathEncoding)}
-                                onChange={(value) => updateField(f.def.dataKey, storeAccountPath(value, f.def.accountPathEncoding))}
+                                value={f.value}
+                                onChange={(value) => updateField(f.def.dataKey, value)}
                                 placeholder={f.def.originalDisplayName}
                                 autoFocus
                                 problem={problem}
@@ -2292,9 +2292,9 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
                             <div className={f.def.isLink || f.def.childReference ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
                               <div
                                 className="record-field-text min-w-0 flex-1 truncate text-sm"
-                                title={f.linkDisplay ?? f.displayValue}
+                                title={f.def.isAccountNumber ? undefined : f.linkDisplay ?? f.displayValue}
                               >
-                                {form.companyQueries?.[f.def.dataKey] || (f.linkDisplay ?? (f.value === "" && f.displayValue === "—" ? "\u00a0" : f.displayValue))}
+                                {f.def.isAccountNumber && f.value ? <AccountNumber value={f.value} /> : form.companyQueries?.[f.def.dataKey] || (f.linkDisplay ?? (f.value === "" && f.displayValue === "—" ? "\u00a0" : f.displayValue))}
                               </div>
                               {(f.def.isLink || (f.def.childReference && form.id)) && (
                                 <Button

@@ -708,7 +708,7 @@ async fn prepare_import(
                 Some(LinkMatch::Id) => ImportReferenceMatch::Id,
                 Some(LinkMatch::Display) => {
                     return Err(format!(
-                        "Account '{}' must be matched by account path or account ID.",
+                        "Account '{}' must be matched by account number or account ID.",
                         field.name
                     ));
                 }
@@ -887,11 +887,17 @@ fn convert_import_rows(
                         .get(column_index)
                         .map(String::as_str)
                         .unwrap_or_default();
-                    let raw = if prepared.projection_verification_columns.contains(column) {
+                    let raw = if field.module_reference || prepared.projection_verification_columns.contains(column) {
                         raw
                     } else {
                         raw.trim()
                     };
+                    let normalized_account;
+                    let raw = if field.module_reference && prepared.reference_match == ImportReferenceMatch::Key && !raw.is_empty() {
+                        normalized_account = super::accounting::normalize_account_number(raw.to_owned())
+                            .map_err(|error| (row_index + 2, column.clone(), error))?;
+                        normalized_account.as_str()
+                    } else { raw };
                     let column_kind = *prepared.cell_kinds.get(column)
                         .ok_or_else(|| (row_index + 2, column.clone(), "Missing column cell kind".to_string()))?;
                     if column_kind == common::proto::komp_ac::common::CellKind::Unspecified {
@@ -1124,9 +1130,9 @@ mod tests {
     }
 
     #[test]
-    fn account_paths_are_sent_unchanged_without_link_resolution() {
-        for account in ["221/20/1", "1015"] {
-            let mut prepared = link_import(account, false);
+    fn account_numbers_are_sent_without_link_resolution() {
+        for (input, account) in [("013001", "013001"), ("013/001", "013001"), ("1015", "1015")] {
+            let mut prepared = link_import(input, false);
             let field = prepared.fields.get_mut("category").unwrap();
             field.storage_type = "TEXT".to_string();
             field.logical_type = "account".to_string();

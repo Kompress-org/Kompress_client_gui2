@@ -32,7 +32,7 @@ export function BankRecordDraft({ profile, binding, source, table, entry, amount
         if (!alive.current) return;
         const definitions = buildRecordFieldDefinitions(structure.columns ?? [], details, table.name, formScriptsFromResponse(scripts)).filter((field) => !field.isComputed);
         const data: Record<string, string> = {};
-        const put = (id: string, value: string) => { const column = table.columns.find((column) => column.id === id); if (column && definitions.some((field) => field.dataKey === column.name && !field.isAccountPath)) data[column.name] = value; };
+        const put = (id: string, value: string) => { const column = table.columns.find((column) => column.id === id); if (column && definitions.some((field) => field.dataKey === column.name && !field.isAccountNumber)) data[column.name] = value; };
         const negative = entry.amount.amount.startsWith("-");
         put(source.amount_column_id, source.flow === 4 ? (negative ? "0" : amount) : source.flow === 1 && negative ? `-${amount}` : amount);
         if (source.flow === 4) put(source.credit_column_id, negative ? amount : "0");

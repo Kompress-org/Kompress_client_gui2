@@ -31,15 +31,7 @@ export function FinancialReportTables({ report, view, onViewChange, query, onQue
     {note && <div className={`${uiText.help} w-full`}>{note}</div>}
   </dl>;
   const balance = report.balance_sheet, profit = report.profit_and_loss, trial = report.trial_balance;
-  // Group subtotals are the server's trial-balance closing balances, shown on the side the statement expects.
-  const trialByAccount = new Map(trial.rows.map((row) => [row.account, row]));
-  const groupTotal = (natural: "debit" | "credit") => (path: string) => {
-    const row = trialByAccount.get(path);
-    if (!row) return undefined;
-    const own = natural === "debit" ? row.closing_debit : row.closing_credit, other = natural === "debit" ? row.closing_credit : row.closing_debit;
-    return isZeroReportAmount(own) && !isZeroReportAmount(other) ? `${amount(other)} (${t(natural === "debit" ? "financial-credit" : "financial-debit")})` : amount(own);
-  };
-  const section = (statementClass: StatementClass, label: string, total: Money | null, natural: "debit" | "credit", extra?: ReactNode) => <BalanceSheetSection groupTotal={groupTotal(natural)} label={label} rows={balance.rows.filter((row) => row.statement_class === statementClass)} total={total} currency={report.source.currency} query={query} extra={extra} onAccount={onAccount} />;
+  const section = (statementClass: StatementClass, label: string, total: Money | null, natural: "debit" | "credit", extra?: ReactNode) => <BalanceSheetSection natural={natural} label={label} rows={balance.rows.filter((row) => row.statement_class === statementClass)} total={total} currency={report.source.currency} query={query} extra={extra} onAccount={onAccount} />;
   const filter = <div className="flex flex-wrap items-end justify-between gap-3"><div className="grid gap-1"><Label htmlFor="financial-account-filter">{t("accounting-find-account")}</Label><Input id="financial-account-filter" type="search" value={query} onChange={(event) => onQueryChange(event.target.value)} aria-describedby="report-filter-help" /></div><p id="report-filter-help" className={uiText.help}>{t("financial-totals-scope")}</p></div>;
 
   return <SectionSwitcher value={view} onSwitch={onViewChange} label={t("financial-choose-report")}
@@ -56,8 +48,8 @@ export function FinancialReportTables({ report, view, onViewChange, query, onQue
       {summaryBar([["financial-revenue", profit.revenue], ["financial-expenses", profit.expenses], ["financial-result", profit.result]], false)}
       {filter}
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <BalanceSheetSection groupTotal={groupTotal("credit")} label="financial-revenue" rows={profit.rows.filter((row) => row.statement_class === StatementClass.Revenue)} total={profit.revenue} currency={report.source.currency} query={query} onAccount={onAccount} />
-        <BalanceSheetSection groupTotal={groupTotal("debit")} label="financial-expenses" rows={profit.rows.filter((row) => row.statement_class === StatementClass.Expenses)} total={profit.expenses} currency={report.source.currency} query={query} onAccount={onAccount} />
+        <BalanceSheetSection natural="credit" label="financial-revenue" rows={profit.rows.filter((row) => row.statement_class === StatementClass.Revenue)} total={profit.revenue} currency={report.source.currency} query={query} onAccount={onAccount} />
+        <BalanceSheetSection natural="debit" label="financial-expenses" rows={profit.rows.filter((row) => row.statement_class === StatementClass.Expenses)} total={profit.expenses} currency={report.source.currency} query={query} onAccount={onAccount} />
       </div>
     </TabsContent>
     <TabsContent value="trial" className="space-y-4 pt-2">

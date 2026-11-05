@@ -99,7 +99,7 @@ pub async fn follow_currency_source(
     table_name: String,
     currency_column: String,
     link_value: String,
-    is_account_path: bool,
+    is_account_number: bool,
     stored_link: String,
     stored_currency: String,
     paired: String,
@@ -115,13 +115,16 @@ pub async fn follow_currency_source(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
+    let link_value = if is_account_number && !link_value.is_empty() {
+        super::accounting::normalize_account_number(link_value)?
+    } else { link_value };
     client
         .follow_currency_source(
             profile_name,
             table_name,
             currency_column,
             &link_value,
-            is_account_path,
+            is_account_number,
             &stored_link,
             &stored_currency,
             &paired,

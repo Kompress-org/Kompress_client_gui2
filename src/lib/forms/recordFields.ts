@@ -2,7 +2,7 @@ import { parseCompanionRole } from "../currencyConversion";
 import { parseCompanyDirectory } from "./companies";
 import type { FieldDefinition } from "./state";
 import type { FormTableScript } from "./scripts";
-import { isAccountingAccountPath } from "./accountSuggestions";
+import { isAccountingAccountNumber } from "./accountSuggestions";
 import { translate as tr } from "@/i18n";
 
 const SYSTEM_COLUMNS = new Set(["id", "deleted", "created_at", "row_revision"]);
@@ -44,13 +44,14 @@ export function buildRecordFieldDefinitions(
     const generatedFrom = behavior?.generated_from ?? behavior?.generatedFrom
       ?? column.generated_from ?? column.generatedFrom;
     // ACCOUNTING exposes its managed account relationship as a public account
-    // path (for example 4000/15). The server resolves that text to account_id;
+    // number (for example 400015). The server resolves that text to account_id;
     // treating it as an ordinary link would leak the internal ID and make the
     // form depend on search access to ledger_accounts.
-    const isAccountPath = (isLink && isAccountingAccountPath(logicalType, generatedFrom))
+    const isAccountNumber = (isLink && isAccountingAccountNumber(logicalType, generatedFrom))
+      || logicalType.toLowerCase() === "account"
+      || (tableName === "ledger_accounts" && column.name === "number")
       || ["account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss"].includes(logicalType.toLowerCase());
-    if (isLink && column.name === "segment") continue;
-    const linkTargetTable = isLink && !isAccountPath ? logicalType.trim().slice(5, -1).toLowerCase() : undefined;
+    const linkTargetTable = isLink && !isAccountNumber ? logicalType.trim().slice(5, -1).toLowerCase() : undefined;
     const linkTargetDetail = linkTargetTable
       ? (profileDetails?.tables ?? []).find((table: any) => table.name === linkTargetTable)
       : undefined;
@@ -78,12 +79,12 @@ export function buildRecordFieldDefinitions(
       dataType: logicalType.toLowerCase().startsWith("account_revaluation_") || ["account_currency", "exchange_rate_mode"].includes(logicalType.toLowerCase()) ? logicalType.toLowerCase() : column.data_type ?? logicalType ?? "text",
       ...(["pricing_table_ref", "sales_table_ref", "bank_reconciliation_table_ref", "eshop_table_ref"].includes(logicalType.toLowerCase()) ? { catalogReference: "table" as const }
         : ["pricing_column_ref", "sales_column_ref", "bank_reconciliation_column_ref", "eshop_column_ref"].includes(logicalType.toLowerCase()) ? { catalogReference: "column" as const } : {}),
-      isLink: isLink && !isAccountPath,
-      isAccountPath,
+      isLink: isLink && !isAccountNumber,
+      isAccountNumber,
       isComputed,
       linkTargetTable,
       ...(linkedValue ? { linkedValue } : {}),
-      ...(isLink && !isAccountPath ? { linkDisplayColumns, linkDisplayTypes: linkDisplayColumns.map((name) => linkTargetDetail?.columns?.find((column: any) => column.name === name)?.field_type ?? "text") } : {}),
+      ...(isLink && !isAccountNumber ? { linkDisplayColumns, linkDisplayTypes: linkDisplayColumns.map((name) => linkTargetDetail?.columns?.find((column: any) => column.name === name)?.field_type ?? "text") } : {}),
     });
   }
 

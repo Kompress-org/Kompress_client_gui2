@@ -67,6 +67,10 @@ pub async fn search_table(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
+    let ledger_accounts = table_name == "ledger_accounts";
+    let text_query = if ledger_accounts && !text_query.is_empty() {
+        super::accounting::normalize_account_number(text_query)?
+    } else { text_query };
     let response = client
         .search_table(common::proto::komp_ac::search2::Search2Request {
             profile_name,
@@ -85,6 +89,14 @@ pub async fn search_table(
         .and_then(serde_json::Value::as_array_mut)
     {
         for hit in hits {
+            if ledger_accounts {
+                let content: serde_json::Value = serde_json::from_str(hit["content_json"].as_str().unwrap_or("{}"))
+                    .map_err(crate::commands::command_error)?;
+                if let Some(number) = content["number"].as_str() {
+                    hit["account_number"] = number.into();
+                    hit["account_display"] = super::accounting::format_account_number(number).into();
+                }
+            }
             let id = hit.get("id").and_then(serde_json::Value::as_i64);
             if let (Some(id), Some(object)) = (id, hit.as_object_mut()) {
                 object.insert("id".to_owned(), serde_json::Value::String(id.to_string()));
@@ -247,7 +259,7 @@ pub async fn search_journals_page(
             status: status.into(),
             period_from,
             period_to,
-            account,
+            account: if account.is_empty() { account } else { super::accounting::normalize_account_number(account)? },
             newest_first,
         })
         .await

@@ -7,7 +7,7 @@ import { POSTING_TEMPLATES_TABLE, postingTemplatesFromHits, type PostingSide, ty
 import { blankEditorTemplate, editorIssue, emptyEditorLine, type EditorAmount, type EditorLine, type EditorTemplate } from "@/lib/postingTemplateEditor";
 import { createTemplate, loadEditableTemplate } from "@/lib/postingTemplateRecords";
 import { moduleUnavailable } from "@/components/modules/ModuleNotice";
-import { AccountPathInput } from "@/components/records/AccountPathInput";
+import { AccountNumberInput } from "@/components/records/AccountNumberInput";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 import { Button } from "@/components/ui/button";
@@ -113,7 +113,7 @@ export function PostingTemplateEditor({ profile, table, disabled, onSaved }: {
           <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("posting-template-lines")}</h3>
           {template.lines.map((line, index) => <div key={index} className="grid items-end gap-2 md:grid-cols-[minmax(0,2fr)_8rem_minmax(0,2fr)_auto]">
             <label className="grid gap-1 text-sm">{index === 0 ? tr("posting-template-account") : <span className="sr-only">{tr("posting-template-account")}</span>}
-              <AccountPathInput profile={profile} value={line.account} onChange={(account) => changeLine(index, { account })} />
+              <AccountNumberInput profile={profile} value={line.account} onChange={(account) => changeLine(index, { account })} />
             </label>
             <label className="grid gap-1 text-sm">{index === 0 ? tr("posting-template-side") : <span className="sr-only">{tr("posting-template-side")}</span>}
               <Select value={line.side} onValueChange={(side) => changeLine(index, { side: side as PostingSide })}>

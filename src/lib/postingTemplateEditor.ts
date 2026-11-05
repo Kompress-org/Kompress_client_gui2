@@ -44,7 +44,7 @@ export function amountColumns(amount: EditorAmount): Record<string, string> {
 }
 
 export function lineRow(templateId: string, line: EditorLine, ordinal: number): Record<string, string> {
-  return { template_id: templateId, ordinal: String(ordinal), account: line.account.trim(), side: line.side, ...amountColumns(line.amount) };
+  return { template_id: templateId, ordinal: String(ordinal), account: line.account, side: line.side, ...amountColumns(line.amount) };
 }
 
 /**

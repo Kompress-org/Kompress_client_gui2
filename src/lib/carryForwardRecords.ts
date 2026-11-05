@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { api } from "@/api/tauri";
 import { CARRY_FORWARD_CONDITIONS, CARRY_FORWARD_LINES } from "@/lib/accounting";
 import { accountSuggestionsFromResponse } from "@/lib/forms/accountSuggestions";
@@ -33,25 +34,33 @@ export async function loadCarryLines(profile: string): Promise<CarryLine[]> {
       id: data.id, revision: Number(data.row_revision || 0), transferId: data.transfer_id, label: data.label,
       kind: data.kind.trim(), groupBy: data.group_by.trim(), take: data.take.trim(), takeAmount: data.take_amount, takeQuantity: data.take_quantity,
       whenSign: data.when_sign.trim(), targetMode: data.target_mode.trim(), targetAccountId: data.target_account,
-      targetPath: data.target_account ? text(target?.saved?.row_display_values?.[0]).trim() : "", rewriteFrom: data.rewrite_from,
+      targetNumber: data.target_account ? text(target?.saved?.row_display_values?.[0]).trim() : "", rewriteFrom: data.rewrite_from,
     };
     const own = conditions.filter((condition) => condition.lineId === row.id);
     return { row, conditions: own, shape: lineShape(row, own) };
   });
 }
 
-/** The id of the account with exactly this path. */
-export async function accountId(profile: string, path: string): Promise<string> {
-  const response = await api.searchTable(profile, "ledger_accounts", path, 50);
-  const found = accountSuggestionsFromResponse(response).find((suggestion) => suggestion.path === path);
-  if (!found?.id) throw { i18n_key: "accounting-carry-account-missing", args: { account: path } };
+/** The id of the account with exactly this number. */
+export async function accountId(profile: string, accountNumber: string): Promise<string> {
+  accountNumber = await invoke<string>("normalize_account_number", { value: accountNumber });
+  const response = await api.searchTable(profile, "ledger_accounts", accountNumber, 50);
+  const found = accountSuggestionsFromResponse(response).find((suggestion) => suggestion.number === accountNumber);
+  if (!found?.id) throw { i18n_key: "accounting-carry-account-missing", args: { account: accountNumber } };
   return found.id;
 }
 
 /** Saves a stream line and its conditions; `existing` is replaced in place. */
 export async function saveCarryLine(profile: string, transferId: string, line: SimpleLine | TypedLine, existing?: CarryLine): Promise<void> {
-  const targetPath = line.kind === "typed" ? line.target : line.target.kind === "account" ? line.target.path : "";
-  const targetId = targetPath ? await accountId(profile, targetPath) : "";
+  if (line.kind === "simple") {
+    const normalize = (value: string) => invoke<string>("normalize_account_number", { value });
+    line = { ...line,
+      source: line.source.kind === "accounts" ? { kind: "accounts", accounts: await Promise.all(line.source.accounts.map(normalize)) } : line.source,
+      except: await Promise.all(line.except.map(normalize)),
+    };
+  }
+  const targetNumber = line.kind === "typed" ? line.target : line.target.kind === "account" ? line.target.number : "";
+  const targetId = targetNumber ? await accountId(profile, targetNumber) : "";
   const data = lineRecord(transferId, line, targetId);
   let lineId = existing?.row.id ?? "";
   if (existing) await api.updateRecord(profile, CARRY_FORWARD_LINES, existing.row.id, data, existing.row.revision);

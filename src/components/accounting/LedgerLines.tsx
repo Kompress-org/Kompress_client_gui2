@@ -1,3 +1,4 @@
+import { AccountNumber } from "@/components/accounting/AccountNumber";
 import type { ReactNode } from "react";
 import { translate as tr } from "@/i18n";
 import type { JournalSide } from "@/lib/forms/journalPreview";
@@ -41,8 +42,8 @@ export function LedgerLineTable({ lines, emptyLabel }: { lines: LedgerLine[]; em
           return (
             <div key={line.key} className={`${columns} items-center px-2 py-1.5`}>
               <div className="min-w-0">
-                <div className="truncate font-medium" title={line.account}>
-                  {line.account || tr("msg-no-account")}
+                <div className="truncate font-medium">
+                  {line.account ? <AccountNumber value={line.account} /> : tr("msg-no-account")}
                 </div>
                 {line.description && (
                   <div className="truncate text-xs text-muted-foreground" title={line.description}>
