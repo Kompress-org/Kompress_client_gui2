@@ -23,7 +23,8 @@ const TABLE_LABELS = {
   carryover_conditions: "accounting-carry-table-conditions",
 } as const;
 
-export function OpeningBalanceReview({ profile, period, previous, opening, balances, canEdit, canChange, onEdit, onOpenLine }: {
+export function OpeningBalanceReview({ carryManual, profile, period, previous, opening, balances, canEdit, canChange, onEdit, onOpenLine }: {
+  carryManual: boolean;
   profile: string;
   period: AccountingPeriod;
   previous?: AccountingPeriod;
@@ -55,13 +56,13 @@ export function OpeningBalanceReview({ profile, period, previous, opening, balan
       <div className="grid max-w-sm gap-1"><Label htmlFor="opening-account-search">{t("accounting-find-account")}</Label><Input id="opening-account-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
       <BalanceSheetSection label="accounting-opening" rows={rows} total={opening?.opening_total ?? null} currency={opening?.currency ?? balances[0]?.currency ?? ""} query={query} />
     </>}
-    <Disclosure className="rounded-lg border p-3" defaultOpen={!!opening && (opening.issues.length > 0 || !balanced)}>
+    {carryManual && <Disclosure className="rounded-lg border p-3" defaultOpen={!!opening && (opening.issues.length > 0 || !balanced)}>
       <DisclosureTrigger className="cursor-pointer font-semibold">{t("accounting-mappings")}</DisclosureTrigger><DisclosureContent className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-3">
         {canEdit && <div className="flex flex-wrap gap-2">{CARRY_FORWARD_TABLES.map((table) => <Button key={table} variant="outline" size="sm" onClick={() => onEdit(table)}>{t(TABLE_LABELS[table])}</Button>)}</div>}
       </div>
       {opening && <CarryForwardStreams profile={profile} periodId={period.id} opening={opening} canEdit={canEdit && canChange} onOpenLine={onOpenLine} />}
       {!canEdit && <p className={uiText.help}>{t("accounting-catalog-unavailable")}</p>}
     </DisclosureContent>
-    </Disclosure>
+    </Disclosure>}
   </div>;
 }

@@ -123,6 +123,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   const [accountQuery, setAccountQuery] = useState("");
   const modules = useModuleConfiguration(moduleScope(profile));
   const moduleBlocked = moduleUnavailable(modules, ACCOUNTING_MODULE);
+  const carryManual = !moduleUnavailable(modules, "carry_manual");
   const canManage = canManageAccounting(auth.permissions);
   const periodState = profilePeriod(periods);
   const selectedPeriod = periodState.kind === "configured" ? periodState.period : undefined;
@@ -178,7 +179,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     void (async () => {
       const [balances, opening, previous] = await Promise.all([
         api.listPeriodBalances(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
-        api.listCarryForward(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
+        carryManual ? api.listCarryForward(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })) : Promise.resolve({ value: undefined }),
         !previousId || previousId === "0" ? Promise.resolve(null) : api.getAccountingPeriod(previousId).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
       ]);
       if (cancelled) return;
@@ -189,7 +190,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
       });
     })().catch((cause) => { if (!cancelled) setError(accountingError(cause)); }).finally(() => { if (!cancelled) setReportLoading(false); });
     return () => { cancelled = true; };
-  }, [selectedPeriod, tables, profile, loading, moduleBlocked, modules.revision, auth.permissions, t]);
+  }, [selectedPeriod, tables, profile, loading, moduleBlocked, carryManual, modules.revision, auth.permissions, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -325,7 +326,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
         <TabsContent value="opening" className="space-y-3">
           {!selectedPeriod ? <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} /> : reportLoading ? <LoadingStatus label={t("accounting-loading")} /> : <>
             {data.openingError && <ErrorAlert>{data.openingError}</ErrorAlert>}{data.balancesError && <ErrorAlert>{data.balancesError}</ErrorAlert>}{data.previousError && <ErrorAlert>{data.previousError}</ErrorAlert>}
-            <OpeningBalanceReview profile={profile} period={selectedPeriod} previous={data.previous} opening={data.opening} balances={data.book}
+            <OpeningBalanceReview carryManual={carryManual} profile={profile} period={selectedPeriod} previous={data.previous} opening={data.opening} balances={data.book}
               canEdit={CARRY_FORWARD_TABLES.every((table) => permitsTable(auth.permissions, profile, table, "read"))}
               canChange={[CARRY_FORWARD_LINES, CARRY_FORWARD_CONDITIONS].every((table) => ["insert", "update", "delete"].every((action) => permitsTable(auth.permissions, profile, table, action)))}
               onEdit={(table) => openRecords(table, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "opening" })}
