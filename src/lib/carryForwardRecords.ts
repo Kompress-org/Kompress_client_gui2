@@ -29,11 +29,14 @@ export async function loadCarryLines(profile: string): Promise<CarryLine[]> {
     attribute: data.attribute.trim(), operator: data.operator.trim(), value: data.value,
   }));
   return lineRows.map(({ data, response }) => {
-    const target = recordResolvedLinks(response).target_account;
+    const links = recordResolvedLinks(response);
+    const target = links.target_account;
+    const counter = links.counter_account;
     const row: CarryLineRow = {
       id: data.id, revision: Number(data.row_revision || 0), transferId: data.transfer_id, label: data.label,
       kind: data.kind.trim(), groupBy: data.group_by.trim(), take: data.take.trim(), takeAmount: data.take_amount, takeQuantity: data.take_quantity,
       whenSign: data.when_sign.trim(), targetMode: data.target_mode.trim(), targetAccountId: data.target_account,
+      counterAccountId: data.counter_account, counterNumber: data.counter_account ? text(counter?.saved?.row_display_values?.[0]).trim() : "",
       targetNumber: data.target_account ? text(target?.saved?.row_display_values?.[0]).trim() : "", rewriteFrom: data.rewrite_from,
     };
     const own = conditions.filter((condition) => condition.lineId === row.id);
@@ -61,7 +64,8 @@ export async function saveCarryLine(profile: string, transferId: string, line: S
   }
   const targetNumber = line.kind === "typed" ? line.target : line.target.kind === "account" ? line.target.number : "";
   const targetId = targetNumber ? await accountId(profile, targetNumber) : "";
-  const data = lineRecord(transferId, line, targetId);
+  const counterId = line.counterAccount ? await accountId(profile, line.counterAccount) : "";
+  const data = lineRecord(transferId, line, targetId, counterId);
   let lineId = existing?.row.id ?? "";
   if (existing) await api.updateRecord(profile, CARRY_FORWARD_LINES, existing.row.id, data, existing.row.revision);
   else lineId = text((await api.createRecord(profile, CARRY_FORWARD_LINES, data))?.inserted_id);

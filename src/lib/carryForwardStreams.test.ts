@@ -7,7 +7,7 @@ import { assignAccount, buildStreams, conditionChanges, lineConditions, lineReco
 function row(id: string, fields: Partial<CarryLineRow> = {}): CarryLineRow {
   return {
     id, revision: 1, transferId: "1", label: "", kind: "query", groupBy: "account", take: "rest", takeAmount: "", takeQuantity: "",
-    whenSign: "any", targetMode: "fixed", targetAccountId: "9", targetNumber: "431", rewriteFrom: "", ...fields,
+    whenSign: "any", targetMode: "fixed", targetAccountId: "9", targetNumber: "431", counterAccountId: "", counterNumber: "", rewriteFrom: "", ...fields,
   };
 }
 
@@ -21,7 +21,7 @@ function line(row: CarryLineRow, items: CarryConditionRow[]): CarryLine {
 
 function allocation(lineId: string, source: string, target: string, amount: string): CarryForwardAllocation {
   const money = { amount, currency: "EUR" };
-  return { transfer_id: "1", line_id: lineId, line_label: "", source_account: source, source_amount: money, share: "1", target_account: target, amount: money, denomination_currency: "", quantity: null };
+  return { transfer_id: "1", line_id: lineId, line_label: "", source_account: source, source_amount: money, share: "1", target_account: target, amount: money, denomination_currency: "", quantity: null, is_counter: false };
 }
 
 test("the screen reads plain streams, balance sheet and income classes, typed amounts and signs", () => {
@@ -63,7 +63,7 @@ test("a plain stream takes the rest, a signed one takes its accounts whole", () 
   assert.equal(same.target_account, "");
   assert.equal(same.group_by, "account");
   assert.deepEqual(lineRecord("1", { kind: "typed", amount: "5000", target: "411" }, "7"), {
-    transfer_id: "1", label: "", take_quantity: "", rewrite_from: "", kind: "manual", group_by: "total", take: "fixed",
+    counter_account: "", transfer_id: "1", label: "", take_quantity: "", rewrite_from: "", kind: "manual", group_by: "total", take: "fixed",
     take_amount: "5000", when_sign: "any", target_mode: "fixed", target_account: "7",
   });
 });
@@ -105,4 +105,20 @@ test("a left-behind account joins the plain stream into its target or starts one
   assert.deepEqual(created.shape, { kind: "simple", source: { kind: "accounts", accounts: ["378"] }, except: [], sign: "any", target: { kind: "same" } });
   const signed = line(row("2", { take: "all", whenSign: "negative" }), conditions("2", ["account", "under", "221"]));
   assert.equal(assignAccount([signed], "378", "431").line, undefined);
+});
+
+
+test("counter accounts survive line editing and same-account counters remain separate streams", () => {
+  const stored = line(row("1", { targetMode: "same", targetAccountId: "", targetNumber: "", counterAccountId: "7", counterNumber: "701" }), conditions("1", ["account", "under", "221"]));
+  assert.equal(stored.shape.kind, "simple");
+  if (stored.shape.kind !== "simple") return;
+  assert.equal(stored.shape.counterAccount, "701");
+  assert.equal(lineRecord("1", stored.shape, "", "7").counter_account, "7");
+  const primary = allocation("1", "221", "221", "1000.00");
+  const counter = { ...allocation("1", "221", "701", "-1000.00"), is_counter: true };
+  const view = buildStreams([stored], [primary, counter]);
+  assert.equal(view.unchanged.entries.length, 1);
+  assert.equal(view.streams[0].target, "701");
+  assert.equal(view.streams[0].entries[0].isCounter, true);
+  assert.equal(view.streams[0].entries[0].amount, "-1000.00");
 });

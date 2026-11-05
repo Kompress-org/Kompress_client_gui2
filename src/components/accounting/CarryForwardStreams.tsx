@@ -99,9 +99,10 @@ function LineEditor({ profile, draft, targetEditable, busy, onSave, onCancel, on
 
   return <div className="space-y-3 rounded-md border bg-muted p-3">
     {targetEditable && <div className="space-y-1"><Label>{t("accounting-carry-target")}</Label><AccountNumberInput profile={profile} value={target} onChange={setTarget} autoFocus /></div>}
+    <div className="space-y-1"><Label>{t("accounting-carry-counter-account")}</Label><AccountNumberInput profile={profile} value={line.counterAccount ?? ""} onChange={(counterAccount) => setLine({ ...line, counterAccount })} /></div>
     {(targetEditable || line.kind === "simple") && <div className="space-y-1"><Label>{t("accounting-carry-source")}</Label>
-      <Select value={line.kind === "typed" ? "typed" : line.source.kind} onValueChange={(kind) => setLine(kind === "typed" ? { kind: "typed", amount: "", target }
-        : { kind: "simple", except: line.kind === "simple" ? line.except : [], sign: line.kind === "simple" ? line.sign : "any",
+      <Select value={line.kind === "typed" ? "typed" : line.source.kind} onValueChange={(kind) => setLine(kind === "typed" ? { kind: "typed", amount: "", target, counterAccount: line.counterAccount }
+        : { kind: "simple", counterAccount: line.counterAccount, except: line.kind === "simple" ? line.except : [], sign: line.kind === "simple" ? line.sign : "any",
           target: line.kind === "simple" ? line.target : { kind: "account", number: target },
           source: kind === "accounts" ? { kind: "accounts", accounts: [] } : { kind: kind as "balance-sheet" | "income" } })}>
         <SelectTrigger className="h-8 max-w-72"><SelectValue /></SelectTrigger>
@@ -181,7 +182,7 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
   });
 
   const displayAccount = useAccountLabels([
-    ...(lines ?? []).flatMap((line) => [line.row.targetNumber, ...line.conditions.filter((condition) => condition.attribute === "account").map((condition) => condition.value)]),
+    ...(lines ?? []).flatMap((line) => [line.row.targetNumber, line.row.counterNumber, ...line.conditions.filter((condition) => condition.attribute === "account").map((condition) => condition.value)]),
     ...opening.issues.map((issue) => issue.account),
   ].filter(Boolean));
 
@@ -197,7 +198,7 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
     const key = `line:${line.row.id}`;
     if (editing?.key === key) return <div key={key}>{editor(key, transferId)}</div>;
     return <div key={key} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-      <span className={uiText.hint}>{describe(line, line.row.id, t, displayAccount)}</span>
+      <span className={uiText.hint}>{describe(line, line.row.id, t, displayAccount)}{line.row.counterNumber && <> · {t("accounting-carry-counter-account")}: <AccountNumber value={line.row.counterNumber} /></>}</span>
       {canEdit && (shape.kind === "other"
         ? <Button type="button" variant="link" className="h-auto p-0" onClick={() => onOpenLine(line.row.id)}>{t("accounting-carry-open-record")}</Button>
         : <Button type="button" variant="link" className="h-auto p-0" disabled={busy} onClick={() => setEditing({ key, draft: { line: shape, existing: line }, targetEditable: false })}>{t("accounting-carry-edit")}</Button>)}
@@ -209,7 +210,7 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
     return <div key={key} className="space-y-2 rounded-lg border p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-semibold"><AccountNumber value={stream.target} /></span><span className="font-medium tabular-nums"><MoneySum currency={opening.currency} amounts={stream.entries.map((entry) => entry.amount)}>{(total) => `${total} ${opening.currency}`}</MoneySum></span></div>
       {stream.entries.length > 0 ? <table className="w-full text-sm"><tbody>
-        {stream.entries.map((entry, index) => <tr key={`${entry.lineId}:${entry.source}:${index}`}><td className="py-0.5">{entry.source ? <AccountNumber value={entry.source} /> : t("accounting-carry-typed")}</td><td className={uiTable.numericCell}><Amount entry={entry} currency={opening.currency} /></td></tr>)}
+        {stream.entries.map((entry, index) => <tr key={`${entry.lineId}:${entry.source}:${index}`}><td className="py-0.5">{entry.source ? <AccountNumber value={entry.source} /> : t("accounting-carry-typed")}</td><td>{entry.isCounter && <Badge variant="outline">{t("accounting-carry-counter")}</Badge>}</td><td className={uiTable.numericCell}><Amount entry={entry} currency={opening.currency} /></td></tr>)}
       </tbody></table> : <p className={uiText.hint}>{t("accounting-carry-nothing-yet")}</p>}
       {stream.lines.length > 0 && <div className="space-y-1 border-t pt-2">{stream.lines.map((line) => lineRow(line, transferId))}</div>}
       {editor(`${key}:new`, transferId)}
@@ -273,6 +274,17 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
 
         {canEdit && own.length === 0 && <Button type="button" disabled={busy} onClick={() => void run(() => carryBalanceSheet(transferId))}>{t("accounting-carry-balance-sheet-action")}</Button>}
 
+        {opening.allocations.some((allocation) => allocation.transfer_id === transferId && allocation.is_counter) && <table className="w-full text-sm">
+          <caption className="text-left font-semibold">{t("accounting-carry-allocations")}</caption>
+          <thead><tr><th className="text-left">{t("accounting-carry-source")}</th><th className="text-left">{t("accounting-carry-target")}</th><th><span className="sr-only">{t("accounting-carry-counter")}</span></th><th className="text-right">{t("accounting-carry-amount")}</th></tr></thead>
+          <tbody>{opening.allocations.filter((allocation) => allocation.transfer_id === transferId).map((allocation, index) => <tr key={index}>
+            <td>{allocation.source_account ? <AccountNumber value={allocation.source_account} /> : t("accounting-carry-typed")}</td>
+            <td><AccountNumber value={allocation.target_account} /></td>
+            <td>{allocation.is_counter && <Badge variant="outline">{t("accounting-carry-counter")}</Badge>}</td>
+            <td className={uiTable.numericCell}>{amountOf(allocation.amount)} {opening.currency}{allocation.quantity && ` · ${amountOf(allocation.quantity)} ${allocation.denomination_currency}`}</td>
+          </tr>)}</tbody>
+        </table>}
+
         {view.streams.map((stream) => box(stream, transferId))}
 
         <div className="space-y-2 rounded-lg border p-3">
@@ -281,7 +293,7 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
               {(total) => t("accounting-carry-unchanged-count", { count: String(view.unchanged.entries.length), amount: total, currency: opening.currency })}</MoneySum></span></div>
           {view.unchanged.entries.length > 0 && <Button type="button" variant="link" className="h-auto p-0" onClick={() => setShowUnchanged({ ...showUnchanged, [transferId]: !showUnchanged[transferId] })}>{t(showUnchanged[transferId] ? "accounting-carry-hide-accounts" : "accounting-carry-show-accounts")}</Button>}
           {showUnchanged[transferId] && <table className="w-full text-sm"><tbody>
-            {view.unchanged.entries.map((entry, index) => <tr key={`${entry.lineId}:${entry.source}:${index}`}><td className="py-0.5">{entry.source}</td><td className={uiTable.numericCell}><Amount entry={entry} currency={opening.currency} /></td></tr>)}
+            {view.unchanged.entries.map((entry, index) => <tr key={`${entry.lineId}:${entry.source}:${index}`}><td className="py-0.5">{entry.source}</td><td>{entry.isCounter && <Badge variant="outline">{t("accounting-carry-counter")}</Badge>}</td><td className={uiTable.numericCell}><Amount entry={entry} currency={opening.currency} /></td></tr>)}
           </tbody></table>}
           {view.unchanged.lines.length > 0 && <div className="space-y-1 border-t pt-2">{view.unchanged.lines.map((line) => lineRow(line, transferId))}</div>}
           {editor(unchangedKey, transferId)}

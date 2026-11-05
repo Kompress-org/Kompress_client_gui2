@@ -17,6 +17,8 @@ export type CarryLineRow = {
   targetAccountId: string;
   /** Number of the target account; empty when it is not known. */
   targetNumber: string;
+  counterAccountId: string;
+  counterNumber: string;
   rewriteFrom: string;
 };
 
@@ -40,9 +42,9 @@ export type CarrySource =
 export type CarryTarget = { kind: "account"; number: string } | { kind: "same" };
 
 /** A line the stream screen edits: accounts into one target. */
-export type SimpleLine = { kind: "simple"; source: CarrySource; except: string[]; sign: CarrySign; target: CarryTarget };
+export type SimpleLine = { kind: "simple"; source: CarrySource; except: string[]; sign: CarrySign; target: CarryTarget; counterAccount?: string };
 /** An amount typed from the balance sheet into one account. */
-export type TypedLine = { kind: "typed"; amount: string; target: string };
+export type TypedLine = { kind: "typed"; amount: string; target: string; counterAccount?: string };
 /** Anything else; it is edited in the records. */
 export type OtherLine = { kind: "other" };
 export type CarryLineShape = SimpleLine | TypedLine | OtherLine;
@@ -61,11 +63,13 @@ function sameSet(values: string[], wanted: string[]): boolean {
 /** How the stream screen can show a line; lines it cannot edit are "other". */
 export function lineShape(row: CarryLineRow, conditions: CarryConditionRow[]): CarryLineShape {
   const other: OtherLine = { kind: "other" };
+  const counter = row.counterNumber ? { counterAccount: row.counterNumber } : {};
+  if (row.counterAccountId && !row.counterNumber) return other;
   if (row.rewriteFrom.trim() || row.takeQuantity.trim()) return other;
   if (row.kind === "manual") {
     if (row.take !== "fixed" || row.groupBy !== "total" || row.whenSign !== "any" || row.targetMode !== "fixed" || conditions.length > 0) return other;
     if (!row.targetNumber || !row.takeAmount.trim()) return other;
-    return { kind: "typed", amount: row.takeAmount.trim(), target: row.targetNumber };
+    return { kind: "typed", amount: row.takeAmount.trim(), target: row.targetNumber, ...counter };
   }
   if (row.kind !== "query" || row.takeAmount.trim()) return other;
   const sign = row.whenSign as CarrySign;
@@ -90,7 +94,7 @@ export function lineShape(row: CarryLineRow, conditions: CarryConditionRow[]): C
   else if (sameSet(classes, BALANCE_SHEET)) source = { kind: "balance-sheet" };
   else if (sameSet(classes, INCOME)) source = { kind: "income" };
   else return other;
-  return { kind: "simple", source, except, sign, target };
+  return { kind: "simple", source, except, sign, target, ...counter };
 }
 
 /** The condition rows a simple line is stored as. */
@@ -104,8 +108,8 @@ export function lineConditions(line: SimpleLine): CarryCondition[] {
 /** The line record of a shape. A stream without a sign takes what the more
  *  precise streams leave; one with a sign takes its accounts whole, and the
  *  accounts it skips stay for the others. */
-export function lineRecord(transferId: string, line: SimpleLine | TypedLine, targetAccountId: string): Record<string, string> {
-  const common = { transfer_id: transferId, label: "", take_quantity: "", rewrite_from: "" };
+export function lineRecord(transferId: string, line: SimpleLine | TypedLine, targetAccountId: string, counterAccountId = ""): Record<string, string> {
+  const common = { counter_account: counterAccountId, transfer_id: transferId, label: "", take_quantity: "", rewrite_from: "" };
   if (line.kind === "typed") {
     return { ...common, kind: "manual", group_by: "total", take: "fixed", take_amount: line.amount, when_sign: "any", target_mode: "fixed", target_account: targetAccountId };
   }
@@ -136,7 +140,7 @@ export function conditionChanges(existing: CarryConditionRow[], wanted: CarryCon
 }
 
 /** One part of what flows into a target account. */
-export type StreamEntry = { source: string; amount: string; lineId: string; quantity: string; denomination: string };
+export type StreamEntry = { source: string; amount: string; lineId: string; quantity: string; denomination: string; isCounter: boolean };
 
 /** Everything that flows into one target account. */
 export type Stream = { target: string; entries: StreamEntry[]; lines: CarryLine[] };
@@ -154,7 +158,7 @@ const byNumber = (left: string, right: string) => left.localeCompare(right, unde
 function entry(allocation: CarryForwardAllocation): StreamEntry {
   return {
     source: allocation.source_account, amount: amountOf(allocation.amount), lineId: allocation.line_id,
-    quantity: amountOf(allocation.quantity), denomination: allocation.denomination_currency,
+    quantity: amountOf(allocation.quantity), denomination: allocation.denomination_currency, isCounter: allocation.is_counter,
   };
 }
 
@@ -175,7 +179,7 @@ export function buildStreams(lines: CarryLine[], allocations: CarryForwardAlloca
     else if (line.row.targetMode === "same") unchanged.lines.push(line);
     else others.push(line);
   }
-  const same = (allocation: CarryForwardAllocation) => byId.get(allocation.line_id)?.row.targetMode === "same";
+  const same = (allocation: CarryForwardAllocation) => !allocation.is_counter && byId.get(allocation.line_id)?.row.targetMode === "same";
   for (const allocation of allocations) if (!same(allocation)) stream(allocation.target_account).entries.push(entry(allocation));
   for (const allocation of allocations) {
     if (!same(allocation)) continue;

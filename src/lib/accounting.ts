@@ -143,6 +143,7 @@ export type CarryForwardAllocation = {
   source_amount: Money | null;
   share: string;
   target_account: string;
+  is_counter: boolean;
   amount: Money | null;
   denomination_currency: string;
   quantity: Money | null;
