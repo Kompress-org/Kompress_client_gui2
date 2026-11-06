@@ -195,7 +195,7 @@ pub async fn list_carry_accounts(
     let response = AccountingClient::new(client.channel.clone())
         .list_carry_accounts(request)
         .await
-        .map_err(|error| super::command_error(error.into()))?
+        .map_err(super::command_error)?
         .into_inner();
     let target = client
         .get_accounting_period(id)
@@ -257,7 +257,7 @@ pub async fn copy_carry_accounts_closing_rules(
     AccountingClient::new(client.channel)
         .copy_carry_accounts_closing_rules(request)
         .await
-        .map_err(|error| super::command_error(error.into()))?;
+        .map_err(super::command_error)?;
     Ok(())
 }
 

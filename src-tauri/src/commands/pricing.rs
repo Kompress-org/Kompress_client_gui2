@@ -103,10 +103,10 @@ fn response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, 
                                 }
                             }
                         }
-                    } else if (key == "id"
+                    } else if key == "id"
                         || key == "revision"
                         || key.ends_with("_id")
-                        || key.ends_with("_revision"))
+                        || key.ends_with("_revision")
                     {
                         if let Some(number) = value.as_i64() {
                             *value = number.to_string().into();
