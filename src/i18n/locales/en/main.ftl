@@ -5220,3 +5220,7 @@ year-closing-to-opening = → { $account } opened
 year-closing-journals = Journals
 year-closing-root-total = Root { $root } total
 year-closing-not-posted = not posted yet
+year-closing-carried-directly = Carried directly
+year-closing-carry-direct = Carry directly
+year-closing-issue-direct = Directly carried accounts do not sum to zero; nothing was carried for them
+year-closing-direct-total = Without { $closing } / { $opening }, total

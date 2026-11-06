@@ -5239,3 +5239,7 @@ year-closing-to-opening = → { $account } otvorené
 year-closing-journals = Denníky
 year-closing-root-total = Spolu { $root }
 year-closing-not-posted = ešte nezaúčtované
+year-closing-carried-directly = Prenesené priamo
+year-closing-carry-direct = Preniesť priamo
+year-closing-issue-direct = Priamo prenášané účty nedávajú spolu nulu; neprenieslo sa nič
+year-closing-direct-total = Bez { $closing } / { $opening }, spolu

@@ -100,7 +100,7 @@ fn preview(mut response: proto::ListCarryAccountsResponse) -> Result<Value, Stri
             };
             if !matches!(
                 Action::try_from(rule.action),
-                Ok(Action::Include | Action::LeaveOut)
+                Ok(Action::Include | Action::LeaveOut | Action::CarryDirect)
             ) {
                 return Err("Invalid carry closing action".into());
             }

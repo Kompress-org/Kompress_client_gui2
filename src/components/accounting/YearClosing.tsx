@@ -20,8 +20,10 @@ import { uiTable } from "@/lib/uiTable";
 const SETTINGS = "carry_account_settings";
 const CLOSING = "carry_account_closing_rules";
 const RULES = "carry_account_rules";
-const statusKeys = { 1: "year-closing-closed", 2: "year-closing-left-out", 3: "year-closing-not-covered", 4: "year-closing-profit-loss", 5: "year-closing-conflict" } as const;
-const issueKeys = { 1: "year-closing-issue-target", 2: "year-closing-issue-closing", 3: "year-closing-issue-opening", 4: "year-closing-issue-mismatch", 5: "year-closing-issue-left", 6: "year-closing-issue-settings", 7: "year-closing-not-covered", 8: "year-closing-conflict", 9: "year-closing-partial", 10: "year-closing-issue-rules" } as const;
+const statusKeys = { 1: "year-closing-closed", 2: "year-closing-left-out", 3: "year-closing-not-covered", 4: "year-closing-profit-loss", 5: "year-closing-conflict", 6: "year-closing-carried-directly" } as const;
+const issueKeys = { 1: "year-closing-issue-target", 2: "year-closing-issue-closing", 3: "year-closing-issue-opening", 4: "year-closing-issue-mismatch", 5: "year-closing-issue-left", 6: "year-closing-issue-settings", 7: "year-closing-not-covered", 8: "year-closing-conflict", 9: "year-closing-partial", 10: "year-closing-issue-rules", 11: "year-closing-issue-direct" } as const;
+const actionKeys = { 1: "year-closing-include", 2: "year-closing-leave-out", 3: "year-closing-carry-direct" } as const;
+const nextAction = { 1: "leave_out", 2: "carry_direct", 3: "include" } as const;
 function MoneyText({ value }: { value: Money | null }) { return <>{value?.amount} {value?.currency}</>; }
 
 export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
@@ -92,7 +94,7 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
   const selectionRows = (rows: CarrySelection[]) => <table className="w-full text-sm"><tbody>{rows.map((row, index) => <tr key={`${row.account}:${index}`}>
     <td className="py-1"><AccountNumber value={row.account} /></td>
     <td><Badge variant="outline" title={row.deciding_rule_id === "0" ? undefined : t("year-closing-deciding-rule", { id: row.deciding_rule_id, rule: data?.closing_rules.find((rule) => rule.id === row.deciding_rule_id)?.label ?? row.deciding_rule_id })}>
-      <span aria-hidden="true">{row.status === CarryStatus.NotCovered || row.status === CarryStatus.Conflict ? "⚠" : row.status === CarryStatus.Closed ? "✓" : row.status === CarryStatus.LeftOut ? "−" : "↗"}</span> {t(statusKeys[row.status])}</Badge></td>
+      <span aria-hidden="true">{row.status === CarryStatus.NotCovered || row.status === CarryStatus.Conflict ? "⚠" : row.status === CarryStatus.Closed ? "✓" : row.status === CarryStatus.LeftOut ? "−" : row.status === CarryStatus.CarriedDirectly ? "⇄" : "↗"}</span> {t(statusKeys[row.status])}</Badge></td>
     <td className={uiTable.numericCell}><MoneyText value={row.balance} /></td>
   </tr>)}</tbody></table>;
   if (!eligible) return <FeedbackAlert tone="info">{t("year-closing-select-year")}</FeedbackAlert>;
@@ -130,7 +132,7 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
             {data.closing_rules.map((rule) => {
               const record = data.records[CLOSING].find((row) => row.id === rule.id);
               return <div className="flex items-center gap-2" key={rule.id}><span className="mr-auto font-mono">{rule.label}</span>
-                <Button size="sm" variant="outline" disabled={disabled || !record} onClick={() => record && void run(() => api.updateRecord(profile, CLOSING, record.id, { action: rule.action === CarryAction.Include ? "leave_out" : "include" }, record.revision))}>{t(rule.action === CarryAction.Include ? "year-closing-include" : "year-closing-leave-out")}</Button>
+                <Button size="sm" variant="outline" disabled={disabled || !record} onClick={() => record && void run(() => api.updateRecord(profile, CLOSING, record.id, { action: nextAction[rule.action] }, record.revision))}>{t(actionKeys[rule.action])}</Button>
                 {editable && <Button size="sm" variant="outline" disabled={disabled || !record} onClick={() => record && void run(() => remove(CLOSING, record))}>{t("year-closing-delete")}</Button>}
               </div>;
             })}
@@ -182,7 +184,7 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
               <td />
             </tr>)}
             <tr className="border-b font-semibold">
-              <td>{t("year-closing-root-total", { root: total.root })}</td>
+              <td>{total.direct ? t("year-closing-direct-total", { closing: data.settings.closing_account, opening: data.settings.opening_account }) : t("year-closing-root-total", { root: total.root })}</td>
               <td className={uiTable.numericCell}><MoneyText value={total.amount} /></td>
               <td />
               <td className={uiTable.numericCell}><MoneyText value={total.opening_amount} /></td>

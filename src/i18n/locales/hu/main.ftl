@@ -4925,3 +4925,7 @@ year-closing-to-opening = → { $account } megnyitva
 year-closing-journals = Naplók
 year-closing-root-total = { $root } összesen
 year-closing-not-posted = még nincs könyvelve
+year-closing-carried-directly = Közvetlenül átvitt
+year-closing-carry-direct = Közvetlen átvitel
+year-closing-issue-direct = A közvetlenül átvitt számlák összege nem nulla; semmi sem lett átvive
+year-closing-direct-total = { $closing } / { $opening } nélkül, összesen
