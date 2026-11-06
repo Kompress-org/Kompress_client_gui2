@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { api } from "@/api/tauri";
 import { useTranslation, translateError } from "@/i18n";
@@ -62,6 +62,7 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
   const editable = canEdit && !frozen && period.status !== PERIOD_CLOSED;
   const disabled = busy || !editable;
   const otherIssues = data?.issues.filter((issue) => issue.kind !== 7 && issue.kind !== 8 && issue.kind !== 9) ?? [];
+  const missingTargets = new Set(data?.issues.filter((issue) => issue.kind === 1).map((issue) => issue.account));
   const normalize = (value: string) => invoke<string>("normalize_account_number", { value });
   async function run(action: () => Promise<unknown>) {
     const request = ++sequence.current;
@@ -163,14 +164,34 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
           {otherIssues.length > 0 && <ul className="space-y-1 text-sm">{otherIssues.map((issue, index) => <li key={index}>{t(issueKeys[issue.kind])} {issue.account || issue.root} <MoneyText value={issue.amount} /></li>)}</ul>}
         </section>
       </div>
-      {frozen && <section className="space-y-2 rounded-lg border p-3">
-        <h3 className="font-semibold">{t("year-closing-transfers", { closing: data.settings?.closing_account ?? "…", opening: data.settings?.opening_account ?? "…" })}</h3>
-        <div className="flex flex-wrap gap-2">
-          {data.source && data.closing_journal_ids.map((id) => <Button key={id} variant="link" onClick={() => onJournal(data.source!.profile_name, data.source!.id, id)}>{t("year-closing-closing-journal", { id })}</Button>)}
-          {data.opening_journal_ids.map((id) => <Button key={id} variant="link" onClick={() => onJournal(profile, period.id, id)}>{t("year-closing-opening-journal", { id })}</Button>)}
-        </div>
-        <table className="w-full text-sm"><thead><tr><th className="text-left">{t("accounting-carry-source")}</th><th className="text-left">{t("accounting-carry-target")}</th><th className="text-right">{t("year-closing-closed")}</th><th className="text-right">{t("accounting-opening")}</th></tr></thead>
-          <tbody>{data.visible_rows.map((row, index) => <tr key={index}><td><AccountNumber value={row.account || row.root} /></td><td><AccountNumber value={row.target_account} /></td><td className={uiTable.numericCell}><MoneyText value={row.amount} /></td><td className={uiTable.numericCell}><MoneyText value={row.opening_amount} /></td></tr>)}</tbody>
+      {data.settings && <section className="space-y-2 rounded-lg border p-3">
+        <h3 className="font-semibold">{frozen ? t("year-closing-transfers", { closing: data.settings.closing_account, opening: data.settings.opening_account }) : t("year-closing-if-closed-now")}</h3>
+        <table className="w-full text-sm"><thead><tr>
+          <th className="text-left">{t("year-closing-old-account")}</th>
+          <th className="text-right">{t("year-closing-to-closing", { account: data.settings.closing_account })}</th>
+          <th className="text-left">{t("year-closing-new-account")}</th>
+          <th className="text-right">{t("year-closing-to-opening", { account: data.settings.opening_account })}</th>
+          <th className="text-left">{t("year-closing-journals")}</th>
+        </tr></thead>
+          <tbody>{data.visible_rows.map((total) => <Fragment key={total.root}>
+            {data.internal_rows.filter((row) => row.root === total.root).map((row) => <tr key={row.account}>
+              <td><AccountNumber value={row.account} /></td>
+              <td className={uiTable.numericCell}><MoneyText value={row.amount} /></td>
+              <td>{missingTargets.has(row.target_account) && <span title={t("year-closing-issue-target")}>⚠ </span>}<AccountNumber value={row.target_account} /></td>
+              <td className={uiTable.numericCell}><MoneyText value={row.opening_amount} /></td>
+              <td />
+            </tr>)}
+            <tr className="border-b font-semibold">
+              <td>{t("year-closing-root-total", { root: total.root })}</td>
+              <td className={uiTable.numericCell}><MoneyText value={total.amount} /></td>
+              <td />
+              <td className={uiTable.numericCell}><MoneyText value={total.opening_amount} /></td>
+              <td>{total.closing_journal_id === "0" && total.opening_journal_id === "0" ? <span className="font-normal text-muted-foreground">{t("year-closing-not-posted")}</span> : <>
+                {data.source && total.closing_journal_id !== "0" && <Button variant="link" onClick={() => onJournal(data.source!.profile_name, data.source!.id, total.closing_journal_id)}>{t("year-closing-closing-journal", { id: total.closing_journal_id })}</Button>}
+                {total.opening_journal_id !== "0" && <Button variant="link" onClick={() => onJournal(profile, period.id, total.opening_journal_id)}>{t("year-closing-opening-journal", { id: total.opening_journal_id })}</Button>}
+              </>}</td>
+            </tr>
+          </Fragment>)}</tbody>
         </table>
       </section>}
     </>}
