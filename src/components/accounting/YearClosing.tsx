@@ -1,0 +1,178 @@
+import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { api } from "@/api/tauri";
+import { useTranslation, translateError } from "@/i18n";
+import { PERIOD_CLOSED, PERIOD_YEAR, type AccountingPeriod } from "@/lib/accounting";
+import { CarryAction, CarryStatus, type CarryAccounts, type CarryRecord, type CarrySelection } from "@/lib/carryAccounts";
+import { accountId } from "@/lib/carryForwardRecords";
+import type { Money } from "@/lib/money";
+import { AccountNumberInput } from "@/components/records/AccountNumberInput";
+import { AccountNumber } from "./AccountNumber";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
+import { FeedbackAlert } from "@/components/layout/FeedbackAlert";
+import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
+import { uiTable } from "@/lib/uiTable";
+
+const SETTINGS = "carry_account_settings";
+const CLOSING = "carry_account_closing_rules";
+const RULES = "carry_account_rules";
+const statusKeys = { 1: "year-closing-closed", 2: "year-closing-left-out", 3: "year-closing-not-covered", 4: "year-closing-profit-loss", 5: "year-closing-conflict" } as const;
+const issueKeys = { 1: "year-closing-issue-target", 2: "year-closing-issue-closing", 3: "year-closing-issue-opening", 4: "year-closing-issue-mismatch", 5: "year-closing-issue-left", 6: "year-closing-issue-settings", 7: "year-closing-not-covered", 8: "year-closing-conflict", 9: "year-closing-partial", 10: "year-closing-issue-rules" } as const;
+function MoneyText({ value }: { value: Money | null }) { return <>{value?.amount} {value?.currency}</>; }
+
+export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
+  profile: string; period: AccountingPeriod; mode: "basic" | "exact"; canEdit: boolean;
+  onJournal: (profile: string, period: string, journal: string) => void;
+}) {
+  const { t } = useTranslation();
+  const confirm = useConfirm();
+  const [data, setData] = useState<CarryAccounts>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(true);
+  const [closing, setClosing] = useState("");
+  const [opening, setOpening] = useState("");
+  const [level, setLevel] = useState("");
+  const [account, setAccount] = useState<string | null>(null);
+  const [sourceRoot, setSourceRoot] = useState("");
+  const [targetRoot, setTargetRoot] = useState("");
+  const sequence = useRef(0);
+  const eligible = period.period_type === PERIOD_YEAR && !!period.previous_period_id && period.previous_period_id !== "0";
+  useEffect(() => {
+    if (!eligible) { setBusy(false); return; }
+    const request = ++sequence.current;
+    setBusy(true);
+    api.listCarryAccounts(period.id).then((next) => {
+      if (sequence.current !== request) return;
+      setData(next);
+      setClosing(next.settings?.closing_account ?? "");
+      setOpening(next.settings?.opening_account ?? "");
+      setLevel(next.settings ? String(next.settings.root_level) : "");
+      setSettingsOpen(!next.settings);
+    }).catch((cause) => { if (sequence.current === request) setError(translateError(cause)); })
+      .finally(() => { if (sequence.current === request) setBusy(false); });
+    return () => { ++sequence.current; };
+  }, [period.id, eligible]);
+  const settings = data?.records[SETTINGS][0];
+  const frozen = data?.source?.status === PERIOD_CLOSED;
+  const editable = canEdit && !frozen && period.status !== PERIOD_CLOSED;
+  const disabled = busy || !editable;
+  const otherIssues = data?.issues.filter((issue) => issue.kind !== 7 && issue.kind !== 8 && issue.kind !== 9) ?? [];
+  const normalize = (value: string) => invoke<string>("normalize_account_number", { value });
+  async function run(action: () => Promise<unknown>) {
+    const request = ++sequence.current;
+    setBusy(true); setError("");
+    try {
+      await action();
+      // A successful write invalidates the old preview even if refreshing fails.
+      if (request !== sequence.current) return;
+      setData(undefined);
+      const next = await api.listCarryAccounts(period.id);
+      if (request !== sequence.current) return;
+      setData(next);
+      setClosing(next.settings?.closing_account ?? ""); setOpening(next.settings?.opening_account ?? "");
+      setLevel(next.settings ? String(next.settings.root_level) : "");
+      setSettingsOpen(!next.settings);
+    } catch (cause) { if (request === sequence.current) setError(translateError(cause)); }
+    finally { if (request === sequence.current) setBusy(false); }
+  }
+  function remove(table: string, row: CarryRecord) { return api.deleteRecord(profile, table, row.id, row.revision); }
+  function addClosing(what: { account_type: "A" | "P" } | { account_number: string }) {
+    return run(async () => {
+      if (!settings) return;
+      await api.createRecord(profile, CLOSING, { settings_id: settings.id, ...what, ...("account_number" in what ? { account_number: await normalize(what.account_number) } : {}), action: "include" });
+      setAccount(null);
+    });
+  }
+  const selectionRows = (rows: CarrySelection[]) => <table className="w-full text-sm"><tbody>{rows.map((row, index) => <tr key={`${row.account}:${index}`}>
+    <td className="py-1"><AccountNumber value={row.account} /></td>
+    <td><Badge variant="outline" title={row.deciding_rule_id === "0" ? undefined : t("year-closing-deciding-rule", { id: row.deciding_rule_id, rule: data?.closing_rules.find((rule) => rule.id === row.deciding_rule_id)?.label ?? row.deciding_rule_id })}>
+      <span aria-hidden="true">{row.status === CarryStatus.NotCovered || row.status === CarryStatus.Conflict ? "⚠" : row.status === CarryStatus.Closed ? "✓" : row.status === CarryStatus.LeftOut ? "−" : "↗"}</span> {t(statusKeys[row.status])}</Badge></td>
+    <td className={uiTable.numericCell}><MoneyText value={row.balance} /></td>
+  </tr>)}</tbody></table>;
+  if (!eligible) return <FeedbackAlert tone="info">{t("year-closing-select-year")}</FeedbackAlert>;
+  return <div className="space-y-4">
+    <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">{t("year-closing-title")}</h2><Button variant="outline" disabled={busy} onClick={() => void run(async () => {})}>{t("msg-refresh")}</Button></div>
+    {error && <FeedbackAlert tone="warning">{error}</FeedbackAlert>}
+    {busy && <p role="status">{t("accounting-loading")}</p>}
+    {!data && !busy && <Button variant="outline" onClick={() => void run(async () => {})}>{t("msg-refresh")}</Button>}
+    {data && <>
+      {frozen && <Badge variant="outline">{t("accounting-final")}</Badge>}
+      <Disclosure open={settingsOpen} onOpenChange={setSettingsOpen} className="rounded-lg border p-3">
+        <DisclosureTrigger>{t("year-closing-settings")} · {t(mode === "basic" ? "year-closing-basic" : "year-closing-exact")}</DisclosureTrigger>
+        <DisclosureContent><fieldset disabled={disabled} className="grid gap-3 sm:grid-cols-3">
+          <div><Label htmlFor="year-closing-account">{t("year-closing-closing-account")}</Label><AccountNumberInput id="year-closing-account" profile={data.source?.profile_name ?? ""} value={closing} onChange={setClosing} /></div>
+          <div><Label htmlFor="year-opening-account">{t("year-closing-opening-account")}</Label><AccountNumberInput id="year-opening-account" profile={profile} value={opening} onChange={setOpening} /></div>
+          <div><Label htmlFor="year-root-level">{t("year-closing-root-level")}</Label><Input id="year-root-level" type="number" value={level} onChange={(event) => setLevel(event.target.value)} /></div>
+          {editable && <Button disabled={busy || !closing || !opening || !level || !data.source} onClick={() => void run(async () => {
+            const values = { closing_account: await accountId(data.source!.profile_name, closing), opening_account: await accountId(profile, opening), root_level: level, target_period_id: period.id };
+            if (settings) await api.updateRecord(profile, SETTINGS, settings.id, values, settings.revision);
+            else await api.createRecord(profile, SETTINGS, values);
+          })}>{t("common-save")}</Button>}
+        </fieldset></DisclosureContent>
+      </Disclosure>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <div className="space-y-4">
+          <section className="space-y-3 rounded-lg border p-3">
+            <h3 className="font-semibold">{t("year-closing-rules", { account: data.settings?.closing_account ?? "…" })}</h3>
+            {editable && <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" disabled={disabled || !settings} onClick={() => void addClosing({ account_type: "A" })}>{t("year-closing-assets")}</Button>
+              <Button size="sm" variant="outline" disabled={disabled || !settings} onClick={() => void addClosing({ account_type: "P" })}>{t("year-closing-liabilities")}</Button>
+              <Button size="sm" variant="outline" disabled={disabled || !settings} onClick={() => setAccount("")}>{t("year-closing-add-account")}</Button>
+              <Button size="sm" variant="outline" disabled={disabled || !settings || data.closing_rules.length > 0} onClick={() => void run(() => api.copyCarryAccountsClosingRules(period.id))}>{t("year-closing-copy")}</Button>
+            </div>}
+            {account !== null && editable && <div className="flex gap-2"><AccountNumberInput profile={data.source?.profile_name ?? ""} value={account} onChange={setAccount} autoFocus /><Button disabled={disabled || !account} onClick={() => void addClosing({ account_number: account })}>{t("accounting-carry-add")}</Button><Button variant="outline" onClick={() => setAccount(null)}>{t("common-cancel")}</Button></div>}
+            {data.closing_rules.map((rule) => {
+              const record = data.records[CLOSING].find((row) => row.id === rule.id);
+              return <div className="flex items-center gap-2" key={rule.id}><span className="mr-auto font-mono">{rule.label}</span>
+                <Button size="sm" variant="outline" disabled={disabled || !record} onClick={() => record && void run(() => api.updateRecord(profile, CLOSING, record.id, { action: rule.action === CarryAction.Include ? "leave_out" : "include" }, record.revision))}>{t(rule.action === CarryAction.Include ? "year-closing-include" : "year-closing-leave-out")}</Button>
+                {editable && <Button size="sm" variant="outline" disabled={disabled || !record} onClick={() => record && void run(() => remove(CLOSING, record))}>{t("year-closing-delete")}</Button>}
+              </div>;
+            })}
+            <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={data.settings?.allow_partial_roots ?? false} disabled={disabled || !settings} onChange={(event) => {
+              const checked = event.target.checked;
+              void run(async () => {
+                if (checked && !await confirm({ title: t("year-closing-partial-confirm") })) return;
+                await api.updateRecord(profile, SETTINGS, settings!.id, { allow_partial_roots: String(checked) }, settings!.revision);
+              });
+            }} />{t("year-closing-allow-partial")}</label>
+          </section>
+          <section className="space-y-2 rounded-lg border p-3">
+            <h3 className="font-semibold">{t("year-closing-account-rules")}</h3>
+            {data.records[RULES].map((row) => <div className="flex items-center gap-2" key={row.id}><AccountNumber value={row.data.source_root} /><span>→</span><AccountNumber value={row.data.target_root} />{editable && <Button className="ml-auto" size="sm" variant="outline" disabled={disabled} onClick={() => void run(() => remove(RULES, row))}>{t("year-closing-delete")}</Button>}</div>)}
+            {editable && settings && <fieldset disabled={disabled} className="flex items-end gap-2">
+              <div className="min-w-0"><Label htmlFor="carry-source-root">{t("accounting-carry-source")}</Label><AccountNumberInput id="carry-source-root" profile={data.source?.profile_name ?? ""} value={sourceRoot} onChange={setSourceRoot} /></div><span>→</span>
+              <div className="min-w-0"><Label htmlFor="carry-target-root">{t("accounting-carry-target")}</Label><AccountNumberInput id="carry-target-root" profile={profile} value={targetRoot} onChange={setTargetRoot} /></div>
+              <Button disabled={disabled || !sourceRoot || !targetRoot} onClick={() => void run(async () => {
+                await api.createRecord(profile, RULES, { settings_id: settings.id, source_root: await normalize(sourceRoot), target_root: await normalize(targetRoot) });
+                setSourceRoot(""); setTargetRoot("");
+              })}>{t("accounting-carry-add")}</Button>
+            </fieldset>}
+          </section>
+        </div>
+        <section className="space-y-3 rounded-lg border p-3" aria-label={t("year-closing-preview")}>
+          <p className={`text-xl font-semibold ${data.balanced === null ? "" : data.balanced ? "text-success-text" : "text-destructive"}`}>{t("year-closing-would-end", { account: data.settings?.closing_account ?? "…" })} <MoneyText value={data.closing_account_balance} /></p>
+          {data.not_covered_count > 0 && <FeedbackAlert tone="warning">⚠ {t("year-closing-uncovered-summary", { count: data.not_covered_count })} <MoneyText value={data.not_covered_total} /></FeedbackAlert>}
+          {selectionRows(data.accounts.filter((row) => row.status === CarryStatus.NotCovered || row.status === CarryStatus.Conflict))}
+          {data.partial_roots.map((root) => <FeedbackAlert tone="warning" key={root.root}>⚠ <AccountNumber value={root.root} /> · {t("year-closing-partial")}<div>{t("year-closing-closed")}: <MoneyText value={root.closed} /> · {t("year-closing-kept")}: <MoneyText value={root.kept} /></div></FeedbackAlert>)}
+          <Disclosure><DisclosureTrigger>{t("year-closing-other-accounts")}</DisclosureTrigger><DisclosureContent>{selectionRows(data.accounts.filter((row) => row.status !== CarryStatus.NotCovered && row.status !== CarryStatus.Conflict))}</DisclosureContent></Disclosure>
+          {otherIssues.length > 0 && <ul className="space-y-1 text-sm">{otherIssues.map((issue, index) => <li key={index}>{t(issueKeys[issue.kind])} {issue.account || issue.root} <MoneyText value={issue.amount} /></li>)}</ul>}
+        </section>
+      </div>
+      {frozen && <section className="space-y-2 rounded-lg border p-3">
+        <h3 className="font-semibold">{t("year-closing-transfers", { closing: data.settings?.closing_account ?? "…", opening: data.settings?.opening_account ?? "…" })}</h3>
+        <div className="flex flex-wrap gap-2">
+          {data.source && data.closing_journal_ids.map((id) => <Button key={id} variant="link" onClick={() => onJournal(data.source!.profile_name, data.source!.id, id)}>{t("year-closing-closing-journal", { id })}</Button>)}
+          {data.opening_journal_ids.map((id) => <Button key={id} variant="link" onClick={() => onJournal(profile, period.id, id)}>{t("year-closing-opening-journal", { id })}</Button>)}
+        </div>
+        <table className="w-full text-sm"><thead><tr><th className="text-left">{t("accounting-carry-source")}</th><th className="text-left">{t("accounting-carry-target")}</th><th className="text-right">{t("year-closing-closed")}</th><th className="text-right">{t("accounting-opening")}</th></tr></thead>
+          <tbody>{data.visible_rows.map((row, index) => <tr key={index}><td><AccountNumber value={row.account || row.root} /></td><td><AccountNumber value={row.target_account} /></td><td className={uiTable.numericCell}><MoneyText value={row.amount} /></td><td className={uiTable.numericCell}><MoneyText value={row.opening_amount} /></td></tr>)}</tbody>
+        </table>
+      </section>}
+    </>}
+  </div>;
+}

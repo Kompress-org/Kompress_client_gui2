@@ -1,3 +1,4 @@
+import type { CarryAccounts } from "@/lib/carryAccounts";
 import { applyKeybindingSettings } from "@/lib/keybindingSettings";
 import type { GuideSurface } from "@/lib/keybindings";
 import { eshopApi } from "@/features/eshop/api";
@@ -415,6 +416,8 @@ export const api = {
   finalizeFinancialReports: (request: FinancialReportRequest) => invoke<unknown>("finalize_financial_reports", { request }).then(parseSavedFinancialReport),
   getFinancialReport: (profileName: string, reportId: string) => invoke<unknown>("get_financial_report", { profileName, reportId }).then(parseSavedFinancialReport),
   listFinancialReports: (profileName: string, beforeId = "0") => invoke<unknown>("list_financial_reports", { profileName, beforeId }).then(parseFinancialReportPage),
+  listCarryAccounts: (targetPeriodId: string) => invoke<CarryAccounts>("list_carry_accounts", { targetPeriodId }),
+  copyCarryAccountsClosingRules: (targetPeriodId: string) => invoke<void>("copy_carry_accounts_closing_rules", { targetPeriodId }),
   listCarryForward: (targetPeriodId: string) =>
     invoke<CarryForward>("list_carry_forward", { targetPeriodId }),
 

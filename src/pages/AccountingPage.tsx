@@ -1,3 +1,5 @@
+import { YearClosing } from "@/components/accounting/YearClosing";
+import { carryAccountsMode } from "@/lib/modules";
 import { AccountNumber } from "@/components/accounting/AccountNumber";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Toolbar, ToolbarField } from "@/components/layout/Toolbar";
@@ -123,6 +125,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   const [accountQuery, setAccountQuery] = useState("");
   const modules = useModuleConfiguration(moduleScope(profile));
   const moduleBlocked = moduleUnavailable(modules, ACCOUNTING_MODULE);
+  const carryMode = !modules.loading && !modules.error ? carryAccountsMode(modules.configuration) : null;
   const carryManual = !moduleUnavailable(modules, "carry_manual");
   const canManage = canManageAccounting(auth.permissions);
   const periodState = profilePeriod(periods);
@@ -304,6 +307,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
           { value: "reports", label: t("financial-title") },
           { value: "journal", label: t("accounting-journal-title") },
           { value: "opening", label: t("accounting-opening-balances") },
+          ...(carryMode ? [{ value: "closing", label: t("year-closing-title") }] : []),
           { value: "periods", label: t("accounting-periods-closing") },
         ]}
       >
@@ -333,6 +337,12 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
               onOpenLine={(lineId) => openRecords(CARRY_FORWARD_LINES, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "opening" }, lineId)} />
           </>}
         </TabsContent>
+        {carryMode && <TabsContent value="closing">
+          {selectedPeriod ? <YearClosing key={`${selectedPeriod.id}:${revision}:${modules.revision}`} profile={profile} period={selectedPeriod} mode={carryMode}
+            canEdit={!approval.approved && ["carry_account_settings", "carry_account_rules", "carry_account_closing_rules"].every((table) => ["insert", "update", "delete"].every((action) => permitsTable(auth.permissions, profile, table, action)))}
+            onJournal={(journalProfile, periodId, journalId) => navigate(accountingLocation(journalProfile, periodId, "journal", "", false, journalId))} />
+            : <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} />}
+        </TabsContent>}
         <TabsContent value="periods" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">{t("accounting-periods-closing")}</h2><p className={uiText.help}>{t("accounting-period-management-help")}</p></div>{canManage && !approval.approved && (!selectedPeriod || (selectedPeriod.status === PERIOD_OPEN && journals.length === 0)) && <Button variant="outline" disabled={busy} onClick={() => void openConfigure()}>{t(selectedPeriod ? "accounting-edit-profile-dates" : "accounting-create-period")}</Button>}</div>
           {!selectedPeriod && <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} />}

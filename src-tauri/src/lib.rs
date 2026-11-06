@@ -167,6 +167,8 @@ pub fn run() {
             commands::accounting::get_financial_report,
             commands::accounting::list_financial_reports,
             commands::accounting::list_carry_forward,
+            commands::carry_accounts::list_carry_accounts,
+            commands::carry_accounts::copy_carry_accounts_closing_rules,
             commands::import_workflow::read_import_csv,
             commands::import_workflow::inspect_import_csv,
             commands::import_workflow::preview_import_csv,

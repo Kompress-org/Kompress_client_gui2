@@ -39,7 +39,7 @@ export type ModuleDataAccessUpdate = {
   decision: ModuleDataAccessDecision;
 };
 
-export const ModuleRole = { AccountingEngine: 1 } as const;
+export const ModuleRole = { AccountingEngine: 1, YearCarry: 2 } as const;
 export type ModuleRole = typeof ModuleRole[keyof typeof ModuleRole];
 export type ModuleFieldType = { name: string; required_modules: string[] };
 export type ModuleColumnRole = { module_id: string; name: string };
@@ -86,7 +86,7 @@ export function parseModuleConfiguration(value: unknown): ModuleConfiguration {
   if (!Array.isArray(raw.modules)) throw new Error("Missing module descriptors");
   const modules: ModuleDescriptor[] = raw.modules.map((module: any) => {
     if (!module || !available_modules.includes(module.id) || !Array.isArray(module.exclusive_roles)
-      || module.exclusive_roles.some((role: unknown) => role !== ModuleRole.AccountingEngine)
+      || module.exclusive_roles.some((role: unknown) => role !== ModuleRole.AccountingEngine && role !== ModuleRole.YearCarry)
       || new Set(module.exclusive_roles).size !== module.exclusive_roles.length
       || !Array.isArray(module.field_types) || module.field_types.some((type: any) => !type
         || typeof type.name !== "string" || !/^[a-z][a-z0-9_]*$/.test(type.name)
@@ -190,4 +190,10 @@ export function moduleAllowsFieldType(configuration: ModuleConfiguration | null,
   const providers = configuration.modules.filter((module) => module.field_types.some((type) => type.name === normalized));
   return providers.length === 0 || providers.some((module) => configuration.effective_modules.includes(module.id)
     && module.field_types.find((type) => type.name === normalized)!.required_modules.every((id) => configuration.effective_modules.includes(id)));
+}
+
+export function carryAccountsMode(configuration: ModuleConfiguration | null): "basic" | "exact" | null {
+  if (configuration?.selected_modules.includes("carry_basic")) return "basic";
+  if (configuration?.selected_modules.includes("carry_exact")) return "exact";
+  return null;
 }
