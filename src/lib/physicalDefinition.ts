@@ -1,10 +1,11 @@
-import type { ConversionDefinition, RowCurrencyDefinition } from "@/api/tauri";
+import type { ConversionDefinition, RowCurrencyDefinition, SourcedValueDefinition } from "@/api/tauri";
 
 export type PhysicalColumn = {
   column_id: string;
   name: string;
   field_type: string;
   generated_from: string;
+  sourced_value?: SourcedValueDefinition | null;
   linked_value?: { link_column: string; source_column: string };
   system: boolean;
   removable: boolean;
@@ -13,6 +14,7 @@ export type PhysicalColumn = {
 export type NewPhysicalColumn = {
   name: string;
   field_type: string;
+  sourced_value?: SourcedValueDefinition | null;
   linked_value: { link_column: string; source_column: string } | null;
   indexed: boolean;
   quantity_ledger: boolean;
@@ -49,6 +51,7 @@ export function physicalColumnDefinition(column: NewPhysicalColumn) {
   return column.linked_value
     ? { name: column.name, linked_value: column.linked_value, required: column.required }
     : { name: column.name, field_type: column.field_type, quantity_ledger: column.quantity_ledger,
+        ...(column.sourced_value ? { sourced_value: column.sourced_value } : {}),
         currency: column.currency, ...(column.row_currency ? { row_currency: column.row_currency } : {}),
         ...(column.conversion ? { conversion: column.conversion } : {}), required: column.required, rounding: column.rounded ? 1 : 0 };
 }

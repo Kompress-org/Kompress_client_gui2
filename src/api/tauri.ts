@@ -132,6 +132,8 @@ export type SearchTableResponse = { hits: SearchHit[]; total_count: number };
 export type ReindexResponse = { row_count: number; affected_tables: number };
 export type GeneratedColumnAlias = { generated_name: string; alias: string };
 export type LinkedValueDefinition = { link_column: string; source_column: string };
+export type ValueSourceDefinition = { source: { Table: { table: string; column: string } } | { Manual: Record<string, never> } };
+export type SourcedValueDefinition = { sources: ValueSourceDefinition[] };
 export type TableColumnDefinition = {
   name: string;
   field_type?: string;
@@ -141,6 +143,7 @@ export type TableColumnDefinition = {
   required?: boolean;
   boolean_ledger?: 0 | 1 | 2;
   linked_value?: LinkedValueDefinition | null;
+  sourced_value?: SourcedValueDefinition | null;
   row_currency?: RowCurrencyDefinition | null;
   conversion?: ConversionDefinition | null;
 };

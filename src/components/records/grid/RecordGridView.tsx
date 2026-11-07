@@ -1,3 +1,5 @@
+import { SourcedValueInput } from "@/components/records/SourcedValueInput";
+import { applySourcedValuePayload, clearSourcedDependents, selectedValueSource, sourcedValueIsManual, ValueSourceKind } from "@/lib/forms/sourcedValues";
 import { AccountNumber } from "@/components/accounting/AccountNumber";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/lib/temporal";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -182,11 +184,19 @@ function rowFromHit(hit: any, fields: readonly FieldDefinition[]): GridRow {
     __new: "false",
   };
   for (const field of fields) row[field.dataKey] = data[field.dataKey] == null ? "" : String(data[field.dataKey]);
+  const links = hit?.resolved_links ?? data.resolved_links ?? {};
+  for (const field of fields.filter((field) => field.hiddenFromForms && field.isLink)) {
+    const link = (links as any)[field.dataKey];
+    if (link?.saved && String(link.id) === row[field.dataKey]) {
+      row[`__sourceVersion_${field.dataKey}`] = String(link.saved.version);
+      row[`__sourceDisplay_${field.dataKey}`] = linkDisplayValue(link.saved.row_display_values ?? []);
+    }
+  }
   return row;
 }
 
 function editableFields(fields: readonly FieldDefinition[]) {
-  return fields.filter((field) => !field.isComputed && !field.dataKey.startsWith("__"));
+  return fields.filter((field) => !field.hiddenFromForms && !field.isComputed && !field.dataKey.startsWith("__"));
 }
 
 function rowChanged(row: GridRow, baseline?: GridRow): boolean {
@@ -491,16 +501,16 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const dataColumns = fields.map((field): ColDef<GridRow> => {
       const type = field.dataType.toLowerCase();
       const validationIndex = fieldIndexByKey.get(field.dataKey) ?? -1;
-      const choices = field.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validations[validationIndex]) ?? (field.currencyChoice ? ["", ...currencyCodes] : null);
+      const choices = field.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validations[validationIndex]) ?? (field.valueSource ? ["", ...field.valueSource.options.map((option) => option.value)] : field.currencyChoice ? ["", ...currencyCodes] : null);
       const references = field.catalogReference ? catalogReferenceChoices(pricingCatalog.tables, field.catalogReference) : null;
       return {
         field: field.dataKey,
         headerName: field.originalDisplayName,
         ...(field.fixedCurrency ? { valueGetter: () => field.fixedCurrency } : {}),
-        hide: hiddenColumns.has(field.dataKey),
+        hide: field.hiddenFromForms || hiddenColumns.has(field.dataKey),
         minWidth: type.includes("text") ? 180 : 130,
         flex: type.includes("text") ? 1.3 : 1,
-        editable: (params) => !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
+        editable: (params) => !field.hiddenFromForms && sourcedValueIsManual(fields, field, (key) => params.data?.[key] ?? "") && !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
           && !conversionInputLocked(fields, field, (key) => params.data?.[key] ?? "")
           && (params.data?.__new === "true" ? canInsert : canUpdate),
         filter: true,
@@ -511,10 +521,26 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         cellEditorParams: references ? { values: ["", ...references.map((choice) => choice.value)] } : choices ? { values: choices } : type.includes("bool") ? { values: ["", "true", "false"] } : temporalInputType(type) ? { useFormatter: true } : undefined,
         valueFormatter: type === "exchange_rate_mode" ? (params) => params.value ? rateModeLabel(String(params.value)) : "" : references ? (params) => params.value ? references.find((choice) => choice.value === String(params.value))?.label ?? tr("pricing-selection-unavailable") : ""
           : (params) => formatFieldValue(String(params.value ?? ""), type),
+        ...(field.sourcedBy ? { cellRenderer: (params: any) => {
+          const row = params.data as GridRow | undefined;
+          if (!row || sourcedValueIsManual(fields, field, (key) => row[key] ?? "")) return formatFieldValue(String(params.value ?? ""), type);
+          const source = selectedValueSource(fields, field, (key) => row[key] ?? "");
+          const link = source?.kind === ValueSourceKind.Table ? source.linkColumn : "";
+          return <SourcedValueInput profile={profile} source={source} value={row[field.dataKey] ?? ""} type={type}
+            link={row[link] ?? ""} display={row[`__sourceDisplay_${link}`]} editable={!saving && !loading && (row.__new === "true" ? canInsert : canUpdate)}
+            onSelect={(id, values) => {
+              row[`__sourceDisplay_${link}`] = linkDisplayValue(values);
+              delete row[`__sourceVersion_${link}`];
+              params.node.setDataValue(link, id);
+            }} onClear={() => {
+              delete row[`__sourceDisplay_${link}`]; delete row[`__sourceVersion_${link}`];
+              params.node.setDataValue(link, "");
+            }} />;
+        }, autoHeight: true } : {}),
         ...(field.isAccountNumber ? { cellRenderer: (params: { value: unknown }) => <AccountNumber value={String(params.value ?? "")} /> } : {}),
         valueParser: temporalInputType(type) ? (params) => parseTemporal(String(params.newValue ?? "")) : undefined,
         cellClassRules: {
-          "record-grid-cell-computed": () => field.isComputed,
+          "record-grid-cell-computed": (params) => field.isComputed || !sourcedValueIsManual(fields, field, (key) => params.data?.[key] ?? ""),
           "record-grid-cell-dirty": (params) => {
             const baseline = params.data ? baselineRef.current.get(params.data.__key) : undefined;
             return !!params.data && (params.data.__new === "true" || params.data[field.dataKey] !== baseline?.[field.dataKey]);
@@ -529,7 +555,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       };
     });
     return [rowNumber, idColumn, ...dataColumns];
-  }, [canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes]);
+  }, [canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes, profile, saving, loading]);
 
   function handleCellChange(event: CellValueChangedEvent<GridRow>) {
     const row = event.data;
@@ -540,6 +566,12 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const pending = scriptRunners.current.get(row.__key);
     if (pending) { pending.runner.cancel(); pending.key = ""; }
     row[fieldKey] = row[fieldKey] == null ? "" : String(row[fieldKey]);
+    clearSourcedDependents(fields, fields[fieldIndex], (key) => { row[key] = ""; delete row[`__sourceDisplay_${key}`]; delete row[`__sourceVersion_${key}`]; });
+    for (const output of fields.filter((field) => field.sourcedBy)) {
+      const source = selectedValueSource(fields, output, (key) => row[key] ?? "");
+      if (source?.kind === ValueSourceKind.Table && source.linkColumn === fieldKey) row[output.dataKey] = "";
+    }
+    event.api.refreshCells({ rowNodes: [event.node], force: true });
     if (fields[fieldIndex].dataType === "exchange_rate_mode") {
       clearRateModeInputs(fields, fields[fieldIndex], row[fieldKey], (key) => { row[key] = ""; });
       event.api.refreshCells({ rowNodes: [event.node], force: true });
@@ -665,8 +697,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         continue;
       }
       const values = fields.map((field) => row[field.dataKey] ?? "");
-      const validationError = validateFormBeforeSave(fields, values, validations.map((validation, index) => fields[index]?.isComputed ? null : validation))
-        ?? fields.map((field, index) => field.isComputed ? null : fieldError(field, values[index], validations[index])).find(Boolean)
+      const validationError = validateFormBeforeSave(fields, values, validations.map((validation, index) => fields[index]?.isComputed || !sourcedValueIsManual(fields, fields[index], (key) => row[key] ?? "") ? null : validation))
+        ?? fields.map((field, index) => field.isComputed || !sourcedValueIsManual(fields, field, (key) => row[key] ?? "") ? null : fieldError(field, values[index], validations[index])).find(Boolean)
         ?? null;
       if (validationError) {
         failed.set(row.__key, validationError);
@@ -678,6 +710,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           ? [[field.dataKey, row[field.dataKey] ?? ""]]
           : []
       )));
+      applySourcedValuePayload(fields, (key) => row[key] ?? "", payload, Object.fromEntries(fields.flatMap((field) =>
+        row[`__sourceVersion_${field.dataKey}`] ? [[field.dataKey, { id: row[field.dataKey], saved: { version: row[`__sourceVersion_${field.dataKey}`] } }]] : [])));
       try {
         const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
         if (createOperation) createOperations.current.set(row.__key, createOperation);
@@ -769,7 +803,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="max-h-80 w-56">
-            {fields.map((field) => (
+            {fields.filter((field) => !field.hiddenFromForms).map((field) => (
               <DropdownMenuCheckboxItem
                 key={field.dataKey}
                 checked={!hiddenColumns.has(field.dataKey)}

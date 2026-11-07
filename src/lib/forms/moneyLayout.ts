@@ -1,3 +1,4 @@
+import { orderSourcedValueFields } from "./sourcedValues.ts";
 import { translate as tr } from "@/i18n";
 import type { FieldDefinition } from "./state";
 
@@ -32,7 +33,7 @@ export function layOutMoneyFields(defs: FieldDefinition[], structure: any): Fiel
     placed.add(def.dataKey);
     return [{ ...def, ...(editable.has(def.dataKey) ? { currencyChoice: true } : {}), ...(sourced.has(def.dataKey) ? { sourcedCurrency: true } : {}) }];
   });
-  return [...fields, ...defs.filter((def) => !placed.has(def.dataKey))];
+  return orderSourcedValueFields([...fields, ...defs.filter((def) => !placed.has(def.dataKey))]);
 }
 
 export function currencySourcesOf(structure: any): CurrencySource[] {

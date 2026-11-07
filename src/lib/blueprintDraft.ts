@@ -1,9 +1,15 @@
+import type { SourcedValueDefinition, ValueSourceDefinition } from "../api/tauri";
+import { sourcedGeneratedColumns } from "./sourcedDefinition.ts";
+
+export type PortableValueSource = { output: string; selector: string; position: number; option: string; source: "Manual" | { Table: { global: boolean; table: string; column: string; link: string } } };
+
 export type TableCreationDraft = {
   tableName: string;
   global: boolean;
   columns: Array<{
     name: string;
     field_type: string;
+    sourced_value?: SourcedValueDefinition;
     linked_value: { link_column: string; source_column: string } | null;
     indexed: boolean;
     quantity_ledger: boolean;
@@ -12,6 +18,7 @@ export type TableCreationDraft = {
     currency: string;
     compound: boolean;
   }>;
+  sourceOptionAliases?: Record<string, { source: ValueSourceDefinition["source"]; alias: string }[]>;
   generatedAliases: Record<string, string>;
   generatedIndexes: string[];
   rowDisplayColumns: string[];
@@ -83,6 +90,11 @@ export function parseBlueprintDraft(json: string): any {
       || table.scripts.some((script: any) => !script || typeof script.target_column !== "string" || typeof script.script !== "string")
       || (table.validations !== undefined && (!Array.isArray(table.validations) || table.validations.some((validation: any) => !validation || typeof validation.data_key !== "string")))
       || table.links.some((link: any) => !link || typeof link.physical_column !== "string" || typeof link.target_table !== "string" || typeof link.target_global !== "boolean")
+      || (table.value_sources !== undefined && (!Array.isArray(table.value_sources) || table.value_sources.some((source: any) => !source
+        || [source.output, source.selector, source.option].some((value) => typeof value !== "string" || !value)
+        || !Number.isInteger(source.position) || source.position < 0
+        || (source.source !== "Manual" && (!source.source?.Table || typeof source.source.Table.global !== "boolean"
+          || [source.source.Table.table, source.source.Table.column, source.source.Table.link].some((value) => typeof value !== "string" || !value))))))
       || table.projections.some((projection: any) => !projection || [projection.output_physical_column, projection.link_physical_column, projection.source_physical_column].some((name) => typeof name !== "string"))
       || table.columns.some((column: any, index: number) => !column
         || typeof column.physical_name !== "string" || typeof column.display_name !== "string" || typeof column.field_type !== "string"
@@ -117,6 +129,7 @@ export function blueprintTableDraft(blueprint: any, tableIndex: number, typeMeta
   const unsupported = (detail: string): never => { throw new Error("blueprint-draft-unsupported", { cause: detail }); };
   if (!table) return unsupported("table");
   const aliases: Record<string, string> = {};
+  const sourceOptionAliases: NonNullable<TableCreationDraft["sourceOptionAliases"]> = {};
   const consumed = new Set<string>();
   const claimedAliases = new Set<string>();
   const columns: TableCreationDraft["columns"] = [];
@@ -170,10 +183,28 @@ export function blueprintTableDraft(blueprint: any, tableIndex: number, typeMeta
       const link = table.links.find((candidate: any) => candidate.physical_column === physical);
       add(column.display_name, link ? `link(${link.target_table})` : fieldType, stored(physical));
     }
+    const sources: PortableValueSource[] = (table.value_sources ?? []).filter((source: PortableValueSource) => source.output === physical).sort((left: PortableValueSource, right: PortableValueSource) => left.position - right.position);
+    if (sources.length) {
+      columns[columns.length - 1].sourced_value = { sources: sources.map(({ source }) => {
+        if (source === "Manual") return { source: { Manual: {} } };
+        const target = blueprint.tables.find((candidate: any) => candidate.global === source.Table.global && candidate.name.toLowerCase() === source.Table.table.toLowerCase());
+        const targetColumn = target?.columns.find((candidate: any) => candidate.physical_name === source.Table.column);
+        if (!targetColumn) return unsupported(`${column.display_name}: source column`);
+        return { source: { Table: { table: source.Table.table, column: targetColumn.display_name } } };
+      }) };
+      const selector = mapping(sources[0].selector);
+      sourceOptionAliases[column.display_name] = sources.map((source, index) => ({
+        source: columns[columns.length - 1].sourced_value!.sources[index].source,
+        alias: selector.option_aliases?.find((alias: any) => alias.canonical_value === source.option)?.display_alias ?? source.option,
+      }));
+      alias(`${column.display_name} source`, selector);
+      for (const { source } of sources) if (source !== "Manual") alias(`${column.display_name} from ${source.Table.table}`, mapping(source.Table.link));
+    }
     consumed.add(physical);
     const companions = table.columns.filter((candidate: any) => candidate.generated_from_physical_column === physical
       || (fieldType === "account" && candidate.field_type.toLowerCase() === "account_currency"));
     for (const companion of companions) {
+      if (consumed.has(companion.physical_name)) continue;
       const defaults = generated(fieldType).filter((candidate: any) => String(candidate.field_type ?? candidate.fieldType).toLowerCase() === companion.field_type.toLowerCase());
       if (defaults.length !== 1) unsupported(companion.display_name);
       const defaultName = String(defaults[0].name);
@@ -186,7 +217,7 @@ export function blueprintTableDraft(blueprint: any, tableIndex: number, typeMeta
   const availableNames = new Set(declaredNames);
   const aliasSources = new Set<string>();
   for (const column of columns) {
-    for (const companion of generated(column.field_type)) {
+    for (const companion of [...generated(column.field_type), ...sourcedGeneratedColumns(column.name, column.sourced_value)]) {
       const defaultName = String(companion.name);
       const resolvedName = defaultName.startsWith(`${column.field_type}_`) ? `${column.name}_${defaultName.slice(column.field_type.length + 1)}` : defaultName;
       aliasSources.add(resolvedName);
@@ -197,6 +228,7 @@ export function blueprintTableDraft(blueprint: any, tableIndex: number, typeMeta
   for (const name of [...table.indexes_json, ...table.row_display_columns]) if (!availableNames.has(name)) unsupported(name);
   return {
     tableName: table.name, global: table.global, columns, generatedAliases: aliases,
+    ...(Object.keys(sourceOptionAliases).length ? { sourceOptionAliases } : {}),
     generatedIndexes: table.indexes_json.filter((name: string) => !declaredNames.has(name)
       && !/^(?:account$|link(?:\(|$))/i.test(table.columns.find((column: any) => column.display_name === name)?.field_type ?? "")),
     rowDisplayColumns: [...table.row_display_columns],

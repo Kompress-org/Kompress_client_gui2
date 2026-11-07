@@ -4929,3 +4929,14 @@ year-closing-carried-directly = Közvetlenül átvitt
 year-closing-carry-direct = Közvetlen átvitel
 year-closing-issue-direct = A közvetlenül átvitt számlák összege nem nulla; semmi sem lett átvive
 year-closing-direct-total = { $closing } / { $opening } nélkül, összesen
+
+sourced-choose-first = Először válasszon forrást
+sourced-pick-row = Válasszon sort
+sourced-snapshot = { $value } (a szerver tölti ki)
+sourced-definition = Értékforrások
+sourced-manual = Kézi
+sourced-table = Forrástábla
+sourced-column = Forrásoszlop
+sourced-add-table = Táblaforrás hozzáadása
+sourced-add-manual = Kézi forrás hozzáadása
+sourced-alias-readback-failed = A tábla létrejött, de a forrásnevek nem olvashatók vissza. Ellenőrizze őket a táblatervezőben.

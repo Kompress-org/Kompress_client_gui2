@@ -225,3 +225,45 @@ test("current document roles reject obsolete and unqualified names", () => {
   obsolete.profile.documents_typst.invoice_bindings[0].accounting_role = "debit";
   assert.throws(() => parseBlueprintDraft(JSON.stringify(obsolete)), { message: "blueprint-obsolete-field", cause: "invoice_bindings.accounting_role" });
 });
+
+test("sourced blueprints round trip snapshots, aliases and physical references without changing version", () => {
+  const prices = table("prices", [column("7", "Supplier cost", "NUMERIC")]);
+  const orders = table("orders", [
+    column("1", "Price", "NUMERIC"),
+    column("2", "Origin", "value_source", { generated_from_physical_column: "1", generated_role: "value_source", option_aliases: [{ canonical_value: "prices", display_alias: "Supplier prices" }] }),
+    column("3", "Supplier row", "link(prices)", { generated_from_physical_column: "1", generated_role: "value_link", hidden_from_forms: true }),
+  ], { links: [{ physical_column: "3", target_global: false, target_table: "prices" }], value_sources: [
+    { output: "1", selector: "2", position: 0, option: "prices", source: { Table: { global: false, table: "prices", column: "7", link: "3" } } },
+    { output: "1", selector: "2", position: 1, option: "manual", source: "Manual" },
+  ], row_display_columns: ["Origin", "Price"] });
+  const input = blueprint([prices, orders]);
+  const json = JSON.stringify(input);
+  const parsed = parseBlueprintDraft(json);
+  assert.deepEqual(JSON.parse(JSON.stringify(parsed)), input);
+  const draft = blueprintTableDraft(parsed, 1, { ...meta, numeric: { declarable: true } });
+  assert.equal(draft.columns.length, 1);
+  assert.deepEqual(draft.columns[0].sourced_value, { sources: [
+    { source: { Table: { table: "prices", column: "Supplier cost" } } }, { source: { Manual: {} } },
+  ] });
+  assert.deepEqual(draft.generatedAliases, { "Price source": "Origin", "Price from prices": "Supplier row" });
+  assert.deepEqual(draft.rowDisplayColumns, ["Origin", "Price"]);
+  assert.deepEqual(draft.sourceOptionAliases, { Price: [
+    { source: { Table: { table: "prices", column: "Supplier cost" } }, alias: "Supplier prices" }, { source: { Manual: {} }, alias: "manual" },
+  ] });
+  assert.equal(JSON.stringify(parsed), json);
+});
+
+test("legacy blueprints without value_sources keep their exact contents and creation draft", () => {
+  const input = blueprint([table("notes", [column("1", "Note")])]);
+  const parsed = parseBlueprintDraft(JSON.stringify(input));
+  assert.deepEqual(parsed, input);
+  assert.equal(Object.hasOwn(parsed.tables[0], "value_sources"), false);
+  const draft = blueprintTableDraft(parsed, 0, meta);
+  assert.equal(Object.hasOwn(draft.columns[0], "sourced_value"), false);
+});
+
+test("invalid portable sources are rejected instead of silently dropped", () => {
+  for (const value_sources of [null, {}, [{ output: "1", selector: "2", position: 0, option: "prices", source: { Table: { table: "prices" } } }]]) {
+    assert.throws(() => parseBlueprintDraft(JSON.stringify(blueprint([table("orders", [column("1", "Price")], { value_sources })]))));
+  }
+});

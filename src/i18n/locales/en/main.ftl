@@ -5224,3 +5224,14 @@ year-closing-carried-directly = Carried directly
 year-closing-carry-direct = Carry directly
 year-closing-issue-direct = Directly carried accounts do not sum to zero; nothing was carried for them
 year-closing-direct-total = Without { $closing } / { $opening }, total
+
+sourced-choose-first = Choose a source first
+sourced-pick-row = Choose a row
+sourced-snapshot = { $value } (filled by server)
+sourced-definition = Value sources
+sourced-manual = Manual
+sourced-table = Source table
+sourced-column = Source column
+sourced-add-table = Add table source
+sourced-add-manual = Add manual source
+sourced-alias-readback-failed = The table was created, but source aliases could not be read back. Open table design to review them.

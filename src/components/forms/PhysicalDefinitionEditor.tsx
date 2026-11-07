@@ -1,3 +1,6 @@
+import { canSourceColumn } from "@/lib/sourcedDefinition";
+import { SourcedDefinitionEditor } from "./SourcedDefinitionEditor";
+import type { ProjectionSourceTable } from "@/lib/linkProjections";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Plus, Save } from "lucide-react";
 import { translate as tr } from "@/i18n";
@@ -8,6 +11,7 @@ import type { PhysicalEntry } from "@/lib/physicalDefinition";
 import { uiText } from "@/lib/uiText";
 
 type Props = {
+  sourceTables: ProjectionSourceTable[];
   rows: PhysicalEntry[];
   original: PhysicalEntry[];
   disabled: boolean;
@@ -20,7 +24,7 @@ type Props = {
   onSave: () => void;
 };
 
-export function PhysicalDefinitionEditor({ rows, original, disabled, dirty, draggedKey, dropTarget, onDrag, onChange, onReset, onSave }: Props) {
+export function PhysicalDefinitionEditor({ sourceTables, rows, original, disabled, dirty, draggedKey, dropTarget, onDrag, onChange, onReset, onSave }: Props) {
   const removed = original.filter((entry) => !rows.some((row) => row.key === entry.key));
   function move(index: number, delta: number) {
     const next = [...rows];
@@ -54,6 +58,9 @@ export function PhysicalDefinitionEditor({ rows, original, disabled, dirty, drag
             <span className={uiText.hint}>{row.column.linked_value
               ? `${row.column.linked_value.link_column} → ${row.column.linked_value.source_column}`
               : row.column.field_type}</span>
+            {(row.column.sourced_value || row.kind === "new" && canSourceColumn(row.column)) && <SourcedDefinitionEditor
+              value={row.column.sourced_value} fieldType={row.column.field_type} currency={row.kind === "new" ? row.column.currency : ""}
+              tables={sourceTables} disabled={disabled} readOnly={row.kind === "existing"} onChange={(value) => onChange(rows.map((entry) => entry.key === row.key && entry.kind === "new" ? { ...entry, column: { ...entry.column, sourced_value: value } } : entry))} />}
             {row.kind === "new" && <Badge variant="secondary"><Plus className="mr-1 h-3 w-3" />{tr("physical-new-column")}</Badge>}
             <Button size="icon" variant="ghost" disabled={disabled || index === 0}
               aria-label={tr("physical-move-up", { name: row.column.name })} onClick={() => move(index, -1)}>

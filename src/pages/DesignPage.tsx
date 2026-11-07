@@ -1,3 +1,5 @@
+import { canSourceColumn, sourcedSourceTablesFromDetails } from "@/lib/sourcedDefinition";
+import { SourcedDefinitionEditor } from "@/components/forms/SourcedDefinitionEditor";
 import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
 import type { ConversionDefinition } from "@/api/tauri";
 import { actionIn } from "@/lib/keybindings";
@@ -69,6 +71,7 @@ type DetailColumn = {
   generated: boolean;
   read_only: boolean;
   generated_from: string;
+  sourced_value?: import("@/api/tauri").SourcedValueDefinition | null;
   linked_value?: { link_column: string; source_column: string };
   renameable: boolean;
   required: boolean;
@@ -162,6 +165,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [currencyCodes, setCurrencyCodes] = useState<string[]>([]);
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
   const [existingProjectionLinks, setExistingProjectionLinks] = useState<ProjectionLink[]>([]);
+  const [sourcedSourceTables, setSourcedSourceTables] = useState<ProjectionSourceTable[]>([]);
   const [projectionSourceTables, setProjectionSourceTables] = useState<ProjectionSourceTable[]>([]);
   const [currencySourceTables, setCurrencySourceTables] = useState<ProjectionSourceTable[]>([]);
   const [invoiceSourceTables, setInvoiceSourceTables] = useState<InvoiceSourceTable[]>([]);
@@ -622,6 +626,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setLinkTargets(targets);
       setExistingProjectionLinks(table ? projectionLinksForTableFromCatalog(catalog, table) : []);
       setProjectionSourceTables(projectionSourceTablesFromDetails(details, targets));
+      setSourcedSourceTables(sourcedSourceTablesFromDetails(details, [...targets, table]));
       setCurrencySourceTables(currencySourceTablesFromDetails(details, targets));
       setInvoiceSourceTables((details.tables ?? []).filter((candidate: any) => parseManagedTableKind(candidate.table_kind ?? candidate.tableKind) === ManagedTableKind.Dynamic).map((candidate: any) => ({
         name: String(candidate.name),
@@ -676,6 +681,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           generated: !!(col.generated ?? b.generated),
           read_only: !!(structureColumn?.read_only ?? col.read_only ?? col.readOnly ?? b.read_only ?? b.readOnly),
           generated_from: String(b.generated_from ?? b.generatedFrom ?? col.generated_from ?? ""),
+          sourced_value: col.sourced_value ?? undefined,
           linked_value: col.linked_value ?? undefined,
           system: !!b.system,
           renameable: !!b.renameable,
@@ -942,7 +948,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     try {
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
-      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, required: c.required, rounding: c.rounded ? 1 : 0 });
+      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, sourced_value: c.sourced_value ?? undefined, quantity_ledger: c.quantity_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, required: c.required, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
         const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
         if (res.success) {
@@ -2180,7 +2186,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           {table && (canReplaceDefinition || canAddColumns) && <fieldset disabled={busy || !canManageTables} className="min-w-0 space-y-4">
             {addColumnEditor}
             {editingPhysicalDefinition ? (
-              <PhysicalDefinitionEditor rows={physicalRows} original={physicalOriginal}
+              <PhysicalDefinitionEditor sourceTables={sourcedSourceTables} rows={physicalRows} original={physicalOriginal}
                 disabled={busy || !canManageTables} dirty={physicalDirty}
                 draggedKey={draggedColumn} dropTarget={columnDropTarget}
                 onDrag={(event, key) => beginColumnDrag(event, key, (reorder) => {
@@ -2218,6 +2224,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       ? `${column.linked_value.link_column} → ${column.linked_value.source_column}`
                       : column.field_type}
                       </span>
+                      {canSourceColumn(column) && <SourcedDefinitionEditor
+                        value={column.sourced_value} fieldType={column.field_type} currency={column.currency} tables={sourcedSourceTables} disabled={busy}
+                        onChange={(value) => setStaged((current) => current.map((entry, position) => position === index ? { ...entry, sourced_value: value } : entry))} />}
                       {column.conversion && <Badge variant="outline">{tr("builder-conversion-generated", { name: column.conversion.column || `${column.name} in ${column.conversion.target_currency}` })}</Badge>}
                       <Button
                         size="icon"
@@ -2301,9 +2310,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <span className="min-w-0 w-full break-words font-semibold text-sm md:w-[160px]">
                     {col.name}
                   </span>
-                  <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">
+                  <div className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">
                     {col.linked_value ? tr("builder-from-type") : col.field_type}
-                  </span>
+                    {col.sourced_value && <SourcedDefinitionEditor value={col.sourced_value} fieldType={col.field_type} currency={col.currency}
+                      tables={sourcedSourceTables} readOnly onChange={() => {}} />}
+                  </div>
                   <Input
                     value={stagedAliases[col.column_id] ?? col.name}
                     onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))}

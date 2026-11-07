@@ -5244,3 +5244,14 @@ year-closing-carried-directly = Převedeno přímo
 year-closing-carry-direct = Převést přímo
 year-closing-issue-direct = Přímo převáděné účty nedávají dohromady nulu; nepřevedlo se nic
 year-closing-direct-total = Bez { $closing } / { $opening }, celkem
+
+sourced-choose-first = Nejprve vyberte zdroj
+sourced-pick-row = Vyberte řádek
+sourced-snapshot = { $value } (doplňuje server)
+sourced-definition = Zdroje hodnoty
+sourced-manual = Ručně
+sourced-table = Zdrojová tabulka
+sourced-column = Zdrojový sloupec
+sourced-add-table = Přidat zdroj z tabulky
+sourced-add-manual = Přidat ruční zdroj
+sourced-alias-readback-failed = Tabulka byla vytvořena, ale aliasy zdrojů se nepodařilo načíst. Zkontrolujte je v návrhu tabulky.
