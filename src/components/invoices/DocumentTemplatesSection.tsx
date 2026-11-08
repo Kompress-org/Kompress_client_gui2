@@ -22,6 +22,7 @@ import { hasInvoiceRenderFunction } from "@/lib/invoiceHydration";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
 import { TextTemplateTestData } from "@/components/invoices/TextTemplateTestData";
 import { TextTemplateEditor } from "@/components/invoices/TextTemplateEditor";
+import { TextTemplateTables } from "@/components/invoices/TextTemplateTables";
 import { InvoiceTemplateMappingEditor } from "@/components/invoices/InvoiceTemplateMappingEditor";
 import type { InvoiceSourceTable } from "@/components/invoices/InvoiceTemplateMappingEditor";
 import type { ApplyInvoiceTemplateMapping } from "@/lib/invoiceTemplateMapping";
@@ -521,12 +522,6 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
             <Button type="button" onClick={previewInvoiceTemplate} disabled={busy || !templateSource || !templateName.trim() || !templateTable.trim()}>
               {tr("text-template-next")}
             </Button>
-            {templateMapping?.candidate && (
-              <FeedbackAlert tone="info" descriptionClassName="space-y-2">
-                <p className="font-medium">{tr("invoice-preview-next-heading")}</p>
-                <p>{tr("invoice-preview-next-description")}</p>
-              </FeedbackAlert>
-            )}
           </section>
           ) : (
           <section className="space-y-3 rounded-lg border p-4">
@@ -632,7 +627,19 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
           </>)}
         </CardContent>
       </Card>
-      {templateMapping && (
+      {templateMapping && documentFormat === "text" && templateMapping.candidate && (
+        <TextTemplateTables
+          key={`${templateMapping.inputTableName}:${templateMapping.fieldPaths.join("|")}`}
+          fieldPaths={templateMapping.fieldPaths}
+          inputTableName={templateMapping.inputTableName}
+          profileName={profile}
+          sourceTables={invoiceSourceTables}
+          moduleMapping={{ modules: modules.configuration?.modules.filter((module) => modules.configuration!.effective_modules.includes(module.id)) ?? [], columnTypes: columnTypeMeta }}
+          busy={busy}
+          onSubmit={applyReviewedTemplateMapping}
+        />
+      )}
+      {templateMapping && !(documentFormat === "text" && templateMapping.candidate) && (
         <InvoiceTemplateMappingEditor
           key={`${templateMapping.templateName}:${templateMapping.inputTableName}:${templateMapping.versionLabel}:${templateMapping.fieldPaths.join("|")}`}
           profileName={profile}

@@ -95,7 +95,7 @@ test("publishes a mix of linked data and accountant-entered header and item fiel
   ]);
   const payload = buildInvoiceTemplateMapping(draft, "demo", "Zakazka");
   assert.deepEqual(payload.fieldBindings.map((binding) => [binding.column_name, binding.source_column_name]), [
-    ["C.Zakazky", ""], ["adresar_adresar", "ICO"], ["PocetMJ", ""], ["PC 10%", ""],
+    ["C.Zakazky", ""], ["adresar", "ICO"], ["PocetMJ", ""], ["PC 10%", ""],
   ]);
   assert.equal(payload.tables[1].definition.columns[0].field_type, "link(Zakazka)");
 });

@@ -144,7 +144,8 @@ export function createSourceMappedInvoiceDraft(
     if (canonicalTableName(source.name) === canonicalTableName(table.tableName)) continue;
     const linkId = `${binding.scope}:source:${source.name}:${source.name}`;
     if (!table.columns.some((candidate) => candidate.id === linkId)) {
-      const name = uniqueName(`${source.name}_${source.name}`, new Set(table.columns.map((candidate) => candidate.name)));
+      // The link column is named after the table it links to.
+      const name = uniqueName(source.name, new Set(table.columns.map((candidate) => candidate.name)));
       table.columns.push({ id: linkId, name, fieldType: `link(${source.name})`, currency: "", required: true, indexed: false, quantityLedger: false, booleanLedger: 0, rounded: false, parentLink: false });
     }
     binding.columnId = linkId;
