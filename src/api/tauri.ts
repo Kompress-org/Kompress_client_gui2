@@ -28,6 +28,24 @@ import type {
   PeriodBalance, PeriodDenominationBalance, ProfileApproval, TrialBalance, UnbalancedJournal,
 } from "@/lib/accounting";
 
+export type TextTemplateTag = {
+  from: number;
+  to: number;
+  kind: "field" | "open" | "close";
+  path: string;
+  relative: string;
+  link: { table: string; column: string } | null;
+};
+export type TextTemplateOutline = {
+  tags: TextTemplateTag[];
+  fields: string[];
+  problem: { from: number; to: number; message: string } | null;
+};
+export type TextTemplatePreviewSegment = {
+  text: string;
+  field: { path: string; from: number; to: number; missing: boolean } | null;
+};
+
 export type InvoiceTemplateFormat = "typst" | "text";
 export type AuthSession = { user_id: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string; server_id: string; requires_security_setup: boolean };
 export type PgBackRestSettings = { enabled: boolean; repository_path: string; stanza: string; retention_full: number };
@@ -538,5 +556,8 @@ export const api = {
   renderTemplate: (path: string) => invoke<string>("render_template", { path }),
   getTypstStatus: () => invoke<{ available: boolean; version: string; error: string }>("get_typst_status"),
   renderInvoicePdf: (templateSource: string, dataJson: string) => invoke<{ pdf: number[]; compiler_version: string }>("render_invoice_pdf", { templateSource, dataJson }),
+  textTemplateOutline: (source: string, tables: Array<{ name: string; columns: string[] }>) => invoke<TextTemplateOutline>("text_template_outline", { source, tables }),
+  textTemplateSample: (source: string, listRows: number, linkedRows: Record<string, Record<string, unknown>>) => invoke<string>("text_template_sample", { source, listRows, linkedRows }),
+  textTemplatePreview: (source: string, dataJson: string) => invoke<TextTemplatePreviewSegment[]>("text_template_preview", { source, dataJson }),
   renderTextInvoice: (templateSource: string, dataJson: string) => invoke<string>("render_text_invoice", { templateSource, dataJson }),
 };

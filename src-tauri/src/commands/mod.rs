@@ -22,6 +22,7 @@ pub mod einvoicing;
 pub mod legal_archive;
 pub mod pricing;
 pub mod print;
+pub mod text_template;
 pub mod profile;
 pub mod rates;
 pub mod record;

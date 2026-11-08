@@ -36,6 +36,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { hasInvoiceRenderFunction } from "@/lib/invoiceHydration";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
+import { TextTemplateEditor } from "@/components/invoices/TextTemplateEditor";
 import { InvoiceTemplateMappingEditor } from "@/components/invoices/InvoiceTemplateMappingEditor";
 import type { InvoiceSourceTable } from "@/components/invoices/InvoiceTemplateMappingEditor";
 import type { ApplyInvoiceTemplateMapping } from "@/lib/invoiceTemplateMapping";
@@ -476,7 +477,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       if (typeof selected !== "string") return;
       setBusy(true); setError(""); setOk("");
       const source = String(await api.renderTemplate(selected));
-      const fieldPaths = await api.parseInvoiceTemplateContract(source, documentFormat);
+      const fieldPaths = documentFormat === "text" ? [] : await api.parseInvoiceTemplateContract(source, documentFormat);
       const filename = selected.split(/[\\/]/).at(-1)?.replace(/\.(typ|txt)$/i, "") ?? "invoice";
       const suggestedName = filename.toLocaleLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "") || "invoice";
       setTemplatePath(selected);
@@ -486,7 +487,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setTemplateName(suggestedName);
       setTemplateTable(suggestedName);
       clearTemplatePreview();
-      setOk(tr("invoice-import-read-success", { count: String(fieldPaths.length) }));
+      if (documentFormat !== "text") setOk(tr("invoice-import-read-success", { count: String(fieldPaths.length) }));
     } catch (cause: any) {
       setTemplatePath("");
       setTemplateSource("");
@@ -2965,6 +2966,17 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 <Button type="button" onClick={pickInvoiceTemplate} disabled={busy || !documentFormat}>
                   {documentFormat === "text" ? tr("invoice-import-text-file") : tr("invoice-import-typst-file")}
                 </Button>
+                {documentFormat === "text" && (
+                  <TextTemplateEditor
+                    value={templateSource}
+                    profile={profile}
+                    tables={invoiceSourceTables}
+                    onChange={(source) => { setTemplateSource(source); clearTemplatePreview(); }}
+                    onFieldsChange={setImportedTemplateFields}
+                    onSampleChange={setTemplateSampleJson}
+                    disabled={busy}
+                  />
+                )}
                 {!documentFormat && (
                   <p className="text-xs text-warning-text">{tr("invoice-document-module-required")}</p>
                 )}
@@ -2974,7 +2986,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     <Input value={templatePath} readOnly className="font-mono text-xs" />
                   </div>
                 )}
-                {importedTemplateFields.length > 0 && (
+                {documentFormat !== "text" && importedTemplateFields.length > 0 && (
                   <div className="space-y-2 rounded-md bg-muted p-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge>
@@ -3024,10 +3036,23 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 </div>
               </section>
 
+              {documentFormat === "text" ? (
+              <section className="space-y-3 rounded-lg border p-4">
+                <Button type="button" onClick={previewInvoiceTemplate} disabled={busy || !templateSource || !templateName.trim() || !templateTable.trim()}>
+                  {tr("text-template-next")}
+                </Button>
+                {templateMapping?.candidate && (
+                  <FeedbackAlert tone="info" descriptionClassName="space-y-2">
+                    <p className="font-medium">{tr("invoice-preview-next-heading")}</p>
+                    <p>{tr("invoice-preview-next-description")}</p>
+                  </FeedbackAlert>
+                )}
+              </section>
+              ) : (
               <section className="space-y-3 rounded-lg border p-4">
                 <div>
                   <h3 className="font-semibold">{tr("invoice-preview-step-heading")}</h3>
-                  <p className={uiText.hint}>{documentFormat === "text" ? tr("invoice-text-preview-step-description") : tr("invoice-preview-step-description")}</p>
+                  <p className={uiText.hint}>{tr("invoice-preview-step-description")}</p>
                 </div>
                 <div>
                   <Label htmlFor="invoice-template-sample">{tr("invoice-template-sample-data")}</Label>
@@ -3052,9 +3077,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     disabled={busy || !templateSource || !templateName.trim() || !templateTable.trim()}
                     onClick={previewInvoiceTemplate}
                   >
-                    {documentFormat === "text"
-                      ? (busy ? tr("invoice-rendering-text") : tr("invoice-template-preview-text"))
-                      : (busy ? tr("print-invoice-rendering-pdf") : tr("invoice-template-preview-pdf"))}
+                    {busy ? tr("print-invoice-rendering-pdf") : tr("invoice-template-preview-pdf")}
                   </Button>
                   {templatePreviewCompiler && (
                     <span className={uiText.hint}>{templatePreviewCompiler}</span>
@@ -3089,7 +3112,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       <p>{tr("invoice-preview-next-description")}</p>
                     </FeedbackAlert>
                 )}
-                {documentFormat !== "text" && <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Input
                     value={templateCompilerVersion}
                     readOnly
@@ -3103,15 +3126,16 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         : tr("invoice-typst-unavailable", { error: typstStatus.error })}
                     </p>
                   )}
-                </div>}
+                </div>
               </section>
+              )}
 
               {documentFormat === "text" ? (
               <Disclosure className="rounded-lg border bg-muted p-3 text-xs">
                 <DisclosureTrigger className="cursor-pointer font-medium">{tr("invoice-text-format-help")}</DisclosureTrigger><DisclosureContent>
                 <p className="mt-2 text-muted-foreground">{tr("invoice-text-format-description")}</p>
                 <pre className="mt-2 overflow-x-auto rounded-lg border bg-background p-3">
-                  <code>{"Invoice {{invoice.number}}\nCustomer {{invoice.adresar.Nazov}}\n{{#invoice.lines}}{{description}}: {{quantity}}\n{{/invoice.lines}}"}</code>
+                  <code>{"Faktúra {{cislo}}\nOdberateľ: {{adresar.Nazov}}\n{{#polozky}}{{nazov}}: {{mnozstvo}}\n{{/polozky}}"}</code>
                 </pre>
               </DisclosureContent></Disclosure>
               ) : (
