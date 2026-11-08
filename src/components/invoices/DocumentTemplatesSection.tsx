@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, type InvoiceTemplateFormat } from "@/api/tauri";
+import { api, type InvoiceTemplateFormat, type TextTemplateOutline } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { translate as tr, translateError } from "@/i18n";
 import { moduleAllowsFieldType, moduleScope } from "@/lib/modules";
@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { hasInvoiceRenderFunction } from "@/lib/invoiceHydration";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
+import { TextTemplateTestData } from "@/components/invoices/TextTemplateTestData";
 import { TextTemplateEditor } from "@/components/invoices/TextTemplateEditor";
 import { InvoiceTemplateMappingEditor } from "@/components/invoices/InvoiceTemplateMappingEditor";
 import type { InvoiceSourceTable } from "@/components/invoices/InvoiceTemplateMappingEditor";
@@ -60,6 +61,16 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
   const [templateTable, setTemplateTable] = useState("");
   const [templatePath, setTemplatePath] = useState("");
   const [templateSource, setTemplateSource] = useState("");
+  const [listRows, setListRows] = useState<Record<string, number>>({});
+  const [positions, setPositions] = useState<Record<string, number>>({});
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [textOutline, setTextOutline] = useState<TextTemplateOutline>({ tags: [], fields: [], problem: null });
+  function resetTestData() {
+    setListRows({}); setPositions({}); setValues({});
+    if (documentFormat === "text") setTemplateSampleJson("{}");
+    setTextOutline({ tags: [], fields: [], problem: null });
+  }
+  useEffect(() => { resetTestData(); }, [mode, profile]);
   const [importedTemplateFields, setImportedTemplateFields] = useState<string[]>([]);
   const [templateCompilerVersion, setTemplateCompilerVersion] = useState("");
   const [typstStatus, setTypstStatus] = useState<{ available: boolean; version: string; error: string } | null>(null);
@@ -139,6 +150,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
       const suggestedName = filename.toLocaleLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "") || "invoice";
       setTemplatePath(selected);
       setTemplateSource(source);
+      resetTestData();
       setImportedTemplateFields(fieldPaths);
       setSelectedCatalogueTemplateName("");
       setTemplateName(suggestedName);
@@ -148,6 +160,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
     } catch (cause: any) {
       setTemplatePath("");
       setTemplateSource("");
+      resetTestData();
       setImportedTemplateFields([]);
       clearTemplatePreview();
       setError(translateError(cause));
@@ -224,6 +237,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
       setTemplateTable("");
       setTemplatePath("");
       setTemplateSource("");
+      resetTestData();
       setImportedTemplateFields([]);
       setTemplateCompilerVersion("");
       setTemplateSampleJson("");
@@ -298,6 +312,39 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile]);
 
+  const detailsSection = (
+    <section className="space-y-3 rounded-lg border p-4">
+      <div>
+        <h3 className="font-semibold">{mode === "new" ? tr("invoice-new-details-step-heading") : tr("invoice-details-step-heading")}</h3>
+        <p className={uiText.hint}>{mode === "new" ? tr("invoice-new-details-step-description") : tr("invoice-details-step-description")}</p>
+      </div>
+      <div className="layout-fields grid gap-3">
+        <div className="space-y-1">
+          <Label htmlFor="invoice-template-name">{tr("invoice-template-name-placeholder")}</Label>
+          <Input
+            id="invoice-template-name"
+            value={templateName}
+            onChange={(e) => {
+              setTemplateName(e.target.value);
+              clearTemplatePreview();
+            }}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="invoice-input-table">{tr("invoice-input-table-placeholder")}</Label>
+          <Input
+            id="invoice-input-table"
+            value={templateTable}
+            onChange={(e) => {
+              setTemplateTable(e.target.value);
+              clearTemplatePreview();
+            }}
+          />
+        </div>
+      </div>
+    </section>
+  );
+
   return (
     <div className="space-y-4">
       {error && (
@@ -336,8 +383,9 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
                   setTemplateCompilerVersion(selected.compilerVersion);
                   setTemplatePath("");
                   setTemplateSource("");
+                  resetTestData();
                   setImportedTemplateFields([]);
-                              setTemplateName("");
+                  setTemplateName("");
                   setTemplateTable("");
                   clearTemplatePreview();
                 }}
@@ -405,6 +453,8 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
           </section>
           ) : (<>
 
+          {mode === "new" && detailsSection}
+
           <section className="space-y-3 rounded-lg border p-4">
             {mode === "import" && (
               <div>
@@ -421,6 +471,10 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
               <TextTemplateEditor
                 value={templateSource}
                 profile={profile}
+                listRows={listRows}
+                positions={positions}
+                values={values}
+                onOutline={setTextOutline}
                 tables={invoiceSourceTables}
                 onChange={(source) => { setTemplateSource(source); clearTemplatePreview(); }}
                 onFieldsChange={setImportedTemplateFields}
@@ -456,36 +510,11 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
             )}
           </section>
 
-          <section className="space-y-3 rounded-lg border p-4">
-            <div>
-              <h3 className="font-semibold">{tr("invoice-details-step-heading")}</h3>
-              <p className={uiText.hint}>{tr("invoice-details-step-description")}</p>
-            </div>
-            <div className="layout-fields grid gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="invoice-template-name">{tr("invoice-template-name-placeholder")}</Label>
-                <Input
-                  id="invoice-template-name"
-                  value={templateName}
-                  onChange={(e) => {
-                    setTemplateName(e.target.value);
-                    clearTemplatePreview();
-                  }}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="invoice-input-table">{tr("invoice-input-table-placeholder")}</Label>
-                <Input
-                  id="invoice-input-table"
-                  value={templateTable}
-                  onChange={(e) => {
-                    setTemplateTable(e.target.value);
-                    clearTemplatePreview();
-                  }}
-                />
-              </div>
-            </div>
-          </section>
+          {mode !== "new" && detailsSection}
+
+          {documentFormat === "text" && (mode === "new" || templatePath) && (
+            <TextTemplateTestData outline={textOutline} sampleJson={templateSampleJson} listRows={listRows} positions={positions} values={values} setListRows={setListRows} setPositions={setPositions} setValues={setValues} disabled={busy} />
+          )}
 
           {documentFormat === "text" ? (
           <section className="space-y-3 rounded-lg border p-4">

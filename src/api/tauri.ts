@@ -557,7 +557,7 @@ export const api = {
   getTypstStatus: () => invoke<{ available: boolean; version: string; error: string }>("get_typst_status"),
   renderInvoicePdf: (templateSource: string, dataJson: string) => invoke<{ pdf: number[]; compiler_version: string }>("render_invoice_pdf", { templateSource, dataJson }),
   textTemplateOutline: (source: string, tables: Array<{ name: string; columns: string[] }>) => invoke<TextTemplateOutline>("text_template_outline", { source, tables }),
-  textTemplateSample: (source: string, listRows: number, linkedRows: Record<string, Record<string, unknown>>) => invoke<string>("text_template_sample", { source, listRows, linkedRows }),
+  textTemplateSample: (source: string, listRows: Record<string, number>, linkedRows: Record<string, Record<string, unknown>>) => invoke<string>("text_template_sample", { source, listRows, linkedRows }),
   textTemplatePreview: (source: string, dataJson: string) => invoke<TextTemplatePreviewSegment[]>("text_template_preview", { source, dataJson }),
   renderTextInvoice: (templateSource: string, dataJson: string) => invoke<string>("render_text_invoice", { templateSource, dataJson }),
 };

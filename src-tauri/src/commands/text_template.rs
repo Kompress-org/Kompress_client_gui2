@@ -139,16 +139,16 @@ pub fn text_template_preview(
 #[tauri::command]
 pub fn text_template_sample(
     source: String,
-    list_rows: u32,
+    list_rows: HashMap<String, u32>,
     linked_rows: HashMap<String, Map<String, Value>>,
 ) -> Result<String, String> {
-    serde_json::to_string_pretty(&build_sample(&source, list_rows, &linked_rows))
+    serde_json::to_string_pretty(&build_sample(&source, &list_rows, &linked_rows))
         .map_err(crate::commands::command_error)
 }
 
 fn build_sample(
     source: &str,
-    list_rows: u32,
+    list_rows: &HashMap<String, u32>,
     linked_rows: &HashMap<String, Map<String, Value>>,
 ) -> Value {
     let outline = text_template::outline(source);
@@ -177,7 +177,7 @@ fn build_sample(
                 Value::Null => String::new(),
                 value => value.to_string(),
             });
-        insert_sample(&mut data, &parts, list_rows, None, linked.as_deref());
+        insert_sample(&mut data, &parts, list_rows, "", None, linked.as_deref());
     }
     data
 }
@@ -185,25 +185,42 @@ fn build_sample(
 fn insert_sample(
     data: &mut Value,
     parts: &[&str],
-    list_rows: u32,
+    list_rows: &HashMap<String, u32>,
+    parent: &str,
     item: Option<u32>,
     linked: Option<&str>,
 ) {
     if !data.is_object() {
         *data = Value::Object(Map::new());
     }
+    let path = if parent.is_empty() {
+        parts[0].to_string()
+    } else {
+        format!("{parent}.{}", parts[0])
+    };
     let object = data.as_object_mut().unwrap();
     if let Some(name) = parts[0].strip_suffix("[]") {
         let value = object.entry(name).or_insert(Value::Null);
         // A name used as a field and as a list keeps the list.
         if !value.is_array() {
-            *value = Value::Array((0..list_rows).map(|_| Value::Object(Map::new())).collect());
+            *value = Value::Array(
+                (0..list_rows.get(&path).copied().unwrap_or(2))
+                    .map(|_| Value::Object(Map::new()))
+                    .collect(),
+            );
         }
         let Value::Array(rows) = value else {
             unreachable!("the list was just created")
         };
         for (index, row) in rows.iter_mut().enumerate() {
-            insert_sample(row, &parts[1..], list_rows, Some(index as u32 + 1), linked);
+            insert_sample(
+                row,
+                &parts[1..],
+                list_rows,
+                &path,
+                Some(index as u32 + 1),
+                linked,
+            );
         }
     } else if parts.len() == 1 {
         let text = linked.map(str::to_owned).unwrap_or_else(|| match item {
@@ -215,7 +232,7 @@ fn insert_sample(
         let child = object
             .entry(parts[0])
             .or_insert_with(|| Value::Object(Map::new()));
-        insert_sample(child, &parts[1..], list_rows, item, linked);
+        insert_sample(child, &parts[1..], list_rows, &path, item, linked);
     }
 }
 
@@ -271,7 +288,7 @@ mod tests {
                 .unwrap()
                 .clone(),
         )]);
-        let result = text_template_sample(source.into(), 2, linked).unwrap();
+        let result = text_template_sample(source.into(), HashMap::new(), linked).unwrap();
         assert_eq!(
             serde_json::from_str::<Value>(&result).unwrap(),
             json!({
@@ -284,7 +301,11 @@ mod tests {
     #[test]
     fn sample_keeps_a_list_whose_name_is_also_a_field() {
         assert_eq!(
-            build_sample("{{rows}}{{#rows}}{{name}}{{/rows}}", 1, &HashMap::new()),
+            build_sample(
+                "{{rows}}{{#rows}}{{name}}{{/rows}}",
+                &HashMap::from([("rows[]".into(), 1)]),
+                &HashMap::new(),
+            ),
             json!({"rows": [{"name": "name 1"}]})
         );
     }
@@ -292,7 +313,11 @@ mod tests {
     #[test]
     fn sample_allows_empty_lists() {
         assert_eq!(
-            build_sample("{{#rows}}{{name}}{{/rows}}", 0, &HashMap::new()),
+            build_sample(
+                "{{#rows}}{{name}}{{/rows}}",
+                &HashMap::from([("rows[]".into(), 0)]),
+                &HashMap::new(),
+            ),
             json!({"rows": []})
         );
     }
@@ -301,7 +326,7 @@ mod tests {
     fn sample_nests_lists_and_merges_shared_prefixes() {
         let sample = build_sample(
             "{{#rows}}{{name}}{{detail.code}}{{#children}}{{name}}{{other}}{{/children}}{{/rows}}",
-            2,
+            &HashMap::new(),
             &HashMap::new(),
         );
         for (index, row) in sample["rows"].as_array().unwrap().iter().enumerate() {
@@ -318,11 +343,27 @@ mod tests {
     }
 
     #[test]
+    fn sample_uses_separate_counts_for_lists_and_nested_lists() {
+        let sample = build_sample(
+            "{{#rows}}{{name}}{{#children}}{{x}}{{/children}}{{/rows}}{{#other}}{{x}}{{/other}}",
+            &HashMap::from([
+                ("rows[]".into(), 1),
+                ("other[]".into(), 3),
+                ("rows[].children[]".into(), 4),
+            ]),
+            &HashMap::new(),
+        );
+        assert_eq!(sample["rows"].as_array().unwrap().len(), 1);
+        assert_eq!(sample["other"].as_array().unwrap().len(), 3);
+        assert_eq!(sample["rows"][0]["children"].as_array().unwrap().len(), 4);
+    }
+
+    #[test]
     fn sample_uses_fields_read_before_a_problem() {
         assert_eq!(
             build_sample(
                 "{{cislo}} {{cislo}} {{#rows}}{{name}} {{",
-                1,
+                &HashMap::from([("rows[]".into(), 1)]),
                 &HashMap::new()
             ),
             json!({
@@ -349,7 +390,7 @@ mod tests {
         assert_eq!(
             build_sample(
                 "{{table.number}}{{table.flag}}{{table.empty}}{{#rows}}{{name}}{{table.number}}{{/rows}}",
-                1,
+                &HashMap::from([("rows[]".into(), 1)]),
                 &linked
             ),
             json!({

@@ -1,15 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Compartment, EditorState, StateEffect, StateField, Transaction } from "@codemirror/state";
 import { Decoration, EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers, type DecorationSet } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { acceptCompletion, autocompletion, completionKeymap, startCompletion, type Completion, type CompletionSource } from "@codemirror/autocomplete";
 import { setDiagnostics } from "@codemirror/lint";
-import { ChevronDown } from "lucide-react";
 import { api, type TextTemplateOutline, type TextTemplatePreviewSegment, type TextTemplateTag } from "@/api/tauri";
 import { translate as tr } from "@/i18n";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 type Props = {
   value: string;
@@ -18,6 +14,10 @@ type Props = {
   profile: string;
   onFieldsChange(fields: string[]): void;
   onSampleChange(json: string): void;
+  listRows: Record<string, number>;
+  positions: Record<string, number>;
+  values: Record<string, string>;
+  onOutline(outline: TextTemplateOutline): void;
   disabled?: boolean;
 };
 
@@ -77,7 +77,6 @@ const theme = EditorView.theme({
 });
 
 export function TextTemplateEditor(props: Props) {
-  const id = useId();
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const latest = useRef(props);
@@ -85,9 +84,6 @@ export function TextTemplateEditor(props: Props) {
   const outlineRef = useRef<TextTemplateOutline>({ tags: [], fields: [], problem: null });
   const rowCache = useRef(new Map<string, Promise<Record<string, unknown>>>());
   const [editable] = useState(() => new Compartment());
-  const [listRows, setListRows] = useState(2);
-  const [positions, setPositions] = useState<Record<string, number>>({});
-  const [linkedTables, setLinkedTables] = useState<string[]>([]);
   const [preview, setPreview] = useState<{ segments: TextTemplatePreviewSegment[]; tags: TextTemplateTag[]; source: string }>({ segments: [], tags: [], source: "" });
   const [stale, setStale] = useState(false);
 
@@ -150,7 +146,8 @@ export function TextTemplateEditor(props: Props) {
         extensions: [
           lineNumbers(), history(), drawSelection(), highlightActiveLine(), theme, decorations,
           autocompletion({ override: [completion] }),
-          keymap.of([{ key: "Tab", run: acceptCompletion }, ...completionKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
+          // Tab only accepts a suggestion; otherwise it does nothing.
+          keymap.of([{ key: "Tab", run: (view) => acceptCompletion(view) || true }, ...completionKeymap, ...defaultKeymap, ...historyKeymap]),
           editable.of([EditorState.readOnly.of(Boolean(latest.current.disabled)), EditorView.editable.of(!latest.current.disabled)]),
           EditorView.contentAttributes.of({ "aria-label": tr("text-template-editor"), spellcheck: "false" }),
           EditorView.updateListener.of((update) => {
@@ -193,11 +190,11 @@ export function TextTemplateEditor(props: Props) {
           view.dispatch(setDiagnostics(view.state, problem ? [{ from: Math.max(0, Math.min(problem.from, view.state.doc.length)), to: Math.max(0, Math.min(problem.to, view.state.doc.length)), severity: "error", message: problem.message }] : []));
         }
         const tables = [...new Set(outline.tags.flatMap((tag) => tag.link ? [tag.link.table] : []))];
-        setLinkedTables(tables);
+        latest.current.onOutline(outline);
         if (outline.problem) return;
         latest.current.onFieldsChange(outline.fields);
         const rows = await Promise.all(tables.map(async (table) => {
-          const position = positions[table] ?? 1;
+          const position = props.positions[table] ?? 1;
           const key = JSON.stringify([props.profile, table, position]);
           let row = rowCache.current.get(key);
           if (!row) {
@@ -207,40 +204,43 @@ export function TextTemplateEditor(props: Props) {
           return [table, await row] as const;
         }));
         if (cancelled) return;
-        const json = await api.textTemplateSample(props.value, listRows, Object.fromEntries(rows));
+        const json = await api.textTemplateSample(props.value, props.listRows, Object.fromEntries(rows));
         if (cancelled) return;
-        latest.current.onSampleChange(json);
-        const segments = await api.textTemplatePreview(props.value, json);
+        const sample = JSON.parse(json);
+        for (const [path, value] of Object.entries(props.values)) {
+          const parts = path.split("/").map((part) => part.replace(/~1/g, "/").replace(/~0/g, "~"));
+          let schema = "";
+          let linked = false;
+          let target = sample;
+          for (const part of parts) {
+            schema += Array.isArray(target) ? "[]" : `${schema ? "." : ""}${part}`;
+            if (outline.tags.some((tag) => tag.link && tag.path.slice(0, tag.path.lastIndexOf(".")) === schema)) linked = true;
+            target = target && Object.prototype.hasOwnProperty.call(target, part) ? target[part] : undefined;
+          }
+          if (linked) continue;
+          target = sample;
+          for (const part of parts.slice(0, -1)) {
+            target = target && Object.prototype.hasOwnProperty.call(target, part) ? target[part] : undefined;
+          }
+          const key = parts[parts.length - 1];
+          if (target && Object.prototype.hasOwnProperty.call(target, key) && typeof target[key] === "string") target[key] = value;
+        }
+        const sampleJson = JSON.stringify(sample, null, 2);
+        latest.current.onSampleChange(sampleJson);
+        const segments = await api.textTemplatePreview(props.value, sampleJson);
         if (cancelled) return;
         setPreview({ segments, tags: outline.tags, source: props.value });
         setStale(false);
       })().catch(() => { if (!cancelled) setStale(true); });
     }, 150);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [props.value, props.tables, props.profile, listRows, positions]);
+  }, [props.value, props.tables, props.profile, props.listRows, props.positions, props.values]);
 
   return (
     <div className="grid min-w-0 gap-0 overflow-hidden rounded-md border md:grid-cols-2">
       <div ref={host} className="min-w-0 overflow-hidden" />
       <div className="relative min-w-0 border-t md:border-l md:border-t-0">
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button type="button" variant="ghost" size="icon-sm" className="absolute right-1 top-1 z-10" aria-label={tr("text-template-sample")} disabled={props.disabled}><ChevronDown /></Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-56 space-y-3">
-            <div className="flex items-center justify-between gap-2 text-sm">
-              <span>{tr("text-template-lines")}</span>
-              <div className="flex gap-1">{[0, 1, 2, 3].map((count) => <Button key={count} type="button" size="icon-sm" variant={listRows === count ? "secondary" : "ghost"} aria-pressed={listRows === count} onClick={() => setListRows(count)}>{count}</Button>)}</div>
-            </div>
-            {linkedTables.map((table, index) => (
-              <div key={table} className="flex items-center justify-between gap-2 text-sm">
-                <label htmlFor={`${id}-${index}`}>{table} · {tr("text-template-row")}</label>
-                <Input id={`${id}-${index}`} type="number" min={1} step={1} className="w-20" value={positions[table] ?? 1} onChange={(event) => { const value = Number(event.target.value); if (Number.isSafeInteger(value) && value >= 1) setPositions((current) => ({ ...current, [table]: value })); }} />
-              </div>
-            ))}
-          </PopoverContent>
-        </Popover>
-        <pre className={`min-h-72 max-h-[36rem] overflow-auto whitespace-pre-wrap break-words p-3 pr-10 font-mono text-base ${stale ? "opacity-50" : ""}`}>
+        <pre className={`min-h-72 max-h-[36rem] overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-base ${stale ? "opacity-50" : ""}`}>
           {preview.segments.map((segment, index) => {
             const field = segment.field;
             if (!field) return segment.text;
