@@ -2679,9 +2679,10 @@ export default function RecordPage() {
   useKeymapModes(["form_search", "picker", "global"], searchOpen, { text: true });
   const searchModeParam = searchParams.get("search_mode");
   const requestedSearchMode: SearchMode | null = searchModeParam === "tables" || searchModeParam === "data" ? searchModeParam : null;
-  const profile = ws.selectedProfileForTable || ws.selectedProfile;
-  const catalogProfile = ws.selectedProfile || profile;
-  const activeBuffer = ws.recordBuffers.find((buffer) => buffer.key === ws.activeRecordBufferKey);
+  const buffers = ws.recordBuffers.filter((buffer) => buffer.profile === "global" || buffer.profile === ws.selectedProfile);
+  const activeBuffer = buffers.find((buffer) => buffer.key === ws.activeRecordBufferKey) ?? buffers[0];
+  const profile = activeBuffer?.profile ?? ws.selectedProfile;
+  const catalogProfile = ws.selectedProfile;
 
   function setSearchOpen(open: boolean, mode?: SearchMode) {
     setSearchParams((current) => {
@@ -2707,7 +2708,7 @@ export default function RecordPage() {
     }, { replace: true });
   }
 
-  const noBuffers = ws.recordBuffers.length === 0;
+  const noBuffers = buffers.length === 0;
   useEffect(() => {
     if (!noBuffers) return;
     return registerActions({ picker_toggle: () => setSearchOpen(!searchOpen, "tables") });
@@ -2722,7 +2723,7 @@ export default function RecordPage() {
 
   return (
     <div className="record-page">
-      {ws.recordBuffers.length === 0 && (
+      {noBuffers && (
         <div className="p-4">
           <Button data-record-search variant="outline" onClick={() => setSearchOpen(!searchOpen)} aria-expanded={searchOpen} aria-controls="record-search">
             <Search />
@@ -2738,7 +2739,7 @@ export default function RecordPage() {
           setSearchOpen(false);
         }
       }}>
-        <RecordSearch key={JSON.stringify([catalogProfile, profile])} profile={profile} catalogProfile={catalogProfile} initialTable={ws.selectedTable} requestedMode={requestedSearchMode} open={searchOpen} onRecordOpened={handleRecordOpened}
+        <RecordSearch key={JSON.stringify([catalogProfile, profile])} profile={profile} catalogProfile={catalogProfile} initialTable={activeBuffer?.table ?? ""} requestedMode={requestedSearchMode} open={searchOpen} onRecordOpened={handleRecordOpened}
           narrowTable={activeBuffer?.profile === profile ? activeBuffer.table : ""} onNarrow={handleNarrow} />
       </div>
       <RecordTabs renderEditor={(buffer, isActive) => (

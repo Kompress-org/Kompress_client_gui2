@@ -22,6 +22,12 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
   const ws = useWorkspace();
   const nav = useNavigate();
   const initialized = useRef(false);
+  const buffers = ws.recordBuffers.filter((buffer) => buffer.profile === "global" || buffer.profile === ws.selectedProfile);
+  const activeBuffer = buffers.find((buffer) => buffer.key === ws.activeRecordBufferKey) ?? buffers[0];
+
+  useEffect(() => {
+    if (activeBuffer && activeBuffer.key !== ws.activeRecordBufferKey) ws.activateRecordBuffer(activeBuffer.key);
+  }, [activeBuffer, ws.activeRecordBufferKey, ws.activateRecordBuffer]);
 
   useEffect(() => {
     if (initialized.current) return;
@@ -44,7 +50,7 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
     ws.closeRecordBuffer(buffer.key);
   }
 
-  if (ws.recordBuffers.length === 0) {
+  if (buffers.length === 0) {
     return (
       <div className="p-4">
         <PageLayout>
@@ -56,10 +62,10 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
   }
 
   return (
-    <Tabs value={ws.activeRecordBufferKey} onValueChange={ws.activateRecordBuffer} className="min-h-0 min-w-0 flex-1 gap-0">
+    <Tabs value={activeBuffer?.key ?? ""} onValueChange={ws.activateRecordBuffer} className="min-h-0 min-w-0 flex-1 gap-0">
       <div className="shrink-0 border-b px-4 py-1">
         <TabsList aria-label={tr("record-buffers-label")} className="w-fit max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto">
-        {ws.recordBuffers.map((buffer) => {
+        {buffers.map((buffer) => {
           const status = recordTabStatus(buffer);
           const title = buffer.saveError
             ? `${buffer.profile}/${buffer.table}${buffer.id ? ` #${buffer.id}` : ""} · ${tr("record-buffer-save-failed")}: ${buffer.saveError}`
@@ -107,7 +113,7 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
         </TabsList>
       </div>
       {ws.recordBuffers.map((buffer) => {
-        const active = buffer.key === ws.activeRecordBufferKey;
+        const active = buffer.key === activeBuffer?.key;
         return (
           <TabsContent key={buffer.key} value={buffer.key} forceMount hidden={!active} className="flex min-h-0 flex-col data-[state=inactive]:hidden">{renderEditor(buffer, active)}</TabsContent>
         );
