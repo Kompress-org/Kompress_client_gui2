@@ -1515,7 +1515,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       await api.logBlueprintImportStage("parsing-json");
       const draft = parseBlueprintDraft(json);
       await api.logBlueprintImportStage("rendering-preview");
-      setBlueprintSource({ blueprint: draft, target: blueprintTarget, returnTo: location.pathname + location.search });
+      setBlueprintSource({ blueprint: draft, filePath: selected, target: blueprintTarget, returnTo: location.pathname + location.search });
       setBlueprintImportError("");
       setBlueprintImportSuccess(false);
     } catch (error: any) {
@@ -2528,6 +2528,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   />
                 </div>
               </div>
+              {blueprintSource?.filePath && (
+                <div className="space-y-1" role="status">
+                  <p className="break-all text-sm font-medium">{blueprintSource.filePath.split(/[\\/]/).pop()}</p>
+                  <p className={`${uiText.help} break-all`}>{blueprintSource.filePath}</p>
+                </div>
+              )}
               {blueprintSource && <BlueprintContents
                 source={blueprintSource}
                 target={blueprintTarget}
