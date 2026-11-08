@@ -183,13 +183,15 @@ async fn prepare_record_data(
     let mut raw = json_to_string_map(data)?;
     for column in &schema.columns {
         use common::field_type::{AccountingField, FieldType};
+        // Only columns the save carries: system columns such as id have no field type.
+        let Some(value) = raw.get_mut(&column.name).filter(|value| !value.is_empty()) else {
+            continue;
+        };
         let field_type = FieldType::parse(&column.field_type).map_err(|error| error.to_string())?;
         let account = matches!(field_type, FieldType::Accounting(AccountingField::Account | AccountingField::RevaluationAdjustment | AccountingField::RevaluationGain | AccountingField::RevaluationLoss))
             || (matches!(&field_type, FieldType::Link(target) if target == "ledger_accounts") && column.generated_from == "accounting");
         if account {
-            if let Some(value) = raw.get_mut(&column.name).filter(|value| !value.is_empty()) {
-                *value = super::accounting::normalize_account_number(value.clone())?;
-            }
+            *value = super::accounting::normalize_account_number(value.clone())?;
         }
     }
     if table_name == "post_lines" {
