@@ -246,9 +246,9 @@ export function TextTemplateEditor(props: Props) {
   }, [props.value, props.tables, props.profile, props.listRows, props.positions, props.values]);
 
   return (
-    <div className="grid min-w-0 gap-0 overflow-hidden rounded-md border md:grid-cols-2">
+    <div className="grid min-w-0 gap-0 overflow-hidden rounded-md border">
       <div ref={host} className="min-w-0 overflow-hidden" />
-      <div className="relative min-w-0 border-t md:border-l md:border-t-0">
+      <div className="relative min-w-0 border-t">
         <pre className={`min-h-72 max-h-[36rem] overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-base ${stale ? "opacity-50" : ""}`}>
           {preview.segments.map((segment, index) => {
             const field = segment.field;
