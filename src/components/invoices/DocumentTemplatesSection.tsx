@@ -615,7 +615,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
             <DisclosureTrigger className="cursor-pointer font-medium">{tr("invoice-text-format-help")}</DisclosureTrigger><DisclosureContent>
             <p className="mt-2 text-muted-foreground">{tr("invoice-text-format-description")}</p>
             <pre className="mt-2 overflow-x-auto rounded-lg border bg-background p-3">
-              <code>{"Faktúra {{ cislo }}\nOdberateľ: {{ adresar.Nazov }}\n{{ #polozky }}{{ nazov }}: {{ mnozstvo }}\n{{ /polozky }}"}</code>
+              <code>{"Faktúra {{ cislo:10 }}\nOdberateľ: {{ adresar.Nazov }}\n{{ #polozky }}{{ nazov:20 }}{{ mnozstvo:5 }}\n{{ /polozky }}"}</code>
             </pre>
           </DisclosureContent></Disclosure>
           ) : (

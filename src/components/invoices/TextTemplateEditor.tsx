@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Compartment, EditorState, StateEffect, StateField, Transaction } from "@codemirror/state";
 import { Decoration, EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers, type DecorationSet } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { acceptCompletion, autocompletion, completionKeymap, startCompletion, type Completion, type CompletionSource } from "@codemirror/autocomplete";
+import { acceptCompletion, autocompletion, completionKeymap, completionStatus, startCompletion, type Completion, type CompletionSource } from "@codemirror/autocomplete";
 import { setDiagnostics } from "@codemirror/lint";
 import { api, type TextTemplateOutline, type TextTemplatePreviewSegment, type TextTemplateTag } from "@/api/tauri";
 import { translate as tr } from "@/i18n";
@@ -154,7 +154,9 @@ export function TextTemplateEditor(props: Props) {
             if (!update.docChanged) return;
             if (!update.transactions.every((transaction) => transaction.annotation(Transaction.userEvent) === "external")) {
               latest.current.onChange(update.state.doc.toString());
-              if (/\{\{\s*[#/]?\s*$/.test(update.state.sliceDoc(0, update.state.selection.main.head))) queueMicrotask(() => { if (!disposed) startCompletion(view); });
+              // Inside an open {{ … the suggestions follow typing and deleting alike.
+              const head = update.state.selection.main.head;
+              if (completionStatus(update.state) === null && /\{\{\s*[#/]?\s*[^{}\s]*$/.test(update.state.sliceDoc(Math.max(0, head - 256), head))) queueMicrotask(() => { if (!disposed) startCompletion(view); });
             }
           }),
         ],
