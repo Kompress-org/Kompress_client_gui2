@@ -117,9 +117,9 @@ export function TextTemplateEditor(props: Props) {
       }
       // Each kind gets its own group and icon, so a table never looks like a column or a field.
       const groups = {
-        field: { section: { name: tr("text-template-kind-fields"), rank: 0 }, type: "variable" },
-        list: { section: { name: tr("text-template-kind-lists"), rank: 1 }, type: "keyword" },
-        table: { section: { name: tr("text-template-kind-tables"), rank: 2 }, type: "class" },
+        field: { section: { name: tr("text-template-kind-fields"), rank: 1 }, type: "variable" },
+        list: { section: { name: tr("text-template-kind-lists"), rank: 2 }, type: "keyword" },
+        table: { section: { name: tr("text-template-kind-tables"), rank: 0 }, type: "class" },
         column: { section: { name: tr("text-template-kind-columns"), rank: 0 }, type: "property" },
       };
       const option = (label: string, path: string, detail: string, kind: "field" | "open" | "close" | "continue", group: keyof typeof groups): Completion => ({
