@@ -115,8 +115,15 @@ export function TextTemplateEditor(props: Props) {
         }
         if (tag.kind === "open") seen.push(tag.relative);
       }
-      const option = (label: string, path: string, detail: string, kind: "field" | "open" | "close" | "continue"): Completion => ({
-        label, detail, type: "variable",
+      // Each kind gets its own group and icon, so a table never looks like a column or a field.
+      const groups = {
+        field: { section: { name: tr("text-template-kind-fields"), rank: 0 }, type: "variable" },
+        list: { section: { name: tr("text-template-kind-lists"), rank: 1 }, type: "keyword" },
+        table: { section: { name: tr("text-template-kind-tables"), rank: 2 }, type: "class" },
+        column: { section: { name: tr("text-template-kind-columns"), rank: 0 }, type: "property" },
+      };
+      const option = (label: string, path: string, detail: string, kind: "field" | "open" | "close" | "continue", group: keyof typeof groups): Completion => ({
+        label, detail, ...groups[group],
         apply(view, _completion, _start, end) {
           const closing = /^\s*\}\}/.exec(view.state.sliceDoc(end, end + 64))?.[0].length ?? 0;
           const insert = kind === "open" ? ` #${path} }}\n\n{{ /${path} }}`
@@ -129,13 +136,13 @@ export function TextTemplateEditor(props: Props) {
         },
       });
       let options: Completion[];
-      if (mode === "/") options = stack.length ? [option(stack[stack.length - 1], stack[stack.length - 1], "", "close")] : [];
-      else if (mode === "#") options = [...lists].map((name) => option(name, name, tr("text-template-lines"), "open"));
+      if (mode === "/") options = stack.length ? [option(stack[stack.length - 1], stack[stack.length - 1], "", "close", "list")] : [];
+      else if (mode === "#") options = [...lists].map((name) => option(name, name, "", "open", "list"));
       else {
         const table = latest.current.tables.find((table) => partial.startsWith(`${table.name}.`));
-        if (table) return { from: from + table.name.length + 1, options: table.columns.map((column) => option(column.name, `${table.name}.${column.name}`, "⇄", "field")) };
-        options = [...fields].map((name) => option(name, name, "✎", "field"));
-        options.push(...latest.current.tables.map((table) => option(`${table.name}.`, `${table.name}.`, "⇄", "continue")), option("#", "#", "list", "continue"));
+        if (table) return { from: from + table.name.length + 1, options: table.columns.map((column) => option(column.name, `${table.name}.${column.name}`, "", "field", "column")) };
+        options = [...fields].map((name) => option(name, name, "", "field", "field"));
+        options.push(...latest.current.tables.map((table) => option(`${table.name}.`, `${table.name}.`, "", "continue", "table")), option("#", "#", "", "continue", "list"));
       }
       return { from, options };
     };
