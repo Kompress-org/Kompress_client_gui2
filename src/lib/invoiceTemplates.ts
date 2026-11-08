@@ -1,4 +1,4 @@
-import type { InvoiceTemplateFormat } from "@/api/tauri";
+import type { InvoiceTemplateFormat, TextPdfLayout } from "@/api/tauri";
 export type InvoiceTemplateSummary = {
   format: InvoiceTemplateFormat;
   templateVersionId: string;
@@ -7,6 +7,7 @@ export type InvoiceTemplateSummary = {
   version: number;
   sourceCode: string;
   compilerVersion: string;
+  pdfLayout: TextPdfLayout | null;
   sourceSha256: string;
   createdAt: string;
   fieldBindings: InvoiceTemplateFieldBinding[];
@@ -37,6 +38,7 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
       inputTableName,
       version: Number.isSafeInteger(version) && version > 0 ? version : 0,
       sourceCode: String(item.source_code ?? item.sourceCode ?? ""),
+      pdfLayout: (item.pdf_layout ?? item.pdfLayout ?? null) as TextPdfLayout | null,
       compilerVersion: String(item.renderer_version ?? item.rendererVersion ?? "").trim(),
       sourceSha256: String(item.source_sha256 ?? item.sourceSha256 ?? "").trim(),
       createdAt: String(item.created_at ?? item.createdAt ?? "").trim(),

@@ -128,6 +128,62 @@ fn render_invoice_pdf_blocking(
     std::fs::write(&main_path, "#import \"template.typ\": komp_ac_render\n#let komp_ac_data = json(\"invoice-data.json\")\n#komp_ac_render(komp_ac_data)\n")
     .map_err(|e| format!("Failed to prepare the Typst render entrypoint: {e}"))?;
 
+    let pdf = compile_pdf(&workspace, &main_path, &output_path)?;
+    let executable = typst_executable();
+    let version = std::process::Command::new(&executable)
+        .arg("--version")
+        .output()
+        .ok()
+        .filter(|result| result.status.success())
+        .map(|result| String::from_utf8_lossy(&result.stdout).trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "typst".to_string());
+    Ok(RenderedInvoicePdf {
+        pdf,
+        compiler_version: version,
+    })
+}
+
+#[tauri::command]
+pub async fn render_text_pdf(
+    text: String,
+    layout: Option<common::text_pdf::TextPdfLayout>,
+) -> Result<Vec<u8>, String> {
+    let layout = layout.unwrap_or_default();
+    layout.validate()?;
+    tokio::task::spawn_blocking(move || {
+        let workspace = render_workspace()?;
+        let main_path = workspace.0.join("main.typ");
+        let output_path = workspace.0.join("document.pdf");
+        std::fs::write(workspace.0.join("document.txt"), text)
+            .map_err(|e| format!("Failed to prepare document text: {e}"))?;
+        std::fs::write(&main_path, text_pdf_main(&layout))
+            .map_err(|e| format!("Failed to prepare the Typst render entrypoint: {e}"))?;
+        compile_pdf(&workspace, &main_path, &output_path)
+    })
+    .await
+    .map_err(|error| format!("Typst rendering task failed: {error}"))?
+}
+
+fn text_pdf_main(layout: &common::text_pdf::TextPdfLayout) -> String {
+    use common::text_pdf::{Orientation, Paper};
+    let paper = match layout.paper {
+        Paper::A4 => "a4",
+        Paper::Letter => "us-letter",
+    };
+    let flipped = layout.orientation == Orientation::Landscape;
+    format!(
+        "#set page(paper: \"{paper}\", flipped: {flipped}, margin: (top: {}mm, right: {}mm, bottom: {}mm, left: {}mm))\n#show raw: set text(font: \"DejaVu Sans Mono\", size: {}pt)\n#raw(read(\"document.txt\"), block: true)\n",
+        layout.margin_top_mm, layout.margin_right_mm, layout.margin_bottom_mm,
+        layout.margin_left_mm, layout.font_size_pt,
+    )
+}
+
+fn compile_pdf(
+    workspace: &RenderWorkspace,
+    main_path: &std::path::Path,
+    output_path: &std::path::Path,
+) -> Result<Vec<u8>, String> {
     let executable = typst_executable();
     let output = std::process::Command::new(&executable)
     .current_dir(&workspace.0)
@@ -150,23 +206,21 @@ fn render_invoice_pdf_blocking(
     if !pdf.starts_with(b"%PDF-") {
         return Err("Typst output was not a valid PDF".into());
     }
-    let version = std::process::Command::new(&executable)
-        .arg("--version")
-        .output()
-        .ok()
-        .filter(|result| result.status.success())
-        .map(|result| String::from_utf8_lossy(&result.stdout).trim().to_string())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "typst".to_string());
-    Ok(RenderedInvoicePdf {
-        pdf,
-        compiler_version: version,
-    })
+    Ok(pdf)
 }
 
 #[cfg(test)]
 mod tests {
     use super::render_workspace;
+
+    #[test]
+    fn text_pdf_entrypoint_uses_layout_and_reads_text_as_data() {
+        let mut layout = common::text_pdf::TextPdfLayout::default();
+        assert_eq!(super::text_pdf_main(&layout), "#set page(paper: \"a4\", flipped: false, margin: (top: 25mm, right: 15mm, bottom: 20mm, left: 25mm))\n#show raw: set text(font: \"DejaVu Sans Mono\", size: 10pt)\n#raw(read(\"document.txt\"), block: true)\n");
+        layout.paper = common::text_pdf::Paper::Letter;
+        layout.orientation = common::text_pdf::Orientation::Landscape;
+        assert!(super::text_pdf_main(&layout).contains("paper: \"us-letter\", flipped: true"));
+    }
 
     #[test]
     fn render_workspace_is_isolated_and_removed_on_drop() {

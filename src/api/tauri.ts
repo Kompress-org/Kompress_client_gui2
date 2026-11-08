@@ -46,6 +46,21 @@ export type TextTemplatePreviewSegment = {
   field: { path: string; from: number; to: number; missing: boolean } | null;
 };
 
+export type TextPdfLayout = {
+  font_size_pt: number;
+  paper: "a4" | "letter";
+  orientation: "portrait" | "landscape";
+  margin_top_mm: number;
+  margin_right_mm: number;
+  margin_bottom_mm: number;
+  margin_left_mm: number;
+};
+
+export const DEFAULT_TEXT_PDF_LAYOUT: TextPdfLayout = {
+  font_size_pt: 10, paper: "a4", orientation: "portrait",
+  margin_top_mm: 25, margin_right_mm: 15, margin_bottom_mm: 20, margin_left_mm: 25,
+};
+
 export type InvoiceTemplateFormat = "typst" | "text";
 export type AuthSession = { user_id: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string; server_id: string; requires_security_setup: boolean };
 export type PgBackRestSettings = { enabled: boolean; repository_path: string; stanza: string; retention_full: number };
@@ -458,8 +473,8 @@ export const api = {
   listDocuments: (profileName: string, tableName: string | null) => invoke<any>("list_documents", { profileName, tableName }),
   listEnabledDocumentTemplates: (profileName: string) => invoke<any>("list_enabled_document_templates", { profileName }),
   listDocumentTemplates: (format: InvoiceTemplateFormat, search = "") => invoke<any>("list_document_templates", { search, format }),
-  registerInvoiceTemplate: (templateName: string, inputTableName: string, templateSource: string, rendererVersion: string, format: InvoiceTemplateFormat) =>
-    invoke<any>("register_invoice_template", { templateName, inputTableName, templateSource, rendererVersion, format }),
+  registerInvoiceTemplate: (templateName: string, inputTableName: string, templateSource: string, rendererVersion: string, format: InvoiceTemplateFormat, pdfLayout?: TextPdfLayout) =>
+    invoke<any>("register_invoice_template", { templateName, inputTableName, templateSource, rendererVersion, format, pdfLayout }),
   generateInvoiceDocument: (profileName: string, tableName: string, recordId: RecordId, templateName: string, expectedTemplateVersionId: RecordId, dataJson: string, additionalSources: Array<{ table_name: string; record_id: string }>) =>
     invoke<any>("generate_invoice_document", { profileName, tableName, recordId: wireRecordId(recordId), templateName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), dataJson, additionalSources }),
   getDocument: (profileName: string, id: RecordId) => invoke<any>("get_document", { profileName, id: wireRecordId(id) }),
@@ -555,6 +570,7 @@ export const api = {
   deleteReportPersonalView: (asset: Reports.AssetRef, viewId: string, expectedRevision: number) => invoke<{ success: boolean }>("delete_report_personal_view", { request: { asset, view_id: viewId, expected_revision: expectedRevision } }),
   renderTemplate: (path: string) => invoke<string>("render_template", { path }),
   getTypstStatus: () => invoke<{ available: boolean; version: string; error: string }>("get_typst_status"),
+  renderTextPdf: (text: string, layout: TextPdfLayout | null) => invoke<number[]>("render_text_pdf", { text, layout }),
   renderInvoicePdf: (templateSource: string, dataJson: string) => invoke<{ pdf: number[]; compiler_version: string }>("render_invoice_pdf", { templateSource, dataJson }),
   textTemplateOutline: (source: string, tables: Array<{ name: string; columns: string[] }>) => invoke<TextTemplateOutline>("text_template_outline", { source, tables }),
   textTemplateSample: (source: string, listRows: Record<string, number>, linkedRows: Record<string, Record<string, unknown>>) => invoke<string>("text_template_sample", { source, listRows, linkedRows }),

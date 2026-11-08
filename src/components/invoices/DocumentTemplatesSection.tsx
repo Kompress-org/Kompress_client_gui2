@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, type InvoiceTemplateFormat, type TextTemplateOutline } from "@/api/tauri";
+import { api, DEFAULT_TEXT_PDF_LAYOUT, type TextPdfLayout, type InvoiceTemplateFormat, type TextTemplateOutline } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { translate as tr, translateError } from "@/i18n";
 import { moduleAllowsFieldType, moduleScope } from "@/lib/modules";
@@ -66,7 +66,17 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
   const [positions, setPositions] = useState<Record<string, number>>({});
   const [values, setValues] = useState<Record<string, string>>({});
   const [textOutline, setTextOutline] = useState<TextTemplateOutline>({ tags: [], fields: [], problem: null });
+  const [pdfLayout, setPdfLayout] = useState<TextPdfLayout>({ ...DEFAULT_TEXT_PDF_LAYOUT });
+  const [pdfLayoutOpen, setPdfLayoutOpen] = useState(false);
+  const [pdfLayoutOpened, setPdfLayoutOpened] = useState(false);
+  const [textPdfUrl, setTextPdfUrl] = useState("");
+  const [textPdfError, setTextPdfError] = useState("");
+  const changedPdfLayout = pdfLayoutOpened && Object.keys(DEFAULT_TEXT_PDF_LAYOUT).some(
+    (key) => pdfLayout[key as keyof TextPdfLayout] !== DEFAULT_TEXT_PDF_LAYOUT[key as keyof TextPdfLayout],
+  ) ? pdfLayout : undefined;
   function resetTestData() {
+    setPdfLayout({ ...DEFAULT_TEXT_PDF_LAYOUT }); setPdfLayoutOpen(false); setPdfLayoutOpened(false);
+    setTextPdfUrl(""); setTextPdfError("");
     setListRows({}); setPositions({}); setValues({});
     if (documentFormat === "text") setTemplateSampleJson("{}");
     setTextOutline({ tags: [], fields: [], problem: null });
@@ -107,6 +117,26 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
   }
 
   useEffect(() => () => { if (templatePreviewUrl) URL.revokeObjectURL(templatePreviewUrl); }, [templatePreviewUrl]);
+
+  useEffect(() => () => { if (textPdfUrl) URL.revokeObjectURL(textPdfUrl); }, [textPdfUrl]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setTextPdfUrl(""); setTextPdfError("");
+    if (!pdfLayoutOpen || documentFormat !== "text" || mode === "published") return;
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const text = await api.renderTextInvoice(templateSource, templateSampleJson);
+          if (cancelled) return;
+          const pdf = await api.renderTextPdf(text, pdfLayout);
+          if (cancelled) return;
+          setTextPdfUrl(URL.createObjectURL(new Blob([Uint8Array.from(pdf)], { type: "application/pdf" })));
+        } catch (cause) { if (!cancelled) setTextPdfError(translateError(cause)); }
+      })();
+    }, 500);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [pdfLayoutOpen, pdfLayout, templateSource, templateSampleJson, documentFormat, mode]);
 
   async function loadInvoiceCatalogue() {
     if (!profile) return;
@@ -196,7 +226,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
       setTemplateCompilerVersion(compilerVersion);
     }
     const fieldPaths = await api.parseInvoiceTemplateContract(templateSource, documentFormat);
-    return { format: documentFormat, source: templateSource, compilerVersion, fieldPaths, signature: `${documentFormat}\n${templateName.trim().toLocaleLowerCase()}\n${templateTable.trim().toLocaleLowerCase()}\n${compilerVersion}\n${JSON.stringify(sample)}\n${templateSource}` };
+    return { format: documentFormat, source: templateSource, compilerVersion, fieldPaths, signature: `${documentFormat}\n${templateName.trim().toLocaleLowerCase()}\n${templateTable.trim().toLocaleLowerCase()}\n${compilerVersion}\n${JSON.stringify(sample)}\n${templateSource}\n${JSON.stringify(changedPdfLayout)}` };
   }
 
   async function previewInvoiceTemplate() {
@@ -224,7 +254,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
         if (isInvoiceTemplateEnabled(templateMapping.templateName)) throw new Error(tr("invoice-mapping-already-enabled"));
         const candidate = await preflightInvoiceTemplate();
         if (candidate.signature !== reviewedTemplateSignature) throw new Error(tr("invoice-template-review-required"));
-        const registered: any = await api.registerInvoiceTemplate(templateName.trim(), templateTable.trim(), candidate.source, candidate.compilerVersion, candidate.format);
+        const registered: any = await api.registerInvoiceTemplate(templateName.trim(), templateTable.trim(), candidate.source, candidate.compilerVersion, candidate.format, candidate.format === "text" ? changedPdfLayout : undefined);
         const version = registered.template_version ?? registered.templateVersion;
         versionId = String(version?.id ?? version?.template_version_id ?? version?.templateVersionId ?? "");
       }
@@ -515,6 +545,44 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
 
           {documentFormat === "text" && (mode === "new" || templatePath) && (
             <TextTemplateTestData outline={textOutline} sampleJson={templateSampleJson} listRows={listRows} positions={positions} values={values} setListRows={setListRows} setPositions={setPositions} setValues={setValues} disabled={busy} />
+          )}
+
+          {documentFormat === "text" && (mode === "new" || templatePath) && (
+            <Disclosure open={pdfLayoutOpen} onOpenChange={(open) => { setPdfLayoutOpen(open); if (open) setPdfLayoutOpened(true); }} className="rounded-lg border p-4">
+              <DisclosureTrigger className="font-semibold">{tr("text-template-pdf-heading")}</DisclosureTrigger>
+              <DisclosureContent className="space-y-3">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <Label className="space-y-1">{tr("text-template-pdf-size")}
+                    <Input type="number" min={6} max={24} step={1} value={pdfLayout.font_size_pt} disabled={busy} onChange={(event) => setPdfLayout((layout) => ({ ...layout, font_size_pt: Number(event.target.value) }))} />
+                  </Label>
+                  <Label className="space-y-1">{tr("text-template-pdf-paper")}
+                    <Select value={pdfLayout.paper} disabled={busy} onValueChange={(paper) => { if (paper === "a4" || paper === "letter") setPdfLayout((layout) => ({ ...layout, paper })); }}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent><SelectItem value="a4">A4</SelectItem><SelectItem value="letter">Letter</SelectItem></SelectContent>
+                    </Select>
+                  </Label>
+                  <Label className="space-y-1">{tr("text-template-pdf-orientation")}
+                    <Select value={pdfLayout.orientation} disabled={busy} onValueChange={(orientation) => { if (orientation === "portrait" || orientation === "landscape") setPdfLayout((layout) => ({ ...layout, orientation })); }}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent><SelectItem value="portrait">{tr("text-template-pdf-portrait")}</SelectItem><SelectItem value="landscape">{tr("text-template-pdf-landscape")}</SelectItem></SelectContent>
+                    </Select>
+                  </Label>
+                </div>
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium">{tr("text-template-pdf-margins")}</legend>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {([["top", tr("text-template-pdf-top")], ["right", tr("text-template-pdf-right")], ["bottom", tr("text-template-pdf-bottom")], ["left", tr("text-template-pdf-left")]] as const).map(([side, label]) => (
+                      <Label key={side} className="space-y-1">{label}
+                        <Input type="number" min={0} max={60} step={1} value={pdfLayout[`margin_${side}_mm`]} disabled={busy} onChange={(event) => setPdfLayout((layout) => ({ ...layout, [`margin_${side}_mm`]: Number(event.target.value) }))} />
+                      </Label>
+                    ))}
+                  </div>
+                </fieldset>
+                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setPdfLayout({ ...DEFAULT_TEXT_PDF_LAYOUT })}>{tr("text-template-pdf-reset")}</Button>
+                {textPdfError && <ErrorAlert>{textPdfError}</ErrorAlert>}
+                {textPdfUrl && <object data={textPdfUrl} type="application/pdf" className="h-[clamp(28rem,60vh,50rem)] w-full"><p>{tr("print-invoice-preview-unavailable")}</p></object>}
+              </DisclosureContent>
+            </Disclosure>
           )}
 
           {documentFormat === "text" ? (

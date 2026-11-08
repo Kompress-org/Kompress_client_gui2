@@ -9,7 +9,7 @@ import { formatTemporal } from "@/lib/temporal";
 import { EntryKind, type Entry } from "@/features/legal_archive/api";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
-import { api, type InvoiceTemplateFormat } from "@/api/tauri";
+import { api, type InvoiceTemplateFormat, type TextPdfLayout } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -76,6 +76,8 @@ export default function DocumentsPage() {
   const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
   const [pdfUrl, setPdfUrl] = useState("");
   const [previewText, setPreviewText] = useState("");
+  const [textPdfLayout, setTextPdfLayout] = useState<TextPdfLayout | null>(null);
+  const [savingTextPdf, setSavingTextPdf] = useState(false);
   const [rendered, setRendered] = useState(false);
   // A profile uses one document provider, so its templates share one format.
   const [documentFormat, setDocumentFormat] = useState<InvoiceTemplateFormat>("typst");
@@ -153,6 +155,7 @@ export default function DocumentsPage() {
   function clearPdfPreview() {
     setPdfBytes(null);
     setPreviewText("");
+    setTextPdfLayout(null);
     setRendered(false);
     setPdfUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
   }
@@ -269,6 +272,7 @@ export default function DocumentsPage() {
       const text = await api.renderTextInvoice(source, data);
       if (request !== renderRequest.current) return;
       setDocumentFormat("text");
+      setTextPdfLayout(template.pdf_layout ?? template.pdfLayout ?? null);
       rendererVersion.current = "";
       setPreviewText(text);
       setRendered(true);
@@ -284,6 +288,16 @@ export default function DocumentsPage() {
     setPdfBytes(bytes);
     const expected = String(template?.renderer_version ?? template?.rendererVersion ?? "").trim();
     rendererVersion.current = expected;
+  }
+
+  async function saveTextPdf() {
+    if (!rendered || !selectedId) return;
+    setSavingTextPdf(true);
+    try {
+      const bytes = Uint8Array.from(await api.renderTextPdf(previewText, textPdfLayout));
+      const path = await save({ defaultPath: `${invoiceFileStem("invoice", selectedId, content)}-v${selectedVersion ?? 1}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+      if (path) await writeFile(path, bytes);
+    } catch(e:any){ setError(translateError(e)); } finally { setSavingTextPdf(false); }
   }
 
   async function savePdf() {
@@ -493,6 +507,12 @@ export default function DocumentsPage() {
               </div>
             )}
             <div className="flex flex-wrap gap-2 border-t bg-card py-2">
+              {documentFormat === "text" && (
+                <Button variant="outline" disabled={!rendered || opening || rendering || savingTextPdf} onClick={saveTextPdf}>
+                  <FileDown />
+                  {tr("print-invoice-save-pdf")}
+                </Button>
+              )}
               <Button variant="outline" disabled={!rendered || opening || rendering} onClick={savePdf}>
                 <FileDown />
                 {documentFormat === "text" ? tr("print-invoice-save-text") : tr("print-invoice-save-pdf")}

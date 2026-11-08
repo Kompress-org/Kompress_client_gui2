@@ -35,11 +35,16 @@ pub struct InvoiceDocumentSource {
 }
 
 fn document_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
-    fn stringify_ids(value: &mut serde_json::Value) {
+    fn stringify_ids(value: &mut serde_json::Value) -> Result<(), String> {
         match value {
             serde_json::Value::Object(object) => {
                 for (name, item) in object.iter_mut() {
-                    if name == "format" {
+                    if name == "pdf_layout" && !item.is_null() {
+                        let proto: common::proto::komp_ac::document_data::TextPdfLayout =
+                            serde_json::from_value(item.clone()).map_err(crate::commands::command_error)?;
+                        let layout = common::text_pdf::TextPdfLayout::try_from(proto)?;
+                        *item = serde_json::to_value(layout).map_err(crate::commands::command_error)?;
+                    } else if name == "format" {
                         let label = item
                             .as_i64()
                             .and_then(|value| DocumentFormat::try_from(value as i32).ok())
@@ -65,16 +70,21 @@ fn document_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, 
                             *item = serde_json::Value::String(number.to_string());
                         }
                     } else {
-                        stringify_ids(item);
+                        stringify_ids(item)?;
                     }
                 }
             }
-            serde_json::Value::Array(items) => items.iter_mut().for_each(stringify_ids),
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    stringify_ids(item)?;
+                }
+            }
             _ => {}
         }
+        Ok(())
     }
     let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
-    stringify_ids(&mut value);
+    stringify_ids(&mut value)?;
     Ok(value)
 }
 
@@ -131,6 +141,7 @@ pub async fn register_invoice_template(
     template_source: String,
     renderer_version: String,
     format: InvoiceTemplateFormat,
+    pdf_layout: Option<common::text_pdf::TextPdfLayout>,
 ) -> Result<serde_json::Value, String> {
     // Text is rendered by the server, so its renderer is the server's.
     let renderer_version = match format {
@@ -151,6 +162,7 @@ pub async fn register_invoice_template(
         template_source,
         renderer_version,
         format: format.proto().into(),
+        pdf_layout: pdf_layout.map(Into::into),
     };
     let resp = client
         .register_document_template(request)
