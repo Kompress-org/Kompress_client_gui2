@@ -150,7 +150,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const endpoint = useConnection((state) => state.endpoint);
   const canManageTables = canManage(auth.permissions, STRUCT_TABLE);
   const ws = useWorkspace();
-  const profile = profileSettings ? (ws.selectedProfile === "global" ? "" : ws.selectedProfile) : ws.selectedProfileForTable || ws.selectedProfile;
+  const profile = profileSettings ? ws.selectedProfile : ws.selectedProfileForTable || ws.selectedProfile;
+  // The global scope only has modules; duplication, blueprints, templates and deletion belong to real profiles.
+  const globalProfile = profileSettings && profile === "global";
   const table = profileSettings ? "" : ws.selectedTable;
   const loadRequest = useRef(0);
 
@@ -278,7 +280,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const hasSettings = hasColumnSettings || hasPresentationSettings || canSetIndexes || canDeleteTable || canSetDataEntry
     || supports(CatalogFeature.Validation) || supports(CatalogFeature.Scripts);
   const canConfigureSingleEntry = !!singleEntryTable && singleEntryTable.profile === profile && singleEntryTable.table === table && !isSystemTable && !isGlobalTable;
-  const visibleTab = profileSettings || tab === "general" || tab === "history"
+  const visibleTab = globalProfile ? "modules" : profileSettings || tab === "general" || tab === "history"
     || (tab === "columns" && hasColumnSettings)
     || (tab === "physical" && (canReplaceDefinition || canAddColumns))
     || (tab === "presentation" && hasPresentationSettings)
@@ -433,7 +435,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }, [blueprintSource, blueprintTarget]);
 
   async function loadInvoiceCatalogue() {
-    if (!profile) return;
+    if (!profile || globalProfile) return;
     setTemplateCatalogueLoading(true);
     setTemplateCatalogueError("");
     try {
@@ -1801,6 +1803,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           {
             value: "general",
             label: tr("settings-general"),
+            hidden: globalProfile,
             disabled: !profileSettings && !canManageTables,
           },
           {
@@ -1856,19 +1859,19 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           {
             value: "profile",
             label: tr("settings-blueprints"),
-            hidden: !profileSettings,
+            hidden: !profileSettings || globalProfile,
           },
           {
             value: "documents",
             label: tr("nav-documents"),
             icon: <FileText />,
-            hidden: !profileSettings,
+            hidden: !profileSettings || globalProfile,
           },
           {
             value: "danger",
             label: tr("gui-danger-zone"),
             icon: <Trash2 />,
-            hidden: !profileSettings && !canDeleteTable,
+            hidden: (!profileSettings && !canDeleteTable) || globalProfile,
             disabled: !profileSettings && !canManageTables,
             className: "px-2.5 text-destructive data-[state=active]:text-primary-foreground",
           },
