@@ -1493,6 +1493,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setBlueprintSource({ ...blueprintSource, target });
       void api.listProfiles().then((profiles) => ws.setProfiles(profiles)).catch(() => undefined);
     } catch (error: any) {
+      setBlueprintPlan(null);
       setBlueprintImportError(blueprintErrorMessage(error));
     } finally {
       setBlueprintImporting(false);

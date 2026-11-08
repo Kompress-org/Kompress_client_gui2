@@ -2213,7 +2213,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
                                 active={isActive}
                                 directory={companyFieldDirectory(form, f.def.dataKey)}
                                 problem={problem}
-                                profile={profile}
+                                profile={form.ownerProfile}
                                 query={form.companyQueries?.[f.def.dataKey]}
                                 selectedDisplay={f.linkDisplay ?? f.value}
                                 onQuery={(query) => {
