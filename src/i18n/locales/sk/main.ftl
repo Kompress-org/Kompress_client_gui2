@@ -1820,6 +1820,7 @@ nav-record = Záznam
 nav-search = Hľadať
 
 nav-documents = Dokumenty
+nav-document-templates = Šablóny
 
 nav-history = História
 
@@ -2824,7 +2825,10 @@ invoice-mapping-already-enabled = Táto šablóna je už pre profil povolená. K
 invoice-import-typst-file = Importovať súbor Typst
 gui-generates-a-table-family-from-a-text-invoice-template = Importuje textovú šablónu faktúry, aby správca skontroloval vytvorenie tabuliek a mapovanie polí.
 invoice-import-text-file = Importovať textový súbor
-invoice-import-text-step-description = Vyberte súbor .txt. Aplikácia hneď načíta jeho zástupné polia a ukáže, čo treba namapovať.
+invoice-import-text-step-description = Začnite s prázdnym editorom alebo doň načítajte súbor .txt.
+invoice-new-text-template = Nová šablóna
+invoice-text-start-heading = 1. Napíšte alebo importujte šablónu
+invoice-or-add-new = Alebo pridajte novú šablónu
 invoice-rendering-text = Vykresľuje sa text…
 invoice-text-format-help = Formát textovej šablóny
 invoice-text-format-description = Každé zástupné pole pomenúva pole a sekcia sa opakuje pre každú položku zoznamu. Ostatný text sa skopíruje bez zmeny a hodnoty sa vkladajú bez výpočtov.

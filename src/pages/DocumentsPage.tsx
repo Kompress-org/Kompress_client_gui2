@@ -1,3 +1,7 @@
+import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
+import { TabsContent } from "@/components/ui/tabs";
+import { DocumentTemplatesSection } from "@/components/invoices/DocumentTemplatesSection";
+import { canManage, STRUCT_TABLE } from "@/lib/authz";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { formatLocalDateTime, formatTemporal } from "@/lib/temporal";
@@ -7,7 +11,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type InvoiceTemplateFormat } from "@/api/tauri";
 import { invoiceTemplatesFromResponse } from "@/lib/invoiceTemplates";
-import { useWorkspace } from "@/stores/app";
+import { useAuth, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -41,6 +45,9 @@ const archiveKey = (documentId: unknown, version: unknown) => `${documentId}:${v
 
 export default function DocumentsPage() {
   const ws = useWorkspace();
+  const auth = useAuth();
+  const [section, setSection] = useState("documents");
+  const canManageTemplates = canManage(auth.permissions, STRUCT_TABLE);
   const nav = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedDocumentId = searchParams.get("document") ?? "";
@@ -303,6 +310,16 @@ export default function DocumentsPage() {
 
   return (
     <PageLayout data-dirty={content !== savedContent ? "true" : undefined}>
+      <SectionSwitcher
+        value={canManageTemplates ? section : "documents"}
+        onSwitch={setSection}
+        label={tr("nav-documents")}
+        sections={[
+          { value: "documents", label: tr("nav-documents"), icon: <Files /> },
+          { value: "templates", label: tr("nav-document-templates"), icon: <FileText />, hidden: !canManageTemplates },
+        ]}
+      >
+      <TabsContent value="documents" className="space-y-4">
       <PageHeaderRow>
         <PageHeader
           icon={<Files className="h-6 w-6 text-primary-text" />}
@@ -615,6 +632,11 @@ export default function DocumentsPage() {
           </CardContent>
         </Card>
       )}
+      </TabsContent>
+      {canManageTemplates && <TabsContent value="templates" className="space-y-4">
+        <DocumentTemplatesSection />
+      </TabsContent>}
+      </SectionSwitcher>
     </PageLayout>
   );
 }

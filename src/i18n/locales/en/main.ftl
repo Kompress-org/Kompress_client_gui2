@@ -1805,6 +1805,7 @@ nav-record = Record
 nav-search = Search
 
 nav-documents = Documents
+nav-document-templates = Templates
 
 nav-history = History
 
@@ -2805,7 +2806,10 @@ invoice-mapping-already-enabled = This template is already enabled for the profi
 invoice-import-typst-file = Import Typst file
 gui-generates-a-table-family-from-a-text-invoice-template = Imports a plain-text invoice template for administrator-reviewed table creation and field mapping.
 invoice-import-text-file = Import text file
-invoice-import-text-step-description = Select a .txt file. The app immediately reads its placeholders and shows what must be mapped.
+invoice-import-text-step-description = Start from an empty editor, or load a .txt file into it.
+invoice-new-text-template = New template
+invoice-text-start-heading = 1. Write or import the template
+invoice-or-add-new = Or add a new template
 invoice-rendering-text = Rendering text…
 invoice-text-format-help = Text template format
 invoice-text-format-description = Each placeholder names a field, and a section repeats for every item of a list. Other text is copied as-is, and values are inserted without calculations.
