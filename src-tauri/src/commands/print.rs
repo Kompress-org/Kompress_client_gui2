@@ -81,6 +81,15 @@ pub async fn render_template(_state: State<'_, AppState>, path: String) -> Resul
     std::fs::read_to_string(&path).map_err(|e| format!("Failed to read template '{}': {e}", path))
 }
 
+/// Renders a plain-text template locally, with the same engine the server
+/// uses when it previews and archives the document.
+#[tauri::command]
+pub fn render_text_invoice(template_source: String, data_json: String) -> Result<String, String> {
+    let data: serde_json::Value = serde_json::from_str(&data_json)
+        .map_err(|e| format!("Invoice data is not valid JSON: {e}"))?;
+    common::text_template::render(&template_source, &data).map_err(crate::commands::command_error)
+}
+
 #[tauri::command]
 pub async fn render_invoice_pdf(
     template_source: String,

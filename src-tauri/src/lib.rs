@@ -375,6 +375,7 @@ pub fn run() {
             commands::print::render_template,
             commands::print::get_typst_status,
             commands::print::render_invoice_pdf,
+            commands::print::render_text_invoice,
         ])
         .run(tauri::generate_context!())
     {

@@ -77,6 +77,7 @@ export default function PrintPage() {
   const [rendering, setRendering] = useState(false);
   const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
   const [pdfUrl, setPdfUrl] = useState("");
+  const [previewText, setPreviewText] = useState("");
   const [compilerVersion, setCompilerVersion] = useState("");
   const [compilerMismatch, setCompilerMismatch] = useState("");
   const templateRequest = useRef(0);
@@ -101,6 +102,7 @@ export default function PrintPage() {
 
   function clearPdfPreview() {
     setPdfBytes(null);
+    setPreviewText("");
     setPdfUrl((current) => {
       if (current) URL.revokeObjectURL(current);
       return "";
@@ -373,7 +375,7 @@ export default function PrintPage() {
       setSuccess(tr("print-invoice-generated", { documentId: String(documentId ?? "?"), version: String(version ?? 1) }));
       setGeneratedDocumentId(String(documentId ?? ""));
       setArchivedEntryId("");
-      generated.current = documentId ? { profile, documentId: Number(documentId), version: Number(version ?? 1), pdf: lastPdf.current ?? new Uint8Array(), rendererVersion: selectedTemplate.compilerVersion } : null;
+      generated.current = documentId ? { profile, documentId: Number(documentId), version: Number(version ?? 1), pdf: lastPdf.current ?? new Uint8Array(), rendererVersion: selectedTemplate.format === "text" ? "" : selectedTemplate.compilerVersion } : null;
       if (generated.current) warnNotArchived();
       setSavedInvoiceJson(invoiceJson);
     } catch (cause: any) {
@@ -416,6 +418,12 @@ export default function PrintPage() {
 
   async function compilePdf(dataJson: string) {
     if (!selectedTemplate) throw new Error(tr("print-invoice-template-required"));
+    if (selectedTemplate.format === "text") {
+      // The server renders text itself when it archives, so nothing is sent.
+      setPreviewText(await api.renderTextInvoice(selectedTemplate.sourceCode, dataJson));
+      lastPdf.current = new Uint8Array();
+      return;
+    }
     const response = await api.renderInvoicePdf(selectedTemplate.sourceCode, dataJson);
     const bytes = Uint8Array.from(response.pdf);
     const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
@@ -429,6 +437,14 @@ export default function PrintPage() {
   }
 
   async function savePdf() {
+    if (previewText) {
+      try {
+        const path = await save({ defaultPath: `${invoiceFileStem(table || "invoice", loadedRecordId, invoiceJson)}.txt`, filters: [{ name: "Text", extensions: ["txt"] }] });
+        if (path) await writeTextFile(path, previewText);
+        if (path && generatedDocumentId && generated.current && !archivedEntryId) warnNotArchived();
+      } catch (cause: any) { setError(translateError(cause)); }
+      return;
+    }
     if (!pdfBytes) return;
     try {
       const path = await save({ defaultPath: `${invoiceFileStem(table || "invoice", loadedRecordId, invoiceJson)}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
@@ -694,11 +710,13 @@ export default function PrintPage() {
                 disabled={rendering || !selectedTemplate || !invoiceJson}
               >
                 <Eye />
-                {rendering ? tr("print-invoice-rendering-pdf") : tr("print-invoice-preview-pdf")}
+                {selectedTemplate?.format === "text"
+                  ? (rendering ? tr("invoice-rendering-text") : tr("print-invoice-preview-text"))
+                  : (rendering ? tr("print-invoice-rendering-pdf") : tr("print-invoice-preview-pdf"))}
               </Button>
-              <Button variant="outline" onClick={savePdf} disabled={!pdfBytes}>
+              <Button variant="outline" onClick={savePdf} disabled={!pdfBytes && !previewText}>
                 <FileDown />
-                {tr("print-invoice-save-pdf")}
+                {selectedTemplate?.format === "text" ? tr("print-invoice-save-text") : tr("print-invoice-save-pdf")}
               </Button>
               {compilerVersion && (
                 <span className="ml-auto self-center text-xs text-muted-foreground">{compilerVersion}</span>
@@ -706,6 +724,11 @@ export default function PrintPage() {
             </div>
             {compilerMismatch && (
               <p className="text-xs text-warning-text">{compilerMismatch}</p>
+            )}
+            {previewText && (
+              <pre className="max-h-[clamp(28rem,60vh,50rem)] overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-muted p-3 font-mono text-xs">
+                {previewText}
+              </pre>
             )}
             {pdfUrl && (
               <div className="overflow-hidden rounded-lg border bg-muted">

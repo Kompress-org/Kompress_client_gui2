@@ -28,6 +28,7 @@ import type {
   PeriodBalance, PeriodDenominationBalance, ProfileApproval, TrialBalance, UnbalancedJournal,
 } from "@/lib/accounting";
 
+export type InvoiceTemplateFormat = "typst" | "text";
 export type AuthSession = { user_id: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string; server_id: string; requires_security_setup: boolean };
 export type PgBackRestSettings = { enabled: boolean; repository_path: string; stanza: string; retention_full: number };
 export type LoginReply = { kind: "authenticated"; session: AuthSession } | { kind: "second_factor" };
@@ -438,9 +439,9 @@ export const api = {
 
   listDocuments: (profileName: string, tableName: string | null) => invoke<any>("list_documents", { profileName, tableName }),
   listEnabledDocumentTemplates: (profileName: string) => invoke<any>("list_enabled_document_templates", { profileName }),
-  listDocumentTemplates: (search = "") => invoke<any>("list_document_templates", { search }),
-  registerInvoiceTemplate: (templateName: string, inputTableName: string, typstSource: string, typstCompilerVersion: string) =>
-    invoke<any>("register_invoice_template", { templateName, inputTableName, typstSource, typstCompilerVersion }),
+  listDocumentTemplates: (format: InvoiceTemplateFormat, search = "") => invoke<any>("list_document_templates", { search, format }),
+  registerInvoiceTemplate: (templateName: string, inputTableName: string, templateSource: string, rendererVersion: string, format: InvoiceTemplateFormat) =>
+    invoke<any>("register_invoice_template", { templateName, inputTableName, templateSource, rendererVersion, format }),
   generateInvoiceDocument: (profileName: string, tableName: string, recordId: RecordId, templateName: string, expectedTemplateVersionId: RecordId, dataJson: string, additionalSources: Array<{ table_name: string; record_id: string }>) =>
     invoke<any>("generate_invoice_document", { profileName, tableName, recordId: wireRecordId(recordId), templateName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), dataJson, additionalSources }),
   getDocument: (profileName: string, id: RecordId) => invoke<any>("get_document", { profileName, id: wireRecordId(id) }),
@@ -479,7 +480,7 @@ export const api = {
   applyGrantChanges: (role: string, changes: { object: string; level: string; export: boolean; import: boolean }[]) => invoke<any>("apply_grant_changes", { role, changes }),
 
   getTableDefinition: (profileName: string, tableName: string) => invoke<any>("get_table_definition", { profileName, tableName }),
-  parseInvoiceTemplateContract: (typstSource: string) => invoke<string[]>("parse_invoice_template_contract", { typstSource }),
+  parseInvoiceTemplateContract: (templateSource: string, format: InvoiceTemplateFormat) => invoke<string[]>("parse_invoice_template_contract", { templateSource, format }),
   applyInvoiceTemplateTable: (profileName: string, templateName: string, templateVersionId: RecordId, tables: any[], fieldBindings: any[]) =>
     invoke<any>("apply_invoice_template_table", { profileName, templateName, templateVersionId: wireRecordId(templateVersionId), tables, fieldBindings }),
   putTableDefinition: (payload: any) => invoke<any>("put_table_definition", { payload }),
@@ -537,4 +538,5 @@ export const api = {
   renderTemplate: (path: string) => invoke<string>("render_template", { path }),
   getTypstStatus: () => invoke<{ available: boolean; version: string; error: string }>("get_typst_status"),
   renderInvoicePdf: (templateSource: string, dataJson: string) => invoke<{ pdf: number[]; compiler_version: string }>("render_invoice_pdf", { templateSource, dataJson }),
+  renderTextInvoice: (templateSource: string, dataJson: string) => invoke<string>("render_text_invoice", { templateSource, dataJson }),
 };

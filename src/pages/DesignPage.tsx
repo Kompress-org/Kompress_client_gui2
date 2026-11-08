@@ -1,7 +1,7 @@
 import { canSourceColumn, sourcedSourceTablesFromDetails } from "@/lib/sourcedDefinition";
 import { SourcedDefinitionEditor } from "@/components/forms/SourcedDefinitionEditor";
 import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
-import type { ConversionDefinition } from "@/api/tauri";
+import type { ConversionDefinition, InvoiceTemplateFormat } from "@/api/tauri";
 import { actionIn } from "@/lib/keybindings";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
@@ -176,6 +176,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [featureTable, setFeatureTable] = useState<{ key: string; catalog_features?: number[] } | null>(null);
   const [isGlobalTable, setIsGlobalTable] = useState(false);
   const modules = useModuleConfiguration(moduleScope(!profileSettings && isGlobalTable ? "global" : profile));
+  // A profile uses one document provider; its templates are in that format.
+  const documentFormat: InvoiceTemplateFormat | null = modules.configuration?.effective_modules.includes("documents_text")
+    ? "text"
+    : modules.configuration?.effective_modules.includes("documents_typst") ? "typst" : null;
   const [singleEntryTable, setSingleEntryTable] = useState<{ profile: string; table: string; id: string } | null>(null);
   const [rowVersion, setRowVersion] = useState(0);
   const [staged, setStaged] = useState<any[]>([]);
@@ -233,6 +237,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [templateSampleJson, setTemplateSampleJson] = useState('{\n  "number": "INV-2026-001",\n  "issued_at": "2026-08-30",\n  "customer_name": "Example customer",\n  "items": []\n}');
   const [templatePreviewUrl, setTemplatePreviewUrl] = useState("");
   const [templatePreviewCompiler, setTemplatePreviewCompiler] = useState("");
+  const [templatePreviewText, setTemplatePreviewText] = useState("");
   const [reviewedTemplateSignature, setReviewedTemplateSignature] = useState("");
   const [templateCatalogue, setTemplateCatalogue] = useState<InvoiceTemplateSummary[]>([]);
   const [templateCatalogueLoading, setTemplateCatalogueLoading] = useState(false);
@@ -403,6 +408,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   function clearTemplatePreview() {
     setTemplatePreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
     setTemplatePreviewCompiler("");
+    setTemplatePreviewText("");
     setReviewedTemplateSignature("");
     setTemplateMapping(null);
   }
@@ -434,11 +440,16 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   async function loadInvoiceCatalogue() {
     if (!profile) return;
+    if (!documentFormat) {
+      setTemplateCatalogue([]);
+      setEnabledTemplateNames(new Set());
+      return;
+    }
     setTemplateCatalogueLoading(true);
     setTemplateCatalogueError("");
     try {
       const [catalogue, enabled] = await Promise.all([
-        api.listDocumentTemplates(""),
+        api.listDocumentTemplates(documentFormat, ""),
         api.listEnabledDocumentTemplates(profile),
       ]);
       setTemplateCatalogue(invoiceTemplatesFromResponse(catalogue));
@@ -453,19 +464,20 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   async function reviewPublishedTemplate(template: InvoiceTemplateSummary) {
     setBusy(true); setError(""); setOk("");
     try {
-      const fieldPaths = await api.parseInvoiceTemplateContract(template.sourceCode);
+      const fieldPaths = await api.parseInvoiceTemplateContract(template.sourceCode, template.format);
       setTemplateMapping({ fieldPaths, templateVersionId: template.templateVersionId, versionLabel: `v${template.version}`, templateName: template.templateName, inputTableName: template.inputTableName, candidate: false });
     } catch (cause: any) { setError(translateError(cause)); } finally { setBusy(false); }
   }
 
   async function pickInvoiceTemplate() {
     try {
-      const selected = await open({ filters: [{ name: "Typst", extensions: ["typ"] }] });
+      if (!documentFormat) throw new Error(tr("invoice-document-module-required"));
+      const selected = await open({ filters: [documentFormat === "text" ? { name: "Text", extensions: ["txt"] } : { name: "Typst", extensions: ["typ"] }] });
       if (typeof selected !== "string") return;
       setBusy(true); setError(""); setOk("");
       const source = String(await api.renderTemplate(selected));
-      const fieldPaths = await api.parseInvoiceTemplateContract(source);
-      const filename = selected.split(/[\\/]/).at(-1)?.replace(/\.typ$/i, "") ?? "invoice";
+      const fieldPaths = await api.parseInvoiceTemplateContract(source, documentFormat);
+      const filename = selected.split(/[\\/]/).at(-1)?.replace(/\.(typ|txt)$/i, "") ?? "invoice";
       const suggestedName = filename.toLocaleLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "") || "invoice";
       setTemplatePath(selected);
       setTemplateSource(source);
@@ -489,7 +501,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   async function preflightInvoiceTemplate() {
     if (!templateSource) throw new Error(tr("invoice-import-required"));
     if (!templateName.trim() || !templateTable.trim()) throw new Error(tr("invoice-template-fields-required"));
-    if (!hasInvoiceRenderFunction(templateSource)) throw new Error(tr("invoice-template-render-function-required"));
+    if (!documentFormat) throw new Error(tr("invoice-document-module-required"));
+    if (documentFormat === "typst" && !hasInvoiceRenderFunction(templateSource)) throw new Error(tr("invoice-template-render-function-required"));
     let sample: unknown;
     try {
       sample = JSON.parse(templateSampleJson);
@@ -497,16 +510,21 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     } catch {
       throw new Error(tr("invoice-template-sample-json-invalid"));
     }
-    const rendered = await api.renderInvoicePdf(templateSource, JSON.stringify(sample));
-    const bytes = Uint8Array.from(rendered.pdf);
-    const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-    setTemplatePreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return url; });
-    const compilerVersion = String(rendered.compiler_version ?? "").replace(/^typst\s+/i, "").trim();
-    if (!compilerVersion) throw new Error(tr("invoice-template-compiler-version-missing"));
-    setTemplatePreviewCompiler(compilerVersion);
-    setTemplateCompilerVersion(compilerVersion);
-    const fieldPaths = await api.parseInvoiceTemplateContract(templateSource);
-    return { source: templateSource, compilerVersion, fieldPaths, signature: `${templateName.trim().toLocaleLowerCase()}\n${templateTable.trim().toLocaleLowerCase()}\n${compilerVersion}\n${JSON.stringify(sample)}\n${templateSource}` };
+    let compilerVersion = "";
+    if (documentFormat === "text") {
+      setTemplatePreviewText(await api.renderTextInvoice(templateSource, JSON.stringify(sample)));
+    } else {
+      const rendered = await api.renderInvoicePdf(templateSource, JSON.stringify(sample));
+      const bytes = Uint8Array.from(rendered.pdf);
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+      setTemplatePreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return url; });
+      compilerVersion = String(rendered.compiler_version ?? "").replace(/^typst\s+/i, "").trim();
+      if (!compilerVersion) throw new Error(tr("invoice-template-compiler-version-missing"));
+      setTemplatePreviewCompiler(compilerVersion);
+      setTemplateCompilerVersion(compilerVersion);
+    }
+    const fieldPaths = await api.parseInvoiceTemplateContract(templateSource, documentFormat);
+    return { format: documentFormat, source: templateSource, compilerVersion, fieldPaths, signature: `${documentFormat}\n${templateName.trim().toLocaleLowerCase()}\n${templateTable.trim().toLocaleLowerCase()}\n${compilerVersion}\n${JSON.stringify(sample)}\n${templateSource}` };
   }
 
   async function previewInvoiceTemplate() {
@@ -534,7 +552,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         if (isInvoiceTemplateEnabled(templateMapping.templateName)) throw new Error(tr("invoice-mapping-already-enabled"));
         const candidate = await preflightInvoiceTemplate();
         if (candidate.signature !== reviewedTemplateSignature) throw new Error(tr("invoice-template-review-required"));
-        const registered: any = await api.registerInvoiceTemplate(templateName.trim(), templateTable.trim(), candidate.source, candidate.compilerVersion);
+        const registered: any = await api.registerInvoiceTemplate(templateName.trim(), templateTable.trim(), candidate.source, candidate.compilerVersion, candidate.format);
         const version = registered.template_version ?? registered.templateVersion;
         versionId = String(version?.id ?? version?.template_version_id ?? version?.templateVersionId ?? "");
       }
@@ -770,8 +788,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }, [columnTypeGroups, isGlobalTable, newGroupType, newType]);
 
   useEffect(() => {
-    load();
     void loadInvoiceCatalogue();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile, documentFormat]);
+
+  useEffect(() => {
+    load();
     api.getTypstStatus().then((status) => {
       setTypstStatus(status);
       if (status.available) setTemplateCompilerVersion((current) => current || status.version.replace(/^typst\s+/i, ""));
@@ -2838,7 +2860,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 <div className="min-w-0 flex-1">
                   <CardTitle>{tr("gui-table-from-invoice-template")}</CardTitle>
                   <CardDescription>
-                    {tr("gui-generates-a-table-family-from-a-typst-invoice-template-")}
+                    {documentFormat === "text" ? tr("gui-generates-a-table-family-from-a-text-invoice-template") : tr("gui-generates-a-table-family-from-a-typst-invoice-template-")}
                   </CardDescription>
                 </div>
               </div>
@@ -2938,11 +2960,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <section className="space-y-3 rounded-lg border p-4">
                 <div>
                   <h3 className="font-semibold">{tr("invoice-import-step-heading")}</h3>
-                  <p className={uiText.hint}>{tr("invoice-import-step-description")}</p>
+                  <p className={uiText.hint}>{documentFormat === "text" ? tr("invoice-import-text-step-description") : tr("invoice-import-step-description")}</p>
                 </div>
-                <Button type="button" onClick={pickInvoiceTemplate} disabled={busy}>
-                  {tr("invoice-import-typst-file")}
+                <Button type="button" onClick={pickInvoiceTemplate} disabled={busy || !documentFormat}>
+                  {documentFormat === "text" ? tr("invoice-import-text-file") : tr("invoice-import-typst-file")}
                 </Button>
+                {!documentFormat && (
+                  <p className="text-xs text-warning-text">{tr("invoice-document-module-required")}</p>
+                )}
                 {templatePath && (
                   <div className="space-y-1">
                     <Label>{tr("invoice-imported-file")}</Label>
@@ -3002,7 +3027,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <section className="space-y-3 rounded-lg border p-4">
                 <div>
                   <h3 className="font-semibold">{tr("invoice-preview-step-heading")}</h3>
-                  <p className={uiText.hint}>{tr("invoice-preview-step-description")}</p>
+                  <p className={uiText.hint}>{documentFormat === "text" ? tr("invoice-text-preview-step-description") : tr("invoice-preview-step-description")}</p>
                 </div>
                 <div>
                   <Label htmlFor="invoice-template-sample">{tr("invoice-template-sample-data")}</Label>
@@ -3027,7 +3052,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     disabled={busy || !templateSource || !templateName.trim() || !templateTable.trim()}
                     onClick={previewInvoiceTemplate}
                   >
-                    {busy ? tr("print-invoice-rendering-pdf") : tr("invoice-template-preview-pdf")}
+                    {documentFormat === "text"
+                      ? (busy ? tr("invoice-rendering-text") : tr("invoice-template-preview-text"))
+                      : (busy ? tr("print-invoice-rendering-pdf") : tr("invoice-template-preview-pdf"))}
                   </Button>
                   {templatePreviewCompiler && (
                     <span className={uiText.hint}>{templatePreviewCompiler}</span>
@@ -3051,13 +3078,18 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     </object>
                   </div>
                 )}
-                {templatePreviewUrl && templateMapping?.candidate && (
+                {templatePreviewText && (
+                  <pre className="max-h-[clamp(28rem,60vh,50rem)] overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-muted p-3 font-mono text-xs">
+                    {templatePreviewText}
+                  </pre>
+                )}
+                {(templatePreviewUrl || templatePreviewText) && templateMapping?.candidate && (
                   <FeedbackAlert tone="info" descriptionClassName="space-y-2">
                       <p className="font-medium">{tr("invoice-preview-next-heading")}</p>
                       <p>{tr("invoice-preview-next-description")}</p>
                     </FeedbackAlert>
                 )}
-                <div className="flex flex-wrap items-center gap-2">
+                {documentFormat !== "text" && <div className="flex flex-wrap items-center gap-2">
                   <Input
                     value={templateCompilerVersion}
                     readOnly
@@ -3071,9 +3103,18 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         : tr("invoice-typst-unavailable", { error: typstStatus.error })}
                     </p>
                   )}
-                </div>
+                </div>}
               </section>
 
+              {documentFormat === "text" ? (
+              <Disclosure className="rounded-lg border bg-muted p-3 text-xs">
+                <DisclosureTrigger className="cursor-pointer font-medium">{tr("invoice-text-format-help")}</DisclosureTrigger><DisclosureContent>
+                <p className="mt-2 text-muted-foreground">{tr("invoice-text-format-description")}</p>
+                <pre className="mt-2 overflow-x-auto rounded-lg border bg-background p-3">
+                  <code>{"Invoice {{invoice.number}}\nCustomer {{invoice.adresar.Nazov}}\n{{#invoice.lines}}{{description}}: {{quantity}}\n{{/invoice.lines}}"}</code>
+                </pre>
+              </DisclosureContent></Disclosure>
+              ) : (
               <Disclosure className="rounded-lg border bg-muted p-3 text-xs">
                 <DisclosureTrigger className="cursor-pointer font-medium">{tr("invoice-contract-format-help")}</DisclosureTrigger><DisclosureContent>
                 <p className="mt-2 text-muted-foreground">{tr("invoice-contract-format-description")}</p>
@@ -3083,6 +3124,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   </code>
                 </pre>
               </DisclosureContent></Disclosure>
+              )}
             </CardContent>
           </Card>
           {templateMapping && (

@@ -5,7 +5,8 @@ import { EntryKind, type Entry } from "@/features/legal_archive/api";
 import { type DocumentDataChangeKind, documentDataChangeKindLabel, parseDocumentDataChangeKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { api, type InvoiceTemplateFormat } from "@/api/tauri";
+import { invoiceTemplatesFromResponse } from "@/lib/invoiceTemplates";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -62,6 +63,9 @@ export default function DocumentsPage() {
   const [rendering, setRendering] = useState(false);
   const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
   const [pdfUrl, setPdfUrl] = useState("");
+  const [previewText, setPreviewText] = useState("");
+  // A profile uses one document provider, so its templates share one format.
+  const [documentFormat, setDocumentFormat] = useState<InvoiceTemplateFormat>("typst");
   const [compilerVersion, setCompilerVersion] = useState("");
   const [compilerMismatch, setCompilerMismatch] = useState("");
   const loadRequest = useRef(0);
@@ -94,16 +98,24 @@ export default function DocumentsPage() {
   }
 
   async function archiveSnapshot() {
-    if (!pdfBytes || !selectedId || selectedVersion == null) return;
+    if ((!pdfBytes && !previewText) || !selectedId || selectedVersion == null) return;
     try {
-      const entry = await api.archiveStoreDocument(profile, Number(selectedId), selectedVersion, pdfBytes, rendererVersion.current);
+      const entry = await api.archiveStoreDocument(profile, Number(selectedId), selectedVersion, pdfBytes ?? new Uint8Array(), rendererVersion.current);
       toast.success(tr("legal-archive-stored", { id: String(entry.id) }));
       await loadArchive();
     } catch(e:any){ setError(translateError(e)); }
   }
 
+  useEffect(() => {
+    if (!profile) return;
+    api.listEnabledDocumentTemplates(profile)
+      .then((response) => setDocumentFormat(invoiceTemplatesFromResponse(response)[0]?.format ?? "typst"))
+      .catch(() => setDocumentFormat("typst"));
+  }, [profile]);
+
   function clearPdfPreview() {
     setPdfBytes(null);
+    setPreviewText("");
     setPdfUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
     setCompilerVersion("");
     setCompilerMismatch("");
@@ -246,6 +258,12 @@ export default function DocumentsPage() {
     const template = templateResponse?.template_version ?? templateResponse?.templateVersion;
     const source = String(template?.source_code ?? template?.sourceCode ?? "");
     if (!source) throw new Error(tr("documents-template-version-missing"));
+    if (template?.format === "text") {
+      // The server renders text itself when it archives, so nothing is sent.
+      rendererVersion.current = "";
+      setPreviewText(await api.renderTextInvoice(source, content));
+      return;
+    }
     const response = await api.renderInvoicePdf(source, content);
     const bytes = Uint8Array.from(response.pdf);
     const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
@@ -260,6 +278,13 @@ export default function DocumentsPage() {
   }
 
   async function savePdf() {
+    if (previewText && selectedId) {
+      try {
+        const path = await save({ defaultPath: `${invoiceFileStem("invoice", selectedId, content)}-v${selectedVersion ?? 1}.txt`, filters: [{ name: "Text", extensions: ["txt"] }] });
+        if (path) await writeTextFile(path, previewText);
+      } catch(e:any){ setError(translateError(e)); }
+      return;
+    }
     if (!pdfBytes || !selectedId) return;
     try {
       const path = await save({ defaultPath: `${invoiceFileStem("invoice", selectedId, content)}-v${selectedVersion ?? 1}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
@@ -546,17 +571,19 @@ export default function DocumentsPage() {
                 onClick={renderArchivedPdf}
               >
                 <Eye />
-                {rendering ? tr("print-invoice-rendering-pdf") : tr("print-invoice-preview-pdf")}
+                {documentFormat === "text"
+                  ? (rendering ? tr("invoice-rendering-text") : tr("print-invoice-preview-text"))
+                  : (rendering ? tr("print-invoice-rendering-pdf") : tr("print-invoice-preview-pdf"))}
               </Button>
               {archived && !archived.has(archiveKey(selectedId, selectedVersion)) && (
-                <Button variant="outline" disabled={!pdfBytes || opening} onClick={archiveSnapshot}>
+                <Button variant="outline" disabled={(!pdfBytes && !previewText) || opening} onClick={archiveSnapshot}>
                   <Archive />
                   {tr("legal-archive-store")}
                 </Button>
               )}
-              <Button variant="outline" disabled={!pdfBytes} onClick={savePdf}>
+              <Button variant="outline" disabled={!pdfBytes && !previewText} onClick={savePdf}>
                 <FileDown />
-                {tr("print-invoice-save-pdf")}
+                {documentFormat === "text" ? tr("print-invoice-save-text") : tr("print-invoice-save-pdf")}
               </Button>
               <span className="text-xs text-muted-foreground self-center ml-auto">
                 {content ? tr("dynamic-length-chars", { length: content.length }) : ""}
@@ -570,6 +597,11 @@ export default function DocumentsPage() {
             )}
             {compilerMismatch && (
               <p className="text-xs text-warning-text">{compilerMismatch}</p>
+            )}
+            {previewText && (
+              <pre className="max-h-[clamp(28rem,60vh,50rem)] overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-muted p-3 font-mono text-xs">
+                {previewText}
+              </pre>
             )}
             {pdfUrl && (
               <div className="overflow-hidden rounded-lg border bg-muted">

@@ -1,4 +1,6 @@
+import type { InvoiceTemplateFormat } from "@/api/tauri";
 export type InvoiceTemplateSummary = {
+  format: InvoiceTemplateFormat;
   templateVersionId: string;
   templateName: string;
   inputTableName: string;
@@ -29,6 +31,7 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
     const version = Number(item.version ?? 0);
     const rawBindings = Array.isArray(item.field_bindings) ? item.field_bindings : Array.isArray(item.fieldBindings) ? item.fieldBindings : [];
     return [{
+      format: item.format === "text" ? "text" : "typst",
       templateVersionId: String(item.id ?? item.template_version_id ?? item.templateVersionId ?? "").trim(),
       templateName,
       inputTableName,

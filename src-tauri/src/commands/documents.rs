@@ -1,6 +1,23 @@
 use crate::state::AppState;
-use common::proto::komp_ac::document_data::DocumentDataChangeKind;
+use common::proto::komp_ac::document_data::{DocumentDataChangeKind, DocumentFormat};
 use tauri::State;
+
+/// The document provider a template is written for, as the UI names it.
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InvoiceTemplateFormat {
+    Typst,
+    Text,
+}
+
+impl InvoiceTemplateFormat {
+    fn proto(self) -> DocumentFormat {
+        match self {
+            Self::Typst => DocumentFormat::Typst,
+            Self::Text => DocumentFormat::PlainText,
+        }
+    }
+}
 
 fn parse_document_change_kind(value: i32) -> Result<DocumentDataChangeKind, String> {
     match DocumentDataChangeKind::try_from(value) {
@@ -22,7 +39,19 @@ fn document_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, 
         match value {
             serde_json::Value::Object(object) => {
                 for (name, item) in object.iter_mut() {
-                    if matches!(
+                    if name == "format" {
+                        let label = item
+                            .as_i64()
+                            .and_then(|value| DocumentFormat::try_from(value as i32).ok())
+                            .and_then(|format| match format {
+                                DocumentFormat::Typst => Some("typst"),
+                                DocumentFormat::PlainText => Some("text"),
+                                DocumentFormat::Unspecified => None,
+                            });
+                        if let Some(label) = label {
+                            *item = serde_json::Value::String(label.into());
+                        }
+                    } else if matches!(
                         name.as_str(),
                         "id" | "template_id"
                             | "document_id"
@@ -73,6 +102,7 @@ pub async fn list_enabled_document_templates(
 pub async fn list_document_templates(
     state: State<'_, AppState>,
     search: String,
+    format: InvoiceTemplateFormat,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -84,7 +114,7 @@ pub async fn list_document_templates(
     client.auth_token = token;
     let resp = client
         .list_document_templates(
-            common::proto::komp_ac::document_data::DocumentFormat::Typst,
+            format.proto(),
             search,
             500,
         )
@@ -98,9 +128,15 @@ pub async fn register_invoice_template(
     state: State<'_, AppState>,
     template_name: String,
     input_table_name: String,
-    typst_source: String,
-    typst_compiler_version: String,
+    template_source: String,
+    renderer_version: String,
+    format: InvoiceTemplateFormat,
 ) -> Result<serde_json::Value, String> {
+    // Text is rendered by the server, so its renderer is the server's.
+    let renderer_version = match format {
+        InvoiceTemplateFormat::Typst => renderer_version,
+        InvoiceTemplateFormat::Text => common::text_template::VERSION.into(),
+    };
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -112,9 +148,9 @@ pub async fn register_invoice_template(
     let request = common::proto::komp_ac::document_data::RegisterDocumentTemplateRequest {
         template_name,
         input_table_name,
-        template_source: typst_source,
-        renderer_version: typst_compiler_version,
-        format: common::proto::komp_ac::document_data::DocumentFormat::Typst.into(),
+        template_source,
+        renderer_version,
+        format: format.proto().into(),
     };
     let resp = client
         .register_document_template(request)

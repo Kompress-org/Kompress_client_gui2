@@ -143,10 +143,18 @@ pub async fn set_module_configuration(
 }
 
 #[tauri::command]
-pub fn parse_invoice_template_contract(typst_source: String) -> Result<Vec<String>, String> {
-    komp_app::typst::parse_contract(&typst_source)
-        .map(|contract| contract.field_paths)
-        .map_err(crate::commands::command_error)
+pub fn parse_invoice_template_contract(
+    template_source: String,
+    format: crate::commands::documents::InvoiceTemplateFormat,
+) -> Result<Vec<String>, String> {
+    use crate::commands::documents::InvoiceTemplateFormat;
+    match format {
+        InvoiceTemplateFormat::Typst => komp_app::typst::parse_contract(&template_source)
+            .map(|contract| contract.field_paths)
+            .map_err(crate::commands::command_error),
+        InvoiceTemplateFormat::Text => common::text_template::fields(&template_source)
+            .map_err(crate::commands::command_error),
+    }
 }
 
 #[tauri::command]
