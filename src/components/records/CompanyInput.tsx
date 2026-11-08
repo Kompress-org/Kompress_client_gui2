@@ -107,7 +107,9 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
       data-company-input
       autoFocus
       value={query ?? selectedDisplay}
-      disabled={blocked}
+      // Read-only rather than disabled: a blocked field keeps focus, so the
+      // record's keys still move to the source field and leave edit mode.
+      readOnly={blocked}
       placeholder={placeholder}
       aria-label={placeholder}
       role="combobox"
@@ -127,7 +129,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
       onKeyDown={(event) => {
         const action = listAction(event, "picker");
         const completionAction = actionIn(event, "company_completion", "picker");
-        if (action === "exit" && open) { event.stopPropagation(); setOpen(false); return; }
+        if (action === "exit") { setOpen(false); return; }
         if (!open || !suggestions.length || verifying) return;
         if (action === "move_next" || action === "move_previous") {
           event.preventDefault(); event.stopPropagation();

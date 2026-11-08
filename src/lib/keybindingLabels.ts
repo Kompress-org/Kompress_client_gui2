@@ -19,7 +19,6 @@ export function keybindingLabel(action: string): string {
     enter_edit_mode_after: () => tr("keybindings-action-enter-edit-mode-before"),
     enter_edit_mode_line_start: () => tr("keybindings-action-enter-edit-mode-before"),
     enter_edit_mode_line_end: () => tr("keybindings-action-enter-edit-mode-before"),
-    new_entry: () => tr("keybindings-action-new-entry"),
     form_search: () => tr("keybindings-action-form-search"),
     previous_entry: () => tr("keybindings-action-previous-entry"),
     next_entry: () => tr("keybindings-action-next-entry"),

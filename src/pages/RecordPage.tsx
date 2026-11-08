@@ -1084,7 +1084,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       } else if (editing) {
         handlers.exit = run("done");
       } else {
-        for (const [action, command] of Object.entries({ enter_edit_mode_before: "edit", enter_edit_mode_after: "edit", enter_edit_mode_line_start: "edit", enter_edit_mode_line_end: "edit", new_entry: "new", picker_toggle_current: "find", picker_toggle: "findTables", go_to_definition: "definition", previous_entry: "previous", next_entry: "next", save_and_next_entry: "saveNext", revert_and_previous_entry: "discardPrevious", revert: "discard", exit: "dismissNew", toggle_grid_view: "view", record_panel: "panel" })) handlers[action] = run(command);
+        for (const [action, command] of Object.entries({ enter_edit_mode_before: "edit", enter_edit_mode_after: "edit", enter_edit_mode_line_start: "edit", enter_edit_mode_line_end: "edit", picker_toggle_current: "find", picker_toggle: "findTables", go_to_definition: "definition", previous_entry: "previous", next_entry: "next", save_and_next_entry: "saveNext", revert_and_previous_entry: "discardPrevious", revert: "discard", toggle_grid_view: "view", record_panel: "panel" })) handlers[action] = run(command);
         if (viewMode === "form" && fieldViews.length > 0) {
           const move = (direction: number) => () => {
             setStatusHint("");
@@ -1130,8 +1130,14 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   useEffect(() => {
     if (!isActive) return;
     const handler = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || barConfirmRef.current) return;
       const target = event.target;
+      // A field's suggestion popup claims Esc to close itself; the same press still leaves edit mode.
+      if (event.defaultPrevented && editing && !event.isComposing && !barConfirmRef.current && target instanceof Element
+        && target.closest("[data-record-field-editor]") && actionIn(event, "ins") === "exit") {
+        leaveEditMode();
+        return;
+      }
+      if (event.defaultPrevented || event.isComposing || barConfirmRef.current) return;
       if (target instanceof Element && target.closest("[data-record-search], [role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], .ag-root-wrapper")) return;
       const inFieldEditor = target instanceof Element && target.closest("[data-record-field-editor]");
       if (!inFieldEditor && target instanceof Element && target.closest("button, a[href], [role='tab']")) return;
@@ -1919,19 +1925,16 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     const archivedBlock = viewingArchived ? tr("gui-archived-version-read-only") : undefined;
     const writeBlock = working ?? archivedBlock ?? (form.id ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined) : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined));
     const nothingToSave = !dirty ? tr("record-nothing-changed") : undefined;
-    const nothingToEdit = !form.id && !dirty && !editing && form.totalCount === 0 ? tr("record-nothing-to-edit") : undefined;
     const editingBlock = unsavedBlock ?? (editing ? tr("record-finish-editing-first") : undefined);
     const noRow = !recordId ? tr("record-no-saved-row") : undefined;
     return [
-      { id: "edit", label: tr("gui-edit"), keys: keysFor("enter_edit_mode_before"), inBar: !editing, primary: !dirty && !nothingToEdit, blocked: writeBlock ?? nothingToEdit, run: enterEditMode },
+      { id: "edit", label: tr("gui-edit"), keys: keysFor("enter_edit_mode_before"), inBar: !editing, primary: !dirty, blocked: writeBlock, run: enterEditMode },
       { id: "refresh", label: tr("common-refresh"), keys: keysFor("refresh"), icon: <RefreshIcon busy={busy} />, inBar: !editing && !dirty, blocked: working ?? archivedBlock ?? editingBlock, run: refreshRecord },
       { id: "done", label: tr("record-command-done"), keys: keysFor("exit"), inBar: editing, run: leaveEditMode },
       { id: "save", label: conflictReady ? tr("gui-retry-save") : tr("common-save"), keys: keysFor("save"), inBar: editing || dirty, primary: editing || dirty, blocked: writeBlock ?? nothingToSave, run: () => { setConflictReady(false); void handleSave(); } },
       { id: "saveNext", label: tr("gui-save-next"), keys: editing ? undefined : keysFor("save_and_next_entry"), inBar: dirty, blocked: writeBlock ?? nothingToSave, run: () => void saveAndNext() },
       { id: "discard", label: tr("common-discard"), keys: editing ? undefined : keysFor("revert"), inBar: dirty && !editing, blocked: working ?? archivedBlock, run: () => void discardInline() },
       { id: "discardPrevious", label: tr("keybindings-action-revert-and-previous-entry"), keys: editing ? undefined : keysFor("revert_and_previous_entry"), blocked: working ?? archivedBlock, run: () => void discardInline(true) },
-      ...(!form.id && !dirty && !editing && form.totalCount > 0 ? [{ id: "dismissNew", label: tr("common-discard"), keys: keysFor("exit"), inBar: true, blocked: working, run: () => void loadRecord() }] : []),
-      { id: "new", label: tr("gui-new"), keys: keysFor("new_entry"), inBar: !editing && !dirty, primary: !!nothingToEdit, blocked: working ?? archivedBlock ?? (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined) ?? editingBlock, run: () => startNewRow(form) },
       find,
       findTables,
       { id: "definition", label: tr("keybindings-action-go-to-definition"), keys: keysFor("go_to_definition"), run: () => { const view = fieldViews[active]; if (view) handleGoToDefinition(view); } },

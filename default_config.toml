@@ -36,7 +36,6 @@ revert_and_previous_entry = ["End"]
 
 # GUI-only keys.
 [keybindings.tauri]
-new_entry = ["n"]
 refresh = ["f5"]
 record_panel = ["space+l"]
 edit_field = ["enter"]
