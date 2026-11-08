@@ -94,13 +94,13 @@ export function TextTemplateEditor(props: Props) {
   useEffect(() => {
     if (!host.current) return;
     let disposed = false;
+    // Placeholders are written with spaces inside the braces: {{ name }}, {{ #list }}, {{ /list }}.
     const completion: CompletionSource = (context) => {
-      const match = context.matchBefore(/\{\{[#/]?[^{}\s]*/);
+      const match = context.matchBefore(/\{\{\s*[#/]?\s*[^{}\s]*/);
       if (!match) return null;
-      const prefix = match.text.slice(2);
-      const mode = prefix.startsWith("#") || prefix.startsWith("/") ? prefix[0] : "";
-      const partial = mode ? prefix.slice(1) : prefix;
-      const from = match.from + 2 + mode.length;
+      const [, , mode = "", , partial = ""] = /^\{\{(\s*)([#/]?)(\s*)([^{}\s]*)$/.exec(match.text) ?? [];
+      const inner = match.from + 2;
+      const from = match.to - partial.length;
       const stack: string[] = [];
       for (const tag of outlineRef.current.tags) {
         if (tag.to > match.from) break;
@@ -119,23 +119,27 @@ export function TextTemplateEditor(props: Props) {
         }
         if (tag.kind === "open") seen.push(tag.relative);
       }
-      const option = (label: string, detail: string, kind: "field" | "list" | "continue"): Completion => ({
+      const option = (label: string, path: string, detail: string, kind: "field" | "open" | "close" | "continue"): Completion => ({
         label, detail, type: "variable",
-        apply(view, _completion, start, end) {
-          const hasClose = view.state.sliceDoc(end, end + 2) === "}}";
-          const insert = kind === "list" ? `${label}}}\n\n{{/${label}}}` : label + (kind === "continue" || hasClose ? "" : "}}");
-          view.dispatch({ changes: { from: start, to: kind === "list" && hasClose ? end + 2 : end, insert }, selection: { anchor: start + (kind === "list" ? label.length + 3 : insert.length) }, userEvent: "input.complete" });
+        apply(view, _completion, _start, end) {
+          const closing = /^\s*\}\}/.exec(view.state.sliceDoc(end, end + 64))?.[0].length ?? 0;
+          const insert = kind === "open" ? ` #${path} }}\n\n{{ /${path} }}`
+            : kind === "close" ? ` /${path} }}`
+            : kind === "continue" ? ` ${path}`
+            : ` ${path} }}`;
+          const cursor = kind === "open" ? ` #${path} }}\n`.length : insert.length;
+          view.dispatch({ changes: { from: inner, to: kind === "continue" ? end : end + closing, insert }, selection: { anchor: inner + cursor }, userEvent: "input.complete" });
           if (kind === "continue") queueMicrotask(() => { if (!disposed) startCompletion(view); });
         },
       });
       let options: Completion[];
-      if (mode === "/") options = stack.length ? [option(stack[stack.length - 1], "", "field")] : [];
-      else if (mode === "#") options = [...lists].map((name) => option(name, tr("text-template-lines"), "list"));
+      if (mode === "/") options = stack.length ? [option(stack[stack.length - 1], stack[stack.length - 1], "", "close")] : [];
+      else if (mode === "#") options = [...lists].map((name) => option(name, name, tr("text-template-lines"), "open"));
       else {
         const table = latest.current.tables.find((table) => partial.startsWith(`${table.name}.`));
-        if (table) return { from: from + table.name.length + 1, options: table.columns.map((column) => option(column.name, "⇄", "field")) };
-        options = [...fields].map((name) => option(name, "✎", "field"));
-        options.push(...latest.current.tables.map((table) => option(`${table.name}.`, "⇄", "continue")), option("#", "list", "continue"));
+        if (table) return { from: from + table.name.length + 1, options: table.columns.map((column) => option(column.name, `${table.name}.${column.name}`, "⇄", "field")) };
+        options = [...fields].map((name) => option(name, name, "✎", "field"));
+        options.push(...latest.current.tables.map((table) => option(`${table.name}.`, `${table.name}.`, "⇄", "continue")), option("#", "#", "list", "continue"));
       }
       return { from, options };
     };
@@ -153,7 +157,7 @@ export function TextTemplateEditor(props: Props) {
             if (!update.docChanged) return;
             if (!update.transactions.every((transaction) => transaction.annotation(Transaction.userEvent) === "external")) {
               latest.current.onChange(update.state.doc.toString());
-              if (/\{\{[#/]?$/.test(update.state.sliceDoc(0, update.state.selection.main.head))) queueMicrotask(() => { if (!disposed) startCompletion(view); });
+              if (/\{\{\s*[#/]?\s*$/.test(update.state.sliceDoc(0, update.state.selection.main.head))) queueMicrotask(() => { if (!disposed) startCompletion(view); });
             }
           }),
         ],
