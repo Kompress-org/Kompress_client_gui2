@@ -9,7 +9,8 @@ import { formatTemporal } from "@/lib/temporal";
 import { EntryKind, type Entry } from "@/features/legal_archive/api";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
-import { api, type InvoiceTemplateFormat, type TextPdfLayout } from "@/api/tauri";
+import { api, DEFAULT_TEXT_PDF_LAYOUT, type InvoiceTemplateFormat, type TextPdfLayout } from "@/api/tauri";
+import { TextPdfLayoutEditor } from "@/components/invoices/TextPdfLayoutEditor";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -78,6 +79,8 @@ export default function DocumentsPage() {
   const [previewText, setPreviewText] = useState("");
   const [textPdfLayout, setTextPdfLayout] = useState<TextPdfLayout | null>(null);
   const [savingTextPdf, setSavingTextPdf] = useState(false);
+  // Page settings of the text PDF being generated; shown while set.
+  const [pdfDraftLayout, setPdfDraftLayout] = useState<TextPdfLayout | null>(null);
   const [rendered, setRendered] = useState(false);
   // A profile uses one document provider, so its templates share one format.
   const [documentFormat, setDocumentFormat] = useState<InvoiceTemplateFormat>("typst");
@@ -156,6 +159,7 @@ export default function DocumentsPage() {
     setPdfBytes(null);
     setPreviewText("");
     setTextPdfLayout(null);
+    setPdfDraftLayout(null);
     setRendered(false);
     setPdfUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
   }
@@ -290,11 +294,13 @@ export default function DocumentsPage() {
     rendererVersion.current = expected;
   }
 
-  async function saveTextPdf() {
+  async function saveTextPdf(layout: TextPdfLayout) {
     if (!rendered || !selectedId) return;
     setSavingTextPdf(true);
     try {
-      const bytes = Uint8Array.from(await api.renderTextPdf(previewText, textPdfLayout));
+      const { pdf, pages } = await api.renderTextPdf(previewText, layout);
+      if (pages > 1) toast.warning(tr("text-pdf-overflow", { pages: String(pages) }));
+      const bytes = Uint8Array.from(pdf);
       const path = await save({ defaultPath: `${invoiceFileStem("invoice", selectedId, content)}-v${selectedVersion ?? 1}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
       if (path) await writeFile(path, bytes);
     } catch(e:any){ setError(translateError(e)); } finally { setSavingTextPdf(false); }
@@ -508,9 +514,9 @@ export default function DocumentsPage() {
             )}
             <div className="flex flex-wrap gap-2 border-t bg-card py-2">
               {documentFormat === "text" && (
-                <Button variant="outline" disabled={!rendered || opening || rendering || savingTextPdf} onClick={saveTextPdf}>
-                  <FileDown />
-                  {tr("print-invoice-save-pdf")}
+                <Button variant="outline" disabled={!rendered || opening || rendering} onClick={() => setPdfDraftLayout((current) => current ? null : { ...(textPdfLayout ?? DEFAULT_TEXT_PDF_LAYOUT) })}>
+                  <FileText />
+                  {tr("documents-generate-pdf")}
                 </Button>
               )}
               <Button variant="outline" disabled={!rendered || opening || rendering} onClick={savePdf}>
@@ -524,6 +530,15 @@ export default function DocumentsPage() {
                 </Button>
               )}
             </div>
+            {pdfDraftLayout && (
+              <div className="space-y-3 border-t pt-3">
+                <TextPdfLayoutEditor text={previewText} layout={pdfDraftLayout} onChange={(update) => setPdfDraftLayout((current) => current && update(current))} disabled={savingTextPdf} />
+                <Button disabled={savingTextPdf} onClick={() => void saveTextPdf(pdfDraftLayout)}>
+                  <FileDown />
+                  {tr("print-invoice-save-pdf")}
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

@@ -5267,6 +5267,7 @@ sourced-alias-readback-failed = Tabuľka bola vytvorená, ale aliasy zdrojov sa 
 documents-state-draft = koncept
 documents-state-archived = archivovaný
 documents-open-row = Otvoriť riadok
+documents-generate-pdf = Vygenerovať PDF
 
 text-template-pdf-heading = 4. PDF (voliteľné)
 text-template-pdf-size = Veľkosť textu (pt)
@@ -5280,3 +5281,5 @@ text-template-pdf-right = Pravý
 text-template-pdf-bottom = Dolný
 text-template-pdf-left = Ľavý
 text-template-pdf-reset = Obnoviť
+text-pdf-overflow = Nezmestí sa na jednu stranu: { $pages } strany
+text-pdf-paper-size = Papier { $paper }: { $width } × { $height } mm

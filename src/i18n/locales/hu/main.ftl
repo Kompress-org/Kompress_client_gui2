@@ -4953,6 +4953,7 @@ sourced-alias-readback-failed = A tábla létrejött, de a forrásnevek nem olva
 documents-state-draft = piszkozat
 documents-state-archived = archivált
 documents-open-row = Sor megnyitása
+documents-generate-pdf = PDF készítése
 
 text-template-pdf-heading = 4. PDF (opcionális)
 text-template-pdf-size = Betűméret (pt)
@@ -4966,3 +4967,5 @@ text-template-pdf-right = Jobb
 text-template-pdf-bottom = Alsó
 text-template-pdf-left = Bal
 text-template-pdf-reset = Visszaállítás
+text-pdf-overflow = Nem fér el egy oldalon: { $pages } oldal
+text-pdf-paper-size = Papír { $paper }: { $width } × { $height } mm

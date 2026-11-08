@@ -5248,6 +5248,7 @@ sourced-alias-readback-failed = The table was created, but source aliases could 
 documents-state-draft = draft
 documents-state-archived = archived
 documents-open-row = Open row
+documents-generate-pdf = Generate PDF
 
 text-template-pdf-heading = 4. PDF (optional)
 text-template-pdf-size = Text size (pt)
@@ -5261,3 +5262,5 @@ text-template-pdf-right = Right
 text-template-pdf-bottom = Bottom
 text-template-pdf-left = Left
 text-template-pdf-reset = Reset
+text-pdf-overflow = Does not fit on one page: { $pages } pages
+text-pdf-paper-size = Paper { $paper }: { $width } × { $height } mm

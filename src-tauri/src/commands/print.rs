@@ -144,11 +144,18 @@ fn render_invoice_pdf_blocking(
     })
 }
 
+#[derive(serde::Serialize)]
+pub struct RenderedTextPdf {
+    pdf: Vec<u8>,
+    /// More than one means the text does not fit on one page.
+    pages: u32,
+}
+
 #[tauri::command]
 pub async fn render_text_pdf(
     text: String,
     layout: Option<common::text_pdf::TextPdfLayout>,
-) -> Result<Vec<u8>, String> {
+) -> Result<RenderedTextPdf, String> {
     let layout = layout.unwrap_or_default();
     layout.validate()?;
     tokio::task::spawn_blocking(move || {
@@ -159,7 +166,9 @@ pub async fn render_text_pdf(
             .map_err(|e| format!("Failed to prepare document text: {e}"))?;
         std::fs::write(&main_path, text_pdf_main(&layout))
             .map_err(|e| format!("Failed to prepare the Typst render entrypoint: {e}"))?;
-        compile_pdf(&workspace, &main_path, &output_path)
+        let pdf = compile_pdf(&workspace, &main_path, &output_path)?;
+        let pages = page_count(&workspace, &main_path)?;
+        Ok(RenderedTextPdf { pdf, pages })
     })
     .await
     .map_err(|error| format!("Typst rendering task failed: {error}"))?
@@ -173,10 +182,36 @@ fn text_pdf_main(layout: &common::text_pdf::TextPdfLayout) -> String {
     };
     let flipped = layout.orientation == Orientation::Landscape;
     format!(
-        "#set page(paper: \"{paper}\", flipped: {flipped}, margin: (top: {}mm, right: {}mm, bottom: {}mm, left: {}mm))\n#show raw: set text(font: \"DejaVu Sans Mono\", size: {}pt)\n#raw(read(\"document.txt\"), block: true)\n",
+        "#set page(paper: \"{paper}\", flipped: {flipped}, margin: (top: {}mm, right: {}mm, bottom: {}mm, left: {}mm))\n#show raw: set text(font: \"DejaVu Sans Mono\", size: {}pt)\n#raw(read(\"document.txt\"), block: true)\n#context [#metadata(counter(page).final().first()) <komp-ac-pages>]\n",
         layout.margin_top_mm, layout.margin_right_mm, layout.margin_bottom_mm,
         layout.margin_left_mm, layout.font_size_pt,
     )
+}
+
+/// The page count the entrypoint records in its `<komp-ac-pages>` label.
+fn page_count(workspace: &RenderWorkspace, main_path: &std::path::Path) -> Result<u32, String> {
+    let output = std::process::Command::new(typst_executable())
+        .current_dir(&workspace.0)
+        .arg("query")
+        .arg("--root")
+        .arg(&workspace.0)
+        .arg(main_path)
+        .arg("<komp-ac-pages>")
+        .arg("--field")
+        .arg("value")
+        .arg("--one")
+        .output()
+        .map_err(|e| format!("Could not start the Typst compiler: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "Typst could not count the pages:\n{}",
+            String::from_utf8_lossy(&output.stderr).chars().take(8000).collect::<String>()
+        ));
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .trim()
+        .parse()
+        .map_err(|e| format!("Typst returned an invalid page count: {e}"))
 }
 
 fn compile_pdf(
@@ -216,7 +251,7 @@ mod tests {
     #[test]
     fn text_pdf_entrypoint_uses_layout_and_reads_text_as_data() {
         let mut layout = common::text_pdf::TextPdfLayout::default();
-        assert_eq!(super::text_pdf_main(&layout), "#set page(paper: \"a4\", flipped: false, margin: (top: 25mm, right: 15mm, bottom: 20mm, left: 25mm))\n#show raw: set text(font: \"DejaVu Sans Mono\", size: 10pt)\n#raw(read(\"document.txt\"), block: true)\n");
+        assert_eq!(super::text_pdf_main(&layout), "#set page(paper: \"a4\", flipped: false, margin: (top: 25mm, right: 15mm, bottom: 20mm, left: 25mm))\n#show raw: set text(font: \"DejaVu Sans Mono\", size: 10pt)\n#raw(read(\"document.txt\"), block: true)\n#context [#metadata(counter(page).final().first()) <komp-ac-pages>]\n");
         layout.paper = common::text_pdf::Paper::Letter;
         layout.orientation = common::text_pdf::Orientation::Landscape;
         assert!(super::text_pdf_main(&layout).contains("paper: \"us-letter\", flipped: true"));
