@@ -35,7 +35,11 @@ const TYPE_DISPLAY_ORDER = [
 ];
 const ACCOUNTING_TYPES = ["account", "accounting", "account_group", "account_balance_side", "account_statement_class", "account_currency", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss", "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period", "accounting_payment_method"];
 
-export function DocumentTemplatesSection() {
+// "published" enables templates already in the library; "new" writes a text
+// template from scratch; "import" starts from a template file.
+export type DocumentTemplatesMode = "published" | "new" | "import";
+
+export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode }) {
   const ws = useWorkspace();
   const profile = ws.selectedProfile;
   const modules = useModuleConfiguration(moduleScope(profile));
@@ -56,8 +60,6 @@ export function DocumentTemplatesSection() {
   const [templateTable, setTemplateTable] = useState("");
   const [templatePath, setTemplatePath] = useState("");
   const [templateSource, setTemplateSource] = useState("");
-  // How the text template being edited was started; the editor shows once one is chosen.
-  const [textStart, setTextStart] = useState<"new" | "import" | null>(null);
   const [importedTemplateFields, setImportedTemplateFields] = useState<string[]>([]);
   const [templateCompilerVersion, setTemplateCompilerVersion] = useState("");
   const [typstStatus, setTypstStatus] = useState<{ available: boolean; version: string; error: string } | null>(null);
@@ -125,18 +127,6 @@ export function DocumentTemplatesSection() {
     } catch (cause: any) { setError(translateError(cause)); } finally { setBusy(false); }
   }
 
-  function startNewTextTemplate() {
-    setError(""); setOk("");
-    setTemplatePath("");
-    setTemplateSource("");
-    setImportedTemplateFields([]);
-    setSelectedCatalogueTemplateName("");
-    setTemplateName("");
-    setTemplateTable("");
-    clearTemplatePreview();
-    setTextStart("new");
-  }
-
   async function pickInvoiceTemplate() {
     try {
       if (!documentFormat) throw new Error(tr("invoice-document-module-required"));
@@ -154,13 +144,11 @@ export function DocumentTemplatesSection() {
       setTemplateName(suggestedName);
       setTemplateTable(suggestedName);
       clearTemplatePreview();
-      if (documentFormat === "text") setTextStart("import");
       if (documentFormat !== "text") setOk(tr("invoice-import-read-success", { count: String(fieldPaths.length) }));
     } catch (cause: any) {
       setTemplatePath("");
       setTemplateSource("");
       setImportedTemplateFields([]);
-      setTextStart(null);
       clearTemplatePreview();
       setError(translateError(cause));
     } finally {
@@ -237,7 +225,6 @@ export function DocumentTemplatesSection() {
       setTemplatePath("");
       setTemplateSource("");
       setImportedTemplateFields([]);
-      setTextStart(null);
       setTemplateCompilerVersion("");
       setTemplateSampleJson("");
       setSelectedCatalogueTemplateName("");
@@ -331,6 +318,7 @@ export function DocumentTemplatesSection() {
           </div>
         </CardHeader>
         <CardContent className="space-y-5">
+          {mode === "published" ? (
           <section className="space-y-3 rounded-lg border bg-muted p-4">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-semibold">{tr("invoice-use-published-heading")}</h3>
@@ -349,8 +337,7 @@ export function DocumentTemplatesSection() {
                   setTemplatePath("");
                   setTemplateSource("");
                   setImportedTemplateFields([]);
-                  setTextStart(null);
-                  setTemplateName("");
+                              setTemplateName("");
                   setTemplateTable("");
                   clearTemplatePreview();
                 }}
@@ -416,33 +403,21 @@ export function DocumentTemplatesSection() {
               <p className="text-xs text-destructive">{templateCatalogueError}</p>
             )}
           </section>
-
-          <div className="flex items-center gap-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            <span className="h-px flex-1 bg-border" />
-            {documentFormat === "text" ? tr("invoice-or-add-new") : tr("invoice-or-import-new")}
-            <span className="h-px flex-1 bg-border" />
-          </div>
+          ) : (<>
 
           <section className="space-y-3 rounded-lg border p-4">
-            <div>
-              <h3 className="font-semibold">{documentFormat === "text" ? tr("invoice-text-start-heading") : tr("invoice-import-step-heading")}</h3>
-              <p className={uiText.hint}>{documentFormat === "text" ? tr("invoice-import-text-step-description") : tr("invoice-import-step-description")}</p>
-            </div>
-            {documentFormat === "text" ? (
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant={textStart === "new" ? "default" : "outline"} aria-pressed={textStart === "new"} onClick={startNewTextTemplate} disabled={busy}>
-                  {tr("invoice-new-text-template")}
-                </Button>
-                <Button type="button" variant={textStart === "import" ? "default" : "outline"} aria-pressed={textStart === "import"} onClick={pickInvoiceTemplate} disabled={busy}>
-                  {tr("invoice-import-text-file")}
-                </Button>
+            {mode === "import" && (
+              <div>
+                <h3 className="font-semibold">{tr("invoice-import-step-heading")}</h3>
+                <p className={uiText.hint}>{documentFormat === "text" ? tr("invoice-import-text-step-description") : tr("invoice-import-step-description")}</p>
               </div>
-            ) : (
+            )}
+            {mode === "import" && (
               <Button type="button" onClick={pickInvoiceTemplate} disabled={busy || !documentFormat}>
-                {tr("invoice-import-typst-file")}
+                {documentFormat === "text" ? tr("invoice-import-text-file") : tr("invoice-import-typst-file")}
               </Button>
             )}
-            {documentFormat === "text" && textStart && (
+            {documentFormat === "text" && (mode === "new" || templatePath) && (
               <TextTemplateEditor
                 value={templateSource}
                 profile={profile}
@@ -625,6 +600,7 @@ export function DocumentTemplatesSection() {
             </pre>
           </DisclosureContent></Disclosure>
           )}
+          </>)}
         </CardContent>
       </Card>
       {templateMapping && (

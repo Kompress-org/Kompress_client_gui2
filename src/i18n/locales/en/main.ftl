@@ -1806,6 +1806,8 @@ nav-search = Search
 
 nav-documents = Documents
 nav-document-templates = Templates
+nav-new-document-template = New template
+nav-import-document-template = Import template
 
 nav-history = History
 
@@ -2806,10 +2808,7 @@ invoice-mapping-already-enabled = This template is already enabled for the profi
 invoice-import-typst-file = Import Typst file
 gui-generates-a-table-family-from-a-text-invoice-template = Imports a plain-text invoice template for administrator-reviewed table creation and field mapping.
 invoice-import-text-file = Import text file
-invoice-import-text-step-description = Start from an empty editor, or load a .txt file into it.
-invoice-new-text-template = New template
-invoice-text-start-heading = 1. Write or import the template
-invoice-or-add-new = Or add a new template
+invoice-import-text-step-description = Select a .txt file. The app immediately reads its placeholders and shows what must be mapped.
 invoice-rendering-text = Rendering text…
 invoice-text-format-help = Text template format
 invoice-text-format-description = Each placeholder names a field, and a section repeats for every item of a list. Other text is copied as-is, and values are inserted without calculations.
@@ -2832,7 +2831,6 @@ design-table = Table
 design-table-placeholder = Select a table
 invoice-use-published-heading = Use a published template
 invoice-use-published-description = Select a version already stored on the server, then review its field mapping before creating tables for this profile.
-invoice-or-import-new = Or import a new template
 invoice-import-step-heading = 1. Import the Typst file
 invoice-import-step-description = Select a .typ file. The app immediately reads its required komp_ac_fields declaration and shows what must be mapped.
 invoice-imported-file = Imported file

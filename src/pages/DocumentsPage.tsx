@@ -1,6 +1,8 @@
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { TabsContent } from "@/components/ui/tabs";
 import { DocumentTemplatesSection } from "@/components/invoices/DocumentTemplatesSection";
+import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { moduleScope } from "@/lib/modules";
 import { canManage, STRUCT_TABLE } from "@/lib/authz";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
@@ -25,7 +27,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { save } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
-import { Files, FileText, Archive, Download, Eye, SearchX, ChevronLeft, ChevronRight, FileDown, Save, ExternalLink } from "lucide-react";
+import { Files, FileText, FilePlus, FileUp, Archive, Download, Eye, SearchX, ChevronLeft, ChevronRight, FileDown, Save, ExternalLink } from "lucide-react";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { invoiceFileStem, invoiceIdentifier } from "@/lib/invoiceIdentity";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -48,6 +50,10 @@ export default function DocumentsPage() {
   const auth = useAuth();
   const [section, setSection] = useState("documents");
   const canManageTemplates = canManage(auth.permissions, STRUCT_TABLE);
+  // Only text templates can be written in the app; Typst ones are imported.
+  const templateModules = useModuleConfiguration(moduleScope(ws.selectedProfile));
+  const canWriteTemplates = canManageTemplates && !!templateModules.configuration?.effective_modules.includes("documents_text");
+  const visibleSection = (section === "new-template" ? canWriteTemplates : section === "documents" || canManageTemplates) ? section : "documents";
   const nav = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedDocumentId = searchParams.get("document") ?? "";
@@ -311,12 +317,14 @@ export default function DocumentsPage() {
   return (
     <PageLayout data-dirty={content !== savedContent ? "true" : undefined}>
       <SectionSwitcher
-        value={canManageTemplates ? section : "documents"}
+        value={visibleSection}
         onSwitch={setSection}
         label={tr("nav-documents")}
         sections={[
           { value: "documents", label: tr("nav-documents"), icon: <Files /> },
           { value: "templates", label: tr("nav-document-templates"), icon: <FileText />, hidden: !canManageTemplates },
+          { value: "new-template", label: tr("nav-new-document-template"), icon: <FilePlus />, hidden: !canWriteTemplates },
+          { value: "import-template", label: tr("nav-import-document-template"), icon: <FileUp />, hidden: !canManageTemplates },
         ]}
       >
       <TabsContent value="documents" className="space-y-4">
@@ -634,7 +642,13 @@ export default function DocumentsPage() {
       )}
       </TabsContent>
       {canManageTemplates && <TabsContent value="templates" className="space-y-4">
-        <DocumentTemplatesSection />
+        <DocumentTemplatesSection mode="published" />
+      </TabsContent>}
+      {canWriteTemplates && <TabsContent value="new-template" className="space-y-4">
+        <DocumentTemplatesSection mode="new" />
+      </TabsContent>}
+      {canManageTemplates && <TabsContent value="import-template" className="space-y-4">
+        <DocumentTemplatesSection mode="import" />
       </TabsContent>}
       </SectionSwitcher>
     </PageLayout>
