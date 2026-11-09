@@ -1,7 +1,8 @@
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { useMemo } from "react";
 import { translate as tr, translateSystemMessage, useTranslation } from "@/i18n";
-import { blueprintImportSummary, type BlueprintImportAction } from "@/lib/blueprintImportPlan";
+import { blueprintImportSummary, type BlueprintImportAction, type BlueprintTableDifferences, type BlueprintTablePart } from "@/lib/blueprintImportPlan";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 function moduleName(id: string) {
@@ -13,6 +14,28 @@ function moduleName(id: string) {
   return labels[id] ? tr(labels[id]) : id.replaceAll("_", " ");
 }
 
+function TableDifferences({ differences }: { differences: BlueprintTableDifferences }) {
+  const parts: Record<BlueprintTablePart, string> = {
+    0: "blueprint-plan-part-other", 1: "blueprint-plan-part-links", 2: "blueprint-plan-part-projections",
+    3: "blueprint-plan-part-value-sources", 4: "blueprint-plan-part-conversions", 5: "blueprint-plan-part-validations",
+    6: "blueprint-plan-part-scripts", 7: "blueprint-plan-part-indexes", 8: "blueprint-plan-part-settings", 9: "blueprint-plan-part-presentation",
+  };
+  const lines: string[] = [];
+  for (const column of differences.changed_columns) {
+    const changes: string[] = [];
+    if (column.stored_type != null && column.blueprint_type != null) changes.push(tr("blueprint-plan-column-types", { stored: column.stored_type, blueprint: column.blueprint_type }));
+    if (column.options_differ) changes.push(tr("blueprint-plan-column-options"));
+    if (column.other_settings_differ) changes.push(tr("blueprint-plan-column-settings"));
+    if (changes.length) lines.push(tr("blueprint-plan-column-change", { name: column.column, changes: changes.join("; ") }));
+  }
+  if (differences.only_stored.length) lines.push(tr("blueprint-plan-only-here", { names: differences.only_stored.join(", ") }));
+  if (differences.only_in_blueprint.length) lines.push(tr("blueprint-plan-only-file", { names: differences.only_in_blueprint.join(", ") }));
+  if (differences.column_order_differs) lines.push(tr("blueprint-plan-column-order"));
+  if (differences.other_parts.length) lines.push(tr("blueprint-plan-other-parts", { names: differences.other_parts.map((part) => tr(parts[part])).join(", ") }));
+  if (!lines.length) lines.push(tr("blueprint-plan-other-details"));
+  return <ul className="my-2 list-disc space-y-1 pl-5">{lines.map((line, index) => <li key={index} className="break-words">{line}</li>)}</ul>;
+}
+
 function TableChanges({ title, names }: { title: string; names: string[] }) {
   if (!names.length) return null;
   return <Disclosure className="rounded-md border p-3">
@@ -21,11 +44,12 @@ function TableChanges({ title, names }: { title: string; names: string[] }) {
   </DisclosureContent></Disclosure>;
 }
 
-export function BlueprintImportPlan({ actions, blueprint, target, canImport }: {
+export function BlueprintImportPlan({ actions, blueprint, target, canImport, onKeepExisting }: {
   actions: BlueprintImportAction[];
   blueprint: any;
   target: string;
   canImport: boolean;
+  onKeepExisting?: (table: { name: string; global: boolean }) => void;
 }) {
   useTranslation();
   const summary = useMemo(() => blueprintImportSummary(actions, blueprint, target), [actions, blueprint, target]);
@@ -40,7 +64,16 @@ export function BlueprintImportPlan({ actions, blueprint, target, canImport }: {
       <p className="font-medium">{tr("blueprint-plan-blocked")}</p>
       {summary.conflicts.map((item, index) => <div key={index} className="text-sm">
         <p className="break-words font-medium">{item.resource}</p>
-        <p className="whitespace-pre-wrap break-words">{translateSystemMessage(item.detail)}</p>
+        {item.differences ? <>
+          <p>{tr(item.global ? "blueprint-plan-shared-different" : "blueprint-plan-table-different")}</p>
+          <TableDifferences differences={item.differences} />
+          <p>{tr(item.global ? "blueprint-plan-shared-hint" : "blueprint-plan-table-hint")}</p>
+          {item.table && onKeepExisting && <Button variant="outline" size="sm" className="mt-2" onClick={() => onKeepExisting(item.table!)}>{tr("blueprint-plan-keep-existing")}</Button>}
+          <Disclosure className="mt-2">
+            <DisclosureTrigger className="cursor-pointer text-muted-foreground">{tr("blueprint-plan-technical-details")}</DisclosureTrigger><DisclosureContent>
+            <p className="whitespace-pre-wrap break-words">{translateSystemMessage(item.detail)}</p>
+          </DisclosureContent></Disclosure>
+        </> : <p className="whitespace-pre-wrap break-words">{translateSystemMessage(item.detail)}</p>}
       </div>)}
     </div>}
     <div className="layout-fields grid gap-3">

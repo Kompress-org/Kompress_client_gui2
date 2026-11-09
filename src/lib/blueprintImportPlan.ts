@@ -1,4 +1,13 @@
-export type BlueprintImportAction = { action: string; resource: string; detail: string };
+export type BlueprintTablePart = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type BlueprintColumnDifference = {
+  column: string; blueprint_type?: string | null; stored_type?: string | null;
+  options_differ: boolean; other_settings_differ: boolean;
+};
+export type BlueprintTableDifferences = {
+  only_in_blueprint: string[]; only_stored: string[]; changed_columns: BlueprintColumnDifference[];
+  column_order_differs: boolean; other_parts: BlueprintTablePart[];
+};
+export type BlueprintImportAction = { action: string; resource: string; detail: string; differences?: BlueprintTableDifferences | null };
 
 export function blueprintImportSummary(actions: BlueprintImportAction[], blueprint: any, target: string) {
   const tables = new Map<string, string>((blueprint.tables ?? []).map((table: any) => [
@@ -9,11 +18,12 @@ export function blueprintImportSummary(actions: BlueprintImportAction[], bluepri
   const reused: string[] = [];
   const modules: string[] = [];
   const configuration: BlueprintImportAction[] = [];
-  const conflicts: BlueprintImportAction[] = [];
+  const conflicts: (BlueprintImportAction & { global: boolean; table: { name: string; global: boolean } | null })[] = [];
   let profile: "create" | "reuse" | null = null;
   for (const item of actions) {
     if (item.action === "conflict") {
-      conflicts.push({ ...item, resource: tables.get(item.resource) ?? item.resource });
+      const table = (blueprint.tables ?? []).find((table: any) => item.resource === (table.global ? `global/${table.name}` : `profile/${target}/${table.name}`));
+      conflicts.push({ ...item, table: table ? { name: table.name, global: !!table.global } : null, resource: tables.get(item.resource) ?? item.resource, global: (blueprint.tables ?? []).some((table: any) => table.global && item.resource === `global/${table.name}`) });
     } else if (item.resource === `profile/${target}` && (item.action === "create" || item.action === "reuse")) {
       profile = item.action;
     } else if (tables.has(item.resource) && (item.action === "create" || item.action === "reuse")) {

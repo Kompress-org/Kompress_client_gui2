@@ -210,7 +210,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [blueprintImportSuccess, setBlueprintImportSuccess] = useState(false);
   const [blueprintImportSuccessOpen, setBlueprintImportSuccessOpen] = useState(false);
   const [blueprintImporting, setBlueprintImporting] = useState(false);
-  const [blueprintPlan, setBlueprintPlan] = useState<{ target: string; json: string; hash: string; canImport: boolean; actions: Array<{ action: string; resource: string; detail: string }> } | null>(null);
+  const [blueprintKeepExisting, setBlueprintKeepExisting] = useState<{ name: string; global: boolean }[]>([]);
+  const [blueprintPlan, setBlueprintPlan] = useState<{ target: string; json: string; keepExisting: { name: string; global: boolean }[]; hash: string; canImport: boolean; actions: Array<{ action: string; resource: string; detail: string }> } | null>(null);
   const blueprintImportDisabledReason = blueprintImportSuccess ? "blueprint-import-success"
     : blueprintImporting ? "blueprint-import-working"
     : busy ? "blueprint-review-busy"
@@ -1282,7 +1283,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
   }
 
-  async function importAllBlueprint() {
+  async function importAllBlueprint(keepExisting = blueprintKeepExisting, reviewOnly = false) {
     if (!blueprintSource || busy || blueprintImportSuccess) return;
     const target = blueprintTarget.trim();
     if (!/^[a-z][a-z0-9_]*$/.test(target)) {
@@ -1298,13 +1299,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         && (table.name !== blueprintSource.blueprint.tables[Number(index)]?.name
           || table.global !== blueprintSource.blueprint.tables[Number(index)]?.global));
       if (renamed) throw new Error(tr("blueprint-import-renamed", { table: renamed[1].name }));
-      const payload = { target_profile_name: target, blueprint_json: JSON.stringify(blueprintSource.blueprint) };
-      const reviewed = blueprintPlan?.canImport && blueprintPlan.target === target && blueprintPlan.json === payload.blueprint_json;
-      if (!blueprintPlan || !reviewed) {
+      const payload = { target_profile_name: target, blueprint_json: JSON.stringify(blueprintSource.blueprint), keep_existing_tables: keepExisting };
+      const reviewed = blueprintPlan?.canImport && blueprintPlan.target === target && blueprintPlan.json === payload.blueprint_json
+        && JSON.stringify(blueprintPlan.keepExisting) === JSON.stringify(keepExisting);
+      if (reviewOnly || !blueprintPlan || !reviewed) {
         setBlueprintPlan(null);
         const plan = await api.planProfileBlueprintImport(payload);
         const actions = plan.actions ?? [];
-        setBlueprintPlan({ target, json: payload.blueprint_json, hash: plan.plan_sha256,
+        setBlueprintPlan({ target, json: payload.blueprint_json, keepExisting, hash: plan.plan_sha256,
           canImport: !!plan.can_import && !actions.some((item: any) => item.action === "conflict"), actions });
         return;
       }
@@ -1324,6 +1326,20 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
   }
 
+  async function keepExistingBlueprintTable(table: { name: string; global: boolean }) {
+    if (busy || blueprintImportSuccess) return;
+    if (!await confirm({
+      title: tr("blueprint-plan-keep-title", { table: table.name }),
+      description: tr("blueprint-plan-keep-description"),
+      confirmLabel: tr("blueprint-plan-keep-confirm"),
+      destructive: true,
+    })) return;
+    const keepExisting = blueprintKeepExisting.some((item) => item.name === table.name && item.global === table.global)
+      ? blueprintKeepExisting : [...blueprintKeepExisting, table];
+    setBlueprintKeepExisting(keepExisting);
+    await importAllBlueprint(keepExisting, true);
+  }
+
   async function chooseBlueprint() {
     if (busy) return;
     setBusy(true);
@@ -1339,6 +1355,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       await api.logBlueprintImportStage("parsing-json");
       const draft = parseBlueprintDraft(json);
       await api.logBlueprintImportStage("rendering-preview");
+      setBlueprintPlan(null);
+      setBlueprintKeepExisting([]);
       setBlueprintSource({ blueprint: draft, filePath: selected, target: blueprintTarget, returnTo: location.pathname + location.search });
       setBlueprintImportError("");
       setBlueprintImportSuccess(false);
@@ -2339,6 +2357,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     value={blueprintTarget}
                     onChange={(event) => {
                       setBlueprintTarget(event.target.value);
+                      setBlueprintPlan(null);
+                      setBlueprintKeepExisting([]);
                       setBlueprintImportError("");
                       setBlueprintImportSuccess(false);
                     }}
@@ -2368,16 +2388,18 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 }}
               />}
               {blueprintSource && blueprintPlan && !blueprintImportSuccess && blueprintPlan.target === blueprintTarget.trim()
-                && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint) && (
+                && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint)
+                && JSON.stringify(blueprintPlan.keepExisting) === JSON.stringify(blueprintKeepExisting) && (
                 <BlueprintImportPlan actions={blueprintPlan.actions} blueprint={blueprintSource.blueprint}
-                  target={blueprintPlan.target} canImport={blueprintPlan.canImport} />
+                  target={blueprintPlan.target} canImport={blueprintPlan.canImport}
+                  onKeepExisting={(table) => { void keepExistingBlueprintTable(table); }} />
               )}
               {blueprintSource && <div className="space-y-2">
                 <Button disabled={!!blueprintImportDisabledReason}
                   aria-describedby={blueprintImportDisabledReason ? "blueprint-import-disabled-reason" : undefined}
                   onClick={() => void importAllBlueprint()}>
                   <Upload />
-                  {tr(blueprintImporting ? "blueprint-importing-all" : blueprintPlan?.canImport && blueprintPlan.target === blueprintTarget.trim() && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint) ? "blueprint-apply-reviewed" : "blueprint-review-import")}
+                  {tr(blueprintImporting ? "blueprint-importing-all" : blueprintPlan?.canImport && blueprintPlan.target === blueprintTarget.trim() && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint) && JSON.stringify(blueprintPlan.keepExisting) === JSON.stringify(blueprintKeepExisting) ? "blueprint-apply-reviewed" : "blueprint-review-import")}
                 </Button>
                 {blueprintImportDisabledReason && <p id="blueprint-import-disabled-reason" role="status" className={uiText.help}>
                   {tr(blueprintImportDisabledReason)}
@@ -2682,6 +2704,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           setBlueprintSource(null);
           setBlueprintTarget(profile);
           setBlueprintPlan(null);
+          setBlueprintKeepExisting([]);
           setBlueprintCatalog(null);
           setBlueprintCatalogLoading(false);
           setBlueprintImportError("");

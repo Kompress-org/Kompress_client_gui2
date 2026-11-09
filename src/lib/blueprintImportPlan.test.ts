@@ -37,7 +37,7 @@ test("conflicts remain visible and do not become successful table changes", () =
   assert.equal(summary.profile, "reuse");
   assert.deepEqual(summary.created, []);
   assert.deepEqual(summary.reused, []);
-  assert.deepEqual(summary.conflicts, [{ ...input[1], resource: "orders" }, input[2]]);
+  assert.deepEqual(summary.conflicts, [{ ...input[1], resource: "orders", global: false, table: { name: "orders", global: false } }, { ...input[2], global: false, table: null }]);
   assert.deepEqual(summary.configuration, []);
 });
 
@@ -60,4 +60,11 @@ test("sourced import operations remain visible and do not rewrite portable snaps
   assert.deepEqual(summary.created, ["orders"]);
   assert.deepEqual(summary.configuration, [sourced]);
   assert.deepEqual(blueprint, before);
+});
+
+test("global table conflicts retain structured differences and shared status", () => {
+  const differences = { only_in_blueprint: [], only_stored: ["Firma"], changed_columns: [], column_order_differs: false, other_parts: [] };
+  const input: BlueprintImportAction = { ...action("conflict", "global/adresar"), differences };
+  const summary = blueprintImportSummary([input], { tables: [{ name: "adresar", global: true }] }, "target");
+  assert.deepEqual(summary.conflicts, [{ ...input, resource: "global.adresar", global: true, table: { name: "adresar", global: true } }]);
 });
