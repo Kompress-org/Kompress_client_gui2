@@ -14,6 +14,7 @@ import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { CarryEditor } from "@/components/forms/CarryEditor";
 import { BlueprintContents } from "@/components/forms/BlueprintContents";
+import { blueprintImportTableStatuses, type BlueprintImportAction } from "@/lib/blueprintImportPlan";
 import { BlueprintImportPlan } from "@/components/forms/BlueprintImportPlan";
 import { SingleEntryWorkflowEditor } from "@/components/modules/SingleEntryWorkflowEditor";
 import { ModuleSettings } from "@/components/modules/ModuleSettings";
@@ -211,7 +212,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [blueprintImportSuccessOpen, setBlueprintImportSuccessOpen] = useState(false);
   const [blueprintImporting, setBlueprintImporting] = useState(false);
   const [blueprintKeepExisting, setBlueprintKeepExisting] = useState<{ name: string; global: boolean }[]>([]);
-  const [blueprintPlan, setBlueprintPlan] = useState<{ target: string; json: string; keepExisting: { name: string; global: boolean }[]; hash: string; canImport: boolean; actions: Array<{ action: string; resource: string; detail: string }> } | null>(null);
+  const [blueprintPlan, setBlueprintPlan] = useState<{ target: string; json: string; keepExisting: { name: string; global: boolean }[]; hash: string; canImport: boolean; actions: BlueprintImportAction[] } | null>(null);
+  const reviewedBlueprintPlan = blueprintSource && blueprintPlan && !blueprintImportSuccess && blueprintPlan.target === blueprintTarget.trim()
+    && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint)
+    && JSON.stringify(blueprintPlan.keepExisting) === JSON.stringify(blueprintKeepExisting) ? blueprintPlan : null;
+  const blueprintTableStatuses = reviewedBlueprintPlan && blueprintSource
+    ? blueprintImportTableStatuses(reviewedBlueprintPlan.actions, blueprintSource.blueprint, reviewedBlueprintPlan.target, reviewedBlueprintPlan.keepExisting) : undefined;
   const blueprintImportDisabledReason = blueprintImportSuccess ? "blueprint-import-success"
     : blueprintImporting ? "blueprint-import-working"
     : busy ? "blueprint-review-busy"
@@ -1592,6 +1598,23 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               </Card>
   );
 
+  const blueprintContents = blueprintSource && <BlueprintContents
+    source={blueprintSource}
+    target={blueprintTarget}
+    catalog={blueprintCatalog?.target === blueprintTarget ? blueprintCatalog.tables : undefined}
+    busy={busy || blueprintCatalogLoading}
+    tableStatuses={blueprintTableStatuses}
+    onOpenTable={(index) => {
+      void (async () => {
+        if (!await confirmDiscardUnsavedChanges()) return;
+        navigate("/create-table", { state: {
+          blueprintSource: { ...blueprintSource, target: blueprintTarget },
+          blueprintTableIndex: index,
+        } });
+      })();
+    }}
+  />;
+
   return (
     <PageLayout data-dirty={designSelectionDirty ? "true" : undefined}>
       <PageHeader
@@ -2372,28 +2395,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <p className={`${uiText.help} break-all`}>{blueprintSource.filePath}</p>
                 </div>
               )}
-              {blueprintSource && <BlueprintContents
-                source={blueprintSource}
-                target={blueprintTarget}
-                catalog={blueprintCatalog?.target === blueprintTarget ? blueprintCatalog.tables : undefined}
-                busy={busy || blueprintCatalogLoading}
-                onOpenTable={(index) => {
-                  void (async () => {
-                    if (!await confirmDiscardUnsavedChanges()) return;
-                  navigate("/create-table", { state: {
-                    blueprintSource: { ...blueprintSource, target: blueprintTarget },
-                    blueprintTableIndex: index,
-                  } });
-                  })();
-                }}
-              />}
-              {blueprintSource && blueprintPlan && !blueprintImportSuccess && blueprintPlan.target === blueprintTarget.trim()
-                && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint)
-                && JSON.stringify(blueprintPlan.keepExisting) === JSON.stringify(blueprintKeepExisting) && (
-                <BlueprintImportPlan actions={blueprintPlan.actions} blueprint={blueprintSource.blueprint}
-                  target={blueprintPlan.target} canImport={blueprintPlan.canImport}
-                  onKeepExisting={(table) => { void keepExistingBlueprintTable(table); }} />
-              )}
+              {blueprintSource && (reviewedBlueprintPlan ? <BlueprintImportPlan actions={reviewedBlueprintPlan.actions} blueprint={blueprintSource.blueprint}
+                target={reviewedBlueprintPlan.target} canImport={reviewedBlueprintPlan.canImport}
+                onKeepExisting={(table) => { void keepExistingBlueprintTable(table); }}>
+                {blueprintContents}
+              </BlueprintImportPlan> : blueprintContents)}
               {blueprintSource && <div className="space-y-2">
                 <Button disabled={!!blueprintImportDisabledReason}
                   aria-describedby={blueprintImportDisabledReason ? "blueprint-import-disabled-reason" : undefined}
@@ -2404,7 +2410,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 {blueprintImportDisabledReason && <p id="blueprint-import-disabled-reason" role="status" className={uiText.help}>
                   {tr(blueprintImportDisabledReason)}
                 </p>}
-                {!blueprintImportSuccess && <p className={uiText.help}>{tr("blueprint-plan-review-hint")}</p>}
+                {!blueprintImportSuccess && <p className={uiText.help}>{tr(reviewedBlueprintPlan ? "blueprint-plan-no-rows" : "blueprint-plan-review-hint")}</p>}
               </div>}
               {blueprintImportError && (
                 <ErrorAlert descriptionClassName="whitespace-pre-wrap">{blueprintImportError}</ErrorAlert>

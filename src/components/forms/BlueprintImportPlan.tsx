@@ -1,9 +1,11 @@
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
-import { useMemo } from "react";
+import { Fragment, useMemo, type ReactNode } from "react";
 import { translate as tr, translateSystemMessage, useTranslation } from "@/i18n";
 import { blueprintImportSummary, type BlueprintImportAction, type BlueprintTableDifferences, type BlueprintTablePart } from "@/lib/blueprintImportPlan";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { FeedbackAlert } from "@/components/layout/FeedbackAlert";
+import { Card } from "@/components/ui/card";
 
 function moduleName(id: string) {
   const labels: Record<string, string> = {
@@ -36,66 +38,51 @@ function TableDifferences({ differences }: { differences: BlueprintTableDifferen
   return <ul className="my-2 list-disc space-y-1 pl-5">{lines.map((line, index) => <li key={index} className="break-words">{line}</li>)}</ul>;
 }
 
-function TableChanges({ title, names }: { title: string; names: string[] }) {
-  if (!names.length) return null;
-  return <Disclosure className="rounded-md border p-3">
-    <DisclosureTrigger className="cursor-pointer font-medium">{tr(title, { count: names.length })}</DisclosureTrigger><DisclosureContent>
-    <ul className="mt-3 max-h-60 space-y-1 overflow-auto text-sm">{names.map((name) => <li key={name} className="break-words">{name}</li>)}</ul>
-  </DisclosureContent></Disclosure>;
-}
-
-export function BlueprintImportPlan({ actions, blueprint, target, canImport, onKeepExisting }: {
+export function BlueprintImportPlan({ actions, blueprint, target, canImport, children, onKeepExisting }: {
   actions: BlueprintImportAction[];
   blueprint: any;
   target: string;
   canImport: boolean;
+  children: ReactNode;
   onKeepExisting?: (table: { name: string; global: boolean }) => void;
 }) {
   useTranslation();
   const summary = useMemo(() => blueprintImportSummary(actions, blueprint, target), [actions, blueprint, target]);
   const moduleTables = new Map<string, number>();
   for (const table of blueprint.module_tables ?? []) moduleTables.set(table.module, (moduleTables.get(table.module) ?? 0) + 1);
-  return <section aria-label={tr("blueprint-plan-title")} className="space-y-4 rounded-lg border p-4">
+  const settings: { label: string; value: string | number }[] = [];
+  if (blueprint.profile?.accounting_currency) settings.push({ label: tr("builder-accounting-currency"), value: blueprint.profile.accounting_currency });
+  if (blueprint.profile?.enabled_rate_sources?.length) settings.push({ label: tr("blueprint-detail-rate-sources"), value: blueprint.profile.enabled_rate_sources.join(", ") });
+  for (const binding of blueprint.profile?.foreign_currency_defaults ?? []) if (binding.currency && binding.source) settings.push({ label: binding.currency, value: binding.source });
+  for (const [module, count] of moduleTables) settings.push({ label: moduleName(module), value: tr("blueprint-plan-module-settings", { count }) });
+  if (blueprint.reports?.length) settings.push({ label: tr("blueprint-plan-report-drafts"), value: blueprint.reports.length });
+  return <section aria-label={tr("blueprint-plan-title")} className="space-y-4">
     <div>
-      <h3 className="font-semibold">{tr("blueprint-plan-title")}</h3>
+      <FeedbackAlert tone={canImport ? "success" : "warning"}>{tr(canImport ? "blueprint-plan-ready" : "blueprint-plan-decisions", { count: summary.conflicts.length })}</FeedbackAlert>
       <p className="text-sm text-muted-foreground">{tr(summary.profile === "create" ? "blueprint-plan-new-profile" : summary.profile === "reuse" ? "blueprint-plan-existing-profile" : "blueprint-plan-target", { profile: target })}</p>
     </div>
-    {!canImport && <div role="alert" className="space-y-3 rounded-md border border-destructive p-3">
-      <p className="font-medium">{tr("blueprint-plan-blocked")}</p>
-      {summary.conflicts.map((item, index) => <div key={index} className="text-sm">
+    {summary.conflicts.map((item, index) => <Card key={index} className="gap-2 p-3 text-sm">
         <p className="break-words font-medium">{item.resource}</p>
         {item.differences ? <>
-          <p>{tr(item.global ? "blueprint-plan-shared-different" : "blueprint-plan-table-different")}</p>
           <TableDifferences differences={item.differences} />
-          <p>{tr(item.global ? "blueprint-plan-shared-hint" : "blueprint-plan-table-hint")}</p>
           {item.table && onKeepExisting && <Button variant="outline" size="sm" className="mt-2" onClick={() => onKeepExisting(item.table!)}>{tr("blueprint-plan-keep-existing")}</Button>}
           <Disclosure className="mt-2">
             <DisclosureTrigger className="cursor-pointer text-muted-foreground">{tr("blueprint-plan-technical-details")}</DisclosureTrigger><DisclosureContent>
             <p className="whitespace-pre-wrap break-words">{translateSystemMessage(item.detail)}</p>
           </DisclosureContent></Disclosure>
         </> : <p className="whitespace-pre-wrap break-words">{translateSystemMessage(item.detail)}</p>}
-      </div>)}
-    </div>}
-    <div className="layout-fields grid gap-3">
-      <TableChanges title="blueprint-plan-create-tables" names={summary.created} />
-      <TableChanges title="blueprint-plan-reuse-tables" names={summary.reused} />
-    </div>
+    </Card>)}
+    {children}
     {!!summary.modules.length && <div className="space-y-2">
       <h4 className="text-sm font-medium">{tr("blueprint-plan-enable-modules")}</h4>
       <div className="flex flex-wrap gap-2">{summary.modules.map((module) => <Badge key={module} variant="secondary">{moduleName(module)}</Badge>)}</div>
     </div>}
-    {!!summary.configuration.length && <Disclosure className="rounded-md border p-3">
-      <DisclosureTrigger className="cursor-pointer font-medium">{tr("blueprint-plan-settings")}</DisclosureTrigger><DisclosureContent>
-      <div className="mt-3 space-y-3 text-sm">
-        <p className="text-muted-foreground">{tr("blueprint-plan-settings-hint")}</p>
-        {blueprint.profile?.accounting_currency && <p>{tr("builder-accounting-currency")}: {blueprint.profile.accounting_currency}</p>}
-        {!!blueprint.profile?.enabled_rate_sources?.length && <p>{tr("blueprint-detail-rate-sources")}: {blueprint.profile.enabled_rate_sources.join(", ")}</p>}
-        {(blueprint.profile?.foreign_currency_defaults ?? []).map((binding: any, index: number) => <p key={index}>{tr("blueprint-plan-currency-source", { currency: binding.currency, source: binding.source })}</p>)}
-        {Array.from(moduleTables, ([module, count]) => <p key={module}>{tr("blueprint-plan-module-settings", { module: moduleName(module), count })}</p>)}
-        {!!blueprint.reports?.length && <p>{tr("blueprint-plan-report-drafts", { count: blueprint.reports.length })}</p>}
-      </div>
-    </DisclosureContent></Disclosure>}
-    <p className="text-sm text-muted-foreground">{tr("blueprint-plan-no-rows")}</p>
+    {!!settings.length && <div className="space-y-2">
+      <h4 className="text-sm font-medium">{tr("blueprint-plan-settings")}</h4>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+        {settings.map((item, index) => <Fragment key={index}><dt className="text-muted-foreground">{item.label}</dt><dd className="break-words">{item.value}</dd></Fragment>)}
+      </dl>
+    </div>}
     <Disclosure className="text-sm">
       <DisclosureTrigger className="cursor-pointer text-muted-foreground">{tr("blueprint-plan-technical", { count: actions.length })}</DisclosureTrigger><DisclosureContent>
       <div className="mt-3 max-h-80 space-y-3 overflow-auto rounded-md bg-muted p-3">

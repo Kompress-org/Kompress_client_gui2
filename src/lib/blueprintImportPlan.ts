@@ -36,3 +36,16 @@ export function blueprintImportSummary(actions: BlueprintImportAction[], bluepri
   }
   return { profile, created, reused, modules, configuration, conflicts };
 }
+
+export type BlueprintImportTableStatus = "new" | "matches" | "kept" | "conflict";
+
+export function blueprintImportTableStatuses(actions: BlueprintImportAction[], blueprint: any, target: string, keepExisting: { name: string; global: boolean }[]): (BlueprintImportTableStatus | undefined)[] {
+  return (blueprint.tables ?? []).map((table: any) => {
+    const resource = table.global ? `global/${table.name}` : `profile/${target}/${table.name}`;
+    const operations = actions.filter((item) => item.resource === resource);
+    if (operations.some((item) => item.action === "conflict")) return "conflict";
+    if (operations.some((item) => item.action === "create")) return "new";
+    if (operations.some((item) => item.action === "reuse")) return keepExisting.some((kept) => kept.name === table.name && kept.global === !!table.global) ? "kept" : "matches";
+    return undefined;
+  });
+}

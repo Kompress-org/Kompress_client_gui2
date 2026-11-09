@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { blueprintColumnLabel, blueprintContents, blueprintContentRows, blueprintValidationRules, type BlueprintContentKind, type BlueprintContentRow } from "@/lib/blueprintContents";
 import { blueprintTableStatus, type BlueprintCreatedTable, type BlueprintSource } from "@/lib/blueprintDraft";
+import type { BlueprintImportTableStatus } from "@/lib/blueprintImportPlan";
 
 const LABELS: Record<string, string> = {
   limits: "blueprint-validation-limits", values: "validation-allowed-values", external_validation_enabled: "validation-external",
@@ -233,11 +234,12 @@ const CATEGORIES: Array<{ key: BlueprintContentKind; label: string }> = [
   { key: "templates", label: "blueprint-column-invoices" },
 ];
 
-export function BlueprintContents({ source, target, catalog, busy, onOpenTable }: {
+export function BlueprintContents({ source, target, catalog, busy, tableStatuses, onOpenTable }: {
   source: BlueprintSource;
   target: string;
   catalog?: BlueprintCreatedTable[];
   busy: boolean;
+  tableStatuses?: (BlueprintImportTableStatus | undefined)[];
   onOpenTable: (index: number) => void;
 }) {
   const rows = useMemo(() => blueprintContentRows(source.blueprint), [source.blueprint]);
@@ -257,6 +259,7 @@ export function BlueprintContents({ source, target, catalog, busy, onOpenTable }
     <Table>
     <TableHeader><TableRow>
       <TableHead>{tr("td-col-name")}</TableHead>
+      {tableStatuses && <TableHead>{tr("blueprint-plan-status")}</TableHead>}
       {categories.map(({ key, label }) => <TableHead key={key}>{tr(label)}</TableHead>)}
       {hasActions && <TableHead className="text-right">{tr("common-actions")}</TableHead>}
     </TableRow></TableHeader>
@@ -266,14 +269,16 @@ export function BlueprintContents({ source, target, catalog, busy, onOpenTable }
           : row.report ? `${tr("reports-title")}: ${row.report.definition.content?.Dashboard?.title ?? row.report.definition.content?.Dataset?.title ?? row.report.id}`
           : tr(row.kind === "profile" ? "blueprint-detail-profile" : "blueprint-detail-templates");
         const status = row.tableIndex !== undefined ? blueprintTableStatus(source, row.tableIndex, target, catalog) : undefined;
+        const importStatus = row.tableIndex !== undefined ? tableStatuses?.[row.tableIndex] : undefined;
         const selected = expanded?.row === row.key && row.counts[expanded.category] > 0 ? expanded.category : null;
         const detailId = `blueprint-details-${row.key}`;
         return <Fragment key={row.key}>
           <TableRow>
             <TableCell className="whitespace-normal font-medium">
               {name}
-              {status?.existing && <p className="text-xs font-normal text-success-text">{tr("blueprint-table-available", { table: `${status.existing.global ? "global" : status.existing.profile}.${status.existing.name}` })}</p>}
+              {!tableStatuses && status?.existing && <p className="text-xs font-normal text-success-text">{tr("blueprint-table-available", { table: `${status.existing.global ? "global" : status.existing.profile}.${status.existing.name}` })}</p>}
             </TableCell>
+            {tableStatuses && <TableCell>{importStatus && <Badge variant={importStatus === "conflict" ? "destructive" : importStatus === "new" ? "default" : importStatus === "kept" ? "outline" : "secondary"}>{tr(`blueprint-plan-status-${importStatus}`)}</Badge>}</TableCell>}
             {categories.map(({ key, label }) => <TableCell key={key}>
               {row.counts[key] > 0 && <Button size="sm" variant="ghost"
                 aria-label={`${tr(label)}: ${name}`} aria-expanded={selected === key} aria-controls={selected === key ? detailId : undefined}
@@ -287,7 +292,7 @@ export function BlueprintContents({ source, target, catalog, busy, onOpenTable }
             </TableCell>}
           </TableRow>
           {selected && <TableRow id={detailId}>
-            <TableCell colSpan={categories.length + 1 + (hasActions ? 1 : 0)} className="whitespace-normal bg-muted p-4">
+            <TableCell colSpan={categories.length + 1 + (tableStatuses ? 1 : 0) + (hasActions ? 1 : 0)} className="whitespace-normal bg-muted p-4">
               {selected === "relationships" && !!status?.dependencies.length && <p className="mb-3 text-sm text-muted-foreground">{tr("blueprint-create-dependencies", { tables: status.dependencies.join(", ") })}</p>}
               <ExpandedContents blueprint={source.blueprint} row={row} category={selected} />
             </TableCell>

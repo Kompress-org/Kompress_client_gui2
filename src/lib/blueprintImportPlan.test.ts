@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blueprintImportSummary, type BlueprintImportAction } from "./blueprintImportPlan.ts";
+import { blueprintImportTableStatuses, blueprintImportSummary, type BlueprintImportAction } from "./blueprintImportPlan.ts";
 
 const action = (action: string, resource: string, detail = "server explanation"): BlueprintImportAction => ({ action, resource, detail });
 
@@ -67,4 +67,18 @@ test("global table conflicts retain structured differences and shared status", (
   const input: BlueprintImportAction = { ...action("conflict", "global/adresar"), differences };
   const summary = blueprintImportSummary([input], { tables: [{ name: "adresar", global: true }] }, "target");
   assert.deepEqual(summary.conflicts, [{ ...input, resource: "global.adresar", global: true, table: { name: "adresar", global: true } }]);
+});
+
+test("table statuses distinguish kept, matching, new and conflicting tables by index and scope", () => {
+  const blueprint = { tables: [
+    { name: "orders", global: true }, { name: "orders", global: false },
+    { name: "new_table", global: false }, { name: "conflicting", global: false },
+  ] };
+  const actions = [action("reuse", "global/orders"), action("reuse", "profile/target/orders"),
+    action("create", "profile/target/new_table"), action("conflict", "profile/target/conflicting"),
+    action("reuse", "profile/another/conflicting")];
+  const keep = [{ name: "orders", global: true }, { name: "conflicting", global: false }];
+  const before = structuredClone({ actions, blueprint, keep });
+  assert.deepEqual(blueprintImportTableStatuses(actions, blueprint, "target", keep), ["kept", "matches", "new", "conflict"]);
+  assert.deepEqual({ actions, blueprint, keep }, before);
 });

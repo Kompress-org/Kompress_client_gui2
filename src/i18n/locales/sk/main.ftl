@@ -4089,18 +4089,24 @@ blueprint-summary-hint = Pred importom skontrolujte štruktúru a nastavenia. Ri
 blueprint-detail-open = Podrobnosti
 
 blueprint-plan-title = Prehľad importu
-blueprint-plan-new-profile = Vytvoriť profil „{ $profile }“.
-blueprint-plan-existing-profile = Použiť existujúci profil „{ $profile }“.
+blueprint-plan-ready = Pripravené na import
+blueprint-plan-decisions = { $count ->
+    [one] Treba vyriešiť { $count } rozhodnutie
+    [few] Treba vyriešiť { $count } rozhodnutia
+   *[other] Treba vyriešiť { $count } rozhodnutí
+}
+blueprint-plan-status = Stav
+blueprint-plan-status-new = Nová
+blueprint-plan-status-matches = Zhodná
+blueprint-plan-status-kept = Vaša, ponechaná
+blueprint-plan-status-conflict = Vyžaduje rozhodnutie
+blueprint-plan-new-profile = Do nového profilu „{ $profile }“
+blueprint-plan-existing-profile = Do existujúceho profilu „{ $profile }“
 blueprint-plan-target = Cieľ: { $profile }
-blueprint-plan-blocked = Pred importom vyriešte tieto konflikty. Žiadne zmeny neboli vykonané.
-blueprint-plan-table-different = Táto tabuľka sa líši od tabuľky v súbore.
-blueprint-plan-shared-different = Táto zdieľaná tabuľka sa líši od tabuľky v súbore.
-blueprint-plan-table-hint = Upravte túto tabuľku tak, aby zodpovedala súboru, alebo importujte do iného profilu.
 blueprint-plan-keep-existing = Ponechať moju existujúcu tabuľku
 blueprint-plan-keep-title = Ponechať vašu existujúcu tabuľku { $table }?
 blueprint-plan-keep-description = Verzia tejto tabuľky zo súboru sa neimportuje. Vaša tabuľka zostane nezmenená a importované tabuľky sa na ňu prepoja. Validácie a skripty tejto tabuľky zo súboru sa preskočia.
 blueprint-plan-keep-confirm = Ponechať moju tabuľku
-blueprint-plan-shared-hint = Zdieľané tabuľky používajú všetky profily, preto ich import nemôže zmeniť. Upravte túto tabuľku tak, aby zodpovedala súboru, alebo importujte súbor, ktorý jej zodpovedá.
 blueprint-plan-column-types = { $stored } tu, { $blueprint } v súbore
 blueprint-plan-column-options = označenia možností sa líšia
 blueprint-plan-column-settings = ďalšie nastavenia sa líšia
@@ -4121,17 +4127,12 @@ blueprint-plan-part-scripts = skripty
 blueprint-plan-part-indexes = indexy
 blueprint-plan-part-settings = nastavenia
 blueprint-plan-part-presentation = zobrazenie
-blueprint-plan-create-tables = Vytvoriť tabuľky: { $count }
-blueprint-plan-reuse-tables = Použiť zhodné tabuľky: { $count }
-blueprint-plan-enable-modules = Zapnúť moduly
-blueprint-plan-settings = Nastavenia profilu a modulov
-blueprint-plan-settings-hint = Použije nastavenia profilu zo súboru a obnoví uloženú konfiguráciu modulov. Zhodná konfigurácia sa použije znova.
-blueprint-plan-currency-source = { $currency }: kurzy zo zdroja { $source }
-blueprint-plan-module-settings = { $module }: uložené nastavenia pre { $count } tabuliek modulu
-blueprint-plan-report-drafts = Zostavy zahrnuté ako koncepty: { $count }
-blueprint-plan-no-rows = Importuje sa štruktúra a konfigurácia. Existujúce riadky zostanú zachované; z plánu sa žiadne riadky nekopírujú.
+blueprint-plan-enable-modules = Zapne
+blueprint-plan-settings = Nastavenia
+blueprint-plan-module-settings = Uložené nastavenia pre { $count } tabuliek modulu
+blueprint-plan-report-drafts = Koncepty zostáv
+blueprint-plan-no-rows = Riadky sa nekopírujú.
 blueprint-plan-technical = Technický zoznam operácií ({ $count })
-blueprint-plan-contents = Prezrieť obsah plánu
 blueprint-plan-review-hint = Kontrola nevykonáva žiadne zmeny. Keď budete pripravení, potvrďte skontrolovaný import.
 blueprint-validation-limits = Obmedzenia dĺžky
 blueprint-validation-defaults = Stĺpce bez ďalších validačných pravidiel: { $count }
