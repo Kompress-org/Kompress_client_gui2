@@ -138,7 +138,7 @@ export function blueprintTableDraft(blueprint: any, tableIndex: number, typeMeta
   const stored = (physical: string): any => table.columns_json[table.columns.findIndex((column: any) => column.physical_name === physical)];
   const generated = (type: string): any[] => typeMeta[type]?.generated_columns ?? typeMeta[type]?.generatedColumns ?? [];
   const add = (name: string, fieldType: string, definition: any, linkedValue: TableCreationDraft["columns"][number]["linked_value"] = null) => {
-    const baseType = fieldType.startsWith("link(") ? "link" : fieldType;
+    const baseType = fieldType.split("(", 1)[0];
     const meta = typeMeta[baseType];
     if (!linkedValue && !meta?.declarable) unsupported(`${name}: ${fieldType}`);
     if (definition.boolean_ledger) unsupported(`${name}: boolean_ledger`);
@@ -182,7 +182,7 @@ export function blueprintTableDraft(blueprint: any, tableIndex: number, typeMeta
       add(column.display_name, "", stored(physical), { link_column: mapping(projection.link_physical_column).display_name, source_column: sourceColumn.display_name });
     } else {
       const link = table.links.find((candidate: any) => candidate.physical_column === physical);
-      add(column.display_name, link ? `link(${link.target_table})` : fieldType, stored(physical));
+      add(column.display_name, link ? `link(${link.target_table})` : fieldType.startsWith("enum_ledger(") ? column.field_type : fieldType, stored(physical));
     }
     const sources: PortableValueSource[] = (table.value_sources ?? []).filter((source: PortableValueSource) => source.output === physical).sort((left: PortableValueSource, right: PortableValueSource) => left.position - right.position);
     if (sources.length) {

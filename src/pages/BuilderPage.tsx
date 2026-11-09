@@ -52,6 +52,7 @@ const TYPE_DISPLAY_ORDER = [
   "credit_card",
   "gtin",
   "link",
+  "enum_ledger",
   "from",
 ];
 
@@ -95,6 +96,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [pendingType, setPendingType] = useState("text");
   const [pendingGroupType, setPendingGroupType] = useState("");
   const [pendingLinkTarget, setPendingLinkTarget] = useState("");
+  const [pendingEnumOptions, setPendingEnumOptions] = useState("");
   const [pendingFromLink, setPendingFromLink] = useState("");
   const [pendingFromSource, setPendingFromSource] = useState("");
   const [pendingCurrency, setPendingCurrency] = useState("");
@@ -265,8 +267,10 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       showErrorDialog(tr("msg-the-alias-is-empty-too-long-or-contains-unsupported-cha")); return;
     }
     if (columns.some((c) => c.name === name)) { showErrorDialog(tr("dynamic-column-name-is-already-in-the-draft", { name: name })); return; }
-    const fieldType = t === "link" ? (pendingLinkTarget ? `link(${pendingLinkTarget})` : "") : isProjection ? "" : t;
+    const options = pendingEnumOptions.split(",").map((option) => option.trim()).filter(Boolean).join(", ");
+    const fieldType = t === "enum_ledger" ? `enum_ledger(${options})` : t === "link" ? (pendingLinkTarget ? `link(${pendingLinkTarget})` : "") : isProjection ? "" : t;
     if (t === "link" && (!pendingLinkTarget || pendingLinkTarget === tableName)) { showErrorDialog(tr("msg-choose-another-table-as-the-link-target")); return; }
+    if (t === "enum_ledger" && !options) { showErrorDialog(tr("builder-enum-needs-options")); return; }
     if (isProjection && (!stagedLinkColumns.some((column) => column.name === pendingFromLink) || !pendingFromSourceColumns.some((column) => column.name === pendingFromSource))) { showErrorDialog(tr("builder-from-needs-link-source")); return; }
     const currency = pendingCurrency.trim().toUpperCase();
     const requiresCurrency = !!meta.requires_currency || !!meta.requiresCurrency;
@@ -281,12 +285,12 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       conversion: t === "money" && pendingConversion ? { ...pendingConversion, target_currency: pendingConversion.target_currency || conversionCurrency } : null,
       row_currency: requiresCurrency && !isProjection && pendingPerRow ? rowCurrencyDefinition(pendingPerRow) : null,
     }]);
-    setPendingName(""); setPendingLinkTarget(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingPerRow(null); setPendingConversion(null); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
+    setPendingName(""); setPendingLinkTarget(""); setPendingEnumOptions(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingPerRow(null); setPendingConversion(null); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
   }
 
   function generatedColumnsFor(column: any) {
     const fieldType = String(column.field_type ?? "").toLowerCase();
-    const baseType = fieldType.startsWith("link(") ? "link" : fieldType;
+    const baseType = fieldType.split("(", 1)[0];
     const generated: any[] = [...(column.generated_columns ?? typeMeta[baseType]?.generated_columns ?? typeMeta[baseType]?.generatedColumns ?? []), ...sourcedGeneratedColumns(column.name, column.sourced_value)];
     const defaultPrefix = `${baseType}_`;
     return generated.map((generatedColumn) => {
@@ -481,6 +485,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   setGlobal(!!v);
                   if (v) setNewProfile(false);
                   setPendingLinkTarget("");
+                  setPendingEnumOptions("");
                 }}
               />
               {tr("gui-shared-globally")}
@@ -492,6 +497,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   setNewProfile(!!v);
                   if (v) setGlobal(false);
                   setPendingLinkTarget("");
+                  setPendingEnumOptions("");
                 }}
               />
               {tr("gui-create-a-new-profile")}
@@ -641,6 +647,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   setPendingType(value);
                   setPendingGroupType("");
                   setPendingLinkTarget("");
+                  setPendingEnumOptions("");
                   setPendingFromLink("");
                   setPendingFromSource("");
                   setPendingCurrency("");
@@ -698,6 +705,12 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+            )}
+            {pendingType === "enum_ledger" && (
+              <div className="space-y-2">
+                <Label htmlFor="enum-ledger-options">{tr("builder-enum-options")}</Label>
+                <Input id="enum-ledger-options" value={pendingEnumOptions} onChange={(e) => setPendingEnumOptions(e.target.value)} placeholder={tr("builder-enum-options-placeholder")} />
               </div>
             )}
             {pendingType === "from" && (
