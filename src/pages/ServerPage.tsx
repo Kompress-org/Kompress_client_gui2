@@ -25,13 +25,14 @@ import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 import { RefreshButton } from "@/components/layout/RefreshButton";
 
 type CompanyFeedProgress = {
-  step: "full_export" | "daily_files" | "tax_list";
+  step: "full_export" | "daily_files" | "tax_list" | "cz_file" | "cz_changes";
   done: number;
   total: number;
   started_at: string;
 };
 type CompanyFeedStatus = {
-  feed: "rpo" | "vat" | "tax";
+  feed: "rpo" | "vat" | "tax" | "cz_file" | "cz_changes" | "cz_legal_forms";
+  last_batch: number | null;
   data_date: string;
   full_export_on: string;
   succeeded_at: string | null;
@@ -65,6 +66,7 @@ type Health = {
   ecb_healthy: boolean;
   ecb_status: string;
   sk_companies: CompanySyncStatus | null;
+  cz_companies: CompanySyncStatus | null;
   backup_healthy: boolean;
   pgbackrest_enabled: boolean;
   pgbackrest_settings: PgBackRestSettings | null;
@@ -173,6 +175,7 @@ function CompanySyncVerdict({ status }: { status: CompanySyncStatus }) {
   const act = ["stuck", "failed", "outdated", "unreadable", "unavailable"].includes(status.state);
   const variant = status.state === "ok" ? "default" : act ? "destructive" : "secondary";
   const rpo = status.feeds.find((feed) => feed.feed === "rpo");
+  const latest = rpo ?? status.feeds.find((feed) => feed.feed === "cz_changes" && feed.data_date) ?? status.feeds.find((feed) => feed.feed === "cz_file");
   const running = status.feeds.find((feed) => feed.progress);
   const activity = status.last_activity_at ? formatLocalDateTime(status.last_activity_at) : "—";
   return (
@@ -182,7 +185,7 @@ function CompanySyncVerdict({ status }: { status: CompanySyncStatus }) {
       <div className="mt-1 text-xs text-muted-foreground">
         {tr(`server-companies-advice-${status.state}`, {
           activity,
-          date: rpo?.data_date ? formatTemporal(rpo.data_date) : "—",
+          date: latest?.data_date ? formatTemporal(latest.data_date) : "—",
           count: rpo?.unreadable ?? 0,
         })}
       </div>
@@ -260,6 +263,7 @@ export default function ServerPage() {
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreMessage, setRestoreMessage] = useState("");
   const [companyDetailsOpen, setCompanyDetailsOpen] = useState(false);
+  const [czCompanyDetailsOpen, setCzCompanyDetailsOpen] = useState(false);
   const [searchDetailsOpen, setSearchDetailsOpen] = useState(false);
   const [storageDetailsOpen, setStorageDetailsOpen] = useState(false);
   const pollTimer = useRef<number | null>(null);
@@ -461,7 +465,7 @@ export default function ServerPage() {
     void loadServerDumps();
   }, [canManageServer]);
 
-  const companySyncRunning = ["working", "not_loaded"].includes(health?.sk_companies?.state ?? "");
+  const companySyncRunning = [health?.sk_companies, health?.cz_companies].some((status) => ["working", "not_loaded"].includes(status?.state ?? ""));
   useEffect(() => {
     if (!companySyncRunning) return;
     const timer = window.setInterval(() => { void loadHealth(); }, 5000);
@@ -564,6 +568,20 @@ export default function ServerPage() {
                 )}
               </div>
               <div className="rounded-md border p-3">
+                <div className="mb-2 text-sm font-medium">{tr("server-companies-cz")}</div>
+                {health?.cz_companies === null
+                  ? <Badge variant="secondary">{tr("server-companies-disabled")}</Badge>
+                  : health?.cz_companies
+                    ? <CompanySyncVerdict status={health.cz_companies} />
+                    : <HealthBadge healthy={undefined} />}
+                {health?.cz_companies && (
+                  <Button type="button" variant="ghost" size="sm" className="mt-1 h-auto px-1 py-1" onClick={() => setCzCompanyDetailsOpen((open) => !open)}>
+                    <ChevronDown className={`mr-1 h-4 w-4 transition-transform ${czCompanyDetailsOpen ? "" : "-rotate-90"}`} />
+                    {tr(czCompanyDetailsOpen ? "server-companies-hide-details" : "server-companies-show-details")}
+                  </Button>
+                )}
+              </div>
+              <div className="rounded-md border p-3">
                 <div className="mb-2 text-sm font-medium">{tr("server-pgbackrest")}</div>
                 {health && !health.pgbackrest_enabled
                   ? <Badge variant="secondary">{tr("server-pgbackrest-disabled")}</Badge>
@@ -597,6 +615,29 @@ export default function ServerPage() {
                         <div>{tr("server-companies-invalid", { count: feed.invalid })}</div>
                         <div>{tr("server-companies-ambiguous", { count: feed.ambiguous })}</div>
                       </>}
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            )}
+            {czCompanyDetailsOpen && health?.cz_companies && (
+              <CardContent className="pt-0">
+                <div className="layout-fields grid gap-3 rounded-md border p-3">
+                  {health.cz_companies.feeds.map((feed) => (
+                    <div key={feed.feed} className="space-y-1 text-xs">
+                      <div className="text-sm font-medium">{tr(`server-companies-feed-${feed.feed}`)}</div>
+                      {feed.progress && <div>{companyProgress(feed)}</div>}
+                      {feed.feed !== "cz_legal_forms" && <div>{tr(feed.feed === "cz_changes" ? "server-companies-applied-through" : "server-companies-data-date")}: {feed.data_date ? formatTemporal(feed.data_date) : "—"}</div>}
+                      {feed.feed === "cz_changes" && <div>{tr("server-companies-last-batch")}: {feed.last_batch ?? "—"}</div>}
+                      <div>{tr("server-companies-last-success")}: {feed.succeeded_at ? formatLocalDateTime(feed.succeeded_at) : "—"}</div>
+                      <div>{tr("server-companies-last-failure")}: {feed.failed_at ? formatLocalDateTime(feed.failed_at) : "—"}</div>
+                      {feed.error && <pre className="whitespace-pre-wrap break-words">{feed.error}</pre>}
+                      {feed.feed === "cz_file" && <>
+                        <div>{tr("server-companies-records", { count: feed.records })}</div>
+                        <div>{tr("server-companies-search", { count: feed.lookup_rows })}</div>
+                        <div>{tr("server-companies-removed", { count: feed.removed })}</div>
+                      </>}
+                      {feed.feed === "cz_legal_forms" && <div>{tr("server-companies-items", { count: feed.records })}</div>}
                     </div>
                   ))}
                 </div>

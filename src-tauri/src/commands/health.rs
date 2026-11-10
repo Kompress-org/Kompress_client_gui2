@@ -61,12 +61,15 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
             }))
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let sk_companies = response.sk_companies.map(|status| {
+    let company_status = |status: common::proto::komp_ac::backup::CompanySyncStatus| -> Result<serde_json::Value, String> {
         let feeds = status.feeds.into_iter().map(|feed| {
             let kind = match CompanyFeed::try_from(feed.feed) {
                 Ok(CompanyFeed::Rpo) => "rpo",
                 Ok(CompanyFeed::Vat) => "vat",
                 Ok(CompanyFeed::Tax) => "tax",
+                Ok(CompanyFeed::CzFile) => "cz_file",
+                Ok(CompanyFeed::CzChanges) => "cz_changes",
+                Ok(CompanyFeed::CzLegalForms) => "cz_legal_forms",
                 _ => return Err(format!("Invalid company feed: {}", feed.feed)),
             };
             let progress = feed.progress.map(|progress| {
@@ -74,6 +77,8 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
                     Ok(CompanySyncStep::FullExport) => "full_export",
                     Ok(CompanySyncStep::DailyFiles) => "daily_files",
                     Ok(CompanySyncStep::TaxList) => "tax_list",
+                    Ok(CompanySyncStep::CzFile) => "cz_file",
+                    Ok(CompanySyncStep::CzChanges) => "cz_changes",
                     _ => return Err(format!("Invalid company sync step: {}", progress.step)),
                 };
                 Ok::<_, String>(serde_json::json!({
@@ -90,7 +95,7 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
                 "unreadable_records": feed.unreadable_records.into_iter().map(|record| serde_json::json!({
                     "rpo_id": record.rpo_id.to_string(), "exported_on": record.exported_on, "error": record.error,
                 })).collect::<Vec<_>>(),
-                "progress": progress,
+                "progress": progress, "last_batch": feed.last_batch,
             }))
         }).collect::<Result<Vec<_>, String>>()?;
         let state = match CompanySyncState::try_from(status.state) {
@@ -107,7 +112,9 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
         Ok::<_, String>(serde_json::json!({
             "state": state, "feeds": feeds, "last_activity_at": status.last_activity_at, "error": status.error,
         }))
-    }).transpose()?;
+    };
+    let sk_companies = response.sk_companies.map(&company_status).transpose()?;
+    let cz_companies = response.cz_companies.map(&company_status).transpose()?;
     Ok(serde_json::json!({
       "endpoint": endpoint,
       "local_dump_copy_available": local_dump_copy_available,
@@ -123,6 +130,7 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
       "ecb_healthy": response.ecb_healthy,
       "ecb_status": response.ecb_status,
       "sk_companies": sk_companies,
+      "cz_companies": cz_companies,
       "backup_healthy": response.success,
       "pgbackrest_enabled": response.pgbackrest_enabled,
       "pgbackrest_settings": response.pgbackrest_settings.map(super::backup::pgbackrest_settings_json),
