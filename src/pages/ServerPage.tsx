@@ -16,12 +16,36 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TabsContent } from "@/components/ui/tabs";
 import { ChevronDown, Database, DatabaseBackup, FileArchive, HeartPulse, ServerCog, Upload, Workflow } from "lucide-react";
+import { formatLocalDateTime, formatTemporal } from "@/lib/temporal";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 import { RefreshButton } from "@/components/layout/RefreshButton";
+
+type CompanyFeedProgress = {
+  step: "full_export" | "daily_files" | "tax_list";
+  done: number;
+  total: number;
+  started_at: string;
+};
+type CompanyFeedStatus = {
+  feed: "rpo" | "vat" | "tax";
+  data_date: string;
+  full_export_on: string;
+  succeeded_at: string | null;
+  failed_at: string | null;
+  error: string;
+  records: number;
+  lookup_rows: number;
+  removed: number;
+  unnamed: number;
+  invalid: number;
+  ambiguous: number;
+  progress: CompanyFeedProgress | null;
+};
+type CompanySyncStatus = { healthy: boolean; feeds: CompanyFeedStatus[] };
 
 type Health = {
   endpoint: string;
@@ -37,6 +61,7 @@ type Health = {
   search_errors: SearchIndexError[];
   ecb_healthy: boolean;
   ecb_status: string;
+  sk_companies: CompanySyncStatus | null;
   backup_healthy: boolean;
   pgbackrest_enabled: boolean;
   pgbackrest_settings: PgBackRestSettings | null;
@@ -135,6 +160,17 @@ function HealthBadge({ healthy }: { healthy: boolean | undefined }) {
   return <Badge variant={healthy ? "default" : "destructive"}>{healthy ? tr("server-healthy") : tr("server-unhealthy")}</Badge>;
 }
 
+function companySyncSummary(status: CompanySyncStatus): string {
+  const progress = status.feeds.find((feed) => feed.progress)?.progress;
+  if (progress) {
+    return tr(`server-companies-progress-${progress.step}`, { done: progress.done, total: progress.total });
+  }
+  const rpo = status.feeds.find((feed) => feed.feed === "rpo");
+  return rpo?.data_date
+    ? tr("server-companies-data-through", { date: formatTemporal(rpo.data_date) })
+    : tr("server-companies-never");
+}
+
 function AccessBadge({ allowed }: { allowed: boolean | undefined }) {
   if (allowed === undefined) return <Badge variant="secondary">—</Badge>;
   return <Badge variant={allowed ? "default" : "destructive"}>{allowed ? tr("server-yes") : tr("server-no")}</Badge>;
@@ -201,6 +237,7 @@ export default function ServerPage() {
   const [restoreDatabase, setRestoreDatabase] = useState("");
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreMessage, setRestoreMessage] = useState("");
+  const [companyDetailsOpen, setCompanyDetailsOpen] = useState(false);
   const [searchDetailsOpen, setSearchDetailsOpen] = useState(false);
   const [storageDetailsOpen, setStorageDetailsOpen] = useState(false);
   const pollTimer = useRef<number | null>(null);
@@ -402,6 +439,13 @@ export default function ServerPage() {
     void loadServerDumps();
   }, [canManageServer]);
 
+  const companySyncRunning = health?.sk_companies?.feeds.some((feed) => feed.progress !== null) ?? false;
+  useEffect(() => {
+    if (!companySyncRunning) return;
+    const timer = window.setInterval(() => { void loadHealth(); }, 5000);
+    return () => window.clearInterval(timer);
+  }, [companySyncRunning]);
+
   const selectedDump = serverDumps.find((dump) => dump.file_name === restoreDumpFile);
   const dumpStorageReady = !!health && health.dump_directory_exists && health.dump_directory_readable && health.dump_directory_writable;
   const databaseManagementReady = !!health && health.database_user_owns_database && health.database_user_can_connect && health.database_user_can_create_database;
@@ -484,12 +528,52 @@ export default function ServerPage() {
                 <div className="mt-1 text-xs text-muted-foreground">{health?.ecb_status ? translateSystemMessage(health.ecb_status) : "—"}</div>
               </div>
               <div className="rounded-md border p-3">
+                <div className="mb-2 text-sm font-medium">{tr("server-companies")}</div>
+                {health?.sk_companies === null
+                  ? <Badge variant="secondary">{tr("server-companies-disabled")}</Badge>
+                  : <HealthBadge healthy={health?.sk_companies?.healthy} />}
+                <div className="mt-1 text-xs text-muted-foreground">
+                  {health?.sk_companies ? companySyncSummary(health.sk_companies) : "—"}
+                </div>
+                {health?.sk_companies && (
+                  <Button type="button" variant="ghost" size="sm" className="mt-1 h-auto px-1 py-1" onClick={() => setCompanyDetailsOpen((open) => !open)}>
+                    <ChevronDown className={`mr-1 h-4 w-4 transition-transform ${companyDetailsOpen ? "" : "-rotate-90"}`} />
+                    {tr(companyDetailsOpen ? "server-companies-hide-details" : "server-companies-show-details")}
+                  </Button>
+                )}
+              </div>
+              <div className="rounded-md border p-3">
                 <div className="mb-2 text-sm font-medium">{tr("server-pgbackrest")}</div>
                 {health && !health.pgbackrest_enabled
                   ? <Badge variant="secondary">{tr("server-pgbackrest-disabled")}</Badge>
                   : <HealthBadge healthy={health?.backup_healthy} />}
               </div>
             </CardContent>
+            {companyDetailsOpen && health?.sk_companies && (
+              <CardContent className="pt-0">
+                <div className="layout-fields grid gap-3 rounded-md border p-3">
+                  {health.sk_companies.feeds.map((feed) => (
+                    <div key={feed.feed} className="space-y-1 text-xs">
+                      <div className="text-sm font-medium">{tr(`server-companies-feed-${feed.feed}`)}</div>
+                      {feed.progress && <div>{companySyncSummary({ healthy: false, feeds: [feed] })}</div>}
+                      <div>{tr("server-companies-data-date")}: {feed.data_date ? formatTemporal(feed.data_date) : "—"}</div>
+                      <div>{tr("server-companies-last-success")}: {feed.succeeded_at ? formatLocalDateTime(feed.succeeded_at) : "—"}</div>
+                      <div>{tr("server-companies-last-failure")}: {feed.failed_at ? formatLocalDateTime(feed.failed_at) : "—"}</div>
+                      {feed.error && <pre className="whitespace-pre-wrap break-words">{feed.error}</pre>}
+                      <div>{tr(feed.feed === "rpo" ? "server-companies-records" : "server-companies-items", { count: feed.records })}</div>
+                      <div>{tr(feed.feed === "rpo" ? "server-companies-search" : "server-companies-lookup", { count: feed.lookup_rows })}</div>
+                      {feed.feed === "rpo" ? <>
+                        <div>{tr("server-companies-removed", { count: feed.removed })}</div>
+                        <div>{tr("server-companies-unnamed", { count: feed.unnamed })}</div>
+                      </> : <>
+                        <div>{tr("server-companies-invalid", { count: feed.invalid })}</div>
+                        <div>{tr("server-companies-ambiguous", { count: feed.ambiguous })}</div>
+                      </>}
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            )}
             {searchDetailsOpen && (
               <CardContent className="pt-0">
                 <div className="space-y-3 rounded-md border p-3">

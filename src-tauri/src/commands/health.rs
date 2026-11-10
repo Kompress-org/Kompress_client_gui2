@@ -1,6 +1,6 @@
 use crate::state::AppState;
 use common::proto::komp_ac::{
-    backup::backup_service_client::BackupServiceClient, common::Empty,
+    backup::{backup_service_client::BackupServiceClient, CompanyFeed, CompanySyncStep}, common::Empty,
     search::SearchIndexOperation, search::search_health_client::SearchHealthClient,
 };
 use komp_app::transport::authenticated_request;
@@ -61,6 +61,36 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
             }))
         })
         .collect::<Result<Vec<_>, String>>()?;
+    let sk_companies = response.sk_companies.map(|status| {
+        let feeds = status.feeds.into_iter().map(|feed| {
+            let kind = match CompanyFeed::try_from(feed.feed) {
+                Ok(CompanyFeed::Rpo) => "rpo",
+                Ok(CompanyFeed::Vat) => "vat",
+                Ok(CompanyFeed::Tax) => "tax",
+                _ => return Err(format!("Invalid company feed: {}", feed.feed)),
+            };
+            let progress = feed.progress.map(|progress| {
+                let step = match CompanySyncStep::try_from(progress.step) {
+                    Ok(CompanySyncStep::FullExport) => "full_export",
+                    Ok(CompanySyncStep::DailyFiles) => "daily_files",
+                    Ok(CompanySyncStep::TaxList) => "tax_list",
+                    _ => return Err(format!("Invalid company sync step: {}", progress.step)),
+                };
+                Ok::<_, String>(serde_json::json!({
+                    "step": step, "done": progress.done, "total": progress.total,
+                    "started_at": progress.started_at,
+                }))
+            }).transpose()?;
+            Ok(serde_json::json!({
+                "feed": kind, "data_date": feed.data_date, "full_export_on": feed.full_export_on,
+                "succeeded_at": feed.succeeded_at, "failed_at": feed.failed_at, "error": feed.error,
+                "records": feed.records, "lookup_rows": feed.lookup_rows, "removed": feed.removed,
+                "unnamed": feed.unnamed, "invalid": feed.invalid, "ambiguous": feed.ambiguous,
+                "progress": progress,
+            }))
+        }).collect::<Result<Vec<_>, String>>()?;
+        Ok::<_, String>(serde_json::json!({ "healthy": status.healthy, "feeds": feeds }))
+    }).transpose()?;
     Ok(serde_json::json!({
       "endpoint": endpoint,
       "local_dump_copy_available": local_dump_copy_available,
@@ -75,6 +105,7 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
       "search_errors": search_errors,
       "ecb_healthy": response.ecb_healthy,
       "ecb_status": response.ecb_status,
+      "sk_companies": sk_companies,
       "backup_healthy": response.success,
       "pgbackrest_enabled": response.pgbackrest_enabled,
       "pgbackrest_settings": response.pgbackrest_settings.map(super::backup::pgbackrest_settings_json),
