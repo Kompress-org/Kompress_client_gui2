@@ -4153,7 +4153,8 @@ companies-details-changed = Company details changed. Review the updated details 
 companies-registry-unavailable = Registry unavailable. Saved companies are still available.
 companies-accept-required = Select and verify a company, or clear the company search before saving.
 
-modules-companies-sk-cz = Companies SK/CZ (RPO / ARES)
+modules-companies-sk = Slovak companies (RPO)
+modules-companies-cz = Czech companies (ARES)
 companies-lei-coverage = Covers entities with an LEI, not every company.
 companies-search-international = Company name, registration number or LEI…
 

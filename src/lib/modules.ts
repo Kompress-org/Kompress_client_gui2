@@ -3,7 +3,8 @@ import { translate as uiMessage } from "../i18n";
 export type ModuleScope = { kind: "defaults" } | { kind: "profile"; profile_name: string };
 
 export const COMPANIES_MODULE = "companies";
-export const COMPANIES_SK_CZ_MODULE = "companies_sk_cz";
+export const COMPANIES_SK_MODULE = "companies_sk";
+export const COMPANIES_CZ_MODULE = "companies_cz";
 export const ACCOUNTING_MODULE = "accounting";
 export const EXCHANGE_RATES_MODULE = "exchange_rates";
 export const BANK_RECONCILIATION_MODULE = "bank_reconciliation";

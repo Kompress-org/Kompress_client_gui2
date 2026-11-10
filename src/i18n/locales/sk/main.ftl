@@ -4173,7 +4173,8 @@ companies-details-changed = Údaje spoločnosti sa zmenili. Skontrolujte aktuali
 companies-registry-unavailable = Register nie je dostupný. Uložené spoločnosti sú naďalej dostupné.
 companies-accept-required = Pred uložením vyberte a overte spoločnosť alebo vymažte vyhľadávanie spoločnosti.
 
-modules-companies-sk-cz = Firmy SK/CZ (RPO / ARES)
+modules-companies-sk = Slovenské firmy (RPO)
+modules-companies-cz = České firmy (ARES)
 companies-lei-coverage = Pokrýva subjekty s LEI, nie všetky firmy.
 companies-search-international = Názov firmy, registračné číslo alebo LEI…
 

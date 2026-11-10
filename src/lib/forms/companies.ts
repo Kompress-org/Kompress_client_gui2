@@ -1,6 +1,6 @@
 export const COMPANY_DIRECTORY_MODULE = "company_directory";
 export const COMPANY_DIRECTORY_TABLE = "company_directory";
-export const CompanyDirectory = { SkCz: 1, International: 2, Manual: 3 } as const;
+export const CompanyDirectory = { Sk: 1, International: 2, Manual: 3, Cz: 4 } as const;
 export type CompanyDirectory = typeof CompanyDirectory[keyof typeof CompanyDirectory];
 export function isCompanyTable(table: string | undefined): boolean {
   return table === COMPANY_DIRECTORY_TABLE;
@@ -18,6 +18,7 @@ export type CompanyDetails = {
   postal_code: string;
   city: string;
   vat_id: string;
+  tax_id: string;
   legal_form: string;
   status: CompanyStatus;
   established_on: string;
@@ -61,7 +62,8 @@ export function hasCompanyDraft(queries: Record<string, string> | undefined): bo
 
 export function parseCompanyDirectory(value: unknown): CompanyDirectory | undefined {
   switch (value) {
-    case CompanyDirectory.SkCz: return CompanyDirectory.SkCz;
+    case CompanyDirectory.Sk: return CompanyDirectory.Sk;
+    case CompanyDirectory.Cz: return CompanyDirectory.Cz;
     case CompanyDirectory.International: return CompanyDirectory.International;
     case CompanyDirectory.Manual: return CompanyDirectory.Manual;
     default: return undefined;

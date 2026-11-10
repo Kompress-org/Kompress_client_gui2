@@ -22,7 +22,7 @@ test("an unfinished IČO lookup is dirty without being a stored reference", () =
 });
 
 test("company identities preserve source and IDs larger than JavaScript safe integers", () => {
-  const details = { name: "Company", registration_number: "00123456", country_code: "SK", address: "", street: "", postal_code: "", city: "", vat_id: "", legal_form: "", status: 0 as const, established_on: "", terminated_on: "", headquarters_address: "", registration_authority: "" };
+  const details = { name: "Company", registration_number: "00123456", country_code: "SK", address: "", street: "", postal_code: "", city: "", vat_id: "", tax_id: "", legal_form: "", status: 0 as const, established_on: "", terminated_on: "", headquarters_address: "", registration_authority: "" };
   const registry = { key: { source: CompanySource.SlovakRpo, id: "9007199254740993" }, details };
   const manual = { ...registry, key: { ...registry.key, source: CompanySource.Manual } };
   assert.notEqual(companyIdentity(registry), companyIdentity(manual));
@@ -50,10 +50,10 @@ test("company fields use the unified directory", () => {
   assert.equal(isCompanyTable(COMPANY_DIRECTORY_TABLE), true);
   assert.equal(COMPANY_DIRECTORY_MODULE, "company_directory");
   assert.equal(isCompanyTable("companies"), false);
-  assert.equal(isCompanyTable("skcz_companies"), false);
+  assert.equal(isCompanyTable("cz_registry"), false);
   assert.equal(isCompanyTable("orders"), false);
   assert.equal(isCompanyTable(undefined), false);
-  const details = { name: "Company", registration_number: "00123456", country_code: "CZ", address: "", street: "", postal_code: "", city: "", vat_id: "", legal_form: "", status: 0 as const, established_on: "", terminated_on: "", headquarters_address: "", registration_authority: "" };
+  const details = { name: "Company", registration_number: "00123456", country_code: "CZ", address: "", street: "", postal_code: "", city: "", vat_id: "", tax_id: "", legal_form: "", status: 0 as const, established_on: "", terminated_on: "", headquarters_address: "", registration_authority: "" };
   assert.notEqual(companyIdentity({ key: { source: CompanySource.CzechAres, id: "00123456" }, details }),
     companyIdentity({ key: { source: CompanySource.Gleif, id: "54930084UKLVMY22DS16" }, details }));
 });
@@ -68,7 +68,7 @@ test("company source metadata supports empty searches, aliases and clearing the 
     { name: "Other", field_type: "text" },
     { name: "Buyer", field_type: "link(company_directory)" },
   ], column_behaviors: { Origin: { generated_from: "Buyer", company_source_options: [
-    { value: "Local registry", directory: CompanyDirectory.SkCz },
+    { value: "Local registry", directory: CompanyDirectory.Sk },
     { value: "Own records", directory: CompanyDirectory.Manual },
     { value: "Invalid", directory: 99 },
   ] } } }] }, "orders");
@@ -79,7 +79,7 @@ test("company source metadata supports empty searches, aliases and clearing the 
   const form = createEmptyFormState("profile", "orders", fields);
   assert.equal(companyFieldDirectory(form, "Buyer"), undefined);
   setFieldValue(form, 2, "Local registry");
-  assert.equal(companyFieldDirectory(form, "Buyer"), CompanyDirectory.SkCz);
+  assert.equal(companyFieldDirectory(form, "Buyer"), CompanyDirectory.Sk);
   form.values[1] = "7";
   form.linkDisplayMap[1] = "Old company";
   form.companyQueries = { Buyer: "Old query" };
@@ -90,6 +90,8 @@ test("company source metadata supports empty searches, aliases and clearing the 
   assert.equal(form.companyQueries?.Buyer, undefined);
   setFieldValue(form, 2, "");
   assert.equal(companyFieldDirectory(form, "Buyer"), undefined);
+  assert.equal(parseCompanyDirectory(CompanyDirectory.Sk), CompanyDirectory.Sk);
+  assert.equal(parseCompanyDirectory(CompanyDirectory.Cz), CompanyDirectory.Cz);
   assert.equal(parseCompanyDirectory(0), undefined);
   assert.equal(parseCompanyDirectory(99), undefined);
   assert.equal(parseCompanyDirectory("1"), undefined);
