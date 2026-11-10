@@ -43,6 +43,8 @@ type CompanyFeedStatus = {
   unnamed: number;
   invalid: number;
   ambiguous: number;
+  unreadable: number;
+  unreadable_records: { rpo_id: string; exported_on: string; error: string }[];
   progress: CompanyFeedProgress | null;
 };
 type CompanySyncStatus = { healthy: boolean; feeds: CompanyFeedStatus[] };
@@ -166,6 +168,9 @@ function companySyncSummary(status: CompanySyncStatus): string {
     return tr(`server-companies-progress-${progress.step}`, { done: progress.done, total: progress.total });
   }
   const rpo = status.feeds.find((feed) => feed.feed === "rpo");
+  if (rpo && rpo.unreadable > 0) {
+    return tr("server-companies-unreadable-attention", { count: rpo.unreadable });
+  }
   return rpo?.data_date
     ? tr("server-companies-data-through", { date: formatTemporal(rpo.data_date) })
     : tr("server-companies-never");
@@ -565,6 +570,13 @@ export default function ServerPage() {
                       {feed.feed === "rpo" ? <>
                         <div>{tr("server-companies-removed", { count: feed.removed })}</div>
                         <div>{tr("server-companies-unnamed", { count: feed.unnamed })}</div>
+                        <div>{tr("server-companies-unreadable", { count: feed.unreadable })}</div>
+                        {feed.unreadable > 0 && <div className="text-muted-foreground">{tr("server-companies-unreadable-help")}</div>}
+                        {feed.unreadable_records.map((record) => (
+                          <div key={record.rpo_id} className="break-words">
+                            {tr("server-companies-unreadable-record", { id: record.rpo_id, date: formatTemporal(record.exported_on), error: record.error })}
+                          </div>
+                        ))}
                       </> : <>
                         <div>{tr("server-companies-invalid", { count: feed.invalid })}</div>
                         <div>{tr("server-companies-ambiguous", { count: feed.ambiguous })}</div>

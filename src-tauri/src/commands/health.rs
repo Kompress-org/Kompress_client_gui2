@@ -86,6 +86,10 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
                 "succeeded_at": feed.succeeded_at, "failed_at": feed.failed_at, "error": feed.error,
                 "records": feed.records, "lookup_rows": feed.lookup_rows, "removed": feed.removed,
                 "unnamed": feed.unnamed, "invalid": feed.invalid, "ambiguous": feed.ambiguous,
+                "unreadable": feed.unreadable,
+                "unreadable_records": feed.unreadable_records.into_iter().map(|record| serde_json::json!({
+                    "rpo_id": record.rpo_id.to_string(), "exported_on": record.exported_on, "error": record.error,
+                })).collect::<Vec<_>>(),
                 "progress": progress,
             }))
         }).collect::<Result<Vec<_>, String>>()?;
