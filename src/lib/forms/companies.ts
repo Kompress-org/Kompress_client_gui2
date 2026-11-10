@@ -67,3 +67,9 @@ export function parseCompanyDirectory(value: unknown): CompanyDirectory | undefi
     default: return undefined;
   }
 }
+
+export function companyFieldDirectory(form: { fields: { dataKey: string; companySource?: { linkColumn: string; options: { value: string; directory: CompanyDirectory }[] } }[]; values: string[] }, linkColumn: string): CompanyDirectory | undefined {
+  const index = form.fields.findIndex((field) => field.companySource?.linkColumn === linkColumn);
+  if (index < 0 || !form.values[index]) return undefined;
+  return form.fields[index].companySource?.options.find((option) => option.value === form.values[index])?.directory;
+}

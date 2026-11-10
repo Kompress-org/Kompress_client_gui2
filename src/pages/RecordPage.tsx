@@ -3,6 +3,7 @@ import { applySourcedValuePayload, selectedValueSource, sourcedValueUsesOrdinary
 import { AccountNumber } from "@/components/accounting/AccountNumber";
 import { useKeybindingSettings } from "@/lib/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerKeymapBlocker, subscribeUnhandledPlainKeys } from "@/lib/keybindings";
+import { companyFieldDirectory } from "@/lib/forms/companies";
 import { CompanyInput } from "@/components/records/CompanyInput";
 import { allowedFieldValues } from "@/lib/forms/fieldChoices";
 import { catalogReferenceChoices } from "@/lib/forms/catalogReferences";
@@ -819,7 +820,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
         linkDisplay: form.linkDisplayMap[idx] === undefined ? undefined : form.linkDisplayMap[idx].split(" · ").map((part, index) => formatFieldValue(part, def.linkDisplayTypes?.[index] ?? "text")).join(" · "),
         filterLocked: !sourcedValueUsesOrdinaryInput(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "") || isFilterLockedField(form, idx) || conversionInputLocked(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? ""),
         isComputedScript: computedSet.has(def.dataKey),
-        choices: def.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validation) ?? (def.valueSource ? ["", ...def.valueSource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
+        choices: def.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validation) ?? (def.valueSource ? ["", ...def.valueSource.options.map((option) => option.value)] : def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
       };
     }).filter((field) => !field.def.hiddenFromForms);
   }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder, pricingCatalog.tables, currencyCodes]);
@@ -2212,6 +2213,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
                               {isCompanyTable(f.def.linkTargetTable) ? <CompanyInput
                                 key={`${auth.serverId}:${auth.userId}:${buffer.key}:${form.id}:${f.def.dataKey}`}
                                 active={isActive}
+                                directory={companyFieldDirectory(form, f.def.dataKey)}
                                 problem={problem}
                                 profile={form.ownerProfile}
                                 query={form.companyQueries?.[f.def.dataKey]}

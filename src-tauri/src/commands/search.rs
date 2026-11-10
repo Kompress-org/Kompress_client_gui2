@@ -284,6 +284,7 @@ pub async fn search_journals_page(
 pub async fn search_companies(
     state: State<'_, AppState>,
     profile_name: String,
+    directory: Option<i32>,
     query: String,
 ) -> Result<serde_json::Value, String> {
     use common::company_registry::merge_suggestions;
@@ -293,12 +294,17 @@ pub async fn search_companies(
         let guard = crate::state::lock_state(&state.grpc, "connection")?;
         guard.as_ref().ok_or("not connected")?.clone()
     };
-    let directories = tokio::time::timeout(Duration::from_secs(10), client.list_company_sources(ListCompanySourcesRequest {
-        profile_name: profile_name.clone(),
-    }))
-        .await
-        .map_err(|_| "Company lookup timed out".to_string())?
-        .map_err(crate::commands::command_error)?;
+    let directories = match directory {
+        Some(directory) => vec![common::proto::komp_ac::companies::CompanyDirectory::try_from(directory)
+            .ok().filter(|directory| *directory != common::proto::komp_ac::companies::CompanyDirectory::Unspecified)
+            .ok_or("Invalid company directory")?],
+        None => tokio::time::timeout(Duration::from_secs(10), client.list_company_sources(ListCompanySourcesRequest {
+            profile_name: profile_name.clone(),
+        }))
+            .await
+            .map_err(|_| "Company lookup timed out".to_string())?
+            .map_err(crate::commands::command_error)?,
+    };
     // Directories are searched side by side; a slow or failing one must not hide the others.
     let mut searches = tokio::task::JoinSet::new();
     for (index, directory) in directories.into_iter().enumerate() {

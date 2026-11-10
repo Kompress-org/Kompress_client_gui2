@@ -501,7 +501,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const dataColumns = fields.map((field): ColDef<GridRow> => {
       const type = field.dataType.toLowerCase();
       const validationIndex = fieldIndexByKey.get(field.dataKey) ?? -1;
-      const choices = field.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validations[validationIndex]) ?? (field.valueSource ? ["", ...field.valueSource.options.map((option) => option.value)] : field.currencyChoice ? ["", ...currencyCodes] : null);
+      const choices = field.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validations[validationIndex]) ?? (field.valueSource ? ["", ...field.valueSource.options.map((option) => option.value)] : field.companySource ? ["", ...field.companySource.options.map((option) => option.value)] : field.currencyChoice ? ["", ...currencyCodes] : null);
       const references = field.catalogReference ? catalogReferenceChoices(pricingCatalog.tables, field.catalogReference) : null;
       return {
         field: field.dataKey,
@@ -567,6 +567,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     if (pending) { pending.runner.cancel(); pending.key = ""; }
     row[fieldKey] = row[fieldKey] == null ? "" : String(row[fieldKey]);
     clearSourcedDependents(fields, fields[fieldIndex], (key) => { row[key] = ""; delete row[`__sourceDisplay_${key}`]; delete row[`__sourceVersion_${key}`]; });
+    const companyLink = fields[fieldIndex].companySource?.linkColumn;
+    if (companyLink) {
+      row[companyLink] = "";
+      for (const field of fields) {
+        if (field.linkedValue?.linkColumn === companyLink || field.dataKey.startsWith(`__link_display_${companyLink}_`)) row[field.dataKey] = "";
+      }
+    }
     for (const output of fields.filter((field) => field.sourcedBy)) {
       const source = selectedValueSource(fields, output, (key) => row[key] ?? "");
       if (source?.kind === ValueSourceKind.Table && source.linkColumn === fieldKey) row[output.dataKey] = "";

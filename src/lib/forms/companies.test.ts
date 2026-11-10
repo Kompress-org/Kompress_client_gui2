@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { companyIdentity, isCompanyTable, COMPANY_DIRECTORY_TABLE, COMPANY_DIRECTORY_MODULE, CompanySource, CompanyDirectory, parseCompanyDirectory, hasCompanyDraft } from "./companies.ts";
+import { companyIdentity, isCompanyTable, COMPANY_DIRECTORY_TABLE, COMPANY_DIRECTORY_MODULE, CompanySource, CompanyDirectory, parseCompanyDirectory, companyFieldDirectory, hasCompanyDraft } from "./companies.ts";
 import { buildRecordFieldDefinitions } from "./recordFields.ts";
 import { DRAFT_SNAPSHOT_VERSION, readDraftSnapshot, writeDraftSnapshot, type DraftSnapshot } from "./draftSnapshot.ts";
-import { createEmptyFormState, pendingLinkHydrations, recomputeUnsavedChanges, resetToEmpty } from "./state.ts";
+import { createEmptyFormState, pendingLinkHydrations, recomputeUnsavedChanges, resetToEmpty, setFieldValue } from "./state.ts";
 
 test("an unfinished IČO lookup is dirty without being a stored reference", () => {
   const form = createEmptyFormState("profile", "orders", [{
@@ -58,19 +58,38 @@ test("company fields use the unified directory", () => {
     companyIdentity({ key: { source: CompanySource.Gleif, id: "54930084UKLVMY22DS16" }, details }));
 });
 
-test("company links have no generated source selector", () => {
+test("company source metadata supports empty searches, aliases and clearing the linked company", () => {
   const fields = buildRecordFieldDefinitions([
+    { name: "Origin", data_type: "TEXT" },
     { name: "Other", data_type: "TEXT" },
     { name: "Buyer", data_type: "BIGINT" },
   ], { tables: [{ name: "orders", columns: [
+    { name: "Origin", field_type: "company_source", generated_from: "Buyer" },
     { name: "Other", field_type: "text" },
     { name: "Buyer", field_type: "link(company_directory)" },
-  ], column_behaviors: {} }] }, "orders");
-  assert.deepEqual(fields.map((field) => field.dataKey), ["Other", "Buyer"]);
-  assert.equal(fields[1].valueSource, undefined);
-  assert.equal(fields[1].sourcedBy, undefined);
-  assert.equal(fields[1].isComputed, false);
-  assert.equal(parseCompanyDirectory(CompanyDirectory.SkCz), CompanyDirectory.SkCz);
+  ], column_behaviors: { Origin: { generated_from: "Buyer", company_source_options: [
+    { value: "Local registry", directory: CompanyDirectory.SkCz },
+    { value: "Own records", directory: CompanyDirectory.Manual },
+    { value: "Invalid", directory: 99 },
+  ] } } }] }, "orders");
+  assert.deepEqual(fields.map((field) => field.dataKey), ["Other", "Buyer", "Origin"]);
+  assert.equal(fields[2].valueSource, undefined);
+  assert.equal(fields[2].isComputed, false);
+  assert.equal(fields[2].companySource?.options.length, 2);
+  const form = createEmptyFormState("profile", "orders", fields);
+  assert.equal(companyFieldDirectory(form, "Buyer"), undefined);
+  setFieldValue(form, 2, "Local registry");
+  assert.equal(companyFieldDirectory(form, "Buyer"), CompanyDirectory.SkCz);
+  form.values[1] = "7";
+  form.linkDisplayMap[1] = "Old company";
+  form.companyQueries = { Buyer: "Old query" };
+  setFieldValue(form, 2, "Own records");
+  assert.equal(companyFieldDirectory(form, "Buyer"), CompanyDirectory.Manual);
+  assert.equal(form.values[1], "");
+  assert.equal(form.linkDisplayMap[1], undefined);
+  assert.equal(form.companyQueries?.Buyer, undefined);
+  setFieldValue(form, 2, "");
+  assert.equal(companyFieldDirectory(form, "Buyer"), undefined);
   assert.equal(parseCompanyDirectory(0), undefined);
   assert.equal(parseCompanyDirectory(99), undefined);
   assert.equal(parseCompanyDirectory("1"), undefined);

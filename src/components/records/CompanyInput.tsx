@@ -9,7 +9,7 @@ import { LoadingStatus } from "@/components/layout/LoadingStatus";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { moduleScope } from "@/lib/modules";
-import { companyIdentity, companyLabel, COMPANY_DIRECTORY_MODULE, CompanySource, initialCompanyHighlight, rankCompanySuggestions, type CompanySuggestion } from "@/lib/forms/companies";
+import { companyIdentity, companyLabel, COMPANY_DIRECTORY_MODULE, CompanyDirectory, CompanySource, initialCompanyHighlight, rankCompanySuggestions, type CompanySuggestion } from "@/lib/forms/companies";
 import { translate as tr, translateError } from "@/i18n";
 
 function CompanyAttribution({ sources }: { sources: CompanySource[] }) {
@@ -21,9 +21,10 @@ function CompanyAttribution({ sources }: { sources: CompanySource[] }) {
   </span>)}</>;
 }
 
-export function CompanyInput({ profile, active, problem, query, selectedDisplay, onQuery, onSelect, onCreate }: {
+export function CompanyInput({ profile, active, directory, problem, query, selectedDisplay, onQuery, onSelect, onCreate }: {
   profile: string;
   active: boolean;
+  directory: CompanyDirectory | undefined;
   problem?: ReactNode;
   query: string | undefined;
   selectedDisplay: string;
@@ -59,7 +60,7 @@ export function CompanyInput({ profile, active, problem, query, selectedDisplay,
     setBusy(true);
     const timer = window.setTimeout(async () => {
       try {
-        const response = await api.searchCompanies(profile, query);
+        const response = await api.searchCompanies(profile, directory, query);
         if (request !== sequence.current) return;
         const ranked = rankCompanySuggestions(response.suggestions, query);
         setSuggestions(ranked);
@@ -72,7 +73,7 @@ export function CompanyInput({ profile, active, problem, query, selectedDisplay,
       }
     }, 300);
     return () => { window.clearTimeout(timer); sequence.current += 1; };
-  }, [profile, query, blocked]);
+  }, [profile, directory, query, blocked]);
 
   useEffect(() => () => { sequence.current += 1; }, []);
 
