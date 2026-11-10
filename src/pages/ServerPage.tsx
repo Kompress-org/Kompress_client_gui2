@@ -47,7 +47,7 @@ type CompanyFeedStatus = {
   unreadable_records: { rpo_id: string; exported_on: string; error: string }[];
   progress: CompanyFeedProgress | null;
 };
-type CompanySyncState = "ok" | "working" | "not_loaded" | "stuck" | "failed" | "outdated" | "unreadable";
+type CompanySyncState = "ok" | "working" | "not_loaded" | "stuck" | "failed" | "outdated" | "unreadable" | "unavailable";
 type CompanySyncStatus = { state: CompanySyncState; feeds: CompanyFeedStatus[]; last_activity_at: string | null; error: string };
 
 type Health = {
@@ -170,7 +170,7 @@ function companyProgress(feed: CompanyFeedStatus): string {
 
 /** The badge says whether to act; the sentence says why and what to do. */
 function CompanySyncVerdict({ status }: { status: CompanySyncStatus }) {
-  const act = ["stuck", "failed", "outdated", "unreadable"].includes(status.state);
+  const act = ["stuck", "failed", "outdated", "unreadable", "unavailable"].includes(status.state);
   const variant = status.state === "ok" ? "default" : act ? "destructive" : "secondary";
   const rpo = status.feeds.find((feed) => feed.feed === "rpo");
   const running = status.feeds.find((feed) => feed.progress);
@@ -186,7 +186,7 @@ function CompanySyncVerdict({ status }: { status: CompanySyncStatus }) {
           count: rpo?.unreadable ?? 0,
         })}
       </div>
-      {status.state === "failed" && status.error && (
+      {(status.state === "failed" || status.state === "unavailable") && status.error && (
         <div className="mt-1 break-words text-xs text-destructive">{status.error}</div>
       )}
     </>

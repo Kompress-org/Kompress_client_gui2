@@ -101,6 +101,7 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
             Ok(CompanySyncState::Failed) => "failed",
             Ok(CompanySyncState::Outdated) => "outdated",
             Ok(CompanySyncState::Unreadable) => "unreadable",
+            Ok(CompanySyncState::Unavailable) => "unavailable",
             _ => return Err(format!("Invalid company sync state: {}", status.state)),
         };
         Ok::<_, String>(serde_json::json!({
