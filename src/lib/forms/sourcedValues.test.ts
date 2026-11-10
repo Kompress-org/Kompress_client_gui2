@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applySourcedValuePayload, clearSourcedDependents, parseValueSourceOptions, orderSourcedValueFields, selectedValueSource, sourcedValueIsManual, ValueSourceKind } from "./sourcedValues.ts";
+import { applySourcedValuePayload, clearSourcedDependents, parseValueSourceOptions, orderSourcedValueFields, selectedValueSource, sourcedValueUsesOrdinaryInput, ValueSourceKind } from "./sourcedValues.ts";
 import type { FieldDefinition } from "./state.ts";
 
 const options = parseValueSourceOptions([
@@ -25,8 +25,8 @@ test("source identities use typed kinds and public aliases, never their labels",
   if (options[0].kind === ValueSourceKind.Table) assert.deepEqual(options[0].displayColumns, ["Product", "Price"]);
   const read = (key: string) => key === "Origin" ? "Type a price" : "";
   assert.equal(selectedValueSource(fields, fields[1], read)?.kind, ValueSourceKind.Manual);
-  assert.equal(sourcedValueIsManual(fields, fields[1], read), true);
-  assert.equal(sourcedValueIsManual(fields, fields[1], () => ""), false);
+  assert.equal(sourcedValueUsesOrdinaryInput(fields, fields[1], read), true);
+  assert.equal(sourcedValueUsesOrdinaryInput(fields, fields[1], () => ""), false);
   assert.throws(() => parseValueSourceOptions([{ kind: "1", value: "manual" }]));
   assert.throws(() => parseValueSourceOptions([{ kind: 0, value: "bad" }]));
   assert.throws(() => parseValueSourceOptions([{ kind: 1, value: "bad", table: "prices", column: "Price" }]));
@@ -72,4 +72,30 @@ test("server money layout cannot separate a selector from its output or expose h
   const laidOut = [fields[1], fields[2], field("Currency"), fields[0], fields[3]];
   assert.deepEqual(orderSourcedValueFields(laidOut).map((field) => field.dataKey), ["Origin", "Price", "Currency", "Supplier row", "Other row"]);
   assert.deepEqual(laidOut.map((field) => field.dataKey), ["Price", "Supplier row", "Currency", "Origin", "Other row"]);
+});
+
+
+test("company sources share selector ordering and clearing while retaining module-owned link payloads", () => {
+  const options = parseValueSourceOptions([
+    { kind: ValueSourceKind.Company, value: "Local register", directory: 1 },
+    { kind: ValueSourceKind.Company, value: "Own companies", directory: 3 },
+  ]);
+  const companyFields = [field("Buyer", { sourcedBy: "Origin", isLink: true }), field("Origin", { valueSource: { options } })];
+  assert.deepEqual(orderSourcedValueFields(companyFields).map((field) => field.dataKey), ["Origin", "Buyer"]);
+  const read = (key: string) => key === "Origin" ? "Local register" : "42";
+  assert.deepEqual(selectedValueSource(companyFields, companyFields[0], read), options[0]);
+  assert.equal(sourcedValueUsesOrdinaryInput(companyFields, companyFields[0], read), true);
+  assert.equal(sourcedValueUsesOrdinaryInput(companyFields, companyFields[0], () => ""), true);
+  const data = { Origin: "Local register", Buyer: { id: "42", version: "7" } };
+  applySourcedValuePayload(companyFields, read, data);
+  assert.deepEqual(data, { Origin: "Local register", Buyer: { id: "42", version: "7" } });
+  const cleared: string[] = [];
+  clearSourcedDependents(companyFields, companyFields[1], (key) => cleared.push(key));
+  assert.deepEqual(cleared, ["Buyer"]);
+  assert.throws(() => parseValueSourceOptions([{ kind: ValueSourceKind.Company, value: "Invalid", directory: 99 }]));
+  assert.throws(() => parseValueSourceOptions([{ kind: ValueSourceKind.Company, value: "Invalid", directory: "1" }]));
+  assert.throws(() => parseValueSourceOptions([
+    { kind: ValueSourceKind.Company, value: "First", directory: 1 },
+    { kind: ValueSourceKind.Company, value: "Second", directory: 1 },
+  ]));
 });

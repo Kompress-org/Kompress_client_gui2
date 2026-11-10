@@ -1,5 +1,5 @@
 import { SourcedValueInput } from "@/components/records/SourcedValueInput";
-import { applySourcedValuePayload, clearSourcedDependents, selectedValueSource, sourcedValueIsManual, ValueSourceKind } from "@/lib/forms/sourcedValues";
+import { applySourcedValuePayload, clearSourcedDependents, selectedValueSource, sourcedValueUsesOrdinaryInput, ValueSourceKind } from "@/lib/forms/sourcedValues";
 import { AccountNumber } from "@/components/accounting/AccountNumber";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/lib/temporal";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -510,7 +510,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         hide: field.hiddenFromForms || hiddenColumns.has(field.dataKey),
         minWidth: type.includes("text") ? 180 : 130,
         flex: type.includes("text") ? 1.3 : 1,
-        editable: (params) => !field.hiddenFromForms && sourcedValueIsManual(fields, field, (key) => params.data?.[key] ?? "") && !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
+        editable: (params) => !field.hiddenFromForms && sourcedValueUsesOrdinaryInput(fields, field, (key) => params.data?.[key] ?? "") && !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
           && !conversionInputLocked(fields, field, (key) => params.data?.[key] ?? "")
           && (params.data?.__new === "true" ? canInsert : canUpdate),
         filter: true,
@@ -523,7 +523,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           : (params) => formatFieldValue(String(params.value ?? ""), type),
         ...(field.sourcedBy ? { cellRenderer: (params: any) => {
           const row = params.data as GridRow | undefined;
-          if (!row || sourcedValueIsManual(fields, field, (key) => row[key] ?? "")) return formatFieldValue(String(params.value ?? ""), type);
+          if (!row || sourcedValueUsesOrdinaryInput(fields, field, (key) => row[key] ?? "")) return formatFieldValue(String(params.value ?? ""), type);
           const source = selectedValueSource(fields, field, (key) => row[key] ?? "");
           const link = source?.kind === ValueSourceKind.Table ? source.linkColumn : "";
           return <SourcedValueInput profile={profile} source={source} value={row[field.dataKey] ?? ""} type={type}
@@ -540,7 +540,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         ...(field.isAccountNumber ? { cellRenderer: (params: { value: unknown }) => <AccountNumber value={String(params.value ?? "")} /> } : {}),
         valueParser: temporalInputType(type) ? (params) => parseTemporal(String(params.newValue ?? "")) : undefined,
         cellClassRules: {
-          "record-grid-cell-computed": (params) => field.isComputed || !sourcedValueIsManual(fields, field, (key) => params.data?.[key] ?? ""),
+          "record-grid-cell-computed": (params) => field.isComputed || !sourcedValueUsesOrdinaryInput(fields, field, (key) => params.data?.[key] ?? ""),
           "record-grid-cell-dirty": (params) => {
             const baseline = params.data ? baselineRef.current.get(params.data.__key) : undefined;
             return !!params.data && (params.data.__new === "true" || params.data[field.dataKey] !== baseline?.[field.dataKey]);
@@ -697,8 +697,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         continue;
       }
       const values = fields.map((field) => row[field.dataKey] ?? "");
-      const validationError = validateFormBeforeSave(fields, values, validations.map((validation, index) => fields[index]?.isComputed || !sourcedValueIsManual(fields, fields[index], (key) => row[key] ?? "") ? null : validation))
-        ?? fields.map((field, index) => field.isComputed || !sourcedValueIsManual(fields, field, (key) => row[key] ?? "") ? null : fieldError(field, values[index], validations[index])).find(Boolean)
+      const validationError = validateFormBeforeSave(fields, values, validations.map((validation, index) => fields[index]?.isComputed || !sourcedValueUsesOrdinaryInput(fields, fields[index], (key) => row[key] ?? "") ? null : validation))
+        ?? fields.map((field, index) => field.isComputed || !sourcedValueUsesOrdinaryInput(fields, field, (key) => row[key] ?? "") ? null : fieldError(field, values[index], validations[index])).find(Boolean)
         ?? null;
       if (validationError) {
         failed.set(row.__key, validationError);

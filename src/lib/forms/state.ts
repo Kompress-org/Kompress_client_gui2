@@ -1,4 +1,4 @@
-import { clearSourcedDependents, sourcedValueIsManual, ValueSourceKind } from "./sourcedValues.ts";
+import { clearSourcedDependents, sourcedValueUsesOrdinaryInput, ValueSourceKind } from "./sourcedValues.ts";
 import type { CompanionRole } from "../currencyConversion";
 import { translate as uiMessage } from "../../i18n";
 import { hasCompanyDraft } from "./companies.ts";
@@ -35,7 +35,6 @@ export type FieldDefinition = {
   hiddenFromForms?: boolean;
   sourcedBy?: string;
   valueSource?: { options: import("./sourcedValues").ValueSourceOption[] };
-  companySource?: { linkColumn: string; options: { value: string; directory: import("./companies").CompanyDirectory }[] };
   catalogReference?: "table" | "column";
   isLink: boolean;
   isAccountNumber?: boolean;
@@ -157,6 +156,11 @@ export function setFieldValue(state: FormStateShape, index: number, value: strin
       if (dependent >= 0) { state.values[dependent] = ""; delete state.linkDisplayMap[dependent]; }
       state.resolvedLinks = { ...state.resolvedLinks };
       delete state.resolvedLinks[key];
+      state.companyQueries = { ...state.companyQueries };
+      delete state.companyQueries[key];
+      state.fields.forEach((field, fieldIndex) => {
+        if (field.linkedValue?.linkColumn === key || field.dataKey.startsWith(`__link_display_${key}_`)) state.values[fieldIndex] = "";
+      });
     });
     for (const field of state.fields) {
       const selector = state.fields.find((candidate) => candidate.dataKey === field.sourcedBy);
@@ -164,21 +168,6 @@ export function setFieldValue(state: FormStateShape, index: number, value: strin
         state.values[state.fields.indexOf(field)] = "";
       }
     }
-  }
-  const companyLink = state.fields[index]?.companySource?.linkColumn;
-  if (markUnsaved && companyLink) {
-    const linkIndex = state.fields.findIndex((field) => field.dataKey === companyLink);
-    if (linkIndex >= 0) {
-      state.values[linkIndex] = "";
-      delete state.linkDisplayMap[linkIndex];
-      state.fields.forEach((field, fieldIndex) => {
-        if (field.linkedValue?.linkColumn === companyLink || field.dataKey.startsWith(`__link_display_${companyLink}_`)) state.values[fieldIndex] = "";
-      });
-    }
-    state.companyQueries = { ...state.companyQueries };
-    delete state.companyQueries[companyLink];
-    state.resolvedLinks = { ...state.resolvedLinks };
-    delete state.resolvedLinks[companyLink];
   }
 
   if (state.fields[index]?.isLink) {
@@ -210,7 +199,7 @@ export function isFilterLockedField(state: FormStateShape, index: number): boole
 
 export function isCarryWritable(state: FormStateShape, index: number): boolean {
   const f = state.fields[index];
-  if (!f || f.isComputed || f.hiddenFromForms || !sourcedValueIsManual(state.fields, f, (key) => state.values[state.fields.findIndex((field) => field.dataKey === key)] ?? "")) return false;
+  if (!f || f.isComputed || f.hiddenFromForms || !sourcedValueUsesOrdinaryInput(state.fields, f, (key) => state.values[state.fields.findIndex((field) => field.dataKey === key)] ?? "")) return false;
   if (isFilterLockedField(state, index)) return false;
   if (state.referenceDisplayFields.has(index)) return false;
   if (state.childReferenceFields.has(index)) return false;

@@ -1,6 +1,5 @@
 import { orderSourcedValueFields, parseValueSourceOptions } from "./sourcedValues.ts";
 import { parseCompanionRole } from "../currencyConversion";
-import { parseCompanyDirectory } from "./companies";
 import type { FieldDefinition } from "./state";
 import type { FormTableScript } from "./scripts";
 import { isAccountingAccountNumber } from "./accountSuggestions";
@@ -69,14 +68,7 @@ export function buildRecordFieldDefinitions(
     definitions.push({
       ...(hiddenFromForms ? { hiddenFromForms: true } : {}),
       ...(behavior?.sourced_by ? { sourcedBy: behavior.sourced_by } : {}),
-      ...(logicalType === "value_source" ? { valueSource: { options: parseValueSourceOptions(behavior?.value_source_options, profileDetails?.tables) } } : {}),
-      ...(logicalType === "company_source" && generatedFrom ? { companySource: {
-        linkColumn: generatedFrom,
-        options: (behavior?.company_source_options ?? []).flatMap((option: any) => {
-          const directory = parseCompanyDirectory(option.directory);
-          return directory === undefined ? [] : [{ value: option.value, directory }];
-        }),
-      } } : {}),
+      ...(behavior?.value_source_options?.length ? { valueSource: { options: parseValueSourceOptions(behavior.value_source_options, profileDetails?.tables) } } : {}),
       originalDisplayName: column.name,
       displayName: isComputed ? `${column.name}${tr("record-field-auto-suffix")}` : column.name,
       dataKey: column.name,
@@ -140,10 +132,5 @@ export function buildRecordFieldDefinitions(
     }
   }
 
-  for (const companion of definitions.filter((field) => field.companySource)) {
-    definitions.splice(definitions.indexOf(companion), 1);
-    const parent = definitions.findIndex((field) => field.dataKey === companion.companySource!.linkColumn);
-    definitions.splice(parent < 0 ? definitions.length : parent + 1, 0, companion);
-  }
   return orderSourcedValueFields(definitions);
 }

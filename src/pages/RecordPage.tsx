@@ -1,5 +1,5 @@
 import { SourcedValueInput } from "@/components/records/SourcedValueInput";
-import { applySourcedValuePayload, selectedValueSource, sourcedValueIsManual, ValueSourceKind } from "@/lib/forms/sourcedValues";
+import { applySourcedValuePayload, selectedValueSource, sourcedValueUsesOrdinaryInput, ValueSourceKind } from "@/lib/forms/sourcedValues";
 import { AccountNumber } from "@/components/accounting/AccountNumber";
 import { useKeybindingSettings } from "@/lib/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerKeymapBlocker, subscribeUnhandledPlainKeys } from "@/lib/keybindings";
@@ -774,7 +774,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     return form.fields.map((def, idx) => {
       const value = def.fixedCurrency ?? form.values[idx] ?? "";
       // Validation-driven diagnostic takes precedence over semantic diagnostics
-      const validation = sourcedValueIsManual(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "") ? fieldValidations[idx] : null;
+      const validation = sourcedValueUsesOrdinaryInput(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "") ? fieldValidations[idx] : null;
       let diagnostic = "";
       let diagnosticLevel: "error" | "warning" | "" = "";
       if (validation) {
@@ -819,9 +819,9 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
         modified,
         isBoolean,
         linkDisplay: form.linkDisplayMap[idx] === undefined ? undefined : form.linkDisplayMap[idx].split(" · ").map((part, index) => formatFieldValue(part, def.linkDisplayTypes?.[index] ?? "text")).join(" · "),
-        filterLocked: !sourcedValueIsManual(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "") || isFilterLockedField(form, idx) || conversionInputLocked(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? ""),
+        filterLocked: !sourcedValueUsesOrdinaryInput(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "") || isFilterLockedField(form, idx) || conversionInputLocked(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? ""),
         isComputedScript: computedSet.has(def.dataKey),
-        choices: def.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validation) ?? (def.valueSource ? ["", ...def.valueSource.options.map((option) => option.value)] : def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
+        choices: def.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validation) ?? (def.valueSource ? ["", ...def.valueSource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
       };
     }).filter((field) => !field.def.hiddenFromForms);
   }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder, pricingCatalog.tables, currencyCodes]);
@@ -1404,7 +1404,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     const validationError = validateFormBeforeSave(
       form.fields.map((f) => ({ dataKey: f.dataKey, dataType: f.dataType })),
       form.values,
-      fieldValidationsRef.current.map((validation, index) => form.fields[index]?.linkedValue || !sourcedValueIsManual(form.fields, form.fields[index], (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "")
+      fieldValidationsRef.current.map((validation, index) => form.fields[index]?.linkedValue || !sourcedValueUsesOrdinaryInput(form.fields, form.fields[index], (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "")
         || tableScriptsRef.current.some((script) => script.clientEvaluable && script.targetColumn === form.fields[index]?.dataKey) ? null : validation),
     );
     if (validationError) {
@@ -1420,7 +1420,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     }
     // 2) Hard semantic checks (decimal strict, etc.) — always enforced
     for (let i = 0; i < form.fields.length; i++) {
-      if (!sourcedValueIsManual(form.fields, form.fields[i], (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "")) continue;
+      if (!sourcedValueUsesOrdinaryInput(form.fields, form.fields[i], (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "")) continue;
       if (form.referenceDisplayFields.has(i) || form.childReferenceFields.has(i)) continue;
       if (form.serverOwnedFields.has(i) || form.quantityLedgerFields.has(i)) continue;
       // Skip computed Steel targets — server recomputes them (mirrors FormState::canonical_row_data filter)
@@ -2153,7 +2153,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
                       </div>
 
                       <div className="record-field-value">
-                          {f.def.sourcedBy && !sourcedValueIsManual(form.fields, f.def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "") ? (() => {
+                          {f.def.sourcedBy && !sourcedValueUsesOrdinaryInput(form.fields, f.def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "") ? (() => {
                             const source = selectedValueSource(form.fields, f.def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "");
                             const linkIndex = source?.kind === ValueSourceKind.Table ? form.fields.findIndex((field) => field.dataKey === source.linkColumn) : -1;
                             return <SourcedValueInput profile={profile} source={source} value={f.value} type={f.def.dataType}

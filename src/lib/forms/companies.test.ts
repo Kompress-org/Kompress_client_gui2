@@ -1,3 +1,4 @@
+import { ValueSourceKind } from "./sourcedValues.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { companyIdentity, isCompanyTable, COMPANY_DIRECTORY_TABLE, COMPANY_DIRECTORY_MODULE, CompanySource, CompanyDirectory, companyFieldDirectory, parseCompanyDirectory, hasCompanyDraft } from "./companies.ts";
@@ -60,9 +61,9 @@ test("company fields use the unified directory", () => {
 
 test("source companions map public aliases and clear only their own company and projections", () => {
   const form = createEmptyFormState("profile", "orders", [
-    { originalDisplayName: "Company", displayName: "Company", dataKey: "company", dataType: "BIGINT", isLink: true, isComputed: false, linkTargetTable: COMPANY_DIRECTORY_TABLE },
+    { originalDisplayName: "Company", displayName: "Company", dataKey: "company", dataType: "BIGINT", isLink: true, isComputed: false, linkTargetTable: COMPANY_DIRECTORY_TABLE, sourcedBy: "origin" },
     { originalDisplayName: "Origin", displayName: "Origin", dataKey: "origin", dataType: "TEXT", isLink: false, isComputed: false,
-      companySource: { linkColumn: "company", options: [{ value: "Local registry", directory: CompanyDirectory.SkCz }, { value: "Own records", directory: CompanyDirectory.Manual }] } },
+      valueSource: { options: [{ kind: ValueSourceKind.Company, value: "Local registry", directory: CompanyDirectory.SkCz }, { kind: ValueSourceKind.Company, value: "Own records", directory: CompanyDirectory.Manual }] } },
     { originalDisplayName: "Name", displayName: "Name", dataKey: "name", dataType: "TEXT", isLink: false, isComputed: true, linkedValue: { linkColumn: "company", sourceColumn: "name" } },
     { originalDisplayName: "Other", displayName: "Other", dataKey: "other", dataType: "TEXT", isLink: false, isComputed: false },
   ]);
@@ -74,10 +75,12 @@ test("source companions map public aliases and clear only their own company and 
   form.values[3] = "Keep";
   form.linkDisplayMap[0] = "Saved name";
   form.companyQueries = { company: "Unaccepted query" };
+  form.resolvedLinks = { company: { id: "42", status: 0, saved: { version: "7", data: {}, row_display_values: [] } } };
   setFieldValue(form, 1, "Own records", true);
   assert.equal(companyFieldDirectory(form, "company"), CompanyDirectory.Manual);
   assert.deepEqual(form.values, ["", "Own records", "", "Keep"]);
   assert.equal(form.linkDisplayMap[0], undefined);
+  assert.equal(form.resolvedLinks.company, undefined);
   assert.equal(hasCompanyDraft(form.companyQueries), false);
   setFieldValue(form, 1, "unknown", true);
   assert.equal(companyFieldDirectory(form, "company"), undefined);
@@ -95,11 +98,11 @@ test("generated source rows use server relationships and public option mappings"
     { name: "Origin", field_type: "company_source" },
     { name: "Other", field_type: "text" },
     { name: "Buyer", field_type: "link(company_directory)" },
-  ], column_behaviors: { Origin: { generated_from: "Buyer", company_source_options: [
-    { value: "Renamed source", directory: CompanyDirectory.International },
-    { value: "Invalid", directory: 99 },
-  ] } } }] }, "orders");
-  assert.deepEqual(fields.map((field) => field.dataKey), ["Other", "Buyer", "Origin"]);
-  assert.deepEqual(fields[2].companySource, { linkColumn: "Buyer", options: [{ value: "Renamed source", directory: CompanyDirectory.International }] });
-  assert.equal(fields[2].isComputed, false);
+  ], column_behaviors: { Origin: { generated_from: "Buyer", value_source_options: [
+    { kind: ValueSourceKind.Company, value: "Renamed source", directory: CompanyDirectory.International },
+  ] }, Buyer: { sourced_by: "Origin" } } }] }, "orders");
+  assert.deepEqual(fields.map((field) => field.dataKey), ["Other", "Origin", "Buyer"]);
+  assert.deepEqual(fields[1].valueSource, { options: [{ kind: ValueSourceKind.Company, value: "Renamed source", directory: CompanyDirectory.International }] });
+  assert.equal(fields[1].isComputed, false);
+  assert.equal(fields[2].sourcedBy, "Origin");
 });
