@@ -1,27 +1,18 @@
-import { parseCompanyDirectory, type CompanyDirectory } from "./companies.ts";
 import type { FieldDefinition } from "./state.ts";
 
-export const ValueSourceKind = { Table: 1, Manual: 2, Company: 3 } as const;
+export const ValueSourceKind = { Table: 1, Manual: 2 } as const;
 export type ValueSourceOption =
   | { kind: typeof ValueSourceKind.Table; value: string; table: string; column: string; linkColumn: string; displayColumns: string[]; displayTypes: string[] }
-  | { kind: typeof ValueSourceKind.Manual; value: string }
-  | { kind: typeof ValueSourceKind.Company; value: string; directory: CompanyDirectory };
+  | { kind: typeof ValueSourceKind.Manual; value: string };
 
 export function parseValueSourceOptions(options: unknown, tables: any[] = []): ValueSourceOption[] {
   if (!Array.isArray(options)) throw new Error("Invalid value source options");
   const values = new Set<string>();
   const tablesSeen = new Set<string>();
   let manualSeen = false;
-  const directories = new Set<CompanyDirectory>();
   return options.map<ValueSourceOption>((option) => {
     if (!option || typeof option.value !== "string" || !option.value || values.has(option.value)) throw new Error("Invalid value source option");
     values.add(option.value);
-    if (option.kind === ValueSourceKind.Company) {
-      const directory = parseCompanyDirectory(option.directory);
-      if (directory === undefined || directories.has(directory)) throw new Error("Invalid company value source");
-      directories.add(directory);
-      return { kind: ValueSourceKind.Company, value: option.value, directory };
-    }
     if (option.kind === ValueSourceKind.Manual) {
       if (manualSeen) throw new Error("Duplicate manual value source");
       manualSeen = true;
@@ -43,8 +34,7 @@ export function selectedValueSource(fields: readonly FieldDefinition[], field: F
 }
 
 export function sourcedValueUsesOrdinaryInput(fields: readonly FieldDefinition[], field: FieldDefinition, read: (key: string) => string): boolean {
-  const selector = fields.find((candidate) => candidate.dataKey === field.sourcedBy);
-  return !field.sourcedBy || selector?.valueSource?.options.some((option) => option.kind === ValueSourceKind.Company) === true
+  return !field.sourcedBy
     || selectedValueSource(fields, field, read)?.kind === ValueSourceKind.Manual;
 }
 
@@ -53,7 +43,6 @@ export function applySourcedValuePayload(fields: readonly FieldDefinition[], rea
   for (const field of fields) {
     if (!field.sourcedBy) continue;
     const selector = fields.find((candidate) => candidate.dataKey === field.sourcedBy);
-    if (selector?.valueSource?.options.some((option) => option.kind === ValueSourceKind.Company)) continue;
     const source = selectedValueSource(fields, field, read);
     if (source?.kind === ValueSourceKind.Table) delete payload[field.dataKey];
     else payload[field.dataKey] = source ? read(field.dataKey) : "";

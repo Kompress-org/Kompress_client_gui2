@@ -1,6 +1,3 @@
-import { selectedValueSource, ValueSourceKind } from "./sourcedValues.ts";
-import type { FieldDefinition } from "./state.ts";
-
 export const COMPANY_DIRECTORY_MODULE = "company_directory";
 export const COMPANY_DIRECTORY_TABLE = "company_directory";
 export const CompanyDirectory = { SkCz: 1, International: 2, Manual: 3 } as const;
@@ -69,11 +66,4 @@ export function parseCompanyDirectory(value: unknown): CompanyDirectory | undefi
     case CompanyDirectory.Manual: return CompanyDirectory.Manual;
     default: return undefined;
   }
-}
-
-export function companyFieldDirectory(form: { fields: FieldDefinition[]; values: string[] }, linkColumn: string): CompanyDirectory | undefined {
-  const field = form.fields.find((field) => field.dataKey === linkColumn);
-  if (!field) return undefined;
-  const source = selectedValueSource(form.fields, field, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "");
-  return source?.kind === ValueSourceKind.Company ? source.directory : undefined;
 }

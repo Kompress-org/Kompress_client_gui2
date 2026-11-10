@@ -3849,7 +3849,6 @@ reports-defined-period = Jelentésben meghatározott időszak
 perm-sign-in-requirements = Bejelentkezési követelmények
 nav-security = Biztonság
 modules-company-directory = Cégjegyzék
-companies-choose-source-first = Először válasszon forrást
 modules-companies = Cégek (GLEIF)
 companies-search = Keresés cégnév vagy nyilvántartási szám alapján
 companies-manual = Kézi

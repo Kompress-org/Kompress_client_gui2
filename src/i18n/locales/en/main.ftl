@@ -4144,7 +4144,6 @@ perm-sign-in-requirements = Sign-in requirements
 nav-security = Security
 
 modules-company-directory = Company directory
-companies-choose-source-first = Choose the source first
 modules-companies = Companies (GLEIF)
 companies-search = Search by company name or registration number
 companies-manual = Manual

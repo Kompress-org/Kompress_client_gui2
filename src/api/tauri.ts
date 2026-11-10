@@ -7,7 +7,7 @@ import { legalArchiveApi } from "@/features/legal_archive/api";
 import * as singleEntry from "@/lib/singleEntryAccounting";
 import { salesApi } from "@/features/sales/api";
 import { parseAccountReview, parseTransactionResolution, type ResolutionGroup, parseBankMatch, parseBankSavedBinding, parseBankWorkspace, parseBankPreview, parseBankDetail, parseBankSuggestions, parseBankReconciliation, type BankBinding, type BankAllocation, type DuplicateDecision, type SourceKind } from "@/lib/bankReconciliation";
-import type { CompanyDirectory, CompanySuggestion, CompanySearch, CompanySelection } from "@/lib/forms/companies";
+import type { CompanySuggestion, CompanySearch, CompanySelection } from "@/lib/forms/companies";
 import type { InventoryWorkspace, InventoryPool, InventoryPoolRequest, InventoryRequest, InventoryPreview, InventoryApplied, InventoryPosition, InventoryTime, InventoryLocationRequest } from "@/lib/inventory";
 import { beginRequest, advanceGeneration, currentGeneration, isCurrentGeneration, isSwitching } from "@/features/connection_management/context";
 import { ConnectionErrorCode, createOutageMonitor, grpcErrorCode, isReadCommand, retryReadCommand } from "@/features/connection_management/recovery";
@@ -275,8 +275,8 @@ export const api = {
   ...eshopApi(invoke),
   ...einvoicingApi(invoke),
   ...legalArchiveApi(invoke),
-  searchCompanies: (profileName: string, directory: CompanyDirectory, query: string) => invoke<CompanySearch>("search_companies", { profileName, directory, query }),
-  selectCompany: (profileName: string, directory: CompanyDirectory, company: CompanySuggestion) => invoke<CompanySelection>("select_company", { profileName, directory, source: company.key.source, id: company.key.id, preview: company.details }),
+  searchCompanies: (profileName: string, query: string) => invoke<CompanySearch>("search_companies", { profileName, query }),
+  selectCompany: (profileName: string, company: CompanySuggestion) => invoke<CompanySelection>("select_company", { profileName, source: company.key.source, id: company.key.id, preview: company.details }),
   logBlueprintImportStage: (stage: "opening-picker" | "cancelled" | "reading-file" | "parsing-json" | "rendering-preview" | "preview-rendered" | "failed") =>
     tauriInvoke<void>("log_blueprint_import_stage", { stage }).catch((error) => { console.error("Blueprint diagnostics failed", error); }),
   getEndpoint: () => invoke<string>("get_endpoint"),

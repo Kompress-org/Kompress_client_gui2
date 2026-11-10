@@ -9,19 +9,21 @@ import { LoadingStatus } from "@/components/layout/LoadingStatus";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { moduleScope } from "@/lib/modules";
-import { companyIdentity, companyLabel, COMPANY_DIRECTORY_MODULE, CompanyDirectory, CompanySource, initialCompanyHighlight, rankCompanySuggestions, type CompanySuggestion } from "@/lib/forms/companies";
+import { companyIdentity, companyLabel, COMPANY_DIRECTORY_MODULE, CompanySource, initialCompanyHighlight, rankCompanySuggestions, type CompanySuggestion } from "@/lib/forms/companies";
 import { translate as tr, translateError } from "@/i18n";
 
-export function CompanyAttribution({ directory }: { directory: CompanyDirectory | undefined }) {
-  return <>{directory === CompanyDirectory.SkCz
-      ? <>{uiMessage("ui-message-830ed8e29e6b")} <a className="underline" href="https://rpo.minv.sk/" target="_blank" rel="noreferrer">rpo.minv.sk</a>  {uiMessage("ui-message-8f63d35f56fa")} <a className="underline" href="https://ares.gov.cz/" target="_blank" rel="noreferrer">ares.gov.cz</a></>
-      : directory === CompanyDirectory.Manual ? tr("companies-manual") : directory === CompanyDirectory.International ? <>GLEIF · <a className="underline" href="https://www.gleif.org/" target="_blank" rel="noreferrer">gleif.org</a> · CC0 · {tr("companies-lei-coverage")}</> : null}</>;
+function CompanyAttribution({ sources }: { sources: CompanySource[] }) {
+  return <>{sources.map((source) => <span key={source}>
+    {source === CompanySource.SlovakRpo ? <>{uiMessage("ui-message-830ed8e29e6b")} <a className="underline" href="https://rpo.minv.sk/" target="_blank" rel="noreferrer">rpo.minv.sk</a></>
+      : source === CompanySource.CzechAres ? <>{uiMessage("ui-message-8f63d35f56fa")} <a className="underline" href="https://ares.gov.cz/" target="_blank" rel="noreferrer">ares.gov.cz</a></>
+      : source === CompanySource.Manual ? tr("companies-manual") : <>GLEIF · <a className="underline" href="https://www.gleif.org/" target="_blank" rel="noreferrer">gleif.org</a> · CC0 · {tr("companies-lei-coverage")}</>}
+    {" "}
+  </span>)}</>;
 }
 
-export function CompanyInput({ profile, active, directory, problem, query, selectedDisplay, onQuery, onSelect, onCreate }: {
+export function CompanyInput({ profile, active, problem, query, selectedDisplay, onQuery, onSelect, onCreate }: {
   profile: string;
   active: boolean;
-  directory: CompanyDirectory | undefined;
   problem?: ReactNode;
   query: string | undefined;
   selectedDisplay: string;
@@ -31,9 +33,8 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
 }) {
   const modules = useModuleConfiguration(moduleScope(profile));
   const module = COMPANY_DIRECTORY_MODULE;
-  const blocked = !active || !directory || moduleUnavailable(modules, module);
-  const sourceLabel = (source: CompanyDirectory) => tr(source === CompanyDirectory.SkCz ? "modules-companies-sk-cz" : source === CompanyDirectory.International ? "modules-companies" : "companies-manual");
-  const placeholder = tr(directory === CompanyDirectory.International ? "companies-search-international" : "companies-search");
+  const blocked = !active || moduleUnavailable(modules, module);
+  const placeholder = tr("companies-search");
   const [suggestions, setSuggestions] = useState<CompanySuggestion[]>([]);
   const [highlighted, setHighlighted] = useState(-1);
   const [busy, setBusy] = useState(false);
@@ -50,7 +51,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
     setVerifying(false);
     setBusy(false);
     setMessage("");
-    if (blocked || !directory || !query?.trim()) {
+    if (blocked || !query?.trim()) {
       setSuggestions([]);
       setHighlighted(-1);
       return;
@@ -58,7 +59,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
     setBusy(true);
     const timer = window.setTimeout(async () => {
       try {
-        const response = await api.searchCompanies(profile, directory, query);
+        const response = await api.searchCompanies(profile, query);
         if (request !== sequence.current) return;
         const ranked = rankCompanySuggestions(response.suggestions, query);
         setSuggestions(ranked);
@@ -71,18 +72,18 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
       }
     }, 300);
     return () => { window.clearTimeout(timer); sequence.current += 1; };
-  }, [profile, directory, query, blocked]);
+  }, [profile, query, blocked]);
 
   useEffect(() => () => { sequence.current += 1; }, []);
 
   async function choose(company: CompanySuggestion) {
-    if (verifying || blocked || !directory) return;
+    if (verifying || blocked) return;
     const request = ++sequence.current;
     setVerifying(true);
     setBusy(false);
     setMessage(tr("companies-verifying"));
     try {
-      const result = await api.selectCompany(profile, directory, company);
+      const result = await api.selectCompany(profile, company);
       if (request !== sequence.current) return;
       if (result.preview_changed) {
         setSuggestions([{ key: company.key, details: result.details }]);
@@ -108,7 +109,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
       autoFocus
       value={query ?? selectedDisplay}
       // Read-only rather than disabled: a blocked field keeps focus, so the
-      // record's keys still move to the source field and leave edit mode.
+      // record's keys still move between fields and leave edit mode.
       readOnly={blocked}
       placeholder={placeholder}
       aria-label={placeholder}
@@ -152,8 +153,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   >
     {problem}
     <ModuleNotice state={modules} module={module} />
-    {!directory && <p role="status">{tr("companies-choose-source-first")}</p>}
-    {suggestions.length > 0 && <div id={listId} role="listbox" aria-label={directory ? sourceLabel(directory) : tr("modules-company-directory")} className="company-suggestions max-h-56 min-h-0 overflow-y-scroll">
+    {suggestions.length > 0 && <div id={listId} role="listbox" aria-label={tr("modules-company-directory")} className="company-suggestions max-h-56 min-h-0 overflow-y-scroll">
       {suggestions.map((company, index) => <button
         key={companyIdentity(company)}
         id={`${listId}-${index}`}
@@ -173,6 +173,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
         <span className="block truncate text-xs text-muted-foreground">{[company.details.registration_number, company.details.country_code, company.details.address].filter(Boolean).join(" · ")}</span>
       </button>)}
     </div>}
+    <div className="text-xs text-muted-foreground"><CompanyAttribution sources={[...new Set(suggestions.map((company) => company.key.source))]} /></div>
     <div className="flex shrink-0 items-center justify-between gap-3 border-t pt-2">
       <Button type="button" variant="outline" size="sm" disabled={!active || verifying || moduleUnavailable(modules, module)} onClick={onCreate}>{tr("companies-create-manual")}</Button>
       {busy || verifying ? <LoadingStatus className="min-w-0 truncate" label={verifying ? tr("companies-verifying") : tr("msg-searching")} /> : <div role="status" className="min-w-0 truncate text-xs text-muted-foreground">{message || (query && !suggestions.length ? tr("msg-no-results-2") : "")}</div>}

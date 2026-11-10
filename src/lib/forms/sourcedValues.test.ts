@@ -75,27 +75,11 @@ test("server money layout cannot separate a selector from its output or expose h
 });
 
 
-test("company sources share selector ordering and clearing while retaining module-owned link payloads", () => {
-  const options = parseValueSourceOptions([
-    { kind: ValueSourceKind.Company, value: "Local register", directory: 1 },
-    { kind: ValueSourceKind.Company, value: "Own companies", directory: 3 },
-  ]);
-  const companyFields = [field("Buyer", { sourcedBy: "Origin", isLink: true }), field("Origin", { valueSource: { options } })];
-  assert.deepEqual(orderSourcedValueFields(companyFields).map((field) => field.dataKey), ["Origin", "Buyer"]);
-  const read = (key: string) => key === "Origin" ? "Local register" : "42";
-  assert.deepEqual(selectedValueSource(companyFields, companyFields[0], read), options[0]);
-  assert.equal(sourcedValueUsesOrdinaryInput(companyFields, companyFields[0], read), true);
-  assert.equal(sourcedValueUsesOrdinaryInput(companyFields, companyFields[0], () => ""), true);
-  const data = { Origin: "Local register", Buyer: { id: "42", version: "7" } };
-  applySourcedValuePayload(companyFields, read, data);
-  assert.deepEqual(data, { Origin: "Local register", Buyer: { id: "42", version: "7" } });
-  const cleared: string[] = [];
-  clearSourcedDependents(companyFields, companyFields[1], (key) => cleared.push(key));
-  assert.deepEqual(cleared, ["Buyer"]);
-  assert.throws(() => parseValueSourceOptions([{ kind: ValueSourceKind.Company, value: "Invalid", directory: 99 }]));
-  assert.throws(() => parseValueSourceOptions([{ kind: ValueSourceKind.Company, value: "Invalid", directory: "1" }]));
-  assert.throws(() => parseValueSourceOptions([
-    { kind: ValueSourceKind.Company, value: "First", directory: 1 },
-    { kind: ValueSourceKind.Company, value: "Second", directory: 1 },
-  ]));
+test("company links use ordinary inputs and preserve their saved link payload", () => {
+  const company = field("Buyer", { isLink: true, linkTargetTable: "company_directory" });
+  assert.equal(sourcedValueUsesOrdinaryInput([company], company, () => "42"), true);
+  const data = { Buyer: { id: "42", version: "7" } };
+  applySourcedValuePayload([company], () => "42", data);
+  assert.deepEqual(data, { Buyer: { id: "42", version: "7" } });
+  assert.throws(() => parseValueSourceOptions([{ kind: 3, value: "Company", directory: 1 }]));
 });

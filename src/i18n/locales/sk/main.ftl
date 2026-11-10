@@ -4164,7 +4164,6 @@ perm-sign-in-requirements = Požiadavky na prihlásenie
 nav-security = Zabezpečenie
 
 modules-company-directory = Adresár firiem
-companies-choose-source-first = Najprv vyberte zdroj
 modules-companies = Firmy (GLEIF)
 companies-search = Hľadať podľa názvu spoločnosti alebo IČO
 companies-manual = Manuálne

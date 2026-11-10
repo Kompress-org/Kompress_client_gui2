@@ -3,8 +3,7 @@ import { applySourcedValuePayload, selectedValueSource, sourcedValueUsesOrdinary
 import { AccountNumber } from "@/components/accounting/AccountNumber";
 import { useKeybindingSettings } from "@/lib/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerKeymapBlocker, subscribeUnhandledPlainKeys } from "@/lib/keybindings";
-import { companyFieldDirectory } from "@/lib/forms/companies";
-import { CompanyAttribution, CompanyInput } from "@/components/records/CompanyInput";
+import { CompanyInput } from "@/components/records/CompanyInput";
 import { allowedFieldValues } from "@/lib/forms/fieldChoices";
 import { catalogReferenceChoices } from "@/lib/forms/catalogReferences";
 import { CatalogReferenceInput } from "@/components/records/CatalogReferenceInput";
@@ -2214,7 +2213,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
                               {isCompanyTable(f.def.linkTargetTable) ? <CompanyInput
                                 key={`${auth.serverId}:${auth.userId}:${buffer.key}:${form.id}:${f.def.dataKey}`}
                                 active={isActive}
-                                directory={companyFieldDirectory(form, f.def.dataKey)}
                                 problem={problem}
                                 profile={form.ownerProfile}
                                 query={form.companyQueries?.[f.def.dataKey]}
@@ -2345,7 +2343,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
               {" · "}{activeField.details}
               {activeField.filterLocked && <>{" · "}{tr("msg-locked")}</>}
               {form.id && pricing.bindings.filter((binding) => priceColumn(binding) === activeField.def.dataKey).map((binding) => <PriceDecisionDetails key={binding.id} pricing={pricing} binding={binding} />)}
-              {isCompanyTable(activeField.def.linkTargetTable) && <div><CompanyAttribution directory={companyFieldDirectory(form, activeField.def.dataKey)} /></div>}
             </div>
           )}
         </section>
