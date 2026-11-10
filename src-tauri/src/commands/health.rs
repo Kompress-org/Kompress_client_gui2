@@ -1,6 +1,6 @@
 use crate::state::AppState;
 use common::proto::komp_ac::{
-    backup::{backup_service_client::BackupServiceClient, CompanyFeed, CompanySyncStep}, common::Empty,
+    backup::{backup_service_client::BackupServiceClient, CompanyFeed, CompanySyncState, CompanySyncStep}, common::Empty,
     search::SearchIndexOperation, search::search_health_client::SearchHealthClient,
 };
 use komp_app::transport::authenticated_request;
@@ -93,7 +93,19 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
                 "progress": progress,
             }))
         }).collect::<Result<Vec<_>, String>>()?;
-        Ok::<_, String>(serde_json::json!({ "healthy": status.healthy, "feeds": feeds }))
+        let state = match CompanySyncState::try_from(status.state) {
+            Ok(CompanySyncState::Ok) => "ok",
+            Ok(CompanySyncState::Working) => "working",
+            Ok(CompanySyncState::NotLoaded) => "not_loaded",
+            Ok(CompanySyncState::Stuck) => "stuck",
+            Ok(CompanySyncState::Failed) => "failed",
+            Ok(CompanySyncState::Outdated) => "outdated",
+            Ok(CompanySyncState::Unreadable) => "unreadable",
+            _ => return Err(format!("Invalid company sync state: {}", status.state)),
+        };
+        Ok::<_, String>(serde_json::json!({
+            "state": state, "feeds": feeds, "last_activity_at": status.last_activity_at, "error": status.error,
+        }))
     }).transpose()?;
     Ok(serde_json::json!({
       "endpoint": endpoint,

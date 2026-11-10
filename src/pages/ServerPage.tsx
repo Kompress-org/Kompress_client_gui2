@@ -47,7 +47,8 @@ type CompanyFeedStatus = {
   unreadable_records: { rpo_id: string; exported_on: string; error: string }[];
   progress: CompanyFeedProgress | null;
 };
-type CompanySyncStatus = { healthy: boolean; feeds: CompanyFeedStatus[] };
+type CompanySyncState = "ok" | "working" | "not_loaded" | "stuck" | "failed" | "outdated" | "unreadable";
+type CompanySyncStatus = { state: CompanySyncState; feeds: CompanyFeedStatus[]; last_activity_at: string | null; error: string };
 
 type Health = {
   endpoint: string;
@@ -162,18 +163,34 @@ function HealthBadge({ healthy }: { healthy: boolean | undefined }) {
   return <Badge variant={healthy ? "default" : "destructive"}>{healthy ? tr("server-healthy") : tr("server-unhealthy")}</Badge>;
 }
 
-function companySyncSummary(status: CompanySyncStatus): string {
-  const progress = status.feeds.find((feed) => feed.progress)?.progress;
-  if (progress) {
-    return tr(`server-companies-progress-${progress.step}`, { done: progress.done, total: progress.total });
-  }
+function companyProgress(feed: CompanyFeedStatus): string {
+  const progress = feed.progress;
+  return progress ? tr(`server-companies-progress-${progress.step}`, { done: progress.done, total: progress.total }) : "";
+}
+
+/** The badge says whether to act; the sentence says why and what to do. */
+function CompanySyncVerdict({ status }: { status: CompanySyncStatus }) {
+  const act = ["stuck", "failed", "outdated", "unreadable"].includes(status.state);
+  const variant = status.state === "ok" ? "default" : act ? "destructive" : "secondary";
   const rpo = status.feeds.find((feed) => feed.feed === "rpo");
-  if (rpo && rpo.unreadable > 0) {
-    return tr("server-companies-unreadable-attention", { count: rpo.unreadable });
-  }
-  return rpo?.data_date
-    ? tr("server-companies-data-through", { date: formatTemporal(rpo.data_date) })
-    : tr("server-companies-never");
+  const running = status.feeds.find((feed) => feed.progress);
+  const activity = status.last_activity_at ? formatLocalDateTime(status.last_activity_at) : "—";
+  return (
+    <>
+      <Badge variant={variant}>{tr(`server-companies-verdict-${status.state}`)}</Badge>
+      {running && <div className="mt-1 text-xs">{companyProgress(running)}</div>}
+      <div className="mt-1 text-xs text-muted-foreground">
+        {tr(`server-companies-advice-${status.state}`, {
+          activity,
+          date: rpo?.data_date ? formatTemporal(rpo.data_date) : "—",
+          count: rpo?.unreadable ?? 0,
+        })}
+      </div>
+      {status.state === "failed" && status.error && (
+        <div className="mt-1 break-words text-xs text-destructive">{status.error}</div>
+      )}
+    </>
+  );
 }
 
 function AccessBadge({ allowed }: { allowed: boolean | undefined }) {
@@ -444,7 +461,7 @@ export default function ServerPage() {
     void loadServerDumps();
   }, [canManageServer]);
 
-  const companySyncRunning = health?.sk_companies?.feeds.some((feed) => feed.progress !== null) ?? false;
+  const companySyncRunning = ["working", "not_loaded"].includes(health?.sk_companies?.state ?? "");
   useEffect(() => {
     if (!companySyncRunning) return;
     const timer = window.setInterval(() => { void loadHealth(); }, 5000);
@@ -536,10 +553,9 @@ export default function ServerPage() {
                 <div className="mb-2 text-sm font-medium">{tr("server-companies")}</div>
                 {health?.sk_companies === null
                   ? <Badge variant="secondary">{tr("server-companies-disabled")}</Badge>
-                  : <HealthBadge healthy={health?.sk_companies?.healthy} />}
-                <div className="mt-1 text-xs text-muted-foreground">
-                  {health?.sk_companies ? companySyncSummary(health.sk_companies) : "—"}
-                </div>
+                  : health?.sk_companies
+                    ? <CompanySyncVerdict status={health.sk_companies} />
+                    : <HealthBadge healthy={undefined} />}
                 {health?.sk_companies && (
                   <Button type="button" variant="ghost" size="sm" className="mt-1 h-auto px-1 py-1" onClick={() => setCompanyDetailsOpen((open) => !open)}>
                     <ChevronDown className={`mr-1 h-4 w-4 transition-transform ${companyDetailsOpen ? "" : "-rotate-90"}`} />
@@ -560,7 +576,7 @@ export default function ServerPage() {
                   {health.sk_companies.feeds.map((feed) => (
                     <div key={feed.feed} className="space-y-1 text-xs">
                       <div className="text-sm font-medium">{tr(`server-companies-feed-${feed.feed}`)}</div>
-                      {feed.progress && <div>{companySyncSummary({ healthy: false, feeds: [feed] })}</div>}
+                      {feed.progress && <div>{companyProgress(feed)}</div>}
                       <div>{tr("server-companies-data-date")}: {feed.data_date ? formatTemporal(feed.data_date) : "—"}</div>
                       <div>{tr("server-companies-last-success")}: {feed.succeeded_at ? formatLocalDateTime(feed.succeeded_at) : "—"}</div>
                       <div>{tr("server-companies-last-failure")}: {feed.failed_at ? formatLocalDateTime(feed.failed_at) : "—"}</div>
