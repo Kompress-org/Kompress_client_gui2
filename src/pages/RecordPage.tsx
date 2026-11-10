@@ -400,8 +400,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   useEffect(() => {
     if (busy || !form?.hasUnsavedChanges || !auth.serverId || !auth.userId) return;
     const timer = window.setTimeout(() => {
-      const saved = persistDraft(form);
-      if (saved) toast.info(tr("ui-draft-saved-locally"));
+      persistDraft(form);
     }, 500);
     return () => window.clearTimeout(timer);
   }, [auth.serverId, auth.userId, buffer.draftId, busy, form]);
