@@ -72,7 +72,13 @@ function TechnicalDetails({ value }: { value: unknown }) {
   </DisclosureContent></Disclosure>;
 }
 
-function TableDefinition({ table }: { table: any }) {
+function TableDefinition({ blueprint, table }: { blueprint: any; table: any }) {
+  const projections = new Map((table.projections as any[]).map((projection: any) => [projection.output_physical_column, projection]));
+  const sourceColumnLabel = (projection: any) => {
+    const link = table.links.find((candidate: any) => candidate.physical_column === projection.link_physical_column);
+    const source = link && (blueprint.tables ?? []).find((candidate: any) => candidate.global === link.target_global && candidate.name.toLowerCase() === link.target_table.toLowerCase());
+    return source ? blueprintColumnLabel(source, projection.source_physical_column) : projection.source_physical_column;
+  };
   return <div className="space-y-4 text-sm">
     <div className="flex flex-wrap gap-2">
       {table.global && <Badge variant="secondary">{tr("gui-shared-globally")}</Badge>}
@@ -86,9 +92,9 @@ function TableDefinition({ table }: { table: any }) {
         <TableHead>{tr("td-col-type")}</TableHead>
         <TableHead>{tr("blueprint-detail-column-settings")}</TableHead>
       </TableRow></TableHeader>
-      <TableBody>{table.columns.map((column: any, index: number) => <TableRow key={column.physical_name}>
+      <TableBody>{table.columns.map((column: any, index: number) => { const projection = projections.get(column.physical_name); return <TableRow key={column.physical_name}>
         <TableCell className="whitespace-normal font-medium">{column.display_name}</TableCell>
-        <TableCell>{column.field_type}{column.currency ? ` · ${column.currency}` : ""}</TableCell>
+        <TableCell>{projection ? tr("builder-from-type") : column.field_type}{column.currency ? ` · ${column.currency}` : ""}</TableCell>
         <TableCell className="whitespace-normal">
           <div className="flex flex-wrap gap-2">
             {table.columns_json[index]?.required && <Badge variant="outline">{tr("td-required")}</Badge>}
@@ -96,10 +102,11 @@ function TableDefinition({ table }: { table: any }) {
             {column.rounding === 1 && <Badge variant="outline">{tr("td-rounding")}</Badge>}
             {column.hidden_from_forms && <Badge variant="outline">{tr("blueprint-detail-hidden")}</Badge>}
           </div>
+          {projection && <p className="text-muted-foreground">{tr("builder-from-link-column")}: {blueprintColumnLabel(table, projection.link_physical_column)} · {tr("builder-from-source-column")}: {sourceColumnLabel(projection)}</p>}
           {column.generated_from_physical_column && <p className="text-muted-foreground">{tr("blueprint-detail-generated-from")}: {blueprintColumnLabel(table, column.generated_from_physical_column)}</p>}
           {!!column.option_aliases?.length && <Values value={{ option_aliases: column.option_aliases }} />}
         </TableCell>
-      </TableRow>)}</TableBody>
+      </TableRow>; })}</TableBody>
     </Table>
     <TechnicalDetails value={table} />
   </div>;
@@ -174,7 +181,7 @@ function ExpandedContents({ blueprint, row, category }: { blueprint: any; row: B
       {row.report.definition.content?.Dashboard?.panels?.map((panel: any, index: number) => <p key={index}>{panel.title}</p>)}
       <TechnicalDetails value={row.report.definition} />
     </Section>}
-    {category === "definition" && row.table && <TableDefinition table={row.table} />}
+    {category === "definition" && row.table && <TableDefinition blueprint={blueprint} table={row.table} />}
     {category === "definition" && row.kind === "profile" && <Section title="blueprint-detail-profile">
       <p className="mb-3 text-muted-foreground">{tr("blueprint-detail-source-profile", { profile: String(blueprint.source_profile ?? "") })}</p>
       <ProfileDefinition blueprint={blueprint} />
