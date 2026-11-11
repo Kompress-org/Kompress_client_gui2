@@ -1,6 +1,7 @@
 import { canSourceColumn } from "@/lib/sourcedDefinition";
 import { SourcedDefinitionEditor } from "./SourcedDefinitionEditor";
-import type { ProjectionSourceTable } from "@/lib/linkProjections";
+import type { LedgerTargetTable, ProjectionLink, ProjectionSourceTable } from "@/lib/linkProjections";
+import { LedgerPushTargets } from "@/components/design/LedgerPostingFields";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Plus, Save } from "lucide-react";
 import { translate as tr } from "@/i18n";
@@ -12,6 +13,10 @@ import { uiText } from "@/lib/uiText";
 
 type Props = {
   sourceTables: ProjectionSourceTable[];
+  ledgerLinks: ProjectionLink[];
+  ledgerTargetTables: LedgerTargetTable[];
+  ledgerDates: string[];
+  onAddLink: (table: string) => string;
   rows: PhysicalEntry[];
   original: PhysicalEntry[];
   disabled: boolean;
@@ -24,7 +29,7 @@ type Props = {
   onSave: () => void;
 };
 
-export function PhysicalDefinitionEditor({ sourceTables, rows, original, disabled, dirty, draggedKey, dropTarget, onDrag, onChange, onReset, onSave }: Props) {
+export function PhysicalDefinitionEditor({ sourceTables, ledgerLinks, ledgerTargetTables, ledgerDates, onAddLink, rows, original, disabled, dirty, draggedKey, dropTarget, onDrag, onChange, onReset, onSave }: Props) {
   const removed = original.filter((entry) => !rows.some((row) => row.key === entry.key));
   function move(index: number, delta: number) {
     const next = [...rows];
@@ -62,6 +67,9 @@ export function PhysicalDefinitionEditor({ sourceTables, rows, original, disable
               value={row.column.sourced_value} fieldType={row.column.field_type} currency={row.kind === "new" ? row.column.currency : ""}
               tables={sourceTables} disabled={disabled} readOnly={row.kind === "existing"} onChange={(value) => onChange(rows.map((entry) => entry.key === row.key && entry.kind === "new" ? { ...entry, column: { ...entry.column, sourced_value: value } } : entry))} />}
             {row.kind === "new" && <Badge variant="secondary"><Plus className="mr-1 h-3 w-3" />{tr("physical-new-column")}</Badge>}
+            {row.kind === "new" && (row.column.pushes || !!row.column.ledger_postings?.length) && <LedgerPushTargets column={row.column}
+              links={ledgerLinks} targetTables={ledgerTargetTables} onAddLink={onAddLink} dates={ledgerDates} disabled={disabled}
+              onChange={(postings) => onChange(rows.map((entry) => entry.key === row.key && entry.kind === "new" ? { ...entry, column: { ...entry.column, ledger_postings: postings } } : entry))} />}
             <Button size="icon" variant="ghost" disabled={disabled || index === 0}
               aria-label={tr("physical-move-up", { name: row.column.name })} onClick={() => move(index, -1)}>
               <ArrowUp />

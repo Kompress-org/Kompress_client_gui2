@@ -2,7 +2,9 @@ import { useEffect } from "react";
 import { translate as tr } from "@/i18n";
 import type { LedgerPostingDefinition } from "@/api/tauri";
 import type { LedgerTarget, LedgerTargetTable, ProjectionLink } from "@/lib/linkProjections";
+import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -27,96 +29,160 @@ function fits(source: string, currency: string, target: LedgerTarget) {
 }
 
 const keyOf = (link: string, target: string) => `${link}\u0000${target}`;
+const postingKey = (posting: LedgerPostingDefinition) => keyOf(posting.link_column, posting.target_column);
 
-/** Boolean ledger operator: 0 none, 1 any posting true, 2 all postings true. */
+/** Boolean ledger operator: 0 none, 1 any push true, 2 all pushes true. */
 export type BooleanLedger = 0 | 1 | 2;
 
-/** A column's ledger role, as one choice: none, it is a ledger that linked
- * tables post into (quantity, or boolean any/all), or it posts into one or
- * more ledgers of linked tables. */
-export function LedgerPostingFields({ value, onChange, keeps, onKeepsChange, canKeep, booleanLedger, onBooleanLedgerChange, canKeepBoolean, canPost, sourceType, currency, links, targetTables, dates }: {
-  value: LedgerPostingDefinition[];
-  onChange: (value: LedgerPostingDefinition[]) => void;
+/** A ledger a column can push into. `link` is the table's link column that
+ * reaches it, or null when the table has no link to that table yet. */
+export type LedgerPushOption = { key: string; table: string; target: string; link: string | null; label: string };
+
+/** Every ledger column of the linkable tables that a column of `sourceType`
+ * can push into. Through each existing link to its table, or, with none yet,
+ * once without a link: choosing it adds the link. */
+export function ledgerPushOptions({ canPost, sourceType, currency, links, targetTables }: {
+  canPost: boolean;
+  sourceType: string;
+  currency: string;
+  links: ProjectionLink[];
+  targetTables: LedgerTargetTable[];
+}): LedgerPushOption[] {
+  if (!canPost) return [];
+  return targetTables.flatMap((table) => {
+    const tableLinks = links.filter((link) => link.target === table.name);
+    return table.columns.filter((column) => fits(sourceType, currency, column)).flatMap((column) => {
+      const label = `${table.name} → ${column.name}`;
+      if (tableLinks.length === 0) return [{ key: `\u0001${keyOf(table.name, column.name)}`, table: table.name, target: column.name, link: null, label }];
+      return tableLinks.map((link) => ({ key: keyOf(link.name, column.name), table: table.name, target: column.name, link: link.name,
+        label: tableLinks.length > 1 ? `${label} (${link.name})` : label }));
+    });
+  });
+}
+
+/** "Is a ledger": a checkbox for a column that linked tables push into. A
+ * Boolean ledger also asks whether any or all pushes must be true; inside a
+ * flex row of checkboxes that select takes a line of its own below it. */
+export function LedgerRoleField({ keeps, onKeepsChange, canKeep, booleanLedger, onBooleanLedgerChange, canKeepBoolean, disabled }: {
   keeps: boolean;
   onKeepsChange: (keeps: boolean) => void;
   canKeep: boolean;
   booleanLedger: BooleanLedger;
   onBooleanLedgerChange: (value: BooleanLedger) => void;
   canKeepBoolean: boolean;
-  canPost: boolean;
-  sourceType: string;
-  currency: string;
-  links: ProjectionLink[];
-  targetTables: LedgerTargetTable[];
-  dates: string[];
+  disabled: boolean;
 }) {
-  const needsDate = sourceType === "text";
-  const options = canPost ? links.flatMap((link) => (targetTables.find((table) => table.name === link.target)?.columns ?? [])
-    .filter((column) => fits(sourceType, currency, column))
-    .map((column) => ({ key: keyOf(link.name, column.name), link: link.name, target: column.name }))) : [];
-  const postingKey = (posting: LedgerPostingDefinition) => keyOf(posting.link_column, posting.target_column);
-  const offered = (posting: LedgerPostingDefinition) => options.some((option) => option.key === postingKey(posting))
-    && (needsDate ? dates.includes(posting.date_column) : !posting.date_column);
-  const postings = keeps || booleanLedger ? [] : value.filter(offered);
-
-  // Drop choices the form no longer offers (type, currency, link or date changed).
-  useEffect(() => { if (postings.length !== value.length) onChange(postings); }, [postings, value, onChange]);
   useEffect(() => { if (keeps && !canKeep) onKeepsChange(false); }, [keeps, canKeep, onKeepsChange]);
   useEffect(() => { if (booleanLedger && !canKeepBoolean) onBooleanLedgerChange(0); }, [booleanLedger, canKeepBoolean, onBooleanLedgerChange]);
+  if (!canKeep && !canKeepBoolean) return null;
+  const toggle = (checked: boolean) => canKeep ? onKeepsChange(checked) : onBooleanLedgerChange(checked ? 1 : 0);
+  return <>
+    <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
+      <Checkbox checked={keeps || booleanLedger !== 0} disabled={disabled} onCheckedChange={(checked) => toggle(!!checked)} />
+      {tr("builder-ledger-is")}
+    </Label>
+    {booleanLedger !== 0 && <div className="order-last basis-full">
+      <Select value={String(booleanLedger)} onValueChange={(value) => onBooleanLedgerChange(value === "2" ? 2 : 1)}>
+        <SelectTrigger><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="1">{tr("builder-ledger-keep-any")}</SelectItem>
+          <SelectItem value="2">{tr("builder-ledger-keep-all")}</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>}
+  </>;
+}
 
-  if (!canKeep && !canKeepBoolean && options.length === 0) return null;
-  const date = needsDate ? dates[0] ?? "" : "";
-  const posting = (key: string, date_column = date): LedgerPostingDefinition | null => {
+/** Why a column of `sourceType` cannot push into a ledger yet, or "". */
+function pushBlocked(options: LedgerPushOption[], sourceType: string, dates: string[]) {
+  return options.length === 0 ? tr("builder-push-no-ledgers")
+    : sourceType === "text" && dates.length === 0 ? tr("builder-posting-no-dates") : "";
+}
+
+/** "Push to ledger": only the checkbox, in the form that stages a column. The
+ * ledgers are chosen afterwards on the staged column, in `LedgerPushTargets`.
+ * Inside a flex row of checkboxes a reason it is unavailable takes a line of
+ * its own below it. Render it only for types that can push. */
+export function LedgerPushToggle({ checked, onChange, options, sourceType, dates, disabled }: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  options: LedgerPushOption[];
+  sourceType: string;
+  dates: string[];
+  disabled: boolean;
+}) {
+  const reason = disabled ? "" : pushBlocked(options, sourceType, dates);
+  useEffect(() => { if (checked && (disabled || reason)) onChange(false); }, [checked, disabled, reason, onChange]);
+  return <>
+    <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
+      <Checkbox checked={checked} disabled={disabled || !!reason} onCheckedChange={(next) => onChange(!!next)} />
+      {tr("builder-push")}
+    </Label>
+    {reason && <p className="order-last basis-full text-sm text-muted-foreground">{reason}</p>}
+  </>;
+}
+
+/** The ledgers a staged column pushes into: one select per ledger plus an
+ * empty one for the next. Choosing a ledger whose table is not linked yet
+ * adds that link. Takes a line of its own inside a wrapping flex row. */
+export function LedgerPushTargets({ column, onChange, links, targetTables, onAddLink, dates, disabled }: {
+  column: { field_type?: string; currency?: string; ledger_postings?: LedgerPostingDefinition[] };
+  onChange: (value: LedgerPostingDefinition[]) => void;
+  links: ProjectionLink[];
+  targetTables: LedgerTargetTable[];
+  /** Adds a link column to `table` and returns its name. */
+  onAddLink: (table: string) => string;
+  dates: string[];
+  disabled: boolean;
+}) {
+  const sourceType = String(column.field_type ?? "").trim().toLowerCase();
+  const options = ledgerPushOptions({ canPost: true, sourceType, currency: String(column.currency ?? "").trim().toUpperCase(), links, targetTables });
+  const value = column.ledger_postings ?? [];
+  const needsDate = sourceType === "text";
+  const offered = (posting: LedgerPostingDefinition) => options.some((option) => option.key === postingKey(posting))
+    && (needsDate ? dates.includes(posting.date_column) : !posting.date_column);
+  const postings = value.filter(offered);
+
+  // Drop choices no longer offered (a link or date column was removed).
+  useEffect(() => { if (postings.length !== value.length) onChange(postings); }, [postings, value, onChange]);
+
+  const posting = (key: string, date_column = needsDate ? dates[0] ?? "" : ""): LedgerPostingDefinition | null => {
     const option = options.find((candidate) => candidate.key === key);
-    return option ? { link_column: option.link, target_column: option.target, date_column } : null;
+    return option ? { link_column: option.link ?? onAddLink(option.table), target_column: option.target, date_column } : null;
   };
   const unused = options.filter((option) => !postings.some((existing) => postingKey(existing) === option.key));
   const replace = (index: number, next: LedgerPostingDefinition | null) => {
     if (next) onChange(postings.map((existing, position) => position === index ? next : existing));
   };
-  const role = keeps ? "keep" : booleanLedger === 1 ? "any" : booleanLedger === 2 ? "all" : postings.length ? "post" : "none";
-  const pick = (next: string) => {
-    onKeepsChange(next === "keep");
-    onBooleanLedgerChange(next === "any" ? 1 : next === "all" ? 2 : 0);
-    const first = next === "post" ? posting(options[0].key) : null;
-    onChange(first ? [first] : []);
-  };
-  const postBlocked = needsDate && dates.length === 0;
-  return <div className="space-y-2">
-    <Label>{tr("builder-ledger")}</Label>
-    <Select value={role} onValueChange={pick}>
-      <SelectTrigger><SelectValue /></SelectTrigger>
-      <SelectContent>
-        <SelectItem value="none">{tr("builder-ledger-none")}</SelectItem>
-        {canKeep && <SelectItem value="keep">{tr("builder-ledger-keep")}</SelectItem>}
-        {canKeepBoolean && <SelectItem value="any">{tr("builder-ledger-keep-any")}</SelectItem>}
-        {canKeepBoolean && <SelectItem value="all">{tr("builder-ledger-keep-all")}</SelectItem>}
-        {options.length > 0 && <SelectItem value="post" disabled={postBlocked}>{tr("builder-ledger-post")}</SelectItem>}
-      </SelectContent>
-    </Select>
-    {role === "keep" && <p className="text-sm text-muted-foreground">{tr("builder-ledger-keep-hint")}</p>}
-    {(role === "any" || role === "all") && <p className="text-sm text-muted-foreground">{tr("builder-ledger-keep-boolean-hint")}</p>}
-    {role === "post" && <p className="text-sm text-muted-foreground">{tr("builder-ledger-post-hint")}</p>}
-    {role === "none" && options.length > 0 && postBlocked && <p className="text-sm text-muted-foreground">{tr("builder-posting-no-dates")}</p>}
-    {postings.map((current, index) => <div key={postingKey(current)} className="space-y-2 rounded border p-2">
-      <Label>{tr("builder-posting-target")}</Label>
-      <div className="flex items-center gap-2">
-        <Select value={postingKey(current)} onValueChange={(key) => replace(index, posting(key, current.date_column))}>
-          <SelectTrigger><SelectValue /></SelectTrigger>
-          <SelectContent>{options.filter((option) => option.key === postingKey(current) || unused.includes(option))
-            .map((option) => <SelectItem key={option.key} value={option.key}>{option.link} → {option.target}</SelectItem>)}</SelectContent>
-        </Select>
-        <Button type="button" size="sm" variant="ghost" onClick={() => onChange(postings.filter((_, position) => position !== index))}>{tr("common-remove")}</Button>
-      </div>
+  const add = (key: string) => { const next = posting(key); if (next) onChange([...postings, next]); };
+  const reason = pushBlocked(options, sourceType, dates);
+  return <div className="order-last basis-full space-y-2 pl-2">
+    <p className="text-sm text-muted-foreground">{tr("builder-push")}</p>
+    {reason && <p className="text-sm text-destructive">{reason}</p>}
+    {postings.map((current, index) => <div key={postingKey(current)} className="flex flex-wrap items-center gap-2">
+      <Select value={postingKey(current)} disabled={disabled} onValueChange={(key) => replace(index, posting(key, current.date_column))}>
+        <SelectTrigger className="w-auto min-w-48"><SelectValue /></SelectTrigger>
+        <SelectContent>{options.filter((option) => option.key === postingKey(current) || unused.includes(option))
+          .map((option) => <SelectItem key={option.key} value={option.key}>{option.label}</SelectItem>)}</SelectContent>
+      </Select>
       {needsDate && <>
-        <Label>{tr("builder-posting-date")}</Label>
-        <Select value={current.date_column} onValueChange={(date_column) => replace(index, { ...current, date_column })}>
-          <SelectTrigger><SelectValue /></SelectTrigger>
+        <span className="text-sm text-muted-foreground">{tr("builder-posting-date")}</span>
+        <Select value={current.date_column} disabled={disabled} onValueChange={(date_column) => replace(index, { ...current, date_column })}>
+          <SelectTrigger className="w-auto min-w-32"><SelectValue /></SelectTrigger>
           <SelectContent>{dates.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
         </Select>
       </>}
+      <Button type="button" size="icon" variant="ghost" disabled={disabled} aria-label={tr("common-remove")} title={tr("common-remove")}
+        onClick={() => onChange(postings.filter((_, position) => position !== index))}><X /></Button>
     </div>)}
-    {role === "post" && unused.length > 0 && <Button type="button" size="sm" variant="outline"
-      onClick={() => { const next = posting(unused[0].key); if (next) onChange([...postings, next]); }}>{tr("builder-posting-add")}</Button>}
+    {unused.length > 0 && <Select key={postings.length} value="" disabled={disabled} onValueChange={add}>
+      <SelectTrigger className="w-auto min-w-48"><SelectValue placeholder={tr("builder-posting-target")} /></SelectTrigger>
+      <SelectContent>{unused.map((option) => <SelectItem key={option.key} value={option.key}>{option.label}</SelectItem>)}</SelectContent>
+    </Select>}
   </div>;
+}
+
+/** Name of the first staged column that pushes to a ledger but has none chosen. */
+export function pushWithoutLedger(columns: Array<{ name: string; pushes?: boolean; ledger_postings?: LedgerPostingDefinition[] }>) {
+  return columns.find((column) => column.pushes && !column.ledger_postings?.length)?.name ?? "";
 }

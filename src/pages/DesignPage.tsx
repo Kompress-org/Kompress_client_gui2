@@ -1,8 +1,8 @@
 import { canSourceColumn, sourcedSourceTablesFromDetails } from "@/lib/sourcedDefinition";
 import { SourcedDefinitionEditor } from "@/components/forms/SourcedDefinitionEditor";
 import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
-import type { ConversionDefinition, LedgerPostingDefinition } from "@/api/tauri";
-import { LedgerPostingFields, POSTABLE_TYPES, type BooleanLedger } from "@/components/design/LedgerPostingFields";
+import type { ConversionDefinition } from "@/api/tauri";
+import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/components/design/LedgerPostingFields";
 import { actionIn } from "@/lib/keybindings";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
@@ -42,7 +42,7 @@ import { currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTar
 
 import { PhysicalDefinitionEditor } from "@/components/forms/PhysicalDefinitionEditor";
 import { CashRoundingSettings } from "@/components/forms/CashRoundingSettings";
-import { initialPhysicalEntries, physicalRoot, physicalReplacement, type PhysicalEntry } from "@/lib/physicalDefinition";
+import { initialPhysicalEntries, physicalRoot, physicalReplacement, type NewPhysicalColumn, type PhysicalEntry } from "@/lib/physicalDefinition";
 
 import { expandedRemovalIds } from "@/lib/columnRemoval";
 import { parseBlueprintDraft, type BlueprintCreatedTable, type BlueprintSource } from "@/lib/blueprintDraft";
@@ -192,7 +192,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [newLinkTarget, setNewLinkTarget] = useState("");
   const [newFromLink, setNewFromLink] = useState("");
   const [newConversion, setNewConversion] = useState<ConversionDefinition | null>(null);
-  const [newPostings, setNewPostings] = useState<LedgerPostingDefinition[]>([]);
+  const [newPush, setNewPush] = useState(false);
   const [newPerRow, setNewPerRow] = useState<PerRowCurrency | null>(null);
   const [newFromSource, setNewFromSource] = useState("");
 
@@ -280,6 +280,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     ? columns.filter((column) => physicalRetainedIds.has(physicalRoot(column, columns).column_id)) : columns;
   const formPendingColumns = editingPhysicalDefinition
     ? physicalRows.filter((row) => row.kind === "new").map((row) => row.column) : staged;
+  const formRequiredDates = [...formExistingColumns, ...formPendingColumns]
+    .filter((column) => column.field_type === "date" && column.required).map((column) => column.name);
   const presentationColumns = useMemo(() => {
     const columnsById = new Map(columns.map((column) => [column.column_id, column]));
     return stagedColumnOrder.map((columnId) => columnsById.get(columnId)).filter((column): column is DetailColumn => !!column);
@@ -674,7 +676,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         rounded: !isProjection && requiresCurrency && newRounded,
         currency: isProjection ? "" : currency,
         conversion: selectedType === "money" && newConversion ? { ...newConversion, target_currency: newConversion.target_currency || (modules.configuration?.accounting_currency ?? "") } : null,
-        ledger_postings: !isGlobalTable && POSTABLE_TYPES.has(selectedType) && !newQuantityLedger && !newBooleanLedger ? newPostings : [],
+        pushes: !isGlobalTable && POSTABLE_TYPES.has(selectedType) && !newQuantityLedger && !newBooleanLedger && newPush, ledger_postings: [],
         row_currency: requiresCurrency && !isProjection && newPerRow ? rowCurrencyDefinition(newPerRow) : null,
     };
     if (editingPhysicalDefinition) {
@@ -686,7 +688,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
     setNewName("");
     setNewCurrency("");
-    setNewPerRow(null); setNewConversion(null); setNewPostings([]);
+    setNewPerRow(null); setNewConversion(null); setNewPush(false);
     setNewIndexed(false);
     setNewQuantityLedger(false);
     setNewBooleanLedger(0);
@@ -694,6 +696,24 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setNewRounded(false);
     setError("");
     setOk(tr("msg-column-staged"));
+  }
+
+  /** Stages a link column to `target`, for a ledger push that needs one. */
+  function addLinkColumn(target: string): string {
+    const taken = new Set([...formExistingColumns, ...formPendingColumns].map((column) => column.name));
+    let name = target;
+    for (let suffix = 2; taken.has(name); suffix++) name = `${target}_${suffix}`;
+    const link = {
+      name, field_type: `link(${target})`, linked_value: null, indexed: false, quantity_ledger: false, boolean_ledger: 0 as const,
+      required: false, rounded: false, currency: "", conversion: null, ledger_postings: [], row_currency: null,
+    };
+    if (editingPhysicalDefinition) {
+      setPhysicalRows((current) => [...current, { kind: "new", key: crypto.randomUUID(), column: link }]);
+      setPhysicalDirty(true);
+    } else {
+      setStaged((prev) => [...prev, link]);
+    }
+    return name;
   }
 
   function changeNewGroupType(value: string) {
@@ -772,6 +792,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     const effectiveNewName = newTableName.trim();
     const isRename = operation === "rename" && !!effectiveNewName && effectiveNewName !== table;
     const stagedColumns = operation === "add" ? staged : [];
+    const noLedger = pushWithoutLedger(stagedColumns);
+    if (noLedger) { setError(tr("builder-push-pick-ledger", { name: noLedger })); return; }
     if (stagedColumns.length === 0 && removals.length === 0 && !isRename) {
       setError(tr("msg-stage-an-addition-removal-or-table-rename-first"));
       return;
@@ -824,6 +846,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   async function savePhysicalDefinition() {
     if (busy || !canManageTables || !canReplaceDefinition || hasData || !physicalDirty) return;
     const additions = physicalRows.filter((row) => row.kind === "new");
+    const noLedger = pushWithoutLedger(additions.map((row) => row.column as NewPhysicalColumn));
+    if (noLedger) { setError(tr("builder-push-pick-ledger", { name: noLedger })); return; }
     if (additions.length > 0 && (!canAddColumns || modules.loading || modules.error
       || additions.some((row) => !moduleAllowsFieldType(modules.configuration, row.column.linked_value ? "from" : row.column.field_type)))) {
       setError(modules.error || tr("modules-type-unavailable"));
@@ -1537,11 +1561,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     )}
                     {newType === "money" && <MoneyConversionFields value={newConversion} onChange={setNewConversion}
                       currency={modules.configuration?.accounting_currency ?? ""} dates={[...formExistingColumns, ...formPendingColumns].filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} enabled={!!modules.configuration?.effective_modules.includes(EXCHANGE_RATES_MODULE) && !isGlobalTable} />}
-                    {newType !== "from" && <LedgerPostingFields value={newPostings} onChange={setNewPostings}
-                      keeps={newQuantityLedger} onKeepsChange={setNewQuantityLedger} booleanLedger={newBooleanLedger} onBooleanLedgerChange={setNewBooleanLedger}
-                      canKeepBoolean={!isGlobalTable && !!(newTypeMeta.allows_boolean_ledger ?? newTypeMeta.allowsBooleanLedger)} canPost={!isGlobalTable && POSTABLE_TYPES.has(newConcreteType.trim().toLowerCase())}
-                      canKeep={!isGlobalTable && (newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) !== false} sourceType={newConcreteType.trim().toLowerCase()} currency={newCurrency.trim().toUpperCase()} links={availableFromLinks} targetTables={ledgerTargetTables}
-                      dates={[...formExistingColumns, ...formPendingColumns].filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} />}
                     {newPerRow && newTypeRequiresCurrency && (
                       <PerRowCurrencyFields value={newPerRow} onChange={setNewPerRow} links={availableFromLinks}
                         sourceColumnsOf={(target) => currencySourceTables.find((sourceTable) => sourceTable.name === target)?.columns ?? []} />
@@ -1559,6 +1578,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         </span>
                       </span>
                     </Label>
+                    {newType !== "from" && <LedgerRoleField disabled={newPush}
+                      keeps={newQuantityLedger} onKeepsChange={setNewQuantityLedger} booleanLedger={newBooleanLedger} onBooleanLedgerChange={setNewBooleanLedger}
+                      canKeepBoolean={!isGlobalTable && !!(newTypeMeta.allows_boolean_ledger ?? newTypeMeta.allowsBooleanLedger)}
+                      canKeep={!isGlobalTable && (newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) !== false} />}
+                    {!isGlobalTable && POSTABLE_TYPES.has(newConcreteType.trim().toLowerCase()) && <LedgerPushToggle checked={newPush} onChange={setNewPush}
+                      options={ledgerPushOptions({ canPost: true, sourceType: newConcreteType.trim().toLowerCase(),
+                        currency: newCurrency.trim().toUpperCase(), links: availableFromLinks, targetTables: ledgerTargetTables })}
+                      sourceType={newConcreteType.trim().toLowerCase()} disabled={newQuantityLedger || !!newBooleanLedger} dates={formRequiredDates} />}
                     <Disclosure className="rounded-md border px-3 py-2">
                       <DisclosureTrigger className="cursor-pointer text-sm font-medium">
                         {tr("design-advanced-column-options")}
@@ -2051,6 +2078,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             {addColumnEditor}
             {editingPhysicalDefinition ? (
               <PhysicalDefinitionEditor sourceTables={sourcedSourceTables} rows={physicalRows} original={physicalOriginal}
+                ledgerLinks={availableFromLinks} ledgerTargetTables={ledgerTargetTables} ledgerDates={formRequiredDates} onAddLink={addLinkColumn}
                 disabled={busy || !canManageTables} dirty={physicalDirty}
                 draggedKey={draggedColumn} dropTarget={columnDropTarget}
                 onDrag={(event, key) => beginColumnDrag(event, key, (reorder) => {
@@ -2070,7 +2098,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 <CardContent className="space-y-3">
                   {staged.map((column, index) => (
                     <div key={index} data-reorder-column={String(index)}
-                      className={`relative flex items-center gap-2 rounded-md border px-3 py-2 ${draggedColumn === String(index) ? "opacity-50" : ""}`}>
+                      className={`relative flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 ${draggedColumn === String(index) ? "opacity-50" : ""}`}>
                       {columnDropTarget?.id === String(index) && draggedColumn !== String(index) && (
                         <div className={`pointer-events-none absolute inset-x-0 h-0.5 bg-primary ${columnDropTarget.after ? "-bottom-1.5" : "-top-1.5"}`} />
                       )}
@@ -2091,7 +2119,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       {canSourceColumn(column) && <SourcedDefinitionEditor
                         value={column.sourced_value} fieldType={column.field_type} currency={column.currency} tables={sourcedSourceTables} disabled={busy}
                         onChange={(value) => setStaged((current) => current.map((entry, position) => position === index ? { ...entry, sourced_value: value } : entry))} />}
-                      {(column.ledger_postings ?? []).map((posting) => <Badge key={`${posting.link_column}.${posting.target_column}`} variant="outline">{tr("builder-posting-generated", { target: `${posting.link_column}.${posting.target_column}` })}</Badge>)}
                       {column.conversion && <Badge variant="outline">{tr("builder-conversion-generated", { name: column.conversion.column || `${column.name} in ${column.conversion.target_currency}` })}</Badge>}
                       <Button
                         size="icon"
@@ -2115,6 +2142,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       <Button size="sm" variant="ghost" onClick={() => removeStagedColumn(index)}>
                         {tr("common-remove")}
                       </Button>
+                      {(column.pushes || !!column.ledger_postings?.length) && <LedgerPushTargets column={column} links={availableFromLinks} targetTables={ledgerTargetTables}
+                        onAddLink={addLinkColumn} dates={formRequiredDates} disabled={busy}
+                        onChange={(postings) => setStaged((current) => current.map((entry, position) => position === index ? { ...entry, ledger_postings: postings } : entry))} />}
                     </div>
                   ))}
                   {staged.length === 0 && (

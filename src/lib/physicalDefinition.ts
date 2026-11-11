@@ -25,6 +25,8 @@ export type NewPhysicalColumn = {
   row_currency?: RowCurrencyDefinition | null;
   conversion?: ConversionDefinition | null;
   ledger_postings?: LedgerPostingDefinition[];
+  /** UI only: "Push to ledger" was ticked; the ledgers are chosen on the staged column. */
+  pushes?: boolean;
 };
 
 export type PhysicalEntry =
