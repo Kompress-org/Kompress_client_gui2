@@ -1,4 +1,3 @@
-import { orderSourcedValueFields, parseValueSourceOptions } from "./sourcedValues.ts";
 import { parseCompanionRole } from "../currencyConversion";
 import { parseCompanyDirectory } from "./companies.ts";
 import type { FieldDefinition } from "./state";
@@ -38,9 +37,7 @@ export function buildRecordFieldDefinitions(
   for (const column of columns) {
     const behavior = columnBehaviors[column.name];
     const hiddenFromForms = behavior?.hidden_from_forms ?? behavior?.hiddenFromForms ?? false;
-    const sourceLink = Object.values(columnBehaviors).some((candidate: any) =>
-      (candidate.value_source_options ?? []).some((option: any) => option.link_column === column.name));
-    if (hiddenFromForms && !sourceLink) continue;
+    if (hiddenFromForms) continue;
     if (SYSTEM_COLUMNS.has(column.name)) continue;
     const logicalType = currentTypes[column.name] ?? column.field_type ?? "";
     const isLink = logicalType.toLowerCase().startsWith("link(");
@@ -67,9 +64,6 @@ export function buildRecordFieldDefinitions(
     const linkedValue = projections.get(column.name);
     const isComputed = !!(column.read_only ?? column.readOnly ?? behavior?.read_only ?? behavior?.readOnly) || !!linkedValue || isComputedScript;
     definitions.push({
-      ...(hiddenFromForms ? { hiddenFromForms: true } : {}),
-      ...(behavior?.sourced_by ? { sourcedBy: behavior.sourced_by } : {}),
-      ...(behavior?.value_source_options?.length ? { valueSource: { options: parseValueSourceOptions(behavior.value_source_options, profileDetails?.tables) } } : {}),
       ...(logicalType === "company_source" && generatedFrom ? { companySource: {
         linkColumn: generatedFrom,
         options: (behavior?.company_source_options ?? []).flatMap((option: any) => {
@@ -103,7 +97,7 @@ export function buildRecordFieldDefinitions(
       ? definitions.filter((field) => field.generatedFrom === "accounting").map((field) => field.dataKey) : [])].filter((key): key is string => !!key);
   }
 
-  for (const definition of [...definitions].filter((field) => field.isLink && !field.hiddenFromForms)) {
+  for (const definition of [...definitions].filter((field) => field.isLink)) {
     const targetDetail = (profileDetails?.tables ?? []).find((table: any) => table.name === definition.linkTargetTable);
     const displayColumns = definition.linkDisplayColumns ?? [];
     for (let index = 1; index < displayColumns.length; index += 1) {
@@ -145,5 +139,5 @@ export function buildRecordFieldDefinitions(
     const parent = definitions.findIndex((field) => field.dataKey === companion.companySource!.linkColumn);
     definitions.splice(parent < 0 ? definitions.length : parent + 1, 0, companion);
   }
-  return orderSourcedValueFields(definitions);
+  return definitions;
 }

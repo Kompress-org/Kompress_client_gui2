@@ -64,12 +64,3 @@ test("linked values send inferred-type definitions and removals omit only remove
   } } });
   assert.deepEqual(physicalReplacement([]), { columns: [] });
 });
-
-test("replacement carries sourced declarations and retains their hidden companions through the parent", () => {
-  const sourced_value = { sources: [{ source: { Table: { table: "prices", column: "Cost" } } }, { source: { Manual: {} } }] };
-  const replacement = physicalReplacement([{ kind: "new", key: "price", column: { ...added, sourced_value } }]);
-  assert.deepEqual((replacement.columns[0].column as any).NewColumn.sourced_value, sourced_value);
-  const columns = [existing("1", "Price", { sourced_value }),
-    existing("2", "Origin", { generated_from: "Price" }), existing("3", "Supplier row", { generated_from: "Price" })];
-  assert.deepEqual(initialPhysicalEntries(columns).map((entry) => entry.column.name), ["Price"]);
-});

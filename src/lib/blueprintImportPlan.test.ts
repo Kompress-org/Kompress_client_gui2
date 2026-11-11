@@ -50,18 +50,6 @@ test("unknown actions and reports remain available without being counted as user
   assert.equal(summary.profile, null);
 });
 
-test("sourced import operations remain visible and do not rewrite portable snapshots", () => {
-  const blueprint = { tables: [{ name: "orders", global: false, value_sources: [
-    { output: "1", selector: "2", position: 0, option: "manual", source: "Manual" },
-  ] }] };
-  const before = structuredClone(blueprint);
-  const sourced = action("add", "profile/target/orders/value-sources", "Install sourced value metadata");
-  const summary = blueprintImportSummary([action("create", "profile/target/orders"), sourced], blueprint, "target");
-  assert.deepEqual(summary.created, ["orders"]);
-  assert.deepEqual(summary.configuration, [sourced]);
-  assert.deepEqual(blueprint, before);
-});
-
 test("global table conflicts retain structured differences and shared status", () => {
   const differences = { only_in_blueprint: [], only_stored: ["Firma"], changed_columns: [], column_order_differs: false, other_parts: [] };
   const input: BlueprintImportAction = { ...action("conflict", "global/adresar"), differences };

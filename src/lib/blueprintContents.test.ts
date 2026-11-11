@@ -70,7 +70,7 @@ test("families preserve scope and unresolved references stay visible", () => {
   assert.deepEqual(blueprintContents({ tables: [child] }).families, [{ from: "global.lines", to: "global.invoice" }]);
   assert.equal(blueprintColumnLabel(child, "missing_column"), "missing_column");
   assert.equal(blueprintColumnLabel(undefined, "1"), "1");
-  assert.deepEqual(blueprintContents({ tables: [] }), { scripts: [], validations: [], links: [], projections: [], valueSources: [], families: [], bindings: [] });
+  assert.deepEqual(blueprintContents({ tables: [] }), { scripts: [], validations: [], links: [], projections: [], families: [], bindings: [] });
 });
 
 test("plain tables have no empty script, validation, relationship or invoice disclosures", () => {
@@ -137,20 +137,4 @@ test("report drafts are visible as individual blueprint definitions", () => {
   assert.equal(rows[0].kind, "report");
   assert.equal(rows[0].report, report);
   assert.equal(rows[0].counts.definition, 1);
-});
-
-test("sourced relationships display public selector and option aliases and source columns", () => {
-  const prices = table("prices", false, "Supplier cost");
-  const orders: any = table("orders", false, "Price");
-  orders.columns.push({ physical_name: "2", display_name: "Origin", option_aliases: [{ canonical_value: "prices", display_alias: "Supplier prices" }] });
-  orders.value_sources = [
-    { output: "1", selector: "2", position: 0, option: "prices", source: { Table: { global: false, table: "prices", column: "1", link: "3" } } },
-    { output: "1", selector: "2", position: 1, option: "manual", source: "Manual" },
-  ];
-  const input = { tables: [prices, orders] };
-  assert.deepEqual(blueprintContents(input).valueSources, [
-    { from: "orders.Price", selector: "Origin", option: "Supplier prices", to: "prices.Supplier cost" },
-    { from: "orders.Price", selector: "Origin", option: "manual", to: null },
-  ]);
-  assert.equal(blueprintContentRows(input)[1].counts.relationships, 2);
 });

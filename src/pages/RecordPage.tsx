@@ -1,5 +1,3 @@
-import { SourcedValueInput } from "@/components/records/SourcedValueInput";
-import { applySourcedValuePayload, selectedValueSource, sourcedValueUsesOrdinaryInput, ValueSourceKind } from "@/lib/forms/sourcedValues";
 import { AccountNumber } from "@/components/accounting/AccountNumber";
 import { useKeybindingSettings } from "@/lib/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerKeymapBlocker, subscribeUnhandledPlainKeys } from "@/lib/keybindings";
@@ -773,7 +771,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     return form.fields.map((def, idx) => {
       const value = def.fixedCurrency ?? form.values[idx] ?? "";
       // Validation-driven diagnostic takes precedence over semantic diagnostics
-      const validation = sourcedValueUsesOrdinaryInput(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "") ? fieldValidations[idx] : null;
+      const validation = fieldValidations[idx];
       let diagnostic = "";
       let diagnosticLevel: "error" | "warning" | "" = "";
       if (validation) {
@@ -818,11 +816,11 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
         modified,
         isBoolean,
         linkDisplay: form.linkDisplayMap[idx] === undefined ? undefined : form.linkDisplayMap[idx].split(" · ").map((part, index) => formatFieldValue(part, def.linkDisplayTypes?.[index] ?? "text")).join(" · "),
-        filterLocked: !sourcedValueUsesOrdinaryInput(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "") || isFilterLockedField(form, idx) || conversionInputLocked(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? ""),
+        filterLocked: isFilterLockedField(form, idx) || conversionInputLocked(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? ""),
         isComputedScript: computedSet.has(def.dataKey),
-        choices: def.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validation) ?? (def.valueSource ? ["", ...def.valueSource.options.map((option) => option.value)] : def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
+        choices: def.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validation) ?? (def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
       };
-    }).filter((field) => !field.def.hiddenFromForms);
+    });
   }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder, pricingCatalog.tables, currencyCodes]);
 
   // A row's currency follows the source its link field points at.
@@ -1403,7 +1401,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     const validationError = validateFormBeforeSave(
       form.fields.map((f) => ({ dataKey: f.dataKey, dataType: f.dataType })),
       form.values,
-      fieldValidationsRef.current.map((validation, index) => form.fields[index]?.linkedValue || !sourcedValueUsesOrdinaryInput(form.fields, form.fields[index], (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "")
+      fieldValidationsRef.current.map((validation, index) => form.fields[index]?.linkedValue
         || tableScriptsRef.current.some((script) => script.clientEvaluable && script.targetColumn === form.fields[index]?.dataKey) ? null : validation),
     );
     if (validationError) {
@@ -1419,7 +1417,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     }
     // 2) Hard semantic checks (decimal strict, etc.) — always enforced
     for (let i = 0; i < form.fields.length; i++) {
-      if (!sourcedValueUsesOrdinaryInput(form.fields, form.fields[i], (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "")) continue;
       if (form.referenceDisplayFields.has(i) || form.childReferenceFields.has(i)) continue;
       if (form.serverOwnedFields.has(i) || form.quantityLedgerFields.has(i)) continue;
       // Skip computed Steel targets — server recomputes them (mirrors FormState::canonical_row_data filter)
@@ -1461,7 +1458,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
         data[f.dataKey] = form.values[idx] ?? "";
       });
       Object.assign(data, pendingPricingLinks);
-      applySourcedValuePayload(form.fields, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "", data, form.resolvedLinks);
       let savedRecordId = form.id;
       let committedForm = form;
       const pricingChoices = pricing.choicesForSave();
@@ -2152,15 +2148,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
                       </div>
 
                       <div className="record-field-value">
-                          {f.def.sourcedBy && !sourcedValueUsesOrdinaryInput(form.fields, f.def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "") ? (() => {
-                            const source = selectedValueSource(form.fields, f.def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "");
-                            const linkIndex = source?.kind === ValueSourceKind.Table ? form.fields.findIndex((field) => field.dataKey === source.linkColumn) : -1;
-                            return <SourcedValueInput profile={profile} source={source} value={f.value} type={f.def.dataType}
-                              link={form.values[linkIndex] ?? ""} display={form.linkDisplayMap[linkIndex]}
-                              editable={editing && !viewingArchived && !mutationGuard && (form.id ? recordAccess.canUpdate : recordAccess.canInsert)}
-                              onSelect={(id, values) => updateLinkField(linkIndex, id, values)}
-                              onClear={() => linkIndex >= 0 && updateField(form.fields[linkIndex].dataKey, "")} />;
-                          })() : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.catalogReference ? (
+                          {fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.catalogReference ? (
                             <div data-record-field-editor>
                               <CatalogReferenceInput value={f.value} choices={catalogReferenceChoices(pricingCatalog.tables, f.def.catalogReference)}
                                 onChange={(value) => updateField(f.def.dataKey, value)} label={f.def.originalDisplayName}

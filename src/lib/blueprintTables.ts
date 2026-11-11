@@ -1,11 +1,9 @@
-import type { PortableValueSource } from "./blueprintDraft";
 import { blueprintDocuments } from "./blueprintDraft";
 
 export type BlueprintTable = {
   name: string;
   global: boolean;
   columns: Array<{ field_type: string }>;
-  value_sources?: PortableValueSource[];
   accounting?: unknown;
   root_table?: string | null;
   links: Array<{ target_table: string; target_global: boolean }>;
@@ -79,8 +77,7 @@ export function blueprintTableRemovalBlockers(blueprint: Blueprint, target: Blue
       blockers.add(table.name);
     }
     if ((table.global === target.global && sameName(table.root_table))
-      || table.links.some((link) => link.target_global === target.global && sameName(link.target_table))
-      || table.value_sources?.some(({ source }) => source !== "Manual" && source.Table.global === target.global && sameName(source.Table.table))) {
+      || table.links.some((link) => link.target_global === target.global && sameName(link.target_table))) {
       blockers.add(table.name);
     }
     // Script dependencies are not listed in the portable format. Keep tables

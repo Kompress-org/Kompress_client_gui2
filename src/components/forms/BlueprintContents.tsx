@@ -196,15 +196,12 @@ function ExpandedContents({ blueprint, row, category }: { blueprint: any; row: B
     {category === "validations" && <Section title="nav-validations" count={contents.validations.length} separate>
       <ValidationDetails validations={contents.validations} />
     </Section>}
-    {category === "relationships" && <Section title="blueprint-detail-relationships" count={contents.links.length + contents.projections.length + contents.valueSources.length + contents.families.length}>
+    {category === "relationships" && <Section title="blueprint-detail-relationships" count={contents.links.length + contents.projections.length + contents.families.length}>
       {contents.links.map((link, index) => <p key={`link-${index}`} className="break-words"><Badge variant="secondary">{tr("blueprint-detail-link")}</Badge> {link.from} → {link.to}</p>)}
       {contents.projections.map((projection, index) => <div key={`projection-${index}`} className="break-words">
         <Badge variant="secondary">{tr("builder-from-type")}</Badge> {projection.from} ← {projection.to}
         <p className="text-muted-foreground">{tr("builder-from-link-column")}: {projection.through}</p>
       </div>)}
-      {contents.valueSources.map((source, index) => <p key={`source-${index}`} className="break-words">
-        <Badge variant="secondary">{tr("sourced-definition")}</Badge> {source.from} ← {source.to ?? tr("sourced-manual")} · {source.selector}: {source.option}
-      </p>)}
       {contents.families.map((family, index) => <p key={`family-${index}`} className="break-words"><Badge variant="outline">{tr("blueprint-detail-separate")}</Badge> {family.from} → {tr("blueprint-detail-root")}: {family.to}</p>)}
     </Section>}
     {category === "templates" && <Section title="blueprint-detail-templates" count={row.templates.length} separate>

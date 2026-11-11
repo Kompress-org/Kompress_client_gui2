@@ -1,6 +1,3 @@
-import { parseValueSourceOptions, ValueSourceKind } from "@/lib/forms/sourcedValues";
-import { SourcedDefinitionEditor } from "@/components/forms/SourcedDefinitionEditor";
-import { canSourceColumn, sourcedGeneratedColumns, sourcedSourceTablesFromDetails } from "@/lib/sourcedDefinition";
 import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
 import type { ConversionDefinition } from "@/api/tauri";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/components/design/LedgerPostingFields";
@@ -91,7 +88,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [foreignCurrencies, setForeignCurrencies] = useState<string[]>([]);
   const [rowDisplayColumns, setRowDisplayColumns] = useState<string[]>([]);
   const [columns, setColumns] = useState<any[]>([]);
-  const [sourceOptionAliases, setSourceOptionAliases] = useState<import("@/lib/blueprintDraft").TableCreationDraft["sourceOptionAliases"]>({});
   const [generatedAliases, setGeneratedAliases] = useState<Record<string, string>>({});
   const [pendingName, setPendingName] = useState("");
   const [pendingType, setPendingType] = useState("text");
@@ -116,7 +112,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [typeMeta, setTypeMeta] = useState<Record<string, any>>({});
   const [typeGroups, setTypeGroups] = useState<Record<string, string[]>>({});
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
-  const [sourcedSourceTables, setSourcedSourceTables] = useState<ProjectionSourceTable[]>([]);
   const [projectionSourceTables, setProjectionSourceTables] = useState<ProjectionSourceTable[]>([]);
   const [ledgerTargetTables, setLedgerTargetTables] = useState<LedgerTargetTable[]>([]);
   const [currencySourceTables, setCurrencySourceTables] = useState<ProjectionSourceTable[]>([]);
@@ -150,7 +145,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     setLinkTargets([]);
     setProjectionSourceTables([]);
     setLedgerTargetTables([]);
-    setSourcedSourceTables([]);
     setCurrencySourceTables([]);
     const detailsProfile = targetProfile || sharedProfileName;
     Promise.all([
@@ -162,7 +156,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       setLinkTargets(availableTargets);
       setProjectionSourceTables(projectionSourceTablesFromDetails(details, availableTargets));
       setLedgerTargetTables(ledgerTargetTablesFromDetails(details, availableTargets));
-      setSourcedSourceTables(sourcedSourceTablesFromDetails(details, availableTargets));
       setCurrencySourceTables(currencySourceTablesFromDetails(details, availableTargets));
       setPendingLinkTarget((current) => availableTargets.includes(current) ? current : "");
     }).catch(() => {});
@@ -235,7 +228,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         setNewProfile(!draft.global && !profs.includes(target));
         setNewProfileName(target === "global" ? "" : target);
         setColumns(draft.columns);
-        setSourceOptionAliases(draft.sourceOptionAliases ?? {});
         setGeneratedAliases(draft.generatedAliases);
         setGeneratedIndexes(draft.generatedIndexes);
         setRowDisplayColumns(draft.rowDisplayColumns);
@@ -312,7 +304,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   function generatedColumnsFor(column: any) {
     const fieldType = String(column.field_type ?? "").toLowerCase();
     const baseType = fieldType.split("(", 1)[0];
-    const generated: any[] = [...(column.generated_columns ?? typeMeta[baseType]?.generated_columns ?? typeMeta[baseType]?.generatedColumns ?? []), ...sourcedGeneratedColumns(column.name, column.sourced_value)];
+    const generated: any[] = column.generated_columns ?? typeMeta[baseType]?.generated_columns ?? typeMeta[baseType]?.generatedColumns ?? [];
     const defaultPrefix = `${baseType}_`;
     return generated.map((generatedColumn) => {
       const generatedName = String(generatedColumn.name ?? "");
@@ -406,7 +398,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     try {
       const res = await api.createTable({
         table_name: tableName.trim(),
-        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, sourced_value: c.sourced_value ?? undefined, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, conversion: c.conversion ? { ...c.conversion, target_currency: conversionCurrency } : undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined }),
+        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, conversion: c.conversion ? { ...c.conversion, target_currency: conversionCurrency } : undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined }),
         indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
@@ -422,31 +414,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
           setBlueprintSource({ ...blueprintSource, target: global ? blueprintSource.target : effProfile,
             created: { ...blueprintSource.created, [tableIndex]: { name, profile: effProfile, global } } });
         }
-        if (Object.keys(sourceOptionAliases ?? {}).length) {
-          try {
-            const details = await api.getProfileDetails(effProfile || sharedProfileName);
-            const created = details.tables?.find((candidate: any) => candidate.name === name);
-            let version = created?.row_version;
-            for (const column of columns.filter((column) => column.sourced_value)) {
-              const selector = created?.column_behaviors?.[column.name]?.sourced_by;
-              const behavior = created?.column_behaviors?.[selector];
-              if (!behavior) throw new Error(tr("sourced-alias-readback-failed"));
-              const options = parseValueSourceOptions(behavior.value_source_options);
-              const aliases = options.map((option) => {
-                const saved = sourceOptionAliases?.[column.name]?.find(({ source }) => option.kind === ValueSourceKind.Table
-                  ? "Table" in source && source.Table.table === option.table : "Manual" in source);
-                return { value: option.value, alias: saved?.alias ?? option.value };
-              });
-              const response = await api.setColumnOptionAliases({ profile_name: effProfile, table_name: name,
-                column_id: behavior.column_id, aliases, expected_row_version: version });
-              if (!response.success) throw new Error(response.message || tr("option-aliases-refused"));
-              version = response.row_version;
-            }
-          } catch (error) {
-            throw new Error(`${tr("sourced-alias-readback-failed")} ${translateError(error)}`);
-          }
-        }
-        setSourceOptionAliases({});
         setColumns([]); setGeneratedAliases({}); setGeneratedIndexes([]); setRowDisplayColumns([]); setTableName(""); setCreatedTable(name);
       } else showErrorDialog(res.sql || tr("ui-the-backend-refused-the-table"));
     } catch (e: any) { showErrorDialog(translateError(e)); } finally { setBusy(false); }
@@ -976,8 +943,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     </Button>
                   </div>
                 </div>
-                {canSourceColumn(col) && <SourcedDefinitionEditor value={col.sourced_value} fieldType={col.field_type} currency={col.currency}
-                  tables={sourcedSourceTables} disabled={busy} onChange={(value) => setColumns((current) => current.map((column, index) => index === idx ? { ...column, sourced_value: value } : column))} />}
                 {generatedColumns.map((generated) => (
                   <div
                     key={generated.source_name ?? generated.name}

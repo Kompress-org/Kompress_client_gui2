@@ -94,15 +94,14 @@ export function LedgerRoleField({ keeps, onKeepsChange, canKeep, booleanLedger, 
 }
 
 /** Why a column of `sourceType` cannot push into a ledger yet, or "". */
-function pushBlocked(options: LedgerPushOption[], sourceType: string, dates: string[]) {
-  return options.length === 0 ? tr("builder-push-no-ledgers")
-    : sourceType === "text" && dates.length === 0 ? tr("builder-posting-no-dates") : "";
+function pushBlocked(sourceType: string, dates: string[]) {
+  return sourceType === "text" && dates.length === 0 ? tr("builder-posting-no-dates") : "";
 }
 
 /** "Push to ledger": only the checkbox, in the form that stages a column. The
  * ledgers are chosen afterwards on the staged column, in `LedgerPushTargets`.
  * Inside a flex row of checkboxes a reason it is unavailable takes a line of
- * its own below it. Render it only for types that can push. */
+ * its own below it. Hidden while no ledger can take the column. */
 export function LedgerPushToggle({ checked, onChange, options, sourceType, dates, disabled }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
@@ -111,8 +110,10 @@ export function LedgerPushToggle({ checked, onChange, options, sourceType, dates
   dates: string[];
   disabled: boolean;
 }) {
-  const reason = disabled ? "" : pushBlocked(options, sourceType, dates);
-  useEffect(() => { if (checked && (disabled || reason)) onChange(false); }, [checked, disabled, reason, onChange]);
+  const reason = disabled ? "" : pushBlocked(sourceType, dates);
+  const unavailable = options.length === 0;
+  useEffect(() => { if (checked && (disabled || reason || unavailable)) onChange(false); }, [checked, disabled, reason, unavailable, onChange]);
+  if (unavailable) return null;
   return <>
     <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
       <Checkbox checked={checked} disabled={disabled || !!reason} onCheckedChange={(next) => onChange(!!next)} />
@@ -155,7 +156,7 @@ export function LedgerPushTargets({ column, onChange, links, targetTables, onAdd
     if (next) onChange(postings.map((existing, position) => position === index ? next : existing));
   };
   const add = (key: string) => { const next = posting(key); if (next) onChange([...postings, next]); };
-  const reason = pushBlocked(options, sourceType, dates);
+  const reason = pushBlocked(sourceType, dates);
   return <div className="order-last basis-full space-y-2 pl-2">
     <p className="text-sm text-muted-foreground">{tr("builder-push")}</p>
     {reason && <p className="text-sm text-destructive">{reason}</p>}

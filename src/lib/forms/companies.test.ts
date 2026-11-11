@@ -73,7 +73,6 @@ test("company source metadata supports empty searches, aliases and clearing the 
     { value: "Invalid", directory: 99 },
   ] } } }] }, "orders");
   assert.deepEqual(fields.map((field) => field.dataKey), ["Other", "Buyer", "Origin"]);
-  assert.equal(fields[2].valueSource, undefined);
   assert.equal(fields[2].isComputed, false);
   assert.equal(fields[2].companySource?.options.length, 2);
   const form = createEmptyFormState("profile", "orders", fields);

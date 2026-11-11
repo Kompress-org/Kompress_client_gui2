@@ -74,11 +74,3 @@ test("related aggregates protect unnamed intermediate tables on reverse FK paths
   assert.deepEqual(rows(globals)[2].blockers, ["Source"]);
   assert.deepEqual(rows([table("Anchor"), bridge, table("End")])[1].blockers, []);
 });
-
-test("sourced definitions prevent removing their source table even without a redundant link entry", () => {
-  const prices = { name: "prices", global: false, columns: [], links: [], scripts: [] };
-  const orders = { name: "orders", global: false, columns: [], links: [], scripts: [], value_sources: [
-    { output: "1", selector: "2", position: 0, option: "prices", source: { Table: { global: false, table: "prices", column: "7", link: "3" } } },
-  ] };
-  assert.deepEqual(blueprintTableRemovalBlockers({ tables: [prices, orders] }, prices), ["orders"]);
-});

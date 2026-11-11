@@ -52,14 +52,6 @@ export function blueprintContents(blueprint: any, selectedTables?: any[], select
         to: source ? `${tableLabel(source)}.${blueprintColumnLabel(source, projection.source_physical_column)}` : projection.source_physical_column,
       };
     })),
-    valueSources: tables.flatMap((table) => (table.value_sources ?? []).map((source: any) => {
-      const target = source.source === "Manual" ? null : findTable(source.source.Table.table, source.source.Table.global);
-      const selector = table.columns.find((column: any) => column.physical_name === source.selector);
-      return { from: `${tableLabel(table)}.${blueprintColumnLabel(table, source.output)}`,
-        selector: blueprintColumnLabel(table, source.selector),
-        option: selector?.option_aliases?.find((alias: any) => alias.canonical_value === source.option)?.display_alias ?? source.option,
-        to: target ? `${tableLabel(target)}.${blueprintColumnLabel(target, source.source.Table.column)}` : null };
-    })),
     families: tables.filter((table) => table.root_table).map((table) => ({
       from: tableLabel(table), to: `${table.global ? "global." : ""}${table.root_table}`,
     })),
@@ -103,7 +95,7 @@ export function blueprintContentRows(blueprint: any): BlueprintContentRow[] {
       definition: table.columns.length,
       scripts: table.scripts?.length ?? 0,
       validations: table.validations?.length ?? 0,
-      relationships: table.links.length + table.projections.length + (table.value_sources?.length ?? 0) + (table.root_table ? 1 : 0),
+      relationships: table.links.length + table.projections.length + (table.root_table ? 1 : 0),
       templates: templates.length + enabled.length + bindings.length,
     } };
   });
