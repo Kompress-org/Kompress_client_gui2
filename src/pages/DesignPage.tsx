@@ -192,7 +192,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [newLinkTarget, setNewLinkTarget] = useState("");
   const [newFromLink, setNewFromLink] = useState("");
   const [newConversion, setNewConversion] = useState<ConversionDefinition | null>(null);
-  const [newPosting, setNewPosting] = useState<LedgerPostingDefinition | null>(null);
+  const [newPostings, setNewPostings] = useState<LedgerPostingDefinition[]>([]);
   const [newPerRow, setNewPerRow] = useState<PerRowCurrency | null>(null);
   const [newFromSource, setNewFromSource] = useState("");
 
@@ -674,7 +674,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         rounded: !isProjection && requiresCurrency && newRounded,
         currency: isProjection ? "" : currency,
         conversion: selectedType === "money" && newConversion ? { ...newConversion, target_currency: newConversion.target_currency || (modules.configuration?.accounting_currency ?? "") } : null,
-        ledger_posting: !isGlobalTable && POSTABLE_TYPES.has(selectedType) && !newQuantityLedger && !newBooleanLedger ? newPosting : null,
+        ledger_postings: !isGlobalTable && POSTABLE_TYPES.has(selectedType) && !newQuantityLedger && !newBooleanLedger ? newPostings : [],
         row_currency: requiresCurrency && !isProjection && newPerRow ? rowCurrencyDefinition(newPerRow) : null,
     };
     if (editingPhysicalDefinition) {
@@ -686,7 +686,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
     setNewName("");
     setNewCurrency("");
-    setNewPerRow(null); setNewConversion(null); setNewPosting(null);
+    setNewPerRow(null); setNewConversion(null); setNewPostings([]);
     setNewIndexed(false);
     setNewQuantityLedger(false);
     setNewBooleanLedger(0);
@@ -787,7 +787,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     try {
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
-      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, sourced_value: c.sourced_value ?? undefined, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, ledger_posting: c.ledger_posting ?? undefined, required: c.required, rounding: c.rounded ? 1 : 0 });
+      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, sourced_value: c.sourced_value ?? undefined, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
         const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
         if (res.success) {
@@ -1537,7 +1537,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     )}
                     {newType === "money" && <MoneyConversionFields value={newConversion} onChange={setNewConversion}
                       currency={modules.configuration?.accounting_currency ?? ""} dates={[...formExistingColumns, ...formPendingColumns].filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} enabled={!!modules.configuration?.effective_modules.includes(EXCHANGE_RATES_MODULE) && !isGlobalTable} />}
-                    {newType !== "from" && <LedgerPostingFields value={newPosting} onChange={setNewPosting}
+                    {newType !== "from" && <LedgerPostingFields value={newPostings} onChange={setNewPostings}
                       keeps={newQuantityLedger} onKeepsChange={setNewQuantityLedger} booleanLedger={newBooleanLedger} onBooleanLedgerChange={setNewBooleanLedger}
                       canKeepBoolean={!isGlobalTable && !!(newTypeMeta.allows_boolean_ledger ?? newTypeMeta.allowsBooleanLedger)} canPost={!isGlobalTable && POSTABLE_TYPES.has(newConcreteType.trim().toLowerCase())}
                       canKeep={!isGlobalTable && (newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) !== false} sourceType={newConcreteType.trim().toLowerCase()} currency={newCurrency.trim().toUpperCase()} links={availableFromLinks} targetTables={ledgerTargetTables}
@@ -2091,7 +2091,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       {canSourceColumn(column) && <SourcedDefinitionEditor
                         value={column.sourced_value} fieldType={column.field_type} currency={column.currency} tables={sourcedSourceTables} disabled={busy}
                         onChange={(value) => setStaged((current) => current.map((entry, position) => position === index ? { ...entry, sourced_value: value } : entry))} />}
-                      {column.ledger_posting && <Badge variant="outline">{tr("builder-posting-generated", { target: `${column.ledger_posting.link_column}.${column.ledger_posting.target_column}` })}</Badge>}
+                      {(column.ledger_postings ?? []).map((posting) => <Badge key={`${posting.link_column}.${posting.target_column}`} variant="outline">{tr("builder-posting-generated", { target: `${posting.link_column}.${posting.target_column}` })}</Badge>)}
                       {column.conversion && <Badge variant="outline">{tr("builder-conversion-generated", { name: column.conversion.column || `${column.name} in ${column.conversion.target_currency}` })}</Badge>}
                       <Button
                         size="icon"

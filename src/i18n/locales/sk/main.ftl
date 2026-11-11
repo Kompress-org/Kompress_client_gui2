@@ -5272,6 +5272,7 @@ builder-ledger-keep-all = Je kniha (všetky) – pravda, len ak sú pravdivé v�
 builder-ledger-keep-boolean-hint = Prepojené tabuľky do tohto stĺpca zapisujú pravdu alebo nepravdu.
 builder-ledger-post-hint = Každý uložený riadok pošle svoju hodnotu do vybraného stĺpca prepojeného záznamu.
 builder-posting-target = Zapisovať do
+builder-posting-add = Pridať ďalšiu knihu
 builder-posting-date = Dátum z
 builder-posting-no-dates = Najprv pridajte povinný stĺpec typu Dátum.
 builder-posting-generated = Zapisuje do { $target }

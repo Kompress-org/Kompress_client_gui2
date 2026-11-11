@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { translate as tr } from "@/i18n";
 import type { LedgerPostingDefinition } from "@/api/tauri";
 import type { LedgerTarget, LedgerTargetTable, ProjectionLink } from "@/lib/linkProjections";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -31,11 +32,11 @@ const keyOf = (link: string, target: string) => `${link}\u0000${target}`;
 export type BooleanLedger = 0 | 1 | 2;
 
 /** A column's ledger role, as one choice: none, it is a ledger that linked
- * tables post into (quantity, or boolean any/all), or it posts into a ledger
- * of a linked table. */
+ * tables post into (quantity, or boolean any/all), or it posts into one or
+ * more ledgers of linked tables. */
 export function LedgerPostingFields({ value, onChange, keeps, onKeepsChange, canKeep, booleanLedger, onBooleanLedgerChange, canKeepBoolean, canPost, sourceType, currency, links, targetTables, dates }: {
-  value: LedgerPostingDefinition | null;
-  onChange: (value: LedgerPostingDefinition | null) => void;
+  value: LedgerPostingDefinition[];
+  onChange: (value: LedgerPostingDefinition[]) => void;
   keeps: boolean;
   onKeepsChange: (keeps: boolean) => void;
   canKeep: boolean;
@@ -53,24 +54,32 @@ export function LedgerPostingFields({ value, onChange, keeps, onKeepsChange, can
   const options = canPost ? links.flatMap((link) => (targetTables.find((table) => table.name === link.target)?.columns ?? [])
     .filter((column) => fits(sourceType, currency, column))
     .map((column) => ({ key: keyOf(link.name, column.name), link: link.name, target: column.name }))) : [];
-  const valid = !keeps && !booleanLedger && !!value && options.some((option) => option.key === keyOf(value.link_column, value.target_column))
-    && (needsDate ? dates.includes(value.date_column) : !value.date_column);
+  const postingKey = (posting: LedgerPostingDefinition) => keyOf(posting.link_column, posting.target_column);
+  const offered = (posting: LedgerPostingDefinition) => options.some((option) => option.key === postingKey(posting))
+    && (needsDate ? dates.includes(posting.date_column) : !posting.date_column);
+  const postings = keeps || booleanLedger ? [] : value.filter(offered);
 
-  // Drop a choice the form no longer offers (type, currency, link or date changed).
-  useEffect(() => { if (value && !valid) onChange(null); }, [value, valid, onChange]);
+  // Drop choices the form no longer offers (type, currency, link or date changed).
+  useEffect(() => { if (postings.length !== value.length) onChange(postings); }, [postings, value, onChange]);
   useEffect(() => { if (keeps && !canKeep) onKeepsChange(false); }, [keeps, canKeep, onKeepsChange]);
   useEffect(() => { if (booleanLedger && !canKeepBoolean) onBooleanLedgerChange(0); }, [booleanLedger, canKeepBoolean, onBooleanLedgerChange]);
 
   if (!canKeep && !canKeepBoolean && options.length === 0) return null;
-  const choose = (key: string) => {
+  const date = needsDate ? dates[0] ?? "" : "";
+  const posting = (key: string, date_column = date): LedgerPostingDefinition | null => {
     const option = options.find((candidate) => candidate.key === key);
-    if (option) onChange({ link_column: option.link, target_column: option.target, date_column: value?.date_column || (needsDate ? dates[0] ?? "" : "") });
+    return option ? { link_column: option.link, target_column: option.target, date_column } : null;
   };
-  const role = keeps ? "keep" : booleanLedger === 1 ? "any" : booleanLedger === 2 ? "all" : valid ? "post" : "none";
+  const unused = options.filter((option) => !postings.some((existing) => postingKey(existing) === option.key));
+  const replace = (index: number, next: LedgerPostingDefinition | null) => {
+    if (next) onChange(postings.map((existing, position) => position === index ? next : existing));
+  };
+  const role = keeps ? "keep" : booleanLedger === 1 ? "any" : booleanLedger === 2 ? "all" : postings.length ? "post" : "none";
   const pick = (next: string) => {
     onKeepsChange(next === "keep");
     onBooleanLedgerChange(next === "any" ? 1 : next === "all" ? 2 : 0);
-    if (next === "post") choose(options[0].key); else onChange(null);
+    const first = next === "post" ? posting(options[0].key) : null;
+    onChange(first ? [first] : []);
   };
   const postBlocked = needsDate && dates.length === 0;
   return <div className="space-y-2">
@@ -89,19 +98,25 @@ export function LedgerPostingFields({ value, onChange, keeps, onKeepsChange, can
     {(role === "any" || role === "all") && <p className="text-sm text-muted-foreground">{tr("builder-ledger-keep-boolean-hint")}</p>}
     {role === "post" && <p className="text-sm text-muted-foreground">{tr("builder-ledger-post-hint")}</p>}
     {role === "none" && options.length > 0 && postBlocked && <p className="text-sm text-muted-foreground">{tr("builder-posting-no-dates")}</p>}
-    {role === "post" && value && <>
-      <div className="space-y-2"><Label>{tr("builder-posting-target")}</Label>
-        <Select value={keyOf(value.link_column, value.target_column)} onValueChange={choose}>
+    {postings.map((current, index) => <div key={postingKey(current)} className="space-y-2 rounded border p-2">
+      <Label>{tr("builder-posting-target")}</Label>
+      <div className="flex items-center gap-2">
+        <Select value={postingKey(current)} onValueChange={(key) => replace(index, posting(key, current.date_column))}>
           <SelectTrigger><SelectValue /></SelectTrigger>
-          <SelectContent>{options.map((option) => <SelectItem key={option.key} value={option.key}>{option.link} → {option.target}</SelectItem>)}</SelectContent>
+          <SelectContent>{options.filter((option) => option.key === postingKey(current) || unused.includes(option))
+            .map((option) => <SelectItem key={option.key} value={option.key}>{option.link} → {option.target}</SelectItem>)}</SelectContent>
         </Select>
+        <Button type="button" size="sm" variant="ghost" onClick={() => onChange(postings.filter((_, position) => position !== index))}>{tr("common-remove")}</Button>
       </div>
-      {needsDate && <div className="space-y-2"><Label>{tr("builder-posting-date")}</Label>
-        <Select value={value.date_column} onValueChange={(date_column) => onChange({ ...value, date_column })}>
+      {needsDate && <>
+        <Label>{tr("builder-posting-date")}</Label>
+        <Select value={current.date_column} onValueChange={(date_column) => replace(index, { ...current, date_column })}>
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent>{dates.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
         </Select>
-      </div>}
-    </>}
+      </>}
+    </div>)}
+    {role === "post" && unused.length > 0 && <Button type="button" size="sm" variant="outline"
+      onClick={() => { const next = posting(unused[0].key); if (next) onChange([...postings, next]); }}>{tr("builder-posting-add")}</Button>}
   </div>;
 }

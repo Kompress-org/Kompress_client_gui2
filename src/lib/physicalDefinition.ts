@@ -24,7 +24,7 @@ export type NewPhysicalColumn = {
   currency: string;
   row_currency?: RowCurrencyDefinition | null;
   conversion?: ConversionDefinition | null;
-  ledger_posting?: LedgerPostingDefinition | null;
+  ledger_postings?: LedgerPostingDefinition[];
 };
 
 export type PhysicalEntry =
@@ -56,7 +56,7 @@ export function physicalColumnDefinition(column: NewPhysicalColumn) {
         ...(column.sourced_value ? { sourced_value: column.sourced_value } : {}),
         currency: column.currency, ...(column.row_currency ? { row_currency: column.row_currency } : {}),
         ...(column.conversion ? { conversion: column.conversion } : {}),
-        ...(column.ledger_posting ? { ledger_posting: column.ledger_posting } : {}), required: column.required, rounding: column.rounded ? 1 : 0 };
+        ...(column.ledger_postings?.length ? { ledger_postings: column.ledger_postings } : {}), required: column.required, rounding: column.rounded ? 1 : 0 };
 }
 
 export function physicalReplacement(rows: PhysicalEntry[]) {

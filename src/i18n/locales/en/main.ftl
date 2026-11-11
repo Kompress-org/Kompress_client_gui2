@@ -5252,6 +5252,7 @@ builder-ledger-keep-all = Is a ledger (all) – true only if all postings are tr
 builder-ledger-keep-boolean-hint = Linked tables post true or false into this column.
 builder-ledger-post-hint = Every saved row sends its value to the chosen column of the linked record.
 builder-posting-target = Post to
+builder-posting-add = Add another ledger
 builder-posting-date = Date from
 builder-posting-no-dates = Add a required Date column first.
 builder-posting-generated = Posts to { $target }

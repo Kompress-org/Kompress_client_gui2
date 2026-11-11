@@ -4957,6 +4957,7 @@ builder-ledger-keep-all = Ez egy napló (mind) – csak akkor igaz, ha minden k�
 builder-ledger-keep-boolean-hint = A kapcsolt táblák igaz vagy hamis értéket könyvelnek ebbe az oszlopba.
 builder-ledger-post-hint = Minden mentett sor elküldi az értékét a kapcsolt rekord kiválasztott oszlopába.
 builder-posting-target = Könyvelés ide
+builder-posting-add = Újabb napló hozzáadása
 builder-posting-date = Dátum innen
 builder-posting-no-dates = Először adjon hozzá egy kötelező dátumoszlopot.
 builder-posting-generated = Könyvel ide: { $target }

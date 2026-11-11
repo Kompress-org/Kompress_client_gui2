@@ -180,7 +180,7 @@ export type TableColumnDefinition = {
   sourced_value?: SourcedValueDefinition | null;
   row_currency?: RowCurrencyDefinition | null;
   conversion?: ConversionDefinition | null;
-  ledger_posting?: LedgerPostingDefinition | null;
+  ledger_postings?: LedgerPostingDefinition[];
 };
 export type CreateTableRequest = {
   table_name: string;
