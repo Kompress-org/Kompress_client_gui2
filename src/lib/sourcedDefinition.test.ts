@@ -22,6 +22,7 @@ test("source declarations generate their dynamic selector and table links", () =
 test("compound, companion-generating and incompatible behaviors cannot receive sources", () => {
   for (const field_type of ["phone", "iban", "account", "accounting", "value_source", "link(company_directory)"]) assert.equal(canSourceColumn({ field_type }), false);
   assert.equal(canSourceColumn({ field_type: "numeric", quantity_ledger: true }), false);
+  assert.equal(canSourceColumn({ field_type: "boolean", boolean_ledger: 1 }), false);
   assert.equal(canSourceColumn({ field_type: "money", row_currency: {} }), false);
   assert.equal(canSourceColumn({ field_type: "money", conversion: {} }), false);
   assert.equal(canSourceColumn({ field_type: "link(products)" }), true);

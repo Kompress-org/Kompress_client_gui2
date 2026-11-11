@@ -3,7 +3,7 @@ import { SourcedDefinitionEditor } from "@/components/forms/SourcedDefinitionEdi
 import { canSourceColumn, sourcedGeneratedColumns, sourcedSourceTablesFromDetails } from "@/lib/sourcedDefinition";
 import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
 import type { ConversionDefinition, LedgerPostingDefinition } from "@/api/tauri";
-import { LedgerPostingFields, POSTABLE_TYPES } from "@/components/design/LedgerPostingFields";
+import { LedgerPostingFields, POSTABLE_TYPES, type BooleanLedger } from "@/components/design/LedgerPostingFields";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
@@ -107,6 +107,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [pendingPerRow, setPendingPerRow] = useState<PerRowCurrency | null>(null);
   const [pendingIndexed, setPendingIndexed] = useState(false);
   const [pendingQuantityLedger, setPendingQuantityLedger] = useState(false);
+  const [pendingBooleanLedger, setPendingBooleanLedger] = useState<BooleanLedger>(0);
   const [pendingRequired, setPendingRequired] = useState(false);
   const [pendingRounded, setPendingRounded] = useState(false);
   const [createdTable, setCreatedTable] = useState<string | null>(null);
@@ -283,16 +284,16 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     if (pendingPerRow?.link && !pendingPerRow.source) { showErrorDialog(tr("builder-currency-source-required")); return; }
     if (!requiresCurrency && currency) { showErrorDialog(tr("msg-only-money-and-accounting-columns-take-a-currency")); return; }
     const allowsQL = meta.allows_quantity_ledger ?? meta.allowsQuantityLedger ?? true;
-    const postable = !global && POSTABLE_TYPES.has(t) && !pendingQuantityLedger;
+    const postable = !global && POSTABLE_TYPES.has(t) && !pendingQuantityLedger && !pendingBooleanLedger;
     if (!isProjection && pendingQuantityLedger && !allowsQL) { showErrorDialog(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
     setColumns((prev) => [...prev, {
-      name, field_type: fieldType, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource } : null, indexed: !isCompound && !automaticallyIndexed && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, required: !isCompound && pendingRequired, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
+      name, field_type: fieldType, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource } : null, indexed: !isCompound && !automaticallyIndexed && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, boolean_ledger: isProjection ? 0 : pendingBooleanLedger, required: !isCompound && pendingRequired, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
       conversion: t === "money" && pendingConversion ? { ...pendingConversion, target_currency: pendingConversion.target_currency || conversionCurrency } : null,
       ledger_posting: postable ? pendingPosting : null,
       row_currency: requiresCurrency && !isProjection && pendingPerRow ? rowCurrencyDefinition(pendingPerRow) : null,
     }]);
-    setPendingName(""); setPendingLinkTarget(""); setPendingEnumOptions(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingPerRow(null); setPendingConversion(null); setPendingPosting(null); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
+    setPendingName(""); setPendingLinkTarget(""); setPendingEnumOptions(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingPerRow(null); setPendingConversion(null); setPendingPosting(null); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingBooleanLedger(0); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
   }
 
   function generatedColumnsFor(column: any) {
@@ -390,7 +391,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     try {
       const res = await api.createTable({
         table_name: tableName.trim(),
-        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, sourced_value: c.sourced_value ?? undefined, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: 0 as const, row_currency: c.row_currency ?? undefined, conversion: c.conversion ? { ...c.conversion, target_currency: conversionCurrency } : undefined, ledger_posting: c.ledger_posting ?? undefined }),
+        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, sourced_value: c.sourced_value ?? undefined, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, conversion: c.conversion ? { ...c.conversion, target_currency: conversionCurrency } : undefined, ledger_posting: c.ledger_posting ?? undefined }),
         indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
@@ -660,6 +661,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   setPendingCurrency("");
                   setPendingIndexed(false);
                   setPendingQuantityLedger(false);
+                  setPendingBooleanLedger(0);
                   setPendingRequired(false);
                   setPendingRounded(false);
                 }}
@@ -790,7 +792,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             {pendingType === "money" && <MoneyConversionFields value={pendingConversion} onChange={setPendingConversion}
               currency={conversionCurrency} dates={columns.filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} enabled={ratesEnabled && !global} />}
             {pendingType !== "from" && <LedgerPostingFields value={pendingPosting} onChange={setPendingPosting}
-              keeps={pendingQuantityLedger} onKeepsChange={setPendingQuantityLedger} canPost={!global && POSTABLE_TYPES.has(pendingType)}
+              keeps={pendingQuantityLedger} onKeepsChange={setPendingQuantityLedger} booleanLedger={pendingBooleanLedger} onBooleanLedgerChange={setPendingBooleanLedger}
+              canKeepBoolean={!global && !!(pendingMeta.allows_boolean_ledger ?? pendingMeta.allowsBooleanLedger)} canPost={!global && POSTABLE_TYPES.has(pendingType)}
               canKeep={!global && (pendingMeta.allows_quantity_ledger ?? pendingMeta.allowsQuantityLedger ?? true) !== false} sourceType={pendingType} currency={pendingCurrency.trim().toUpperCase()} links={stagedLinkColumns} targetTables={ledgerTargetTables}
               dates={columns.filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} />}
             {pendingPerRow && (pendingMeta.requires_currency || pendingMeta.requiresCurrency) && (
@@ -903,6 +906,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     {col.quantity_ledger && (
                       <Badge variant="outline">{tr("column-flag-quantity-ledger")}</Badge>
                     )}
+                    {col.boolean_ledger === 1 && <Badge variant="outline">{tr("builder-ledger-keep-any")}</Badge>}
+                    {col.boolean_ledger === 2 && <Badge variant="outline">{tr("builder-ledger-keep-all")}</Badge>}
                     {col.ledger_posting && <Badge variant="outline">{tr("builder-posting-generated", { target: `${col.ledger_posting.link_column}.${col.ledger_posting.target_column}` })}</Badge>}
                     {col.conversion && <Badge variant="outline">{tr("builder-conversion-generated", { name: col.conversion.column || `${col.name} in ${conversionCurrency}` })}</Badge>}
                     {col.row_currency && <Badge variant="outline">{tr("column-flag-currency-per-row")}</Badge>}

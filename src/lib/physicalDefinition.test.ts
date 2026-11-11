@@ -7,7 +7,7 @@ function existing(column_id: string, name: string, extra: Partial<PhysicalColumn
 }
 const added: NewPhysicalColumn = {
   name: "X", field_type: "text", linked_value: null, indexed: true,
-  quantity_ledger: false, required: false, rounded: false, currency: "",
+  quantity_ledger: false, boolean_ledger: 0, required: false, rounded: false, currency: "",
 };
 
 test("replacement sends native serde variants in the requested A X B order", () => {
@@ -15,7 +15,7 @@ test("replacement sends native serde variants in the requested A X B order", () 
   assert.deepEqual(physicalReplacement([a, { kind: "new", key: "new", column: added }, b]), {
     columns: [
       { column: { ExistingColumnId: 101 } },
-      { column: { NewColumn: { name: "X", field_type: "text", quantity_ledger: false, currency: "", required: false, rounding: 0 } } },
+      { column: { NewColumn: { name: "X", field_type: "text", quantity_ledger: false, boolean_ledger: 0, currency: "", required: false, rounding: 0 } } },
       { column: { ExistingColumnId: 102 } },
     ],
   });

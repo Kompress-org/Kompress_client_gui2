@@ -12,9 +12,9 @@ export function sourcedGeneratedColumns(name: string, definition?: SourcedValueD
     "Table" in source ? [{ name: `${name} from ${source.Table.table}`, field_type: `link(${source.Table.table})` }] : [])];
 }
 
-export function canSourceColumn(column: { field_type: string; linked_value?: unknown; quantity_ledger?: boolean; row_currency?: unknown; conversion?: unknown }): boolean {
+export function canSourceColumn(column: { field_type: string; linked_value?: unknown; quantity_ledger?: boolean; boolean_ledger?: number; row_currency?: unknown; conversion?: unknown }): boolean {
   const type = column.field_type.toLowerCase();
-  return !column.linked_value && !column.quantity_ledger && !column.row_currency && !column.conversion
+  return !column.linked_value && !column.quantity_ledger && !column.boolean_ledger && !column.row_currency && !column.conversion
     && (type.startsWith("link(") ? type !== "link(company_directory)"
       : ["text", "boolean", "credit_card", "email_address", "duration", "period", "numeric", "int", "bigint", "money", "date", "time", "instant", "raw_datetime", "gtin_8", "gtin_12", "gtin_13", "gtin_14", "account_group", "account_balance_side", "account_statement_class"].includes(type)
         || /^(?:duration|time|instant|raw_datetime)\([0-9]+\)$/.test(type));

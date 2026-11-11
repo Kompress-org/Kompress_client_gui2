@@ -2,7 +2,7 @@ import { canSourceColumn, sourcedSourceTablesFromDetails } from "@/lib/sourcedDe
 import { SourcedDefinitionEditor } from "@/components/forms/SourcedDefinitionEditor";
 import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
 import type { ConversionDefinition, LedgerPostingDefinition } from "@/api/tauri";
-import { LedgerPostingFields, POSTABLE_TYPES } from "@/components/design/LedgerPostingFields";
+import { LedgerPostingFields, POSTABLE_TYPES, type BooleanLedger } from "@/components/design/LedgerPostingFields";
 import { actionIn } from "@/lib/keybindings";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
@@ -187,6 +187,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [newRequired, setNewRequired] = useState(false);
   const [newIndexed, setNewIndexed] = useState(false);
   const [newQuantityLedger, setNewQuantityLedger] = useState(false);
+  const [newBooleanLedger, setNewBooleanLedger] = useState<BooleanLedger>(0);
   const [newRounded, setNewRounded] = useState(false);
   const [newLinkTarget, setNewLinkTarget] = useState("");
   const [newFromLink, setNewFromLink] = useState("");
@@ -668,11 +669,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         linked_value: isProjection ? { link_column: newFromLink, source_column: newFromSource } : null,
         indexed: !compound && !newAutomaticallyIndexed && newIndexed,
         quantity_ledger: !isProjection && newQuantityLedger,
+        boolean_ledger: isProjection ? 0 as const : newBooleanLedger,
         required: !compound && newRequired,
         rounded: !isProjection && requiresCurrency && newRounded,
         currency: isProjection ? "" : currency,
         conversion: selectedType === "money" && newConversion ? { ...newConversion, target_currency: newConversion.target_currency || (modules.configuration?.accounting_currency ?? "") } : null,
-        ledger_posting: !isGlobalTable && POSTABLE_TYPES.has(selectedType) && !newQuantityLedger ? newPosting : null,
+        ledger_posting: !isGlobalTable && POSTABLE_TYPES.has(selectedType) && !newQuantityLedger && !newBooleanLedger ? newPosting : null,
         row_currency: requiresCurrency && !isProjection && newPerRow ? rowCurrencyDefinition(newPerRow) : null,
     };
     if (editingPhysicalDefinition) {
@@ -687,6 +689,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setNewPerRow(null); setNewConversion(null); setNewPosting(null);
     setNewIndexed(false);
     setNewQuantityLedger(false);
+    setNewBooleanLedger(0);
     setNewRequired(false);
     setNewRounded(false);
     setError("");
@@ -721,6 +724,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setNewCurrency("");
     setNewIndexed(false);
     setNewQuantityLedger(false);
+    setNewBooleanLedger(0);
     setNewRequired(false);
     setNewRounded(false);
   }
@@ -783,7 +787,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     try {
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
-      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, sourced_value: c.sourced_value ?? undefined, quantity_ledger: c.quantity_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, ledger_posting: c.ledger_posting ?? undefined, required: c.required, rounding: c.rounded ? 1 : 0 });
+      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, sourced_value: c.sourced_value ?? undefined, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, ledger_posting: c.ledger_posting ?? undefined, required: c.required, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
         const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
         if (res.success) {
@@ -1534,7 +1538,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     {newType === "money" && <MoneyConversionFields value={newConversion} onChange={setNewConversion}
                       currency={modules.configuration?.accounting_currency ?? ""} dates={[...formExistingColumns, ...formPendingColumns].filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} enabled={!!modules.configuration?.effective_modules.includes(EXCHANGE_RATES_MODULE) && !isGlobalTable} />}
                     {newType !== "from" && <LedgerPostingFields value={newPosting} onChange={setNewPosting}
-                      keeps={newQuantityLedger} onKeepsChange={setNewQuantityLedger} canPost={!isGlobalTable && POSTABLE_TYPES.has(newConcreteType.trim().toLowerCase())}
+                      keeps={newQuantityLedger} onKeepsChange={setNewQuantityLedger} booleanLedger={newBooleanLedger} onBooleanLedgerChange={setNewBooleanLedger}
+                      canKeepBoolean={!isGlobalTable && !!(newTypeMeta.allows_boolean_ledger ?? newTypeMeta.allowsBooleanLedger)} canPost={!isGlobalTable && POSTABLE_TYPES.has(newConcreteType.trim().toLowerCase())}
                       canKeep={!isGlobalTable && (newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) !== false} sourceType={newConcreteType.trim().toLowerCase()} currency={newCurrency.trim().toUpperCase()} links={availableFromLinks} targetTables={ledgerTargetTables}
                       dates={[...formExistingColumns, ...formPendingColumns].filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} />}
                     {newPerRow && newTypeRequiresCurrency && (

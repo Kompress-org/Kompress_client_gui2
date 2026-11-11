@@ -18,6 +18,7 @@ export type NewPhysicalColumn = {
   linked_value: { link_column: string; source_column: string } | null;
   indexed: boolean;
   quantity_ledger: boolean;
+  boolean_ledger: 0 | 1 | 2;
   required: boolean;
   rounded: boolean;
   currency: string;
@@ -51,7 +52,7 @@ export function initialPhysicalEntries(columns: PhysicalColumn[]): PhysicalEntry
 export function physicalColumnDefinition(column: NewPhysicalColumn) {
   return column.linked_value
     ? { name: column.name, linked_value: column.linked_value, required: column.required }
-    : { name: column.name, field_type: column.field_type, quantity_ledger: column.quantity_ledger,
+    : { name: column.name, field_type: column.field_type, quantity_ledger: column.quantity_ledger, boolean_ledger: column.boolean_ledger,
         ...(column.sourced_value ? { sourced_value: column.sourced_value } : {}),
         currency: column.currency, ...(column.row_currency ? { row_currency: column.row_currency } : {}),
         ...(column.conversion ? { conversion: column.conversion } : {}),
