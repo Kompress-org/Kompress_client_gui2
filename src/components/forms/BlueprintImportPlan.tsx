@@ -21,6 +21,7 @@ function TableDifferences({ differences }: { differences: BlueprintTableDifferen
     0: "blueprint-plan-part-other", 1: "blueprint-plan-part-links", 2: "blueprint-plan-part-projections",
     3: "blueprint-plan-part-value-sources", 4: "blueprint-plan-part-conversions", 5: "blueprint-plan-part-validations",
     6: "blueprint-plan-part-scripts", 7: "blueprint-plan-part-indexes", 8: "blueprint-plan-part-settings", 9: "blueprint-plan-part-presentation",
+    10: "blueprint-plan-part-ledger-postings",
   };
   const lines: string[] = [];
   for (const column of differences.changed_columns) {

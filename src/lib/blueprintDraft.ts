@@ -129,6 +129,7 @@ export function blueprintTableDraft(blueprint: any, tableIndex: number, typeMeta
   const table = blueprint.tables[tableIndex];
   const unsupported = (detail: string): never => { throw new Error("blueprint-draft-unsupported", { cause: detail }); };
   if (!table) return unsupported("table");
+  if (table.ledger_postings?.length) unsupported("ledger_postings");
   const aliases: Record<string, string> = {};
   const sourceOptionAliases: NonNullable<TableCreationDraft["sourceOptionAliases"]> = {};
   const consumed = new Set<string>();

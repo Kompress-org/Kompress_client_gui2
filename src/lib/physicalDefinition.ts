@@ -1,4 +1,4 @@
-import type { ConversionDefinition, RowCurrencyDefinition, SourcedValueDefinition } from "@/api/tauri";
+import type { ConversionDefinition, LedgerPostingDefinition, RowCurrencyDefinition, SourcedValueDefinition } from "@/api/tauri";
 
 export type PhysicalColumn = {
   column_id: string;
@@ -23,6 +23,7 @@ export type NewPhysicalColumn = {
   currency: string;
   row_currency?: RowCurrencyDefinition | null;
   conversion?: ConversionDefinition | null;
+  ledger_posting?: LedgerPostingDefinition | null;
 };
 
 export type PhysicalEntry =
@@ -53,7 +54,8 @@ export function physicalColumnDefinition(column: NewPhysicalColumn) {
     : { name: column.name, field_type: column.field_type, quantity_ledger: column.quantity_ledger,
         ...(column.sourced_value ? { sourced_value: column.sourced_value } : {}),
         currency: column.currency, ...(column.row_currency ? { row_currency: column.row_currency } : {}),
-        ...(column.conversion ? { conversion: column.conversion } : {}), required: column.required, rounding: column.rounded ? 1 : 0 };
+        ...(column.conversion ? { conversion: column.conversion } : {}),
+        ...(column.ledger_posting ? { ledger_posting: column.ledger_posting } : {}), required: column.required, rounding: column.rounded ? 1 : 0 };
 }
 
 export function physicalReplacement(rows: PhysicalEntry[]) {

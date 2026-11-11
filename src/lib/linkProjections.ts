@@ -86,6 +86,23 @@ export function linkTargetsFromCatalog(catalog: any, currentTable = "", sourceIs
   return Array.from(new Set<string>(targets)).sort();
 }
 
+/** The ledger columns of each linked table, which a ledger posting can post into. */
+export function ledgerTargetTablesFromDetails(details: any, linkTargets: string[]): ProjectionSourceTable[] {
+  const allowedTargets = new Set(linkTargets);
+  return (details?.tables ?? []).filter((table: any) => allowedTargets.has(String(table.name))).map((table: any) => ({
+    name: String(table.name),
+    columns: (table.columns ?? []).filter((column: any) => {
+      const fieldType = String(column.field_type ?? column.fieldType ?? "").trim().toLowerCase();
+      return !!(column.quantity_ledger ?? column.quantityLedger) || !!(column.boolean_ledger ?? column.booleanLedger)
+        || fieldType.startsWith("enum_ledger");
+    }).map((column: any) => ({
+      name: String(column.name),
+      fieldType: String(column.field_type ?? column.fieldType ?? ""),
+      currency: String(column.currency ?? ""),
+    })),
+  })).filter((table: ProjectionSourceTable) => table.columns.length > 0);
+}
+
 /** The columns the server accepts as a currency source, per linked table. */
 export function currencySourceTablesFromDetails(details: any, linkTargets: string[]): ProjectionSourceTable[] {
   const allowedTargets = new Set(linkTargets);
