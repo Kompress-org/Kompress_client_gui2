@@ -118,7 +118,7 @@ export function guideSurface(): GuideSurface {
   const role = foreign ? holder.getAttribute("role") : null;
   const next: GuideSurface = {
     modes: surface?.modes ?? [],
-    typing: (surface?.text ?? false) || Boolean(active?.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[data-record-search],.ag-root-wrapper')),
+    typing: (surface?.text ?? false) || Boolean(active?.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[data-record-search]')),
     dialog: role === "dialog" || role === "alertdialog" || [...blockers].some((isBlocked) => isBlocked()),
     list: role === "menu" || role === "listbox",
   };
@@ -191,6 +191,19 @@ export function listKey(event: KeyboardInput, mode: KeymapMode = "picker"): stri
   return key === event.key ? undefined : key;
 }
 
+/** Whether the active keymap would act on this press, so a widget with its own key handling can step aside. */
+export function claimsKey(event: KeyboardInput): boolean {
+  const step = eventStep(event);
+  if (!step) return false;
+  return (pending.length > 0 && step.key === "esc") || candidates([...pending, step]).length > 0;
+}
+
+/** For a top-bar pick: focus goes back to the page, so the next letter is a key command, not a type-ahead that switches the pick. */
+export function returnFocusToKeymap(event: Event): void {
+  event.preventDefault();
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+}
+
 function closest(target: unknown, selector: string): unknown {
   return target !== null && typeof target === "object" && "closest" in target
     && typeof target.closest === "function" ? target.closest(selector) : null;
@@ -218,7 +231,7 @@ export function dispatchKey(event: DispatchInput): void {
     clearPending();
     return;
   }
-  if ((surfaces.at(-1)?.text || inside(event.target, 'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[data-record-search],.ag-root-wrapper'))
+  if ((surfaces.at(-1)?.text || inside(event.target, 'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[data-record-search]'))
     && !step.ctrl && !step.alt && !step.meta && step.key !== "esc" && !/^f([1-9]|1[0-2])$/.test(step.key)) {
     clearPending();
     return;

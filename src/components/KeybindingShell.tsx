@@ -50,6 +50,13 @@ export function KeybindingShell() {
     if (pathname === "/record") {
       handlers.next_buffer = () => cycle(1);
       handlers.previous_buffer = () => cycle(-1);
+    } else {
+      // The record page owns the pickers; from anywhere else the keys go there and open them.
+      const openPicker = (mode: "tables" | "data") => () => {
+        void confirmDiscardUnsavedChanges().then((confirmed) => { if (confirmed) nav(`/record?search=1&search_mode=${mode}`); });
+      };
+      handlers.picker_toggle = openPicker("tables");
+      handlers.picker_toggle_current = openPicker("data");
     }
     if (modules.includes("accounting") && canOpenAccounting(permissions)) handlers.accounting = () => {
       void confirmDiscardUnsavedChanges().then((confirmed) => { if (confirmed) nav("/accounting"); });

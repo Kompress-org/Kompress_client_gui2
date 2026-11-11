@@ -7,8 +7,10 @@ import {
   ModuleRegistry,
   themeQuartz,
   type CellValueChangedEvent,
+  type CellFocusedEvent,
   type ColDef,
   type RowClickedEvent,
+  type SuppressKeyboardEventParams,
 } from "ag-grid-community";
 import { Columns3, ExternalLink, Plus, Search, SlidersHorizontal } from "lucide-react";
 
@@ -48,8 +50,9 @@ import {
   validateFormBeforeSave,
   type FieldValidation,
 } from "@/lib/forms/validation";
-import { registerRecordBufferDiscardHandler, registerRecordBufferPersistHandler } from "@/lib/unsaved";
+import { confirmUnsavedChanges, registerRecordBufferDiscardHandler, registerRecordBufferPersistHandler } from "@/lib/unsaved";
 import { useAuth } from "@/stores/app";
+import { actionIn, claimsKey, registerActions } from "@/lib/keybindings";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -78,9 +81,11 @@ type Props = {
   onDirtyChange: (dirty: boolean) => void;
   onSaveStateChange: (saving: boolean, error: string) => void;
   onOpenForm: (recordId: string) => void;
+  onSelectedRecordChange: (recordId: string) => void;
   canInsert: boolean;
   canUpdate: boolean;
   bufferKey: string;
+  isActive: boolean;
 };
 
 const GRID_LIMIT = 2000;
@@ -201,7 +206,7 @@ function fieldError(field: FieldDefinition, value: string, validation?: FieldVal
   return diagnosticsFor(semanticKindFor(field.dataType), value).find((diagnostic) => diagnostic.level === "error")?.message ?? null;
 }
 
-export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, canInsert, canUpdate, bufferKey }: Props) {
+export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, canInsert, canUpdate, bufferKey, isActive }: Props) {
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const auth = useAuth();
   const gridRef = useRef<AgGridReact<GridRow>>(null);
@@ -457,10 +462,15 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       gridRef.current?.api.forEachNode((node) => {
         if (node.data?.__id === openedRecordId) openedRowIndex = node.rowIndex;
       });
-      if (openedRowIndex !== null) gridRef.current?.api.ensureIndexVisible(openedRowIndex, "middle");
+      if (openedRowIndex === null) return;
+      gridRef.current?.api.ensureIndexVisible(openedRowIndex, "middle");
+      // The cursor starts on the record the form was showing.
+      const api = gridRef.current?.api;
+      const firstColumn = api?.getAllDisplayedColumns()[1];
+      if (isActive && api && firstColumn && !api.getFocusedCell()) api.setFocusedCell(openedRowIndex, firstColumn);
     });
     return () => cancelAnimationFrame(frame);
-  }, [openedRecordId, rows]);
+  }, [openedRecordId, rows, isActive]);
 
   const fieldIndexByKey = useMemo(() => new Map(fields.map((field, index) => [field.dataKey, index])), [fields]);
 
@@ -728,6 +738,62 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);
+  useEffect(() => onSelectedRecordChange(selectedRow?.__id ?? ""), [onSelectedRecordChange, selectedRow?.__id]);
+  const insertAtEndRef = useRef<boolean | null>(null);
+  // Save and discard keys do what the footer's buttons do.
+  const keySaveRef = useRef(() => {});
+  keySaveRef.current = () => { if (dirtyKeys.size > 0 && !saving) void saveChanges(); };
+  const keyDiscardRef = useRef(() => {});
+  keyDiscardRef.current = () => {
+    if (dirtyKeys.size === 0 || saving) return;
+    void confirmUnsavedChanges(true).then((confirmed) => { if (confirmed) discardChanges(); });
+  };
+  // The grid's editor selects its whole value once attached; an insert key places the caret instead.
+  const placeInsertCaret = () => {
+    const atEnd = insertAtEndRef.current;
+    insertAtEndRef.current = null;
+    if (atEnd === null) return;
+    window.setTimeout(() => {
+      const input = document.activeElement;
+      if (!(input instanceof HTMLInputElement) || !input.closest(".ag-cell") || input.type !== "text") return;
+      const at = atEnd ? input.value.length : 0;
+      input.setSelectionRange(at, at);
+    });
+  };
+
+  // Keymap motions over the cells; keys the keymap leaves alone stay with the grid.
+  useEffect(() => {
+    if (!isActive) return;
+    const grid = () => gridRef.current?.api;
+    const moveTo = (rowDelta: number, columnDelta: number) => () => {
+      const api = grid();
+      const columns = api?.getAllDisplayedColumns() ?? [];
+      const rowCount = api?.getDisplayedRowCount() ?? 0;
+      if (!api || rowCount === 0 || columns.length === 0) return;
+      const focused = api.getFocusedCell();
+      const fromRow = focused?.rowIndex ?? 0;
+      const fromColumn = focused ? Math.max(0, columns.indexOf(focused.column)) : Math.min(1, columns.length - 1);
+      const row = focused ? Math.max(0, Math.min(fromRow + rowDelta, rowCount - 1)) : 0;
+      const column = columns[Math.max(0, Math.min(fromColumn + columnDelta, columns.length - 1))];
+      api.ensureIndexVisible(row);
+      api.ensureColumnVisible(column);
+      api.setFocusedCell(row, column);
+    };
+    // Like the insert keys on a selection: i and I type before the value, a and A after it.
+    const edit = (atEnd: boolean) => () => {
+      const api = grid();
+      const focused = api?.getFocusedCell();
+      if (!api || !focused) return;
+      insertAtEndRef.current = atEnd;
+      api.startEditingCell({ rowIndex: focused.rowIndex, colKey: focused.column });
+    };
+    return registerActions({
+      move_down: moveTo(1, 0), move_up: moveTo(-1, 0), move_left: moveTo(0, -1), move_right: moveTo(0, 1),
+      move_first_line: moveTo(-Infinity, 0), move_last_line: moveTo(Infinity, 0),
+      enter_edit_mode_before: edit(false), enter_edit_mode_after: edit(true), enter_edit_mode_line_start: edit(false), enter_edit_mode_line_end: edit(true),
+      save: () => keySaveRef.current(), revert: () => keyDiscardRef.current(),
+    });
+  }, [isActive]);
   const selectedError = selectedRow ? rowErrors.get(selectedRow.__key) ?? scriptErrors.get(selectedRow.__key) : undefined;
   const loadedLabel = totalCount > rows.length
     ? tr("record-grid-loaded-of", { loaded: rows.length, total: totalCount })
@@ -837,7 +903,17 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           theme={gridTheme}
           rowData={rows}
           columnDefs={columnDefs}
-          defaultColDef={{ resizable: true, suppressHeaderMenuButton: false }}
+          defaultColDef={{ resizable: true, suppressHeaderMenuButton: false,
+            suppressKeyboardEvent: (params: SuppressKeyboardEventParams<GridRow>) => {
+              // Like the form, a letter never starts typing into a value: editing begins with the edit keys.
+              const event = params.event;
+              if (!params.editing) return claimsKey(event) || (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey);
+              // Leaving insert keeps what was typed, like the form; the grid's own Escape would throw it away.
+              if (event.type !== "keydown" || actionIn(event, "ins", "general", "global") !== "exit") return false;
+              event.preventDefault();
+              params.api.stopEditing(false);
+              return true;
+            } }}
           enableCellTextSelection
           ensureDomOrder
           getRowId={(params) => params.data.__key}
@@ -849,6 +925,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           loading={loading}
           onCellValueChanged={handleCellChange}
           onRowClicked={(event: RowClickedEvent<GridRow>) => event.data && setSelectedKey(event.data.__key)}
+          onCellEditingStarted={placeInsertCaret}
+          onCellFocused={(event: CellFocusedEvent<GridRow>) => {
+            const key = event.rowIndex === null ? undefined : event.api.getDisplayedRowAtIndex(event.rowIndex)?.data?.__key;
+            if (key) setSelectedKey(key);
+          }}
           getRowClass={(params) => {
             if (!params.data) return undefined;
             return [

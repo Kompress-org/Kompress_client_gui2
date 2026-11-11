@@ -95,7 +95,7 @@ test("typing gates clear pending; Ctrl, Escape and F5 work inside inputs", () =>
   const stop = setup({ leader: [[step("space"), step("b")]], plain: [[step("g")]], save: [[step("s", { ctrl: true })]], cancel: [[step("esc")]], refresh: [[step("f5")]] },
     Object.fromEntries(["leader", "plain", "save", "cancel", "refresh"].map((name) => [name, () => fired.push(name)])));
   try {
-    for (const kind of ["input", "textarea", "select", '[contenteditable]:not([contenteditable="false"])', "[data-record-search]", ".ag-root-wrapper"]) {
+    for (const kind of ["input", "textarea", "select", '[contenteditable]:not([contenteditable="false"])', "[data-record-search]"]) {
       press(" ");
       assert.equal(press("g", { target: target(kind) }), false);
       assert.equal(press("b"), false);
@@ -104,6 +104,23 @@ test("typing gates clear pending; Ctrl, Escape and F5 work inside inputs", () =>
     assert.equal(press("Escape", { target: target("input") }), true);
     assert.equal(press("F5", { target: target("input") }), true);
     assert.deepEqual(fired, ["save", "cancel", "refresh"]);
+  } finally { stop(); }
+});
+
+test("a focused grid cell gives bound keys to the keymap and keeps the rest", () => {
+  const fired: string[] = [];
+  const stop = setup({ move_down: [[step("j")]], move_first_line: [[step("g"), step("g")]] },
+    { move_down: () => fired.push("down"), move_first_line: () => fired.push("first") });
+  try {
+    const cell = target(".ag-root-wrapper");
+    assert.equal(engine.claimsKey(event("j")), true);
+    assert.equal(engine.claimsKey(event("x")), false);
+    assert.equal(press("j", { target: cell }), true);
+    assert.equal(press("g", { target: cell }), true);
+    assert.equal(engine.claimsKey(event("g")), true);
+    assert.equal(engine.claimsKey(event("x")), false);
+    assert.equal(press("g", { target: cell }), true);
+    assert.deepEqual(fired, ["down", "first"]);
   } finally { stop(); }
 });
 

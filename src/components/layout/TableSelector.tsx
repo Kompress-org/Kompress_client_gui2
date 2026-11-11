@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "@/api/tauri";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { returnFocusToKeymap } from "@/lib/keybindings";
 import { translateError, useTranslation } from "@/i18n";
 import { tableProfile, profileMetadataError } from "@/lib/forms/tableTarget";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
@@ -70,7 +71,7 @@ export function TableSelector() {
     <SelectTrigger size="sm" className="w-max min-w-0 max-w-[min(16rem,20vw)] shrink [&_[data-slot=select-value]]:truncate" aria-label={t("td-choose-table")} title={selected?.name ?? t("gui-no-table-selected")}>
       <SelectValue />
     </SelectTrigger>
-    <SelectContent position="popper" align="end" className="max-w-[calc(100vw-2rem)]">
+    <SelectContent position="popper" align="end" className="max-w-[calc(100vw-2rem)]" onCloseAutoFocus={returnFocusToKeymap}>
       <SelectItem value="none">{t("gui-no-table-selected")}</SelectItem>
       {options.map((table) => <SelectItem key={table.value} value={table.value}>{table.name}</SelectItem>)}
     </SelectContent>

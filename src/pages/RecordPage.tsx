@@ -178,6 +178,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   const initialView = searchParams.get("view") === "grid" ? "grid" : "form";
   const [viewMode, setViewMode] = useState<RecordViewMode>(initialView);
   const [gridDirty, setGridDirty] = useState(false);
+  const gridSelectedIdRef = useRef("");
+  const rememberGridSelection = useCallback((id: string) => { gridSelectedIdRef.current = id; }, []);
   const handledSearchOpen = useRef(0);
   useEffect(() => {
     if (!isActive || openedRecord?.key !== buffer.key || handledSearchOpen.current === openedRecord.sequence) return;
@@ -321,6 +323,13 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       newRecord: !recordId,
     });
   }, [archivedVersion, buffer.key, form, recordId, viewingArchived, ws.updateRecordBuffer]);
+
+  // The grid's selected row is the record the form opens on.
+  function openGridRecord(id: string) {
+    setViewMode("form");
+    nav("/record?view=form", { replace: true });
+    void loadRecord(id);
+  }
 
   async function setRecordView(nextView: RecordViewMode) {
     if (nextView === viewMode) return;
@@ -1913,7 +1922,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     const findTables: RecordCommand = { id: "findTables", label: tr("record-search-tables"), keys: keysFor("picker_toggle"), blocked: unsavedBlock, run: onFindTables };
     const find: RecordCommand = { id: "find", label: tr("record-command-find"), keys: keysFor("picker_toggle_current"), inBar: !editing && !hasUnsaved, blocked: unsavedBlock, run: onFind };
     if (viewMode === "grid") {
-      return [find, findTables, { id: "view", label: tr("record-view-form"), keys: keysFor("toggle_grid_view"), inBar: true, run: () => void setRecordView("form") }];
+      return [find, findTables, { id: "view", label: tr("record-view-form"), keys: keysFor("toggle_grid_view"), inBar: true,
+        run: () => gridSelectedIdRef.current && !gridDirty ? openGridRecord(gridSelectedIdRef.current) : void setRecordView("form") }];
     }
     if (!form) return [find, findTables];
     const working = busy ? tr("gui-working") : undefined;
@@ -1983,11 +1993,9 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
             canInsert={recordAccess.canInsert && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
             canUpdate={recordAccess.canUpdate && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
             bufferKey={buffer.key}
-            onOpenForm={(id) => {
-              setViewMode("form");
-              nav("/record?view=form", { replace: true });
-              void loadRecord(id);
-            }}
+            isActive={isActive}
+            onSelectedRecordChange={rememberGridSelection}
+            onOpenForm={openGridRecord}
           />
           </Suspense>
         </div>

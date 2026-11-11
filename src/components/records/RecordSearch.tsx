@@ -113,7 +113,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   }
 
   useEffect(() => {
-    if (open) (mode === "tables" ? tableInputRef : inputRef).current?.focus();
+    if (open) (mode === "tables" ? tableInputRef : inputRef).current?.select();
     return () => {
       searchSequence.current += 1;
       validationSequence.current += 1;

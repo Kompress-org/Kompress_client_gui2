@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/tauri";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { returnFocusToKeymap } from "@/lib/keybindings";
 import { translateError, useTranslation } from "@/i18n";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { useWorkspace } from "@/stores/app";
@@ -60,7 +61,7 @@ export function ProfileSelector() {
       >
         <SelectValue placeholder={t("gui-choose-profile")} />
       </SelectTrigger>
-      <SelectContent position="popper" align="end" className="max-w-[calc(100vw-2rem)]">
+      <SelectContent position="popper" align="end" className="max-w-[calc(100vw-2rem)]" onCloseAutoFocus={returnFocusToKeymap}>
         {options.map((profile) => (
           <SelectItem key={profile} value={profile}>
             {profile === sharedProfile ? t("admin-global-label") : profile}
