@@ -38,7 +38,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
-import { currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
+import { currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type LedgerTargetTable, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
 
 import { PhysicalDefinitionEditor } from "@/components/forms/PhysicalDefinitionEditor";
 import { CashRoundingSettings } from "@/components/forms/CashRoundingSettings";
@@ -165,7 +165,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [sourcedSourceTables, setSourcedSourceTables] = useState<ProjectionSourceTable[]>([]);
   const [projectionSourceTables, setProjectionSourceTables] = useState<ProjectionSourceTable[]>([]);
   const [currencySourceTables, setCurrencySourceTables] = useState<ProjectionSourceTable[]>([]);
-  const [ledgerTargetTables, setLedgerTargetTables] = useState<ProjectionSourceTable[]>([]);
+  const [ledgerTargetTables, setLedgerTargetTables] = useState<LedgerTargetTable[]>([]);
   const [history, setHistory] = useState<any[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [hasData, setHasData] = useState(false);
@@ -1533,8 +1533,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     )}
                     {newType === "money" && <MoneyConversionFields value={newConversion} onChange={setNewConversion}
                       currency={modules.configuration?.accounting_currency ?? ""} dates={[...formExistingColumns, ...formPendingColumns].filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} enabled={!!modules.configuration?.effective_modules.includes(EXCHANGE_RATES_MODULE) && !isGlobalTable} />}
-                    {!isGlobalTable && POSTABLE_TYPES.has(newConcreteType.trim().toLowerCase()) && !newQuantityLedger && <LedgerPostingFields value={newPosting} onChange={setNewPosting}
-                      links={availableFromLinks} targetTables={ledgerTargetTables} needsDate={newConcreteType.trim().toLowerCase() === "text"}
+                    {newType !== "from" && <LedgerPostingFields value={newPosting} onChange={setNewPosting}
+                      keeps={newQuantityLedger} onKeepsChange={setNewQuantityLedger} canPost={!isGlobalTable && POSTABLE_TYPES.has(newConcreteType.trim().toLowerCase())}
+                      canKeep={!isGlobalTable && (newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) !== false} sourceType={newConcreteType.trim().toLowerCase()} currency={newCurrency.trim().toUpperCase()} links={availableFromLinks} targetTables={ledgerTargetTables}
                       dates={[...formExistingColumns, ...formPendingColumns].filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} />}
                     {newPerRow && newTypeRequiresCurrency && (
                       <PerRowCurrencyFields value={newPerRow} onChange={setNewPerRow} links={availableFromLinks}
@@ -1572,19 +1573,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                             {tr("td-col-indexed")}
                           </Label>
                         )}
-                        {newType === "from" ? (
+                        {newType === "from" && (
                           <Badge variant="secondary" className="font-normal">
                             {tr("column-flag-read-only")}
                           </Badge>
-                        ) : (
-                          <Label className="flex items-center gap-2 text-sm">
-                            <Checkbox
-                              checked={newQuantityLedger}
-                              disabled={(newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) === false}
-                              onCheckedChange={(checked) => setNewQuantityLedger(!!checked)}
-                            />
-                            {tr("td-quantity-ledger")}
-                          </Label>
                         )}
                         {newTypeRequiresCurrency && (
                           <Label className="flex items-center gap-2 text-sm">

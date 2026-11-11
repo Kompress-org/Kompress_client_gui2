@@ -30,7 +30,7 @@ import { hasValidTableNameSyntax } from "@/lib/tableNames";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { showErrorDialog } from "@/lib/errorDialog";
 import { emptyPerRowCurrency, PER_ROW_CURRENCY, PerRowCurrencyFields, rowCurrencyDefinition, type PerRowCurrency } from "@/components/design/PerRowCurrencyFields";
-import { currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionSourceTable } from "@/lib/linkProjections";
+import { currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type LedgerTargetTable, type ProjectionSourceTable } from "@/lib/linkProjections";
 import { MessageDialog } from "@/components/layout/MessageDialog";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -117,7 +117,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
   const [sourcedSourceTables, setSourcedSourceTables] = useState<ProjectionSourceTable[]>([]);
   const [projectionSourceTables, setProjectionSourceTables] = useState<ProjectionSourceTable[]>([]);
-  const [ledgerTargetTables, setLedgerTargetTables] = useState<ProjectionSourceTable[]>([]);
+  const [ledgerTargetTables, setLedgerTargetTables] = useState<LedgerTargetTable[]>([]);
   const [currencySourceTables, setCurrencySourceTables] = useState<ProjectionSourceTable[]>([]);
   const [rateSources, setRateSources] = useState<string[]>([]);
   const [profiles, setProfiles] = useState<string[]>([]);
@@ -789,8 +789,9 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             )}
             {pendingType === "money" && <MoneyConversionFields value={pendingConversion} onChange={setPendingConversion}
               currency={conversionCurrency} dates={columns.filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} enabled={ratesEnabled && !global} />}
-            {!global && POSTABLE_TYPES.has(pendingType) && !pendingQuantityLedger && <LedgerPostingFields value={pendingPosting} onChange={setPendingPosting}
-              links={stagedLinkColumns} targetTables={ledgerTargetTables} needsDate={pendingType === "text"}
+            {pendingType !== "from" && <LedgerPostingFields value={pendingPosting} onChange={setPendingPosting}
+              keeps={pendingQuantityLedger} onKeepsChange={setPendingQuantityLedger} canPost={!global && POSTABLE_TYPES.has(pendingType)}
+              canKeep={!global && (pendingMeta.allows_quantity_ledger ?? pendingMeta.allowsQuantityLedger ?? true) !== false} sourceType={pendingType} currency={pendingCurrency.trim().toUpperCase()} links={stagedLinkColumns} targetTables={ledgerTargetTables}
               dates={columns.filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} />}
             {pendingPerRow && (pendingMeta.requires_currency || pendingMeta.requiresCurrency) && (
               <PerRowCurrencyFields value={pendingPerRow} onChange={setPendingPerRow} links={stagedLinkColumns}
@@ -825,18 +826,10 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   {tr("td-col-indexed")}
                 </Label>
               )}
-              {pendingType === "from" ? (
+              {pendingType === "from" && (
                 <div className="flex min-h-8 items-center">
                   <Badge variant="secondary" className="font-normal">{tr("column-flag-read-only")}</Badge>
                 </div>
-              ) : (
-                <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
-                  <Checkbox
-                    checked={pendingQuantityLedger}
-                    onCheckedChange={(v) => setPendingQuantityLedger(!!v)}
-                  />
-                  {tr("td-quantity-ledger")}
-                </Label>
               )}
               <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
                 <Checkbox

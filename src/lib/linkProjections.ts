@@ -86,21 +86,22 @@ export function linkTargetsFromCatalog(catalog: any, currentTable = "", sourceIs
   return Array.from(new Set<string>(targets)).sort();
 }
 
+export type LedgerTarget = ProjectionSourceColumn & { ledger: "quantity" | "boolean" | "enum" };
+export type LedgerTargetTable = { name: string; columns: LedgerTarget[] };
+
 /** The ledger columns of each linked table, which a ledger posting can post into. */
-export function ledgerTargetTablesFromDetails(details: any, linkTargets: string[]): ProjectionSourceTable[] {
+export function ledgerTargetTablesFromDetails(details: any, linkTargets: string[]): LedgerTargetTable[] {
   const allowedTargets = new Set(linkTargets);
   return (details?.tables ?? []).filter((table: any) => allowedTargets.has(String(table.name))).map((table: any) => ({
     name: String(table.name),
-    columns: (table.columns ?? []).filter((column: any) => {
-      const fieldType = String(column.field_type ?? column.fieldType ?? "").trim().toLowerCase();
-      return !!(column.quantity_ledger ?? column.quantityLedger) || !!(column.boolean_ledger ?? column.booleanLedger)
-        || fieldType.startsWith("enum_ledger");
-    }).map((column: any) => ({
-      name: String(column.name),
-      fieldType: String(column.field_type ?? column.fieldType ?? ""),
-      currency: String(column.currency ?? ""),
-    })),
-  })).filter((table: ProjectionSourceTable) => table.columns.length > 0);
+    columns: (table.columns ?? []).flatMap((column: any): LedgerTarget[] => {
+      const fieldType = String(column.field_type ?? column.fieldType ?? "");
+      const ledger = (column.quantity_ledger ?? column.quantityLedger) ? "quantity"
+        : (column.boolean_ledger ?? column.booleanLedger) ? "boolean"
+        : fieldType.trim().toLowerCase().startsWith("enum_ledger") ? "enum" : null;
+      return ledger ? [{ name: String(column.name), fieldType, currency: String(column.currency ?? ""), ledger }] : [];
+    }),
+  })).filter((table: LedgerTargetTable) => table.columns.length > 0);
 }
 
 /** The columns the server accepts as a currency source, per linked table. */
