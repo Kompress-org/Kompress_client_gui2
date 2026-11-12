@@ -22,6 +22,15 @@ export type SettingsResponse = {
   commands: CommandsReport;
   source: "defaults" | "config";
   config_path: string;
+  issues: ConfigIssue[];
+};
+
+/** A config.toml setting the app could not use, and what it uses instead. */
+export type ConfigIssue = {
+  path: string | null;
+  value: string | null;
+  message: string;
+  fallback: string | null;
 };
 
 export type CommandIssue = {

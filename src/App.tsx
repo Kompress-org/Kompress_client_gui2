@@ -49,6 +49,7 @@ import RegisterPage from "@/pages/RegisterPage";
 import HomePage from "@/pages/HomePage";
 import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
+import { configProblemCount, isKeyIssue } from "@/lib/settings/configIssues";
 import { setLanguage, useTranslation } from "@/i18n";
 import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/lib/unsaved";
 import { applicationErrorEvent, type ApplicationError } from "@/lib/errorDialog";
@@ -336,6 +337,11 @@ export default function App() {
       void loadTheme(theme, api.resolveTheme);
       applyTypography(typographyFromSettings(s));
       setLanguage(s?.i18n?.language);
+      const problems = configProblemCount(s);
+      if (problems > 0) {
+        const page = s.issues.some((issue) => !isKeyIssue(issue)) ? "/settings" : "/diagnostics/keybindings";
+        toast.warning(tr("config-issues-toast", { count: problems }), { id: "config-issues", action: { label: tr("config-issues-open"), onClick: () => nav(page) } });
+      }
     }).catch(() => {});
     void openSavedConnection({
       connect: connectionsApi.connect,

@@ -20,6 +20,20 @@ pub struct SettingsResponse {
     pub commands: super::command_line::CommandsReport,
     pub source: &'static str,
     pub config_path: String,
+    pub issues: Vec<ConfigIssue>,
+}
+
+/// A config.toml setting the app could not use, and what it uses instead.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ConfigIssue {
+    /// The setting, e.g. `gui.font_size`; `None` when the whole file is unusable.
+    pub path: Option<String>,
+    /// The setting as written in config.toml.
+    pub value: Option<String>,
+    /// Why it was not used, in the same words a refused save reports.
+    pub message: String,
+    /// What the app uses instead; `None` when nothing replaces it.
+    pub fallback: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -73,6 +87,7 @@ fn defaults(source: &'static str) -> SettingsResponse {
         commands: super::command_line::commands_report(&DocumentMut::new()),
         source,
         config_path: String::new(),
+        issues: Vec::new(),
     }
 }
 
@@ -157,40 +172,141 @@ fn validate_endpoint(value: &str) -> Result<String, String> {
         .map_err(|error| format!("Invalid config setting 'connection.grpc_endpoint': {error:#}."))
 }
 
-fn settings_from_document(
+/// The setting at `path` as written in config.toml.
+fn written(doc: &DocumentMut, path: &str) -> Option<String> {
+    let (section, key) = path.split_once('.')?;
+    let (item, _) = find_setting(doc, &[(section, key)])?;
+    Some(item.to_string().trim().to_string())
+}
+
+/// Uses `result`, or reports why it failed and uses `fallback`.
+fn checked<T>(
     doc: &DocumentMut,
-    source: &'static str,
-) -> Result<SettingsResponse, String> {
+    issues: &mut Vec<ConfigIssue>,
+    path: &str,
+    result: Result<T, String>,
+    fallback: T,
+    shown: &str,
+) -> T {
+    result.unwrap_or_else(|message| {
+        issues.push(ConfigIssue {
+            path: Some(path.to_string()),
+            value: written(doc, path),
+            message,
+            fallback: Some(shown.to_string()),
+        });
+        fallback
+    })
+}
+
+/// Reads every setting. A bad setting never stops the others: it falls back
+/// to its default and is reported in `issues`.
+fn settings_from_document(doc: &DocumentMut, source: &'static str) -> SettingsResponse {
     let mut result = defaults(source);
-    result.colors.theme = read_string(doc, &[("colors", "theme")], DEFAULT_THEME)?;
-    if result.colors.theme.trim().is_empty() {
-        return Err("Invalid config setting 'colors.theme': theme cannot be empty.".into());
-    }
-    result.gui.font_family = read_string(doc, &[("gui", "font_family")], "")?;
-    result.gui.font_size = read_integer(doc, &[("gui", "font_size")], DEFAULT_FONT_SIZE)?;
-    result.gui.gpu_renderer =
-        read_boolean(doc, &[("gui", "use_gpu_renderer")], DEFAULT_GPU_RENDERER)?;
-    let language = read_string(doc, &[("i18n", "language")], DEFAULT_LANGUAGE)?;
-    result.i18n.language = validate_language(language, "i18n.language")?;
-    result.i18n.date_order = match read_string(doc, &[("i18n", "date_order")], "day-month-year")?
-        .as_str()
-    {
-        "year-month-day" => DateOrder::YearMonthDay,
-        "day-month-year" => DateOrder::DayMonthYear,
-        _ => return Err(
-            "Invalid config setting 'i18n.date_order': expected year-month-day or day-month-year."
-                .into(),
-        ),
-    };
-    let endpoint = read_string(
+    let mut issues = Vec::new();
+    let theme = read_string(doc, &[("colors", "theme")], DEFAULT_THEME).and_then(|theme| {
+        if theme.trim().is_empty() {
+            Err("Invalid config setting 'colors.theme': theme cannot be empty.".to_string())
+        } else {
+            Ok(theme)
+        }
+    });
+    result.colors.theme =
+        checked(doc, &mut issues, "colors.theme", theme, DEFAULT_THEME.into(), DEFAULT_THEME);
+    let font_family = read_string(doc, &[("gui", "font_family")], "");
+    result.gui.font_family = checked(doc, &mut issues, "gui.font_family", font_family, String::new(), "");
+    let font_size = read_integer(doc, &[("gui", "font_size")], DEFAULT_FONT_SIZE);
+    result.gui.font_size = checked(
         doc,
-        &[("connection", "grpc_endpoint")],
-        DEFAULT_GRPC_ENDPOINT,
-    )?;
-    result.connection.grpc_endpoint = validate_endpoint(&endpoint)?;
-    result.keybindings = gui_keymap::resolve(DEFAULT_CONFIG, &doc.to_string())?;
+        &mut issues,
+        "gui.font_size",
+        font_size,
+        DEFAULT_FONT_SIZE,
+        &DEFAULT_FONT_SIZE.to_string(),
+    );
+    let gpu_renderer = read_boolean(doc, &[("gui", "use_gpu_renderer")], DEFAULT_GPU_RENDERER);
+    result.gui.gpu_renderer = checked(
+        doc,
+        &mut issues,
+        "gui.use_gpu_renderer",
+        gpu_renderer,
+        DEFAULT_GPU_RENDERER,
+        &DEFAULT_GPU_RENDERER.to_string(),
+    );
+    let language = read_string(doc, &[("i18n", "language")], DEFAULT_LANGUAGE)
+        .and_then(|language| validate_language(language, "i18n.language"));
+    result.i18n.language = checked(
+        doc,
+        &mut issues,
+        "i18n.language",
+        language,
+        DEFAULT_LANGUAGE.into(),
+        DEFAULT_LANGUAGE,
+    );
+    let date_order = read_string(doc, &[("i18n", "date_order")], "day-month-year").and_then(
+        |value| match value.as_str() {
+            "year-month-day" => Ok(DateOrder::YearMonthDay),
+            "day-month-year" => Ok(DateOrder::DayMonthYear),
+            _ => Err(
+                "Invalid config setting 'i18n.date_order': expected year-month-day or day-month-year."
+                    .into(),
+            ),
+        },
+    );
+    result.i18n.date_order = checked(
+        doc,
+        &mut issues,
+        "i18n.date_order",
+        date_order,
+        DateOrder::DayMonthYear,
+        "day-month-year",
+    );
+    // A bad endpoint has no fallback: connecting to another server instead
+    // would be worse than not connecting.
+    let endpoint = read_string(doc, &[("connection", "grpc_endpoint")], DEFAULT_GRPC_ENDPOINT);
+    result.connection.grpc_endpoint = match endpoint.and_then(|endpoint| validate_endpoint(&endpoint)) {
+        Ok(endpoint) => endpoint,
+        Err(message) => {
+            issues.push(ConfigIssue {
+                path: Some("connection.grpc_endpoint".into()),
+                value: written(doc, "connection.grpc_endpoint"),
+                message,
+                fallback: None,
+            });
+            find_setting(doc, &[("connection", "grpc_endpoint")])
+                .and_then(|(item, _)| item.as_str())
+                .unwrap_or_default()
+                .to_string()
+        }
+    };
+    let mut keymap_doc = doc.clone();
+    let preset = doc.get("editor").and_then(|editor| editor.get("keybinding_mode"));
+    if preset.is_some_and(|preset| preset.as_str().is_none_or(|preset| preset.parse::<Preset>().is_err())) {
+        issues.push(ConfigIssue {
+            path: Some("editor.keybinding_mode".into()),
+            value: written(doc, "editor.keybinding_mode"),
+            message: "Invalid config setting 'editor.keybinding_mode': expected default, vim, helix, emacs, or vscode.".into(),
+            fallback: Some("default".into()),
+        });
+        if let Some(editor) = keymap_doc["editor"].as_table_like_mut() {
+            editor.remove("keybinding_mode");
+        }
+    }
+    result.keybindings = match gui_keymap::resolve(DEFAULT_CONFIG, &keymap_doc.to_string()) {
+        Ok(keymap) => keymap,
+        Err(message) => {
+            issues.push(ConfigIssue {
+                path: None,
+                value: None,
+                message,
+                fallback: Some("default".into()),
+            });
+            result.keybindings
+        }
+    };
     result.commands = super::command_line::commands_report(doc);
-    Ok(result)
+    result.issues = issues;
+    result
 }
 
 fn default_document() -> Result<DocumentMut, String> {
@@ -203,27 +319,51 @@ fn default_document() -> Result<DocumentMut, String> {
     Ok(doc)
 }
 
-pub(super) fn load_document() -> Result<(DocumentMut, &'static str, std::path::PathBuf), String> {
+/// Loads config.toml. A file that cannot be read or parsed is reported and
+/// replaced by the defaults, the same as a missing file.
+pub(super) fn load_document()
+-> Result<(DocumentMut, &'static str, std::path::PathBuf, Option<ConfigIssue>), String> {
     let path = crate::storage::config_file().map_err(crate::commands::command_error)?;
-    let (doc, source) = if path.exists() {
-        let text = std::fs::read_to_string(&path)
-            .map_err(|error| format!("Failed to read config.toml: {error}"))?;
-        let doc = text
-            .parse()
-            .map_err(|error| format!("Failed to parse config.toml: {error}"))?;
-        (doc, "config")
-    } else {
-        (default_document()?, "defaults")
-    };
-    Ok((doc, source, path))
+    if !path.exists() {
+        return Ok((default_document()?, "defaults", path, None));
+    }
+    let doc = std::fs::read_to_string(&path)
+        .map_err(|error| format!("Failed to read config.toml: {error}"))
+        .and_then(|text| {
+            text.parse::<DocumentMut>()
+                .map_err(|error| format!("Failed to parse config.toml: {error}"))
+        });
+    Ok(match doc {
+        Ok(doc) => (doc, "config", path, None),
+        Err(message) => {
+            let issue = ConfigIssue {
+                path: None,
+                value: None,
+                message,
+                fallback: Some("defaults".into()),
+            };
+            (default_document()?, "defaults", path, Some(issue))
+        }
+    })
 }
 
 #[tauri::command]
 pub fn get_settings(app: tauri::AppHandle) -> Result<SettingsResponse, String> {
-    let (doc, source, path) = load_document()?;
-    let mut settings = settings_from_document(&doc, source)?;
+    let (doc, source, path, unreadable) = load_document()?;
+    let mut settings = settings_from_document(&doc, source);
     settings.config_path = path.display().to_string();
-    super::ux::validate_theme(&app, &settings.colors.theme)?;
+    if let Err(message) = super::ux::validate_theme(&app, &settings.colors.theme) {
+        settings.issues.push(ConfigIssue {
+            path: Some("colors.theme".into()),
+            value: written(&doc, "colors.theme"),
+            message,
+            fallback: Some(DEFAULT_THEME.into()),
+        });
+        settings.colors.theme = DEFAULT_THEME.into();
+    }
+    if let Some(issue) = unreadable {
+        settings.issues.insert(0, issue);
+    }
     Ok(settings)
 }
 
@@ -352,7 +492,10 @@ pub fn save_settings(app: tauri::AppHandle, patch: Value) -> Result<serde_json::
     // An otherwise valid TOML file can still contain a malformed supported
     // value. Refuse to rewrite it until the complete resulting settings view is
     // valid; this keeps a partial repair from hiding another broken setting.
-    let settings = settings_from_document(&doc, "config")?;
+    let settings = settings_from_document(&doc, "config");
+    if let Some(issue) = settings.issues.first() {
+        return Err(issue.message.clone());
+    }
     super::ux::validate_theme(&app, &settings.colors.theme)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
@@ -493,7 +636,7 @@ mod tests {
         let mut doc = DocumentMut::new();
         apply_settings_patch(&mut doc, &json!({"i18n.language": "hu"})).unwrap();
         let reloaded: DocumentMut = doc.to_string().parse().unwrap();
-        let settings = settings_from_document(&reloaded, "config").unwrap();
+        let settings = settings_from_document(&reloaded, "config");
         assert_eq!(settings.i18n.language, "hu");
         assert_eq!(
             serde_json::to_value(&settings).unwrap()["i18n"]["language"],
@@ -510,7 +653,7 @@ mod tests {
             let doc: DocumentMut = format!("[i18n]\ndate_order = \"{value}\"\n")
                 .parse()
                 .unwrap();
-            let result = settings_from_document(&doc, "config").unwrap();
+            let result = settings_from_document(&doc, "config");
             assert_eq!(result.i18n.date_order, expected);
             assert_eq!(
                 serde_json::to_value(&result).unwrap()["i18n"]["date_order"],
@@ -519,11 +662,11 @@ mod tests {
         }
         for value in ["\"month-day-year\"", "1", "true"] {
             let doc: DocumentMut = format!("[i18n]\ndate_order = {value}\n").parse().unwrap();
-            assert!(
-                settings_from_document(&doc, "config")
-                    .unwrap_err()
-                    .contains("i18n.date_order")
-            );
+            let result = settings_from_document(&doc, "config");
+            assert_eq!(result.i18n.date_order, super::DateOrder::DayMonthYear);
+            assert_eq!(result.issues.len(), 1);
+            assert_eq!(result.issues[0].path.as_deref(), Some("i18n.date_order"));
+            assert_eq!(result.issues[0].value.as_deref(), Some(value));
         }
     }
 
@@ -531,17 +674,16 @@ mod tests {
     fn bundled_defaults_use_accessible_gui_theme() {
         let doc = super::default_document().unwrap();
         assert!(doc.get("keybindings").is_none());
-        let settings = settings_from_document(&doc, "defaults").unwrap();
+        let settings = settings_from_document(&doc, "defaults");
         let mut saved_defaults: DocumentMut = doc.to_string().parse().unwrap();
         apply_settings_patch(&mut saved_defaults, &json!({"editor.keybinding_mode": "emacs"})).unwrap();
-        assert_eq!(settings_from_document(&saved_defaults, "config").unwrap().keybindings,
+        assert_eq!(settings_from_document(&saved_defaults, "config").keybindings,
             super::gui_keymap::resolve(super::DEFAULT_CONFIG, "[editor]\nkeybinding_mode = 'emacs'").unwrap());
         assert_eq!(settings.colors.theme, "modus_vivendi_deuteranopia");
 
         let saved: DocumentMut = "[colors]\ntheme = \"acme\"\n".parse().unwrap();
         assert_eq!(
             settings_from_document(&saved, "config")
-                .unwrap()
                 .colors
                 .theme,
             "acme"
@@ -551,7 +693,7 @@ mod tests {
     #[test]
     fn missing_values_use_typed_defaults() {
         let doc = DocumentMut::new();
-        let result = settings_from_document(&doc, "config").unwrap();
+        let result = settings_from_document(&doc, "config");
 
         assert_eq!(result, defaults("config"));
     }
@@ -576,13 +718,59 @@ use_gpu_renderer = true
         .parse()
         .unwrap();
 
-        let result = settings_from_document(&doc, "config").unwrap();
+        let result = settings_from_document(&doc, "config");
         assert_eq!(result.colors.theme, "nested-theme");
         assert_eq!(result.gui.font_family, "");
         assert_eq!(result.gui.font_size, 16);
         assert!(result.gui.gpu_renderer);
         assert_eq!(result.i18n.language, DEFAULT_LANGUAGE);
         assert_eq!(result.connection.grpc_endpoint, DEFAULT_GRPC_ENDPOINT);
+    }
+
+    #[test]
+    fn bad_settings_fall_back_and_the_rest_still_loads() {
+        let doc: DocumentMut = r#"
+[gui]
+font_size = 99
+font_family = "serif"
+
+[i18n]
+language = "de"
+
+[editor]
+keybinding_mode = "vimm"
+
+[connection]
+grpc_endpoint = "ftp://example.test"
+"#
+        .parse()
+        .unwrap();
+        let result = settings_from_document(&doc, "config");
+        assert_eq!(result.gui.font_size, super::DEFAULT_FONT_SIZE);
+        assert_eq!(result.gui.font_family, "serif");
+        assert_eq!(result.i18n.language, super::DEFAULT_LANGUAGE);
+        assert_eq!(result.keybindings.preset, super::Preset::Default);
+        assert_eq!(result.connection.grpc_endpoint, "ftp://example.test");
+        let issues: Vec<_> = result
+            .issues
+            .iter()
+            .map(|issue| {
+                (
+                    issue.path.as_deref().unwrap(),
+                    issue.value.as_deref().unwrap(),
+                    issue.fallback.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            issues,
+            vec![
+                ("gui.font_size", "99", Some("14")),
+                ("i18n.language", "\"de\"", Some("en")),
+                ("connection.grpc_endpoint", "\"ftp://example.test\"", None),
+                ("editor.keybinding_mode", "\"vimm\"", Some("default")),
+            ]
+        );
     }
 
     #[test]
@@ -636,7 +824,7 @@ use_gpu_renderer = true
         let reloaded: DocumentMut = doc.to_string().parse().unwrap();
         assert_eq!(reloaded["editor"]["keybinding_mode"].as_str(), Some("emacs"));
         assert_eq!(
-            settings_from_document(&reloaded, "config").unwrap().keybindings.preset,
+            settings_from_document(&reloaded, "config").keybindings.preset,
             super::Preset::Emacs
         );
         let before = doc.to_string();

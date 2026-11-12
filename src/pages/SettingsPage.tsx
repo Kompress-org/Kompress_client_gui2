@@ -23,6 +23,8 @@ import { TabsContent } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
+import type { ConfigIssue } from "@/lib/settings/config";
+import { configIssueLine, configIssueText } from "@/lib/settings/configIssues";
 import { loadTheme } from "@/lib/theme";
 import { applyTypography } from "@/lib/typography";
 import { getCuratedThemes } from "@/lib/themeCatalog";
@@ -131,6 +133,7 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState<SettingsDraft>({ ...DEFAULT_SETTINGS, endpoint: conn.endpoint });
   const [loaded, setLoaded] = useState(false);
   const [settingsLoadError, setSettingsLoadError] = useState("");
+  const [configIssues, setConfigIssues] = useState<{ path: string; issues: ConfigIssue[] }>({ path: "", issues: [] });
   const [saving, setSaving] = useState(false);
   const [themeSearch, setThemeSearch] = useState("");
   const [showAllThemes, setShowAllThemes] = useState(false);
@@ -212,6 +215,7 @@ export default function SettingsPage() {
       api.listThemes().catch(() => ["ayu_dark", "ayu_light", "catppuccin_mocha"]),
     ]).then(([settings, runtimeEndpoint, availableThemes]) => {
       if (cancelled) return;
+      setConfigIssues({ path: settings.config_path, issues: settings.issues });
       const configured = settingsDraftFromResponse(settings, runtimeEndpoint);
       const next = readSessionDraft(configured);
       setDraft(next);
@@ -432,6 +436,18 @@ export default function SettingsPage() {
             {tr("msg-settings-could-not-be-loaded-so-no-configuration-change")}
             {settingsLoadError}
           </ErrorAlert>
+      )}
+
+      {configIssues.issues.length > 0 && (
+        <FeedbackAlert tone="warning" descriptionClassName="space-y-2">
+          <p className="font-medium">{t("config-issues-title")}</p>
+          <p>{t("config-issues-description", { path: configIssues.path })}</p>
+          <ul className="list-disc space-y-1 pl-5">
+            {configIssues.issues.map((issue, index) => <li key={index}>
+              <code className="break-all">{configIssueLine(issue)}</code> — {configIssueText(issue)}
+            </li>)}
+          </ul>
+        </FeedbackAlert>
       )}
 
       <SectionSwitcher

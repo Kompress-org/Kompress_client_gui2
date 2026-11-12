@@ -3,6 +3,7 @@ import { api } from "@/api/tauri";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import type { CommandIssue, SettingsResponse } from "@/lib/settings/config";
 import { commandLineLabel } from "@/lib/commandLine";
+import { configIssueLine, configIssueText, isKeyIssue } from "@/lib/settings/configIssues";
 import { keybindingLabel, keybindingModeLabel } from "@/lib/keybindingLabels";
 import { formatStep } from "@/lib/keybindings";
 import { PageLayout } from "@/components/layout/PageLayout";
@@ -35,7 +36,8 @@ export default function KeybindingDiagnosticsPage() {
 
   const report = settings?.keybindings;
   const commands = settings?.commands;
-  const problemCount = (report?.issues.length ?? 0) + (commands?.issues.length ?? 0);
+  const settingIssues = settings?.issues.filter(isKeyIssue) ?? [];
+  const problemCount = (report?.issues.length ?? 0) + (commands?.issues.length ?? 0) + settingIssues.length;
   const query = search.trim().toLocaleLowerCase();
   const bindings = Object.entries(report?.modes ?? {}).flatMap(([mode, rows]) => rows
     .filter((row) => row.sequences.length > 0)
@@ -67,7 +69,12 @@ export default function KeybindingDiagnosticsPage() {
             <TableHeader><TableRow>
               <TableHead>{tr("keybindings-column-mode")}</TableHead><TableHead>{tr("keybindings-column-function")}</TableHead><TableHead>{tr("keybindings-column-reason")}</TableHead>
             </TableRow></TableHeader>
-            <TableBody>{report.issues.map((issue, index) => <TableRow key={index}>
+            <TableBody>{settingIssues.map((issue, index) => <TableRow key={`setting-${index}`}>
+              <TableCell>config.toml</TableCell>
+              <TableCell><code className="break-all">{configIssueLine(issue)}</code></TableCell>
+              <TableCell>{configIssueText(issue)}</TableCell>
+            </TableRow>)}
+              {report.issues.map((issue, index) => <TableRow key={index}>
               <TableCell>{keybindingModeLabel(issue.mode)}</TableCell>
               <TableCell>{issue.action === null ? tr("keybindings-no-function") : keybindingLabel(issue.action)}</TableCell>
               <TableCell>{issue.kind === "wrong_section"

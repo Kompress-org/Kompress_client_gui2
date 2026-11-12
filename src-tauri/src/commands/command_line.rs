@@ -159,7 +159,7 @@ impl CommandLineRegistry {
 
 #[tauri::command]
 pub fn resolve_command_line(input: String) -> Result<Option<CommandLineAction>, String> {
-    let (doc, _, _) = super::settings::load_document()?;
+    let (doc, ..) = super::settings::load_document()?;
     Ok(CommandLineRegistry::from_document(&doc).resolve(&input))
 }
 
