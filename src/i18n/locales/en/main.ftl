@@ -271,8 +271,6 @@ gui-preview = Preview
 gui-load-more = Load more
 gui-search-e-g-acme-status-active-or-6 = Search… e.g. ACME, %status:active, or :6
 gui-search-results = Search results
-gui-profile-tables-columns-shared-tables-live-in = Profile → tables → columns. Shared tables live in
-gui-and-are-visible-from-every-profile = and are visible from every profile.
 gui-no-profiles = No profiles.
 gui-refresh = Refresh
 gui-select-a-profile-to-browse-its-tables = Select a profile to browse its tables.
@@ -2017,6 +2015,7 @@ users-force-sign-out = Force sign out
 users-confirm-revoke-sessions = Revoke every active session for { $username }?
 users-sessions-revoked = Every active session for { $username } was revoked. The user must sign in again.
 server-category-health = Health
+server-category-search-index = Search index
 server-category-databases = Databases
 server-category-sqlx = SQLx
 server-category-pgbackrest = pgBackRest
@@ -2134,7 +2133,6 @@ settings-change-password = Change password
 settings-change-password-description = Requires current password confirmation.
 
 # --- React state, validation, and notification messages -------------------
-msg-the-shared-profile = the shared profile
 msg-profile-s = profile(s) ·
 msg-no-shared-profile-detected = no shared profile detected
 msg-tables = tables
@@ -2452,7 +2450,6 @@ msg-select = Select
 msg-no-results-2 = No results.
 
 # --- Dynamic React messages -----------------------------------------------
-dynamic-sharedprofile-global = { $sharedProfile } (global)
 dynamic-shared-sharedprofile = shared: { $sharedProfile }
 dynamic-length-table-s-in-selectedprofile = { $length } table(s) in { $selectedProfile }
 dynamic-length-user-length-2-system = { $length } user · { $length_2 } system
@@ -3410,7 +3407,6 @@ profile-create-description = Create a workspace without adding a table. Default 
 profile-create-name-hint = Use lowercase letters, digits and underscores, starting with a letter (up to 63 characters).
 profile-create-currency-hint = Optional three-letter currency code. Leave blank to configure it later.
 
-admin-maintenance = Maintenance
 
 blueprint-review-import = Review import plan
 blueprint-apply-reviewed = Apply reviewed import

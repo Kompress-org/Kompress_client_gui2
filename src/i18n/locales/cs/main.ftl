@@ -269,8 +269,6 @@ gui-preview = Náhled
 gui-load-more = Načíst další
 gui-search-e-g-acme-status-active-or-6 = Hledat… např. ACME, %status:active nebo :6
 gui-search-results = Výsledky vyhledávání
-gui-profile-tables-columns-shared-tables-live-in = Profil → tabulky → sloupce. Sdílené tabulky patří do
-gui-and-are-visible-from-every-profile = a jsou viditelné z každého profilu.
 gui-no-profiles = Žádné profily.
 gui-refresh = Obnovit
 gui-select-a-profile-to-browse-its-tables = Vyberte profil, jehož tabulky chcete procházet.
@@ -2034,6 +2032,7 @@ users-force-sign-out = Vynutit odhlášení
 users-confirm-revoke-sessions = Zrušit všechny aktivní relace uživatele { $username }?
 users-sessions-revoked = Všechny aktivní relace uživatele { $username } byly zrušeny. Uživatel se musí znovu přihlásit.
 server-category-health = Stav
+server-category-search-index = Vyhledávací index
 server-category-databases = Databáze
 server-category-sqlx = SQLx
 server-category-pgbackrest = pgBackRest
@@ -2152,7 +2151,6 @@ settings-change-password = Změnit heslo
 settings-change-password-description = Vyžaduje potvrzení aktuálním heslem.
 
 # --- React state, validation, and notification messages -------------------
-msg-the-shared-profile = sdílený profil
 msg-profile-s = profilů ·
 msg-no-shared-profile-detected = sdílený profil nebyl rozpoznán
 msg-tables = tabulky
@@ -2470,7 +2468,6 @@ msg-select = Vybrat
 msg-no-results-2 = Žádné výsledky.
 
 # --- Dynamic React messages -----------------------------------------------
-dynamic-sharedprofile-global = { $sharedProfile } (globálně)
 dynamic-shared-sharedprofile = sdílené: { $sharedProfile }
 dynamic-length-table-s-in-selectedprofile = { $length } tabulek v { $selectedProfile }
 dynamic-length-user-length-2-system = { $length } uživatelských · { $length_2 } systémových
@@ -3430,7 +3427,6 @@ profile-create-description = Vytvořte pracovní prostor bez přidání tabulky.
 profile-create-name-hint = Použijte malá písmena bez diakritiky, číslice a podtržítka. Název musí začínat písmenem (nejvýše 63 znaků).
 profile-create-currency-hint = Volitelný třípísmenný kód měny. Pokud jej chcete nastavit později, nechte pole prázdné.
 
-admin-maintenance = Údržba
 
 blueprint-review-import = Zkontrolovat plán importu
 blueprint-apply-reviewed = Použít zkontrolovaný import

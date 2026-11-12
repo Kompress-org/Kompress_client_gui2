@@ -269,8 +269,6 @@ gui-preview = Náhľad
 gui-load-more = Načítať ďalšie
 gui-search-e-g-acme-status-active-or-6 = Hľadať… napr. ACME, %status:active alebo :6
 gui-search-results = Výsledky vyhľadávania
-gui-profile-tables-columns-shared-tables-live-in = Profil → tabuľky → stĺpce. Zdieľané tabuľky patria do
-gui-and-are-visible-from-every-profile = a sú viditeľné z každého profilu.
 gui-no-profiles = Žiadne profily.
 gui-refresh = Obnoviť
 gui-select-a-profile-to-browse-its-tables = Vyberte profil, ktorého tabuľky chcete prehliadať.
@@ -2032,6 +2030,7 @@ users-force-sign-out = Vynútiť odhlásenie
 users-confirm-revoke-sessions = Zrušiť všetky aktívne relácie používateľa { $username }?
 users-sessions-revoked = Všetky aktívne relácie používateľa { $username } boli zrušené. Používateľ sa musí znova prihlásiť.
 server-category-health = Stav
+server-category-search-index = Vyhľadávací index
 server-category-databases = Databázy
 server-category-sqlx = SQLx
 server-category-pgbackrest = pgBackRest
@@ -2150,7 +2149,6 @@ settings-change-password = Zmeniť heslo
 settings-change-password-description = Vyžaduje potvrdenie aktuálnym heslom.
 
 # --- React state, validation, and notification messages -------------------
-msg-the-shared-profile = zdieľaný profil
 msg-profile-s = profilov ·
 msg-no-shared-profile-detected = zdieľaný profil nebol rozpoznaný
 msg-tables = tabuľky
@@ -2468,7 +2466,6 @@ msg-select = Vybrať
 msg-no-results-2 = Žiadne výsledky.
 
 # --- Dynamic React messages -----------------------------------------------
-dynamic-sharedprofile-global = { $sharedProfile } (globálne)
 dynamic-shared-sharedprofile = zdieľané: { $sharedProfile }
 dynamic-length-table-s-in-selectedprofile = { $length } tabuliek v { $selectedProfile }
 dynamic-length-user-length-2-system = { $length } používateľských · { $length_2 } systémových
@@ -3429,7 +3426,6 @@ profile-create-description = Vytvorte pracovný priestor bez pridania tabuľky. 
 profile-create-name-hint = Použite malé písmená bez diakritiky, číslice a podčiarkovníky. Názov musí začínať písmenom (najviac 63 znakov).
 profile-create-currency-hint = Voliteľný trojpísmenový kód meny. Ak ho chcete nastaviť neskôr, nechajte pole prázdne.
 
-admin-maintenance = Údržba
 
 blueprint-review-import = Skontrolovať plán importu
 blueprint-apply-reviewed = Použiť skontrolovaný import

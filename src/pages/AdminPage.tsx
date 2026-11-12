@@ -13,22 +13,18 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { ReindexRecordPicker } from "@/components/records/ReindexRecordPicker";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Database, Table2, Layers, Settings2, Users, ArrowRight, Globe, Wrench, Loader2, RefreshCw } from "lucide-react";
+import { Database, Table2, Layers, Users, ArrowRight, Globe, Wrench } from "lucide-react";
 import { uiText } from "@/lib/uiText";
-import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
-import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 import { RefreshButton } from "@/components/layout/RefreshButton";
 
 // Port of `web/src/pages/admin/admin/state.rs` + `ui.rs` + `table_definition` overview
@@ -39,7 +35,7 @@ import { RefreshButton } from "@/components/layout/RefreshButton";
 type ProfileView = { label: string; scope: string; tableCount: number; global: boolean };
 type TableView = { name: string; dependsOn: string[]; global: boolean; ownerProfile: string };
 type TableStats = { scripts: number; columns: number };
-type AdminTab = "general" | "modules" | "maintenance";
+type AdminTab = "general" | "modules";
 type ColumnView = { name: string; dataType: string; nullable: boolean; primaryKey: boolean; quantityLedger: boolean; system: boolean };
 
 function columnsForTable(detail: any): ColumnView[] {
@@ -65,14 +61,12 @@ export default function AdminPage() {
   const [searchParams] = useSearchParams();
   const auth = useAuth();
   const ws = useWorkspace();
-  const confirm = useConfirm();
   const [createOpen, setCreateOpen] = useState(false);
   const [profileName, setProfileName] = useState("");
   const [profileCurrency, setProfileCurrency] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
   const [profiles, setProfiles] = useState<ProfileView[]>([]);
-  const [sharedProfile, setSharedProfile] = useState("");
   const [selectedProfile, setSelectedProfile] = useState<string | null>(null);
   const [tables, setTables] = useState<TableView[]>([]);
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
@@ -85,12 +79,6 @@ export default function AdminPage() {
   const [columnsLoading, setColumnsLoading] = useState(false);
   const [catalogVersion, setCatalogVersion] = useState(0);
   const [error, setError] = useState("");
-  const [reindexTable, setReindexTable] = useState("");
-  const [reindexBusy, setReindexBusy] = useState<"rows" | "table" | "profile" | null>(null);
-  const [recordChoices, setRecordChoices] = useState<Record<string, string>>({});
-  const [recordPickerOpen, setRecordPickerOpen] = useState(false);
-  const [reindexError, setReindexError] = useState("");
-  const [reindexResult, setReindexResult] = useState("");
   const tablesByProfile = useRef<Record<string, TableView[]>>({});
   const columnCache = useRef<Record<string, ColumnView[]>>({});
   const columnRequest = useRef(0);
@@ -137,7 +125,6 @@ export default function AdminPage() {
       const globalByName = new Map<string, any>();
       (catalog.tables ?? []).filter((table: any) => !!table.global).forEach((table: any) => globalByName.set(String(table.name), table));
       const globalTables = Array.from(globalByName.values());
-      setSharedProfile(shared);
 
       const profileViews: ProfileView[] = [{
         label: tr("admin-global-label"),
@@ -282,60 +269,6 @@ export default function AdminPage() {
     row.focus({ preventScroll: true });
   }, [selectedTable, tables, loading]);
 
-  const reindexTables = selectedProfile && selectedProfile !== sharedProfile
-    ? Array.from(new Map([
-        ...(tablesByProfile.current[selectedProfile] ?? []),
-        ...(tablesByProfile.current[sharedProfile] ?? []),
-      ].map((table) => [table.name, table])).values())
-    : [];
-
-  useEffect(() => {
-    const preferred = reindexTables.some((table) => table.name === selectedTable)
-      ? selectedTable ?? ""
-      : reindexTables[0]?.name ?? "";
-    setReindexTable((current) => reindexTables.some((table) => table.name === current) ? current : preferred);
-  }, [selectedProfile, selectedTable, catalogVersion, sharedProfile]);
-
-  useEffect(() => {
-    setRecordChoices({});
-    setRecordPickerOpen(false);
-    setReindexError("");
-    setReindexResult("");
-  }, [selectedProfile, reindexTable]);
-
-  async function runReindex(kind: "rows" | "table" | "profile") {
-    if (!selectedProfile || selectedProfile === sharedProfile) return;
-    setReindexError("");
-    setReindexResult("");
-    if (kind !== "rows") {
-      const confirmed = await confirm({
-        title: tr(kind === "table" ? "admin-reindex-whole-table" : "admin-reindex-whole-profile"),
-        description: tr(
-          kind === "table" ? "admin-reindex-confirm-table" : "admin-reindex-confirm-profile",
-          kind === "table" ? { table: reindexTable, profile: selectedProfile } : { profile: selectedProfile },
-        ),
-        destructive: true,
-      });
-      if (!confirmed) return;
-    }
-    setReindexBusy(kind);
-    try {
-      const result = kind === "rows"
-        ? await api.reindexTableChunk(selectedProfile, reindexTable, Object.keys(recordChoices))
-        : kind === "table"
-          ? await api.reindexTable(selectedProfile, reindexTable)
-          : await api.reindexProfile(selectedProfile);
-      setReindexResult(tr("admin-reindex-complete", {
-        rows: result.row_count,
-        tables: result.affected_tables,
-      }));
-    } catch (cause) {
-      setReindexError(translateError(cause));
-    } finally {
-      setReindexBusy(null);
-    }
-  }
-
   const userColumns = columns.filter((c) => !c.system);
   const systemColumns = columns.filter((c) => c.system);
   const tableQueryText = tableQuery.trim().toLocaleLowerCase();
@@ -346,21 +279,6 @@ export default function AdminPage() {
 
   return (
     <PageLayout>
-      <PageHeader
-        icon={<Settings2 className="h-6 w-6 text-primary-text" />}
-        title={tr("nav-admin")}
-        descriptionClassName="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground"
-        description={
-          <>
-            <span>{tr("gui-profile-tables-columns-shared-tables-live-in")}</span>
-            <span className="break-all font-medium text-foreground">
-              {sharedProfile ? tr("dynamic-sharedprofile-global", { sharedProfile: sharedProfile }) : tr("msg-the-shared-profile")}
-            </span>
-            <span>{tr("gui-and-are-visible-from-every-profile")}</span>
-          </>
-        }
-      />
-
       <SectionSwitcher
         value={tab}
         onSwitch={async (value) => {
@@ -372,7 +290,6 @@ export default function AdminPage() {
         sections={[
           { value: "general", label: tr("settings-general") },
           { value: "modules", label: tr("modules-defaults-title"), hidden: !canManage(auth.permissions, STRUCT_PROFILE) },
-          { value: "maintenance", label: tr("admin-maintenance") },
         ]}
       >
         {canManage(auth.permissions, STRUCT_PROFILE) && <TabsContent value="modules">
@@ -704,97 +621,6 @@ export default function AdminPage() {
         </Card>
       )}
 
-        </TabsContent>
-        <TabsContent value="maintenance" className="space-y-4">
-      {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}
-      {!loading && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <RefreshCw className="h-4 w-4" />
-              {tr("admin-reindex-title")}
-            </CardTitle>
-            <CardDescription>{tr("admin-reindex-description")}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2 max-w-sm">
-              <Label>{tr("admin-reindex-profile")}</Label>
-              <Select
-                value={selectedProfile && selectedProfile !== sharedProfile ? selectedProfile : ""}
-                onValueChange={(profile) => {
-                  setReindexError("");
-                  setReindexResult("");
-                  nav(`/admin?profile=${encodeURIComponent(profile)}`);
-                }}
-                disabled={reindexBusy !== null}
-              >
-                <SelectTrigger><SelectValue placeholder={tr("gui-choose-a-workspace")} /></SelectTrigger>
-                <SelectContent>
-                  {profiles.filter((profile) => !profile.global).map((profile) => (
-                    <SelectItem key={profile.scope} value={profile.scope}>{profile.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {!selectedProfile || selectedProfile === sharedProfile ? (<FeedbackAlert tone="info">{tr("admin-reindex-select-profile")}</FeedbackAlert>
-            ) : (
-              <>
-                <div className="max-w-sm">
-                  <div className="space-y-2">
-                    <Label>{tr("admin-reindex-table")}</Label>
-                    <Select
-                      value={reindexTable}
-                      onValueChange={setReindexTable}
-                      disabled={reindexBusy !== null || reindexTables.length === 0}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder={tr("msg-select-a-table")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {reindexTables.map((table) => (
-                          <SelectItem key={table.name} value={table.name}>
-                            {table.name}
-                            {table.global ? ` · ${tr("gui-global")}` : ""}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-3 rounded-md border p-4">
-                  <Button variant="outline" disabled={reindexBusy !== null || !reindexTable} onClick={() => setRecordPickerOpen(true)}>{tr("admin-reindex-pick-records")}</Button>
-                  <span className={uiText.help}>{tr("admin-reindex-selection-count", { count: Object.keys(recordChoices).length })}</span>
-                  <Button disabled={reindexBusy !== null || Object.keys(recordChoices).length === 0} onClick={() => void runReindex("rows")}>
-                    {tr("admin-reindex-refresh-selected", { count: Object.keys(recordChoices).length })}
-                  </Button>
-                </div>
-                <ReindexRecordPicker key={`${selectedProfile}/${reindexTable}`} open={recordPickerOpen} onOpenChange={setRecordPickerOpen}
-                  profile={selectedProfile} table={reindexTable} selected={recordChoices} onApply={setRecordChoices} />
-                {reindexError && (
-                  <ErrorAlert descriptionClassName="whitespace-pre-wrap">{reindexError}</ErrorAlert>
-                )}
-                {reindexResult && (<FeedbackAlert tone="success">{reindexResult}</FeedbackAlert>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="secondary"
-                    disabled={reindexBusy !== null || !reindexTable}
-                    onClick={() => void runReindex("table")}
-                  >
-                    {reindexBusy === "table" && <Loader2 className="animate-spin" />}
-                    {tr("admin-reindex-whole-table")}
-                  </Button>
-                  <Button disabled={reindexBusy !== null} onClick={() => void runReindex("profile")}>
-                    {reindexBusy === "profile" && <Loader2 className="animate-spin" />}
-                    {tr("admin-reindex-whole-profile")}
-                  </Button>
-                </div>
-                <p className={uiText.hint}>{tr("admin-reindex-maintenance-note")}</p>
-              </>
-            )}
-          </CardContent>
-        </Card>
-      )}
         </TabsContent>
       </SectionSwitcher>
     </PageLayout>

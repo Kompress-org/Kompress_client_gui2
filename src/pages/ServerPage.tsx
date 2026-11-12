@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type PgBackRestSettings } from "@/api/tauri";
 import { translate as tr, translateError, translateSystemMessage } from "@/i18n";
-import { canManageBackup } from "@/lib/authz";
+import { canManage, canManageBackup, STRUCT_PROFILE, STRUCT_TABLE } from "@/lib/authz";
 import { useAuth } from "@/stores/app";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
@@ -15,7 +15,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TabsContent } from "@/components/ui/tabs";
-import { ChevronDown, Database, DatabaseBackup, FileArchive, HeartPulse, ServerCog, Upload, Workflow } from "lucide-react";
+import { ChevronDown, Database, DatabaseBackup, FileArchive, HeartPulse, RefreshCw, ServerCog, Upload, Workflow } from "lucide-react";
 import { formatLocalDateTime, formatTemporal } from "@/lib/temporal";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -23,6 +23,7 @@ import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 import { RefreshButton } from "@/components/layout/RefreshButton";
+import { SearchIndexCard } from "@/components/server/SearchIndexCard";
 
 type CompanyFeedProgress = {
   step: "full_export" | "daily_files" | "tax_list" | "cz_file" | "cz_changes";
@@ -85,7 +86,7 @@ type Health = {
   database_user_can_create_database: boolean;
   database_default_tablespace: string;
 };
-type ServerTab = "health" | "databases" | "sqlx" | "pgbackrest" | "dumps";
+type ServerTab = "health" | "search-index" | "databases" | "sqlx" | "pgbackrest" | "dumps";
 
 enum SearchIndexOperation {
   Upsert = 1,
@@ -244,6 +245,8 @@ export default function ServerPage() {
   const confirm = useConfirm();
   const [tab, setTab] = useState<ServerTab>("health");
   const canManageServer = canManageBackup(auth.permissions);
+  const canRebuildTables = canManage(auth.permissions, STRUCT_TABLE);
+  const canRebuildProfiles = canManage(auth.permissions, STRUCT_PROFILE);
   const [health, setHealth] = useState<Health | null>(null);
   const [backupSettings, setBackupSettings] = useState<PgBackRestSettings | null>(null);
   const pgbackrestSettings = backupSettings ?? health?.pgbackrest_settings;
@@ -494,6 +497,7 @@ export default function ServerPage() {
         className="space-y-4"
         sections={[
           { value: "health", label: tr("server-category-health"), icon: <HeartPulse /> },
+          { value: "search-index", label: tr("server-category-search-index"), icon: <RefreshCw />, hidden: !canRebuildTables && !canRebuildProfiles },
           { value: "databases", label: tr("server-category-databases"), icon: <Database />, hidden: !canManageServer },
           { value: "sqlx", label: tr("server-category-sqlx"), icon: <Workflow />, hidden: !canManageServer },
           { value: "pgbackrest", label: tr("server-category-pgbackrest"), icon: <DatabaseBackup />, hidden: !canManageServer },
@@ -692,6 +696,12 @@ export default function ServerPage() {
             </CardContent>
           </Card>
         </TabsContent>
+
+        {(canRebuildTables || canRebuildProfiles) && (
+          <TabsContent value="search-index" className="space-y-4">
+            <SearchIndexCard canRebuildTables={canRebuildTables} canRebuildProfiles={canRebuildProfiles} />
+          </TabsContent>
+        )}
 
         {canManageServer && (
           <TabsContent value="databases" className="space-y-4">
