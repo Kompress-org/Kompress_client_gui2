@@ -43,7 +43,6 @@ import {
   setFieldValue,
   beginNewRow,
   applyCarryMappings,
-  nextRowFromCommitted,
   pendingLinkHydrations,
   applyLinkHydration,
   resolveGoToDefinition,
@@ -222,7 +221,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   useKeymapModes(editing ? ["ins", "tauri", "general", "common", "global"] : ["nor", "tauri", "general", "common", "global"], isActive, { text: editing });
   const [fieldEditing, setFieldEditing] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const [saveConfirmation, setSaveConfirmation] = useState<"saved" | "new" | null>(null);
+  const [saveConfirmation, setSaveConfirmation] = useState<"saved" | null>(null);
   const [rateChoiceRequest, setRateChoiceRequest] = useState(0);
   useEffect(() => {
     if (!saveConfirmation) return;
@@ -269,6 +268,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
 
   const formRef = useRef<FormStateShape | null>(null);
   formRef.current = form;
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
   const loadGenerationRef = useRef(0);
   const journalRequestRef = useRef(0);
   const pendingNewRowRef = useRef("");
@@ -751,7 +752,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     let cancelled = false;
     void api.eshopRefreshTable(profile, table).then((result) => {
       const current = formRef.current;
-      if (cancelled || !result.bound || result.received === 0 || current?.hasUnsavedChanges) return;
+      if (cancelled || !result.bound || result.received === 0 || current?.hasUnsavedChanges || editingRef.current) return;
       void loadRecord(current?.id ? exactRecordTarget(profile, table, current.id) ?? undefined : undefined);
     }).catch(() => {});
     return () => { cancelled = true; };
@@ -1059,7 +1060,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   useEffect(() => {
     if (!advanceAfterSave || busy || !form || form.hasUnsavedChanges) return;
     setAdvanceAfterSave(false);
-    void handlePrevNext(1, true);
+    void handlePrevNext(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [advanceAfterSave, busy, form]);
 
@@ -1288,7 +1289,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     next.createOperation = draft.createOperation;
     recomputeUnsavedChanges(next);
     setForm(next);
-    setEditing(true);
     if (isNewRecordDraftId(draft.recordId) && draft.recordId !== newDraftRecordId) {
       writeDraftSnapshot(localStorage, { ...draft, recordId: newDraftRecordId });
       removeDraftSnapshot(localStorage, draft);
@@ -1343,7 +1343,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     };
     recomputeUnsavedChanges(next);
     setForm(next);
-    setEditing(next.hasUnsavedChanges);
     setConflictState(null);
     setConflictReady(next.hasUnsavedChanges);
     setError("");
@@ -1380,7 +1379,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       next.hasUnsavedChanges = true;
       setPricingLinks({ key: pricingLinkKey, values: { ...pendingPricingLinks, [linkColumn]: { id, version } } });
       setForm(next);
-      setEditing(true);
       return;
     }
     setBusy(true);
@@ -1400,7 +1398,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   async function handleSave(expectedAffectedProfiles: string[] | null = null) {
     if (!form || !profile || !table || busy) return;
     if (hasCompanyDraft(form.companyQueries)) { showSaveError(tr("companies-accept-required")); return; }
-    const andNext = !form.id;
     setSaveConfirmation(null);
     if (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) {
       showSaveError(form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required"));
@@ -1480,7 +1477,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       });
       Object.assign(data, pendingPricingLinks);
       let savedRecordId = form.id;
-      let committedForm = form;
       const pricingChoices = pricing.choicesForSave();
       if (form.id) {
         await api.updateRecord(profile, table, form.id, data, form.rowRevision, expectedAffectedProfiles, pricingChoices);
@@ -1507,28 +1503,14 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
           next.values = [...form.values];
           next.baselineValues = [...form.baselineValues];
           syncBaseline(next);
-          committedForm = next;
           setForm(next);
           ws.rememberRecord(profile, table, next.id);
         }
       }
       clearDraft(form);
-      if (andNext) {
-        setFieldEditing(null);
-        const next = nextRowFromCommitted(committedForm);
-        clearCommittedRowLedger();
-        setForm(next);
-        setViewingArchived(false);
-        forgetVisitedFields();
-        setActive(firstEditableField(
-          fieldViews.map((field) => ({ computed: field.def.isComputed, filterLocked: field.filterLocked })),
-        ) ?? 0);
-        setEditing(true);
-      } else {
-        await loadRecord(savedRecordId || undefined, true);
-      }
-      setEditing(andNext);
-      setSaveConfirmation(andNext ? "new" : "saved");
+      await loadRecord(savedRecordId || undefined, true);
+      setEditing(false);
+      setSaveConfirmation("saved");
       toast.success(tr("gui-saved"));
       return true;
     } catch (e: any) {
@@ -1602,8 +1584,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   }
 
   async function saveAndNext() {
-    const existingRow = !!form?.id;
-    if (await handleSave() && existingRow) setAdvanceAfterSave(true);
+    if (await handleSave()) setAdvanceAfterSave(true);
   }
 
   // Like the TUI, leaving a row keeps its edits as a draft to come back to.
@@ -1616,14 +1597,14 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     void handlePrevNext(dir);
   }
 
-  async function handlePrevNext(dir: -1 | 1, editNewRow = false) {
+  async function handlePrevNext(dir: -1 | 1) {
     setSaveConfirmation(null);
     if (!form || !profile || !table) return;
     if (viewingArchived) { setError(tr("msg-archived-versions-are-read-only-and-cannot-use-record-n")); return; }
     if (recordFilter) {
       const offset = form.id ? form.currentPosition - 1 + dir : dir < 0 ? form.totalCount - 1 : 0;
       if (form.id && dir > 0 && offset >= form.totalCount) {
-        if (recordAccess.canInsert) startNewRow(form, editNewRow);
+        if (recordAccess.canInsert) startNewRow(form, false);
         else setStatusHint(tr("record-last-row"));
         return;
       }
@@ -1721,7 +1702,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
           setForm(next);
           setViewingArchived(false);
           refreshRecoverableDrafts(next);
-          setEditing(editNewRow);
+          setEditing(false);
           setActive(0);
         }
         return;
@@ -2082,7 +2063,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   const barMode = confirmDelete || confirmArchive ? "confirm" : editing ? "edit" : dirty ? "unsaved" : "read";
   const barStatus = barError ? barError
     : statusHint ? statusHint
-    : saveConfirmation ? `${tr("gui-saved")}${saveConfirmation === "new" ? ` · ${tr("record-grid-new-row")}` : ""}`
+    : saveConfirmation ? tr("gui-saved")
     : conflictReady && !viewingArchived ? tr("gui-draft-rebased")
     : editing ? (dirty ? tr("record-changes", { count: changedCount }) : tr("record-edit-hint"))
     : dirty ? tr("record-changes-unsaved", { count: changedCount })
@@ -2155,6 +2136,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
                       key={f.def.dataKey}
                       data-active={isActive || undefined}
                       onClick={() => {
+                        if (editing && fieldEditing !== null && (f.def.isComputed || f.filterLocked)) return;
                         if (fieldEditing !== null && fieldEditing !== f.index) finishFieldEdit();
                         setActive(f.index);
                         setStatusHint("");
