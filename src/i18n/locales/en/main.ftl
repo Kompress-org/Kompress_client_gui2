@@ -772,8 +772,11 @@ admin-table-count = { $count ->
 }
 admin-tables-heading = Tables
 admin-table-counts-legend = links / scripts / columns
+admin-kind-system-locked = System, read-only
 admin-table-counts-title = Linked tables: { $links } · Scripts: { $scripts } · Columns: { $columns }
-admin-links-to = Links to: { $tables }
+admin-links-uses = Uses
+admin-links-used-by = Used by
+admin-link-via = via { $columns }
 admin-select-profile-first = Select a profile to see its tables.
 admin-no-global-tables = There are no global tables.
 admin-no-profile-tables = This profile has no tables of its own.

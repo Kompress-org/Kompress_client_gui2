@@ -1,4 +1,5 @@
 import { SelectionRow } from "@/components/layout/SelectionRow";
+import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -32,7 +33,32 @@ import { RefreshButton } from "@/components/layout/RefreshButton";
 // with system vs user columns, table_kind, global flag, and permission-based actions.
 
 type ProfileView = { label: string; scope: string; tableCount: number; global: boolean };
-type TableView = { name: string; dependsOn: string[]; global: boolean; ownerProfile: string };
+type TableLink = { table: string; column: string };
+type TableView = { name: string; links: TableLink[]; tableKind: ManagedTableKind; global: boolean; ownerProfile: string };
+
+const HIDDEN_KINDS_KEY = "admin:hiddenTableKinds";
+const TABLE_KINDS: { kind: ManagedTableKind; labelKey: string }[] = [
+  { kind: ManagedTableKind.Dynamic, labelKey: "table-kind-user" },
+  { kind: ManagedTableKind.SystemEditable, labelKey: "table-kind-system" },
+  { kind: ManagedTableKind.SystemLocked, labelKey: "admin-kind-system-locked" },
+];
+
+function storedHiddenKinds(): ManagedTableKind[] {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(HIDDEN_KINDS_KEY) ?? "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw.flatMap((value) => {
+      try { return [parseManagedTableKind(value)]; } catch { return []; }
+    });
+  } catch {
+    return [];
+  }
+}
+type LinkedTable = { profile: string; table: string; columns: string[] };
+
+function linkedTargets(links: TableLink[]): string[] {
+  return Array.from(new Set(links.map((link) => link.table)));
+}
 type TableStats = { scripts: number; columns: number };
 type AdminTab = "general" | "modules";
 type ColumnView = { name: string; dataType: string; nullable: boolean; primaryKey: boolean; quantityLedger: boolean; system: boolean };
@@ -72,6 +98,7 @@ export default function AdminPage() {
   const [columns, setColumns] = useState<ColumnView[]>([]);
   const [tableStats, setTableStats] = useState<Record<string, TableStats>>({});
   const [tableQuery, setTableQuery] = useState("");
+  const [hiddenKinds, setHiddenKinds] = useState<ManagedTableKind[]>(storedHiddenKinds);
   const [caps, setCaps] = useState({ canManageTables: false, canManageScripts: false, canManageValidations: false, canImport: false, canExport: false, canExchangeRates: false });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -145,7 +172,11 @@ export default function AdminPage() {
           : (rawProfiles.find((candidate: any) => candidate.name === profile.scope)?.tables ?? []).filter((table: any) => !table.global);
         nextTablesByProfile[profile.scope] = rawTables.map((table: any) => ({
           name: table.name,
-          dependsOn: Array.from(new Set<string>((table.depends_on ?? table.dependsOn ?? []).map((dependency: any) => typeof dependency === "string" ? dependency : dependency.table_name ?? dependency.tableName ?? "").filter(Boolean))),
+          links: (table.depends_on ?? table.dependsOn ?? []).map((dependency: any) => ({
+            table: typeof dependency === "string" ? dependency : dependency.table_name ?? dependency.tableName ?? "",
+            column: typeof dependency === "string" ? "" : dependency.column_name ?? dependency.columnName ?? "",
+          })).filter((link: TableLink) => link.table),
+          tableKind: parseManagedTableKind(table.table_kind ?? table.tableKind),
           global: !!table.global,
           ownerProfile: table.profile_name ?? table.profileName ?? profile.scope,
         }));
@@ -273,8 +304,71 @@ export default function AdminPage() {
   const tableQueryText = tableQuery.trim().toLocaleLowerCase();
   const visibleTables = [...tables]
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
-    .filter((table) => table.name.toLocaleLowerCase().includes(tableQueryText));
-  const selectedLinks = tables.find((table) => table.name === selectedTable)?.dependsOn ?? [];
+    .filter((table) => table.name.toLocaleLowerCase().includes(tableQueryText))
+    .filter((table) => !hiddenKinds.includes(table.tableKind) || table.name === selectedTable);
+
+  function toggleKind(kind: ManagedTableKind) {
+    const next = hiddenKinds.includes(kind) ? hiddenKinds.filter((item) => item !== kind) : [...hiddenKinds, kind];
+    setHiddenKinds(next);
+    try { localStorage.setItem(HIDDEN_KINDS_KEY, JSON.stringify(next)); } catch {}
+  }
+  const sharedScope = profiles.find((profile) => profile.global)?.scope ?? "";
+  // A link names only a table: it means the profile's own table of that name,
+  // otherwise the shared one.
+  const linkTargetProfile = (scope: string, table: string) =>
+    (tablesByProfile.current[scope] ?? []).some((candidate) => candidate.name === table) ? scope
+      : (tablesByProfile.current[sharedScope] ?? []).some((candidate) => candidate.name === table) ? sharedScope : scope;
+  const groupLinks = (entries: { profile: string; table: string; column: string }[]) => {
+    const grouped = new Map<string, LinkedTable>();
+    for (const entry of entries) {
+      const key = `${entry.profile}\u0000${entry.table}`;
+      const current = grouped.get(key) ?? { profile: entry.profile, table: entry.table, columns: [] };
+      if (entry.column && !current.columns.includes(entry.column)) current.columns.push(entry.column);
+      grouped.set(key, current);
+    }
+    return Array.from(grouped.values()).sort((a, b) => a.table.localeCompare(b.table, undefined, { sensitivity: "base" }));
+  };
+  const selectedView = tables.find((table) => table.name === selectedTable);
+  const uses = selectedProfile && selectedView
+    ? groupLinks(selectedView.links.map((link) => ({ profile: linkTargetProfile(selectedProfile, link.table), table: link.table, column: link.column })))
+    : [];
+  const usedBy = selectedProfile && selectedView
+    ? groupLinks(Object.entries(tablesByProfile.current).flatMap(([scope, scopeTables]) => scopeTables.flatMap((table) => table.links
+      .filter((link) => link.table === selectedView.name && linkTargetProfile(scope, link.table) === selectedProfile)
+      .map((link) => ({ profile: scope, table: table.name, column: link.column })))))
+    : [];
+
+  function openLinkedTable(linked: LinkedTable) {
+    setTableQuery("");
+    nav(`/admin?profile=${encodeURIComponent(linked.profile)}&table=${encodeURIComponent(linked.table)}`);
+  }
+
+  function linkGroup(label: string, items: LinkedTable[]) {
+    return (
+      <div className="min-w-0 space-y-1.5 px-3 py-2">
+        <div className="flex items-center gap-2 text-sm">
+          <span className="font-semibold">{label}</span>
+          <span className="text-muted-foreground">{items.length}</span>
+        </div>
+        {items.length === 0 ? <div className="text-xs text-muted-foreground">—</div> : (
+          <div className="flex flex-wrap gap-1.5">
+            {items.map((item) => (
+              <Button
+                key={`${item.profile}/${item.table}`}
+                size="sm"
+                variant="outline"
+                className="h-7 px-2 text-xs"
+                title={item.columns.length ? tr("admin-link-via", { columns: item.columns.join(", ") }) : undefined}
+                onClick={() => openLinkedTable(item)}
+              >
+                {item.profile === selectedProfile ? item.table : `${item.profile}.${item.table}`}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col p-3">
@@ -381,7 +475,11 @@ export default function AdminPage() {
             <div className="flex min-w-0 items-center gap-2 px-3 text-sm">
               <Table2 className="h-4 w-4 shrink-0" />
               <span className="font-semibold">{tr("admin-tables-heading")}</span>
-              {selectedProfile && <span className="text-muted-foreground">{tables.length}</span>}
+              {selectedProfile && (
+                <span className="text-muted-foreground">
+                  {visibleTables.length === tables.length ? tables.length : `${visibleTables.length}/${tables.length}`}
+                </span>
+              )}
               {selectedProfile && <span className="ml-auto truncate text-xs text-muted-foreground">{tr("admin-table-counts-legend")}</span>}
             </div>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-3">
@@ -391,13 +489,27 @@ export default function AdminPage() {
                 </Placeholder>
               ) : (
                 <>
-                <Input
-                  value={tableQuery}
-                  onChange={(event) => setTableQuery(event.target.value)}
-                  placeholder={tr("gui-filter-tables")}
-                  aria-label={tr("gui-filter-tables")}
-                  className="h-8"
-                />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Input
+                    value={tableQuery}
+                    onChange={(event) => setTableQuery(event.target.value)}
+                    placeholder={tr("gui-filter-tables")}
+                    aria-label={tr("gui-filter-tables")}
+                    className="h-8 min-w-32 flex-1"
+                  />
+                  {TABLE_KINDS.map(({ kind, labelKey }) => (
+                    <Button
+                      key={kind}
+                      size="sm"
+                      variant={hiddenKinds.includes(kind) ? "outline" : "secondary"}
+                      className={`h-8 px-2 text-xs ${hiddenKinds.includes(kind) ? "text-muted-foreground line-through" : ""}`}
+                      aria-pressed={!hiddenKinds.includes(kind)}
+                      onClick={() => toggleKind(kind)}
+                    >
+                      {tr(labelKey)}
+                    </Button>
+                  ))}
+                </div>
                 <ScrollArea className="min-h-0 flex-1 rounded-md border">
                   <div ref={tableList} className="divide-y">
                     {visibleTables.map((t) => {
@@ -422,9 +534,9 @@ export default function AdminPage() {
                           )}
                           <span
                             className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
-                            title={stats ? tr("admin-table-counts-title", { links: t.dependsOn.length, scripts: stats.scripts, columns: stats.columns }) : undefined}
+                            title={stats ? tr("admin-table-counts-title", { links: linkedTargets(t.links).length, scripts: stats.scripts, columns: stats.columns }) : undefined}
                           >
-                            {t.dependsOn.length}/{stats?.scripts ?? "–"}/{stats?.columns ?? "–"}
+                            {linkedTargets(t.links).length}/{stats?.scripts ?? "–"}/{stats?.columns ?? "–"}
                           </span>
                         </SelectionRow>
                       );
@@ -503,11 +615,6 @@ export default function AdminPage() {
                 </span>
               )}
             </div>
-            {selectedTable && selectedLinks.length > 0 && (
-              <div className="truncate px-3 text-xs text-muted-foreground" title={selectedLinks.join(", ")}>
-                {tr("admin-links-to", { tables: selectedLinks.join(", ") })}
-              </div>
-            )}
             <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-3">
               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
                 {columnsLoading ? (
@@ -609,6 +716,13 @@ export default function AdminPage() {
               </div>
             </CardContent>
           </section>
+        </Card>
+      )}
+
+      {!loading && (uses.length > 0 || usedBy.length > 0) && (
+        <Card className="grid max-h-36 shrink-0 gap-0 overflow-y-auto py-0 sm:grid-cols-2 sm:divide-x">
+          {linkGroup(tr("admin-links-uses"), uses)}
+          {linkGroup(tr("admin-links-used-by"), usedBy)}
         </Card>
       )}
 

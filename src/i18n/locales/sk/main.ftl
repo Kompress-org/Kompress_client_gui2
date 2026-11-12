@@ -776,8 +776,11 @@ admin-table-count = { $count ->
 }
 admin-tables-heading = Tabuľky
 admin-table-counts-legend = odkazy / skripty / stĺpce
+admin-kind-system-locked = Systémová, len na čítanie
 admin-table-counts-title = Prepojené tabuľky: { $links } · Skripty: { $scripts } · Stĺpce: { $columns }
-admin-links-to = Odkazuje na: { $tables }
+admin-links-uses = Používa
+admin-links-used-by = Používajú ju
+admin-link-via = cez { $columns }
 admin-select-profile-first = Vyberte profil, aby ste videli jeho tabuľky.
 admin-no-global-tables = Neexistujú žiadne globálne tabuľky.
 admin-no-profile-tables = Tento profil nemá vlastné tabuľky.
