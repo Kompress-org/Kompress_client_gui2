@@ -2988,7 +2988,6 @@ settings-on-this-device = Ezen az eszközön
 settings-data-entry-description = Állítsa be, hogyan kerüljenek át a mezőértékek az új rekordokba.
 carry-apply-rule = Szabály alkalmazása
 carry-no-rule = Nincs szabály
-carry-example-source = INV-009
 carry-example-copy = INV-009 → INV-009
 carry-example-increment = INV-009 → INV-010
 carry-example-sticky = Utoljára beírt

@@ -258,6 +258,17 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     ? tr("carry-same-table") : tr(item.kind === "child" ? "carry-child-table" : "carry-link-table", { table: item.table, field: item.field ?? "" });
   const targetPreview = preview.form ?? target;
   const ruleExample = (value: FieldBehaviour) => tr(`carry-example-${value === "+1" ? "increment" : value}`);
+  const sourceRows = source ? carrySourceFields(source).map((field) => field.dataKey) : [];
+  const sampleValue = (dataKey: string, offset = 0) => {
+    const row = sourceRows.indexOf(dataKey) + 1;
+    if (row === 0) return "";
+    let letters = "";
+    for (let rest = row; rest > 0; rest = Math.floor((rest - 1) / 26)) letters = String.fromCharCode(65 + (rest - 1) % 26) + letters;
+    return `${letters}${row + offset}`;
+  };
+  const mappingExample = (mapping: CarryMappings[string]) => (mapping.rule === "copy" || mapping.rule === "+1") && mapping.source
+    ? sampleValue(mapping.source, mapping.rule === "+1" ? 1 : 0) || ruleExample(mapping.rule)
+    : ruleExample(mapping.rule);
 
   return (
     <div ref={editorRef} className="space-y-3" data-dirty={dirty ? "true" : undefined}>
@@ -307,7 +318,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                 }}>
                   <span data-carry-drag className="shrink-0 touch-none cursor-grab active:cursor-grabbing" aria-hidden="true"><GripVertical className="h-4 w-4 text-muted-foreground" /></span>
                   <span className="w-32 shrink-0 truncate font-medium" title={field.displayName}>{field.displayName}</span>
-                  <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={formatFieldValue(source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)] ?? "", field.dataType)}>{formatFieldValue(source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)] ?? "", field.dataType) || tr("carry-example-source")}</span>
+                  <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={formatFieldValue(source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)] ?? "", field.dataType)}>{formatFieldValue(source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)] ?? "", field.dataType) || sampleValue(field.dataKey)}</span>
                 </button>
               ))}
               {!carrySourceFields(source).some((field) => field.displayName.toLocaleLowerCase().includes(sourceQuery.toLocaleLowerCase())) && <p className="p-3 text-sm text-muted-foreground">{tr("table-inspect-no-matches")}</p>}
@@ -331,7 +342,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                     setSourceField(mapping?.source ?? "");
                   }}>
                     <span className="w-32 shrink-0 truncate font-medium" title={`${field.displayName}${!writable ? ` · ${tr("carry-locked")}` : ""}`}>{field.displayName}{!writable && ` · ${tr("carry-locked")}`}</span>
-                    <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={mapping ? `${describeFieldBehaviour(mapping.rule)} · ${ruleExample(mapping.rule)}` : tr("carry-example-unset")}>{formatFieldValue(targetPreview.values[index] ?? "", field.dataType) || (mapping ? ruleExample(mapping.rule) : tr("carry-example-unset"))}</span>
+                    <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={mapping ? `${describeFieldBehaviour(mapping.rule)} · ${ruleExample(mapping.rule)}` : tr("carry-example-unset")}>{formatFieldValue(targetPreview.values[index] ?? "", field.dataType) || (mapping ? mappingExample(mapping) : tr("carry-example-unset"))}</span>
                     {mapping?.source && <span className="max-w-48 truncate text-xs text-primary-text" title={`${mapping.source} → ${field.dataKey}`}>{mapping.source} → {field.dataKey}</span>}
                   </button>
                   {mapping && (

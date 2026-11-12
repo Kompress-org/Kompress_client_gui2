@@ -3260,7 +3260,6 @@ carry-apply-rule = Použít pravidlo
 
 carry-no-rule = Žádné pravidlo
 
-carry-example-source = INV-009
 carry-example-copy = INV-009 → INV-009
 carry-example-increment = INV-009 → INV-010
 carry-example-sticky = Poslední zadané
