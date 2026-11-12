@@ -15,7 +15,6 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -37,10 +36,10 @@ type TableLink = { table: string; column: string };
 type TableView = { name: string; links: TableLink[]; tableKind: ManagedTableKind; global: boolean; ownerProfile: string };
 
 const HIDDEN_KINDS_KEY = "admin:hiddenTableKinds";
-const TABLE_KINDS: { kind: ManagedTableKind; labelKey: string }[] = [
-  { kind: ManagedTableKind.Dynamic, labelKey: "table-kind-user" },
-  { kind: ManagedTableKind.SystemEditable, labelKey: "table-kind-system" },
-  { kind: ManagedTableKind.SystemLocked, labelKey: "admin-kind-system-locked" },
+const TABLE_KINDS: { kind: ManagedTableKind; labelKey: string; shortKey: string }[] = [
+  { kind: ManagedTableKind.Dynamic, labelKey: "table-kind-user", shortKey: "admin-kind-user-short" },
+  { kind: ManagedTableKind.SystemEditable, labelKey: "table-kind-system", shortKey: "table-kind-system" },
+  { kind: ManagedTableKind.SystemLocked, labelKey: "admin-kind-system-locked", shortKey: "admin-kind-locked-short" },
 ];
 
 // 1234 -> 1.2k, 15_600_000 -> 15M. Rounds down, so 999_999 never shows as 1000k.
@@ -110,6 +109,7 @@ export default function AdminPage() {
   const [tableStats, setTableStats] = useState<Record<string, TableStats>>({});
   const [rowCounts, setRowCounts] = useState<Record<string, { count?: number; error?: string }>>({});
   const [tableQuery, setTableQuery] = useState("");
+  const [profileQuery, setProfileQuery] = useState("");
   const [hiddenKinds, setHiddenKinds] = useState<ManagedTableKind[]>(storedHiddenKinds);
   const [caps, setCaps] = useState({ canManageTables: false, canManageScripts: false, canManageValidations: false, canImport: false, canExport: false, canExchangeRates: false });
   const [loading, setLoading] = useState(true);
@@ -124,6 +124,7 @@ export default function AdminPage() {
   const initialLoadStarted = useRef(false);
   const focusTable = useRef("");
   const tableList = useRef<HTMLDivElement>(null);
+  const profileList = useRef<HTMLDivElement>(null);
 
   const isAdmin = auth.role === "admin" || auth.role === "superadmin";
 
@@ -313,6 +314,14 @@ export default function AdminPage() {
     row.focus({ preventScroll: true });
   }, [selectedTable, tables, loading]);
 
+  // Bring the selected profile into the profile pane's view, e.g. when opened from a link.
+  useEffect(() => {
+    if (!selectedProfile) return;
+    profileList.current
+      ?.querySelector<HTMLElement>(`[data-admin-profile="${CSS.escape(selectedProfile)}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [selectedProfile, profiles, loading]);
+
   useEffect(() => {
     if (!selectedProfile) return;
     const request = ++rowCountRequest.current;
@@ -339,6 +348,9 @@ export default function AdminPage() {
 
   const userColumns = columns.filter((c) => !c.system);
   const systemColumns = columns.filter((c) => c.system);
+  const profileQueryText = profileQuery.trim().toLocaleLowerCase();
+  const visibleProfiles = profiles
+    .filter((profile) => profile.label.toLocaleLowerCase().includes(profileQueryText) || profile.scope === selectedProfile);
   const tableQueryText = tableQuery.trim().toLocaleLowerCase();
   const visibleTables = [...tables]
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
@@ -395,11 +407,11 @@ export default function AdminPage() {
                 key={`${item.profile}/${item.table}`}
                 size="sm"
                 variant="outline"
-                className="h-7 px-2 text-xs"
+                className="h-7 min-w-0 max-w-full shrink px-2 text-xs"
                 title={item.columns.length ? tr("admin-link-via", { columns: item.columns.join(", ") }) : undefined}
                 onClick={() => openLinkedTable(item)}
               >
-                {item.profile === selectedProfile ? item.table : `${item.profile}.${item.table}`}
+                <span className="min-w-0 truncate">{item.profile === selectedProfile ? item.table : `${item.profile}.${item.table}`}</span>
               </Button>
             ))}
           </div>
@@ -409,7 +421,7 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col p-3">
+    <div className="flex flex-col">
       <SectionSwitcher
         value={tab}
         onSwitch={async (value) => {
@@ -426,22 +438,32 @@ export default function AdminPage() {
         {canManage(auth.permissions, STRUCT_PROFILE) && <TabsContent value="modules" className="min-h-0 overflow-y-auto">
           <ModuleSettings scope={{ kind: "defaults" }} />
         </TabsContent>}
-        <TabsContent value="general" className="flex min-h-0 flex-col gap-3">
+        <TabsContent value="general" className="@container flex min-h-0 flex-col gap-3">
       {error && (
         <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
       )}
 
       {loading ? (
-        <Skeleton className="min-h-0 w-full flex-1" />
+        <Skeleton className="h-[70vh] w-full" />
       ) : (
-        <Card className="grid min-h-0 flex-1 layout-fields gap-0 overflow-auto py-0">
-          {/* Profiles */}
-          <section className="flex min-h-0 min-w-0 flex-col gap-2 py-3">
-            <div className="flex min-w-0 items-center gap-2 px-3 text-sm font-semibold">
+        <>
+        {/* Profiles */}
+        <Card className="gap-2 py-3">
+            <div className="flex min-w-0 items-center gap-2 px-3 text-sm">
               <Layers className="h-4 w-4 shrink-0" />
-              {tr("admin-profiles")}
+              <span className="font-semibold">{tr("admin-profiles")}</span>
+              <span className="text-muted-foreground">
+                {visibleProfiles.length === profiles.length ? profiles.length : `${visibleProfiles.length}/${profiles.length}`}
+              </span>
+              <Input
+                value={profileQuery}
+                onChange={(event) => setProfileQuery(event.target.value)}
+                placeholder={tr("gui-filter-profiles")}
+                aria-label={tr("gui-filter-profiles")}
+                className="ml-auto h-7 w-full max-w-64 min-w-28"
+              />
             </div>
-            <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-3">
+            <CardContent className="px-3">
               <Dialog open={createOpen} onOpenChange={(open) => { if (!creating) setCreateOpen(open); }}>
                 <DialogContent>
                   <DialogHeader>
@@ -467,49 +489,44 @@ export default function AdminPage() {
                   </form>
                 </DialogContent>
               </Dialog>
-              <ScrollArea className="min-h-0 flex-1 rounded-md border">
+              <div ref={profileList} className="max-h-60 overflow-y-auto rounded-md border">
                 <div className="divide-y">
-                  {profiles.map((p) => (
+                  {visibleProfiles.map((p) => (
                     <SelectionRow
                       selected={selectedProfile === p.scope}
                       key={p.scope}
+                      data-admin-profile={p.scope}
                       onClick={() => nav(`/admin?profile=${encodeURIComponent(p.scope)}`)}
-                      className="min-w-0 flex-wrap items-center"
+                      className="min-w-0 items-center gap-2"
                     >
                       {p.global ? <Globe className="h-4 w-4 text-primary-text shrink-0" /> : <Database className="h-4 w-4 text-muted-foreground shrink-0" />}
-                      <span className={`min-w-0 break-words text-sm font-medium ${selectedProfile === p.scope ? "text-primary-text" : ""}`}>
+                      <span className={`min-w-0 truncate text-sm font-medium ${selectedProfile === p.scope ? "text-primary-text" : ""}`} title={p.label}>
                         {p.label}
                       </span>
-                      <span className="ml-auto break-words text-xs text-muted-foreground">
+                      <span className="ml-auto shrink-0 text-xs text-muted-foreground">
                         {p.tableCount}
                         {" "}
                         {tr("msg-tables")}
                       </span>
                     </SelectionRow>
                   ))}
-                  {profiles.length === 0 && (
+                  {profiles.length === 0 ? (
                     <Placeholder className="p-6">
                       {tr("gui-no-profiles")}
                     </Placeholder>
+                  ) : visibleProfiles.length === 0 && (
+                    <Placeholder className="p-6">
+                      {tr("gui-no-profiles-match")}
+                    </Placeholder>
                   )}
                 </div>
-              </ScrollArea>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" onClick={() => nav("/create-table")}>
-                  {tr("builder-create-table")}
-                </Button>
-                {canManage(auth.permissions, STRUCT_PROFILE) && (
-                  <Button size="sm" variant="outline" onClick={() => { setCreateError(""); setCreateOpen(true); }} disabled={creating || loading}>
-                    {tr("profile-create")}
-                  </Button>
-                )}
-                <RefreshButton label={tr("gui-refresh")} loading={refreshing} onRefresh={load} />
               </div>
             </CardContent>
-          </section>
+        </Card>
 
+        <Card className="grid grid-rows-[minmax(20rem,60vh)_minmax(16rem,50vh)] gap-0 py-0 @2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @2xl:grid-rows-[minmax(24rem,70vh)]">
           {/* Tables */}
-          <section className="flex min-h-0 min-w-0 flex-col gap-2 border-t py-3 lg:border-l lg:border-t-0">
+          <section className="flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden py-3">
             <div className="flex min-w-0 items-center gap-2 px-3 text-sm">
               <Table2 className="h-4 w-4 shrink-0" />
               <span className="font-semibold">{tr("admin-tables-heading")}</span>
@@ -527,24 +544,25 @@ export default function AdminPage() {
                 </Placeholder>
               ) : (
                 <>
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                   <Input
                     value={tableQuery}
                     onChange={(event) => setTableQuery(event.target.value)}
                     placeholder={tr("gui-filter-tables")}
                     aria-label={tr("gui-filter-tables")}
-                    className="h-8 min-w-32 flex-1"
+                    className="h-7 min-w-28 flex-1"
                   />
-                  {TABLE_KINDS.map(({ kind, labelKey }) => (
+                  {TABLE_KINDS.map(({ kind, labelKey, shortKey }) => (
                     <Button
                       key={kind}
                       size="sm"
                       variant={hiddenKinds.includes(kind) ? "outline" : "secondary"}
-                      className={`h-8 px-2 text-xs ${hiddenKinds.includes(kind) ? "text-muted-foreground line-through" : ""}`}
+                      className={`h-7 px-2 text-xs ${hiddenKinds.includes(kind) ? "text-muted-foreground line-through" : ""}`}
                       aria-pressed={!hiddenKinds.includes(kind)}
+                      title={tr(labelKey)}
                       onClick={() => toggleKind(kind)}
                     >
-                      {tr(labelKey)}
+                      {tr(shortKey)}
                     </Button>
                   ))}
                 </div>
@@ -565,10 +583,8 @@ export default function AdminPage() {
                             {t.name}
                           </span>
                           {t.ownerProfile !== selectedProfile && (
-                            <Badge variant="outline" className="shrink-0 text-xs">
-                              {tr("grants-profile-prefix")}
-                              {" "}
-                              {t.ownerProfile}
+                            <Badge variant="outline" className="min-w-0 shrink text-xs" title={t.ownerProfile}>
+                              <span className="min-w-0 truncate">{tr("grants-profile-prefix")} {t.ownerProfile}</span>
                             </Badge>
                           )}
                           <span
@@ -594,58 +610,11 @@ export default function AdminPage() {
                 </ScrollArea>
                 </>
               )}
-              <div className="flex flex-wrap gap-1.5">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={!selectedTable}
-                  onClick={() => selectedTable && nav("/record")}
-                >
-                  {tr("gui-open-record")}
-                  <ArrowRight />
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!selectedTable || !selectedProfile}
-                  onClick={() => {
-                    if (!selectedTable || !selectedProfile) return;
-                    const owner = tables.find((table) => table.name === selectedTable)?.ownerProfile || selectedProfile;
-                    nav(`/table-settings/data-entry?${new URLSearchParams({ profile: owner, table: selectedTable })}`);
-                  }}
-                >
-                  {tr("settings-carry-rules")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!selectedTable || !caps.canManageTables}
-                  onClick={() => nav("/table-settings")}
-                >
-                  {tr("nav-design")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!selectedTable || !caps.canManageScripts}
-                  onClick={() => nav("/logic")}
-                >
-                  {tr("gui-logic")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!selectedTable || !caps.canManageValidations}
-                  onClick={() => nav("/validation")}
-                >
-                  {tr("nav-validations")}
-                </Button>
-              </div>
             </CardContent>
           </section>
 
           {/* Columns */}
-          <section className="flex min-h-0 min-w-0 flex-col gap-2 border-t py-3 lg:border-l lg:border-t-0">
+          <section className="flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden border-t py-3 @2xl:border-l @2xl:border-t-0">
             <div className="flex min-w-0 items-center gap-2 px-3 text-sm">
               <Wrench className="h-4 w-4 shrink-0" />
               <span className="font-semibold">{tr("admin-columns")}</span>
@@ -684,7 +653,7 @@ export default function AdminPage() {
                             >
                               <span className="min-w-0 flex-1 truncate text-sm font-medium" title={c.name}>{c.name}</span>
                               <span className="min-w-0 max-w-[45%] truncate text-xs text-muted-foreground" title={c.dataType}>{c.dataType}</span>
-                              <span className="flex shrink-0 gap-1">
+                              <span className="flex min-w-0 shrink flex-wrap justify-end gap-1">
                                 {c.primaryKey && (
                                   <Badge variant="secondary" className="text-xs">{tr("gui-pk")}</Badge>
                                 )}
@@ -714,7 +683,7 @@ export default function AdminPage() {
                               className="flex min-w-0 flex-wrap items-center gap-2 px-2 py-1.5"
                             >
                               <span className="min-w-0 flex-1 break-words text-sm font-medium">{c.name}</span>
-                              <span className="break-words text-xs text-muted-foreground">{c.dataType}</span>
+                              <span className="min-w-0 max-w-full break-words text-xs text-muted-foreground">{c.dataType}</span>
                               <Badge variant="secondary" className="text-xs">
                                 {tr("column-flag-system")}
                               </Badge>
@@ -731,36 +700,61 @@ export default function AdminPage() {
                   </>
                 )}
               </div>
-
-              <Separator />
-
-              <div className="layout-cards grid gap-1.5 text-xs">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!selectedTable || !selectedProfile || !caps.canImport}
-                  onClick={() => nav("/import")}
-                >
-                  <Users />
-                  {tr("nav-import")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!selectedTable || !caps.canExport}
-                  onClick={() => nav("/export")}
-                >
-                  {tr("nav-export")}
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => nav("/record?search=1")}>{tr("nav-search")}</Button>
-              </div>
             </CardContent>
           </section>
         </Card>
+        </>
+      )}
+
+      {!loading && (
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 [&_button]:h-7 [&_button]:px-2 [&_button]:text-xs">
+          <Button size="sm" variant="secondary" disabled={!selectedTable} onClick={() => selectedTable && nav("/record")}>
+            {tr("gui-open-record")}
+            <ArrowRight />
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => nav("/record?search=1")}>{tr("nav-search")}</Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!selectedTable || !selectedProfile}
+            onClick={() => {
+              if (!selectedTable || !selectedProfile) return;
+              const owner = tables.find((table) => table.name === selectedTable)?.ownerProfile || selectedProfile;
+              nav(`/table-settings/data-entry?${new URLSearchParams({ profile: owner, table: selectedTable })}`);
+            }}
+          >
+            {tr("settings-carry-rules")}
+          </Button>
+          <Button size="sm" variant="outline" disabled={!selectedTable || !selectedProfile || !caps.canImport} onClick={() => nav("/import")}>
+            <Users />
+            {tr("nav-import")}
+          </Button>
+          <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canExport} onClick={() => nav("/export")}>
+            {tr("nav-export")}
+          </Button>
+          <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageTables} onClick={() => nav("/table-settings")}>
+            {tr("nav-design")}
+          </Button>
+          <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageScripts} onClick={() => nav("/logic")}>
+            {tr("gui-logic")}
+          </Button>
+          <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageValidations} onClick={() => nav("/validation")}>
+            {tr("nav-validations")}
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => nav("/create-table")}>
+            {tr("builder-create-table")}
+          </Button>
+          {canManage(auth.permissions, STRUCT_PROFILE) && (
+            <Button size="sm" variant="outline" onClick={() => { setCreateError(""); setCreateOpen(true); }} disabled={creating || loading}>
+              {tr("profile-create")}
+            </Button>
+          )}
+          <RefreshButton label={tr("gui-refresh")} loading={refreshing} onRefresh={load} />
+        </div>
       )}
 
       {!loading && (uses.length > 0 || usedBy.length > 0) && (
-        <Card className="grid max-h-36 shrink-0 gap-0 overflow-y-auto py-0 sm:grid-cols-2 sm:divide-x">
+        <Card className="grid gap-0 py-0 @xl:grid-cols-2 @xl:divide-x">
           {linkGroup(tr("admin-links-uses"), uses)}
           {linkGroup(tr("admin-links-used-by"), usedBy)}
         </Card>

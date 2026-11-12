@@ -220,7 +220,7 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [topBarHidden, setTopBarHidden] = useState(false);
   const onRecordPage = loc.pathname === "/record";
-  const fillsViewport = onRecordPage || loc.pathname === "/admin";
+  const fillsViewport = onRecordPage;
   const [applicationError, setApplicationError] = useState<ApplicationError | null>(null);
   const { t } = useTranslation();
   const authRecoveryInFlight = useRef(false);
