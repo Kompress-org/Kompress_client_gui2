@@ -771,9 +771,9 @@ admin-table-count = { $count ->
    *[other] { $count } tables
 }
 admin-tables-heading = Tables
-admin-table-counts-legend = links / scripts / columns
+admin-table-counts-legend = rows / links / scripts / columns
+admin-table-counts-title = Rows: { $rows } · Linked tables: { $links } · Scripts: { $scripts } · Columns: { $columns }
 admin-kind-system-locked = System, read-only
-admin-table-counts-title = Linked tables: { $links } · Scripts: { $scripts } · Columns: { $columns }
 admin-links-uses = Uses
 admin-links-used-by = Used by
 admin-link-via = via { $columns }

@@ -43,6 +43,17 @@ const TABLE_KINDS: { kind: ManagedTableKind; labelKey: string }[] = [
   { kind: ManagedTableKind.SystemLocked, labelKey: "admin-kind-system-locked" },
 ];
 
+// 1234 -> 1.2k, 15_600_000 -> 15M. Rounds down, so 999_999 never shows as 1000k.
+function compactCount(count: number): string {
+  const units: [number, string][] = [[1_000_000_000, "B"], [1_000_000, "M"], [1_000, "k"]];
+  for (const [unit, suffix] of units) {
+    if (count < unit) continue;
+    const tenths = Math.floor((count * 10) / unit);
+    return `${tenths < 100 ? tenths / 10 : Math.floor(tenths / 10)}${suffix}`;
+  }
+  return String(count);
+}
+
 function storedHiddenKinds(): ManagedTableKind[] {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(HIDDEN_KINDS_KEY) ?? "[]");
@@ -97,6 +108,7 @@ export default function AdminPage() {
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
   const [columns, setColumns] = useState<ColumnView[]>([]);
   const [tableStats, setTableStats] = useState<Record<string, TableStats>>({});
+  const [rowCounts, setRowCounts] = useState<Record<string, { count?: number; error?: string }>>({});
   const [tableQuery, setTableQuery] = useState("");
   const [hiddenKinds, setHiddenKinds] = useState<ManagedTableKind[]>(storedHiddenKinds);
   const [caps, setCaps] = useState({ canManageTables: false, canManageScripts: false, canManageValidations: false, canImport: false, canExport: false, canExchangeRates: false });
@@ -108,6 +120,7 @@ export default function AdminPage() {
   const tablesByProfile = useRef<Record<string, TableView[]>>({});
   const columnCache = useRef<Record<string, ColumnView[]>>({});
   const columnRequest = useRef(0);
+  const rowCountRequest = useRef(0);
   const initialLoadStarted = useRef(false);
   const focusTable = useRef("");
   const tableList = useRef<HTMLDivElement>(null);
@@ -184,6 +197,7 @@ export default function AdminPage() {
       tablesByProfile.current = nextTablesByProfile;
       columnCache.current = {};
       setTableStats({});
+      setRowCounts({});
 
       // Determine caps from authorization if available; fallback to role
       if (authz?.permissions) {
@@ -298,6 +312,30 @@ export default function AdminPage() {
     row.scrollIntoView({ block: "nearest" });
     row.focus({ preventScroll: true });
   }, [selectedTable, tables, loading]);
+
+  useEffect(() => {
+    if (!selectedProfile) return;
+    const request = ++rowCountRequest.current;
+    const pending = (tablesByProfile.current[selectedProfile] ?? [])
+      .filter((table) => !(`${table.ownerProfile}\u0000${table.name}` in rowCounts));
+    let next = 0;
+    async function worker() {
+      while (rowCountRequest.current === request && next < pending.length) {
+        const table = pending[next++];
+        let result: { count?: number; error?: string };
+        try {
+          result = { count: await api.getRecordCount(table.ownerProfile, table.name) };
+        } catch (cause) {
+          result = { error: translateError(cause) };
+        }
+        if (rowCountRequest.current === request) {
+          setRowCounts((counts) => ({ ...counts, [`${table.ownerProfile}\u0000${table.name}`]: result }));
+        }
+      }
+    }
+    void Promise.all(Array.from({ length: Math.min(4, pending.length) }, () => worker()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedProfile, catalogVersion]);
 
   const userColumns = columns.filter((c) => !c.system);
   const systemColumns = columns.filter((c) => c.system);
@@ -514,6 +552,7 @@ export default function AdminPage() {
                   <div ref={tableList} className="divide-y">
                     {visibleTables.map((t) => {
                       const stats = tableStats[`${selectedProfile}\u0000${t.name}`];
+                      const rows = rowCounts[`${t.ownerProfile}\u0000${t.name}`];
                       return (
                         <SelectionRow
                           selected={selectedTable === t.name}
@@ -534,9 +573,10 @@ export default function AdminPage() {
                           )}
                           <span
                             className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
-                            title={stats ? tr("admin-table-counts-title", { links: linkedTargets(t.links).length, scripts: stats.scripts, columns: stats.columns }) : undefined}
+                            title={rows?.error ?? tr("admin-table-counts-title", { rows: rows?.count ?? "…", links: linkedTargets(t.links).length, scripts: stats?.scripts ?? "–", columns: stats?.columns ?? "–" })}
                           >
-                            {linkedTargets(t.links).length}/{stats?.scripts ?? "–"}/{stats?.columns ?? "–"}
+                            <span className={rows?.error ? "text-destructive" : ""}>{rows ? rows.error ? tr("msg-error") : compactCount(rows.count ?? 0) : "…"}</span>
+                            /{linkedTargets(t.links).length}/{stats?.scripts ?? "–"}/{stats?.columns ?? "–"}
                           </span>
                         </SelectionRow>
                       );

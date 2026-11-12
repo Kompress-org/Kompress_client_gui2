@@ -775,9 +775,9 @@ admin-table-count = { $count ->
    *[other] { $count } tabulek
 }
 admin-tables-heading = Tabulky
-admin-table-counts-legend = odkazy / skripty / sloupce
+admin-table-counts-legend = řádky / odkazy / skripty / sloupce
+admin-table-counts-title = Řádky: { $rows } · Propojené tabulky: { $links } · Skripty: { $scripts } · Sloupce: { $columns }
 admin-kind-system-locked = Systémová, jen pro čtení
-admin-table-counts-title = Propojené tabulky: { $links } · Skripty: { $scripts } · Sloupce: { $columns }
 admin-links-uses = Používá
 admin-links-used-by = Používají ji
 admin-link-via = přes { $columns }
