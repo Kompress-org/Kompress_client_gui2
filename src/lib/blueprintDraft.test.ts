@@ -36,7 +36,7 @@ test("prefills ordinary form fields using only creation inputs", () => {
   const draft = blueprintTableDraft(input, 0, meta);
   assert.deepEqual(draft, {
     tableName: "invoices", global: false,
-    columns: [{ name: "Amount", field_type: "money", currency: "EUR", required: true, rounded: true, quantity_ledger: true, indexed: true, compound: false, linked_value: null }],
+    columns: [{ name: "Amount", field_type: "money", currency: "EUR", required: true, unique: false, rounded: true, quantity_ledger: true, indexed: true, compound: false, linked_value: null }],
     generatedAliases: {}, generatedIndexes: [], rowDisplayColumns: ["Amount"],
   });
   assert.deepEqual(input, before);

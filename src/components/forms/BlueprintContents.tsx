@@ -17,7 +17,7 @@ const LABELS: Record<string, string> = {
   description: "td-col-description", is_active: "server-active", accounting_currency: "builder-accounting-currency",
   enabled_rate_sources: "blueprint-detail-rate-sources", foreign_currency_sources: "blueprint-detail-currency-sources",
   foreign_currency_defaults: "blueprint-detail-currency-defaults", currency: "td-currency", source: "gui-rate-source",
-  field_type: "td-col-type", required: "td-required", indexed: "builder-th-indexed", rounding: "td-rounding",
+  field_type: "td-col-type", required: "td-required", unique: "td-unique", indexed: "builder-th-indexed", rounding: "td-rounding",
   quantity_ledger: "td-quantity-ledger", boolean_ledger: "blueprint-detail-boolean-ledger",
   generated_from: "blueprint-detail-generated-from", generated_role: "blueprint-detail-generated-role",
   hidden_from_forms: "blueprint-detail-hidden", invoice_template_managed: "blueprint-detail-template-managed",

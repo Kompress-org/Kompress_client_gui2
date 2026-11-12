@@ -105,6 +105,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [pendingQuantityLedger, setPendingQuantityLedger] = useState(false);
   const [pendingBooleanLedger, setPendingBooleanLedger] = useState<BooleanLedger>(0);
   const [pendingRequired, setPendingRequired] = useState(false);
+  const [pendingUnique, setPendingUnique] = useState(false);
   const [pendingRounded, setPendingRounded] = useState(false);
   const [createdTable, setCreatedTable] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -279,13 +280,13 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     const postable = !global && POSTABLE_TYPES.has(t) && !pendingQuantityLedger && !pendingBooleanLedger;
     if (!isProjection && pendingQuantityLedger && !allowsQL) { showErrorDialog(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
     setColumns((prev) => [...prev, {
-      name, field_type: fieldType, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource } : null, indexed: !isCompound && !automaticallyIndexed && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, boolean_ledger: isProjection ? 0 : pendingBooleanLedger, required: !isCompound && pendingRequired, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
+      name, field_type: fieldType, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource } : null, indexed: !isCompound && !automaticallyIndexed && !pendingIsUnique && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, boolean_ledger: isProjection ? 0 : pendingBooleanLedger, required: !isCompound && pendingRequired, unique: pendingIsUnique, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
       conversion: t === "money" && pendingConversion ? { ...pendingConversion, target_currency: pendingConversion.target_currency || conversionCurrency } : null,
       pushes: postable && pendingPush, ledger_postings: [],
       row_currency: requiresCurrency && !isProjection && pendingPerRow ? rowCurrencyDefinition(pendingPerRow) : null,
     }]);
-    setPendingName(""); setPendingLinkTarget(""); setPendingEnumOptions(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingPerRow(null); setPendingConversion(null); setPendingPush(false); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingBooleanLedger(0); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
+    setPendingName(""); setPendingLinkTarget(""); setPendingEnumOptions(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingPerRow(null); setPendingConversion(null); setPendingPush(false); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingBooleanLedger(0); setPendingRequired(false); setPendingUnique(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
   }
 
   /** Stages a link column to `target`, for a ledger push that needs one. */
@@ -295,7 +296,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     for (let suffix = 2; taken.has(name); suffix++) name = `${target}_${suffix}`;
     const meta = typeMeta.link ?? {};
     setColumns((prev) => [...prev, {
-      name, field_type: `link(${target})`, linked_value: null, indexed: false, quantity_ledger: false, boolean_ledger: 0, required: false, rounded: false, currency: "",
+      name, field_type: `link(${target})`, linked_value: null, indexed: false, quantity_ledger: false, boolean_ledger: 0, required: false, unique: false, rounded: false, currency: "",
       compound: false, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [], conversion: null, ledger_postings: [], row_currency: null,
     }]);
     return name;
@@ -367,7 +368,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
 
   function toggleColumnIndex(index: number) {
     setColumns((current) => current.map((column, columnIndex) => {
-      if (columnIndex !== index || column.compound || isAutomaticallyIndexedFieldType(column.field_type)) return column;
+      if (columnIndex !== index || column.compound || column.unique || isAutomaticallyIndexedFieldType(column.field_type)) return column;
       return { ...column, indexed: !column.indexed };
     }));
   }
@@ -398,7 +399,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     try {
       const res = await api.createTable({
         table_name: tableName.trim(),
-        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, conversion: c.conversion ? { ...c.conversion, target_currency: conversionCurrency } : undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined }),
+        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, unique: c.unique, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, conversion: c.conversion ? { ...c.conversion, target_currency: conversionCurrency } : undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined }),
         indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
@@ -436,6 +437,9 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const pendingFromLinkColumn = stagedLinkColumns.find((column) => column.name === pendingFromLink);
   const pendingFromSourceColumns = projectionSourceTables.find((sourceTable) => sourceTable.name === pendingFromLinkColumn?.target)?.columns ?? [];
   const pendingAutomaticallyIndexed = isAutomaticallyIndexedFieldType(pendingConcreteType);
+  const pendingCanBeUnique = pendingType !== "from" && !!(pendingMeta.allows_unique ?? pendingMeta.allowsUnique)
+    && !pendingQuantityLedger && !pendingBooleanLedger;
+  const pendingIsUnique = pendingCanBeUnique && pendingUnique;
   const hasValidProjectionSource = stagedLinkColumns.some((column) => column.name === pendingFromLink)
     && pendingFromSourceColumns.some((column) => column.name === pendingFromSource);
   const canStageColumn = !busy && !modules.loading && !modules.error && moduleAllowsFieldType(modules.configuration, pendingConcreteType) && (pendingType !== "from" || hasValidProjectionSource);
@@ -648,6 +652,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   setPendingQuantityLedger(false);
                   setPendingBooleanLedger(0);
                   setPendingRequired(false);
+                  setPendingUnique(false);
                   setPendingRounded(false);
                 }}
               >
@@ -671,6 +676,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   onValueChange={(value) => {
                     setPendingGroupType(value);
                     setPendingIndexed(false);
+                    setPendingUnique(false);
                   }}
                 >
                   <SelectTrigger className="w-full">
@@ -802,8 +808,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                 : (
                 <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
                   <Checkbox
-                    checked={pendingIndexed}
-                    disabled={pendingMeta.compound}
+                    checked={pendingIndexed || pendingIsUnique}
+                    disabled={pendingMeta.compound || pendingIsUnique}
                     onCheckedChange={(v) => setPendingIndexed(!!v)}
                   />
                   {tr("td-col-indexed")}
@@ -822,6 +828,15 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                 />
                 {tr("td-required")}
               </Label>
+              {pendingCanBeUnique && (
+                <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
+                  <Checkbox
+                    checked={pendingUnique}
+                    onCheckedChange={(v) => setPendingUnique(!!v)}
+                  />
+                  {tr("td-unique")}
+                </Label>
+              )}
               {pendingType !== "from" && <LedgerRoleField disabled={pendingPush}
                 keeps={pendingQuantityLedger} onKeepsChange={setPendingQuantityLedger} booleanLedger={pendingBooleanLedger} onBooleanLedgerChange={setPendingBooleanLedger}
                 canKeepBoolean={!global && !!(pendingMeta.allows_boolean_ledger ?? pendingMeta.allowsBooleanLedger)}
@@ -860,7 +875,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
           {columns.length === 0 ? (
             <p className={uiText.help}>{tr("gui-add-at-least-one-column")}</p>
           ) : columns.map((col, idx) => {
-            const automaticallyIndexed = isAutomaticallyIndexedFieldType(col.field_type);
+            const automaticallyIndexed = isAutomaticallyIndexedFieldType(col.field_type) || col.unique;
             const indexable = !col.compound && !automaticallyIndexed;
             const generatedColumns = generatedColumnsFor(col);
             return (
@@ -889,6 +904,9 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   <div className="flex min-w-0 w-full flex-1 flex-wrap gap-2">
                     {col.required && (
                       <Badge variant="outline">{tr("column-flag-required")}</Badge>
+                    )}
+                    {col.unique && (
+                      <Badge variant="outline">{tr("column-flag-unique")}</Badge>
                     )}
                     {col.quantity_ledger && (
                       <Badge variant="outline">{tr("column-flag-quantity-ledger")}</Badge>

@@ -8,6 +8,7 @@ export type TableCreationDraft = {
     indexed: boolean;
     quantity_ledger: boolean;
     required: boolean;
+    unique: boolean;
     rounded: boolean;
     currency: string;
     compound: boolean;
@@ -134,7 +135,7 @@ export function blueprintTableDraft(blueprint: any, tableIndex: number, typeMeta
     columns.push({
       name, field_type: linkedValue ? "" : fieldType, linked_value: linkedValue,
       indexed: !meta?.compound && baseType !== "account" && baseType !== "link" && table.indexes_json.includes(name), quantity_ledger: !!definition.quantity_ledger,
-      required: !!definition.required, rounded: definition.rounding === 1,
+      required: !!definition.required, unique: !!definition.unique, rounded: definition.rounding === 1,
       currency: linkedValue ? "" : definition.currency ?? "", compound: !linkedValue && !!meta?.compound,
     });
   };

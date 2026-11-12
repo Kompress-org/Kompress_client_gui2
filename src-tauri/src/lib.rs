@@ -244,6 +244,7 @@ pub fn run() {
             commands::design::set_row_display_columns,
             commands::design::set_table_indexes,
             commands::design::set_column_required,
+            commands::design::set_column_unique,
             commands::design::set_column_option_aliases,
             commands::design::set_column_form_visibility,
             commands::rates::get_profile_rate_settings,

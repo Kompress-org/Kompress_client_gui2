@@ -18,6 +18,7 @@ export type NewPhysicalColumn = {
   quantity_ledger: boolean;
   boolean_ledger: 0 | 1 | 2;
   required: boolean;
+  unique: boolean;
   rounded: boolean;
   currency: string;
   row_currency?: RowCurrencyDefinition | null;
@@ -55,7 +56,8 @@ export function physicalColumnDefinition(column: NewPhysicalColumn) {
     : { name: column.name, field_type: column.field_type, quantity_ledger: column.quantity_ledger, boolean_ledger: column.boolean_ledger,
         currency: column.currency, ...(column.row_currency ? { row_currency: column.row_currency } : {}),
         ...(column.conversion ? { conversion: column.conversion } : {}),
-        ...(column.ledger_postings?.length ? { ledger_postings: column.ledger_postings } : {}), required: column.required, rounding: column.rounded ? 1 : 0 };
+        ...(column.ledger_postings?.length ? { ledger_postings: column.ledger_postings } : {}), required: column.required,
+        ...(column.unique ? { unique: true } : {}), rounding: column.rounded ? 1 : 0 };
 }
 
 export function physicalReplacement(rows: PhysicalEntry[]) {

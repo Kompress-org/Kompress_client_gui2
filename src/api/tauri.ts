@@ -173,6 +173,7 @@ export type TableColumnDefinition = {
   quantity_ledger?: boolean;
   currency?: string;
   required?: boolean;
+  unique?: boolean;
   boolean_ledger?: 0 | 1 | 2;
   linked_value?: LinkedValueDefinition | null;
   row_currency?: RowCurrencyDefinition | null;
@@ -530,6 +531,7 @@ export const api = {
   setRowDisplayColumns: (payload: any) => invoke<any>("set_row_display_columns", { payload }),
   setTableIndexes: (payload: any) => invoke<any>("set_table_indexes", { payload }),
   setColumnRequired: (payload: any) => invoke<any>("set_column_required", { payload }),
+  setColumnUnique: (payload: any) => invoke<any>("set_column_unique", { payload }),
   setColumnOptionAliases: (payload: any) => invoke<any>("set_column_option_aliases", { payload }),
   setColumnFormVisibility: (payload: any) => invoke<any>("set_column_form_visibility", { payload }),
   createTable: (payload: CreateTableRequest) => invoke<CreateTableResponse>("create_table", { payload }),

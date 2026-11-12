@@ -69,6 +69,7 @@ type DetailColumn = {
   linked_value?: { link_column: string; source_column: string };
   renameable: boolean;
   required: boolean;
+  unique: boolean;
   position: number;
   removable: boolean;
   selected_for_removal: boolean;
@@ -117,7 +118,7 @@ function isAutomaticallyIndexedFieldType(fieldType: unknown): boolean {
 
 function isAutomaticallyIndexedColumn(column: DetailColumn): boolean {
   const fieldType = column.field_type.trim().toLowerCase();
-  return column.system || fieldType === "account" || fieldType === "link" || fieldType.startsWith("link(");
+  return column.system || column.unique || fieldType === "account" || fieldType === "link" || fieldType.startsWith("link(");
 }
 
 function flagsFor(col: DetailColumn): string[] {
@@ -126,6 +127,7 @@ function flagsFor(col: DetailColumn): string[] {
   else if (col.per_row_currency) flags.push(tr("column-flag-currency-per-row"));
   if (col.rounded) flags.push(tr("column-flag-half-up"));
   if (col.quantity_ledger) flags.push(tr("column-flag-quantity-ledger"));
+  if (col.unique) flags.push(tr("column-flag-unique"));
   if (col.read_only) flags.push(tr("column-flag-read-only"));
   if (col.linked_value) flags.push(tr("column-flag-generated-from", { source: `${col.linked_value.link_column} → ${col.linked_value.source_column}` }));
   else if (col.generated_from) flags.push(tr("column-flag-generated-from", { source: col.generated_from }));
@@ -182,6 +184,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [newCurrency, setNewCurrency] = useState("");
   const [newRequired, setNewRequired] = useState(false);
   const [newIndexed, setNewIndexed] = useState(false);
+  const [newUnique, setNewUnique] = useState(false);
   const [newQuantityLedger, setNewQuantityLedger] = useState(false);
   const [newBooleanLedger, setNewBooleanLedger] = useState<BooleanLedger>(0);
   const [newRounded, setNewRounded] = useState(false);
@@ -237,6 +240,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [tableIndexes, setTableIndexes] = useState<string[]>([]);
   const [stagedTableIndexes, setStagedTableIndexes] = useState<string[]>([]);
   const [stagedRequired, setStagedRequired] = useState<Record<string, boolean>>({});
+  const [stagedUnique, setStagedUnique] = useState<Record<string, boolean>>({});
   const [stagedOptionAliases, setStagedOptionAliases] = useState<Record<string, Record<string, string>>>({});
   const normalizedDeleteConfirmation = normalizeDeleteConfirmation(deleteConfirmation);
   const normalizedDeleteTarget = normalizeDeleteConfirmation(table);
@@ -255,6 +259,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const canSetRowDisplay = supports(CatalogFeature.RowDisplayColumns);
   const canSetIndexes = supports(CatalogFeature.Indexes);
   const canDeleteTable = supports(CatalogFeature.DeleteTable);
+  const uniqueCandidates = columns.filter((column) => column.unique || (!column.system && !column.generated
+    && !column.generated_from && !column.linked_value && !column.quantity_ledger
+    && !!(columnTypeMeta[column.field_type.trim().toLowerCase()]?.allows_unique
+      ?? columnTypeMeta[column.field_type.trim().toLowerCase()]?.allowsUnique)));
   const canSetDataEntry = supports(CatalogFeature.WriteRows);
   const hasColumnSettings = canAddColumns || canReplaceDefinition || canRequireColumns;
   const hasPresentationSettings = canPresentColumns || canSetFormVisibility || canAliasOptions || canSetRowDisplay;
@@ -326,6 +334,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const newFromSourceColumns = projectionSourceTables.find((sourceTable) => sourceTable.name === newFromLinkColumn?.target)?.columns ?? [];
   const newAutomaticallyIndexed = isAutomaticallyIndexedFieldType(newConcreteType);
   const newTypeRequiresCurrency = newTypeMeta.requires_currency || newTypeMeta.requiresCurrency;
+  const newCanBeUnique = newType !== "from" && !!(newTypeMeta.allows_unique ?? newTypeMeta.allowsUnique)
+    && !newQuantityLedger && !newBooleanLedger;
+  const newIsUnique = newCanBeUnique && newUnique;
   const canAddColumn = !busy && !!table && canManageTables && canAddColumns;
 
   let newProjectionSummary = tr("builder-from-hint");
@@ -478,6 +489,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         setTableIndexes([]);
         setStagedTableIndexes([]);
         setStagedRequired({});
+        setStagedUnique({});
         setHasData(false);
         setIsSystemTable(false);
         setFeatureTable(null);
@@ -522,6 +534,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           system: !!b.system,
           renameable: !!b.renameable,
           required: !!col.required,
+          unique: !!col.unique,
           position: idx,
           removable: !b.system && (!!col.linked_value || (!b.read_only && !b.readOnly && !b.generated)),
           selected_for_removal: false,
@@ -543,6 +556,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setTableIndexes(loadedIndexes);
       setStagedTableIndexes(loadedIndexes);
       setStagedRequired(Object.fromEntries(cols.map((column) => [column.column_id, column.required])));
+      setStagedUnique(Object.fromEntries(cols.map((column) => [column.column_id, column.unique])));
       setStagedOptionAliases(Object.fromEntries(cols.map((col) => [
         col.column_id,
         Object.fromEntries(col.option_value_aliases.map((option) => [option.value, option.alias])),
@@ -663,10 +677,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         name,
         field_type: fieldType,
         linked_value: isProjection ? { link_column: newFromLink, source_column: newFromSource } : null,
-        indexed: !compound && !newAutomaticallyIndexed && newIndexed,
+        indexed: !compound && !newAutomaticallyIndexed && !newIsUnique && newIndexed,
         quantity_ledger: !isProjection && newQuantityLedger,
         boolean_ledger: isProjection ? 0 as const : newBooleanLedger,
         required: !compound && newRequired,
+        unique: newIsUnique,
         rounded: !isProjection && requiresCurrency && newRounded,
         currency: isProjection ? "" : currency,
         conversion: selectedType === "money" && newConversion ? { ...newConversion, target_currency: newConversion.target_currency || (modules.configuration?.accounting_currency ?? "") } : null,
@@ -684,6 +699,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setNewCurrency("");
     setNewPerRow(null); setNewConversion(null); setNewPush(false);
     setNewIndexed(false);
+    setNewUnique(false);
     setNewQuantityLedger(false);
     setNewBooleanLedger(0);
     setNewRequired(false);
@@ -699,7 +715,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     for (let suffix = 2; taken.has(name); suffix++) name = `${target}_${suffix}`;
     const link = {
       name, field_type: `link(${target})`, linked_value: null, indexed: false, quantity_ledger: false, boolean_ledger: 0 as const,
-      required: false, rounded: false, currency: "", conversion: null, ledger_postings: [], row_currency: null,
+      required: false, unique: false, rounded: false, currency: "", conversion: null, ledger_postings: [], row_currency: null,
     };
     if (editingPhysicalDefinition) {
       setPhysicalRows((current) => [...current, { kind: "new", key: crypto.randomUUID(), column: link }]);
@@ -714,6 +730,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setNewGroupType(value);
     setNewCurrency("");
     setNewIndexed(false);
+    setNewUnique(false);
   }
 
   function changeNewFromLink(value: string) {
@@ -737,6 +754,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
     setNewCurrency("");
     setNewIndexed(false);
+    setNewUnique(false);
     setNewQuantityLedger(false);
     setNewBooleanLedger(0);
     setNewRequired(false);
@@ -803,7 +821,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     try {
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
-      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, rounding: c.rounded ? 1 : 0 });
+      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
         const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
         if (res.success) {
@@ -980,6 +998,36 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
         setOk(tr("gui-table-indexes-saved"));
       } else setError(tr("gui-table-indexes-save-refused"));
+    } catch (e: any) {
+      setError(translateError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveColumnUnique(column: DetailColumn) {
+    if (!canSetIndexes) return;
+    const unique = stagedUnique[column.column_id] ?? column.unique;
+    if (unique === column.unique) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res: any = await api.setColumnUnique({
+        profile_name: profile,
+        table_name: table,
+        column_id: Number(column.column_id),
+        unique,
+        expected_row_version: rowVersion,
+      });
+      if (res.success) {
+        const savedUnique = !!res.unique;
+        setColumns((current) => current.map((candidate) => candidate.column_id === column.column_id
+          ? { ...candidate, unique: savedUnique }
+          : candidate));
+        setStagedUnique((current) => ({ ...current, [column.column_id]: savedUnique }));
+        setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
+        setOk(tr("gui-column-unique-saved", { column: column.name }));
+      } else setError(tr("gui-column-unique-save-refused"));
     } catch (e: any) {
       setError(translateError(e));
     } finally {
@@ -1572,6 +1620,20 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         </span>
                       </span>
                     </Label>
+                    {newCanBeUnique && (
+                      <Label className="flex items-start gap-2 text-sm">
+                        <Checkbox
+                          checked={newUnique}
+                          onCheckedChange={(checked) => setNewUnique(!!checked)}
+                        />
+                        <span>
+                          <span className="block font-medium">{tr("td-unique")}</span>
+                          <span className="text-xs font-normal text-muted-foreground">
+                            {tr("td-unique-hint")}
+                          </span>
+                        </span>
+                      </Label>
+                    )}
                     {newType !== "from" && <LedgerRoleField disabled={newPush}
                       keeps={newQuantityLedger} onKeepsChange={setNewQuantityLedger} booleanLedger={newBooleanLedger} onBooleanLedgerChange={setNewBooleanLedger}
                       canKeepBoolean={!isGlobalTable && !!(newTypeMeta.allows_boolean_ledger ?? newTypeMeta.allowsBooleanLedger)}
@@ -1592,8 +1654,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         ) : (
                           <Label className="flex items-center gap-2 text-sm">
                             <Checkbox
-                              checked={newIndexed}
-                              disabled={!!newTypeMeta.compound}
+                              checked={newIndexed || newIsUnique}
+                              disabled={!!newTypeMeta.compound || newIsUnique}
                               onCheckedChange={(checked) => setNewIndexed(!!checked)}
                             />
                             {tr("td-col-indexed")}
@@ -2048,6 +2110,43 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                           size="sm"
                           disabled={busy || !canRequireColumns || locked || !changed}
                           onClick={() => saveColumnRequired(column)}
+                        >
+                          {tr("common-save")}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+
+              <Card hidden={!canSetIndexes || !uniqueCandidates.length}>
+                <CardHeader className="pb-5">
+                  <CardTitle>{tr("gui-unique-columns-title")}</CardTitle>
+                  <CardDescription>{tr("gui-unique-columns-hint")}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {uniqueCandidates.map((column) => {
+                    const unique = stagedUnique[column.column_id] ?? column.unique;
+                    const changed = unique !== column.unique;
+                    return (
+                      <div
+                        key={column.column_id}
+                        className="flex flex-wrap items-start gap-3 rounded-lg border p-3 sm:items-center"
+                      >
+                        <Label className="flex min-w-0 flex-1 items-center gap-3 text-sm">
+                          <Checkbox
+                            checked={unique}
+                            disabled={busy || !canSetIndexes}
+                            onCheckedChange={(value) => setStagedUnique((current) => ({ ...current, [column.column_id]: !!value }))}
+                          />
+                          <code className="min-w-0 truncate font-mono font-semibold" title={column.name}>
+                            {column.name}
+                          </code>
+                        </Label>
+                        <Button
+                          size="sm"
+                          disabled={busy || !canSetIndexes || !changed}
+                          onClick={() => saveColumnUnique(column)}
                         >
                           {tr("common-save")}
                         </Button>
