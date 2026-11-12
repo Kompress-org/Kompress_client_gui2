@@ -1,7 +1,7 @@
 import { SelectionRow } from "@/components/layout/SelectionRow";
 import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { canManage, STRUCT_PROFILE } from "@/lib/authz";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
@@ -351,6 +351,11 @@ export default function AdminPage() {
   const profileQueryText = profileQuery.trim().toLocaleLowerCase();
   const visibleProfiles = profiles
     .filter((profile) => profile.label.toLocaleLowerCase().includes(profileQueryText) || profile.scope === selectedProfile);
+  // Tables pane is as wide as its longest row needs (from all tables, so filtering
+  // doesn't make it jump), at most half; Columns gets the rest.
+  const longestTableRow = Math.max(0, ...tables.map((table) =>
+    table.name.length + (table.ownerProfile !== selectedProfile ? table.ownerProfile.length + 10 : 0)));
+  const tablesPaneWidth = `min(max(16rem, calc(${longestTableRow}ch + 10rem)), 50%)`;
   const tableQueryText = tableQuery.trim().toLocaleLowerCase();
   const visibleTables = [...tables]
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
@@ -524,7 +529,10 @@ export default function AdminPage() {
             </CardContent>
         </Card>
 
-        <Card className="grid grid-rows-[minmax(20rem,60vh)_minmax(16rem,50vh)] gap-0 py-0 @2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @2xl:grid-rows-[minmax(24rem,70vh)]">
+        <Card
+          className="grid grid-rows-[minmax(20rem,60vh)_minmax(16rem,50vh)] gap-0 py-0 @2xl:grid-cols-[var(--tables-pane-width)_minmax(0,1fr)] @2xl:grid-rows-[minmax(24rem,70vh)]"
+          style={{ "--tables-pane-width": tablesPaneWidth } as CSSProperties}
+        >
           {/* Tables */}
           <section className="flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden py-3">
             <div className="flex min-w-0 items-center gap-2 px-3 text-sm">
