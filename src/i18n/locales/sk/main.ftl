@@ -776,7 +776,6 @@ admin-table-count = { $count ->
     [few] { $count } tabuľky
    *[other] { $count } tabuliek
 }
-admin-shared-by-every-profile = zdieľaná všetkými profilmi
 admin-tables-heading = Tabuľky
 admin-table-counts-legend = odkazy / skripty / stĺpce
 admin-table-counts-title = Prepojené tabuľky: { $links } · Skripty: { $scripts } · Stĺpce: { $columns }

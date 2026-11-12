@@ -715,7 +715,6 @@ admin-err-table-not-in-profile = A(z) „{ $name }” tábla nem része a kijel�
 admin-err-backend-no-structure = A kiszolgáló nem adta vissza a(z) „{ $name }” szerkezetét
 admin-no-profiles-available = Nincs elérhető profil.
 admin-table-count = { $count } tábla
-admin-shared-by-every-profile = minden profil által megosztott
 admin-tables-heading = Táblák
 admin-table-counts-legend = hivatkozások / szkriptek / oszlopok
 admin-table-counts-title = Kapcsolt táblák: { $links } · Szkriptek: { $scripts } · Oszlopok: { $columns }

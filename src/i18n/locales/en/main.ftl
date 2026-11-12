@@ -772,7 +772,6 @@ admin-table-count = { $count ->
     [one] { $count } table
    *[other] { $count } tables
 }
-admin-shared-by-every-profile = shared by every profile
 admin-tables-heading = Tables
 admin-table-counts-legend = links / scripts / columns
 admin-table-counts-title = Linked tables: { $links } · Scripts: { $scripts } · Columns: { $columns }

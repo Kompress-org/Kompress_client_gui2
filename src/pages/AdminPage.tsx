@@ -95,6 +95,8 @@ export default function AdminPage() {
   const columnCache = useRef<Record<string, ColumnView[]>>({});
   const columnRequest = useRef(0);
   const initialLoadStarted = useRef(false);
+  const focusTable = useRef("");
+  const tableList = useRef<HTMLDivElement>(null);
 
   const isAdmin = auth.role === "admin" || auth.role === "superadmin";
 
@@ -266,9 +268,19 @@ export default function AdminPage() {
     const rememberedTable = nextProfile === requestedProfile && requestedTable
       ? requestedTable
       : nextProfile === rememberedProfile ? ws.selectedTable : null;
+    focusTable.current = nextProfile === requestedProfile ? requestedTable : "";
     void selectProfile(nextProfile, rememberedTable);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalogVersion, searchParams.toString()]);
+
+  useEffect(() => {
+    if (!selectedTable || focusTable.current !== selectedTable) return;
+    const row = tableList.current?.querySelector<HTMLElement>(`[data-admin-table="${CSS.escape(selectedTable)}"]`);
+    if (!row) return;
+    focusTable.current = "";
+    row.scrollIntoView({ block: "nearest" });
+    row.focus({ preventScroll: true });
+  }, [selectedTable, tables, loading]);
 
   const reindexTables = selectedProfile && selectedProfile !== sharedProfile
     ? Array.from(new Map([
@@ -422,11 +434,6 @@ export default function AdminPage() {
                       <span className={`min-w-0 break-words text-sm font-medium ${selectedProfile === p.scope ? "text-primary-text" : ""}`}>
                         {p.label}
                       </span>
-                      {p.global && (
-                        <Badge variant="secondary" className="text-xs">
-                          {tr("admin-shared-by-every-profile")}
-                        </Badge>
-                      )}
                       <span className="ml-auto break-words text-xs text-muted-foreground">
                         {p.tableCount}
                         {" "}
@@ -484,13 +491,14 @@ export default function AdminPage() {
                 />
                 <div className="px-3 text-right text-xs text-muted-foreground">{tr("admin-table-counts-legend")}</div>
                 <ScrollArea className="min-h-[240px] flex-1 rounded-md border lg:min-h-0">
-                  <div className="divide-y">
+                  <div ref={tableList} className="divide-y">
                     {visibleTables.map((t) => {
                       const stats = tableStats[`${selectedProfile}\u0000${t.name}`];
                       return (
                         <SelectionRow
                           selected={selectedTable === t.name}
                           key={t.name}
+                          data-admin-table={t.name}
                           onClick={() => nav(`/admin?profile=${encodeURIComponent(selectedProfile)}&table=${encodeURIComponent(t.name)}`)}
                           className="min-w-0 items-center gap-2 py-1.5"
                         >
