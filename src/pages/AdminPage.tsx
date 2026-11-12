@@ -1,6 +1,5 @@
 import { PageLayout } from "@/components/layout/PageLayout";
 import { SelectionRow } from "@/components/layout/SelectionRow";
-import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -38,7 +37,8 @@ import { RefreshButton } from "@/components/layout/RefreshButton";
 // with system vs user columns, table_kind, global flag, and permission-based actions.
 
 type ProfileView = { label: string; scope: string; tableCount: number; global: boolean };
-type TableView = { name: string; dependsOn: string[]; rowDisplayColumns: string[]; tableKind: ManagedTableKind; global: boolean; ownerProfile: string };
+type TableView = { name: string; dependsOn: string[]; global: boolean; ownerProfile: string };
+type TableStats = { scripts: number; columns: number };
 type AdminTab = "general" | "modules" | "maintenance";
 type ColumnView = { name: string; dataType: string; nullable: boolean; primaryKey: boolean; quantityLedger: boolean; system: boolean };
 
@@ -77,6 +77,8 @@ export default function AdminPage() {
   const [tables, setTables] = useState<TableView[]>([]);
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
   const [columns, setColumns] = useState<ColumnView[]>([]);
+  const [tableStats, setTableStats] = useState<Record<string, TableStats>>({});
+  const [tableQuery, setTableQuery] = useState("");
   const [caps, setCaps] = useState({ canManageTables: false, canManageScripts: false, canManageValidations: false, canImport: false, canExport: false, canExchangeRates: false });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -155,15 +157,14 @@ export default function AdminPage() {
           : (rawProfiles.find((candidate: any) => candidate.name === profile.scope)?.tables ?? []).filter((table: any) => !table.global);
         nextTablesByProfile[profile.scope] = rawTables.map((table: any) => ({
           name: table.name,
-          dependsOn: (table.depends_on ?? table.dependsOn ?? []).map((dependency: any) => typeof dependency === "string" ? dependency : dependency.table_name ?? dependency.tableName ?? ""),
-          rowDisplayColumns: table.row_display_columns ?? table.rowDisplayColumns ?? [],
-          tableKind: parseManagedTableKind(table.table_kind ?? table.tableKind),
+          dependsOn: Array.from(new Set<string>((table.depends_on ?? table.dependsOn ?? []).map((dependency: any) => typeof dependency === "string" ? dependency : dependency.table_name ?? dependency.tableName ?? "").filter(Boolean))),
           global: !!table.global,
           ownerProfile: table.profile_name ?? table.profileName ?? profile.scope,
         }));
       }
       tablesByProfile.current = nextTablesByProfile;
       columnCache.current = {};
+      setTableStats({});
 
       // Determine caps from authorization if available; fallback to role
       if (authz?.permissions) {
@@ -225,9 +226,13 @@ export default function AdminPage() {
     try {
       const details: any = await api.getProfileDetails(scope);
       if (request !== columnRequest.current) return;
+      const stats: Record<string, TableStats> = {};
       for (const tableDetail of details.tables ?? []) {
-        columnCache.current[`${scope}\u0000${tableDetail.name}`] = columnsForTable(tableDetail);
+        const key = `${scope}\u0000${tableDetail.name}`;
+        columnCache.current[key] = columnsForTable(tableDetail);
+        stats[key] = { scripts: (tableDetail.scripts ?? []).length, columns: columnCache.current[key].filter((column) => !column.system).length };
       }
+      setTableStats((current) => ({ ...current, ...stats }));
       const loadedColumns = columnCache.current[cacheKey];
       if (!loadedColumns) {
         setColumns([]);
@@ -321,6 +326,11 @@ export default function AdminPage() {
 
   const userColumns = columns.filter((c) => !c.system);
   const systemColumns = columns.filter((c) => c.system);
+  const tableQueryText = tableQuery.trim().toLocaleLowerCase();
+  const visibleTables = [...tables]
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
+    .filter((table) => table.name.toLocaleLowerCase().includes(tableQueryText));
+  const selectedLinks = tables.find((table) => table.name === selectedTable)?.dependsOn ?? [];
 
   return (
     <PageLayout>
@@ -464,49 +474,57 @@ export default function AdminPage() {
                   {tr("gui-select-a-profile-to-browse-its-tables")}
                 </Placeholder>
               ) : (
+                <>
+                <Input
+                  value={tableQuery}
+                  onChange={(event) => setTableQuery(event.target.value)}
+                  placeholder={tr("gui-filter-tables")}
+                  aria-label={tr("gui-filter-tables")}
+                  className="h-8"
+                />
+                <div className="px-3 text-right text-xs text-muted-foreground">{tr("admin-table-counts-legend")}</div>
                 <ScrollArea className="min-h-[240px] flex-1 rounded-md border lg:min-h-0">
                   <div className="divide-y">
-                    {tables.map((t) => (
-                      <SelectionRow
-                        selected={selectedTable === t.name}
-                        key={t.name}
-                        onClick={() => nav(`/admin?profile=${encodeURIComponent(selectedProfile)}&table=${encodeURIComponent(t.name)}`)}
-                        className="min-w-0 flex-wrap items-start"
-                      >
-                        <div className="flex-1 min-w-0">
-                          <div className={`flex min-w-0 flex-wrap items-center gap-1 break-words text-sm font-medium ${selectedTable === t.name ? "text-primary-text" : ""}`}>
+                    {visibleTables.map((t) => {
+                      const stats = tableStats[`${selectedProfile}\u0000${t.name}`];
+                      return (
+                        <SelectionRow
+                          selected={selectedTable === t.name}
+                          key={t.name}
+                          onClick={() => nav(`/admin?profile=${encodeURIComponent(selectedProfile)}&table=${encodeURIComponent(t.name)}`)}
+                          className="min-w-0 items-center gap-2 py-1.5"
+                        >
+                          <span className={`min-w-0 flex-1 truncate text-sm font-medium ${selectedTable === t.name ? "text-primary-text" : ""}`} title={t.name}>
                             {t.name}
-                            {" "}
-                            {t.global ? (
-                              <Badge variant="secondary" className="text-xs">{tr("gui-global")}</Badge>
-                            ) : (
-                              <Badge variant="outline" className="text-xs">
-                                {tr("grants-profile-prefix")}
-                                {" "}
-                                {t.ownerProfile}
-                              </Badge>
-                            )}
-                            {" "}
-                            {t.tableKind !== ManagedTableKind.Dynamic && (
-                              <Badge variant="outline" className="text-xs">
-                                {tr("column-flag-system")}
-                              </Badge>
-                            )}
-                          </div>
-                          <div className="break-words text-xs text-muted-foreground">
-                            {t.dependsOn.length ? tr("dynamic-value1", { value1: t.dependsOn.join(", ") }) : tr("msg-no-dependencies")}
-                            {t.rowDisplayColumns.length ? tr("dynamic-display-value1", { value1: t.rowDisplayColumns.join(", ") }) : ""}
-                          </div>
-                        </div>
-                      </SelectionRow>
-                    ))}
-                    {tables.length === 0 && (
+                          </span>
+                          {t.ownerProfile !== selectedProfile && (
+                            <Badge variant="outline" className="shrink-0 text-xs">
+                              {tr("grants-profile-prefix")}
+                              {" "}
+                              {t.ownerProfile}
+                            </Badge>
+                          )}
+                          <span
+                            className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
+                            title={stats ? tr("admin-table-counts-title", { links: t.dependsOn.length, scripts: stats.scripts, columns: stats.columns }) : undefined}
+                          >
+                            {t.dependsOn.length}/{stats?.scripts ?? "–"}/{stats?.columns ?? "–"}
+                          </span>
+                        </SelectionRow>
+                      );
+                    })}
+                    {tables.length === 0 ? (
                       <Placeholder className="p-6">
                         {tr("gui-no-tables-in-this-profile")}
+                      </Placeholder>
+                    ) : visibleTables.length === 0 && (
+                      <Placeholder className="p-6">
+                        {tr("gui-no-tables-match")}
                       </Placeholder>
                     )}
                   </div>
                 </ScrollArea>
+                </>
               )}
               <div className="flex flex-wrap gap-1.5">
                 <Button
@@ -566,9 +584,14 @@ export default function AdminPage() {
                 {tr("admin-columns")}
               </CardTitle>
               <CardDescription>
-                {selectedTable
-                  ? tr("dynamic-length-user-length-2-system", { length: userColumns.length, length_2: systemColumns.length })
-                  : tr("msg-select-a-table")}
+                {selectedTable ? (
+                  <>
+                    {tr("dynamic-length-user-length-2-system", { length: userColumns.length, length_2: systemColumns.length })}
+                    {selectedLinks.length > 0 && (
+                      <span className="block break-words">{tr("admin-links-to", { tables: selectedLinks.join(", ") })}</span>
+                    )}
+                  </>
+                ) : tr("msg-select-a-table")}
               </CardDescription>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-3 px-4">
