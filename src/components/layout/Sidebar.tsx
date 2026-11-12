@@ -25,7 +25,6 @@ import {
 import { useState, useMemo } from "react";
 import {
   canManage,
-  canOpenAdmin,
   canOpenPermissions,
   canTransferAnything,
   STRUCT_SCRIPT,
@@ -59,7 +58,7 @@ const diagnostics: NavItem[] = [
 ];
 
 const admin: NavItem[] = [
-  { to: "/admin", labelKey: "nav-admin", icon: LayoutDashboard, needPerm: canOpenAdmin },
+  { to: "/admin", labelKey: "nav-admin", icon: LayoutDashboard },
   { to: "/permissions", labelKey: "nav-permissions", icon: ShieldCheck, needPerm: canOpenPermissions },
   { to: "/table-settings", labelKey: "nav-design", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_TABLE) },
   { to: "/profile-settings", labelKey: "nav-profile-settings", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_PROFILE) },

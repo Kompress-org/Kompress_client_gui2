@@ -30,11 +30,6 @@ export function canManage(perms: Permission[], area: string): boolean {
   return permissionsPermit(perms, area, "manage");
 }
 
-export function canOpenAdmin(perms: Permission[]): boolean {
-  return [STRUCT_PROFILE, STRUCT_TABLE, STRUCT_SCRIPT, STRUCT_VALIDATION, STRUCT_ROLE, STRUCT_USER, STRUCT_ACCOUNTING]
-    .some((a) => canManage(perms, a));
-}
-
 export function canOpenPermissions(perms: Permission[]): boolean {
   return canManage(perms, STRUCT_ROLE) || canManage(perms, STRUCT_USER);
 }

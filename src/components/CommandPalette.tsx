@@ -38,7 +38,6 @@ import {
 } from "lucide-react";
 import {
   canManage,
-  canOpenAdmin,
   canOpenPermissions,
   canOpenAccounting,
   canReadExchangeRates,
@@ -136,7 +135,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   ];
 
   const manage: Entry[] = [
-    { label: tr("msg-admin"), to: "/admin", icon: LayoutDashboard, needPerm: canOpenAdmin },
+    { label: tr("msg-admin"), to: "/admin", icon: LayoutDashboard },
     { label: tr("msg-permissions"), to: "/permissions", icon: ShieldCheck, needPerm: (p) => role === "superadmin" || canOpenPermissions(p) },
     { label: tr("msg-design"), to: "/table-settings", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_TABLE) },
     { label: tr("nav-profile-settings"), to: "/profile-settings", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_PROFILE) },

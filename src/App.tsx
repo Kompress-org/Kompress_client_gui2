@@ -34,7 +34,6 @@ import { themeFromSettings } from "@/lib/settings/config";
 import {
   isAdminRole,
   canManage,
-  canOpenAdmin,
   canOpenPermissions,
   canOpenAccounting,
   canReadExchangeRates,
@@ -562,7 +561,7 @@ export default function App() {
                 <Route path="/history" element={<Protected><HistoryPage /></Protected>} />
                 <Route path="/print" element={<Protected><PrintPage /></Protected>} />
                 <Route path="/permissions" element={<Require allowWhileSecurityPending check={(permissions) => auth.role === "superadmin" || canOpenPermissions(permissions)}><PermissionsPage /></Require>} />
-                <Route path="/admin" element={<Require allowWhileSecurityPending check={canOpenAdmin}><AdminPage /></Require>} />
+                <Route path="/admin" element={<Protected allowWhileSecurityPending><AdminPage /></Protected>} />
                 <Route path="/posting-templates" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_PROFILE)}><PostingTemplatesPage /></Require>} />
                 <Route path="/table-settings" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_TABLE)}><DesignPage key="table" /></Require>} />
                 <Route path="/profile-settings" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_PROFILE)}><DesignPage key="profile" scope="profile" /></Require>} />

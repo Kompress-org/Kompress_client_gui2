@@ -24,7 +24,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ShieldCheck, Database, Table2, Layers, Settings2, Users, ArrowRight, Globe, Wrench, Loader2, RefreshCw } from "lucide-react";
+import { Database, Table2, Layers, Settings2, Users, ArrowRight, Globe, Wrench, Loader2, RefreshCw } from "lucide-react";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
@@ -321,24 +321,6 @@ export default function AdminPage() {
 
   const userColumns = columns.filter((c) => !c.system);
   const systemColumns = columns.filter((c) => c.system);
-
-  if (!isAdmin) {
-    return (
-      <PageLayout>
-        <FeedbackAlert tone="info" icon={false} descriptionClassName="flex gap-2">
-            <ShieldCheck className="h-4 w-4 shrink-0" />
-            {tr("gui-admin-console-is-available-to-admin-and-superadmin-role")}
-            <span className="font-medium">{auth.role || "—"}</span>
-            .
-          </FeedbackAlert>
-        <Card className="border-dashed">
-          <Placeholder className="px-6 py-8">
-            {tr("gui-ask-an-admin-to-grant-you-access-or-switch-to-an-admin-")}
-          </Placeholder>
-        </Card>
-      </PageLayout>
-    );
-  }
 
   return (
     <PageLayout>
