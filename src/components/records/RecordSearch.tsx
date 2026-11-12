@@ -149,12 +149,6 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   }, [open, mode, desktopResults, highlightedIndex, resultsId]);
 
   useEffect(() => {
-    if (open && tableHighlight !== null && mode === "tables") {
-      document.getElementById(`${resultsId}-table-${tableHighlight}`)?.scrollIntoView({ block: "nearest" });
-    }
-  }, [open, mode, resultsId, tableHighlight]);
-
-  useEffect(() => {
     if (!open || mode !== "data" || !profile) return;
     let cancelled = false;
     setCatalogLoading(true);
@@ -203,7 +197,20 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mode, catalogProfile]);
 
-  const visibleTables = tableResults.filter((table) => table.name.toLocaleLowerCase().includes(tableQuery.trim().toLocaleLowerCase()));
+  const typedTable = tableQuery.trim().toLocaleLowerCase();
+  // The table named exactly as typed comes first, then names starting with it, then the rest that contain it.
+  const tableRank = (name: string) => name === typedTable ? 0 : name.startsWith(typedTable) ? 1 : 2;
+  const visibleTables = tableResults
+    .filter((table) => table.name.toLocaleLowerCase().includes(typedTable))
+    .sort((a, b) => tableRank(a.name.toLocaleLowerCase()) - tableRank(b.name.toLocaleLowerCase()));
+  // Like the TUI's lists, a non-empty list always has a row selected, and that row is the one Enter opens.
+  const tableCurrent = visibleTables.length > 0 ? Math.min(tableHighlight ?? 0, visibleTables.length - 1) : null;
+
+  useEffect(() => {
+    if (open && tableCurrent !== null && mode === "tables") {
+      document.getElementById(`${resultsId}-table-${tableCurrent}`)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [open, mode, resultsId, tableCurrent]);
 
   function changeMode(next: SearchMode) {
     if (next === mode) return;
@@ -275,6 +282,8 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
       if (append) setResults((prev) => [...prev, ...mapped]);
       else {
         setResults(mapped);
+        // Like the TUI's lists, results arrive with a row selected, so the next Enter opens it.
+        setHighlightedIndex(mapped.length > 0 ? 0 : null);
         setStartOffset(nextOffset);
       }
       setSubmittedSearch(submitted);
@@ -327,10 +336,11 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     const action = listAction(event, "picker");
     if (event.nativeEvent.isComposing || event.keyCode === 229 || loading) return;
-    if (action === "move_next" || action === "move_previous") {
+    // Like Helix's picker, Tab and S-Tab move through the results like C-n and C-p.
+    if (action === "move_next" || action === "move_previous" || action === "command_autocomplete" || action === "command_autocomplete_previous") {
       if (results.length === 0) return;
       event.preventDefault();
-      setHighlightedIndex((current) => nextPickerIndex(current, results.length, action === "move_next" ? 1 : -1));
+      setHighlightedIndex((current) => nextPickerIndex(current, results.length, action === "move_next" || action === "command_autocomplete" ? 1 : -1));
     } else if (action === "select" && highlightedIndex !== null) {
       event.preventDefault();
       const result = results[highlightedIndex];
@@ -344,13 +354,13 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   function handleTableKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     const action = listAction(event, "picker");
     if (event.nativeEvent.isComposing || event.keyCode === 229 || tableLoading) return;
-    if (action === "move_next" || action === "move_previous") {
+    if (action === "move_next" || action === "move_previous" || action === "command_autocomplete" || action === "command_autocomplete_previous") {
       if (!visibleTables.length) return;
       event.preventDefault();
-      setTableHighlight((current) => nextPickerIndex(current, visibleTables.length, action === "move_next" ? 1 : -1));
+      setTableHighlight(nextPickerIndex(tableCurrent, visibleTables.length, action === "move_next" || action === "command_autocomplete" ? 1 : -1));
     } else if (action === "select") {
       event.preventDefault();
-      const selected = visibleTables[tableHighlight ?? 0];
+      const selected = tableCurrent === null ? undefined : visibleTables[tableCurrent];
       if (selected) void openTable(selected);
     }
   }
@@ -397,7 +407,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                   aria-autocomplete="list"
                   aria-expanded={!tableLoading && visibleTables.length > 0}
                   aria-controls={`${resultsId}-tables`}
-                  aria-activedescendant={tableHighlight === null ? undefined : `${resultsId}-table-${tableHighlight}`}
+                  aria-activedescendant={tableCurrent === null ? undefined : `${resultsId}-table-${tableCurrent}`}
                 />
               </ToolbarField>
               <Button type="button" variant="outline" disabled={tableLoading || !catalogProfile} onClick={() => void loadTableResults()}>
@@ -414,8 +424,8 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                       id={`${resultsId}-table-${index}`}
                       type="button"
                       role="option"
-                      aria-selected={tableHighlight === index}
-                      variant={tableHighlight === index ? "secondary" : "ghost"}
+                      aria-selected={tableCurrent === index}
+                      variant={tableCurrent === index ? "secondary" : "ghost"}
                       className="flex h-auto w-full justify-between gap-3 whitespace-normal text-left"
                       onMouseEnter={() => setTableHighlight(index)}
                       onClick={() => void openTable(table)}

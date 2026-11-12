@@ -1,6 +1,7 @@
 use crate::state::AppState;
 use common::grpc_error::{
-    ERROR_REASON_METADATA_KEY, RATE_SELECTION_REQUIRED_REASON, ROW_STALE_REASON,
+    AFFECTED_PROFILES_METADATA_KEY, ERROR_REASON_METADATA_KEY, RATE_SELECTION_REQUIRED_REASON,
+    ROW_STALE_REASON, VERSIONED_UPDATE_CONFIRMATION_REASON,
 };
 use tauri::State;
 
@@ -49,6 +50,22 @@ fn record_command_error(error: anyhow::Error) -> String {
             .metadata()
             .get(ERROR_REASON_METADATA_KEY)
             .and_then(|value| value.to_str().ok());
+        // Saving a row other profiles use needs their confirmation; the form asks and saves again with them.
+        if reason == Some(VERSIONED_UPDATE_CONFIRMATION_REASON) {
+            let affected_profiles: Vec<&str> = status
+                .metadata()
+                .get(AFFECTED_PROFILES_METADATA_KEY)
+                .and_then(|value| value.to_str().ok())
+                .map(|profiles| profiles.split(',').filter(|profile| !profile.is_empty()).collect())
+                .unwrap_or_default();
+            return serde_json::json!({
+              "kind": VERSIONED_UPDATE_CONFIRMATION_REASON,
+              "code": "FailedPrecondition",
+              "message": status.message(),
+              "affected_profiles": affected_profiles,
+            })
+            .to_string();
+        }
         for kind in [ROW_STALE_REASON, RATE_SELECTION_REQUIRED_REASON] {
             if reason == Some(kind) {
                 return serde_json::json!({

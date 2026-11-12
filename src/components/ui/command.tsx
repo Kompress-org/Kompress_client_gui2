@@ -46,7 +46,14 @@ function CommandDialog({
   showCloseButton?: boolean
 }) {
   return (
-    <Dialog {...props}>
+    <Dialog
+      {...props}
+      onOpenChange={(open) => {
+        // Let go of the input as soon as the palette closes, so the very next key reaches the page instead of the fading dialog.
+        if (!open && document.activeElement instanceof HTMLElement) document.activeElement.blur()
+        props.onOpenChange?.(open)
+      }}
+    >
       <DialogHeader className="sr-only">
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>

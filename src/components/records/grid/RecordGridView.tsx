@@ -305,8 +305,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     scriptRunners.current.clear();
   }, []);
 
-  function persistGridDraft(): void {
-    gridRef.current?.api.stopEditing();
+  // Leaving the tab commits the open cell first; the background autosave must not close a cell the user is typing in.
+  function persistGridDraft(commitEditing = true): void {
+    if (commitEditing) gridRef.current?.api.stopEditing();
     if (!auth.serverId || !auth.userId) return;
     const dirtyRows = rowsRef.current
       .filter((row) => rowChanged(row, baselineRef.current.get(row.__key)))
@@ -448,9 +449,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   discardRef.current = discardChanges;
 
   useEffect(() => registerRecordBufferDiscardHandler(bufferKey, () => discardRef.current()), [bufferKey]);
-  useEffect(() => registerRecordBufferPersistHandler(bufferKey, persistGridDraft), [auth.serverId, auth.userId, bufferKey, profile, table]);
+  useEffect(() => registerRecordBufferPersistHandler(bufferKey, () => persistGridDraft()), [auth.serverId, auth.userId, bufferKey, profile, table]);
   useEffect(() => {
-    const timer = window.setTimeout(persistGridDraft, 500);
+    const timer = window.setTimeout(() => persistGridDraft(false), 500);
     return () => window.clearTimeout(timer);
   }, [auth.serverId, auth.userId, dirtyKeys, rows, profile, table]);
   useEffect(() => onDirtyChange(dirtyKeys.size > 0), [dirtyKeys, onDirtyChange]);
@@ -660,7 +661,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     requestAnimationFrame(() => {
       gridRef.current?.api.ensureIndexVisible(0, "top");
       const firstEditable = editableFields(fields)[0];
-      if (firstEditable) gridRef.current?.api.startEditingCell({ rowIndex: 0, colKey: firstEditable.dataKey });
+      if (!firstEditable) return;
+      // The cursor moves along, so Tab continues from the new row instead of from the row selected before.
+      gridRef.current?.api.setFocusedCell(0, firstEditable.dataKey);
+      gridRef.current?.api.startEditingCell({ rowIndex: 0, colKey: firstEditable.dataKey });
     });
   }
 
@@ -900,6 +904,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       <div className="h-[calc(100dvh-15rem)] min-h-[360px] flex-1">
         <AgGridReact<GridRow>
           ref={gridRef}
+          // Column names such as "C.Skladu" are plain keys, not paths into nested objects.
+          suppressFieldDotNotation
           theme={gridTheme}
           rowData={rows}
           columnDefs={columnDefs}

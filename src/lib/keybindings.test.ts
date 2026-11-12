@@ -29,6 +29,8 @@ test("prompt keys translate to what the list understands", () => {
   assert.equal(engine.listKey(event("Tab")), "ArrowDown");
   assert.equal(engine.listKey(event("n", { ctrlKey: true })), "ArrowDown");
   assert.equal(engine.listKey(event("Tab", { shiftKey: true })), "ArrowUp");
+  // WebKitGTK names Shift+Tab only by its code.
+  assert.equal(engine.listKey(event("Unidentified", { shiftKey: true, code: "Tab" })), "ArrowUp");
   assert.equal(engine.listKey(event("c", { ctrlKey: true })), "Escape");
   // Already the list's own key: translating it again would loop.
   assert.equal(engine.listKey(event("ArrowDown")), undefined);

@@ -39,6 +39,8 @@ export function LinkPicker({
   const validationSequence = useRef(0);
   const resultsRef = useRef<any[]>([]);
   resultsRef.current = results;
+  // Like Helix's picker, a non-empty list always has a row selected; Tab and S-Tab move it like C-n and C-p.
+  const current = results.length > 0 ? Math.min(highlightedIndex ?? 0, results.length - 1) : null;
 
   async function search(append = false) {
     const requestId = ++requestSequence.current;
@@ -92,12 +94,12 @@ export function LinkPicker({
   }, [q]);
 
   useEffect(() => {
-    if (highlightedIndex === null) return;
-    const row = document.getElementById(`${resultsId}-result-${highlightedIndex}`);
+    if (current === null) return;
+    const row = document.getElementById(`${resultsId}-result-${current}`);
     if (row && resultsScrollerRef.current?.contains(row)) {
       row.scrollIntoView({ block: "nearest" });
     }
-  }, [highlightedIndex, resultsId]);
+  }, [current, resultsId]);
 
   async function chooseResult(index: number) {
     const result = results[index];
@@ -126,12 +128,15 @@ export function LinkPicker({
 
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     const action = listAction(event, "picker");
-    if (action === "move_next" || action === "move_previous") {
+    if (action === "move_next" || action === "move_previous" || action === "command_autocomplete" || action === "command_autocomplete_previous") {
       event.preventDefault();
-      setHighlightedIndex((current) => nextPickerIndex(current, results.length, action === "move_next" ? 1 : -1));
-    } else if (action === "select" && highlightedIndex !== null) {
+      setHighlightedIndex(nextPickerIndex(current, results.length, action === "move_next" || action === "command_autocomplete" ? 1 : -1));
+    } else if (action === "select" && current !== null) {
       event.preventDefault();
-      chooseResult(highlightedIndex);
+      chooseResult(current);
+    } else if (action === "exit") {
+      event.preventDefault();
+      onOpenChange(false);
     }
   }
 
@@ -156,7 +161,7 @@ export function LinkPicker({
             aria-expanded={open}
             aria-haspopup="grid"
             aria-controls={resultsId}
-            aria-activedescendant={highlightedIndex === null ? undefined : `${resultsId}-result-${highlightedIndex}`}
+            aria-activedescendant={current === null ? undefined : `${resultsId}-result-${current}`}
           />
           <div
             ref={resultsScrollerRef}
@@ -175,8 +180,8 @@ export function LinkPicker({
                   <TableRow
                     key={r.key}
                     id={`${resultsId}-result-${index}`}
-                    aria-selected={highlightedIndex === index}
-                    data-state={highlightedIndex === index ? "selected" : undefined}
+                    aria-selected={current === index}
+                    data-state={current === index ? "selected" : undefined}
                     onMouseEnter={() => setHighlightedIndex(index)}
                   >
                     <TableCell className="font-medium">

@@ -16,7 +16,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, temporalInputType, formatTemporal } from "@/lib/temporal";
 import { translate as tr, translateError, translateAccountingDescription } from "@/i18n";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useCustomEshopAvailability } from "@/features/eshop/useCustomEshopAvailability";
@@ -60,6 +60,7 @@ import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleS
 import { adjacentEditableField, firstEditableField } from "@/lib/forms/keyboard";
 import { normalizeRecordFilterQuery } from "@/lib/forms/recordFilter";
 import { confirmDiscardUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler, registerRecordBufferPersistHandler } from "@/lib/unsaved";
+import { requestConfirm } from "@/lib/confirmService";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
 import { RecordConversionDialog } from "@/components/modules/RecordConversionDialog";
 import { hasMoneyConversion, conversionInputLocked, clearRateModeInputs, rateModeValues, rateModeLabel } from "@/lib/currencyConversion";
@@ -997,11 +998,20 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     }
     const editable = form.fields.map((field, fieldIndex) => ({ computed: field.isComputed, filterLocked: isFilterLockedField(form, fieldIndex) }));
     const index = editable[active] && !editable[active].computed && !editable[active].filterLocked ? active : firstEditableField(editable);
-    if (index !== null) {
-      setActive(index);
-      pendingFieldEditorRef.current = index;
-    }
+    // With every field filled in automatically there is nothing to type into, so stay in read mode and say why.
+    if (index === null) { setStatusHint(tr("record-no-editable-fields")); return; }
+    setActive(index);
+    pendingFieldEditorRef.current = index;
     setEditing(true);
+  }
+
+  // An open choice list keeps its keys to itself, except that the record's exit and save still apply: Esc closes it and leaves edit mode in one press.
+  function fieldChoiceKeyDown(event: ReactKeyboardEvent) {
+    event.stopPropagation();
+    const action = actionIn(event, "ins", "tauri", "general", "common", "global");
+    if (action !== "exit" && action !== "save") return;
+    event.preventDefault();
+    runCommandRef.current(action === "exit" ? "done" : "save");
   }
 
   // Leaving edit mode never loses changes: they stay on the row until saved or discarded.
@@ -1139,7 +1149,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       const target = event.target;
       // A field's suggestion popup claims Esc to close itself; the same press still leaves edit mode.
       if (event.defaultPrevented && editing && !event.isComposing && !barConfirmRef.current && target instanceof Element
-        && target.closest("[data-record-field-editor]") && actionIn(event, "ins") === "exit") {
+        && target.closest("[data-record-field-editor]") && actionIn(event, "ins", "tauri", "general", "common", "global") === "exit") {
         leaveEditMode();
         return;
       }
@@ -1455,6 +1465,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     setBusy(true);
     setError("");
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
+    let confirmProfiles: string[] | null = null;
     try {
       const data: Record<string, unknown> = {};
       form.fields.forEach((f, idx) => {
@@ -1529,10 +1540,18 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       }
       const msg = e instanceof Error && e.message.startsWith("pricing-") ? tr(e.message) : translateError(e);
       showSaveError(msg);
+      if (details?.kind === "versioned-update-confirmation" && expectedAffectedProfiles === null) confirmProfiles = details.affected_profiles ?? [];
     } finally {
       setBusy(false);
       ws.updateRecordBuffer(buffer.key, { saving: false });
     }
+    // Other profiles use this row: like the TUI, ask before saving it for them too.
+    if (confirmProfiles && await requestConfirm({
+      title: tr("common-save"),
+      description: tr("record-confirm-profiles", { profiles: confirmProfiles.join(", ") }),
+      confirmLabel: tr("conversion-confirm-save"),
+      cancelLabel: tr("common-cancel"),
+    })) return await handleSave(confirmProfiles);
   }
 
   async function loadFilteredRecord(query: string, offset: number) {
@@ -2160,7 +2179,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
                             <div data-record-field-editor>
                               <CatalogReferenceInput value={f.value} choices={catalogReferenceChoices(pricingCatalog.tables, f.def.catalogReference)}
                                 onChange={(value) => updateField(f.def.dataKey, value)} label={f.def.originalDisplayName}
-                                loading={pricingCatalog.loading} error={pricingCatalog.error} onRefresh={pricingCatalog.refresh} />
+                                loading={pricingCatalog.loading} error={pricingCatalog.error} onRefresh={pricingCatalog.refresh}
+                                onPopupKeyDown={fieldChoiceKeyDown} />
                             </div>
                           ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && revaluationChoices[f.def.dataType] ? (
                             <Select
@@ -2175,7 +2195,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
                               >
                                 <SelectValue />
                               </SelectTrigger>
-                              <SelectContent position="popper" onKeyDown={(event) => event.stopPropagation()}>
+                              <SelectContent position="popper" onKeyDown={fieldChoiceKeyDown}>
                                 {revaluationChoices[f.def.dataType].map((choice) => (
                                   <SelectItem key={choice.value} value={`choice:${choice.value}`}>
                                     {tr(choice.labelKey)}
@@ -2188,7 +2208,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
                               <SelectTrigger className="w-full min-w-0" aria-label={f.def.originalDisplayName} autoFocus data-record-field-editor>
                                 <SelectValue />
                               </SelectTrigger>
-                              <SelectContent position="popper" onKeyDown={(event) => event.stopPropagation()}>
+                              <SelectContent position="popper" onKeyDown={fieldChoiceKeyDown}>
                                 {!f.choices.includes(f.value) && <SelectItem value={`choice:${f.value}`} disabled>{f.value || "—"}</SelectItem>}
                                 {f.choices.map((value) => <SelectItem key={value} value={`choice:${value}`}>{f.def.dataType === "exchange_rate_mode" ? rateModeLabel(value) : value || "—"}</SelectItem>)}
                               </SelectContent>
@@ -2271,7 +2291,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
                             <div className="flex gap-1.5" data-record-field-editor>
                               <Button
                                 type="button"
-                                autoFocus
+                                autoFocus={f.value !== "false"}
                                 size="sm"
                                 className="h-7 [@media(pointer:coarse)]:min-h-10"
                                 variant={f.value === "true" ? "default" : "outline"}
@@ -2281,6 +2301,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
                               </Button>
                               <Button
                                 type="button"
+                                autoFocus={f.value === "false"}
                                 size="sm"
                                 className="h-7 [@media(pointer:coarse)]:min-h-10"
                                 variant={f.value === "false" ? "default" : "outline"}

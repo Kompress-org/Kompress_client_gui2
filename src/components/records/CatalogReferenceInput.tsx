@@ -1,24 +1,30 @@
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { translate as tr } from "@/i18n";
 import type { CatalogChoice } from "@/lib/forms/catalogReferences";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { listAction } from "@/lib/keybindings";
 
-export function CatalogReferenceInput({ value, choices, onChange, label, loading, error, onRefresh, disabled = false }: {
+export function CatalogReferenceInput({ value, choices, onChange, label, loading, error, onRefresh, onPopupKeyDown, disabled = false }: {
   value: string; choices: CatalogChoice[]; onChange: (value: string) => void; label: string;
-  loading: boolean; error: string; onRefresh: () => void; disabled?: boolean;
+  loading: boolean; error: string; onRefresh: () => void; onPopupKeyDown: (event: KeyboardEvent) => void; disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const selected = choices.find((choice) => choice.value === value);
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild><Button type="button" variant="outline" className="w-full justify-start truncate" disabled={disabled}
-      aria-label={label} role="combobox" aria-expanded={open}>
+      autoFocus aria-label={label} role="combobox" aria-expanded={open}>
       {selected?.label ?? (value ? tr("pricing-selection-unavailable") : tr("gui-pick"))}
     </Button></PopoverTrigger>
-    <PopoverContent className="w-[min(36rem,calc(100vw-2rem))] p-0" align="start" onKeyDown={(event) => event.stopPropagation()}>
-      <Command>
-        <CommandInput listMode="picker" placeholder={label} />
+    <PopoverContent className="w-[min(36rem,calc(100vw-2rem))] p-0" align="start" onKeyDown={onPopupKeyDown}>
+      {/* The list opens on the current choice; Tab accepts it like the other field choices. */}
+      <Command defaultValue={selected ? value : undefined}>
+        <CommandInput listMode="picker" placeholder={label} onKeyDown={(event) => {
+          if (listAction(event, "picker") !== "command_autocomplete") return;
+          event.preventDefault();
+          event.currentTarget.dispatchEvent(new globalThis.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        }} />
         <CommandList>
           <CommandEmpty>{loading ? tr("msg-loading") : error || tr("pricing-no-matching-reference")}</CommandEmpty>
           <CommandItem value="__clear" onSelect={() => { onChange(""); setOpen(false); }}>{tr("grants-clear")}</CommandItem>

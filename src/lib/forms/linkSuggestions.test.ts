@@ -49,3 +49,15 @@ test("selection hydrates the configured link projection fields by display-column
     ["Acme s.r.o.", "Bratislava", "12345678"],
   ), [[1, "Bratislava"], [3, "12345678"]]);
 });
+
+test("rows without display columns show their id and typing the id finds them", () => {
+  const response = { hits: [
+    { id: "1", row_display_columns: [], row_display_values: [] },
+    { id: "2", row_display_columns: [], row_display_values: [] },
+  ] };
+
+  assert.deepEqual(
+    linkSuggestionsFromResponse(response, [], "2").suggestions.map((item) => item.display),
+    ["2"],
+  );
+});

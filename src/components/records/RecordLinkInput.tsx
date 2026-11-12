@@ -102,16 +102,25 @@ export function RecordLinkInput({
       if (suggestions.length === 0) return;
       event.preventDefault();
       setDismissed(false);
-      setHighlighted((current) => nextPickerIndex(current, suggestions.length, action === "move_next" ? 1 : -1));
+      setHighlighted(nextPickerIndex(current, suggestions.length, action === "move_next" ? 1 : -1));
       return;
     }
-    if ((action === "select" || action === "command_autocomplete") && highlighted !== null) {
+    // Tab on the value the field already holds just moves on.
+    if (action === "command_autocomplete" && current !== null && current === keptIndex) {
+      setDismissed(true);
+      return;
+    }
+    if ((action === "select" || action === "command_autocomplete") && current !== null) {
       event.preventDefault();
-      choose(suggestions[highlighted]);
+      choose(suggestions[current]);
     }
   }
 
   const open = focused && !dismissed;
+  // Like the TUI's lists, an open list always has a row selected, so Enter and Tab take the row that is shown selected.
+  // Until something is typed, that row is the value the field already holds.
+  const keptIndex = selected && !typed.current ? suggestions.findIndex((suggestion) => suggestion.display === selectedDisplay) : -1;
+  const current = open && suggestions.length > 0 ? highlighted ?? Math.max(keptIndex, 0) : null;
   return (
     <Popover open={open} onOpenChange={(nextOpen) => { if (!nextOpen) setFocused(false); }}>
       <PopoverAnchor asChild>
@@ -150,7 +159,7 @@ export function RecordLinkInput({
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
         {problem}
-        <Command ref={menuRef} shouldFilter={false} /* With an empty value the list highlights its first row by itself, which Enter and Tab would not see. */ value={highlighted === null ? "none" : String(highlighted)}>
+        <Command ref={menuRef} shouldFilter={false} value={current === null ? "none" : String(current)}>
           <CommandList className="max-h-72 overflow-auto">
           {columns.length > 0 && suggestions.length > 0 && (
             <div

@@ -2755,6 +2755,7 @@ record-changes-unsaved = { $count ->
 }
 record-edit-hint = Click a field or type to change it
 record-read-only-hint = Read mode. Click Edit to change this field.
+record-no-editable-fields = Every field here is filled in automatically, so there is nothing to edit.
 record-no-rows = No rows yet
 record-new-row-hint = New row, not saved yet
 record-nothing-changed = Nothing has changed yet
@@ -3387,6 +3388,7 @@ conversion-open-evidence = Open conversion evidence #{ $id }
 conversion-evidence-no-access = You do not have permission to read this conversion evidence table.
 conversion-confirm-profiles = This row version is used by these profiles: { $profiles }. Confirm updating it with the selected rate.
 conversion-confirm-save = Confirm and save
+record-confirm-profiles = This row version is used by these profiles: { $profiles }. Saving changes it for them too.
 
 diagnostics-lookup = Look up error
 diagnostics-lookup-help = Enter the reference UUID from an error message. Access is subject to your role’s diagnostic restrictions.

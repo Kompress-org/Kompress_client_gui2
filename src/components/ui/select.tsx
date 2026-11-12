@@ -2,7 +2,7 @@ import * as React from "react"
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 import { Select as SelectPrimitive } from "radix-ui"
 
-import { listKey } from "@/lib/keybindings"
+import { listAction, listKey } from "@/lib/keybindings"
 import { cn } from "@/lib/utils"
 
 function Select({
@@ -73,7 +73,8 @@ function SelectContent({
         onKeyDown={(event) => {
           onKeyDown?.(event)
           if (event.defaultPrevented || event.nativeEvent.isComposing) return
-          const key = listKey(event, "picker")
+          // Like the TUI's lists, completion takes the selected row instead of moving past it.
+          const key = listAction(event, "picker") === "command_autocomplete" ? "Enter" : listKey(event, "picker")
           if (!key) return
           event.preventDefault()
           event.target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))

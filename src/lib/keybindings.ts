@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import type { KeybindingsSettings } from "@/lib/settings/config";
 
 export type Step = KeybindingsSettings["modes"][string][number]["sequences"][number][number];
-type KeyboardInput = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">;
+type KeyboardInput = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"> & Partial<Pick<KeyboardEvent, "code">>;
 type DispatchInput = KeyboardInput & Pick<KeyboardEvent, "defaultPrevented" | "isComposing" | "preventDefault"> & { target: unknown };
 export type PendingKeybindings = { pending: Step[]; continuations: Array<{ step: Step; action: string }> };
 
@@ -148,13 +148,15 @@ export function subscribeUnhandledPlainKeys(subscriber: (event: DispatchInput) =
 }
 
 function eventStep(event: KeyboardInput): Step | undefined {
-  if (!event.key) return;
-  if (["Shift", "Control", "Alt", "Meta", "AltGraph"].includes(event.key)) return;
+  // WebKitGTK reports Shift+Tab as an unidentified key; only its code says it is Tab.
+  const key = event.key === "Unidentified" && event.code === "Tab" ? "Tab" : event.key;
+  if (!key) return;
+  if (["Shift", "Control", "Alt", "Meta", "AltGraph"].includes(key)) return;
   const names: Record<string, string> = { Escape: "esc", ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", " ": "space" };
   const modified = event.ctrlKey || event.altKey || event.metaKey;
-  const character = event.key.length === 1 && event.key !== " ";
+  const character = key.length === 1 && key !== " ";
   return {
-    key: character ? (modified ? event.key.toLowerCase() : event.key) : (names[event.key] ?? event.key.toLowerCase()),
+    key: character ? (modified ? key.toLowerCase() : key) : (names[key] ?? key.toLowerCase()),
     ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey,
     shift: character && !modified ? false : event.shiftKey,
   };

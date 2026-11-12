@@ -2519,6 +2519,7 @@ record-changes-unsaved = { $count ->
 }
 record-edit-hint = Kattintson egy mezőre, vagy írjon
 record-read-only-hint = Olvasási mód. A mező módosításához kattintson a Szerkesztés gombra.
+record-no-editable-fields = Itt minden mező automatikusan töltődik ki, nincs mit szerkeszteni.
 record-no-rows = Még nincsenek sorok
 record-new-row-hint = Új sor, még nincs mentve
 record-nothing-changed = Még nem változott semmi
@@ -3132,6 +3133,7 @@ conversion-open-evidence = A(z) { $id }. átváltási bizonylati adat megnyitás
 conversion-evidence-no-access = Nincs olvasási jogosultsága ehhez az átváltási bizonylati táblához.
 conversion-confirm-profiles = Ezt a sorverziót ezek a profilok használják: { $profiles }. Erősítse meg a frissítést a kiválasztott árfolyammal.
 conversion-confirm-save = Megerősítés és mentés
+record-confirm-profiles = Ezt a sorverziót ezek a profilok használják: { $profiles }. A mentés náluk is módosítja.
 diagnostics-lookup = Hiba keresése
 diagnostics-lookup-help = Adja meg a hibaüzenet hivatkozási UUID-jét. A hozzáférésre a szerepköre diagnosztikai korlátozásai érvényesek.
 diagnostics-restriction-help = Megtiltja a hibarészletek lekérdezését ennek a szerepkörnek és az abból öröklőknek.

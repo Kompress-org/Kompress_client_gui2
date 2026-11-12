@@ -49,7 +49,8 @@ export function linkSuggestionsFromResponse(
       ? columns.map((column, index) => byColumn.has(column) ? byColumn.get(column)! : hitValues[index] ?? "")
       : hitValues;
     const display = linkDisplayValue(values) || id;
-    const searchable = values.join(" ").toLocaleLowerCase();
+    // Filter on what the row shows, which is its id when the table names no display columns.
+    const searchable = display.toLocaleLowerCase();
     if (!tokens.every((token) => searchable.includes(token))) continue;
     seen.add(id);
     suggestions.push({ id, values, display });

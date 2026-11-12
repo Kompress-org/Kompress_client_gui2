@@ -2775,6 +2775,7 @@ record-changes-unsaved = { $count ->
 }
 record-edit-hint = Klikněte na pole nebo pište
 record-read-only-hint = Režim čtení. Chcete-li pole změnit, klikněte na Upravit.
+record-no-editable-fields = Všechna pole se zde vyplňují automaticky, není co upravovat.
 record-no-rows = Zatím žádné řádky
 record-new-row-hint = Nový řádek, zatím neuložený
 record-nothing-changed = Zatím se nic nezměnilo
@@ -3407,6 +3408,7 @@ conversion-open-evidence = Otevřít podklady přepočtu č. { $id }
 conversion-evidence-no-access = Nemáte oprávnění číst tuto tabulku podkladů přepočtu.
 conversion-confirm-profiles = Tuto verzi řádku používají profily: { $profiles }. Potvrďte její aktualizaci s vybraným kurzem.
 conversion-confirm-save = Potvrdit a uložit
+record-confirm-profiles = Tuto verzi řádku používají profily: { $profiles }. Uložením se změní i pro ně.
 
 diagnostics-lookup = Vyhledat chybu
 diagnostics-lookup-help = Zadejte referenční UUID z chybové zprávy. Přístup závisí na diagnostických omezeních vaší role.
