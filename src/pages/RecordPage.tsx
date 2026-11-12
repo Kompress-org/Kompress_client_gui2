@@ -69,6 +69,7 @@ import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePoli
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "@/lib/forms/linkVersions";
 import { RecordCommandBar, type RecordBarConfirm, type RecordCommand } from "@/components/records/RecordCommandBar";
+import type { CommandLineAction } from "@/lib/commandLine";
 import { RecordTabs } from "@/components/records/RecordTabs";
 import { RecordSearch, type SearchMode, type SearchOpenKind } from "@/components/records/RecordSearch";
 import { AccountNumberInput } from "@/components/records/AccountNumberInput";
@@ -1977,11 +1978,31 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
 
   function runCommand(id: string) {
     const command = commands.find((candidate) => candidate.id === id);
-    if (!command) return;
+    if (!command) { setStatusHint(tr("msg-command-not-available-here")); return; }
     if (command.blocked) { setStatusHint(command.blocked); return; }
     setStatusHint("");
     setError("");
     command.run();
+  }
+
+  function runCommandLine(action: CommandLineAction) {
+    switch (action.kind) {
+      case "save": runCommand("save"); return;
+      case "save_and_next_entry": runCommand("saveNext"); return;
+      case "revert_and_previous_entry": runCommand("discardPrevious"); return;
+      case "delete_entry": runCommand("delete"); return;
+      case "archive_entry": runCommand("archive"); return;
+      case "print": void leaveRecord("/print"); return;
+      case "keybindings": void leaveRecord("/diagnostics/keybindings"); return;
+      case "jump_to_row":
+        if (viewMode === "grid" ? gridDirty : dirty) {
+          setStatusHint(tr("msg-unsaved-changes-save-or-discard-first"));
+          return;
+        }
+        if (viewMode === "grid") openGridRecord(action.id);
+        else void loadRecord(action.id);
+        return;
+    }
   }
   runCommandRef.current = runCommand;
   barConfirmRef.current = null;
@@ -2018,8 +2039,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
           />
           </Suspense>
         </div>
-        <RecordCommandBar mode={gridDirty ? "unsaved" : "read"} badge={gridDirty ? tr("record-badge-unsaved") : tr("record-badge-read")} status={gridDirty ? tr("record-unsaved-grid") : ""} tone="plain" noticeCount={0} confirm={null}
-          commands={commands} commandsOpen={isActive && commandsOpen} onCommandsOpenChange={setCommandsOpen} onNotices={() => undefined} onRun={runCommand} />
+        <RecordCommandBar mode={gridDirty ? "unsaved" : "read"} badge={gridDirty ? tr("record-badge-unsaved") : tr("record-badge-read")} status={statusHint || (gridDirty ? tr("record-unsaved-grid") : "")} tone={statusHint ? "warning" : "plain"} noticeCount={0} confirm={null}
+          commands={commands} commandsOpen={isActive && commandsOpen} onCommandsOpenChange={setCommandsOpen} onNotices={() => undefined} onRun={runCommand} onRunCommandLine={runCommandLine} />
       </div>
     );
   }
@@ -2488,7 +2509,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       </div>
 
       <RecordCommandBar busy={busy} mode={barMode} badge={barBadge} status={barStatus} tone={barTone} noticeCount={noticeCount} confirm={barConfirm}
-        commands={commands} commandsOpen={isActive && commandsOpen} onCommandsOpenChange={setCommandsOpen} onNotices={() => setNoticesOpen(true)} onRun={runCommand} />
+        commands={commands} commandsOpen={isActive && commandsOpen} onCommandsOpenChange={setCommandsOpen} onNotices={() => setNoticesOpen(true)} onRun={runCommand} onRunCommandLine={runCommandLine} />
 
       <CurrencySourceNotice notice={isActive ? currencyNotice : null} onClose={() => setCurrencyNotice(null)} />
       <Dialog open={isActive && noticesOpen} onOpenChange={setNoticesOpen}>

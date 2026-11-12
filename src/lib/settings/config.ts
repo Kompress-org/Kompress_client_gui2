@@ -19,7 +19,21 @@ export type SettingsResponse = {
   i18n: { language: SettingsLanguage; date_order: import("../temporal").DateOrder };
   connection: { grpc_endpoint: string };
   keybindings: KeybindingsSettings;
+  commands: CommandsReport;
   source: "defaults" | "config";
+  config_path: string;
+};
+
+export type CommandIssue = {
+  key: string | null;
+  value: string;
+  kind: "not_a_table" | "unknown_command" | "expected_array" | "expected_string" | "empty_alias";
+  rename_to: string | null;
+};
+
+export type CommandsReport = {
+  commands: Array<{ name: string; action: import("../commandLine").CommandLineAction; aliases: string[] }>;
+  issues: CommandIssue[];
 };
 
 export type KeybindingSource = "builtin" | "default_config" | "preset" | "gui_preset" | "user";

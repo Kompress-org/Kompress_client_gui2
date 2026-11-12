@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
-import type { SettingsResponse } from "@/lib/settings/config";
+import type { CommandIssue, SettingsResponse } from "@/lib/settings/config";
+import { commandLineLabel } from "@/lib/commandLine";
 import { keybindingLabel, keybindingModeLabel } from "@/lib/keybindingLabels";
 import { formatStep } from "@/lib/keybindings";
 import { PageLayout } from "@/components/layout/PageLayout";
@@ -11,6 +12,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+
+function commandIssueText(issue: CommandIssue): string {
+  return issue.rename_to ? tr("keybindings-command-issue-rename", { name: issue.rename_to }) : tr(`keybindings-command-issue-${issue.kind}`);
+}
 
 export default function KeybindingDiagnosticsPage() {
   useTranslation();
@@ -29,6 +34,8 @@ export default function KeybindingDiagnosticsPage() {
   }, []);
 
   const report = settings?.keybindings;
+  const commands = settings?.commands;
+  const problemCount = (report?.issues.length ?? 0) + (commands?.issues.length ?? 0);
   const query = search.trim().toLocaleLowerCase();
   const bindings = Object.entries(report?.modes ?? {}).flatMap(([mode, rows]) => rows
     .filter((row) => row.sequences.length > 0)
@@ -40,20 +47,20 @@ export default function KeybindingDiagnosticsPage() {
     <PageHeader title={tr("nav-keybindings")} description={tr("keybindings-diagnostics-description")} />
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {!settings && !error && <p className="text-sm text-muted-foreground">{tr("msg-loading")}</p>}
-    {settings && report && <>
+    {settings && report && commands && <>
       <Card>
         <CardHeader className="pb-2"><CardTitle className="text-base">{tr("keybindings-status")}</CardTitle></CardHeader>
         <CardContent className="space-y-3 text-sm">
           <p>{tr("keybindings-preset")}: <Badge variant="secondary">{report.preset === "default" ? tr("gui-default") : report.preset}</Badge></p>
-          <p>{tr("keybindings-config")}: {tr(`keybindings-config-${settings.source}`)}</p>
+          <p>{tr("keybindings-config")}: {tr(`keybindings-config-${settings.source}`)}{settings.source === "config" && <> · <code className="break-all">{settings.config_path}</code></>}</p>
           <div className="flex flex-wrap gap-2">
-            <Badge variant={report.issues.length ? "destructive" : "secondary"}>{tr("keybindings-problem-count", { count: report.issues.length })}</Badge>
+            <Badge variant={problemCount ? "destructive" : "secondary"}>{tr("keybindings-problem-count", { count: problemCount })}</Badge>
             <Badge variant={report.conflicts.length ? "destructive" : "secondary"}>{tr("keybindings-conflict-count", { count: report.conflicts.length })}</Badge>
           </div>
-          {report.issues.length + report.conflicts.length === 0 && <p role="status">{tr("keybindings-no-problems")}</p>}
+          {problemCount + report.conflicts.length === 0 && <p role="status">{tr("keybindings-no-problems")}</p>}
         </CardContent>
       </Card>
-      {report.issues.length > 0 && <Card>
+      {problemCount > 0 && <Card>
         <CardHeader className="pb-2"><CardTitle className="text-base">{tr("keybindings-issues")}</CardTitle></CardHeader>
         <CardContent>
           <Table>
@@ -68,7 +75,13 @@ export default function KeybindingDiagnosticsPage() {
                 : issue.kind === "invalid_key"
                   ? tr("keybindings-issue-invalid_key", { detail: issue.detail! })
                   : tr(`keybindings-issue-${issue.kind}`)}</TableCell>
-            </TableRow>)}</TableBody>
+            </TableRow>)}
+              {commands.issues.map((issue, index) => <TableRow key={`command-${index}`}>
+                <TableCell>{tr("keybindings-commands")}</TableCell>
+                <TableCell><code>{issue.key === null ? `commands = ${issue.value}` : `${issue.key} = ${issue.value}`}</code></TableCell>
+                <TableCell>{commandIssueText(issue)}</TableCell>
+              </TableRow>)}
+            </TableBody>
           </Table>
         </CardContent>
       </Card>}
@@ -86,6 +99,22 @@ export default function KeybindingDiagnosticsPage() {
           </Table>
         </CardContent>
       </Card>}
+      <Card>
+        <CardHeader className="pb-2"><CardTitle className="text-base">{tr("keybindings-commands")}</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">{tr("keybindings-commands-help")}</p>
+          <Table>
+            <TableHeader><TableRow>
+              <TableHead>{tr("keybindings-column-function")}</TableHead><TableHead>{tr("keybindings-column-name")}</TableHead><TableHead>{tr("keybindings-column-aliases")}</TableHead>
+            </TableRow></TableHeader>
+            <TableBody>{commands.commands.map((command) => <TableRow key={command.name}>
+              <TableCell>{commandLineLabel(command.action)}</TableCell>
+              <TableCell><kbd>:{command.name}</kbd></TableCell>
+              <TableCell className="space-x-2">{command.aliases.map((alias) => <kbd key={alias}>:{alias}</kbd>)}</TableCell>
+            </TableRow>)}</TableBody>
+          </Table>
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader className="pb-2"><CardTitle className="text-base">{tr("keybindings-all-bindings")}</CardTitle></CardHeader>
         <CardContent className="space-y-3">

@@ -17,7 +17,9 @@ pub struct SettingsResponse {
     pub i18n: I18nSettings,
     pub connection: ConnectionSettings,
     pub keybindings: Keymap,
+    pub commands: super::command_line::CommandsReport,
     pub source: &'static str,
+    pub config_path: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -68,7 +70,9 @@ fn defaults(source: &'static str) -> SettingsResponse {
             grpc_endpoint: DEFAULT_GRPC_ENDPOINT.to_string(),
         },
         keybindings: gui_keymap::resolve(DEFAULT_CONFIG, "").expect("valid bundled GUI keymap"),
+        commands: super::command_line::commands_report(&DocumentMut::new()),
         source,
+        config_path: String::new(),
     }
 }
 
@@ -185,6 +189,7 @@ fn settings_from_document(
     )?;
     result.connection.grpc_endpoint = validate_endpoint(&endpoint)?;
     result.keybindings = gui_keymap::resolve(DEFAULT_CONFIG, &doc.to_string())?;
+    result.commands = super::command_line::commands_report(doc);
     Ok(result)
 }
 
@@ -198,8 +203,7 @@ fn default_document() -> Result<DocumentMut, String> {
     Ok(doc)
 }
 
-#[tauri::command]
-pub fn get_settings(app: tauri::AppHandle) -> Result<SettingsResponse, String> {
+pub(super) fn load_document() -> Result<(DocumentMut, &'static str, std::path::PathBuf), String> {
     let path = crate::storage::config_file().map_err(crate::commands::command_error)?;
     let (doc, source) = if path.exists() {
         let text = std::fs::read_to_string(&path)
@@ -211,7 +215,14 @@ pub fn get_settings(app: tauri::AppHandle) -> Result<SettingsResponse, String> {
     } else {
         (default_document()?, "defaults")
     };
-    let settings = settings_from_document(&doc, source)?;
+    Ok((doc, source, path))
+}
+
+#[tauri::command]
+pub fn get_settings(app: tauri::AppHandle) -> Result<SettingsResponse, String> {
+    let (doc, source, path) = load_document()?;
+    let mut settings = settings_from_document(&doc, source)?;
+    settings.config_path = path.display().to_string();
     super::ux::validate_theme(&app, &settings.colors.theme)?;
     Ok(settings)
 }

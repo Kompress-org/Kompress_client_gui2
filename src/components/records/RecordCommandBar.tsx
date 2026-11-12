@@ -1,4 +1,5 @@
 import { keysFor } from "@/lib/keybindings";
+import { commandLineLabel, typedCommandValue, useCommandLine, type CommandLineAction } from "@/lib/commandLine";
 import type { ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 
@@ -27,7 +28,7 @@ export type RecordBarConfirm = {
   onKeep: () => void;
 };
 
-export function RecordCommandBar({ busy = false, mode, badge, status, tone, noticeCount, confirm, commands, commandsOpen, onCommandsOpenChange, onNotices, onRun }: {
+export function RecordCommandBar({ busy = false, mode, badge, status, tone, noticeCount, confirm, commands, commandsOpen, onCommandsOpenChange, onNotices, onRun, onRunCommandLine }: {
   busy?: boolean;
   mode: RecordBarMode;
   badge: string;
@@ -40,7 +41,9 @@ export function RecordCommandBar({ busy = false, mode, badge, status, tone, noti
   onCommandsOpenChange: (open: boolean) => void;
   onNotices: () => void;
   onRun: (id: string) => void;
+  onRunCommandLine: (action: CommandLineAction) => void;
 }) {
+  const commandLine = useCommandLine(commandsOpen);
   const barCommands = commands.filter((command) => command.inBar);
   return (
     <>
@@ -75,10 +78,23 @@ export function RecordCommandBar({ busy = false, mode, badge, status, tone, noti
           </>
         )}
       </div>
-      <CommandDialog open={commandsOpen} onOpenChange={onCommandsOpenChange} title={tr("record-all-commands")} description={tr("record-all-commands")}>
-        <CommandInput placeholder={tr("record-all-commands")} />
+      <CommandDialog open={commandsOpen} onOpenChange={onCommandsOpenChange} title={tr("record-all-commands")} description={tr("record-all-commands")}
+        commandProps={{ value: commandLine.selection, onValueChange: commandLine.setSelection }}>
+        <CommandInput placeholder={tr("record-all-commands")} value={commandLine.input} onValueChange={commandLine.changeInput} />
+        {commandLine.message && <div className="px-3 py-2 text-sm text-muted-foreground" role="status">{commandLine.message}</div>}
         <CommandList>
-          <CommandEmpty>{tr("msg-no-results")}</CommandEmpty>
+          {commandLine.action ? (
+            <CommandGroup forceMount value="typed-command">
+              <CommandItem forceMount value={typedCommandValue} onSelect={() => {
+                if (!commandLine.action) return;
+                onCommandsOpenChange(false);
+                onRunCommandLine(commandLine.action);
+              }}>
+                <span>{commandLineLabel(commandLine.action)}</span>
+                <span className="text-muted-foreground">{commandLine.input}</span>
+              </CommandItem>
+            </CommandGroup>
+          ) : <CommandEmpty>{tr("msg-no-results")}</CommandEmpty>}
           <CommandGroup>
             {commands.map((command) => (
               <CommandItem key={command.id} value={command.label} disabled={!!command.blocked} onSelect={() => { onCommandsOpenChange(false); onRun(command.id); }}>

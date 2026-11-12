@@ -50,6 +50,7 @@ import {
   STRUCT_VALIDATION,
 } from "@/lib/authz";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { commandLineLabel, typedCommandValue, useCommandLine } from "@/lib/commandLine";
 
 type Entry = { label: string; to: string; icon: any; needPerm?: (p: { object: string; action: string }[]) => boolean };
 
@@ -59,6 +60,7 @@ type CommandPaletteProps = {
 
 export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps) {
   const [open, setOpen] = useState(false);
+  const commandLine = useCommandLine(open);
   const triggerSlotRef = useRef<HTMLDivElement>(null);
   const triggerMeasureRef = useRef<HTMLButtonElement>(null);
   const [compactTrigger, setCompactTrigger] = useState(false);
@@ -186,10 +188,25 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
           </>}
         </Button>
       </div>
-      <CommandDialog open={open} onOpenChange={setOpen} showCloseButton={false}>
-        <CommandInput placeholder={tr("gui-go-to-tables-import-admin")} />
+      <CommandDialog open={open} onOpenChange={setOpen} showCloseButton={false}
+        commandProps={{ value: commandLine.selection, onValueChange: commandLine.setSelection }}>
+        <CommandInput placeholder={tr("gui-go-to-tables-import-admin")} value={commandLine.input} onValueChange={commandLine.changeInput} />
+        {commandLine.message && <div className="px-3 py-2 text-sm text-muted-foreground" role="status">{commandLine.message}</div>}
         <CommandList>
-          <CommandEmpty>{tr("gui-no-results-try-tables-or-settings")}</CommandEmpty>
+          {commandLine.action ? (
+            <CommandGroup forceMount value="typed-command">
+              <CommandItem forceMount value={typedCommandValue} onSelect={() => {
+                switch (commandLine.action?.kind) {
+                  case "print": void go("/print"); break;
+                  case "keybindings": void go("/diagnostics/keybindings"); break;
+                  default: commandLine.setMessage(tr("msg-command-not-available-here"));
+                }
+              }}>
+                <span>{commandLineLabel(commandLine.action)}</span>
+                <span className="text-muted-foreground">{commandLine.input}</span>
+              </CommandItem>
+            </CommandGroup>
+          ) : <CommandEmpty>{tr("gui-no-results-try-tables-or-settings")}</CommandEmpty>}
           <CommandGroup heading={tr("ui-go")}>
             {core.map((e) => (
               <CommandItem key={e.to} onSelect={() => go(e.to)}>

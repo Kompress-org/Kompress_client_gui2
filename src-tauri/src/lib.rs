@@ -189,6 +189,7 @@ pub fn run() {
             commands::documents::update_document,
             commands::history::search_history,
             commands::settings::get_settings,
+            commands::command_line::resolve_command_line,
             commands::settings::save_settings,
             commands::settings::list_themes,
             commands::ux::resolve_theme,

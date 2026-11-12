@@ -60,14 +60,10 @@ confirm_no = ["n"]
 # Command-line aliases (the words typed after `:`), not keybindings.
 [commands]
 save = ["w"]
-quit = ["q"]
-force_quit = ["q!"]
-save_and_quit = ["wq"]
+delete_entry = ["delete"]
 revert = ["r"]
-find_file_palette_toggle = ["ff"]
-print = ["print"]
-delete = ["delete"]
 archive_entry = ["archive"]
+print = ["print"]
 
 [picker]
 # Default ordering for the current-table form picker. Uncomment one example.

@@ -6,6 +6,7 @@ pub mod builder;
 pub mod carry;
 pub mod catalog;
 pub mod connection;
+pub mod command_line;
 pub mod design;
 pub mod diagnostics;
 pub mod documents;
