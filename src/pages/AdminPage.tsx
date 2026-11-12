@@ -1,4 +1,3 @@
-import { PageLayout } from "@/components/layout/PageLayout";
 import { SelectionRow } from "@/components/layout/SelectionRow";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
@@ -10,7 +9,7 @@ import { TabsContent } from "@/components/ui/tabs";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
@@ -278,7 +277,7 @@ export default function AdminPage() {
   const selectedLinks = tables.find((table) => table.name === selectedTable)?.dependsOn ?? [];
 
   return (
-    <PageLayout>
+    <div className="flex min-h-0 flex-1 flex-col p-3">
       <SectionSwitcher
         value={tab}
         onSwitch={async (value) => {
@@ -286,33 +285,31 @@ export default function AdminPage() {
           setTab(value);
         }}
         label={tr("nav-admin")}
-        className="space-y-4"
+        className="min-h-0 flex-1"
         sections={[
           { value: "general", label: tr("settings-general") },
           { value: "modules", label: tr("modules-defaults-title"), hidden: !canManage(auth.permissions, STRUCT_PROFILE) },
         ]}
       >
-        {canManage(auth.permissions, STRUCT_PROFILE) && <TabsContent value="modules">
+        {canManage(auth.permissions, STRUCT_PROFILE) && <TabsContent value="modules" className="min-h-0 overflow-y-auto">
           <ModuleSettings scope={{ kind: "defaults" }} />
         </TabsContent>}
-        <TabsContent value="general" className="space-y-4">
+        <TabsContent value="general" className="flex min-h-0 flex-col gap-3">
       {error && (
         <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
       )}
 
       {loading ? (
-        <Skeleton className="min-h-[320px] w-full flex-1 lg:min-h-0" />
+        <Skeleton className="min-h-0 w-full flex-1" />
       ) : (
-        <Card className="grid min-h-[480px] layout-fields gap-0 overflow-hidden py-0">
+        <Card className="grid min-h-0 flex-1 layout-fields gap-0 overflow-auto py-0">
           {/* Profiles */}
-          <section className="flex min-h-0 min-w-0 flex-col gap-4 py-4">
-            <CardHeader className="px-4 pb-2">
-              <CardTitle className="text-base flex items-center gap-2">
-                <Layers className="h-4 w-4" />
-                {tr("admin-profiles")}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-4">
+          <section className="flex min-h-0 min-w-0 flex-col gap-2 py-3">
+            <div className="flex min-w-0 items-center gap-2 px-3 text-sm font-semibold">
+              <Layers className="h-4 w-4 shrink-0" />
+              {tr("admin-profiles")}
+            </div>
+            <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-3">
               <Dialog open={createOpen} onOpenChange={(open) => { if (!creating) setCreateOpen(open); }}>
                 <DialogContent>
                   <DialogHeader>
@@ -338,7 +335,7 @@ export default function AdminPage() {
                   </form>
                 </DialogContent>
               </Dialog>
-              <ScrollArea className="min-h-[240px] flex-1 rounded-md border lg:min-h-0">
+              <ScrollArea className="min-h-0 flex-1 rounded-md border">
                 <div className="divide-y">
                   {profiles.map((p) => (
                     <SelectionRow
@@ -380,21 +377,16 @@ export default function AdminPage() {
           </section>
 
           {/* Tables */}
-          <section className="flex min-h-0 min-w-0 flex-col gap-4 border-t py-4 lg:border-l lg:border-t-0">
-            <CardHeader className="px-4 pb-2">
-              <CardTitle className="text-base flex items-center gap-2">
-                <Table2 className="h-4 w-4" />
-                {tr("admin-tables-heading")}
-              </CardTitle>
-              <CardDescription>
-                {selectedProfile
-                  ? tr("dynamic-length-table-s-in-selectedprofile", { length: tables.length, selectedProfile: selectedProfile })
-                  : tr("msg-select-a-profile")}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-4">
+          <section className="flex min-h-0 min-w-0 flex-col gap-2 border-t py-3 lg:border-l lg:border-t-0">
+            <div className="flex min-w-0 items-center gap-2 px-3 text-sm">
+              <Table2 className="h-4 w-4 shrink-0" />
+              <span className="font-semibold">{tr("admin-tables-heading")}</span>
+              {selectedProfile && <span className="text-muted-foreground">{tables.length}</span>}
+              {selectedProfile && <span className="ml-auto truncate text-xs text-muted-foreground">{tr("admin-table-counts-legend")}</span>}
+            </div>
+            <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-3">
               {!selectedProfile ? (
-                <Placeholder className="flex min-h-[240px] flex-1 items-center justify-center py-0">
+                <Placeholder className="flex min-h-0 flex-1 items-center justify-center py-0">
                   {tr("gui-select-a-profile-to-browse-its-tables")}
                 </Placeholder>
               ) : (
@@ -406,8 +398,7 @@ export default function AdminPage() {
                   aria-label={tr("gui-filter-tables")}
                   className="h-8"
                 />
-                <div className="px-3 text-right text-xs text-muted-foreground">{tr("admin-table-counts-legend")}</div>
-                <ScrollArea className="min-h-[240px] flex-1 rounded-md border lg:min-h-0">
+                <ScrollArea className="min-h-0 flex-1 rounded-md border">
                   <div ref={tableList} className="divide-y">
                     {visibleTables.map((t) => {
                       const stats = tableStats[`${selectedProfile}\u0000${t.name}`];
@@ -502,24 +493,22 @@ export default function AdminPage() {
           </section>
 
           {/* Columns */}
-          <section className="flex min-h-0 min-w-0 flex-col gap-4 border-t py-4 lg:border-l lg:border-t-0">
-            <CardHeader className="px-4 pb-2">
-              <CardTitle className="text-base flex items-center gap-2">
-                <Wrench className="h-4 w-4" />
-                {tr("admin-columns")}
-              </CardTitle>
-              <CardDescription>
-                {selectedTable ? (
-                  <>
-                    {tr("dynamic-length-user-length-2-system", { length: userColumns.length, length_2: systemColumns.length })}
-                    {selectedLinks.length > 0 && (
-                      <span className="block break-words">{tr("admin-links-to", { tables: selectedLinks.join(", ") })}</span>
-                    )}
-                  </>
-                ) : tr("msg-select-a-table")}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex min-h-0 flex-1 flex-col gap-3 px-4">
+          <section className="flex min-h-0 min-w-0 flex-col gap-2 border-t py-3 lg:border-l lg:border-t-0">
+            <div className="flex min-w-0 items-center gap-2 px-3 text-sm">
+              <Wrench className="h-4 w-4 shrink-0" />
+              <span className="font-semibold">{tr("admin-columns")}</span>
+              {selectedTable && (
+                <span className="truncate text-muted-foreground">
+                  {tr("dynamic-length-user-length-2-system", { length: userColumns.length, length_2: systemColumns.length })}
+                </span>
+              )}
+            </div>
+            {selectedTable && selectedLinks.length > 0 && (
+              <div className="truncate px-3 text-xs text-muted-foreground" title={selectedLinks.join(", ")}>
+                {tr("admin-links-to", { tables: selectedLinks.join(", ") })}
+              </div>
+            )}
+            <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-3">
               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
                 {columnsLoading ? (
                   <Skeleton className="min-h-[180px] w-full" />
@@ -535,18 +524,20 @@ export default function AdminPage() {
                   <>
                     {userColumns.length > 0 && (
                       <div className="flex flex-1 flex-col gap-1.5">
-                        <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                          {tr("gui-user-columns")}
-                        </div>
+                        {systemColumns.length > 0 && (
+                          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            {tr("gui-user-columns")}
+                          </div>
+                        )}
                         <div className="flex-1 divide-y overflow-auto rounded-md border">
                           {userColumns.map((c) => (
                             <div
                               key={c.name}
-                              className="flex min-w-0 flex-wrap items-center gap-2 px-2 py-1.5"
+                              className="flex min-w-0 items-center gap-2 px-2 py-1"
                             >
-                              <span className="min-w-0 flex-1 break-words text-sm font-medium">{c.name}</span>
-                              <span className="break-words text-xs text-muted-foreground">{c.dataType}</span>
-                              <span className="flex flex-wrap gap-1">
+                              <span className="min-w-0 flex-1 truncate text-sm font-medium" title={c.name}>{c.name}</span>
+                              <span className="min-w-0 max-w-[45%] truncate text-xs text-muted-foreground" title={c.dataType}>{c.dataType}</span>
+                              <span className="flex shrink-0 gap-1">
                                 {c.primaryKey && (
                                   <Badge variant="secondary" className="text-xs">{tr("gui-pk")}</Badge>
                                 )}
@@ -623,6 +614,6 @@ export default function AdminPage() {
 
         </TabsContent>
       </SectionSwitcher>
-    </PageLayout>
+    </div>
   );
 }

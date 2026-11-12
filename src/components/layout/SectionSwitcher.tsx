@@ -36,16 +36,16 @@ export function SectionSwitcher<T extends string>({
     onSwitch(section.value);
   };
 
+  const visibleSections = sections.filter((section) => !section.hidden);
+
   return (
     <Tabs value={value} onValueChange={switchTo} className={cn("min-w-0", className)}>
-      <TabsList
-        aria-label={label}
-        className={cn("flex w-fit min-w-0 max-w-full flex-wrap justify-start gap-1 group-data-[orientation=horizontal]/tabs:h-auto group-data-[orientation=horizontal]/tabs:min-h-9", listClassName)}
-      >
-        {sections.map((section) => {
-          if (section.hidden) return null;
-
-          return (
+      {visibleSections.length > 1 && (
+        <TabsList
+          aria-label={label}
+          className={cn("flex w-fit min-w-0 max-w-full flex-wrap justify-start gap-1 group-data-[orientation=horizontal]/tabs:h-auto group-data-[orientation=horizontal]/tabs:min-h-9", listClassName)}
+        >
+          {visibleSections.map((section) => (
             <TabsTrigger
               key={section.value}
               value={section.value}
@@ -55,9 +55,9 @@ export function SectionSwitcher<T extends string>({
               {section.icon}
               {section.label}
             </TabsTrigger>
-          );
-        })}
-      </TabsList>
+          ))}
+        </TabsList>
+      )}
       {children}
     </Tabs>
   );

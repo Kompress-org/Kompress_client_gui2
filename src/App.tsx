@@ -220,6 +220,7 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [topBarHidden, setTopBarHidden] = useState(false);
   const onRecordPage = loc.pathname === "/record";
+  const fillsViewport = onRecordPage || loc.pathname === "/admin";
   const [applicationError, setApplicationError] = useState<ApplicationError | null>(null);
   const { t } = useTranslation();
   const authRecoveryInFlight = useRef(false);
@@ -537,9 +538,9 @@ export default function App() {
               <FeedbackAlert tone="warning">{t("connection-reconnecting")}</FeedbackAlert>
             </div>
           )}
-          <PageViewport flush={onRecordPage}>
+          <PageViewport flush={fillsViewport}>
               {topBarHidden && (
-                <div className={`flex min-w-0 shrink-0 items-center gap-2 pr-10 ${onRecordPage ? "py-3 pl-4" : "mb-4"}`}>
+                <div className={`flex min-w-0 shrink-0 items-center gap-2 pr-10 ${fillsViewport ? "py-3 pl-4" : "mb-4"}`}>
                   <SidebarTrigger className="-ml-1 shrink-0" />
                   <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
                   <div className="min-w-0 flex-1 overflow-hidden">

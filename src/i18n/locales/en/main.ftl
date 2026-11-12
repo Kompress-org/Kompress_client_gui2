@@ -2136,7 +2136,6 @@ settings-change-password-description = Requires current password confirmation.
 msg-profile-s = profile(s) ·
 msg-no-shared-profile-detected = no shared profile detected
 msg-tables = tables
-msg-select-a-profile = Select a profile
 msg-select-a-table = Select a table
 msg-choose-a-profile = Choose a profile
 msg-a-chart-needs-at-least-two-columns-category-and-value = A chart needs at least two columns — category and value.
@@ -2451,7 +2450,6 @@ msg-no-results-2 = No results.
 
 # --- Dynamic React messages -----------------------------------------------
 dynamic-shared-sharedprofile = shared: { $sharedProfile }
-dynamic-length-table-s-in-selectedprofile = { $length } table(s) in { $selectedProfile }
 dynamic-length-user-length-2-system = { $length } user · { $length_2 } system
 dynamic-length-table-s = { $length } table(s)
 dynamic-length-link-s = · { $length } link(s)

@@ -2154,7 +2154,6 @@ settings-change-password-description = Vyžaduje potvrzení aktuálním heslem.
 msg-profile-s = profilů ·
 msg-no-shared-profile-detected = sdílený profil nebyl rozpoznán
 msg-tables = tabulky
-msg-select-a-profile = Vyberte profil
 msg-select-a-table = Vyberte tabulku
 msg-choose-a-profile = Vyberte profil
 msg-a-chart-needs-at-least-two-columns-category-and-value = Graf potřebuje alespoň dva sloupce — kategorii a hodnotu.
@@ -2469,7 +2468,6 @@ msg-no-results-2 = Žádné výsledky.
 
 # --- Dynamic React messages -----------------------------------------------
 dynamic-shared-sharedprofile = sdílené: { $sharedProfile }
-dynamic-length-table-s-in-selectedprofile = { $length } tabulek v { $selectedProfile }
 dynamic-length-user-length-2-system = { $length } uživatelských · { $length_2 } systémových
 dynamic-length-table-s = { $length } tabulek
 dynamic-length-link-s = · { $length } propojení
