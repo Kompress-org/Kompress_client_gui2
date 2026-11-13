@@ -1397,6 +1397,12 @@ import-source-option = { $name } — pozice { $position }
 import-source-unnamed = pozice { $position }
 import-back-to-source = Zpět na soubor
 import-to-preview = Připravit a zobrazit
+import-row-order = Pořadí řádků
+import-row-order-file = Jako v souboru
+import-row-order-reversed = Poslední řádek první
+import-row-order-sorted = Seřadit podle sloupce
+import-row-order-column = Vyberte sloupec
+import-row-order-sorted-hint = Nejmenší nebo nejstarší hodnota první. Řádky bez hodnoty jsou na konci.
 
 # --- Krok 3: náhled --------------------------------------------------------
 import-preview-heading = Připravený import pro tabulku { $table }
@@ -1406,6 +1412,8 @@ import-summary-ignored = Ignorované zdrojové sloupce
 import-summary-empty = Nenamapované sloupce tabulky odeslané prázdné
 import-summary-missing-required = Tento import je nevyplňuje a tabulka je deklaruje jako NOT NULL: { $columns }. Pokud tyto sloupce nemají výchozí hodnotu, server řádky odmítne.
 import-preview-more-rows = Dalších { $rows } řádků je připraveno a zde se nezobrazuje.
+import-preview-order-hint = Řádky se importují v zobrazeném pořadí, odshora. „Řádek v souboru“ je číslo řádku ve vašem souboru; záhlaví je řádek 1.
+import-preview-file-row = Řádek v souboru
 import-prepared-csv = Připravené CSV
 import-prepared-csv-hint = Toto je soubor, který se importuje, a tentýž soubor, který předá stažení.
 import-download-prepared = Stáhnout připravené CSV

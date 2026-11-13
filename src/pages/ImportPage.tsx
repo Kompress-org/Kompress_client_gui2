@@ -6,7 +6,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { CheckCircle2, ChevronRight, Download, FileInput, Upload, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { api, type ImportDateFormat, type ImportDestinationColumn, type ImportInspection, type ImportLinkMatch, type ImportMapping, type ImportPreview, type ImportProgress, type ImportSourceColumn } from "@/api/tauri";
+import { api, type ImportDateFormat, type ImportDestinationColumn, type ImportInspection, type ImportLinkMatch, type ImportMapping, type ImportPreview, type ImportProgress, type ImportRowOrder, type ImportSourceColumn } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { permitsTable } from "@/lib/authz";
 import { useAuth, useWorkspace } from "@/stores/app";
@@ -83,6 +83,7 @@ export default function ImportPage() {
   const [csvData, setCsvData] = useState("");
   const [fileName, setFileName] = useState("");
   const [dateFormat, setDateFormat] = useState<ImportDateFormat>("yyyy-mm-dd");
+  const [rowOrder, setRowOrder] = useState<ImportRowOrder>({ kind: "file" });
   const [inspection, setInspection] = useState<ImportInspection | null>(null);
   const [mapping, setMapping] = useState<MappingState>({});
   const [expandedDestinations, setExpandedDestinations] = useState<Record<string, boolean>>({});
@@ -101,6 +102,7 @@ export default function ImportPage() {
   const tables = scopes.find((scope) => scope.name === profile)?.tables ?? [];
   const sources = inspection?.sources ?? [];
   const destinations = inspection?.destinations ?? [];
+  const sortableDestinations = destinations.filter((d) => d.sortable && (mapping[d.key] != null || defaults[d.key]));
   const verificationDestinations = useMemo(() => destinations.filter((destination) => destination.verification), [destinations]);
   const usedSources = useMemo(() => new Map(Object.entries(mapping).filter((entry): entry is [string, number] => entry[1] != null).map(([key, position]) => [position, destinations.find((destination) => destination.key === key)?.name ?? ""])), [destinations, mapping]);
   const orderedSelectedSources = useMemo(() => sources.filter((source) => selectedSources.has(source.position)).map((source) => source.position), [selectedSources, sources]);
@@ -168,6 +170,7 @@ export default function ImportPage() {
 
   function resetPreparation() {
     inspectionRequest.current += 1;
+    setRowOrder({ kind: "file" });
     setInspection(null); setExpandedDestinations({}); setMapping({}); setDefaults({}); setLinkMatches({}); setSelectedSources(new Set()); setSelectionAnchor(null); setPreview(null); setBusy(false); setError("");
   }
   function clearImportedData() {
@@ -257,7 +260,7 @@ export default function ImportPage() {
   async function preparePreview() {
     if (!inspection) return;
     setBusy(true); setError("");
-    try { setPreview(await api.previewImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults))); }
+    try { setPreview(await api.previewImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), rowOrder)); }
     catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
   }
   async function downloadPrepared() {
@@ -268,7 +271,7 @@ export default function ImportPage() {
   async function startImport() {
     if (!inspection) return;
     setBusy(true); setError("");
-    try { setProgress(await api.startImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults))); setProgressOpen(true); }
+    try { setProgress(await api.startImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), rowOrder)); setProgressOpen(true); }
     catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
   }
   function changeTable(value: string) {
@@ -279,6 +282,11 @@ export default function ImportPage() {
 
   function changeDateFormat(value: string) {
     setDateFormat(value as ImportDateFormat);
+    setPreview(null);
+  }
+
+  function changeRowOrder(value: ImportRowOrder) {
+    setRowOrder(value);
     setPreview(null);
   }
 
@@ -740,8 +748,34 @@ export default function ImportPage() {
                   </div>
                 </section>
               </div>
-              <div className="flex justify-end">
-                <Button onClick={() => void preparePreview()} disabled={busy || configuredColumns === 0}>
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div className="space-y-2">
+                  <Label htmlFor="import-row-order">{tr("import-row-order")}</Label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Select value={rowOrder.kind} onValueChange={(value) => changeRowOrder(value === "sorted" ? { kind: "sorted", destinationKey: "" } : { kind: value as "file" | "reversed" })}>
+                      <SelectTrigger id="import-row-order" className="w-56">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="file">{tr("import-row-order-file")}</SelectItem>
+                        <SelectItem value="reversed">{tr("import-row-order-reversed")}</SelectItem>
+                        <SelectItem value="sorted">{tr("import-row-order-sorted")}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {rowOrder.kind === "sorted" && (
+                      <Select value={rowOrder.destinationKey} onValueChange={(destinationKey) => changeRowOrder({ kind: "sorted", destinationKey })}>
+                        <SelectTrigger className="w-56" aria-label={tr("import-row-order-column")}>
+                          <SelectValue placeholder={tr("import-row-order-column")} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {sortableDestinations.map((d) => <SelectItem key={d.key} value={d.key}>{d.name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </div>
+                  {rowOrder.kind === "sorted" && <p className={uiText.hint}>{tr("import-row-order-sorted-hint")}</p>}
+                </div>
+                <Button onClick={() => void preparePreview()} disabled={busy || configuredColumns === 0 || (rowOrder.kind === "sorted" && !sortableDestinations.some((d) => d.key === rowOrder.destinationKey))}>
                   {tr("import-to-preview")}
                 </Button>
               </div>
@@ -773,10 +807,12 @@ export default function ImportPage() {
                     {tr("import-summary-missing-required", { columns: preview.missingRequired.join(", ") })}
                   </ErrorAlert>
               )}
+              <p className={uiText.hint}>{tr("import-preview-order-hint")}</p>
               <div className="max-h-[420px] overflow-auto rounded-lg border">
                 <Table>
                   <TableHeader className="sticky top-0 z-10 bg-card">
                     <TableRow>
+                      <TableHead className="whitespace-nowrap text-right font-mono text-xs text-muted-foreground tabular-nums">{tr("import-preview-file-row")}</TableHead>
                       {preview.columns.map((column) => (
                         <TableHead key={column} className="whitespace-nowrap font-mono text-xs">
                           {column}
@@ -787,6 +823,7 @@ export default function ImportPage() {
                   <TableBody>
                     {preview.rows.map((row, rowIndex) => (
                       <TableRow key={rowIndex}>
+                        <TableCell className="text-right font-mono text-xs text-muted-foreground tabular-nums">{preview.csvRows[rowIndex]}</TableCell>
                         {preview.columns.map((column, columnIndex) => (
                           <TableCell
                             key={column}

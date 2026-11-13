@@ -1395,6 +1395,12 @@ import-source-option = { $name } — pozícia { $position }
 import-source-unnamed = pozícia { $position }
 import-back-to-source = Späť na súbor
 import-to-preview = Pripraviť a zobraziť
+import-row-order = Poradie riadkov
+import-row-order-file = Ako v súbore
+import-row-order-reversed = Posledný riadok prvý
+import-row-order-sorted = Zoradiť podľa stĺpca
+import-row-order-column = Vyberte stĺpec
+import-row-order-sorted-hint = Najmenšia alebo najstaršia hodnota prvá. Riadky bez hodnoty sú na konci.
 
 # --- Krok 3: náhľad --------------------------------------------------------
 import-preview-heading = Pripravený import pre tabuľku { $table }
@@ -1404,6 +1410,8 @@ import-summary-ignored = Ignorované zdrojové stĺpce
 import-summary-empty = Nenamapované stĺpce tabuľky odoslané prázdne
 import-summary-missing-required = Tento import ich nevypĺňa a tabuľka ich deklaruje ako NOT NULL: { $columns }. Ak tieto stĺpce nemajú predvolenú hodnotu, server riadky odmietne.
 import-preview-more-rows = Ďalších { $rows } riadkov je pripravených a tu sa nezobrazuje.
+import-preview-order-hint = Riadky sa importujú v zobrazenom poradí, zhora. „Riadok v súbore“ je číslo riadka vo vašom súbore; hlavička je riadok 1.
+import-preview-file-row = Riadok v súbore
 import-prepared-csv = Pripravené CSV
 import-prepared-csv-hint = Toto je súbor, ktorý sa importuje, a ten istý súbor, ktorý odovzdá stiahnutie.
 import-download-prepared = Stiahnuť pripravené CSV

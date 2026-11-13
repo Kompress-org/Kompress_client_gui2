@@ -242,6 +242,17 @@ impl ImportDateFormat {
 }
 
 #[derive(Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum ImportRowOrder {
+    File,
+    Reversed,
+    Sorted {
+        #[serde(rename = "destinationKey")]
+        destination_key: String,
+    },
+}
+
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportMapping {
     destination_key: String,
@@ -272,6 +283,7 @@ struct ImportDestinationColumn {
     key: String,
     name: String,
     logical_type: String,
+    sortable: bool,
     required: bool,
     link: bool,
     module_reference: bool,
@@ -294,6 +306,7 @@ struct ImportInspection {
 struct ImportPreview {
     columns: Vec<String>,
     rows: Vec<Vec<String>>,
+    csv_rows: Vec<usize>,
     source_rows: usize,
     hidden_rows: usize,
     ignored_positions: Vec<usize>,
@@ -312,6 +325,7 @@ struct PreparedImport {
     table_revision: i64,
     columns: Vec<String>,
     rows: Vec<Vec<String>>,
+    csv_rows: Vec<usize>,
     ignored_positions: Vec<usize>,
     empty_columns: Vec<String>,
     missing_required: Vec<String>,
@@ -356,15 +370,23 @@ pub async fn inspect_import_csv(
     let source = read_import_source(&csv_data)?;
     let mut client = get_client(&state)?;
     let descriptor = client
-        .get_table_import_descriptor(profile_name, table_name)
+        .get_table_import_descriptor(profile_name.clone(), table_name.clone())
         .await
         .map_err(crate::commands::command_error)?;
+    let schema = client.get_table_structure(profile_name, table_name)
+        .await.map_err(crate::commands::command_error)?;
     let destinations = importable_fields(&descriptor)
         .into_iter()
         .map(|field| ImportDestinationColumn {
             key: destination_key(field),
             name: field.name.clone(),
             logical_type: field.logical_type.clone(),
+            sortable: schema.columns.iter().find(|column| column.name == field.name)
+                .and_then(|column| {
+                    let cell_kind = common::proto::komp_ac::common::CellKind::try_from(column.cell_kind).ok()?;
+                    let field_type = FieldType::parse(&column.field_type).ok()?;
+                    sort_kind(field, cell_kind, &field_type)
+                }).is_some(),
             required: field.required,
             link: field.link.is_some(),
             module_reference: field.module_reference,
@@ -413,6 +435,7 @@ pub async fn preview_import_csv(
     csv_data: String,
     date_format: ImportDateFormat,
     mappings: Vec<ImportMapping>,
+    row_order: ImportRowOrder,
 ) -> Result<serde_json::Value, String> {
     let mut client = get_client(&state)?;
     let prepared = prepare_import(
@@ -422,6 +445,7 @@ pub async fn preview_import_csv(
         &csv_data,
         date_format,
         &mappings,
+        row_order,
     )
     .await?;
     let csv = canonical_import_csv(&prepared.columns, &prepared.rows);
@@ -433,6 +457,7 @@ pub async fn preview_import_csv(
             .take(IMPORT_PREVIEW_ROWS)
             .cloned()
             .collect(),
+        csv_rows: prepared.csv_rows.iter().take(IMPORT_PREVIEW_ROWS).copied().collect(),
         source_rows: prepared.rows.len(),
         hidden_rows: prepared.rows.len().saturating_sub(IMPORT_PREVIEW_ROWS),
         ignored_positions: prepared.ignored_positions,
@@ -451,6 +476,7 @@ pub async fn start_import_csv(
     csv_data: String,
     date_format: ImportDateFormat,
     mappings: Vec<ImportMapping>,
+    row_order: ImportRowOrder,
 ) -> Result<ImportProgress, String> {
     let mut client = get_client(&state)?;
     let prepared = prepare_import(
@@ -460,6 +486,7 @@ pub async fn start_import_csv(
         &csv_data,
         date_format,
         &mappings,
+        row_order,
     )
     .await?;
     let converted = match convert_import_rows(&prepared) {
@@ -483,6 +510,7 @@ pub async fn start_import_csv(
         table_revision,
         columns,
         rows,
+        csv_rows,
         ..
     } = prepared;
     let jobs = state.imports.clone();
@@ -501,6 +529,7 @@ pub async fn start_import_csv(
             table_revision,
             columns,
             rows,
+            csv_rows,
             converted,
         )
         .await;
@@ -634,6 +663,99 @@ fn destination_key(field: &ImportFieldDescriptor) -> String {
     }
 }
 
+#[derive(Clone, Copy)]
+enum SortKind {
+    Text,
+    Integer,
+    Number,
+    Date,
+    Time,
+    DateTime,
+}
+
+fn sort_kind(
+    field: &ImportFieldDescriptor,
+    cell_kind: common::proto::komp_ac::common::CellKind,
+    field_type: &FieldType,
+) -> Option<SortKind> {
+    use common::proto::komp_ac::common::CellKind;
+    if !field.writable || field.link.is_some() || field.module_reference {
+        return None;
+    }
+    match cell_kind {
+        CellKind::Text => Some(SortKind::Text),
+        CellKind::Integer => Some(SortKind::Integer),
+        CellKind::Decimal | CellKind::Money => Some(SortKind::Number),
+        CellKind::Temporal => match field_type {
+            FieldType::Date => Some(SortKind::Date),
+            FieldType::Time(_) => Some(SortKind::Time),
+            FieldType::RawDateTime(_) | FieldType::Instant(_) => Some(SortKind::DateTime),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn sorted_positions<K: Ord>(
+    values: &[&str],
+    parse: impl Fn(&str) -> Result<K, String>,
+) -> Result<Vec<usize>, (usize, String)> {
+    let mut keys = values.iter().enumerate().map(|(index, raw)| {
+        let raw = raw.trim();
+        let key = if raw.is_empty() {
+            None
+        } else {
+            Some(parse(raw).map_err(|error| (index, error))?)
+        };
+        Ok((index, key))
+    }).collect::<Result<Vec<_>, (usize, String)>>()?;
+    keys.sort_by(|(_, left), (_, right)| match (left, right) {
+        (Some(left), Some(right)) => left.cmp(right),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => std::cmp::Ordering::Equal,
+    });
+    Ok(keys.into_iter().map(|(index, _)| index).collect())
+}
+
+fn order_import_rows(
+    rows: &mut Vec<Vec<String>>,
+    csv_rows: &mut Vec<usize>,
+    row_order: &ImportRowOrder,
+    sort_column: Option<(usize, &str, SortKind)>,
+) -> Result<(), String> {
+    match row_order {
+        ImportRowOrder::File => {},
+        ImportRowOrder::Reversed => {
+            rows.reverse();
+            csv_rows.reverse();
+        },
+        ImportRowOrder::Sorted { .. } => {
+            let (column_index, name, kind) = sort_column
+                .ok_or("The column chosen for the row order is not mapped. Choose another column or map it.")?;
+            let values = rows.iter().map(|row| row[column_index].as_str()).collect::<Vec<_>>();
+            let positions = match kind {
+                SortKind::Text => sorted_positions(&values, |raw| Ok(raw.to_string())),
+                SortKind::Integer => sorted_positions(&values, |raw| raw.parse::<i64>().map_err(|error| error.to_string())),
+                SortKind::Number => sorted_positions(&values, |raw| common::decimal::parse_decimal_exact(raw).map_err(|error| error.to_string())),
+                SortKind::Date => sorted_positions(&values, |raw| raw.parse::<jiff::civil::Date>().map_err(|error| error.to_string())),
+                SortKind::Time => sorted_positions(&values, |raw| raw.parse::<jiff::civil::Time>().map_err(|error| error.to_string())),
+                SortKind::DateTime => sorted_positions(&values, |raw| raw.parse::<jiff::civil::DateTime>().map_err(|error| error.to_string())),
+            }.map_err(|(index, error)| format!(
+                "CSV row {}, column {}: '{}' cannot be sorted: {}",
+                csv_rows[index], name, values[index], error
+            ))?;
+            let mut original_rows = std::mem::take(rows);
+            let original_csv_rows = std::mem::take(csv_rows);
+            for index in positions {
+                rows.push(std::mem::take(&mut original_rows[index]));
+                csv_rows.push(original_csv_rows[index]);
+            }
+        },
+    }
+    Ok(())
+}
+
 async fn prepare_import(
     client: &mut crate::grpc::GrpcClient,
     profile_name: &str,
@@ -641,6 +763,7 @@ async fn prepare_import(
     csv_data: &str,
     date_format: ImportDateFormat,
     mappings: &[ImportMapping],
+    row_order: ImportRowOrder,
 ) -> Result<PreparedImport, String> {
     require_target(profile_name, table_name, csv_data)?;
     let source = read_import_source(csv_data)?;
@@ -651,7 +774,7 @@ async fn prepare_import(
     let schema = client.get_table_structure(profile_name.to_string(), table_name.to_string())
         .await.map_err(crate::commands::command_error)?;
     let cell_kinds = schema.columns.iter().map(|column| common::proto::komp_ac::common::CellKind::try_from(column.cell_kind).map(|kind| (column.name.clone(), kind)).map_err(|error| error.to_string())).collect::<Result<HashMap<_, _>, _>>()?;
-    let field_types = schema.columns.iter().map(|column| (column.name.clone(), column.field_type.clone())).collect();
+    let field_types: HashMap<String, String> = schema.columns.iter().map(|column| (column.name.clone(), column.field_type.clone())).collect();
     let currencies = schema.columns.into_iter().map(|column| (column.name, column.currency)).collect();
     let importable = importable_fields(&descriptor);
     if importable.is_empty() {
@@ -798,6 +921,22 @@ async fn prepare_import(
         }
     }
 
+    let mut csv_rows = (2..rows.len() + 2).collect::<Vec<_>>();
+    let sort_column = if let ImportRowOrder::Sorted { destination_key: key } = &row_order {
+        let (index, field) = selected_fields.iter().enumerate()
+            .find(|(_, field)| destination_key(field) == *key)
+            .filter(|_| sources_by_key.contains_key(key) || defaults_by_key.contains_key(key))
+            .ok_or("The column chosen for the row order is not mapped. Choose another column or map it.")?;
+        let kind = cell_kinds.get(&field.name).and_then(|kind| {
+            let field_type = FieldType::parse(field_types.get(&field.name)?).ok()?;
+            sort_kind(field, *kind, &field_type)
+        }).ok_or_else(|| format!("Column '{}' cannot be used for the row order.", field.name))?;
+        Some((index, field.name.as_str(), kind))
+    } else {
+        None
+    };
+    order_import_rows(&mut rows, &mut csv_rows, &row_order, sort_column)?;
+
     let taken = sources_by_key.values().copied().collect::<HashSet<_>>();
     let ignored_positions = (0..source.header.len())
         .filter(|position| !taken.contains(position))
@@ -830,6 +969,7 @@ async fn prepare_import(
         table_revision: descriptor.table_revision,
         columns,
         rows,
+        csv_rows,
         ignored_positions,
         empty_columns,
         missing_required,
@@ -878,7 +1018,7 @@ fn convert_import_rows(
                 .map(|(column_index, column)| {
                     let field = prepared.fields.get(column).ok_or_else(|| {
                         (
-                            row_index + 2,
+                            row_index,
                             column.clone(),
                             format!("Missing type for column '{}'.", column),
                         )
@@ -895,13 +1035,13 @@ fn convert_import_rows(
                     let normalized_account;
                     let raw = if field.module_reference && prepared.reference_match == ImportReferenceMatch::Key && !raw.is_empty() {
                         normalized_account = super::accounting::normalize_account_number(raw.to_owned())
-                            .map_err(|error| (row_index + 2, column.clone(), error))?;
+                            .map_err(|error| (row_index, column.clone(), error))?;
                         normalized_account.as_str()
                     } else { raw };
                     let column_kind = *prepared.cell_kinds.get(column)
-                        .ok_or_else(|| (row_index + 2, column.clone(), "Missing column cell kind".to_string()))?;
+                        .ok_or_else(|| (row_index, column.clone(), "Missing column cell kind".to_string()))?;
                     if column_kind == common::proto::komp_ac::common::CellKind::Unspecified {
-                        return Err((row_index + 2, column.clone(), "Column cell kind is unspecified".to_string()));
+                        return Err((row_index, column.clone(), "Column cell kind is unspecified".to_string()));
                     }
                     // An account id stays the file's text: accounting resolves
                     // it, whether it stores the account as a link or a number.
@@ -910,15 +1050,15 @@ fn convert_import_rows(
                         && !raw.parse::<i64>().ok().is_some_and(|id| id > 0)
                     {
                         return Err((
-                            row_index + 2,
+                            row_index,
                             column.clone(),
                             format!("Column '{}' must contain a positive account ID.", column),
                         ));
                     }
                     let field_type = prepared.field_types.get(column)
-                        .ok_or_else(|| (row_index + 2, column.clone(), "Missing column field type".to_string()))?;
+                        .ok_or_else(|| (row_index, column.clone(), "Missing column field type".to_string()))?;
                     let field_type = FieldType::parse(field_type)
-                        .map_err(|error| (row_index + 2, column.clone(), error.to_string()))?;
+                        .map_err(|error| (row_index, column.clone(), error.to_string()))?;
                     let links = if prepared.link_display_columns.contains(column) {
                         common::cell_input::ImportedLinks::Labels
                     } else {
@@ -931,12 +1071,12 @@ fn convert_import_rows(
                         prepared.currencies.get(column).map(String::as_str).unwrap_or(""),
                         links,
                     )
-                    .map_err(|error| (row_index + 2, column.clone(), format!("Invalid value for '{column}': {error}")))?;
+                    .map_err(|error| (row_index, column.clone(), format!("Invalid value for '{column}': {error}")))?;
                     if !prepared.projection_verification_columns.contains(column)
                         && common::cell_input::cell_kind_of(&value)
                             .is_some_and(|kind| !field.accepted_kinds.contains(&(kind as i32)))
                     {
-                        return Err((row_index + 2, column.clone(), "Column does not accept this cell kind".to_string()));
+                        return Err((row_index, column.clone(), "Column does not accept this cell kind".to_string()));
                     }
                     Ok((column.clone(), value))
                 })
@@ -948,10 +1088,10 @@ fn convert_import_rows(
             })
         })
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|(csv_row, column, error)| ImportValidationError {
-            csv_row,
+        .map_err(|(row_index, _column, error)| ImportValidationError {
+            csv_row: prepared.csv_rows[row_index],
             message: error,
-            failed_data: import_row_data(&prepared.columns, &prepared.rows[csv_row - 2]),
+            failed_data: import_row_data(&prepared.columns, &prepared.rows[row_index]),
         })
 }
 
@@ -964,6 +1104,7 @@ async fn run_import_job(
     table_revision: i64,
     columns: Vec<String>,
     source_rows: Vec<Vec<String>>,
+    csv_rows: Vec<usize>,
     rows: Vec<TableDataImportRow>,
 ) {
     let import_id = match client.begin_table_data_import(profile_name).await {
@@ -986,7 +1127,7 @@ async fn run_import_job(
             }
             Err(error) => {
                 let failed_index = failed_row_index(&error).map(|index| staged + index);
-                let csv_row = failed_index.map(|index| index + 2);
+                let csv_row = failed_index.and_then(|index| csv_rows.get(index).copied());
                 let failed_data = failed_index
                     .and_then(|index| source_rows.get(index))
                     .map(|row| import_row_data(&columns, row))
@@ -1011,7 +1152,7 @@ async fn run_import_job(
         Err(error) => {
             let _ = client.abort_table_data_import(import_id).await;
             let failed_index = failed_row_index(&error);
-            let csv_row = failed_index.map(|index| index + 2);
+            let csv_row = failed_index.and_then(|index| csv_rows.get(index).copied());
             let failed_data = failed_index
                 .and_then(|index| source_rows.get(index))
                 .map(|row| import_row_data(&columns, row))
@@ -1082,6 +1223,7 @@ mod tests {
             field_types: HashMap::from([(name.clone(), "link(categories)".to_string())]),
             columns: vec![name.clone()],
             rows: vec![vec![value.to_string()]],
+            csv_rows: vec![2],
             ignored_positions: Vec::new(),
             empty_columns: Vec::new(),
             missing_required: Vec::new(),
@@ -1100,6 +1242,72 @@ mod tests {
             reference_match: ImportReferenceMatch::Key,
             projection_verification_columns: HashSet::new(),
         }
+    }
+
+    #[test]
+    fn reversed_rows_keep_original_csv_rows() {
+        let mut rows = vec![vec!["first".into()], vec!["last".into()]];
+        let mut csv_rows = vec![2, 3];
+
+        order_import_rows(&mut rows, &mut csv_rows, &ImportRowOrder::Reversed, None).unwrap();
+
+        assert_eq!(rows, vec![vec!["last"], vec!["first"]]);
+        assert_eq!(csv_rows, vec![3, 2]);
+    }
+
+    #[test]
+    fn date_order_is_stable_and_keeps_empty_values_last() {
+        let mut rows = vec![
+            vec!["2025-02-01".into()],
+            vec!["2024-01-01".into()],
+            vec!["2024-01-01".into()],
+            vec!["   ".into()],
+        ];
+        let mut csv_rows = vec![2, 3, 4, 5];
+        let order = ImportRowOrder::Sorted { destination_key: "id:12".into() };
+
+        order_import_rows(&mut rows, &mut csv_rows, &order, Some((0, "date", SortKind::Date))).unwrap();
+
+        assert_eq!(csv_rows, vec![3, 4, 2, 5]);
+        assert_eq!(rows, vec![vec!["2024-01-01"], vec!["2024-01-01"], vec!["2025-02-01"], vec!["   "]]);
+    }
+
+    #[test]
+    fn number_order_uses_numeric_values() {
+        let mut rows = vec![vec!["10".into()], vec!["9".into()]];
+        let mut csv_rows = vec![2, 3];
+        let order = ImportRowOrder::Sorted { destination_key: "id:12".into() };
+
+        order_import_rows(&mut rows, &mut csv_rows, &order, Some((0, "amount", SortKind::Number))).unwrap();
+
+        assert_eq!(rows, vec![vec!["9"], vec!["10"]]);
+        assert_eq!(csv_rows, vec![3, 2]);
+    }
+
+    #[test]
+    fn invalid_sort_value_reports_original_csv_row() {
+        let mut rows = vec![vec!["9".into()], vec!["invalid".into()]];
+        let mut csv_rows = vec![2, 3];
+        let order = ImportRowOrder::Sorted { destination_key: "id:12".into() };
+
+        let error = order_import_rows(&mut rows, &mut csv_rows, &order, Some((0, "amount", SortKind::Number))).unwrap_err();
+
+        assert!(error.starts_with("CSV row 3, column amount: 'invalid' cannot be sorted:"));
+    }
+
+    #[test]
+    fn reversed_validation_error_keeps_original_csv_row_and_data() {
+        let mut prepared = link_import("100", false);
+        prepared.rows.push(vec!["not-an-id".into()]);
+        prepared.csv_rows.push(3);
+        order_import_rows(&mut prepared.rows, &mut prepared.csv_rows, &ImportRowOrder::Reversed, None).unwrap();
+
+        let error = convert_import_rows(&prepared).err().expect("invalid link must fail");
+
+        assert_eq!(error.csv_row, 3);
+        assert_eq!(error.failed_data.len(), 1);
+        assert_eq!(error.failed_data[0].column, "category");
+        assert_eq!(error.failed_data[0].value, "not-an-id");
     }
 
     #[test]

@@ -215,6 +215,7 @@ export type ListInternalErrorsRequest = {
 };
 export type ListInternalErrorsResponse = { errors: InternalError[]; total_count: number };
 export type ImportDateFormat = "yyyy-mm-dd" | "dd-mm-yyyy" | "yy-mm-dd" | "dd-mm-yy";
+export type ImportRowOrder = { kind: "file" } | { kind: "reversed" } | { kind: "sorted"; destinationKey: string };
 export type ImportLinkMatch = "id" | "display" | "key";
 export type ImportMapping = { destinationKey: string; sourcePosition: number | null; defaultValue: string | null; linkMatch: ImportLinkMatch | null };
 export type ImportSourceColumn = { position: number; name: string; example: string };
@@ -222,6 +223,7 @@ export type ImportDestinationColumn = {
   key: string;
   name: string;
   logicalType: string;
+  sortable: boolean;
   required: boolean;
   link: boolean;
   moduleReference: boolean;
@@ -238,6 +240,7 @@ export type ImportInspection = {
 export type ImportPreview = {
   columns: string[];
   rows: string[][];
+  csvRows: number[];
   sourceRows: number;
   hiddenRows: number;
   ignoredPositions: number[];
@@ -461,10 +464,10 @@ export const api = {
   readImportCsv: (path: string) => invoke<string>("read_import_csv", { path }),
   inspectImportCsv: (profileName: string, tableName: string, csvData: string) =>
     invoke<ImportInspection>("inspect_import_csv", { profileName, tableName, csvData }),
-  previewImportCsv: (profileName: string, tableName: string, csvData: string, dateFormat: ImportDateFormat, mappings: ImportMapping[]) =>
-    invoke<ImportPreview>("preview_import_csv", { profileName, tableName, csvData, dateFormat, mappings }),
-  startImportCsv: (profileName: string, tableName: string, csvData: string, dateFormat: ImportDateFormat, mappings: ImportMapping[]) =>
-    invoke<ImportProgress>("start_import_csv", { profileName, tableName, csvData, dateFormat, mappings }),
+  previewImportCsv: (profileName: string, tableName: string, csvData: string, dateFormat: ImportDateFormat, mappings: ImportMapping[], rowOrder: ImportRowOrder) =>
+    invoke<ImportPreview>("preview_import_csv", { profileName, tableName, csvData, dateFormat, mappings, rowOrder }),
+  startImportCsv: (profileName: string, tableName: string, csvData: string, dateFormat: ImportDateFormat, mappings: ImportMapping[], rowOrder: ImportRowOrder) =>
+    invoke<ImportProgress>("start_import_csv", { profileName, tableName, csvData, dateFormat, mappings, rowOrder }),
   getImportProgress: (id: string) => invoke<ImportProgress>("get_import_progress", { id }),
   getCurrentImportProgress: () => invoke<ImportProgress | null>("get_current_import_progress"),
   previewExport: (profileName: string, tableName: string, includeSystem?: boolean) => invoke<any>("preview_export", { profileName, tableName, includeSystem }),

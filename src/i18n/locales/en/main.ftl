@@ -1384,6 +1384,12 @@ import-source-option = { $name } — position { $position }
 import-source-unnamed = position { $position }
 import-back-to-source = Back to the file
 import-to-preview = Prepare and preview
+import-row-order = Row order
+import-row-order-file = As in the file
+import-row-order-reversed = Last row first
+import-row-order-sorted = Sorted by a column
+import-row-order-column = Choose a column
+import-row-order-sorted-hint = Smallest or oldest value first. Rows with no value come last.
 
 # --- Step 3: preview -------------------------------------------------------
 import-preview-heading = Prepared import for { $table }
@@ -1393,6 +1399,8 @@ import-summary-ignored = Ignored source columns
 import-summary-empty = Unmapped table columns sent empty
 import-summary-missing-required = Not filled in by this import, and declared NOT NULL by the table: { $columns }. If those columns have no default, the server will refuse the rows.
 import-preview-more-rows = { $rows } further rows are prepared and not shown here.
+import-preview-order-hint = Rows are imported in the order shown, top row first. “File row” is the row's line in your file; the header is line 1.
+import-preview-file-row = File row
 import-prepared-csv = The prepared CSV
 import-prepared-csv-hint = This is the file that gets imported, and the same file the download hands over.
 import-download-prepared = Download prepared CSV
