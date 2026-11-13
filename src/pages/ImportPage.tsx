@@ -9,6 +9,9 @@ import { useNavigate } from "react-router-dom";
 import { api, type ImportDateFormat, type ImportDestinationColumn, type ImportInspection, type ImportLinkMatch, type ImportMapping, type ImportPreview, type ImportProgress, type ImportRowOrder, type ImportSourceColumn } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { permitsTable } from "@/lib/authz";
+import { allowedFieldValues } from "@/lib/forms/fieldChoices";
+import type { FieldValidation } from "@/lib/forms/validation";
+import { navigationBoundsFromResponse } from "@/lib/forms/openExactRecord";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
@@ -88,10 +91,11 @@ export default function ImportPage() {
   const [mapping, setMapping] = useState<MappingState>({});
   const [expandedDestinations, setExpandedDestinations] = useState<Record<string, boolean>>({});
   const [defaults, setDefaults] = useState<Record<string, string>>({});
+  const [defaultChoices, setDefaultChoices] = useState<Record<string, string[]>>({});
   const [linkMatches, setLinkMatches] = useState<LinkMatchState>({});
   const [selectedSources, setSelectedSources] = useState<Set<number>>(new Set());
   const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null);
-  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [preview, setPreview] = useState<(ImportPreview & { existingRows: number }) | null>(null);
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [progressOpen, setProgressOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
@@ -170,6 +174,7 @@ export default function ImportPage() {
   function resetPreparation() {
     inspectionRequest.current += 1;
     setRowOrder({ kind: "file" });
+    setDefaultChoices({});
     setInspection(null); setExpandedDestinations({}); setMapping({}); setDefaults({}); setLinkMatches({}); setSelectedSources(new Set()); setSelectionAnchor(null); setPreview(null); setBusy(false); setError("");
   }
   function clearImportedData() {
@@ -181,10 +186,27 @@ export default function ImportPage() {
     const request = ++inspectionRequest.current;
     setBusy(true); setError("");
     try {
-      const inspected = await api.inspectImportCsv(profile, nextTable, nextCsv);
+      const [inspected, details, validation] = await Promise.all([
+        api.inspectImportCsv(profile, nextTable, nextCsv),
+        api.getProfileDetails(profile),
+        api.getTableValidation(profile, nextTable),
+      ]);
       if (request !== inspectionRequest.current) return;
+      const behaviors = details.tables.find((candidate: { name: string }) => candidate.name === nextTable)?.column_behaviors ?? {};
+      const validations: FieldValidation[] = validation.fields ?? [];
+      const choices: Record<string, string[]> = {};
+      for (const destination of inspected.destinations) {
+        const behavior = behaviors[destination.name];
+        const allowed = allowedFieldValues(validations.find((field) => field.data_key === destination.name));
+        const sourceOptions: string[] = behavior?.company_source_options?.map((option: { value: string }) => option.value) ?? [];
+        const options: string[] = allowed
+          ?? (sourceOptions.length > 0 ? sourceOptions : behavior?.option_value_aliases?.map((option: { value: string }) => option.value) ?? []);
+        const values = [...new Set(options.filter((value) => value !== ""))];
+        if (values.length > 0) choices[destination.key] = values;
+      }
       setInspection(inspected);
       setDefaults({});
+      setDefaultChoices(choices);
       setMapping(mapSourcesByNameThenPosition(inspected.destinations, inspected.sources, false));
       setLinkMatches(Object.fromEntries(inspected.destinations.filter((destination) => destination.link || destination.moduleReference).map((destination) => [destination.key, destination.moduleReference ? "key" : "id"])));
       setSelectedSources(new Set());
@@ -259,7 +281,15 @@ export default function ImportPage() {
   async function preparePreview(order: ImportRowOrder = rowOrder) {
     if (!inspection) return;
     setBusy(true); setError("");
-    try { setPreview(await api.previewImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), order)); }
+    try {
+      const [prepared, lastRecord] = await Promise.all([
+        api.previewImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), order),
+        api.getLastRecord(profile, table, "position"),
+      ]);
+      const navigation = navigationBoundsFromResponse(lastRecord);
+      if (!navigation) throw new Error("Table row positions are unavailable");
+      setPreview({ ...prepared, existingRows: navigation.total });
+    }
     catch (cause) { setPreview(null); setError(translateError(cause)); } finally { setBusy(false); }
   }
   async function downloadPrepared() {
@@ -287,7 +317,10 @@ export default function ImportPage() {
   // With a preview on screen, the new order is shown straight away.
   function changeRowOrder(value: ImportRowOrder) {
     setRowOrder(value);
-    if (preview) void preparePreview(value);
+    if (preview) {
+      setPreview(null);
+      void preparePreview(value);
+    }
   }
 
   function changeCsvData(value: string) {
@@ -709,7 +742,20 @@ export default function ImportPage() {
                               />
                               <span>{tr("import-default-value")}</span>
                             </label>
-                            {defaults[destination.key] !== undefined && <Input
+                            {defaults[destination.key] !== undefined && (defaultChoices[destination.key] ? <Select
+                              value={defaults[destination.key]}
+                              onValueChange={(value) => {
+                                setDefaults((current) => ({ ...current, [destination.key]: value }));
+                                setPreview(null);
+                              }}
+                            >
+                              <SelectTrigger className={`${mappingStyles.select} basis-40`} aria-label={`${destination.name}: ${tr("import-default-value")}`}>
+                                <SelectValue placeholder={tr("import-default-value")} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {defaultChoices[destination.key].map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}
+                              </SelectContent>
+                            </Select> : <Input
                               className={`${mappingStyles.select} basis-40`}
                               aria-label={`${destination.name}: ${tr("import-default-value")}`}
                               placeholder={tr("import-default-value")}
@@ -718,7 +764,7 @@ export default function ImportPage() {
                                 setDefaults((current) => ({ ...current, [destination.key]: event.target.value }));
                                 setPreview(null);
                               }}
-                            />}
+                            />)}
                             {(destination.link || destination.moduleReference) && (
                               <Select
                                 value={linkMatch?.kind === "column" ? `column:${linkMatch.column}` : linkMatch?.kind ?? (destination.moduleReference ? "key" : "id")}
@@ -802,12 +848,12 @@ export default function ImportPage() {
                     {tr("import-summary-missing-required", { columns: preview.missingRequired.join(", ") })}
                   </ErrorAlert>
               )}
-              <p className={uiText.hint}>{tr("import-preview-order-hint")}</p>
+              <p className={uiText.hint}>{tr("import-preview-order-hint", { rows: preview.existingRows })}</p>
               <div className="max-h-[420px] overflow-auto rounded-lg border">
                 <Table>
                   <TableHeader className="sticky top-0 z-10 bg-card">
                     <TableRow>
-                      <TableHead className="whitespace-nowrap text-right font-mono text-xs text-muted-foreground tabular-nums">{tr("import-preview-file-row")}</TableHead>
+                      <TableHead className="whitespace-nowrap text-right font-mono text-xs text-muted-foreground tabular-nums">{tr("import-preview-import-row")}</TableHead>
                       {preview.columns.map((column) => (
                         <TableHead key={column} className="whitespace-nowrap font-mono text-xs">
                           {column}
@@ -826,7 +872,12 @@ export default function ImportPage() {
                         </TableRow>
                       )}
                       <TableRow>
-                        <TableCell className="text-right font-mono text-xs text-muted-foreground tabular-nums">{preview.csvRows[rowIndex]}</TableCell>
+                        <TableCell
+                          className="text-right font-mono text-xs text-muted-foreground tabular-nums"
+                          title={`${tr("import-preview-file-row")}: ${preview.csvRows[rowIndex]}`}
+                        >
+                          {preview.existingRows + rowIndex + 1 + (rowIndex >= preview.rowsBeforeHidden ? preview.hiddenRows : 0)}
+                        </TableCell>
                         {preview.columns.map((column, columnIndex) => (
                           <TableCell
                             key={column}
