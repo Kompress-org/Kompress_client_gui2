@@ -205,7 +205,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [copyError, setCopyError] = useState("");
   const [copySuccess, setCopySuccess] = useState<{ source: string; target: string; count: number; scripts: number; warnings: string } | null>(null);
   const [blueprintSource, setBlueprintSource] = useState<BlueprintSource | null>(location.state?.blueprintSource ?? null);
-  const [blueprintTarget, setBlueprintTarget] = useState(blueprintSource?.target ?? profile);
+  const [blueprintTarget, setBlueprintTarget] = useState(blueprintSource?.target ?? "");
   const [blueprintCatalog, setBlueprintCatalog] = useState<{ target: string; tables: BlueprintCreatedTable[] } | null>(null);
   const [blueprintCatalogLoading, setBlueprintCatalogLoading] = useState(false);
   const [blueprintExportError, setBlueprintExportError] = useState("");
@@ -390,7 +390,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     const system = columns.filter((c) => c.system).length;
     return tr("ui-user-user-system-system", { user: user, system: system });
   }, [columns]);
-  useEffect(() => { if (!blueprintSource) setBlueprintTarget(profile); }, [profile, blueprintSource]);
   useEffect(() => { if (blueprintSource) void api.logBlueprintImportStage("preview-rendered"); }, [blueprintSource]);
   useEffect(() => {
     if (!blueprintSource) return;
@@ -1421,6 +1420,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     await importAllBlueprint(keepExisting, true);
   }
 
+  function changeBlueprintTarget(value: string) {
+    setBlueprintTarget(value);
+    setBlueprintPlan(null);
+    setBlueprintKeepExisting([]);
+    setBlueprintImportError("");
+    setBlueprintImportSuccess(false);
+  }
+
   async function chooseBlueprint() {
     if (busy) return;
     setBusy(true);
@@ -1690,7 +1697,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     source={blueprintSource}
     target={blueprintTarget}
     catalog={blueprintCatalog?.target === blueprintTarget ? blueprintCatalog.tables : undefined}
-    busy={busy || blueprintCatalogLoading}
+    busy={busy || blueprintCatalogLoading || !blueprintTarget.trim()}
     tableStatuses={blueprintTableStatuses}
     onOpenTable={(index) => {
       void (async () => {
@@ -2499,18 +2506,24 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="blueprint-target">{tr("copy-destination-profile")}</Label>
-                  <Input
-                    id="blueprint-target"
-                    value={blueprintTarget}
-                    onChange={(event) => {
-                      setBlueprintTarget(event.target.value);
-                      setBlueprintPlan(null);
-                      setBlueprintKeepExisting([]);
-                      setBlueprintImportError("");
-                      setBlueprintImportSuccess(false);
-                    }}
-                    disabled={busy}
-                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Input
+                      id="blueprint-target"
+                      className="min-w-40 flex-1"
+                      value={blueprintTarget}
+                      onChange={(event) => changeBlueprintTarget(event.target.value)}
+                      placeholder={tr("gui-target-profile-name")}
+                      disabled={busy}
+                    />
+                    <Select value={blueprintTarget === "global" || availableProfiles.includes(blueprintTarget) ? blueprintTarget : ""} onValueChange={changeBlueprintTarget} disabled={busy}>
+                      <SelectTrigger className="w-auto" aria-label={tr("copy-choose-destination")}>
+                        <SelectValue placeholder={tr("copy-choose-destination")} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Array.from(new Set([...availableProfiles, "global"])).sort().map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
               </div>
               {blueprintSource?.filePath && (
@@ -2832,7 +2845,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         setBlueprintImportSuccessOpen(open);
         if (!open) {
           setBlueprintSource(null);
-          setBlueprintTarget(profile);
+          setBlueprintTarget("");
           setBlueprintPlan(null);
           setBlueprintKeepExisting([]);
           setBlueprintCatalog(null);
