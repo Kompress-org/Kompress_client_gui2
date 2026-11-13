@@ -1363,6 +1363,7 @@ import-account-match-id = Match account ID
 import-link-match-mode = Link matching mode
 import-link-match-id = Match as row ID
 import-link-match-display = Match displayed value ({ $columns })
+import-link-match-column = Match column { $column }
 import-link-no-display-columns = none configured
 import-value-from = Gets values from
 import-clear-mapping = Clear

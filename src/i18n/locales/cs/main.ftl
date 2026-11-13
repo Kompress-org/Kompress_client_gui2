@@ -1376,6 +1376,7 @@ import-account-match-id = Párovat ID účtu
 import-link-match-mode = Způsob párování odkazu
 import-link-match-id = Párovat jako ID řádku
 import-link-match-display = Párovat zobrazenou hodnotu ({ $columns })
+import-link-match-column = Párovat podle sloupce { $column }
 import-link-no-display-columns = žádné nastavené
 import-value-from = Bere hodnoty z
 import-clear-mapping = Zrušit

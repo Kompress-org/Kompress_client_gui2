@@ -3,7 +3,7 @@ use crate::state::AppState;
 use common::proto::komp_ac::table_structure::{
     GetTableImportDescriptorResponse, ImportFieldDescriptor,
 };
-use common::proto::komp_ac::tables_data::{ImportReferenceMatch, TableDataImportRow};
+use common::proto::komp_ac::tables_data::{import_link_match::By, ImportLinkMatch as ProtoLinkMatch, ImportReferenceMatch, TableDataImportRow};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::{
@@ -14,7 +14,8 @@ use std::time::{Duration, Instant};
 use tauri::State;
 
 const IMPORT_CHUNK_SIZE: usize = 1_000;
-const IMPORT_PREVIEW_ROWS: usize = 20;
+/// The preview shows this many rows from each end of the import.
+const IMPORT_PREVIEW_EDGE_ROWS: usize = 10;
 const FINISHED_JOB_RETENTION: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Clone, Default)]
@@ -261,12 +262,13 @@ pub struct ImportMapping {
     link_match: Option<LinkMatch>,
 }
 
-#[derive(Clone, Copy, Deserialize, PartialEq)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "lowercase")]
 pub enum LinkMatch {
     Id,
     Display,
     Key,
+    Column { column: String },
 }
 
 #[derive(Serialize)]
@@ -289,6 +291,7 @@ struct ImportDestinationColumn {
     module_reference: bool,
     link_target: String,
     link_display_columns: Vec<String>,
+    link_match_columns: Vec<String>,
     verification: bool,
     verification_source: String,
 }
@@ -309,6 +312,8 @@ struct ImportPreview {
     csv_rows: Vec<usize>,
     source_rows: usize,
     hidden_rows: usize,
+    /// How many of `rows` come before the hidden ones.
+    rows_before_hidden: usize,
     ignored_positions: Vec<usize>,
     empty_columns: Vec<String>,
     missing_required: Vec<String>,
@@ -333,7 +338,7 @@ struct PreparedImport {
     cell_kinds: HashMap<String, common::proto::komp_ac::common::CellKind>,
     field_types: HashMap<String, String>,
     currencies: HashMap<String, String>,
-    link_display_columns: HashSet<String>,
+    link_matches: Vec<ProtoLinkMatch>,
     reference_match: ImportReferenceMatch,
     projection_verification_columns: HashSet<String>,
 }
@@ -400,6 +405,11 @@ pub async fn inspect_import_csv(
                 .as_ref()
                 .map(|link| link.target_row_display_columns.clone())
                 .unwrap_or_default(),
+            link_match_columns: field
+                .link
+                .as_ref()
+                .map(|link| link.target_match_columns.clone())
+                .unwrap_or_default(),
             verification: is_projection_verification(field, &descriptor.fields),
             verification_source: field.generated_from.clone(),
         })
@@ -449,17 +459,17 @@ pub async fn preview_import_csv(
     )
     .await?;
     let csv = canonical_import_csv(&prepared.columns, &prepared.rows);
+    let shown = preview_positions(prepared.rows.len());
     let preview = ImportPreview {
         columns: prepared.columns,
-        rows: prepared
-            .rows
+        rows: shown
             .iter()
-            .take(IMPORT_PREVIEW_ROWS)
-            .cloned()
+            .map(|position| prepared.rows[*position].clone())
             .collect(),
-        csv_rows: prepared.csv_rows.iter().take(IMPORT_PREVIEW_ROWS).copied().collect(),
+        csv_rows: shown.iter().map(|position| prepared.csv_rows[*position]).collect(),
         source_rows: prepared.rows.len(),
-        hidden_rows: prepared.rows.len().saturating_sub(IMPORT_PREVIEW_ROWS),
+        hidden_rows: prepared.rows.len() - shown.len(),
+        rows_before_hidden: IMPORT_PREVIEW_EDGE_ROWS,
         ignored_positions: prepared.ignored_positions,
         empty_columns: prepared.empty_columns,
         missing_required: prepared.missing_required,
@@ -663,6 +673,17 @@ fn destination_key(field: &ImportFieldDescriptor) -> String {
     }
 }
 
+/// Positions of the rows the preview shows: both ends, so the first and the
+/// last row to be imported are always visible.
+fn preview_positions(total: usize) -> Vec<usize> {
+    if total <= 2 * IMPORT_PREVIEW_EDGE_ROWS {
+        return (0..total).collect();
+    }
+    (0..IMPORT_PREVIEW_EDGE_ROWS)
+        .chain(total - IMPORT_PREVIEW_EDGE_ROWS..total)
+        .collect()
+}
+
 #[derive(Clone, Copy)]
 enum SortKind {
     Text,
@@ -791,7 +812,7 @@ async fn prepare_import(
     let mut used_sources = HashSet::new();
     let mut sources_by_key = HashMap::new();
     let mut defaults_by_key = HashMap::new();
-    let mut link_display_columns = HashSet::new();
+    let mut link_matches = Vec::new();
     let mut reference_match = ImportReferenceMatch::Key;
     for mapping in mappings {
         if !used_destinations.insert(mapping.destination_key.as_str()) {
@@ -826,10 +847,10 @@ async fn prepare_import(
             continue;
         }
         if field.module_reference {
-            reference_match = match mapping.link_match {
+            reference_match = match &mapping.link_match {
                 None | Some(LinkMatch::Key) => ImportReferenceMatch::Key,
                 Some(LinkMatch::Id) => ImportReferenceMatch::Id,
-                Some(LinkMatch::Display) => {
+                Some(LinkMatch::Display) | Some(LinkMatch::Column { .. }) => {
                     return Err(format!(
                         "Account '{}' must be matched by account number or account ID.",
                         field.name
@@ -838,13 +859,13 @@ async fn prepare_import(
             };
             continue;
         }
-        if mapping.link_match == Some(LinkMatch::Key) {
+        if mapping.link_match.as_ref() == Some(&LinkMatch::Key) {
             return Err(format!(
                 "Column '{}' is not an account reference.",
                 field.name
             ));
         }
-        if mapping.link_match == Some(LinkMatch::Display) {
+        if mapping.link_match.as_ref() == Some(&LinkMatch::Display) {
             let Some(link) = field.link.as_ref() else {
                 return Err(format!(
                     "Column '{}' is not a link and cannot be matched by displayed value.",
@@ -857,7 +878,19 @@ async fn prepare_import(
                     field.name, link.target_table_name
                 ));
             }
-            link_display_columns.insert(field.name.clone());
+            link_matches.push(ProtoLinkMatch {
+                link_column: field.name.clone(),
+                by: Some(By::DisplayValue(common::proto::komp_ac::common::Empty {})),
+            });
+        }
+        if let Some(LinkMatch::Column { column }) = &mapping.link_match {
+            if !field.link.as_ref().is_some_and(|link| link.target_match_columns.contains(column)) {
+                return Err(format!("Link '{}' cannot be matched by column '{}'.", field.name, column));
+            }
+            link_matches.push(ProtoLinkMatch {
+                link_column: field.name.clone(),
+                by: Some(By::TargetColumn(column.clone())),
+            });
         }
     }
     if sources_by_key.is_empty() && defaults_by_key.is_empty() {
@@ -977,7 +1010,7 @@ async fn prepare_import(
         currencies,
         cell_kinds,
         field_types,
-        link_display_columns,
+        link_matches,
         reference_match,
         projection_verification_columns,
     })
@@ -1059,7 +1092,7 @@ fn convert_import_rows(
                         .ok_or_else(|| (row_index, column.clone(), "Missing column field type".to_string()))?;
                     let field_type = FieldType::parse(field_type)
                         .map_err(|error| (row_index, column.clone(), error.to_string()))?;
-                    let links = if prepared.link_display_columns.contains(column) {
+                    let links = if prepared.link_matches.iter().any(|link_match| &link_match.link_column == column) {
                         common::cell_input::ImportedLinks::Labels
                     } else {
                         common::cell_input::ImportedLinks::Ids
@@ -1083,7 +1116,7 @@ fn convert_import_rows(
                 .collect::<Result<HashMap<_, _>, _>>()?;
             Ok(TableDataImportRow {
                 data,
-                link_display_columns: prepared.link_display_columns.iter().cloned().collect(),
+                link_matches: prepared.link_matches.clone(),
                 reference_match: prepared.reference_match as i32,
             })
         })
@@ -1238,10 +1271,22 @@ mod tests {
                     ..Default::default()
                 },
             )]),
-            link_display_columns: display.then_some(name).into_iter().collect(),
+            link_matches: display.then_some(ProtoLinkMatch {
+                link_column: name,
+                by: Some(By::DisplayValue(common::proto::komp_ac::common::Empty {})),
+            }).into_iter().collect(),
             reference_match: ImportReferenceMatch::Key,
             projection_verification_columns: HashSet::new(),
         }
+    }
+
+    #[test]
+    fn preview_shows_both_ends_of_a_long_import() {
+        assert_eq!(preview_positions(20), (0..20).collect::<Vec<_>>());
+        assert_eq!(
+            preview_positions(25),
+            (0..10).chain(15..25).collect::<Vec<_>>()
+        );
     }
 
     #[test]
@@ -1328,13 +1373,34 @@ mod tests {
     fn numeric_display_link_is_marked_for_server_resolution() {
         let rows = convert_import_rows(&link_import("100", true)).unwrap();
 
-        assert_eq!(rows[0].link_display_columns, ["category"]);
+        assert_eq!(rows[0].link_matches, [ProtoLinkMatch {
+            link_column: "category".into(),
+            by: Some(By::DisplayValue(common::proto::komp_ac::common::Empty {})),
+        }]);
         assert_eq!(format!("{:?}", rows[0].data["category"].kind), "Some(Text(\"100\"))");
         let rows = convert_import_rows(&link_import("100", false)).unwrap();
+        assert!(rows[0].link_matches.is_empty());
         assert_eq!(
             format!("{:?}", rows[0].data["category"].kind),
             "Some(Link(LinkValue { id: 100, version: None }))"
         );
+    }
+
+    #[test]
+    fn target_column_link_is_sent_as_text_for_server_resolution() {
+        let mut prepared = link_import("100", false);
+        prepared.link_matches.push(ProtoLinkMatch {
+            link_column: "category".into(),
+            by: Some(By::TargetColumn("name".into())),
+        });
+
+        let rows = convert_import_rows(&prepared).unwrap();
+
+        assert_eq!(format!("{:?}", rows[0].data["category"].kind), "Some(Text(\"100\"))");
+        assert_eq!(rows[0].link_matches, [ProtoLinkMatch {
+            link_column: "category".into(),
+            by: Some(By::TargetColumn("name".into())),
+        }]);
     }
 
     #[test]
@@ -1352,7 +1418,7 @@ mod tests {
             let rows =
                 convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
 
-            assert!(rows[0].link_display_columns.is_empty());
+            assert!(rows[0].link_matches.is_empty());
             assert_eq!(rows[0].reference_match, ImportReferenceMatch::Key as i32);
             assert_eq!(
                 rows[0].data["category"],
@@ -1378,7 +1444,7 @@ mod tests {
         let rows =
             convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
         assert_eq!(rows[0].reference_match, ImportReferenceMatch::Id as i32);
-        assert!(rows[0].link_display_columns.is_empty());
+        assert!(rows[0].link_matches.is_empty());
         assert_eq!(
             format!("{:?}", rows[0].data["category"].kind),
             "Some(Text(\"9007199254740993\"))"

@@ -1234,6 +1234,7 @@ import-account-match-id = Egyeztetés számlaazonosító alapján
 import-link-match-mode = Kapcsolat egyeztetési módja
 import-link-match-id = Egyeztetés sorazonosítóként
 import-link-match-display = Egyeztetés megjelenített érték alapján ({ $columns })
+import-link-match-column = Egyeztetés oszlop alapján { $column }
 import-link-no-display-columns = nincs beállítva
 import-value-from = Értékek forrása
 import-clear-mapping = Törlés

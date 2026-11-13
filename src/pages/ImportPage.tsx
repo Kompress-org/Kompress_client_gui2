@@ -1,7 +1,7 @@
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { mappingStyles } from "@/lib/mappingStyles";
-import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { CheckCircle2, ChevronRight, Download, FileInput, Upload, X } from "lucide-react";
@@ -47,8 +47,8 @@ const mappingPayload = (destinations: ImportDestinationColumn[], mapping: Mappin
   destinationKey: destination.key,
   sourcePosition: mapping[destination.key] ?? null,
   defaultValue: defaults[destination.key] || null,
-  linkMatch: destination.moduleReference ? linkMatches[destination.key] ?? "key"
-    : destination.link ? linkMatches[destination.key] ?? "id" : null,
+  linkMatch: destination.moduleReference ? linkMatches[destination.key] ?? { kind: "key" }
+    : destination.link ? linkMatches[destination.key] ?? { kind: "id" } : null,
 }));
 const comparableColumnName = (value: string) => value.trim().normalize("NFKC").toLowerCase();
 
@@ -257,11 +257,11 @@ export default function ImportPage() {
   function clearMappings() { setMapping(Object.fromEntries(destinations.map((destination) => [destination.key, null]))); setPreview(null); }
   function selectAllSources() { setSelectedSources(new Set(sources.map((source) => source.position))); setSelectionAnchor(sources[0]?.position ?? null); }
   function clearSourceSelection() { setSelectedSources(new Set()); setSelectionAnchor(null); }
-  async function preparePreview() {
+  async function preparePreview(order: ImportRowOrder = rowOrder) {
     if (!inspection) return;
     setBusy(true); setError("");
-    try { setPreview(await api.previewImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), rowOrder)); }
-    catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
+    try { setPreview(await api.previewImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), order)); }
+    catch (cause) { setPreview(null); setError(translateError(cause)); } finally { setBusy(false); }
   }
   async function downloadPrepared() {
     if (!preview) return;
@@ -285,9 +285,12 @@ export default function ImportPage() {
     setPreview(null);
   }
 
+  const canOrderBy = (order: ImportRowOrder) => order.kind !== "sorted" || sortableDestinations.some((d) => d.key === order.destinationKey);
+
+  // With a preview on screen, the new order is shown straight away.
   function changeRowOrder(value: ImportRowOrder) {
     setRowOrder(value);
-    setPreview(null);
+    if (preview && canOrderBy(value)) void preparePreview(value);
   }
 
   function changeCsvData(value: string) {
@@ -311,8 +314,9 @@ export default function ImportPage() {
   }
 
   function changeLinkMatch(destinationKey: string, value: string) {
-    if (value !== "id" && value !== "display" && value !== "key") return;
-    setLinkMatches((current) => ({ ...current, [destinationKey]: value }));
+    if (value !== "id" && value !== "display" && value !== "key" && !value.startsWith("column:")) return;
+    const match: ImportLinkMatch = value.startsWith("column:") ? { kind: "column", column: value.slice(7) } : { kind: value as "id" | "display" | "key" };
+    setLinkMatches((current) => ({ ...current, [destinationKey]: match }));
     setPreview(null);
   }
 
@@ -600,6 +604,7 @@ export default function ImportPage() {
                   <div className="space-y-1">
                     {destinations.map((destination, index) => {
                       const chosen = mapping[destination.key];
+                      const linkMatch = linkMatches[destination.key];
                       const expanded = expandedDestinations[destination.key] ?? false;
                       return (
                         <div
@@ -719,7 +724,7 @@ export default function ImportPage() {
                             />}
                             {(destination.link || destination.moduleReference) && (
                               <Select
-                                value={linkMatches[destination.key] ?? (destination.moduleReference ? "key" : "id")}
+                                value={linkMatch?.kind === "column" ? `column:${linkMatch.column}` : linkMatch?.kind ?? (destination.moduleReference ? "key" : "id")}
                                 onValueChange={(value) => changeLinkMatch(destination.key, value)}
                               >
                                 <SelectTrigger
@@ -737,6 +742,9 @@ export default function ImportPage() {
                                     <SelectItem value="display">
                                       {tr("import-link-match-display", { columns: destination.linkDisplayColumns.join(" + ") || tr("import-link-no-display-columns") })}
                                     </SelectItem>
+                                    {destination.linkMatchColumns.map((column) => (
+                                      <SelectItem key={column} value={`column:${column}`}>{tr("import-link-match-column", { column })}</SelectItem>
+                                    ))}
                                   </>}
                                 </SelectContent>
                               </Select>
@@ -752,7 +760,7 @@ export default function ImportPage() {
                 <div className="space-y-2">
                   <Label htmlFor="import-row-order">{tr("import-row-order")}</Label>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Select value={rowOrder.kind} onValueChange={(value) => changeRowOrder(value === "sorted" ? { kind: "sorted", destinationKey: "" } : { kind: value as "file" | "reversed" })}>
+                    <Select value={rowOrder.kind} disabled={busy} onValueChange={(value) => changeRowOrder(value === "sorted" ? { kind: "sorted", destinationKey: "" } : { kind: value as "file" | "reversed" })}>
                       <SelectTrigger id="import-row-order" className="w-56">
                         <SelectValue />
                       </SelectTrigger>
@@ -763,7 +771,7 @@ export default function ImportPage() {
                       </SelectContent>
                     </Select>
                     {rowOrder.kind === "sorted" && (
-                      <Select value={rowOrder.destinationKey} onValueChange={(destinationKey) => changeRowOrder({ kind: "sorted", destinationKey })}>
+                      <Select value={rowOrder.destinationKey} disabled={busy} onValueChange={(destinationKey) => changeRowOrder({ kind: "sorted", destinationKey })}>
                         <SelectTrigger className="w-56" aria-label={tr("import-row-order-column")}>
                           <SelectValue placeholder={tr("import-row-order-column")} />
                         </SelectTrigger>
@@ -775,7 +783,7 @@ export default function ImportPage() {
                   </div>
                   {rowOrder.kind === "sorted" && <p className={uiText.hint}>{tr("import-row-order-sorted-hint")}</p>}
                 </div>
-                <Button onClick={() => void preparePreview()} disabled={busy || configuredColumns === 0 || (rowOrder.kind === "sorted" && !sortableDestinations.some((d) => d.key === rowOrder.destinationKey))}>
+                <Button onClick={() => void preparePreview()} disabled={busy || configuredColumns === 0 || !canOrderBy(rowOrder)}>
                   {tr("import-to-preview")}
                 </Button>
               </div>
@@ -822,7 +830,15 @@ export default function ImportPage() {
                   </TableHeader>
                   <TableBody>
                     {preview.rows.map((row, rowIndex) => (
-                      <TableRow key={rowIndex}>
+                      <Fragment key={rowIndex}>
+                      {preview.hiddenRows > 0 && rowIndex === preview.rowsBeforeHidden && (
+                        <TableRow>
+                          <TableCell colSpan={preview.columns.length + 1} className="text-center text-xs text-muted-foreground">
+                            {tr("import-preview-more-rows", { rows: preview.hiddenRows })}
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      <TableRow>
                         <TableCell className="text-right font-mono text-xs text-muted-foreground tabular-nums">{preview.csvRows[rowIndex]}</TableCell>
                         {preview.columns.map((column, columnIndex) => (
                           <TableCell
@@ -834,15 +850,11 @@ export default function ImportPage() {
                           </TableCell>
                         ))}
                       </TableRow>
+                      </Fragment>
                     ))}
                   </TableBody>
                 </Table>
               </div>
-              {preview.hiddenRows > 0 && (
-                <p className={uiText.hint}>
-                  {tr("import-preview-more-rows", { rows: preview.hiddenRows })}
-                </p>
-              )}
               <Disclosure className="rounded-lg border p-3">
                 <DisclosureTrigger className="cursor-pointer font-medium">{tr("import-prepared-csv")}</DisclosureTrigger><DisclosureContent>
                 <p className="mt-2 text-xs text-muted-foreground">{tr("import-prepared-csv-hint")}</p>
@@ -855,7 +867,7 @@ export default function ImportPage() {
                   <Download />
                   {tr("import-download-prepared")}
                 </Button>
-                <Button onClick={() => void startImport()} disabled={busy || progress?.status === "running"}>
+                <Button onClick={() => void startImport()} disabled={busy || progress?.status === "running" || !canOrderBy(rowOrder)}>
                   <Upload />
                   {tr("import-import-rows")}
                 </Button>
