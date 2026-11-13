@@ -223,6 +223,7 @@ export type ImportDestinationColumn = {
   key: string;
   name: string;
   logicalType: string;
+  currencyChoice: boolean;
   sortable: boolean;
   required: boolean;
   link: boolean;

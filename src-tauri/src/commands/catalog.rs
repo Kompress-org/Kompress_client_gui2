@@ -85,6 +85,11 @@ fn table_structure_json(
     let names: Vec<String> = structure.columns.iter().map(|column| column.name.clone()).collect();
     let layout = common::money_layout::lay_out_fields(&names, &groups);
     let mut value = serde_json::to_value(structure)?;
+    if let Some(columns) = value["columns"].as_array_mut() {
+        for (value, column) in columns.iter_mut().zip(&structure.columns) {
+            value["currency_choice"] = common::money_layout::is_editable_currency(column).into();
+        }
+    }
     value["money_groups"] = serde_json::to_value(&groups)?;
     value["field_layout"] = serde_json::to_value(&layout)?;
     Ok(value)

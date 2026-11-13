@@ -285,6 +285,7 @@ struct ImportDestinationColumn {
     key: String,
     name: String,
     logical_type: String,
+    currency_choice: bool,
     sortable: bool,
     required: bool,
     link: bool,
@@ -386,6 +387,8 @@ pub async fn inspect_import_csv(
             key: destination_key(field),
             name: field.name.clone(),
             logical_type: field.logical_type.clone(),
+            currency_choice: schema.columns.iter().find(|column| column.name == field.name)
+                .is_some_and(common::money_layout::is_editable_currency),
             sortable: schema.columns.iter().find(|column| column.name == field.name)
                 .and_then(|column| {
                     let cell_kind = common::proto::komp_ac::common::CellKind::try_from(column.cell_kind).ok()?;

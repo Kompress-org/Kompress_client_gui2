@@ -186,21 +186,24 @@ export default function ImportPage() {
     const request = ++inspectionRequest.current;
     setBusy(true); setError("");
     try {
-      const [inspected, details, validation] = await Promise.all([
+      const [inspected, details, validation, columnTypes] = await Promise.all([
         api.inspectImportCsv(profile, nextTable, nextCsv),
         api.getProfileDetails(profile),
         api.getTableValidation(profile, nextTable),
+        api.listColumnTypes(),
       ]);
       if (request !== inspectionRequest.current) return;
       const behaviors = details.tables.find((candidate: { name: string }) => candidate.name === nextTable)?.column_behaviors ?? {};
       const validations: FieldValidation[] = validation.fields ?? [];
+      const currencyCodes: string[] = columnTypes.currency_codes.map(String);
       const choices: Record<string, string[]> = {};
       for (const destination of inspected.destinations) {
         const behavior = behaviors[destination.name];
         const allowed = allowedFieldValues(validations.find((field) => field.data_key === destination.name));
         const sourceOptions: string[] = behavior?.company_source_options?.map((option: { value: string }) => option.value) ?? [];
         const options: string[] = allowed
-          ?? (sourceOptions.length > 0 ? sourceOptions : behavior?.option_value_aliases?.map((option: { value: string }) => option.value) ?? []);
+          ?? (destination.currencyChoice ? currencyCodes
+            : sourceOptions.length > 0 ? sourceOptions : behavior?.option_value_aliases?.map((option: { value: string }) => option.value) ?? []);
         const values = [...new Set(options.filter((value) => value !== ""))];
         if (values.length > 0) choices[destination.key] = values;
       }

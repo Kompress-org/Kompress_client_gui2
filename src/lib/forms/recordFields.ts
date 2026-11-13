@@ -82,6 +82,7 @@ export function buildRecordFieldDefinitions(
       isLink: isLink && !isAccountNumber,
       isAccountNumber,
       isComputed,
+      currencyChoice: !isComputed && column.currency_choice === true,
       linkTargetTable,
       ...(linkedValue ? { linkedValue } : {}),
       ...(isLink && !isAccountNumber ? { linkDisplayColumns, linkDisplayTypes: linkDisplayColumns.map((name) => linkTargetDetail?.columns?.find((column: any) => column.name === name)?.field_type ?? "text") } : {}),
