@@ -102,7 +102,6 @@ export default function ImportPage() {
   const tables = scopes.find((scope) => scope.name === profile)?.tables ?? [];
   const sources = inspection?.sources ?? [];
   const destinations = inspection?.destinations ?? [];
-  const sortableDestinations = destinations.filter((d) => d.sortable && (mapping[d.key] != null || defaults[d.key]));
   const verificationDestinations = useMemo(() => destinations.filter((destination) => destination.verification), [destinations]);
   const usedSources = useMemo(() => new Map(Object.entries(mapping).filter((entry): entry is [string, number] => entry[1] != null).map(([key, position]) => [position, destinations.find((destination) => destination.key === key)?.name ?? ""])), [destinations, mapping]);
   const orderedSelectedSources = useMemo(() => sources.filter((source) => selectedSources.has(source.position)).map((source) => source.position), [selectedSources, sources]);
@@ -285,12 +284,10 @@ export default function ImportPage() {
     setPreview(null);
   }
 
-  const canOrderBy = (order: ImportRowOrder) => order.kind !== "sorted" || sortableDestinations.some((d) => d.key === order.destinationKey);
-
   // With a preview on screen, the new order is shown straight away.
   function changeRowOrder(value: ImportRowOrder) {
     setRowOrder(value);
-    if (preview && canOrderBy(value)) void preparePreview(value);
+    if (preview) void preparePreview(value);
   }
 
   function changeCsvData(value: string) {
@@ -760,30 +757,20 @@ export default function ImportPage() {
                 <div className="space-y-2">
                   <Label htmlFor="import-row-order">{tr("import-row-order")}</Label>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Select value={rowOrder.kind} disabled={busy} onValueChange={(value) => changeRowOrder(value === "sorted" ? { kind: "sorted", destinationKey: "" } : { kind: value as "file" | "reversed" })}>
+                    <Select value={rowOrder.kind} disabled={busy} onValueChange={(value) => {
+                      if (value === "file" || value === "reversed") changeRowOrder({ kind: value });
+                    }}>
                       <SelectTrigger id="import-row-order" className="w-56">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="file">{tr("import-row-order-file")}</SelectItem>
                         <SelectItem value="reversed">{tr("import-row-order-reversed")}</SelectItem>
-                        <SelectItem value="sorted">{tr("import-row-order-sorted")}</SelectItem>
                       </SelectContent>
                     </Select>
-                    {rowOrder.kind === "sorted" && (
-                      <Select value={rowOrder.destinationKey} disabled={busy} onValueChange={(destinationKey) => changeRowOrder({ kind: "sorted", destinationKey })}>
-                        <SelectTrigger className="w-56" aria-label={tr("import-row-order-column")}>
-                          <SelectValue placeholder={tr("import-row-order-column")} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {sortableDestinations.map((d) => <SelectItem key={d.key} value={d.key}>{d.name}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    )}
                   </div>
-                  {rowOrder.kind === "sorted" && <p className={uiText.hint}>{tr("import-row-order-sorted-hint")}</p>}
                 </div>
-                <Button onClick={() => void preparePreview()} disabled={busy || configuredColumns === 0 || !canOrderBy(rowOrder)}>
+                <Button onClick={() => void preparePreview()} disabled={busy || configuredColumns === 0}>
                   {tr("import-to-preview")}
                 </Button>
               </div>
@@ -867,7 +854,7 @@ export default function ImportPage() {
                   <Download />
                   {tr("import-download-prepared")}
                 </Button>
-                <Button onClick={() => void startImport()} disabled={busy || progress?.status === "running" || !canOrderBy(rowOrder)}>
+                <Button onClick={() => void startImport()} disabled={busy || progress?.status === "running"}>
                   <Upload />
                   {tr("import-import-rows")}
                 </Button>
