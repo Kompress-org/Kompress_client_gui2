@@ -2148,6 +2148,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
                       <div ref={isActive ? activeLabelRef : undefined} className="record-field-label">
                         <span className="min-w-0 truncate" title={f.def.originalDisplayName}>
                           {f.def.originalDisplayName}
+                          {(fieldValidations[f.index]?.required || (fieldValidations[f.index]?.required_by?.length ?? 0) > 0) && <span className="ml-1 font-normal">*{(fieldValidations[f.index]?.required_by?.length ?? 0) > 0 && ` (${tr("column-required-by", { columns: fieldValidations[f.index]!.required_by!.join(", ") })})`}</span>}
                           {f.isComputedScript && (
                             <span className="ml-1 font-normal text-muted-foreground">
                               {tr("gui-auto")}

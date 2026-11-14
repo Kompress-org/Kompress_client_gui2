@@ -234,6 +234,7 @@ export type ImportDestinationColumn = {
   currencyChoice: boolean;
   sortable: boolean;
   required: boolean;
+  requiredBy: string[];
   link: boolean;
   moduleReference: boolean;
   linkTarget: string;

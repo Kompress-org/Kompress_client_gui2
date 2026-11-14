@@ -69,6 +69,7 @@ type DetailColumn = {
   linked_value?: { link_column: string; source_column: string };
   renameable: boolean;
   required: boolean;
+  required_by: string[];
   unique: boolean;
   position: number;
   removable: boolean;
@@ -550,6 +551,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           system: !!b.system,
           renameable: !!b.renameable,
           required: !!col.required,
+          required_by: b.required_by ?? [],
           unique: !!col.unique,
           position: idx,
           removable: !b.system && (!!col.linked_value || (!b.read_only && !b.readOnly && !b.generated)),
@@ -2061,6 +2063,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                           {col.required && (
                             <Badge variant="secondary">{tr("column-flag-required")}</Badge>
                           )}
+                          {col.required_by.length > 0 && <Badge variant="secondary">{tr("column-required-by", { columns: col.required_by.join(", ") })}</Badge>}
                         </span>
                         <Label className="flex items-center gap-2 text-xs shrink-0">
                           <Checkbox

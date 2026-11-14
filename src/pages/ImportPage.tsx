@@ -734,6 +734,7 @@ export default function ImportPage() {
                                 {destination.required && (
                                   <Badge variant="outline" className="shrink-0 px-1 py-0 text-xs">
                                     {tr("import-required-short")}
+                                    {destination.requiredBy.length > 0 && ` (${tr("column-required-by", { columns: destination.requiredBy.join(", ") })})`}
                                   </Badge>
                                 )}
                                 {destination.verification && (

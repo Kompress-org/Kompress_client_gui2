@@ -5421,3 +5421,5 @@ td-delete-blocker-ledgerPosting = table { $table }: the ledger posting for "{ $c
 td-delete-blocker-carriedTable = table { $table } is carried from it
 td-delete-blocker-module = an enabled module uses the table: { $message }
 td-delete-plan-invalid = The server returned an invalid deletion plan. Reload and try again.
+
+column-required-by = needed by { $columns }

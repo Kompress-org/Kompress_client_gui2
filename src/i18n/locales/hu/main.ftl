@@ -5126,3 +5126,5 @@ td-delete-blocker-ledgerPosting = { $table } tábla: a(z) „{ $column }” kön
 td-delete-blocker-carriedTable = a(z) { $table } tábla ebből lett átvive
 td-delete-blocker-module = egy engedélyezett modul használja a táblát: { $message }
 td-delete-plan-invalid = A kiszolgáló érvénytelen törlési tervet adott vissza. Töltse újra az oldalt, és próbálja újra.
+
+column-required-by = szükséges ehhez: { $columns }

@@ -348,6 +348,7 @@ struct ImportDestinationColumn {
     currency_choice: bool,
     sortable: bool,
     required: bool,
+    required_by: Vec<String>,
     link: bool,
     module_reference: bool,
     link_target: String,
@@ -457,8 +458,8 @@ pub async fn inspect_import_csv(
                     let field_type = FieldType::parse(&column.field_type).ok()?;
                     sort_kind(field, cell_kind, &field_type)
                 }).is_some(),
-            // A calculated column left out is calculated, so it is never required.
-            required: field.required && !field.calculated,
+            required: field.required,
+            required_by: field.required_by.clone(),
             link: field.link.is_some(),
             module_reference: field.module_reference,
             link_target: field
@@ -1089,7 +1090,7 @@ fn prepare_import_rows(
         .collect::<Vec<_>>();
     let missing_required = selected_fields
         .iter()
-        .filter(|field| field.required && empty_columns.contains(&field.name))
+        .filter(|field| field.required && !field.may_omit && empty_columns.contains(&field.name))
         .map(|field| field.name.clone())
         .collect();
     let projection_verification_columns = selected_fields
@@ -1415,6 +1416,21 @@ fn failed_row_index(error: &anyhow::Error) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inherited_required_input_is_reported_when_unmapped() {
+        let field = ImportFieldDescriptor {
+            column_id: 1, name: "Amount".into(), logical_type: "text".into(),
+            writable: true, required: true, required_by: vec!["Total".into()],
+            may_omit: false, ..Default::default()
+        };
+        let prepared = prepare_import_rows(
+            ImportSource { header: vec!["ignored".into()], rows: vec![vec!["value".into()]] },
+            GetTableImportDescriptorResponse { table_name: "items".into(), fields: vec![field], ..Default::default() },
+            Default::default(), ImportDateFormat::YyyyMmDd, &[], ImportRowOrder::File,
+        ).unwrap();
+        assert_eq!(prepared.missing_required, vec!["Amount"]);
+    }
 
     #[test]
     fn prepare_import_rows_omits_only_unmapped_calculated_fields() {

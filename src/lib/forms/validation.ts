@@ -58,6 +58,7 @@ export type FieldValidation = {
   external_validation_enabled?: boolean;
   mask?: PbDisplayMask | null;
   required: boolean;
+  required_by?: string[];
   locked: boolean;
 };
 

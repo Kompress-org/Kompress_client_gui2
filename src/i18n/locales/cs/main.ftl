@@ -5442,3 +5442,5 @@ td-delete-blocker-ledgerPosting = tabulka { $table }: účetní zápis pro „{ 
 td-delete-blocker-carriedTable = tabulka { $table } je z ní přenesena
 td-delete-blocker-module = zapnutý modul používá tabulku: { $message }
 td-delete-plan-invalid = Server vrátil neplatný plán smazání. Načtěte stránku znovu a zkuste to znovu.
+
+column-required-by = potřebné pro { $columns }
