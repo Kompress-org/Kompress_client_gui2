@@ -1326,6 +1326,11 @@ import-problem-error = chyba
 import-problem-file = súbor
 import-problem-database = databáza
 import-problem-help = pomoc
+import-problem-script = skript
+import-problem-inputs = vstupy
+import-problem-aggregate = { $operation }({ $table }.{ $column }) cez { $count } riadkov = { $value }
+import-problem-open = Otvoriť
+import-problem-open-script = Otvoriť skript
 import-problem-row = riadok
 import-problem-column = stĺpec
 import-problem-empty = (prázdne)

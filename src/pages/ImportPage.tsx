@@ -6,7 +6,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { CheckCircle2, ChevronRight, Download, FileInput, Upload, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { api, type ImportDateFormat, type ImportDestinationColumn, type ImportLinkMatch, type ImportMapping, type ImportRowOrder, type ImportSourceColumn } from "@/api/tauri";
+import { api, type ImportDateFormat, type ImportDestinationColumn, type ImportLinkMatch, type ImportMapping, type ImportRowReference, type ImportRowOrder, type ImportSourceColumn } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { permitsTable } from "@/lib/authz";
 import { allowedFieldValues } from "@/lib/forms/fieldChoices";
@@ -393,15 +393,26 @@ export default function ImportPage() {
     failureProblem?.column ? `${tr("import-problem-column")} ${failureProblem.column}` : "",
   ].filter(Boolean).join(", ") + (failureProblem?.received != null
     ? ` = ${failureProblem.received === "" ? tr("import-problem-empty") : `"${failureProblem.received}"`}` : "");
-  const failureLabels = ["error", "file", "database", "help"].map((label) => tr(`import-problem-${label}`) + ":");
+  const failureLabels = ["error", "file", "database", "help", "script", "inputs"].map((label) => tr(`import-problem-${label}`) + ":");
   const failureLabelWidth = Math.max(...failureLabels.map((label) => label.length)) + 2;
+  const openProblemRow = (row: ImportRowReference) => {
+    if (workspace.openExactRecord(row.profileName, row.table, row.rowId)) navigate("/record?view=form");
+  };
   const importFailure = progress?.status === "failed" ? (
     <>
             <p className="font-medium">{tr("import-failure-no-rows-message")}</p>
-            <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-xs">
+            <pre className="overflow-x-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-xs">
               <span className="text-destructive">{failureLabels[0].padEnd(failureLabelWidth)}{failureProblem?.title ?? ""}</span>
               {failureFile && `\n  ${failureLabels[1].padEnd(failureLabelWidth - 2)}${failureFile}`}
-              {failureProblem?.database && `\n  ${failureLabels[2].padEnd(failureLabelWidth - 2)}${failureProblem.database}`}
+              {(failureProblem?.database || failureProblem?.databaseRow) && `\n  ${failureLabels[2].padEnd(failureLabelWidth - 2)}${failureProblem.database || `${failureProblem.databaseRow!.table} "${failureProblem.databaseRow!.label}"`}`}
+              {failureProblem?.databaseRow && <Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" onClick={() => openProblemRow(failureProblem.databaseRow!)}>{tr("import-problem-open")}</Button>}
+              {failureProblem?.script && <>{`\n  ${failureLabels[4].padEnd(failureLabelWidth - 2)}${failureProblem.script}`}<Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" onClick={() => navigate(`/logic?${new URLSearchParams({ profile, table: progress.tableName, column: failureProblem.column ?? "" })}`)}>{tr("import-problem-open-script")}</Button></>}
+              {failureProblem?.scriptInputs.map((input, index) => <Fragment key={index}>
+                {`\n  ${index === 0 ? failureLabels[5].padEnd(failureLabelWidth - 2) : "".padEnd(failureLabelWidth - 2)}`}
+                {input.aggregate ? tr("import-problem-aggregate", { operation: input.aggregate, table: input.table, column: input.column, count: input.aggregatedRows, value: input.value })
+                  : `${input.row ? `${input.row.table} "${input.row.label}" → ` : ""}${input.column} = ${input.value}`}
+                {input.row && <Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" onClick={() => openProblemRow(input.row!)}>{tr("import-problem-open")}</Button>}
+              </Fragment>)}
               {failureProblem?.help && `\n  ${failureLabels[3].padEnd(failureLabelWidth - 2)}${failureProblem.help}`}
             </pre>
             {progress.failedData?.length > 0 && (

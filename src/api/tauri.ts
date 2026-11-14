@@ -259,6 +259,9 @@ export type ImportPreview = {
   missingRequired: string[];
   csv: string;
 };
+export type ImportRowReference = { profileName: string; table: string; rowId: string; label: string; column: string };
+export type ImportScriptInput = { table: string; column: string; value: string; row: ImportRowReference | null; aggregate: string; aggregatedRows: number };
+export type ImportProblem = { title: string; column: string | null; received: string | null; database: string | null; help: string | null; databaseRow: ImportRowReference | null; script: string; scriptInputs: ImportScriptInput[] };
 export type ImportProgress = {
   id: string;
   tableName: string;
@@ -270,7 +273,7 @@ export type ImportProgress = {
   rowsPerSecond: number | null;
   remainingSeconds: number | null;
   status: "running" | "succeeded" | "failed";
-  problem: { title: string; column: string | null; received: string | null; database: string | null; help: string | null } | null;
+  problem: ImportProblem | null;
   csvRow: number | null;
   failedData: Array<{ column: string; value: string }>;
 };

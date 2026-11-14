@@ -51,12 +51,42 @@ struct ImportProblem {
     received: Option<String>,
     database: Option<String>,
     help: Option<String>,
+    database_row: Option<ImportRowReference>,
+    script: String,
+    script_inputs: Vec<ImportScriptInput>,
 }
 
 impl ImportProblem {
     fn new(title: String) -> Self {
-        Self { title, column: None, received: None, database: None, help: None }
+        Self { title, column: None, received: None, database: None, help: None, database_row: None, script: String::new(), script_inputs: Vec::new() }
     }
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportRowReference {
+    profile_name: String,
+    table: String,
+    row_id: String,
+    label: String,
+    column: String,
+}
+
+impl From<common::proto::komp_ac::tables_data::ImportRowReference> for ImportRowReference {
+    fn from(row: common::proto::komp_ac::tables_data::ImportRowReference) -> Self {
+        Self { profile_name: row.profile_name, table: row.table, row_id: row.row_id.to_string(), label: row.label, column: row.column }
+    }
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportScriptInput {
+    table: String,
+    column: String,
+    value: String,
+    row: Option<ImportRowReference>,
+    aggregate: String,
+    aggregated_rows: i64,
 }
 
 #[derive(Clone, Serialize)]
@@ -1342,6 +1372,12 @@ fn import_error_problem(error: &anyhow::Error) -> ImportProblem {
                 received: problem.received,
                 database: (!problem.database.is_empty()).then_some(problem.database),
                 help: (!problem.help.is_empty()).then_some(problem.help),
+                database_row: problem.database_row.map(Into::into),
+                script: problem.script,
+                script_inputs: problem.script_inputs.into_iter().map(|input| ImportScriptInput {
+                    table: input.table, column: input.column, value: input.value,
+                    row: input.row.map(Into::into), aggregate: input.aggregate, aggregated_rows: input.aggregated_rows,
+                }).collect(),
             };
         }
         return ImportProblem::new(status.message().to_string());

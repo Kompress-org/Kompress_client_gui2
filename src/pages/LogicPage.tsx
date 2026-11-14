@@ -3,6 +3,7 @@ import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { CatalogFeature, supportsCatalogFeature, aggregateOperationLabel, ledgerEffectOperationLabel } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { SteelEditor } from "@/components/logic/SteelEditor";
 import { useLogicDrafts, logicDraft, type LogicDraft } from "@/stores/logicDrafts";
@@ -76,6 +77,14 @@ function dependencyLabel(dependency: FormScriptDependency): string {
 
 export default function LogicPage() {
   const ws = useWorkspace();
+  const [searchParams] = useSearchParams();
+  const appliedScriptLink = useRef("");
+  const linkedProfile = searchParams.get("profile");
+  const linkedTable = searchParams.get("table");
+  const linkedColumn = searchParams.get("column");
+  useEffect(() => {
+    if (linkedProfile && linkedTable) ws.setSelectedTable(linkedTable, linkedProfile);
+  }, [linkedProfile, linkedTable]);
   const [tables, setTables] = useState<string[]>([]);
   const auth = useAuth();
   const scope = JSON.stringify([auth.serverId, auth.userId]);
@@ -190,7 +199,16 @@ export default function LogicPage() {
     try {
       const response = await api.getTableScripts(parts.profile, parts.table);
       if (request !== scriptsRequest.current) return;
-      setScripts(formScriptsFromResponse(response));
+      const loaded = formScriptsFromResponse(response);
+      setScripts(loaded);
+      const scriptLink = JSON.stringify([linkedProfile, linkedTable, linkedColumn]);
+      if (linkedProfile === parts.profile && linkedTable === parts.table && linkedColumn && appliedScriptLink.current !== scriptLink) {
+        const item = loaded.find((candidate) => candidate.targetColumn === linkedColumn);
+        if (item) {
+          editScript(item);
+          appliedScriptLink.current = scriptLink;
+        }
+      }
     } catch (cause: any) {
       if (request !== scriptsRequest.current) return;
       setScriptsError(translateError(cause));
@@ -209,7 +227,7 @@ export default function LogicPage() {
     void loadScripts(selectedTable);
     return () => { metadataRequest.current += 1; scriptsRequest.current += 1; saveRequest.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedTable, scope]);
+  }, [selectedTable, scope, linkedProfile, linkedTable, linkedColumn]);
 
   function editScript(item: FormTableScript) {
     if ((script.length || description.length) && (script !== item.script || description !== item.description || targetColumn !== item.targetColumn)) {

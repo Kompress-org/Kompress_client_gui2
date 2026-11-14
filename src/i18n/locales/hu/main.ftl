@@ -1196,6 +1196,11 @@ import-problem-error = hiba
 import-problem-file = fájl
 import-problem-database = adatbázis
 import-problem-help = súgó
+import-problem-script = szkript
+import-problem-inputs = bemenetek
+import-problem-aggregate = { $operation }({ $table }.{ $column }) összesen { $count } soron = { $value }
+import-problem-open = Megnyitás
+import-problem-open-script = Szkript megnyitása
 import-problem-row = sor
 import-problem-column = oszlop
 import-problem-empty = (üres)

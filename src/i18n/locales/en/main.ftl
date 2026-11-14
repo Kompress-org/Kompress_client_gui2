@@ -1315,6 +1315,11 @@ import-problem-error = error
 import-problem-file = file
 import-problem-database = database
 import-problem-help = help
+import-problem-script = script
+import-problem-inputs = inputs
+import-problem-aggregate = { $operation }({ $table }.{ $column }) over { $count } rows = { $value }
+import-problem-open = Open
+import-problem-open-script = Open script
 import-problem-row = row
 import-problem-column = column
 import-problem-empty = (empty)
