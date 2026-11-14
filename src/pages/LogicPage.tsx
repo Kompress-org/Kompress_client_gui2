@@ -1,14 +1,16 @@
 import { translateSystemMessage } from "@/i18n";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
-import { CatalogFeature, supportsCatalogFeature, aggregateOperationLabel, ledgerEffectOperationLabel } from "@/lib/protocolEnums";
+import { CatalogFeature, supportsCatalogFeature } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { SteelEditor } from "@/components/logic/SteelEditor";
+import { ProfileScriptBrowser } from "@/components/logic/ProfileScriptBrowser";
+import { ScriptDetails } from "@/components/logic/ScriptDetails";
 import { useLogicDrafts, logicDraft, type LogicDraft } from "@/stores/logicDrafts";
 import { useAuth, useWorkspace } from "@/stores/app";
-import { formScriptsFromResponse, type FormScriptDependency, type FormTableScript } from "@/lib/forms/scripts";
+import { formScriptsFromResponse, type FormTableScript } from "@/lib/forms/scripts";
 import { diagnoseSteel, type SteelColumn } from "@/lib/forms/steelEditor";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -69,15 +71,9 @@ function obviousSteelIssue(source: string): string | null {
   return issue ? tr("logic-diagnostic-location", { message: issue.message, line: issue.startPosition.line, column: issue.startPosition.column }) : null;
 }
 
-function dependencyLabel(dependency: FormScriptDependency): string {
-  if (dependency.kind.kind === "columnAccess") return tr("ui-value1-column", { value1: dependency.targetTable ? `${dependency.targetTable}.` : "", column: dependency.kind.column });
-  if (dependency.kind.kind === "relatedAggregate") return tr("ui-operation-value2-via-viatable", { operation: aggregateOperationLabel(dependency.kind.operation), value2: dependency.kind.column ? ` ${dependency.kind.column}` : "", viaTable: dependency.kind.viaTable });
-  return tr("ui-operation-column", { operation: ledgerEffectOperationLabel(dependency.kind.operation), column: dependency.kind.column });
-}
-
 export default function LogicPage() {
   const ws = useWorkspace();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const appliedScriptLink = useRef("");
   const linkedProfile = searchParams.get("profile");
   const linkedTable = searchParams.get("table");
@@ -154,34 +150,26 @@ export default function LogicPage() {
 
   useEffect(() => {
     let cancelled = false;
-    api.getProfileTree().then(async (tree: any) => {
+    api.getProfileTree().then((tree: any) => {
       if (cancelled) return;
       setProfileTree(tree);
-      const list: string[] = [];
-      const profiles = tree?.profiles ?? [];
-      const details = await Promise.all(profiles.map((profile: any) => api.getProfileDetails(profile.name)));
-      if (cancelled) return;
-      for (const [index, profile] of profiles.entries()) {
-        for (const table of (details[index] as any).tables ?? []) {
-          if (supportsCatalogFeature(table, CatalogFeature.Scripts)) list.push(`${table.profile_name || profile.name}.${table.name}`);
-        }
-      }
-      const sorted = Array.from(new Set(list)).sort();
-      setTables(sorted);
     }).catch(() => {});
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [scope]);
 
   async function loadMetadata(selection: string) {
     const parts = tableParts(selection.trim());
     const request = ++metadataRequest.current;
+    setTables([]);
     if (!parts) { setColumns([]); setColumnsError(""); setColumnsBusy(false); return; }
     setColumnsBusy(true);
     setColumnsError("");
     const [structure, details] = await Promise.allSettled([api.getTableStructure(parts.profile, parts.table), api.getProfileDetails(parts.profile)]);
     if (request !== metadataRequest.current) return;
     profileDetails.current = details.status === "fulfilled" ? details.value : undefined;
+    const definition = (profileDetails.current?.tables ?? []).find((table: any) => table.name === parts.table);
+    setTables(definition && supportsCatalogFeature(definition, CatalogFeature.Scripts) ? [selection] : []);
     const nextColumns = columnsFromResponses(structure.status === "fulfilled" ? structure.value : undefined, details.status === "fulfilled" ? details.value : undefined, parts.table);
     setColumns(nextColumns);
     setTargetColumn((current) => current || (nextColumns[0]?.name ?? ""));
@@ -309,16 +297,24 @@ export default function LogicPage() {
           title={tr("nav-table-logic")}
           description={tr("gui-create-or-replace-computed-column-steel-scripts-with-ed")}
         />
-        <RefreshButton
-          className="shrink-0"
-          label={tr("gui-refresh-table")}
-          loading={scriptsBusy || columnsBusy || busy}
-          onRefresh={() => Promise.all([loadMetadata(selectedTable), loadScripts(selectedTable)])}
-        />
+        {selectedTable && <div className="flex flex-wrap gap-2">
+          <Button variant="outline" disabled={busy} onClick={() => {
+            if (!ws.selectedProfile && parts) ws.setSelectedProfile(parts.profile);
+            setSearchParams({});
+            ws.setSelectedTable("", "");
+          }}>{tr("logic-all-profile-scripts")}</Button>
+          <RefreshButton
+            className="shrink-0"
+            label={tr("gui-refresh-table")}
+            loading={scriptsBusy || columnsBusy || busy}
+            onRefresh={() => Promise.all([loadMetadata(selectedTable), loadScripts(selectedTable)])}
+          />
+        </div>}
       </PageHeaderRow>
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {ok && <FeedbackAlert tone="success">{ok}</FeedbackAlert>}
 
+      {selectedTable ? <>
       <Card>
         <CardHeader>
           <CardTitle className="flex flex-wrap items-center gap-2">
@@ -379,27 +375,7 @@ export default function LogicPage() {
                       {tr("gui-edit")}
                     </Button>
                   </div>
-                  {item.dependencies.length > 0 ? (
-                    <div
-                      className="flex flex-wrap gap-1"
-                      aria-label={tr("logic-dependencies-for", { column: item.targetColumn })}
-                    >
-                      {item.dependencies.map((dependency, dependencyIndex) => (
-                        <Badge
-                          key={`${dependencyLabel(dependency)}-${dependencyIndex}`}
-                          variant="secondary"
-                          className="font-normal"
-                        >
-                          {dependencyLabel(dependency)}
-                        </Badge>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className={uiText.hint}>{tr("gui-no-stored-dependencies")}</p>
-                  )}
-                  <div className="max-w-full overflow-x-auto rounded border bg-muted">
-                    <pre className="min-w-max p-2 font-mono text-xs whitespace-pre">{item.script}</pre>
-                  </div>
+                  <ScriptDetails item={item} />
                 </div>
               ))}
             </div>
@@ -536,6 +512,19 @@ export default function LogicPage() {
           </form>
         </CardContent>
       </Card>
+      </> : <ProfileScriptBrowser
+        key={JSON.stringify([scope, ws.selectedProfile])}
+        profile={ws.selectedProfile}
+        onEdit={(table, item) => {
+          appliedScriptLink.current = "";
+          ws.setSelectedTable(table.table, table.profile);
+          setSearchParams({ profile: table.profile, table: table.table, column: item.targetColumn });
+        }}
+        onCreate={(table) => {
+          ws.setSelectedTable(table.table, table.profile);
+          setSearchParams({ profile: table.profile, table: table.table });
+        }}
+      />}
     </PageLayout>
   );
 }
