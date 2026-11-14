@@ -457,7 +457,8 @@ pub async fn inspect_import_csv(
                     let field_type = FieldType::parse(&column.field_type).ok()?;
                     sort_kind(field, cell_kind, &field_type)
                 }).is_some(),
-            required: field.required,
+            // A calculated column left out is calculated, so it is never required.
+            required: field.required && !field.calculated,
             link: field.link.is_some(),
             module_reference: field.module_reference,
             link_target: field
@@ -893,6 +894,18 @@ async fn prepare_import(
         .map_err(crate::commands::command_error)?;
     let schema = client.get_table_structure(profile_name.to_string(), table_name.to_string())
         .await.map_err(crate::commands::command_error)?;
+    prepare_import_rows(source, descriptor, schema, date_format, mappings, row_order)
+}
+
+fn prepare_import_rows(
+    source: ImportSource,
+    descriptor: GetTableImportDescriptorResponse,
+    schema: common::proto::komp_ac::table_structure::TableStructureResponse,
+    date_format: ImportDateFormat,
+    mappings: &[ImportMapping],
+    row_order: ImportRowOrder,
+) -> Result<PreparedImport, String> {
+    let table_name = descriptor.table_name.clone();
     let cell_kinds = schema.columns.iter().map(|column| common::proto::komp_ac::common::CellKind::try_from(column.cell_kind).map(|kind| (column.name.clone(), kind)).map_err(|error| error.to_string())).collect::<Result<HashMap<_, _>, _>>()?;
     let field_types: HashMap<String, String> = schema.columns.iter().map(|column| (column.name.clone(), column.field_type.clone())).collect();
     let money_columns = schema.columns.iter().filter(|column| !column.currency_column.is_empty()).map(|column| (column.name.clone(), column.clone())).collect();
@@ -1011,7 +1024,7 @@ async fn prepare_import(
     let selected_fields = importable
         .iter()
         .filter(|field| {
-            (field.writable && !field.system)
+            (field.writable && !field.system && !field.calculated)
                 || sources_by_key.contains_key(&destination_key(field))
                 || defaults_by_key.contains_key(&destination_key(field))
         })
@@ -1402,6 +1415,37 @@ fn failed_row_index(error: &anyhow::Error) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prepare_import_rows_omits_only_unmapped_calculated_fields() {
+        let field = |id, name: &str, calculated| ImportFieldDescriptor {
+            column_id: id, name: name.into(), logical_type: "text".into(),
+            writable: true, calculated, required: calculated, may_omit: calculated,
+            ..Default::default()
+        };
+        let fields = vec![field(1, "input", false), field(2, "total", true), field(3, "note", false)];
+        for mapped in [false, true] {
+            let mut mappings = vec![ImportMapping {
+                destination_key: destination_key(&fields[0]), source_position: Some(1),
+                default_value: None, link_match: None,
+            }];
+            if mapped {
+                mappings.push(ImportMapping {
+                    destination_key: destination_key(&fields[1]), source_position: Some(2),
+                    default_value: None, link_match: None,
+                });
+            }
+            let prepared = prepare_import_rows(
+                ImportSource { header: vec!["input".into(), "total".into()], rows: vec![vec!["value".into(), "".into()]] },
+                GetTableImportDescriptorResponse { table_name: "items".into(), fields: fields.clone(), ..Default::default() },
+                Default::default(), ImportDateFormat::YyyyMmDd, &mappings, ImportRowOrder::File,
+            ).unwrap();
+            assert_eq!(prepared.columns, if mapped { vec!["input", "total", "note"] } else { vec!["input", "note"] });
+            assert_eq!(prepared.rows, if mapped { vec![vec!["value", "", ""]] } else { vec![vec!["value", ""]] });
+            assert_eq!(prepared.empty_columns, vec!["note"]);
+            assert!(prepared.missing_required.is_empty());
+        }
+    }
 
     #[test]
     fn completed_import_duration_stops_at_completion() {
