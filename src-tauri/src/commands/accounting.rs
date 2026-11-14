@@ -453,11 +453,7 @@ pub(crate) fn format_account_number(number: &str) -> String {
 
 #[tauri::command]
 pub fn normalize_account_number(value: String) -> Result<String, String> {
-    let number = value.replace('/', "");
-    if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err("Account number must contain ASCII digits only (0–9)".into());
-    }
-    Ok(number)
+    common::account_number::normalize_account_number(&value)
 }
 
 #[tauri::command]

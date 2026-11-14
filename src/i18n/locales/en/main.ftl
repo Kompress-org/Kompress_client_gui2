@@ -3110,6 +3110,7 @@ accounting-carry-issue-missing-target = Target account { $account } of line { $l
 accounting-carry-issue-quantity = Line { $lines } puts { $quantity } { $denomination } on account { $account }, which is not kept in { $denomination }; the quantity is not carried.
 accounting-carry-issue-fixed-from-zero = Line { $lines } takes a fixed amount from accounts that hold nothing.
 accounting-carry-issue-matches-nothing = Line { $lines } reads no account of the previous year. Check its conditions.
+accounting-carry-issue-unbalanced = Carry-forward does not balance: difference { $amount } { $currency }
 accounting-carry-not-balanced = The opening does not balance. Difference: { $amount } { $currency }
 accounting-state = State
 accounting-current = Current

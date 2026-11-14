@@ -13,6 +13,7 @@ export const CARRY_ISSUE_MISSING_TARGET = 4;
 export const CARRY_ISSUE_QUANTITY_NOT_CARRIED = 5;
 export const CARRY_ISSUE_FIXED_FROM_ZERO = 6;
 export const CARRY_ISSUE_MATCHES_NOTHING = 7;
+export const CARRY_ISSUE_UNBALANCED = 8;
 
 export type AccountingPeriod = {
   id: string;

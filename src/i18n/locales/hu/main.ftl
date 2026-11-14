@@ -2873,6 +2873,7 @@ accounting-carry-issue-missing-target = A(z) { $lines } sor { $account } célsz�
 accounting-carry-issue-quantity = A(z) { $lines } sor { $quantity } { $denomination } mennyiséget tesz a(z) { $account } számlára, amely nem { $denomination } pénznemben vezetett; a mennyiség nem kerül át.
 accounting-carry-issue-fixed-from-zero = A(z) { $lines } sor fix összeget vesz olyan számlákról, amelyeken nincs semmi.
 accounting-carry-issue-matches-nothing = A(z) { $lines } sor az előző év egyetlen számláját sem olvassa. Ellenőrizze a feltételeit.
+accounting-carry-issue-unbalanced = Az egyenlegek átvitele nincs egyensúlyban: eltérés { $amount } { $currency }
 accounting-carry-not-balanced = A nyitás nincs egyensúlyban. Eltérés: { $amount } { $currency }
 accounting-state = Állapot
 accounting-current = Aktuális

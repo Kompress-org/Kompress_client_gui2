@@ -3129,6 +3129,7 @@ accounting-carry-issue-missing-target = Cieľový účet { $account } riadku { $
 accounting-carry-issue-quantity = Riadok { $lines } dáva { $quantity } { $denomination } na účet { $account }, ktorý sa nevedie v { $denomination }; množstvo sa neprenáša.
 accounting-carry-issue-fixed-from-zero = Riadok { $lines } berie pevnú sumu z účtov, na ktorých nič nie je.
 accounting-carry-issue-matches-nothing = Riadok { $lines } nečíta žiaden účet predchádzajúceho roka. Skontrolujte jeho podmienky.
+accounting-carry-issue-unbalanced = Prenos zostatkov nie je vyrovnaný: rozdiel { $amount } { $currency }
 accounting-carry-not-balanced = Otvorenie nie je vyrovnané. Rozdiel: { $amount } { $currency }
 accounting-state = Stav
 accounting-current = Aktuálny

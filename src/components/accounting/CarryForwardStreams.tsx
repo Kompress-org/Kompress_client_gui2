@@ -2,7 +2,7 @@ import { AccountNumber, useAccountLabels } from "@/components/accounting/Account
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/api/tauri";
 import { translateError, useTranslation } from "@/i18n";
-import { CARRY_FORWARD_LINES, CARRY_ISSUE_FIXED_FROM_ZERO, CARRY_ISSUE_LEFT_BEHIND, CARRY_ISSUE_MATCHES_NOTHING, CARRY_ISSUE_MISSING_TARGET, CARRY_ISSUE_QUANTITY_NOT_CARRIED, CARRY_ISSUE_REST_CONFLICT, CARRY_ISSUE_USED_TWICE, OPENING_FINAL, type CarryForward, type CarryForwardIssue } from "@/lib/accounting";
+import { CARRY_FORWARD_LINES, CARRY_ISSUE_FIXED_FROM_ZERO, CARRY_ISSUE_LEFT_BEHIND, CARRY_ISSUE_MATCHES_NOTHING, CARRY_ISSUE_MISSING_TARGET, CARRY_ISSUE_QUANTITY_NOT_CARRIED, CARRY_ISSUE_REST_CONFLICT, CARRY_ISSUE_UNBALANCED, CARRY_ISSUE_USED_TWICE, OPENING_FINAL, type CarryForward, type CarryForwardIssue } from "@/lib/accounting";
 import { isBalanced } from "@/lib/accountingWorkspace";
 import { amountOf } from "@/lib/money";
 import { assignAccount, buildStreams, type CarryLine, type CarryLineShape, type CarrySign, type SimpleLine, type Stream, type StreamEntry, type TypedLine } from "@/lib/carryForwardStreams";
@@ -29,6 +29,7 @@ const ACCOUNT_ISSUES = {
   [CARRY_ISSUE_QUANTITY_NOT_CARRIED]: "accounting-carry-issue-quantity",
   [CARRY_ISSUE_FIXED_FROM_ZERO]: "accounting-carry-issue-fixed-from-zero",
   [CARRY_ISSUE_MATCHES_NOTHING]: "accounting-carry-issue-matches-nothing",
+  [CARRY_ISSUE_UNBALANCED]: "accounting-carry-issue-unbalanced",
 } as const;
 
 /** A line in plain words: what it reads, and its limits. */

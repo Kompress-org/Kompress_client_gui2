@@ -1068,8 +1068,20 @@ fn convert_import_rows(
                     } else {
                         raw.trim()
                     };
+                    let field_type = prepared.field_types.get(column)
+                        .ok_or_else(|| (row_index, column.clone(), "Missing column field type".to_string()))?;
+                    let field_type = FieldType::parse(field_type)
+                        .map_err(|error| (row_index, column.clone(), error.to_string()))?;
+                    // A reference names its account by number or by id; the
+                    // column that defines the account always holds its number.
+                    let account_number = if field.module_reference {
+                        prepared.reference_match == ImportReferenceMatch::Key
+                    } else {
+                        field.link.is_none()
+                            && common::account_number::is_account_number_column(&field_type, &field.generated_from)
+                    };
                     let normalized_account;
-                    let raw = if field.module_reference && prepared.reference_match == ImportReferenceMatch::Key && !raw.is_empty() {
+                    let raw = if account_number && !raw.is_empty() {
                         normalized_account = super::accounting::normalize_account_number(raw.to_owned())
                             .map_err(|error| (row_index, column.clone(), error))?;
                         normalized_account.as_str()
@@ -1091,10 +1103,6 @@ fn convert_import_rows(
                             format!("Column '{}' must contain a positive account ID.", column),
                         ));
                     }
-                    let field_type = prepared.field_types.get(column)
-                        .ok_or_else(|| (row_index, column.clone(), "Missing column field type".to_string()))?;
-                    let field_type = FieldType::parse(field_type)
-                        .map_err(|error| (row_index, column.clone(), error.to_string()))?;
                     let links = if prepared.link_matches.iter().any(|link_match| &link_match.link_column == column) {
                         common::cell_input::ImportedLinks::Labels
                     } else {
@@ -1428,6 +1436,25 @@ mod tests {
                 komp_app::value::convert_input_value(account, common::proto::komp_ac::common::CellKind::Text, &FieldType::Text, "", "category").unwrap()
             );
         }
+    }
+
+    #[test]
+    fn the_column_defining_an_account_is_sent_as_digits() {
+        let mut prepared = link_import("311/40/2", false);
+        let field = prepared.fields.get_mut("category").unwrap();
+        field.storage_type = "TEXT".to_string();
+        field.logical_type = "account".to_string();
+        field.link = None;
+        prepared.field_types.insert("category".into(), "account".into());
+        prepared.cell_kinds.insert("category".into(), common::proto::komp_ac::common::CellKind::Text);
+
+        let rows =
+            convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
+
+        assert_eq!(
+            rows[0].data["category"],
+            komp_app::value::convert_input_value("311402", common::proto::komp_ac::common::CellKind::Text, &FieldType::Text, "", "category").unwrap()
+        );
     }
 
     #[test]
