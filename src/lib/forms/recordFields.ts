@@ -111,24 +111,16 @@ export function buildRecordFieldDefinitions(
     }
   }
 
-  for (const candidate of profileDetails?.tables ?? []) {
-    const dependencies: any[] = candidate.depends_on ?? candidate.dependsOn ?? [];
-    for (const dependency of dependencies) {
-      const dependencyTable = typeof dependency === "string" ? dependency : (dependency.table_name ?? dependency.tableName ?? "");
-      if (dependencyTable !== tableName) continue;
-      const childTable = candidate.name;
-      const dataKey = `__child_${childTable}`;
-      if (definitions.some((definition) => definition.dataKey === dataKey)) continue;
-      definitions.push({
-        originalDisplayName: childTable,
-        displayName: `${childTable}${tr("record-field-children-suffix")}`,
-        dataKey,
-        dataType: "count",
-        childReference: { table: childTable, column: dependency.column_name ?? dependency.columnName ?? "" },
-        isLink: false,
-        isComputed: true,
-      });
-    }
+  for (const { table, column } of tableDetail?.child_references ?? []) {
+    definitions.push({
+      originalDisplayName: table,
+      displayName: `${table}${tr("record-field-children-suffix")}`,
+      dataKey: `__child_${table}_${column}`,
+      dataType: "count",
+      childReference: { table, column },
+      isLink: false,
+      isComputed: true,
+    });
   }
 
   for (const companion of definitions.filter((field) => field.companySource)) {

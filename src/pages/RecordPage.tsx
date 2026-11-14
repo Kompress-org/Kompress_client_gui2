@@ -551,11 +551,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
           const beh: any = behaviors[def.dataKey];
           if (def.isComputed || def.linkedValue || def.fixedCurrency || beh?.generated_from?.includes(".")) next.serverOwnedFields.add(idx);
         });
-        // child references from catalog depends_on — reverse FKs showing count
-        const catalogTables: any[] = (details?.tables ?? []);
-        // fallback: try profile_tree via catalog fetch if details lacks depends_on
-        const dependsOn: any[] = detailForBookkeeping?.depends_on ?? detailForBookkeeping?.dependsOn ?? [];
-        void dependsOn;
         // child refs are view-only counts; scan defs for __child_ convention if present
         defs.forEach((def, idx) => {
           if (def.dataKey.startsWith("__child_")) next.childReferenceFields.add(idx);

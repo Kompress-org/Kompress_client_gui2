@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use common::proto::komp_ac::table_definition::ManagedTableKind;
+use common::proto::komp_ac::table_definition::{profile_tree_response, ManagedTableKind, TableDetail};
 use tauri::State;
 
 pub(super) fn parse_managed_table_kind(value: i32) -> Result<ManagedTableKind, String> {
@@ -72,6 +72,48 @@ mod tests {
         assert_eq!(kind("account", "", false), (serde_json::Value::Null, true.into()));
         assert_eq!(kind("text", "", true), (serde_json::Value::Null, true.into()));
         assert_eq!(kind("", "", false), (serde_json::Value::Null, false.into()));
+    }
+
+    fn child_references_for_parent(profile_name: &str, global: bool) -> serde_json::Value {
+        let tables = vec![TableDetail {
+            name: "Parent".into(),
+            profile_name: profile_name.into(),
+            global,
+            ..Default::default()
+        }];
+        let catalog = vec![profile_tree_response::Table {
+            name: "Child".into(),
+            depends_on: vec![
+                profile_tree_response::Dependency { table_name: "Parent".into(), column_name: "first".into() },
+                profile_tree_response::Dependency { table_name: "parent".into(), column_name: "wrong_case".into() },
+                profile_tree_response::Dependency { table_name: "Parent".into(), column_name: "second".into() },
+            ],
+            ..Default::default()
+        }];
+        let mut details = serde_json::json!({ "tables": [{}] });
+        add_child_references("billing", &tables, &catalog, &mut details).unwrap();
+        details["tables"][0]["child_references"].clone()
+    }
+
+    #[test]
+    fn two_child_links_create_two_references_in_catalog_order() {
+        assert_eq!(child_references_for_parent("billing", false), serde_json::json!([
+            { "table": "Child", "column": "first" },
+            { "table": "Child", "column": "second" },
+        ]));
+    }
+
+    #[test]
+    fn another_profiles_non_global_parent_has_no_child_references() {
+        assert_eq!(child_references_for_parent("other", false), serde_json::json!([]));
+    }
+
+    #[test]
+    fn global_parent_has_child_references() {
+        assert_eq!(child_references_for_parent("other", true), serde_json::json!([
+            { "table": "Child", "column": "first" },
+            { "table": "Child", "column": "second" },
+        ]));
     }
 
     #[test]
@@ -286,16 +328,52 @@ pub async fn get_profile_details(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let resp = client
-        .get_profile_details(profile_name)
+        .get_profile_details(profile_name.clone())
         .await
         .map_err(crate::commands::command_error)?;
     for table in &resp.tables {
         parse_managed_table_kind(table.table_kind)?;
     }
+    let catalog = client
+        .get_table_catalog(catalog_profile_name(Some(profile_name.clone())))
+        .await
+        .map_err(crate::commands::command_error)?;
+    for table in &catalog.tables {
+        parse_managed_table_kind(table.table_kind)?;
+    }
     let mut details = serde_json::to_value(&resp).map_err(crate::commands::command_error)?;
+    add_child_references(&profile_name, &resp.tables, &catalog.tables, &mut details)?;
     add_linked_value_sources(&resp.tables, &mut details)?;
     add_column_kinds(&resp.tables, &mut details)?;
     Ok(details)
+}
+
+fn add_child_references(
+    requested_profile: &str,
+    tables: &[TableDetail],
+    catalog: &[profile_tree_response::Table],
+    details: &mut serde_json::Value,
+) -> Result<(), String> {
+    let Some(table_values) = details["tables"].as_array_mut() else {
+        return Ok(());
+    };
+    for (table, table_value) in tables.iter().zip(table_values) {
+        let mut children = Vec::new();
+        if table.global || table.profile_name == requested_profile {
+            for candidate in catalog {
+                for dependency in &candidate.depends_on {
+                    if dependency.table_name == table.name {
+                        children.push(serde_json::json!({
+                            "table": candidate.name,
+                            "column": dependency.column_name,
+                        }));
+                    }
+                }
+            }
+        }
+        table_value["child_references"] = children.into();
+    }
+    Ok(())
 }
 
 /// Gives every declared column its `account_number` and `link_target`.
