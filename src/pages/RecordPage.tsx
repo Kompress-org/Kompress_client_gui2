@@ -1468,10 +1468,10 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       const data: Record<string, unknown> = {};
       form.fields.forEach((f, idx) => {
         if (f.dataKey.startsWith("__child_")) return;
-        if (f.sourceCurrency || form.quantityLedgerFields.has(idx) || (f.isComputed || form.serverOwnedFields.has(idx)) && !f.sourcedCurrency) return;
+        if (form.quantityLedgerFields.has(idx) || (f.isComputed || form.serverOwnedFields.has(idx)) && !f.sourcedCurrency && !f.sourceCurrency) return;
         // The shared Rust runtime adds computed Steel targets before submission
         if (tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === f.dataKey)) return;
-        if (conversionInputLocked(form.fields, f, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "")
+        if (!f.sourceCurrency && conversionInputLocked(form.fields, f, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "")
           && form.values[idx] === form.baselineValues[idx]) return;
         data[f.dataKey] = form.values[idx] ?? "";
       });
