@@ -1,5 +1,5 @@
 import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
-import type { ConversionDefinition } from "@/api/tauri";
+import type { ConversionDefinition, TableDeletionPlan } from "@/api/tauri";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/components/design/LedgerPostingFields";
 import { actionIn } from "@/lib/keybindings";
 import { PageLayout } from "@/components/layout/PageLayout";
@@ -227,6 +227,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     : !blueprintTarget.trim() ? "blueprint-review-target-required"
     : blueprintCatalogLoading ? "blueprint-review-loading" : null;
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deletionPlan, setDeletionPlan] = useState<{ key: string; plan: TableDeletionPlan } | null>(null);
+  const deletionPlanKey = JSON.stringify([profile, table]);
+  const currentDeletionPlan = deletionPlan?.key === deletionPlanKey ? deletionPlan.plan : null;
+  const deletionPlanRequest = useRef(0);
   const [deleteProfileConfirmation, setDeleteProfileConfirmation] = useState("");
   const [deletedProfileSuccess, setDeletedProfileSuccess] = useState<string | null>(null);
   const [stagedAliases, setStagedAliases] = useState<Record<string, string>>({});
@@ -277,6 +281,19 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     || (tab === "indexes" && canSetIndexes)
     || (tab === "danger" && canDeleteTable)
     || (tab === "data-entry" && canSetDataEntry) ? tab : "general";
+  useEffect(() => {
+    const request = ++deletionPlanRequest.current;
+    setDeletionPlan(null);
+    setDeleteConfirmation("");
+    if (visibleTab !== "danger" || !table || !canDeleteTable) return;
+    void api.getTableDeletionPlan(profile, table).then((plan) => {
+      if (deletionPlanRequest.current === request) setDeletionPlan({ key: deletionPlanKey, plan });
+    }).catch((error) => {
+      if (deletionPlanRequest.current === request) setError(translateError(error));
+    });
+    return () => { ++deletionPlanRequest.current; };
+  }, [profile, table, visibleTab, canDeleteTable, deletionPlanKey]);
+
   const editingPhysicalDefinition = visibleTab === "physical" && canReplaceDefinition && !hasData;
   const physicalOriginal = useMemo(() => initialPhysicalEntries(columns), [columns]);
   const physicalRetainedIds = new Set(physicalRows.filter((row) => row.kind === "existing").map((row) => row.column.column_id));
@@ -1229,15 +1246,33 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError(tr("msg-system-tables-cannot-be-deleted"));
       return;
     }
+    if (!currentDeletionPlan || currentDeletionPlan.blockers.length) return;
+    const request = deletionPlanRequest.current;
+    const reviewedRevision = currentDeletionPlan.tableRevision;
     setBusy(true);
+    async function reloadDeletionPlan() {
+      if (deletionPlanRequest.current !== request) return;
+      setDeletionPlan(null);
+      setDeleteConfirmation("");
+      try {
+        const plan = await api.getTableDeletionPlan(profile, table);
+        if (deletionPlanRequest.current === request) setDeletionPlan({ key: deletionPlanKey, plan });
+      } catch (error) {
+        if (deletionPlanRequest.current === request) setError(translateError(error));
+      }
+    }
     try {
-      const res: any = await api.deleteTable(profile, table);
+      const res = await api.deleteTable(profile, table, reviewedRevision);
       if (res.success) {
         setOk(tr("dynamic-table-table-deleted", { table: table }));
         ws.setSelectedTable("", "");
-      } else setError(res.message ? translateError(res.message) : tr("ui-the-delete-was-refused"));
+      } else {
+        setError(res.message ? translateError(res.message) : tr("ui-the-delete-was-refused"));
+        await reloadDeletionPlan();
+      }
     } catch (e: any) {
       setError(translateError(e));
+      await reloadDeletionPlan();
     } finally {
       setBusy(false);
     }
@@ -2735,16 +2770,46 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 <CardDescription>{tr("td-delete-hint")}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
-                <div className="space-y-1.5">
+                {!currentDeletionPlan && <p className="text-sm text-muted-foreground">{tr("td-delete-plan-loading")}</p>}
+                {currentDeletionPlan && currentDeletionPlan.blockers.length > 0 && (
+                  <div className="space-y-2">
+                    <p>{tr("td-delete-blocked", { table })}</p>
+                    <ul className="max-h-64 overflow-y-auto list-disc pl-5 text-sm space-y-1">
+                      {currentDeletionPlan.blockers.map((blocker, index) => (
+                        <li key={index}>{tr(`td-delete-blocker-${blocker.kind}`, {
+                          table: blocker.profileName && blocker.profileName !== profile
+                            ? tr("td-delete-qualified-table", { profile: blocker.profileName, table: blocker.table }) : blocker.table,
+                          column: blocker.column,
+                          message: translateSystemMessage(blocker.message),
+                        })}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {currentDeletionPlan && !currentDeletionPlan.blockers.length && currentDeletionPlan.removals.length > 0 && (
+                  <div className="space-y-2">
+                    <p>{tr("td-delete-removes", { table })}</p>
+                    <ul className="max-h-64 overflow-y-auto list-disc pl-5 text-sm space-y-1 break-words">
+                      {(["script", "validationRule"] as const).map((kind) => {
+                        const removals = currentDeletionPlan.removals.filter((removal) => removal.kind === kind);
+                        return removals.length > 0 && <li key={kind}>{tr(`td-delete-removals-${kind}`, {
+                          columns: removals.map((removal) => kind === "script" && removal.description
+                            ? `${removal.column} (${removal.description})` : removal.column).join(", "),
+                        })}</li>;
+                      })}
+                    </ul>
+                  </div>
+                )}
+                {currentDeletionPlan && !currentDeletionPlan.blockers.length && <div className="space-y-1.5">
                   <Label htmlFor="delete-table-confirmation">
                     {tr("dynamic-type-table-to-confirm-deletion", { table: normalizedDeleteTarget })}
                   </Label>
                   <code className="block rounded-md border bg-muted px-3 py-2 text-sm font-semibold select-all">
                     {normalizedDeleteTarget}
                   </code>
-                </div>
+                </div>}
                 <div className="flex flex-wrap gap-2">
-                  <Input
+                  {currentDeletionPlan && !currentDeletionPlan.blockers.length && <Input
                     id="delete-table-confirmation"
                     value={deleteConfirmation}
                     onChange={(e) => {
@@ -2756,10 +2821,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
-                  />
+                  />}
                   <Button
                     variant="destructive"
-                    disabled={busy || !normalizedDeleteTarget || normalizedDeleteConfirmation !== normalizedDeleteTarget || !canDeleteTable}
+                    disabled={busy || !currentDeletionPlan || !!currentDeletionPlan.blockers.length || !normalizedDeleteTarget || normalizedDeleteConfirmation !== normalizedDeleteTarget || !canDeleteTable}
                     onClick={doDelete}
                   >
                     {busy ? tr("msg-deleting") : tr("msg-delete-this-table")}

@@ -219,6 +219,7 @@ pub fn run() {
             commands::design::apply_invoice_template_table,
             commands::design::put_table_definition,
             commands::design::add_table_columns,
+            commands::design::get_table_deletion_plan,
             commands::design::delete_table,
             commands::design::delete_profile,
             commands::design::copy_profile,

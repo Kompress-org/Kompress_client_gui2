@@ -277,11 +277,110 @@ pub async fn add_table_columns(
     serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TableDeletionRemovalKind {
+    Script,
+    ValidationRule,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TableDeletionBlockerKind {
+    HasRows,
+    RowHistory,
+    IncomingLink,
+    LinkedValueSource,
+    ScriptReads,
+    LedgerPosting,
+    CarriedTable,
+    Module,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableDeletionRemoval {
+    kind: TableDeletionRemovalKind,
+    column: String,
+    description: String,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableDeletionBlocker {
+    kind: TableDeletionBlockerKind,
+    profile_name: String,
+    table: String,
+    column: String,
+    message: String,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableDeletionPlan {
+    table_revision: i64,
+    removals: Vec<TableDeletionRemoval>,
+    blockers: Vec<TableDeletionBlocker>,
+}
+
+fn invalid_table_deletion_plan() -> String {
+    crate::commands::command_error(serde_json::json!({
+        "i18n_key": "td-delete-plan-invalid",
+    }).to_string())
+}
+
+#[tauri::command]
+pub async fn get_table_deletion_plan(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+) -> Result<TableDeletionPlan, String> {
+    use common::proto::komp_ac::table_definition as proto;
+    let (channel, token) = {
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let plan = client
+        .get_table_deletion_plan(proto::GetTableDeletionPlanRequest { profile_name, table_name })
+        .await
+        .map_err(crate::commands::command_error)?;
+    let removals = plan.removals.into_iter().map(|removal| {
+        let kind = match proto::TableDeletionRemovalKind::try_from(removal.kind)
+            .map_err(|_| invalid_table_deletion_plan())? {
+            proto::TableDeletionRemovalKind::Script => TableDeletionRemovalKind::Script,
+            proto::TableDeletionRemovalKind::ValidationRule => TableDeletionRemovalKind::ValidationRule,
+            proto::TableDeletionRemovalKind::Unspecified => return Err(invalid_table_deletion_plan()),
+        };
+        Ok(TableDeletionRemoval { kind, column: removal.column, description: removal.description })
+    }).collect::<Result<Vec<_>, String>>()?;
+    let blockers = plan.blockers.into_iter().map(|blocker| {
+        let kind = match proto::TableDeletionBlockerKind::try_from(blocker.kind)
+            .map_err(|_| invalid_table_deletion_plan())? {
+            proto::TableDeletionBlockerKind::HasRows => TableDeletionBlockerKind::HasRows,
+            proto::TableDeletionBlockerKind::RowHistory => TableDeletionBlockerKind::RowHistory,
+            proto::TableDeletionBlockerKind::IncomingLink => TableDeletionBlockerKind::IncomingLink,
+            proto::TableDeletionBlockerKind::LinkedValueSource => TableDeletionBlockerKind::LinkedValueSource,
+            proto::TableDeletionBlockerKind::ScriptReads => TableDeletionBlockerKind::ScriptReads,
+            proto::TableDeletionBlockerKind::LedgerPosting => TableDeletionBlockerKind::LedgerPosting,
+            proto::TableDeletionBlockerKind::CarriedTable => TableDeletionBlockerKind::CarriedTable,
+            proto::TableDeletionBlockerKind::Module => TableDeletionBlockerKind::Module,
+            proto::TableDeletionBlockerKind::Unspecified => return Err(invalid_table_deletion_plan()),
+        };
+        Ok(TableDeletionBlocker { kind, profile_name: blocker.profile_name, table: blocker.table, column: blocker.column, message: blocker.message })
+    }).collect::<Result<Vec<_>, String>>()?;
+    Ok(TableDeletionPlan { table_revision: plan.table_revision, removals, blockers })
+}
+
 #[tauri::command]
 pub async fn delete_table(
     state: State<'_, AppState>,
     profile_name: String,
     table_name: String,
+    expected_table_revision: i64,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -294,6 +393,7 @@ pub async fn delete_table(
     let req = common::proto::komp_ac::table_definition::DeleteTableRequest {
         profile_name,
         table_name,
+        expected_table_revision,
     };
     let resp = client
         .delete_table(req)

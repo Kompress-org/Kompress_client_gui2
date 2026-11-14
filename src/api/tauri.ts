@@ -28,6 +28,14 @@ import type {
   PeriodBalance, PeriodDenominationBalance, ProfileApproval, TrialBalance, UnbalancedJournal,
 } from "@/lib/accounting";
 
+export type TableDeletionRemovalKind = "script" | "validationRule";
+export type TableDeletionBlockerKind = "hasRows" | "rowHistory" | "incomingLink" | "linkedValueSource" | "scriptReads" | "ledgerPosting" | "carriedTable" | "module";
+export interface TableDeletionPlan {
+  tableRevision: number;
+  removals: { kind: TableDeletionRemovalKind; column: string; description: string }[];
+  blockers: { kind: TableDeletionBlockerKind; profileName: string; table: string; column: string; message: string }[];
+}
+
 export type TextTemplateTag = {
   from: number;
   to: number;
@@ -525,7 +533,8 @@ export const api = {
     invoke<any>("apply_invoice_template_table", { profileName, templateName, templateVersionId: wireRecordId(templateVersionId), tables, fieldBindings }),
   putTableDefinition: (payload: any) => invoke<any>("put_table_definition", { payload }),
   addTableColumns: (payload: any) => invoke<any>("add_table_columns", { payload }),
-  deleteTable: (profileName: string, tableName: string) => invoke<any>("delete_table", { profileName, tableName }),
+  getTableDeletionPlan: (profileName: string, tableName: string) => invoke<TableDeletionPlan>("get_table_deletion_plan", { profileName, tableName }),
+  deleteTable: (profileName: string, tableName: string, expectedTableRevision: number) => invoke<{ success: boolean; message: string }>("delete_table", { profileName, tableName, expectedTableRevision }),
   deleteProfile: (profileName: string) => invoke<any>("delete_profile", { profileName }),
   createProfile: (profileName: string, accountingCurrency?: string) =>
     invoke<{ profile_id: number }>("create_profile", { profileName, accountingCurrency: accountingCurrency ?? null }),
