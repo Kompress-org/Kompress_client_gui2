@@ -220,7 +220,7 @@ export default function ImportPage() {
       setDefaults({});
       setDefaultChoices(choices);
       setMapping(mapSourcesByNameThenPosition(inspected.destinations, inspected.sources, false));
-      setLinkMatches(Object.fromEntries(inspected.destinations.filter((destination) => destination.link || destination.moduleReference).map((destination) => [destination.key, destination.moduleReference ? "key" : "id"])));
+      setLinkMatches(Object.fromEntries(inspected.destinations.filter((destination) => destination.link || destination.moduleReference).map((destination): [string, ImportLinkMatch] => [destination.key, { kind: destination.moduleReference ? "key" : "id" }])));
       setSelectedSources(new Set());
       setSelectionAnchor(null);
       setPreview(null);
