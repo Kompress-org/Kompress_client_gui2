@@ -262,7 +262,7 @@ export type ImportProgress = {
   rowsPerSecond: number | null;
   remainingSeconds: number | null;
   status: "running" | "succeeded" | "failed";
-  error: string | null;
+  problem: { title: string; column: string | null; received: string | null; database: string | null; help: string | null } | null;
   csvRow: number | null;
   failedData: Array<{ column: string; value: string }>;
 };

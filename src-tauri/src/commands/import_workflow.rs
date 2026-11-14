@@ -37,10 +37,26 @@ struct ImportJob {
 enum ImportOutcome {
     Succeeded,
     Failed {
-        message: String,
+        problem: ImportProblem,
         csv_row: Option<usize>,
         failed_data: Vec<FailedImportValue>,
     },
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportProblem {
+    title: String,
+    column: Option<String>,
+    received: Option<String>,
+    database: Option<String>,
+    help: Option<String>,
+}
+
+impl ImportProblem {
+    fn new(title: String) -> Self {
+        Self { title, column: None, received: None, database: None, help: None }
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -63,14 +79,14 @@ pub struct ImportProgress {
     rows_per_second: Option<u64>,
     remaining_seconds: Option<u64>,
     status: String,
-    error: Option<String>,
+    problem: Option<ImportProblem>,
     csv_row: Option<usize>,
     failed_data: Vec<FailedImportValue>,
 }
 
 struct ImportValidationError {
     csv_row: usize,
-    message: String,
+    problem: ImportProblem,
     failed_data: Vec<FailedImportValue>,
 }
 
@@ -147,7 +163,7 @@ impl ImportJobs {
     fn fail(
         &self,
         id: &str,
-        message: String,
+        problem: ImportProblem,
         csv_row: Option<usize>,
         failed_data: Vec<FailedImportValue>,
     ) {
@@ -156,7 +172,7 @@ impl ImportJobs {
                 job.staged_rows = 0;
                 job.inserted_rows = 0;
                 job.outcome = Some(ImportOutcome::Failed {
-                    message,
+                    problem,
                     csv_row,
                     failed_data,
                 });
@@ -200,16 +216,16 @@ fn progress_snapshot(id: &str, job: &ImportJob) -> ImportProgress {
     let remaining_seconds = rows_per_second
         .filter(|rate| *rate > 0)
         .map(|rate| (job.total_rows.saturating_sub(job.staged_rows) as u64).div_ceil(rate));
-    let (status, error, csv_row, failed_data) = match &job.outcome {
+    let (status, problem, csv_row, failed_data) = match &job.outcome {
         None => ("running", None, None, Vec::new()),
         Some(ImportOutcome::Succeeded) => ("succeeded", None, None, Vec::new()),
         Some(ImportOutcome::Failed {
-            message,
+            problem,
             csv_row,
             failed_data,
         }) => (
             "failed",
-            Some(message.clone()),
+            Some(problem.clone()),
             *csv_row,
             failed_data.clone(),
         ),
@@ -229,7 +245,7 @@ fn progress_snapshot(id: &str, job: &ImportJob) -> ImportProgress {
         rows_per_second,
         remaining_seconds,
         status: status.to_string(),
-        error,
+        problem,
         csv_row,
         failed_data,
     }
@@ -526,7 +542,7 @@ pub async fn start_import_csv(
             let id = jobs.start(prepared.table_name.clone(), prepared.rows.len())?;
             jobs.fail(
                 &id,
-                format!("CSV row {}: {}", validation.csv_row, validation.message),
+                validation.problem,
                 Some(validation.csv_row),
                 validation.failed_data,
             );
@@ -1113,7 +1129,11 @@ async fn resolve_import_currencies(
                 amount, source, value(source), account_number, matched_by_label,
             ).await.map_err(|error| ImportValidationError {
                 csv_row: prepared.csv_rows[row_index],
-                message: error.to_string(),
+                problem: ImportProblem {
+                    column: Some(source.clone()),
+                    received: Some(value(source).to_string()),
+                    ..ImportProblem::new(error.to_string())
+                },
                 failed_data: import_row_data(&prepared.columns, row),
             })?;
             currencies.insert(amount.clone(), currency);
@@ -1140,7 +1160,7 @@ fn convert_import_rows(
                         (
                             row_index,
                             column.clone(),
-                            format!("Missing type for column '{}'.", column),
+                            "Missing column type".to_string(),
                         )
                     })?;
                     let raw = row
@@ -1184,7 +1204,7 @@ fn convert_import_rows(
                         return Err((
                             row_index,
                             column.clone(),
-                            format!("Column '{}' must contain a positive account ID.", column),
+                            "Column must contain a positive account ID.".to_string(),
                         ));
                     }
                     let links = if prepared.link_matches.iter().any(|link_match| &link_match.link_column == column) {
@@ -1206,7 +1226,7 @@ fn convert_import_rows(
                         } else { prepared.currencies.get(column).map(String::as_str).unwrap_or("") },
                         links,
                     )
-                    .map_err(|error| (row_index, column.clone(), format!("Invalid value for '{column}': {error}")))?;
+                    .map_err(|error| (row_index, column.clone(), error.to_string()))?;
                     if !prepared.projection_verification_columns.contains(column)
                         && common::cell_input::cell_kind_of(&value)
                             .is_some_and(|kind| !field.accepted_kinds.contains(&(kind as i32)))
@@ -1223,9 +1243,14 @@ fn convert_import_rows(
             })
         })
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|(row_index, _column, error)| ImportValidationError {
+        .map_err(|(row_index, column, error)| ImportValidationError {
             csv_row: prepared.csv_rows[row_index],
-            message: error,
+            problem: ImportProblem {
+                received: prepared.columns.iter().position(|name| name == &column)
+                    .map(|index| prepared.rows[row_index].get(index).cloned().unwrap_or_default()),
+                column: Some(column),
+                ..ImportProblem::new(error)
+            },
             failed_data: import_row_data(&prepared.columns, &prepared.rows[row_index]),
         })
 }
@@ -1244,7 +1269,7 @@ async fn run_import_job(
 ) {
     let import_id = match client.begin_table_data_import(profile_name).await {
         Ok(response) => response.import_id,
-        Err(error) => return jobs.fail(&job_id, import_error_message(&error), None, Vec::new()),
+        Err(error) => return jobs.fail(&job_id, import_error_problem(&error), None, Vec::new()),
     };
     let mut staged = 0usize;
     for chunk in rows.chunks(IMPORT_CHUNK_SIZE) {
@@ -1268,7 +1293,7 @@ async fn run_import_job(
                     .map(|row| import_row_data(&columns, row))
                     .unwrap_or_default();
                 let _ = client.abort_table_data_import(import_id.clone()).await;
-                return jobs.fail(&job_id, import_error_message(&error), csv_row, failed_data);
+                return jobs.fail(&job_id, import_error_problem(&error), csv_row, failed_data);
             }
         }
     }
@@ -1280,7 +1305,7 @@ async fn run_import_job(
         ),
         Ok(_) => jobs.fail(
             &job_id,
-            "Import did not complete; no rows were saved".into(),
+            ImportProblem::new("Import did not complete; no rows were saved".into()),
             None,
             Vec::new(),
         ),
@@ -1292,7 +1317,7 @@ async fn run_import_job(
                 .and_then(|index| source_rows.get(index))
                 .map(|row| import_row_data(&columns, row))
                 .unwrap_or_default();
-            jobs.fail(&job_id, import_error_message(&error), csv_row, failed_data);
+            jobs.fail(&job_id, import_error_problem(&error), csv_row, failed_data);
         }
     }
 }
@@ -1308,12 +1333,20 @@ fn import_row_data(columns: &[String], row: &[String]) -> Vec<FailedImportValue>
         .collect()
 }
 
-fn import_error_message(error: &anyhow::Error) -> String {
-    error
-        .chain()
-        .find_map(|cause| cause.downcast_ref::<tonic::Status>())
-        .map(|status| status.message().to_string())
-        .unwrap_or_else(|| format!("{error:#}"))
+fn import_error_problem(error: &anyhow::Error) -> ImportProblem {
+    if let Some(status) = error.chain().find_map(|cause| cause.downcast_ref::<tonic::Status>()) {
+        if let Some(problem) = common::grpc_error::import_row_problem(status) {
+            return ImportProblem {
+                title: problem.title,
+                column: (!problem.column.is_empty()).then_some(problem.column),
+                received: problem.received,
+                database: (!problem.database.is_empty()).then_some(problem.database),
+                help: (!problem.help.is_empty()).then_some(problem.help),
+            };
+        }
+        return ImportProblem::new(status.message().to_string());
+    }
+    ImportProblem::new(format!("{error:#}"))
 }
 
 fn failed_row_index(error: &anyhow::Error) -> Option<usize> {
@@ -1429,14 +1462,14 @@ mod tests {
         prepared.money_columns.insert("amount".into(), common::proto::komp_ac::table_structure::TableColumn {
             currency_column: "currency".into(), ..Default::default()
         });
-        let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
+        let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.problem.title));
         for (row, currency) in rows.iter().zip(["EUR", "CZK"]) {
             let Some(common::proto::komp_ac::common::cell_value::Kind::Money(money)) = &row.data["amount"].kind else { panic!("money expected") };
             assert_eq!(money.currency, currency);
         }
         prepared.money_columns.get_mut("amount").unwrap().currency_fill = common::proto::komp_ac::common::CurrencyFill::LockedToSource as i32;
         prepared.row_currencies = vec![HashMap::from([("amount".into(), "JPY".into())]); 2];
-        let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
+        let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.problem.title));
         let Some(common::proto::komp_ac::common::cell_value::Kind::Money(money)) = &rows[0].data["amount"].kind else { panic!("money expected") };
         assert_eq!(money.currency, "JPY");
     }
@@ -1460,7 +1493,7 @@ mod tests {
             let fields = prepared.columns.iter().map(|column| &prepared.fields[column]).collect::<Vec<_>>();
             normalize_import_dates(&fields, &mut prepared.rows, ImportDateFormat::DdMmYy).unwrap();
 
-            let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
+            let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.problem.title));
             assert_eq!(prepared.rows[0][0], "2017-01-09");
             assert_eq!(rows[0].data["category"].kind, Some(Kind::Temporal("2017-01-09".into())));
         }
@@ -1557,7 +1590,7 @@ mod tests {
         for display in [false, true] {
             for blank in ["", "   "] {
                 let rows = convert_import_rows(&link_import(blank, display))
-                    .unwrap_or_else(|error| panic!("{}", error.message));
+                    .unwrap_or_else(|error| panic!("{}", error.problem.title));
                 assert_eq!(
                     rows[0].data["category"],
                     komp_app::value::convert_input_value("", common::proto::komp_ac::common::CellKind::Integer, &FieldType::BigInt, "", "category").unwrap()
@@ -1613,7 +1646,7 @@ mod tests {
             prepared.cell_kinds.insert("category".into(), common::proto::komp_ac::common::CellKind::Text);
 
             let rows =
-                convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
+                convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.problem.title));
 
             assert!(rows[0].link_matches.is_empty());
             assert_eq!(rows[0].reference_match, ImportReferenceMatch::Key as i32);
@@ -1635,7 +1668,7 @@ mod tests {
         prepared.cell_kinds.insert("category".into(), common::proto::komp_ac::common::CellKind::Text);
 
         let rows =
-            convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
+            convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.problem.title));
 
         assert_eq!(
             rows[0].data["category"],
@@ -1658,7 +1691,7 @@ mod tests {
 
         // Accounting reads the id from the text, for a linked account too.
         let rows =
-            convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
+            convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.problem.title));
         assert_eq!(rows[0].reference_match, ImportReferenceMatch::Id as i32);
         assert!(rows[0].link_matches.is_empty());
         assert_eq!(
@@ -1672,7 +1705,7 @@ mod tests {
                 .err()
                 .expect("invalid account ID must fail");
             assert_eq!(error.csv_row, 2);
-            assert!(error.message.contains("positive account ID"));
+            assert!(error.problem.title.contains("positive account ID"));
         }
     }
 
@@ -1680,7 +1713,9 @@ mod tests {
     fn row_id_mode_requires_an_integer() {
         let error = convert_import_rows(&link_import("not-an-id", false)).unwrap_err();
 
-        assert!(error.message.contains("Invalid value for 'category'"));
+        assert_eq!(error.problem.column.as_deref(), Some("category"));
+        assert_eq!(error.problem.received.as_deref(), Some("not-an-id"));
+        assert!(!error.problem.title.is_empty());
     }
 
     #[test]

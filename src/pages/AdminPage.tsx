@@ -71,13 +71,15 @@ function linkedTargets(links: TableLink[]): string[] {
 }
 type TableStats = { scripts: number; columns: number };
 type AdminTab = "general" | "modules";
-type ColumnView = { name: string; dataType: string; linkedValue: string | null; nullable: boolean; primaryKey: boolean; quantityLedger: boolean; system: boolean };
+type ColumnView = { name: string; dataType: string; linkedValue: { table: string; column: string; link: string } | null; nullable: boolean; primaryKey: boolean; quantityLedger: boolean; system: boolean };
 
 function columnsForTable(detail: any): ColumnView[] {
   const columns: ColumnView[] = (detail.columns ?? []).map((column: any) => ({
     name: column.name,
     dataType: column.field_type ?? column.fieldType ?? column.data_type ?? column.dataType ?? "text",
-    linkedValue: column.linked_value ? `${column.linked_value.link_column} → ${column.linked_value.source_column}` : null,
+    linkedValue: column.linked_value
+      ? { table: column.linked_value.source_table ?? "?", column: column.linked_value.source_column, link: column.linked_value.link_column }
+      : null,
     nullable: !(column.required ?? false),
     primaryKey: !!(column.primary_key ?? column.primaryKey ?? column.is_primary_key ?? false),
     quantityLedger: !!(column.quantity_ledger ?? column.quantityLedger ?? false),
@@ -88,6 +90,12 @@ function columnsForTable(detail: any): ColumnView[] {
     if (behaviors[column.name]?.system) column.system = true;
   }
   return columns;
+}
+
+function columnTypeLabel(column: ColumnView): string {
+  if (!column.linkedValue) return column.dataType;
+  const source = tr("column-linked-value-source", column.linkedValue);
+  return column.dataType ? `${source} · ${column.dataType}` : source;
 }
 
 export default function AdminPage() {
@@ -663,9 +671,9 @@ export default function AdminPage() {
                               <span className="min-w-0 flex-1 truncate text-sm font-medium" title={c.name}>{c.name}</span>
                               <span
                                 className="min-w-0 max-w-[45%] truncate text-xs text-muted-foreground"
-                                title={c.linkedValue ? `${tr("column-flag-generated-from", { source: c.linkedValue })} · ${c.dataType}` : c.dataType}
+                                title={columnTypeLabel(c)}
                               >
-                                {c.linkedValue ?? c.dataType}
+                                {columnTypeLabel(c)}
                               </span>
                               <span className="flex min-w-0 shrink flex-wrap justify-end gap-1">
                                 {c.primaryKey && (
@@ -697,7 +705,7 @@ export default function AdminPage() {
                               className="flex min-w-0 flex-wrap items-center gap-2 px-2 py-1.5"
                             >
                               <span className="min-w-0 flex-1 break-words text-sm font-medium">{c.name}</span>
-                              <span className="min-w-0 max-w-full break-words text-xs text-muted-foreground">{c.linkedValue ?? c.dataType}</span>
+                              <span className="min-w-0 max-w-full break-words text-xs text-muted-foreground">{columnTypeLabel(c)}</span>
                               <Badge variant="secondary" className="text-xs">
                                 {tr("column-flag-system")}
                               </Badge>

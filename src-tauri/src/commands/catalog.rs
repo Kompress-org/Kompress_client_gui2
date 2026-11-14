@@ -20,6 +20,44 @@ pub(super) fn catalog_profile_name(profile_name: Option<String>) -> Option<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+    use common::proto::komp_ac::table_definition::{
+        ColumnDefinition, LinkedValueDefinition, TableDetail,
+    };
+
+    #[test]
+    fn linked_value_names_the_table_its_link_points_to() {
+        let tables = vec![TableDetail {
+            name: "Tovar".into(),
+            columns: vec![
+                ColumnDefinition {
+                    name: "C.Zakazky".into(),
+                    field_type: "link(Zakazka)".into(),
+                    ..Default::default()
+                },
+                ColumnDefinition {
+                    name: "Odberatel".into(),
+                    field_type: "link(adresar)".into(),
+                    linked_value: Some(LinkedValueDefinition {
+                        link_column: "C.Zakazky".into(),
+                        source_column: "Odberatel".into(),
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }];
+        let mut details = serde_json::json!({
+            "tables": [{ "columns": [{ "linked_value": null }, { "linked_value": {} }] }]
+        });
+
+        add_linked_value_sources(&tables, &mut details).unwrap();
+
+        assert_eq!(details["tables"][0]["columns"][0]["linked_value"], serde_json::Value::Null);
+        assert_eq!(
+            details["tables"][0]["columns"][1]["linked_value"]["source_table"],
+            "Zakazka"
+        );
+    }
 
     #[test]
     fn global_catalog_omits_the_profile_name() {
@@ -205,5 +243,42 @@ pub async fn get_profile_details(
     for table in &resp.tables {
         parse_managed_table_kind(table.table_kind)?;
     }
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    let mut details = serde_json::to_value(&resp).map_err(crate::commands::command_error)?;
+    add_linked_value_sources(&resp.tables, &mut details)?;
+    Ok(details)
+}
+
+/// Names the table each linked value is copied from, as `source_table` beside
+/// its `link_column` and `source_column`: the target of the link column the
+/// value is copied through.
+fn add_linked_value_sources(
+    tables: &[common::proto::komp_ac::table_definition::TableDetail],
+    details: &mut serde_json::Value,
+) -> Result<(), String> {
+    let Some(table_values) = details["tables"].as_array_mut() else {
+        return Ok(());
+    };
+    for (table, table_value) in tables.iter().zip(table_values) {
+        let Some(column_values) = table_value["columns"].as_array_mut() else {
+            continue;
+        };
+        for (column, column_value) in table.columns.iter().zip(column_values) {
+            let Some(linked) = &column.linked_value else {
+                continue;
+            };
+            let Some(link) = table
+                .columns
+                .iter()
+                .find(|candidate| candidate.name == linked.link_column)
+            else {
+                continue;
+            };
+            let field_type = common::field_type::FieldType::parse(&link.field_type)
+                .map_err(crate::commands::command_error)?;
+            if let Some(target) = field_type.link_target() {
+                column_value["linked_value"]["source_table"] = target.into();
+            }
+        }
+    }
+    Ok(())
 }

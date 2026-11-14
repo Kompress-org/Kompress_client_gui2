@@ -187,7 +187,7 @@ export default function ImportPage() {
     }).catch((cause) => {
       if (cancelled) return;
       const message = translateError(cause);
-      setProgress((current) => current ? { ...current, status: "failed", error: message } : null);
+      setProgress((current) => current ? { ...current, status: "failed", problem: { title: message, column: null, received: null, database: null, help: null }, csvRow: null, failedData: [] } : null);
       setErrorDialog("import");
     }).finally(() => { pending = false; }); }, 1000);
     return () => { cancelled = true; window.clearInterval(timer); };
@@ -387,19 +387,29 @@ export default function ImportPage() {
 
   const configuredColumns = destinations.filter((destination) => mapping[destination.key] != null || defaults[destination.key]).length;
   const ignoredLabels = preview?.ignoredPositions.map((position) => { const source = sources.find((candidate) => candidate.position === position); return source ? sourceLabel(source) : String(position); }) ?? [];
+  const failureProblem = progress?.problem;
+  const failureFile = [
+    progress?.csvRow != null ? `${tr("import-problem-row")} ${progress.csvRow}` : "",
+    failureProblem?.column ? `${tr("import-problem-column")} ${failureProblem.column}` : "",
+  ].filter(Boolean).join(", ") + (failureProblem?.received != null
+    ? ` = ${failureProblem.received === "" ? tr("import-problem-empty") : `"${failureProblem.received}"`}` : "");
+  const failureLabels = ["error", "file", "database", "help"].map((label) => tr(`import-problem-${label}`) + ":");
+  const failureLabelWidth = Math.max(...failureLabels.map((label) => label.length)) + 2;
   const importFailure = progress?.status === "failed" ? (
     <>
-            <p className="whitespace-pre-wrap">
-              {progress.csvRow != null
-                ? tr("import-failure-no-rows-message", { row: progress.csvRow, error: progress.error ?? "" })
-                : `${tr("import-error-title")}\n${progress.error ?? ""}`}
-            </p>
+            <p className="font-medium">{tr("import-failure-no-rows-message")}</p>
+            <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-xs">
+              <span className="text-destructive">{failureLabels[0].padEnd(failureLabelWidth)}{failureProblem?.title ?? ""}</span>
+              {failureFile && `\n  ${failureLabels[1].padEnd(failureLabelWidth - 2)}${failureFile}`}
+              {failureProblem?.database && `\n  ${failureLabels[2].padEnd(failureLabelWidth - 2)}${failureProblem.database}`}
+              {failureProblem?.help && `\n  ${failureLabels[3].padEnd(failureLabelWidth - 2)}${failureProblem.help}`}
+            </pre>
             {progress.failedData?.length > 0 && (
               <div>
                 <p className="font-medium">{tr("import-failed-row-data")}</p>
                 <dl className="mt-1 grid gap-x-4 gap-y-1 sm:grid-cols-[max-content_minmax(0,1fr)]">
                   {progress.failedData.map((field) => (
-                    <div key={field.column} className="grid min-w-0 grid-cols-subgrid sm:col-span-2">
+                    <div key={field.column} className={`grid min-w-0 grid-cols-subgrid sm:col-span-2${field.column === failureProblem?.column ? " bg-destructive/10 text-destructive" : ""}`}>
                       <dt className="font-mono text-xs">{field.column}</dt>
                       <dd className="break-all font-mono text-xs">
                         {field.value || tr("invoice-review-empty")}
