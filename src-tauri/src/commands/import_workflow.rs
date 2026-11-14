@@ -194,7 +194,7 @@ impl ImportJobs {
 }
 
 fn progress_snapshot(id: &str, job: &ImportJob) -> ImportProgress {
-    let elapsed = job.started.elapsed();
+    let elapsed = job.finished.unwrap_or_else(Instant::now).duration_since(job.started);
     let rows_per_second = (elapsed.as_secs_f64() > 0.0 && job.staged_rows > 0)
         .then(|| (job.staged_rows as f64 / elapsed.as_secs_f64()).round() as u64);
     let remaining_seconds = rows_per_second
@@ -1324,6 +1324,24 @@ fn failed_row_index(error: &anyhow::Error) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completed_import_duration_stops_at_completion() {
+        let finished = Instant::now() - Duration::from_secs(30);
+        let job = ImportJob {
+            table_name: "items".into(),
+            total_rows: 10,
+            staged_rows: 10,
+            inserted_rows: 10,
+            started: finished - Duration::from_secs(5),
+            finished: Some(finished),
+            outcome: Some(ImportOutcome::Succeeded),
+        };
+        let progress = progress_snapshot("completed", &job);
+        assert_eq!(progress.status, "succeeded");
+        assert_eq!(progress.elapsed_seconds, 5);
+        assert_eq!(progress.rows_per_second, Some(2));
+    }
 
     #[test]
     fn latest_import_result_remains_available_until_the_next_import() {

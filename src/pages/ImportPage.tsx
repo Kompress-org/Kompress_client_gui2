@@ -6,13 +6,14 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { CheckCircle2, ChevronRight, Download, FileInput, Upload, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { api, type ImportDateFormat, type ImportDestinationColumn, type ImportInspection, type ImportLinkMatch, type ImportMapping, type ImportPreview, type ImportProgress, type ImportRowOrder, type ImportSourceColumn } from "@/api/tauri";
+import { api, type ImportDateFormat, type ImportDestinationColumn, type ImportLinkMatch, type ImportMapping, type ImportRowOrder, type ImportSourceColumn } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { permitsTable } from "@/lib/authz";
 import { allowedFieldValues } from "@/lib/forms/fieldChoices";
 import type { FieldValidation } from "@/lib/forms/validation";
 import { navigationBoundsFromResponse } from "@/lib/forms/openExactRecord";
 import { useAuth, useWorkspace } from "@/stores/app";
+import { useImportDraftField, useImportDrafts } from "@/stores/importDrafts";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -80,31 +81,35 @@ export default function ImportPage() {
   const navigate = useNavigate();
   const auth = useAuth();
   const workspace = useWorkspace();
+  const draftScope = JSON.stringify([auth.serverId, auth.userId]);
   const [scopes, setScopes] = useState<Scope[]>([]);
-  const [profile, setProfile] = useState("");
-  const [table, setTable] = useState("");
-  const [csvData, setCsvData] = useState("");
-  const [fileName, setFileName] = useState("");
-  const [dateFormat, setDateFormat] = useState<ImportDateFormat>("yyyy-mm-dd");
-  const [rowOrder, setRowOrder] = useState<ImportRowOrder>({ kind: "file" });
-  const [inspection, setInspection] = useState<ImportInspection | null>(null);
-  const [mapping, setMapping] = useState<MappingState>({});
-  const [expandedDestinations, setExpandedDestinations] = useState<Record<string, boolean>>({});
-  const [defaults, setDefaults] = useState<Record<string, string>>({});
-  const [defaultChoices, setDefaultChoices] = useState<Record<string, string[]>>({});
-  const [linkMatches, setLinkMatches] = useState<LinkMatchState>({});
-  const [selectedSources, setSelectedSources] = useState<Set<number>>(new Set());
-  const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null);
-  const [preview, setPreview] = useState<(ImportPreview & { existingRows: number }) | null>(null);
-  const [progress, setProgress] = useState<ImportProgress | null>(null);
+  const [profile, setProfile] = useImportDraftField(draftScope, "profile");
+  const [table, setTable] = useImportDraftField(draftScope, "table");
+  const [csvData, setCsvData] = useImportDraftField(draftScope, "csvData");
+  const [fileName, setFileName] = useImportDraftField(draftScope, "fileName");
+  const [dateFormat, setDateFormat] = useImportDraftField(draftScope, "dateFormat");
+  const [rowOrder, setRowOrder] = useImportDraftField(draftScope, "rowOrder");
+  const [inspection, setInspection] = useImportDraftField(draftScope, "inspection");
+  const [mapping, setMapping] = useImportDraftField(draftScope, "mapping");
+  const [expandedDestinations, setExpandedDestinations] = useImportDraftField(draftScope, "expandedDestinations");
+  const [defaults, setDefaults] = useImportDraftField(draftScope, "defaults");
+  const [defaultChoices, setDefaultChoices] = useImportDraftField(draftScope, "defaultChoices");
+  const [linkMatches, setLinkMatches] = useImportDraftField(draftScope, "linkMatches");
+  const [selectedSources, setSelectedSources] = useImportDraftField(draftScope, "selectedSources");
+  const [selectionAnchor, setSelectionAnchor] = useImportDraftField(draftScope, "selectionAnchor");
+  const [preview, setPreview] = useImportDraftField(draftScope, "preview");
+  const [progress, setProgress] = useImportDraftField(draftScope, "progress");
   const [progressOpen, setProgressOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   // Which error the dialog shows: one raised by the page, or a failed import.
   const [errorDialog, setErrorDialog] = useState<"page" | "import" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [csvOpen, setCsvOpen] = useImportDraftField(draftScope, "csvOpen");
+  const [preparedCsvOpen, setPreparedCsvOpen] = useImportDraftField(draftScope, "preparedCsvOpen");
   const catalogueRequest = useRef(0);
   const inspectionRequest = useRef(0);
+  const previewRequest = useRef(0);
   const tables = scopes.find((scope) => scope.name === profile)?.tables ?? [];
   const sources = inspection?.sources ?? [];
   const destinations = inspection?.destinations ?? [];
@@ -114,6 +119,11 @@ export default function ImportPage() {
   const selectedSourceOrder = useMemo(() => new Map(orderedSelectedSources.map((position, index) => [position, index + 1])), [orderedSelectedSources]);
 
   const showError = (cause: unknown) => { setError(translateError(cause)); setErrorDialog("page"); };
+
+  useEffect(() => () => {
+    inspectionRequest.current += 1;
+    previewRequest.current += 1;
+  }, [draftScope]);
 
   useEffect(() => {
     const request = ++catalogueRequest.current;
@@ -143,21 +153,24 @@ export default function ImportPage() {
       setScopes(next);
       const preferred = workspace.selectedProfileForTable || workspace.selectedProfile;
       setProfile((current) => next.some((scope) => scope.name === current) ? current : next.some((scope) => scope.name === preferred) ? preferred : next[0]?.name ?? "");
-    }).catch((cause) => showError(cause)).finally(() => { if (request === catalogueRequest.current) setBusy(false); });
-  }, [auth.permissions, workspace.selectedProfile, workspace.selectedProfileForTable]);
+    }).catch((cause) => { if (request === catalogueRequest.current) showError(cause); }).finally(() => { if (request === catalogueRequest.current) setBusy(false); });
+    return () => { catalogueRequest.current += 1; };
+  }, [auth.permissions, workspace.selectedProfile, workspace.selectedProfileForTable, draftScope]);
 
   useEffect(() => {
     let active = true;
     void api.getCurrentImportProgress().then((current) => {
       if (!active || !current) return;
+      const previous = useImportDrafts.getState().drafts[draftScope]?.progress;
       setProgress(current);
       setProgressOpen(current.status === "running");
       setSuccessOpen(current.status === "succeeded");
+      if (current.status === "succeeded" && previous?.id === current.id && previous.status === "running") clearImportedData();
       if (current.status === "failed") setErrorDialog("import");
       if (current.status !== "running") void api.dismissImport(current.id).catch(() => {});
     }).catch(() => {});
     return () => { active = false; };
-  }, []);
+  }, [draftScope]);
   useEffect(() => {
     if (!progress || progress.status !== "running") return;
     let cancelled = false;
@@ -178,10 +191,11 @@ export default function ImportPage() {
       setErrorDialog("import");
     }).finally(() => { pending = false; }); }, 1000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [progress?.id, progress?.status]);
+  }, [progress?.id, progress?.status, draftScope]);
 
   function resetPreparation() {
     inspectionRequest.current += 1;
+    previewRequest.current += 1;
     setRowOrder({ kind: "file" });
     setDefaultChoices({});
     setInspection(null); setExpandedDestinations({}); setMapping({}); setDefaults({}); setLinkMatches({}); setSelectedSources(new Set()); setSelectionAnchor(null); setPreview(null); setBusy(false); setError("");
@@ -231,15 +245,17 @@ export default function ImportPage() {
     }
   }
   async function pickFile() {
+    const request = ++inspectionRequest.current;
     const selected = await open({ multiple: false, filters: [{ name: "CSV", extensions: ["csv"] }] });
-    if (typeof selected !== "string") return;
+    if (request !== inspectionRequest.current || typeof selected !== "string") return;
     setBusy(true); setError("");
     try {
       const data = await api.readImportCsv(selected);
+      if (request !== inspectionRequest.current) return;
       setCsvData(data); setFileName(selected.split(/[\\/]/).pop() ?? selected); resetPreparation();
       if (profile && table) await inspectCsv(data, table);
     }
-    catch (cause) { showError(cause); } finally { setBusy(false); }
+    catch (cause) { if (request === inspectionRequest.current) showError(cause); } finally { setBusy(false); }
   }
   function chooseSource(position: number, event: ReactMouseEvent) {
     const next = new Set(selectedSources);
@@ -292,17 +308,19 @@ export default function ImportPage() {
   function clearSourceSelection() { setSelectedSources(new Set()); setSelectionAnchor(null); }
   async function preparePreview(order: ImportRowOrder = rowOrder) {
     if (!inspection) return;
+    const request = ++previewRequest.current;
     setBusy(true); setError("");
     try {
       const [prepared, lastRecord] = await Promise.all([
         api.previewImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), order),
         api.getLastRecord(profile, table, "position"),
       ]);
+      if (request !== previewRequest.current) return;
       const navigation = navigationBoundsFromResponse(lastRecord);
       if (!navigation) throw new Error("Table row positions are unavailable");
       setPreview({ ...prepared, existingRows: navigation.total });
     }
-    catch (cause) { setPreview(null); showError(cause); } finally { setBusy(false); }
+    catch (cause) { if (request === previewRequest.current) { setPreview(null); showError(cause); } } finally { if (request === previewRequest.current) setBusy(false); }
   }
   async function downloadPrepared() {
     if (!preview) return;
@@ -536,7 +554,7 @@ export default function ImportPage() {
               </Select>
               <p className={uiText.hint}>{tr("import-date-format-hint")}</p>
             </div>
-            <Disclosure className="space-y-2 col-span-full">
+            <Disclosure open={csvOpen} onOpenChange={setCsvOpen} className="space-y-2 col-span-full">
               <DisclosureTrigger className="cursor-pointer text-sm font-medium">{tr("import-csv-data")}</DisclosureTrigger><DisclosureContent>
               <div className="mt-2 space-y-2">
                 <Textarea
@@ -906,7 +924,7 @@ export default function ImportPage() {
                   </TableBody>
                 </Table>
               </div>
-              <Disclosure className="rounded-lg border p-3">
+              <Disclosure open={preparedCsvOpen} onOpenChange={setPreparedCsvOpen} className="rounded-lg border p-3">
                 <DisclosureTrigger className="cursor-pointer font-medium">{tr("import-prepared-csv")}</DisclosureTrigger><DisclosureContent>
                 <p className="mt-2 text-xs text-muted-foreground">{tr("import-prepared-csv-hint")}</p>
                 <pre className="mt-2 max-h-[300px] overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-3 text-xs">
@@ -957,7 +975,9 @@ export default function ImportPage() {
             table: progress?.tableName ?? table
           }
         )}
-      />
+      >
+        <p className="text-sm">{tr("import-progress-elapsed")}: {duration(progress?.elapsedSeconds ?? null)}</p>
+      </MessageDialog>
     </PageLayout>
   );
 }
