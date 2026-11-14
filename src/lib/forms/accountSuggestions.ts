@@ -5,11 +5,6 @@ export type AccountSuggestion = {
   currency: string;
 };
 
-export function isAccountingAccountNumber(logicalType: unknown, generatedFrom: unknown): boolean {
-  return String(logicalType ?? "").trim().toLowerCase() === "link(ledger_accounts)"
-    && String(generatedFrom ?? "").trim().toLowerCase() === "accounting";
-}
-
 function contentObject(value: unknown): Record<string, unknown> {
   if (typeof value !== "string" || !value.trim()) return {};
   try {

@@ -23,7 +23,6 @@ import { invoiceCollectionParentColumn, invoiceCollectionScopes, projectInvoiceT
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
 import { invoiceFileStem } from "@/lib/invoiceIdentity";
-import { isAccountingAccountNumber } from "@/lib/forms/accountSuggestions";
 import { moneyIn } from "@/lib/money";
 import { canonicalTableName } from "@/lib/tableNames";
 import { InvoiceDataReview } from "@/components/invoices/InvoiceDataReview";
@@ -258,7 +257,6 @@ export default function PrintPage() {
         const hydrated = { ...row };
         const definition = tableDetails.get(canonicalTableName(rowTable));
         const columns: any[] = definition?.columns ?? [];
-        const behaviors = definition?.column_behaviors ?? definition?.columnBehaviors ?? {};
         for (const column of columns) {
           const fieldType = String(column?.field_type ?? column?.fieldType ?? "");
           if (fieldType.toLowerCase() === "money") {
@@ -269,10 +267,7 @@ export default function PrintPage() {
             hydrated[column.name] = moneyIn(amount, currency);
             continue;
           }
-          const behavior = behaviors[column.name];
-          const generatedFrom = behavior?.generated_from ?? behavior?.generatedFrom ?? column.generated_from ?? column.generatedFrom;
-          if (isAccountingAccountNumber(fieldType, generatedFrom)) continue;
-          const link = /^link\(([^()]+)\)$/i.exec(fieldType)?.[1]?.trim();
+          const link: string | undefined = column.link_target ?? undefined;
           if (!link) continue;
           if (ignoredTarget && canonicalTableName(link) === canonicalTableName(ignoredTarget)) { delete hydrated[column.name]; continue; }
           const linkedId = String(row[column.name] ?? "").trim();

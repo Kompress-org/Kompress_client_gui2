@@ -1,14 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { accountSuggestionsFromResponse, isAccountingAccountNumber } from "./accountSuggestions.ts";
-
-test("recognizes only the managed ACCOUNTING account relationship", () => {
-  assert.equal(isAccountingAccountNumber("link(ledger_accounts)", "accounting"), true);
-  assert.equal(isAccountingAccountNumber(" LINK(LEDGER_ACCOUNTS) ", " ACCOUNTING "), true);
-  assert.equal(isAccountingAccountNumber("link(ledger_accounts)", "invoice.account"), false);
-  assert.equal(isAccountingAccountNumber("link(customers)", "accounting"), false);
-});
+import { accountSuggestionsFromResponse } from "./accountSuggestions.ts";
 
 test("keeps canonical numbers separate from labels prepared by Tauri", () => {
   const suggestions = accountSuggestionsFromResponse({ hits: [

@@ -62,7 +62,7 @@ test("company source metadata supports empty searches, aliases and clearing the 
   const fields = buildRecordFieldDefinitions([
     { name: "Origin", data_type: "TEXT" },
     { name: "Other", data_type: "TEXT" },
-    { name: "Buyer", data_type: "BIGINT" },
+    { name: "Buyer", data_type: "BIGINT", link_target: "company_directory" },
   ], { tables: [{ name: "orders", columns: [
     { name: "Origin", field_type: "company_source", generated_from: "Buyer" },
     { name: "Other", field_type: "text" },

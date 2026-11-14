@@ -2,7 +2,6 @@ import { parseCompanionRole } from "../currencyConversion";
 import { parseCompanyDirectory } from "./companies.ts";
 import type { FieldDefinition } from "./state";
 import type { FormTableScript } from "./scripts";
-import { isAccountingAccountNumber } from "./accountSuggestions";
 import { translate as tr } from "@/i18n";
 
 const SYSTEM_COLUMNS = new Set(["id", "deleted", "created_at", "row_revision"]);
@@ -40,18 +39,14 @@ export function buildRecordFieldDefinitions(
     if (hiddenFromForms) continue;
     if (SYSTEM_COLUMNS.has(column.name)) continue;
     const logicalType = currentTypes[column.name] ?? column.field_type ?? "";
-    const isLink = logicalType.toLowerCase().startsWith("link(");
     const generatedFrom = behavior?.generated_from ?? behavior?.generatedFrom
       ?? column.generated_from ?? column.generatedFrom;
-    // ACCOUNTING exposes its managed account relationship as a public account
-    // number (for example 400015). The server resolves that text to account_id;
-    // treating it as an ordinary link would leak the internal ID and make the
-    // form depend on search access to ledger_accounts.
-    const isAccountNumber = (isLink && isAccountingAccountNumber(logicalType, generatedFrom))
-      || logicalType.toLowerCase() === "account"
-      || (tableName === "ledger_accounts" && column.name === "number")
-      || ["account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss"].includes(logicalType.toLowerCase());
-    const linkTargetTable = isLink && !isAccountNumber ? logicalType.trim().slice(5, -1).toLowerCase() : undefined;
+    // Tauri parses the column type. An account number is never a link: the
+    // server resolves its text to account_id, so treating it as one would leak
+    // the internal ID and make the form depend on search access to ledger_accounts.
+    const isAccountNumber = column.account_number === true;
+    const linkTargetTable: string | undefined = column.link_target ?? undefined;
+    const isLink = !!linkTargetTable;
     const linkTargetDetail = linkTargetTable
       ? (profileDetails?.tables ?? []).find((table: any) => table.name === linkTargetTable)
       : undefined;
@@ -79,13 +74,13 @@ export function buildRecordFieldDefinitions(
       dataType: logicalType.toLowerCase().startsWith("account_revaluation_") || ["account_currency", "exchange_rate_mode"].includes(logicalType.toLowerCase()) ? logicalType.toLowerCase() : column.data_type ?? logicalType ?? "text",
       ...(["pricing_table_ref", "sales_table_ref", "bank_reconciliation_table_ref", "eshop_table_ref"].includes(logicalType.toLowerCase()) ? { catalogReference: "table" as const }
         : ["pricing_column_ref", "sales_column_ref", "bank_reconciliation_column_ref", "eshop_column_ref"].includes(logicalType.toLowerCase()) ? { catalogReference: "column" as const } : {}),
-      isLink: isLink && !isAccountNumber,
+      isLink,
       isAccountNumber,
       isComputed,
       currencyChoice: !isComputed && column.currency_choice === true,
       linkTargetTable,
       ...(linkedValue ? { linkedValue } : {}),
-      ...(isLink && !isAccountNumber ? { linkDisplayColumns, linkDisplayTypes: linkDisplayColumns.map((name) => linkTargetDetail?.columns?.find((column: any) => column.name === name)?.field_type ?? "text") } : {}),
+      ...(isLink ? { linkDisplayColumns, linkDisplayTypes: linkDisplayColumns.map((name) => linkTargetDetail?.columns?.find((column: any) => column.name === name)?.field_type ?? "text") } : {}),
     });
   }
 

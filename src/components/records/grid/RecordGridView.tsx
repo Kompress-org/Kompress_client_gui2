@@ -15,6 +15,7 @@ import {
 import { Columns3, ExternalLink, Plus, Search, SlidersHorizontal } from "lucide-react";
 
 import { linkDisplayValue } from "@/lib/forms/linkSuggestions";
+import { recordResolvedLinks } from "@/lib/forms/linkVersions";
 import { saveOperation, type SaveOperation } from "@/lib/forms/saveOperation";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
@@ -177,8 +178,14 @@ function recordDataFromHit(hit: any): Record<string, unknown> {
   return raw?.data && typeof raw.data === "object" ? raw.data : raw;
 }
 
+/** Where a row keeps what its link column's row is called, beside the id it stores. */
+function linkLabelKey(dataKey: string) {
+  return `__link_label_${dataKey}`;
+}
+
 function rowFromHit(hit: any, fields: readonly FieldDefinition[]): GridRow {
   const data = recordDataFromHit(hit);
+  const linkedRows: Record<string, { row_display_values?: string[] }> = hit?.linked_rows ?? {};
   const id = String(hit?.id ?? data.id ?? "");
   const row: GridRow = {
     __key: id || `new-${Date.now()}`,
@@ -186,7 +193,11 @@ function rowFromHit(hit: any, fields: readonly FieldDefinition[]): GridRow {
     __rowRevision: String(data.row_revision ?? data.rowRevision ?? hit?.row_revision ?? hit?.rowRevision ?? "0"),
     __new: "false",
   };
-  for (const field of fields) row[field.dataKey] = data[field.dataKey] == null ? "" : String(data[field.dataKey]);
+  for (const field of fields) {
+    row[field.dataKey] = data[field.dataKey] == null ? "" : String(data[field.dataKey]);
+    const label = field.isLink ? linkDisplayValue(linkedRows[field.dataKey]?.row_display_values ?? []) : "";
+    if (label) row[linkLabelKey(field.dataKey)] = label;
+  }
   return row;
 }
 
@@ -521,6 +532,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         filterValueGetter: temporalInputType(type) ? (params) => formatFieldValue(String(params.data?.[field.dataKey] ?? ""), type) : undefined,
         cellEditorParams: references ? { values: ["", ...references.map((choice) => choice.value)] } : choices ? { values: choices } : type.includes("bool") ? { values: ["", "true", "false"] } : temporalInputType(type) ? { useFormatter: true } : undefined,
         valueFormatter: type === "exchange_rate_mode" ? (params) => params.value ? rateModeLabel(String(params.value)) : "" : references ? (params) => params.value ? references.find((choice) => choice.value === String(params.value))?.label ?? tr("pricing-selection-unavailable") : ""
+          : field.isLink ? (params) => {
+            // The label belongs to the id the row was loaded with; an edited link shows its id until saved.
+            const baseline = params.data ? baselineRef.current.get(params.data.__key) : undefined;
+            return (baseline?.[field.dataKey] === params.value && baseline?.[linkLabelKey(field.dataKey)]) || String(params.value ?? "");
+          }
           : (params) => formatFieldValue(String(params.value ?? ""), type),
         ...(field.isAccountNumber ? { cellRenderer: (params: { value: unknown }) => <AccountNumber value={String(params.value ?? "")} /> } : {}),
         valueParser: temporalInputType(type) ? (params) => parseTemporal(String(params.newValue ?? "")) : undefined,
@@ -712,6 +728,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           const refreshed: any = await api.getRecord(profile, table, id);
           const data: Record<string, unknown> = refreshed?.row?.data ?? refreshed?.data ?? refreshed?.row ?? refreshed ?? {};
           committed = { ...committed, ...Object.fromEntries(fields.map((field) => [field.dataKey, data[field.dataKey] == null ? committed[field.dataKey] : String(data[field.dataKey])])) };
+          const links = recordResolvedLinks(refreshed);
+          for (const field of fields.filter((candidate) => candidate.isLink)) {
+            const link = links[field.dataKey];
+            committed[linkLabelKey(field.dataKey)] = link && String(link.id) === committed[field.dataKey] ? linkDisplayValue(link.saved?.row_display_values ?? []) : "";
+          }
           committed.__rowRevision = String(data.row_revision ?? data.rowRevision ?? response?.row_revision ?? response?.rowRevision ?? committed.__rowRevision);
         } catch {
           committed.__rowRevision = String(response?.row_revision ?? response?.rowRevision ?? committed.__rowRevision);

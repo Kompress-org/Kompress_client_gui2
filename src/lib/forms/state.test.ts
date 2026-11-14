@@ -9,7 +9,7 @@ import { currencySourcesOf, layOutMoneyFields } from "./moneyLayout.ts";
 test("source currency is laid out after its link without a stored currency column", () => {
   const definitions = buildRecordFieldDefinitions([
     { name: "Amount", field_type: "money", data_type: "NUMERIC", currency_column: "Currency", currency_fill: 3, currency_source_link: "Account" },
-    { name: "Account", field_type: "account", data_type: "TEXT" },
+    { name: "Account", field_type: "account", data_type: "TEXT", account_number: true },
   ]);
   const structure = {
     money_groups: [{ currency: { kind: "source", name: "Currency" }, amounts: ["Amount"], source_link: "Account", fill: "LockedToSource" }],
@@ -74,7 +74,7 @@ test("new rows default exchange rate mode to none, including after reset", () =>
 test("source currency conversion inputs include the source link without a currency column", () => {
   const fields = buildRecordFieldDefinitions([
     { name: "Amount", field_type: "money", data_type: "NUMERIC", currency_column: "Currency", currency_fill: 3, currency_source_link: "Account" },
-    { name: "Account", field_type: "account", data_type: "TEXT" },
+    { name: "Account", field_type: "account", data_type: "TEXT", account_number: true },
   ]);
   assert.deepEqual(fields.find((field) => field.dataKey === "Amount")?.conversionInputs, ["Currency", "Account"]);
   assert.equal(fields.some((field) => field.dataKey === "Currency"), false);
@@ -85,7 +85,7 @@ test("structure roles preserve aliased conversion relationships and logical mode
     { name: "Amount", field_type: "money", data_type: "NUMERIC", currency_column: "Currency" },
     { name: "Currency", field_type: "currency", data_type: "TEXT" },
     { name: "Day", field_type: "date", data_type: "DATE" },
-    { name: "Evidence", field_type: "link(conversions)", data_type: "BIGINT",
+    { name: "Evidence", field_type: "link(conversions)", link_target: "conversions", data_type: "BIGINT",
       generated_from: "Amount", generated_role: CompanionRole.Conversion, read_only: true },
     { name: "Choice", field_type: "exchange_rate_mode", data_type: "TEXT",
       generated_from: "Amount", generated_role: CompanionRole.RateMode },
