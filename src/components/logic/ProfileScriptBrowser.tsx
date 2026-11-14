@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Code2, Plus, SearchX } from "lucide-react";
+import { ChevronRight, Code2, Pencil, Plus, Search, SearchX, Table2 } from "lucide-react";
 import { api } from "@/api/tauri";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 import { RefreshButton } from "@/components/layout/RefreshButton";
+import { Toolbar, ToolbarField, ToolbarGroup } from "@/components/layout/Toolbar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -90,20 +92,23 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
       <CardDescription>{profile ? tr("logic-profile-overview", { profile }) : tr("logic-choose-profile")}</CardDescription>
     </CardHeader>
     <CardContent className="space-y-4">
-      {profile && <>
-        <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tr("logic-search-scripts")} aria-label={tr("logic-search-scripts")} type="search" />
-        <div className="flex flex-wrap items-center gap-2">
+      {profile && <Toolbar>
+        <ToolbarField grow className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input className="pl-8" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tr("logic-search-scripts")} aria-label={tr("logic-search-scripts")} type="search" />
+        </ToolbarField>
+        <ToolbarGroup>
           <Select value={createTable} onValueChange={setCreateTable} disabled={tables.length === 0}>
-            <SelectTrigger className="w-full sm:w-72" aria-label={tr("gui-select-table")}><SelectValue placeholder={tr("gui-select-table")} /></SelectTrigger>
+            <SelectTrigger className="w-56" aria-label={tr("gui-select-table")}><SelectValue placeholder={tr("gui-select-table")} /></SelectTrigger>
             <SelectContent>
               {tables.map((table, index) => <SelectItem key={JSON.stringify([table.profile, table.table])} value={String(index)}>{table.table}</SelectItem>)}
             </SelectContent>
           </Select>
-          <Button variant="outline" disabled={!createTable} onClick={() => { const table = tables[Number(createTable)]; if (table) onCreate(table); }}>
+          <Button disabled={!createTable} onClick={() => { const table = tables[Number(createTable)]; if (table) onCreate(table); }}>
             <Plus className="h-4 w-4" />{tr("msg-create-logic")}
           </Button>
-        </div>
-      </>}
+        </ToolbarGroup>
+      </Toolbar>}
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {failures.length > 0 && <FeedbackAlert tone="warning">
         {tr("logic-profile-incomplete")}
@@ -117,25 +122,34 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
         <p className="text-sm font-medium">{search.trim() ? tr("logic-no-matching-scripts") : failures.length ? tr("logic-no-loaded-scripts") : tr("logic-no-profile-scripts")}</p>
         <p className={uiText.hint}>{search.trim() ? tr("logic-search-hint") : tr("logic-create-hint")}</p>
       </div>}
-      {visible.map((group) => <details key={JSON.stringify([group.profile, group.table])} open className="min-w-0 rounded-lg border bg-card p-3">
-        <summary className="cursor-pointer text-sm font-medium">
-          {group.table} <Badge variant="secondary">{group.scripts.length}</Badge>
-          {group.profile !== profile && <span className="ml-2 text-xs text-muted-foreground">{group.profile}</span>}
-        </summary>
-        <div className="mt-3 space-y-2">
-          {group.scripts.map((item) => <details key={item.id || item.targetColumn} className="min-w-0 rounded border p-3">
-            <summary className="cursor-pointer text-sm">
-              <span className="font-mono">{item.targetColumn}</span>
-              {item.targetColumnType && <span className="ml-2 text-xs text-muted-foreground">{item.targetColumnType}</span>}
-              {item.description && <span className="ml-2 text-xs text-muted-foreground">{item.description}</span>}
-            </summary>
-            <div className="mt-3 min-w-0 space-y-2">
-              <Button variant="outline" size="sm" onClick={() => onEdit(group, item)}>{tr("gui-edit")}</Button>
-              <ScriptDetails item={item} />
+      {visible.map((group) => <section key={JSON.stringify([group.profile, group.table])} className="min-w-0 overflow-hidden rounded-lg border">
+        <header className="flex items-center gap-2 border-b bg-muted/50 px-3 py-2">
+          <Table2 className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span className="truncate text-sm font-semibold">{group.table}</span>
+          {group.profile !== profile && <span className={uiText.hint}>{group.profile}</span>}
+          <Badge variant="secondary" className="ml-auto">{group.scripts.length}</Badge>
+        </header>
+        <div className="divide-y">
+          {group.scripts.map((item) => <Collapsible key={item.id || item.targetColumn} className="min-w-0">
+            <div className="flex items-center gap-1 pr-2">
+              <CollapsibleTrigger asChild>
+                <button type="button" className="group flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" />
+                  <span className="shrink-0 font-mono text-sm">{item.targetColumn}</span>
+                  {item.targetColumnType && <Badge variant="outline" className="shrink-0 font-normal">{item.targetColumnType}</Badge>}
+                  {item.description && <span className="min-w-0 truncate text-xs text-muted-foreground">{item.description}</span>}
+                </button>
+              </CollapsibleTrigger>
+              <Button variant="ghost" size="sm" className="h-7 shrink-0 text-xs" onClick={() => onEdit(group, item)}>
+                <Pencil className="h-3.5 w-3.5" />{tr("gui-edit")}
+              </Button>
             </div>
-          </details>)}
+            <CollapsibleContent className="min-w-0 space-y-2 border-t bg-muted/20 px-3 py-3 pl-9">
+              <ScriptDetails item={item} />
+            </CollapsibleContent>
+          </Collapsible>)}
         </div>
-      </details>)}
+      </section>)}
     </CardContent>
   </Card>;
 }
