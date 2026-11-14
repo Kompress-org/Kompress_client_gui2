@@ -255,7 +255,7 @@ export default function ImportPage() {
       setCsvData(data); setFileName(selected.split(/[\\/]/).pop() ?? selected); resetPreparation();
       if (profile && table) await inspectCsv(data, table);
     }
-    catch (cause) { if (request === inspectionRequest.current) showError(cause); } finally { setBusy(false); }
+    catch (cause) { if (request === inspectionRequest.current) showError(cause); } finally { if (request === inspectionRequest.current) setBusy(false); }
   }
   function chooseSource(position: number, event: ReactMouseEvent) {
     const next = new Set(selectedSources);

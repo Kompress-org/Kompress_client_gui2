@@ -802,6 +802,33 @@ fn order_import_rows(
     Ok(())
 }
 
+fn normalize_import_dates(
+    fields: &[&ImportFieldDescriptor],
+    rows: &mut [Vec<String>],
+    date_format: ImportDateFormat,
+) -> Result<(), String> {
+    for (column_index, field) in fields.iter().enumerate()
+        .filter(|(_, field)| FieldType::parse(&field.logical_type) == Ok(FieldType::Date))
+    {
+        for (row_index, row) in rows.iter_mut().enumerate() {
+            let raw = row[column_index].trim();
+            if raw.is_empty() {
+                continue;
+            }
+            let date = jiff::civil::Date::strptime(date_format.pattern(), raw).map_err(|_| {
+                format!(
+                    "CSV row {}, column {}: '{}' is not a valid date for the selected format.",
+                    row_index + 2,
+                    field.name,
+                    raw
+                )
+            })?;
+            row[column_index] = date.to_string();
+        }
+    }
+    Ok(())
+}
+
 async fn prepare_import(
     client: &mut crate::grpc::GrpcClient,
     profile_name: &str,
@@ -969,27 +996,7 @@ async fn prepare_import(
         })
         .collect::<Vec<_>>();
 
-    for (column_index, field) in selected_fields
-        .iter()
-        .enumerate()
-        .filter(|(_, field)| field.writable && field.storage_type.eq_ignore_ascii_case("DATE"))
-    {
-        for (row_index, row) in rows.iter_mut().enumerate() {
-            let raw = row[column_index].trim();
-            if raw.is_empty() {
-                continue;
-            }
-            let date = jiff::civil::Date::strptime(date_format.pattern(), raw).map_err(|_| {
-                format!(
-                    "CSV row {}, column {}: '{}' is not a valid date for the selected format.",
-                    row_index + 2,
-                    field.name,
-                    raw
-                )
-            })?;
-            row[column_index] = date.to_string();
-        }
-    }
+    normalize_import_dates(&selected_fields, &mut rows, date_format)?;
 
     let mut csv_rows = (2..rows.len() + 2).collect::<Vec<_>>();
     let sort_column = if let ImportRowOrder::Sorted { destination_key: key } = &row_order {
@@ -1432,6 +1439,42 @@ mod tests {
         let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
         let Some(common::proto::komp_ac::common::cell_value::Kind::Money(money)) = &rows[0].data["amount"].kind else { panic!("money expected") };
         assert_eq!(money.currency, "JPY");
+    }
+
+    #[test]
+    fn imported_dates_use_selected_format_before_typed_conversion() {
+        use common::proto::komp_ac::common::{CellKind, cell_value::Kind};
+        for (writable, storage_type) in [(true, "DATE"), (true, "TEXT"), (false, "DATE")] {
+            let mut prepared = link_import("09-01-17", false);
+            let field = prepared.fields.get_mut("category").unwrap();
+            field.logical_type = "date".into();
+            field.storage_type = storage_type.into();
+            field.writable = writable;
+            field.link = None;
+            field.accepted_kinds = vec![CellKind::Temporal as i32];
+            prepared.field_types.insert("category".into(), "date".into());
+            prepared.cell_kinds.insert("category".into(), CellKind::Temporal);
+            if !writable {
+                prepared.projection_verification_columns.insert("category".into());
+            }
+            let fields = prepared.columns.iter().map(|column| &prepared.fields[column]).collect::<Vec<_>>();
+            normalize_import_dates(&fields, &mut prepared.rows, ImportDateFormat::DdMmYy).unwrap();
+
+            let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
+            assert_eq!(prepared.rows[0][0], "2017-01-09");
+            assert_eq!(rows[0].data["category"].kind, Some(Kind::Temporal("2017-01-09".into())));
+        }
+    }
+
+    #[test]
+    fn import_date_normalization_preserves_text_and_reports_invalid_dates() {
+        let date = ImportFieldDescriptor { name: "Datum".into(), logical_type: "date".into(), ..Default::default() };
+        let text = ImportFieldDescriptor { name: "Note".into(), logical_type: "text".into(), storage_type: "DATE".into(), ..Default::default() };
+        let mut rows = vec![vec!["".into(), "09-01-17".into()], vec!["31-02-17".into(), "keep".into()]];
+
+        let error = normalize_import_dates(&[&date, &text], &mut rows, ImportDateFormat::DdMmYy).unwrap_err();
+        assert_eq!(rows[0], ["", "09-01-17"]);
+        assert!(error.contains("CSV row 3, column Datum: '31-02-17'"));
     }
 
     #[test]

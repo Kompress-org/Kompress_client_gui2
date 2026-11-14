@@ -43,14 +43,13 @@ test("returning to an import retains the file, target, mapping, options and prev
   assert.equal(returned.csvOpen, true);
 });
 
-test("updates after returning use the latest mapping and preserve the rest of the import", () => {
+test("functional updates build on the stored value and keep the other fields", () => {
   const scope = JSON.stringify(["server", "editing-user"]);
-  const firstVisit = useImportDrafts.getState().setField;
-  firstVisit(scope, "csvData", "keep this file");
-  firstVisit(scope, "mapping", { debit: 1 });
-  const returnVisit = useImportDrafts.getState().setField;
-  returnVisit(scope, "mapping", (mapping) => ({ ...mapping, credit: 2 }));
-  firstVisit(scope, "mapping", (mapping) => ({ ...mapping, account: 3 }));
+  const { setField } = useImportDrafts.getState();
+  setField(scope, "csvData", "keep this file");
+  setField(scope, "mapping", { debit: 1 });
+  setField(scope, "mapping", (mapping) => ({ ...mapping, credit: 2 }));
+  setField(scope, "mapping", (mapping) => ({ ...mapping, account: 3 }));
 
   const returned = useImportDrafts.getState().drafts[scope];
   assert.equal(returned.csvData, "keep this file");
