@@ -4,6 +4,26 @@ import { buildRecordFieldDefinitions } from "./recordFields.ts";
 import { CompanionRole, conversionInputLocked } from "../currencyConversion.ts";
 import { carrySourceFromSavedRow } from "./carrySource.ts";
 import { createEmptyFormState, nextRowFromCommitted, resetToEmpty, type FormStateShape } from "./state.ts";
+import { currencySourcesOf, layOutMoneyFields } from "./moneyLayout.ts";
+
+test("source currency is laid out after its link without a stored currency column", () => {
+  const definitions = buildRecordFieldDefinitions([
+    { name: "Amount", field_type: "money", data_type: "NUMERIC", currency_column: "Currency", currency_fill: 3, currency_source_link: "Account" },
+    { name: "Account", field_type: "account", data_type: "TEXT" },
+  ]);
+  const structure = {
+    money_groups: [{ currency: { kind: "source", name: "Currency" }, amounts: ["Amount"], source_link: "Account", fill: "LockedToSource" }],
+    field_layout: [{ kind: "column", value: "Account" }, { kind: "source_currency", value: "Currency" }, { kind: "column", value: "Amount" }],
+  };
+  const fields = layOutMoneyFields(definitions, structure);
+  assert.deepEqual(fields.map((field) => field.dataKey), ["Account", "Currency", "Amount"]);
+  assert.equal(fields[1].displayName, "Currency");
+  assert.equal(fields[1].sourceCurrency, true);
+  assert.equal(fields[1].isComputed, true);
+  assert.equal(fields[1].currencyChoice, undefined);
+  assert.equal(fields[1].sourcedCurrency, undefined);
+  assert.deepEqual(currencySourcesOf(structure), [{ currency: "Currency", link: "Account", amounts: ["Amount"], fill: "LockedToSource" }]);
+});
 
 test("an inserted row is the carry source for Save & next", () => {
   const draft = {
@@ -50,6 +70,15 @@ test("new rows default exchange rate mode to none, including after reset", () =>
   assert.deepEqual(state.baselineValues, ["none"]);
 });
 
+
+test("source currency conversion inputs include the source link without a currency column", () => {
+  const fields = buildRecordFieldDefinitions([
+    { name: "Amount", field_type: "money", data_type: "NUMERIC", currency_column: "Currency", currency_fill: 3, currency_source_link: "Account" },
+    { name: "Account", field_type: "account", data_type: "TEXT" },
+  ]);
+  assert.deepEqual(fields.find((field) => field.dataKey === "Amount")?.conversionInputs, ["Currency", "Account"]);
+  assert.equal(fields.some((field) => field.dataKey === "Currency"), false);
+});
 
 test("structure roles preserve aliased conversion relationships and logical mode types", () => {
   const fields = buildRecordFieldDefinitions([

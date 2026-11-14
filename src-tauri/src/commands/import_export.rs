@@ -6,7 +6,7 @@ use komp_app::import_export::{
     CSV_EXPORT_PREVIEW_ROW_LIMIT, CSV_IMPORT_PREVIEW_ROW_LIMIT, ExportTable, ImportHeader,
     ImportTable, MAX_EXPORT_POSITION, export_column_header_row, export_table_header_row,
     exportable_columns, maximum_export_row_count, parse_target_tables, profile_header_row,
-    resolve_import_target_from_reader, row_to_table_data, validate_output_filename,
+    resolve_import_target_from_reader, resolve_import_row_currencies, row_to_table_data, validate_output_filename,
 };
 use std::fs::File;
 use std::io::{BufReader, Write};
@@ -159,6 +159,7 @@ pub async fn import_csv(
             if let Err(e) = stage_chunk(
                 &mut client,
                 &import_id,
+                &profile_name,
                 &tables,
                 &header,
                 std::mem::take(&mut chunk),
@@ -176,6 +177,7 @@ pub async fn import_csv(
         if let Err(e) = stage_chunk(
             &mut client,
             &import_id,
+            &profile_name,
             &tables,
             &header,
             std::mem::take(&mut chunk),
@@ -208,15 +210,17 @@ pub async fn import_csv(
 async fn stage_chunk(
     client: &mut crate::grpc::GrpcClient,
     import_id: &str,
+    profile_name: &str,
     tables: &[ImportTable],
     header: &ImportHeader,
     rows: Vec<Vec<String>>,
 ) -> Result<()> {
     for table in tables {
-        let table_rows = rows
-            .iter()
-            .map(|r| row_to_table_data(table, header, r))
-            .collect::<Result<Vec<_>>>()?;
+        let mut table_rows = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let currencies = resolve_import_row_currencies(client, profile_name, table, header, row).await?;
+            table_rows.push(row_to_table_data(table, header, row, &currencies)?);
+        }
         let req = common::proto::komp_ac::tables_data::StageTableDataImportRequest {
             import_id: import_id.to_string(),
             table_name: table.name.clone(),

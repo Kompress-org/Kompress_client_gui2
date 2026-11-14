@@ -154,14 +154,9 @@ mod money_layout_tests {
         let column = |name: &str| TableColumn { name: name.into(), ..Default::default() };
         let structure = TableStructureResponse {
             columns: vec![
-                TableColumn { currency_column: "Mena".into(), ..column("MD") },
-                TableColumn { currency_column: "Mena".into(), ..column("D") },
+                TableColumn { currency_column: "Mena".into(), currency_fill: CurrencyFill::LockedToSource as i32, currency_source_link: "C.Uctu".into(), ..column("MD") },
+                TableColumn { currency_column: "Mena".into(), currency_fill: CurrencyFill::LockedToSource as i32, currency_source_link: "C.Uctu".into(), ..column("D") },
                 column("C.Uctu"),
-                TableColumn {
-                    currency_fill: CurrencyFill::LockedToSource as i32,
-                    currency_source_link: "C.Uctu".into(),
-                    ..column("Mena")
-                },
                 TableColumn { currency: "EUR".into(), ..column("Cena") },
             ],
             ..Default::default()
@@ -171,7 +166,7 @@ mod money_layout_tests {
             value["field_layout"],
             serde_json::json!([
                 { "kind": "column", "value": "C.Uctu" },
-                { "kind": "column", "value": "Mena" },
+                { "kind": "source_currency", "value": "Mena" },
                 { "kind": "column", "value": "MD" },
                 { "kind": "column", "value": "D" },
                 { "kind": "fixed_currency", "value": "EUR" },
@@ -181,7 +176,7 @@ mod money_layout_tests {
         assert_eq!(
             value["money_groups"][0],
             serde_json::json!({
-                "currency": { "kind": "column", "name": "Mena", "editable": false },
+                "currency": { "kind": "source", "name": "Mena" },
                 "amounts": ["MD", "D"],
                 "source_link": "C.Uctu",
                 "fill": "LockedToSource",

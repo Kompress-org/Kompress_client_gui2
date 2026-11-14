@@ -352,6 +352,8 @@ struct PreparedImport {
     cell_kinds: HashMap<String, common::proto::komp_ac::common::CellKind>,
     field_types: HashMap<String, String>,
     currencies: HashMap<String, String>,
+    money_columns: HashMap<String, common::proto::komp_ac::table_structure::TableColumn>,
+    row_currencies: Vec<HashMap<String, String>>,
     link_matches: Vec<ProtoLinkMatch>,
     reference_match: ImportReferenceMatch,
     projection_verification_columns: HashSet<String>,
@@ -515,7 +517,9 @@ pub async fn start_import_csv(
         row_order,
     )
     .await?;
-    let converted = match convert_import_rows(&prepared) {
+    let mut prepared = prepared;
+    let resolution = resolve_import_currencies(&mut client, &profile_name, &mut prepared).await;
+    let converted = match resolution.and_then(|()| convert_import_rows(&prepared)) {
         Ok(converted) => converted,
         Err(validation) => {
             let jobs = state.imports.clone();
@@ -817,6 +821,7 @@ async fn prepare_import(
         .await.map_err(crate::commands::command_error)?;
     let cell_kinds = schema.columns.iter().map(|column| common::proto::komp_ac::common::CellKind::try_from(column.cell_kind).map(|kind| (column.name.clone(), kind)).map_err(|error| error.to_string())).collect::<Result<HashMap<_, _>, _>>()?;
     let field_types: HashMap<String, String> = schema.columns.iter().map(|column| (column.name.clone(), column.field_type.clone())).collect();
+    let money_columns = schema.columns.iter().filter(|column| !column.currency_column.is_empty()).map(|column| (column.name.clone(), column.clone())).collect();
     let currencies = schema.columns.into_iter().map(|column| (column.name, column.currency)).collect();
     let importable = importable_fields(&descriptor);
     if importable.is_empty() {
@@ -1029,6 +1034,8 @@ async fn prepare_import(
         missing_required,
         fields,
         currencies,
+        money_columns,
+        row_currencies: Vec::new(),
         cell_kinds,
         field_types,
         link_matches,
@@ -1055,6 +1062,47 @@ fn canonical_import_csv(columns: &[String], rows: &[Vec<String>]) -> String {
         write_record(&mut csv, row);
     }
     csv
+}
+
+async fn resolve_import_currencies(
+    client: &mut crate::grpc::GrpcClient,
+    profile: &str,
+    prepared: &mut PreparedImport,
+) -> Result<(), ImportValidationError> {
+    let mut cache = komp_app::import_export::SourceCurrencyCache::new();
+    prepared.row_currencies.clear();
+    for (row_index, row) in prepared.rows.iter().enumerate() {
+        let value = |name: &str| prepared.columns.iter().position(|column| column == name)
+            .and_then(|index| row.get(index)).map(String::as_str).unwrap_or("");
+        let mut currencies = HashMap::new();
+        for (amount, money) in &prepared.money_columns {
+            if money.currency_fill != common::proto::komp_ac::common::CurrencyFill::LockedToSource as i32
+                || value(amount).trim().is_empty() { continue; }
+            let source = &money.currency_source_link;
+            let field = prepared.fields.get(source);
+            let account_number = field.is_some_and(|field| {
+                if field.module_reference {
+                    prepared.reference_match == ImportReferenceMatch::Key
+                } else {
+                    field.link.is_none() && prepared.field_types.get(source)
+                        .and_then(|kind| FieldType::parse(kind).ok())
+                        .is_some_and(|kind| common::account_number::is_account_number_column(&kind, &field.generated_from))
+                }
+            });
+            let matched_by_label = prepared.link_matches.iter().any(|link| &link.link_column == source);
+            let currency = komp_app::import_export::resolve_source_currency(
+                client, &mut cache, profile, &prepared.table_name, &money.currency_column,
+                amount, source, value(source), account_number, matched_by_label,
+            ).await.map_err(|error| ImportValidationError {
+                csv_row: prepared.csv_rows[row_index],
+                message: error.to_string(),
+                failed_data: import_row_data(&prepared.columns, row),
+            })?;
+            currencies.insert(amount.clone(), currency);
+        }
+        prepared.row_currencies.push(currencies);
+    }
+    Ok(())
 }
 
 fn convert_import_rows(
@@ -1130,7 +1178,14 @@ fn convert_import_rows(
                         raw,
                         column_kind,
                         &field_type,
-                        prepared.currencies.get(column).map(String::as_str).unwrap_or(""),
+                        if let Some(money) = prepared.money_columns.get(column) {
+                            if money.currency_fill == common::proto::komp_ac::common::CurrencyFill::LockedToSource as i32 {
+                                prepared.row_currencies.get(row_index).and_then(|currencies| currencies.get(column)).map(String::as_str).unwrap_or("")
+                            } else {
+                                prepared.columns.iter().position(|name| name == &money.currency_column)
+                                    .and_then(|index| row.get(index)).map(|value| value.trim()).unwrap_or("")
+                            }
+                        } else { prepared.currencies.get(column).map(String::as_str).unwrap_or("") },
                         links,
                     )
                     .map_err(|error| (row_index, column.clone(), format!("Invalid value for '{column}': {error}")))?;
@@ -1293,6 +1348,8 @@ mod tests {
             table_revision: 1,
             cell_kinds: HashMap::from([(name.clone(), common::proto::komp_ac::common::CellKind::Link)]),
             currencies: HashMap::new(),
+            money_columns: HashMap::new(),
+            row_currencies: Vec::new(),
             field_types: HashMap::from([(name.clone(), "link(categories)".to_string())]),
             columns: vec![name.clone()],
             rows: vec![vec![value.to_string()]],
@@ -1318,6 +1375,34 @@ mod tests {
             reference_match: ImportReferenceMatch::Key,
             projection_verification_columns: HashSet::new(),
         }
+    }
+
+    #[test]
+    fn mapped_money_uses_the_currency_in_the_same_row() {
+        let mut prepared = link_import("10.50", false);
+        prepared.columns = vec!["amount".into(), "currency".into()];
+        prepared.rows = vec![vec!["10.50".into(), "EUR".into()], vec!["20".into(), "CZK".into()]];
+        prepared.csv_rows = vec![2, 3];
+        prepared.link_matches.clear();
+        prepared.fields = ["amount", "currency"].into_iter().map(|name| (name.into(), ImportFieldDescriptor {
+            name: name.into(), accepted_kinds: vec![common::proto::komp_ac::common::CellKind::Money as i32, common::proto::komp_ac::common::CellKind::Text as i32],
+            ..Default::default()
+        })).collect();
+        prepared.field_types = HashMap::from([("amount".into(), "money".into()), ("currency".into(), "currency".into())]);
+        prepared.cell_kinds = HashMap::from([("amount".into(), common::proto::komp_ac::common::CellKind::Money), ("currency".into(), common::proto::komp_ac::common::CellKind::Text)]);
+        prepared.money_columns.insert("amount".into(), common::proto::komp_ac::table_structure::TableColumn {
+            currency_column: "currency".into(), ..Default::default()
+        });
+        let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
+        for (row, currency) in rows.iter().zip(["EUR", "CZK"]) {
+            let Some(common::proto::komp_ac::common::cell_value::Kind::Money(money)) = &row.data["amount"].kind else { panic!("money expected") };
+            assert_eq!(money.currency, currency);
+        }
+        prepared.money_columns.get_mut("amount").unwrap().currency_fill = common::proto::komp_ac::common::CurrencyFill::LockedToSource as i32;
+        prepared.row_currencies = vec![HashMap::from([("amount".into(), "JPY".into())]); 2];
+        let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
+        let Some(common::proto::komp_ac::common::cell_value::Kind::Money(money)) = &rows[0].data["amount"].kind else { panic!("money expected") };
+        assert_eq!(money.currency, "JPY");
     }
 
     #[test]
