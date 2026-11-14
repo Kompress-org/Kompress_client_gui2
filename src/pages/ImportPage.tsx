@@ -434,7 +434,14 @@ export default function ImportPage() {
             {error}
           </ErrorAlert>
       )}
-      {importFailure && (<ErrorAlert descriptionClassName="space-y-3">{importFailure}</ErrorAlert>)}
+      {importFailure && (
+        <ErrorAlert
+          className="border-destructive/40 bg-destructive/10 text-foreground *:data-[slot=alert-description]:text-foreground [&>svg]:text-destructive"
+          descriptionClassName="space-y-3"
+        >
+          {importFailure}
+        </ErrorAlert>
+      )}
       {progress?.status === "running" && (
         <Card>
           <CardHeader>
