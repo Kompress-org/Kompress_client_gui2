@@ -473,6 +473,7 @@ export const api = {
     invoke<ImportProgress>("start_import_csv", { profileName, tableName, csvData, dateFormat, mappings, rowOrder }),
   getImportProgress: (id: string) => invoke<ImportProgress>("get_import_progress", { id }),
   getCurrentImportProgress: () => invoke<ImportProgress | null>("get_current_import_progress"),
+  dismissImport: (id: string) => invoke<void>("dismiss_import", { id }),
   previewExport: (profileName: string, tableName: string, includeSystem?: boolean) => invoke<any>("preview_export", { profileName, tableName, includeSystem }),
   exportCsv: (profileName: string, tableName: string, directory: string, filename: string, includeSystem?: boolean) => invoke<any>("export_csv", { profileName, tableName, directory, filename, includeSystem }),
 

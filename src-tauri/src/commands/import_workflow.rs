@@ -178,6 +178,19 @@ impl ImportJobs {
             .max_by_key(|(_, job)| job.started)
             .map(|(id, job)| progress_snapshot(id, job))
     }
+
+    /// Forgets a finished import, and any before it, once its result was shown.
+    fn dismiss(&self, id: &str) {
+        if let Ok(mut jobs) = self.inner.lock() {
+            let shown = jobs
+                .get(id)
+                .filter(|job| job.outcome.is_some())
+                .map(|job| job.started);
+            if let Some(shown) = shown {
+                jobs.retain(|_, job| job.started > shown);
+            }
+        }
+    }
 }
 
 fn progress_snapshot(id: &str, job: &ImportJob) -> ImportProgress {
@@ -564,6 +577,11 @@ pub fn get_import_progress(
 #[tauri::command]
 pub fn get_current_import_progress(state: State<'_, AppState>) -> Option<ImportProgress> {
     state.imports.current()
+}
+
+#[tauri::command]
+pub fn dismiss_import(state: State<'_, AppState>, id: String) {
+    state.imports.dismiss(&id);
 }
 
 fn require_target(profile_name: &str, table_name: &str, csv_data: &str) -> Result<(), String> {
@@ -1255,6 +1273,17 @@ mod tests {
         let next = jobs.start("other".into(), 1).unwrap();
         assert_eq!(jobs.current().unwrap().id, next);
         assert!(jobs.snapshot(&id).is_none());
+    }
+
+    #[test]
+    fn a_shown_import_result_is_forgotten() {
+        let jobs = ImportJobs::default();
+        let running = jobs.start("items".into(), 3).unwrap();
+        jobs.dismiss(&running);
+        assert_eq!(jobs.current().unwrap().id, running);
+        jobs.succeed(&running, 3);
+        jobs.dismiss(&running);
+        assert!(jobs.current().is_none());
     }
 
     fn link_import(value: &str, display: bool) -> PreparedImport {

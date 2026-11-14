@@ -99,6 +99,8 @@ export default function ImportPage() {
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [progressOpen, setProgressOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
+  // Which error the dialog shows: one raised by the page, or a failed import.
+  const [errorDialog, setErrorDialog] = useState<"page" | "import" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const catalogueRequest = useRef(0);
@@ -110,6 +112,8 @@ export default function ImportPage() {
   const usedSources = useMemo(() => new Map(Object.entries(mapping).filter((entry): entry is [string, number] => entry[1] != null).map(([key, position]) => [position, destinations.find((destination) => destination.key === key)?.name ?? ""])), [destinations, mapping]);
   const orderedSelectedSources = useMemo(() => sources.filter((source) => selectedSources.has(source.position)).map((source) => source.position), [selectedSources, sources]);
   const selectedSourceOrder = useMemo(() => new Map(orderedSelectedSources.map((position, index) => [position, index + 1])), [orderedSelectedSources]);
+
+  const showError = (cause: unknown) => { setError(translateError(cause)); setErrorDialog("page"); };
 
   useEffect(() => {
     const request = ++catalogueRequest.current;
@@ -139,7 +143,7 @@ export default function ImportPage() {
       setScopes(next);
       const preferred = workspace.selectedProfileForTable || workspace.selectedProfile;
       setProfile((current) => next.some((scope) => scope.name === current) ? current : next.some((scope) => scope.name === preferred) ? preferred : next[0]?.name ?? "");
-    }).catch((cause) => setError(translateError(cause))).finally(() => { if (request === catalogueRequest.current) setBusy(false); });
+    }).catch((cause) => showError(cause)).finally(() => { if (request === catalogueRequest.current) setBusy(false); });
   }, [auth.permissions, workspace.selectedProfile, workspace.selectedProfileForTable]);
 
   useEffect(() => {
@@ -149,6 +153,8 @@ export default function ImportPage() {
       setProgress(current);
       setProgressOpen(current.status === "running");
       setSuccessOpen(current.status === "succeeded");
+      if (current.status === "failed") setErrorDialog("import");
+      if (current.status !== "running") void api.dismissImport(current.id).catch(() => {});
     }).catch(() => {});
     return () => { active = false; };
   }, []);
@@ -159,6 +165,8 @@ export default function ImportPage() {
     const timer = window.setInterval(() => { if (pending) return; pending = true; void api.getImportProgress(progress.id).then((next) => {
       if (cancelled) return;
       setProgress(next);
+      if (next.status === "failed") setErrorDialog("import");
+      if (next.status !== "running") void api.dismissImport(next.id).catch(() => {});
       if (next.status === "succeeded") {
         clearImportedData();
         setSuccessOpen(true);
@@ -167,6 +175,7 @@ export default function ImportPage() {
       if (cancelled) return;
       const message = translateError(cause);
       setProgress((current) => current ? { ...current, status: "failed", error: message } : null);
+      setErrorDialog("import");
     }).finally(() => { pending = false; }); }, 1000);
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [progress?.id, progress?.status]);
@@ -216,7 +225,7 @@ export default function ImportPage() {
       setSelectionAnchor(null);
       setPreview(null);
     } catch (cause) {
-      if (request === inspectionRequest.current) setError(translateError(cause));
+      if (request === inspectionRequest.current) showError(cause);
     } finally {
       if (request === inspectionRequest.current) setBusy(false);
     }
@@ -230,7 +239,7 @@ export default function ImportPage() {
       setCsvData(data); setFileName(selected.split(/[\\/]/).pop() ?? selected); resetPreparation();
       if (profile && table) await inspectCsv(data, table);
     }
-    catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
+    catch (cause) { showError(cause); } finally { setBusy(false); }
   }
   function chooseSource(position: number, event: ReactMouseEvent) {
     const next = new Set(selectedSources);
@@ -293,18 +302,18 @@ export default function ImportPage() {
       if (!navigation) throw new Error("Table row positions are unavailable");
       setPreview({ ...prepared, existingRows: navigation.total });
     }
-    catch (cause) { setPreview(null); setError(translateError(cause)); } finally { setBusy(false); }
+    catch (cause) { setPreview(null); showError(cause); } finally { setBusy(false); }
   }
   async function downloadPrepared() {
     if (!preview) return;
     try { const path = await save({ defaultPath: `${table}_prepared.csv`, filters: [{ name: "CSV", extensions: ["csv"] }] }); if (path) await writeTextFile(path, preview.csv); }
-    catch (cause) { setError(translateError(cause)); }
+    catch (cause) { showError(cause); }
   }
   async function startImport() {
     if (!inspection) return;
     setBusy(true); setError("");
-    try { setProgress(await api.startImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), rowOrder)); setProgressOpen(true); }
-    catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
+    try { const started = await api.startImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), rowOrder); setProgress(started); setProgressOpen(true); if (started.status === "failed") { setErrorDialog("import"); void api.dismissImport(started.id).catch(() => {}); } }
+    catch (cause) { showError(cause); } finally { setBusy(false); }
   }
   function changeTable(value: string) {
     setTable(value);
@@ -360,21 +369,8 @@ export default function ImportPage() {
 
   const configuredColumns = destinations.filter((destination) => mapping[destination.key] != null || defaults[destination.key]).length;
   const ignoredLabels = preview?.ignoredPositions.map((position) => { const source = sources.find((candidate) => candidate.position === position); return source ? sourceLabel(source) : String(position); }) ?? [];
-
-  return (
-    <PageLayout>
-      <PageHeader
-        icon={<FileInput className="h-6 w-6 text-primary-text" />}
-        title={tr("import-title")}
-        description={tr("import-lead")}
-      />
-      {error && (
-        <ErrorAlert descriptionClassName="whitespace-pre-wrap [overflow-wrap:anywhere]">
-            {error}
-          </ErrorAlert>
-      )}
-      {progress?.status === "failed" && (
-        <ErrorAlert descriptionClassName="space-y-3">
+  const importFailure = progress?.status === "failed" ? (
+    <>
             <p className="whitespace-pre-wrap">
               {progress.csvRow != null
                 ? tr("import-failure-no-rows-message", { row: progress.csvRow, error: progress.error ?? "" })
@@ -395,8 +391,22 @@ export default function ImportPage() {
                 </dl>
               </div>
             )}
+    </>
+  ) : null;
+
+  return (
+    <PageLayout>
+      <PageHeader
+        icon={<FileInput className="h-6 w-6 text-primary-text" />}
+        title={tr("import-title")}
+        description={tr("import-lead")}
+      />
+      {error && (
+        <ErrorAlert descriptionClassName="whitespace-pre-wrap [overflow-wrap:anywhere]">
+            {error}
           </ErrorAlert>
       )}
+      {importFailure && (<ErrorAlert descriptionClassName="space-y-3">{importFailure}</ErrorAlert>)}
       {progress?.status === "running" && (
         <Card>
           <CardHeader>
@@ -917,6 +927,19 @@ export default function ImportPage() {
           )}
         </CardContent>
       </Card>
+      <MessageDialog
+        open={errorDialog === "page" ? error !== "" : errorDialog === "import" && importFailure !== null}
+        onOpenChange={(open) => { if (!open) setErrorDialog(null); }}
+        className="sm:max-w-xl"
+        title={tr("msg-error")}
+        titleClassName="text-destructive"
+      >
+        <div className="max-h-[min(60vh,32rem)] space-y-3 overflow-y-auto text-sm">
+          {errorDialog === "page"
+            ? <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{error}</p>
+            : importFailure}
+        </div>
+      </MessageDialog>
       <MessageDialog
         open={successOpen}
         onOpenChange={setSuccessOpen}
