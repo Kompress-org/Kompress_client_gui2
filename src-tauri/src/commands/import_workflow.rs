@@ -1,4 +1,4 @@
-use common::field_type::FieldType;
+use common::field_type::{ExchangeRatesField, FieldType, RateMode};
 use crate::state::AppState;
 use common::proto::komp_ac::table_structure::{
     GetTableImportDescriptorResponse, ImportFieldDescriptor,
@@ -921,6 +921,17 @@ async fn prepare_import(
     }
     if sources_by_key.is_empty() && defaults_by_key.is_empty() {
         return Err("No table column is mapped, so there is nothing to import.".into());
+    }
+
+    for field in &importable {
+        if field.writable && !field.system
+            && FieldType::parse(&field.logical_type) == Ok(FieldType::ExchangeRates(ExchangeRatesField::RateMode))
+        {
+            let value = defaults_by_key.entry(destination_key(field)).or_default();
+            if value.trim().is_empty() {
+                *value = RateMode::None.as_str().to_string();
+            }
+        }
     }
 
     let selected_fields = importable
