@@ -261,7 +261,7 @@ export type ImportPreview = {
 };
 export type ImportRowReference = { profileName: string; table: string; rowId: string; label: string; column: string };
 export type ImportScriptInput = { table: string; column: string; value: string; row: ImportRowReference | null; aggregate: string; aggregatedRows: number };
-export type ImportProblem = { title: string; column: string | null; received: string | null; database: string | null; help: string | null; databaseRow: ImportRowReference | null; script: string; scriptInputs: ImportScriptInput[] };
+export type ImportProblem = { title: string; column: string | null; received: string | null; database: string | null; help: string | null; databaseRow: ImportRowReference | null; databaseSource: string | null; script: string; scriptInputs: ImportScriptInput[] };
 export type ImportProgress = {
   id: string;
   tableName: string;

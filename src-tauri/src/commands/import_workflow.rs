@@ -52,13 +52,14 @@ struct ImportProblem {
     database: Option<String>,
     help: Option<String>,
     database_row: Option<ImportRowReference>,
+    database_source: Option<String>,
     script: String,
     script_inputs: Vec<ImportScriptInput>,
 }
 
 impl ImportProblem {
     fn new(title: String) -> Self {
-        Self { title, column: None, received: None, database: None, help: None, database_row: None, script: String::new(), script_inputs: Vec::new() }
+        Self { title, column: None, received: None, database: None, help: None, database_row: None, database_source: None, script: String::new(), script_inputs: Vec::new() }
     }
 }
 
@@ -1373,6 +1374,7 @@ fn import_error_problem(error: &anyhow::Error) -> ImportProblem {
                 database: (!problem.database.is_empty()).then_some(problem.database),
                 help: (!problem.help.is_empty()).then_some(problem.help),
                 database_row: problem.database_row.map(Into::into),
+                database_source: (!problem.database_source.is_empty()).then_some(problem.database_source),
                 script: problem.script,
                 script_inputs: problem.script_inputs.into_iter().map(|input| ImportScriptInput {
                     table: input.table, column: input.column, value: input.value,

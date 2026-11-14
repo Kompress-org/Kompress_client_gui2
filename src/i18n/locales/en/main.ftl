@@ -1317,6 +1317,9 @@ import-problem-database = database
 import-problem-help = help
 import-problem-script = script
 import-problem-inputs = inputs
+import-problem-from = from
+import-problem-row-shown = { $table }:{ $id } shown as "{ $label }"
+import-problem-row-plain = { $table }:{ $id }
 import-problem-aggregate = { $operation }({ $table }.{ $column }) over { $count } rows = { $value }
 import-problem-open = Open
 import-problem-open-script = Open script

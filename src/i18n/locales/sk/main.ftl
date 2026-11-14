@@ -1328,6 +1328,9 @@ import-problem-database = databáza
 import-problem-help = pomoc
 import-problem-script = skript
 import-problem-inputs = vstupy
+import-problem-from = zdroj
+import-problem-row-shown = { $table }:{ $id } zobrazené ako „{ $label }“
+import-problem-row-plain = { $table }:{ $id }
 import-problem-aggregate = { $operation }({ $table }.{ $column }) cez { $count } riadkov = { $value }
 import-problem-open = Otvoriť
 import-problem-open-script = Otvoriť skript

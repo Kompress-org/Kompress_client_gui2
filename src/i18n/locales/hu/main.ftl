@@ -1198,6 +1198,9 @@ import-problem-database = adatbázis
 import-problem-help = súgó
 import-problem-script = szkript
 import-problem-inputs = bemenetek
+import-problem-from = forrás
+import-problem-row-shown = { $table }:{ $id }, megjelenítve: „{ $label }”
+import-problem-row-plain = { $table }:{ $id }
 import-problem-aggregate = { $operation }({ $table }.{ $column }) összesen { $count } soron = { $value }
 import-problem-open = Megnyitás
 import-problem-open-script = Szkript megnyitása

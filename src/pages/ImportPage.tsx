@@ -393,8 +393,12 @@ export default function ImportPage() {
     failureProblem?.column ? `${tr("import-problem-column")} ${failureProblem.column}` : "",
   ].filter(Boolean).join(", ") + (failureProblem?.received != null
     ? ` = ${failureProblem.received === "" ? tr("import-problem-empty") : `"${failureProblem.received}"`}` : "");
-  const failureLabels = ["error", "file", "database", "help", "script", "inputs"].map((label) => tr(`import-problem-${label}`) + ":");
-  const failureLabelWidth = Math.max(...failureLabels.map((label) => label.length)) + 2;
+  const failureLabels = ["error", "file", "database", "help", "script", "inputs", "from"].map((label) => tr(`import-problem-${label}`) + ":");
+  // Indented labels sit two columns in; the longest still keeps one space before its text.
+  const failureLabelWidth = Math.max(...failureLabels.map((label) => label.length)) + 3;
+  const rowName = (row: ImportRowReference) => row.label
+    ? tr("import-problem-row-shown", { table: row.table, id: row.rowId, label: row.label })
+    : tr("import-problem-row-plain", { table: row.table, id: row.rowId });
   const openProblemRow = (row: ImportRowReference) => {
     if (workspace.openExactRecord(row.profileName, row.table, row.rowId)) navigate("/record?view=form");
   };
@@ -404,13 +408,15 @@ export default function ImportPage() {
             <pre className="overflow-x-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-xs">
               <span className="text-destructive">{failureLabels[0].padEnd(failureLabelWidth)}{failureProblem?.title ?? ""}</span>
               {failureFile && `\n  ${failureLabels[1].padEnd(failureLabelWidth - 2)}${failureFile}`}
-              {(failureProblem?.database || failureProblem?.databaseRow) && `\n  ${failureLabels[2].padEnd(failureLabelWidth - 2)}${failureProblem.database || `${failureProblem.databaseRow!.table} "${failureProblem.databaseRow!.label}"`}`}
-              {failureProblem?.databaseRow && <Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" onClick={() => openProblemRow(failureProblem.databaseRow!)}>{tr("import-problem-open")}</Button>}
-              {failureProblem?.script && <>{`\n  ${failureLabels[4].padEnd(failureLabelWidth - 2)}${failureProblem.script}`}<Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" onClick={() => navigate(`/logic?${new URLSearchParams({ profile, table: progress.tableName, column: failureProblem.column ?? "" })}`)}>{tr("import-problem-open-script")}</Button></>}
+              {failureProblem?.database && `\n  ${failureLabels[2].padEnd(failureLabelWidth - 2)}${failureProblem.database}`}
+              {failureProblem?.databaseSource && `\n  ${failureLabels[6].padEnd(failureLabelWidth - 2)}${failureProblem.databaseSource}`}
+              {failureProblem?.databaseSource && failureProblem.databaseRow && <>{"  "}<Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" onClick={() => openProblemRow(failureProblem.databaseRow!)}>{tr("import-problem-open")}</Button></>}
+              {failureProblem?.script && <>{`\n  ${failureLabels[4].padEnd(failureLabelWidth - 2)}${failureProblem.script}  `}<Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" onClick={() => navigate(`/logic?${new URLSearchParams({ profile, table: progress.tableName, column: failureProblem.column ?? "" })}`)}>{tr("import-problem-open-script")}</Button></>}
               {failureProblem?.scriptInputs.map((input, index) => <Fragment key={index}>
                 {`\n  ${index === 0 ? failureLabels[5].padEnd(failureLabelWidth - 2) : "".padEnd(failureLabelWidth - 2)}`}
                 {input.aggregate ? tr("import-problem-aggregate", { operation: input.aggregate, table: input.table, column: input.column, count: input.aggregatedRows, value: input.value })
-                  : `${input.row ? `${input.row.table} "${input.row.label}" → ` : ""}${input.column} = ${input.value}`}
+                  : `${input.row ? `${rowName(input.row)} → ` : ""}${input.column} = ${input.value === "" ? tr("import-problem-empty") : input.value}`}
+                {input.row && <>{"  "}</>}
                 {input.row && <Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" onClick={() => openProblemRow(input.row!)}>{tr("import-problem-open")}</Button>}
               </Fragment>)}
               {failureProblem?.help && `\n  ${failureLabels[3].padEnd(failureLabelWidth - 2)}${failureProblem.help}`}
