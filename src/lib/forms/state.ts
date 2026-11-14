@@ -43,6 +43,8 @@ export type FieldDefinition = {
   linkedValue?: { linkColumn: string; sourceColumn: string };
   /** The currency a fixed money column is in. No column holds it; it is only shown. */
   fixedCurrency?: string;
+  /** A read-only source currency field with no stored column. */
+  sourceCurrency?: boolean;
   /** This column is the row's currency, and the user may choose it. */
   currencyChoice?: boolean;
   /** This column is the row's currency and follows a source, so even read-only it travels with the amounts. */

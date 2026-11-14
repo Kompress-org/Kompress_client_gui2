@@ -695,7 +695,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         continue;
       }
       const payload = Object.fromEntries(fields.flatMap((field, index) => (
-        (!field.isComputed || field.sourcedCurrency) && !field.dataKey.startsWith("__") && (!validations[index]?.locked || field.sourcedCurrency)
+        !field.sourceCurrency && (!field.isComputed || field.sourcedCurrency) && !field.dataKey.startsWith("__") && (!validations[index]?.locked || field.sourcedCurrency)
           && (!conversionInputLocked(fields, field, (key) => row[key] ?? "") || row[field.dataKey] !== baselineRef.current.get(row.__key)?.[field.dataKey])
           ? [[field.dataKey, row[field.dataKey] ?? ""]]
           : []

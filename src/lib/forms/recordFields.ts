@@ -92,8 +92,9 @@ export function buildRecordFieldDefinitions(
   for (const definition of definitions) {
     const declaration = tableDetail?.columns?.find((column: any) => column.name === definition.dataKey);
     const dateColumn = declaration?.conversion?.date_column;
-    const currencyColumn = columns.find((column: any) => column.name === definition.dataKey)?.currency_column;
-    const currencySource = columns.find((column: any) => column.name === currencyColumn)?.currency_source_link;
+    const amountColumn = columns.find((column: any) => column.name === definition.dataKey);
+    const currencyColumn = amountColumn?.currency_column;
+    const currencySource = amountColumn?.currency_source_link || columns.find((column: any) => column.name === currencyColumn)?.currency_source_link;
     definition.conversionInputs = [dateColumn, currencyColumn, currencySource, ...(definition.generatedFrom === "accounting"
       ? definitions.filter((field) => field.generatedFrom === "accounting").map((field) => field.dataKey) : [])].filter((key): key is string => !!key);
   }

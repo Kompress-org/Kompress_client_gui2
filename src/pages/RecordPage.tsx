@@ -124,7 +124,7 @@ type ConflictState = {
 
 function snapshotFieldKeys(form: FormStateShape): string[] {
   return form.fields.flatMap((field, index) => (
-    field.isComputed && !field.sourcedCurrency || field.dataKey.startsWith("__") || form.quantityLedgerFields.has(index)
+    field.sourceCurrency || field.isComputed && !field.sourcedCurrency || field.dataKey.startsWith("__") || form.quantityLedgerFields.has(index)
       || form.serverOwnedFields.has(index) && !field.sourcedCurrency || form.referenceDisplayFields.has(index) || form.childReferenceFields.has(index)
       ? [] : [field.dataKey]
   ));
@@ -1468,7 +1468,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       const data: Record<string, unknown> = {};
       form.fields.forEach((f, idx) => {
         if (f.dataKey.startsWith("__child_")) return;
-        if (form.quantityLedgerFields.has(idx) || (f.isComputed || form.serverOwnedFields.has(idx)) && !f.sourcedCurrency) return;
+        if (f.sourceCurrency || form.quantityLedgerFields.has(idx) || (f.isComputed || form.serverOwnedFields.has(idx)) && !f.sourcedCurrency) return;
         // The shared Rust runtime adds computed Steel targets before submission
         if (tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === f.dataKey)) return;
         if (conversionInputLocked(form.fields, f, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "")

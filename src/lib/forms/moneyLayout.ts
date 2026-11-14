@@ -1,11 +1,11 @@
 import { translate as tr } from "@/i18n";
 import type { FieldDefinition } from "./state";
 
-type CurrencyField = { kind: "fixed"; code: string } | { kind: "column"; name: string; editable: boolean };
+type CurrencyField = { kind: "fixed"; code: string } | { kind: "column"; name: string; editable: boolean } | { kind: "source"; name: string };
 type MoneyGroup = { currency: CurrencyField; amounts: string[]; source_link: string | null; fill: "Unspecified" | "Manual" | "DefaultFromSource" | "LockedToSource" };
-type LaidOutField = { kind: "column"; value: string } | { kind: "fixed_currency"; value: string };
+type LaidOutField = { kind: "column"; value: string } | { kind: "fixed_currency"; value: string } | { kind: "source_currency"; value: string };
 
-/** A currency column that follows the source a link field points at. */
+/** A currency field that follows the source a link field points at. */
 export type CurrencySource = { currency: string; link: string; amounts: string[]; fill: MoneyGroup["fill"] };
 
 function moneyGroups(structure: any): MoneyGroup[] {
@@ -21,6 +21,11 @@ export function layOutMoneyFields(defs: FieldDefinition[], structure: any): Fiel
   const sourced = new Set(groups.flatMap((group) => group.currency.kind === "column" && group.source_link ? [group.currency.name] : []));
   const placed = new Set<string>();
   const fields = layout.flatMap((entry): FieldDefinition[] => {
+    if (entry.kind === "source_currency") {
+      const group = groups.find(({ currency }) => currency.kind === "source" && currency.name === entry.value);
+      if (!group?.amounts.some((amount) => byKey.has(amount))) return [];
+      return [{ originalDisplayName: entry.value, displayName: entry.value, dataKey: entry.value, dataType: "text", isLink: false, isComputed: true, sourceCurrency: true }];
+    }
     if (entry.kind === "fixed_currency") {
       const group = groups.find(({ currency }) => currency.kind === "fixed" && currency.code === entry.value);
       if (!group?.amounts.some((amount) => byKey.has(amount))) return [];
@@ -36,7 +41,7 @@ export function layOutMoneyFields(defs: FieldDefinition[], structure: any): Fiel
 }
 
 export function currencySourcesOf(structure: any): CurrencySource[] {
-  return moneyGroups(structure).flatMap((group) => group.currency.kind === "column" && group.source_link
+  return moneyGroups(structure).flatMap((group) => (group.currency.kind === "column" || group.currency.kind === "source") && group.source_link
     ? [{ currency: group.currency.name, link: group.source_link, amounts: group.amounts, fill: group.fill }]
     : []);
 }

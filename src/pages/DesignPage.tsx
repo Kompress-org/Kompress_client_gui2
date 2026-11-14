@@ -523,7 +523,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           field_type: col.field_type ?? col.fieldType ?? col.type ?? "text",
           sql_type: col.sql_type ?? col.sqlType ?? "",
           currency: structureColumn ? structureColumn.currency ?? "" : col.currency ?? "",
-          per_row_currency: !!structureColumn?.currency_column,
+          per_row_currency: !!structureColumn?.currency_column || !!col.row_currency,
           quantity_ledger: !!(col.quantity_ledger ?? col.quantityLedger ?? b.quantity_ledger),
           rounded: !!(col.rounded ?? b.rounded),
           generated: !!(col.generated ?? b.generated),
