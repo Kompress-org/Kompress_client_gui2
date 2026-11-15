@@ -240,6 +240,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, lastSearc
   const [recordFilter, setRecordFilter] = useState<ActiveRecordFilter | null>(null);
   const recordFilterRef = useRef(recordFilter);
   recordFilterRef.current = recordFilter;
+  const [tablePosition, setTablePosition] = useState<{ current: number; total: number } | null>(null);
   const [committedLedger, setCommittedLedger] = useState<RecordLedgerIdentity | null>(null);
   const [journalPreview, setJournalPreview] = useState<JournalPreview | null>(null);
   const [journalLoading, setJournalLoading] = useState(false);
@@ -620,6 +621,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, lastSearc
       // place; any other row is outside the matches (position 0) until navigation enters them.
       const filter = recordFilterRef.current;
       if (filter && !requestedVersion) {
+        setTablePosition({ current: next.currentPosition, total: next.totalCount });
         next.totalCount = shown?.totalCount ?? 0;
         next.currentPosition = shown?.id && shown.id === next.id ? shown.currentPosition : 0;
         next.activeFilter = { freeQuery: filter.query, lockedValues: {} };
@@ -1593,6 +1595,11 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, lastSearc
       }
       const target = normalizeRecordId(data.id ?? row?.id);
       if (!target) throw new Error("Filtered row has no record ID");
+      // The match's place in the whole table, shown beside its place among the matches.
+      const tableNavigation: any = await api.getRecordForNavigation(profile, table, target, navigationMode).catch(() => null);
+      if (loadGeneration !== loadGenerationRef.current) return;
+      const tableBounds = tableNavigation ? exactRecordNavigation(target, navigationMode, tableNavigation.navigation ?? tableNavigation.row?.navigation, 0) : null;
+      setTablePosition(tableBounds ? { current: tableBounds.current, total: tableBounds.total } : null);
       const bounds = navigationBounds(response, { current: offset + 1, total: 0 });
       const next: FormStateShape = {
         ...form,
@@ -2155,6 +2162,11 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, lastSearc
           </span>
         )}
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
+          {recordFilter && form.id && tablePosition && (
+            <span className="whitespace-nowrap px-1 font-mono text-xs text-muted-foreground tabular-nums">
+              {tablePosition.current > 0 ? tablePosition.current : "—"}/{tablePosition.total}
+            </span>
+          )}
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="h-7 w-7" disabled={previousRecordDisabled} aria-label={tr("record-command-previous")} title={tr("record-command-previous")} onClick={() => runCommand("previous")}><ChevronLeft /></Button>
           <span className="whitespace-nowrap px-1 font-mono text-xs text-muted-foreground tabular-nums" title={recordFilter ? filterPositionText : positionText}>
             {recordFilter ? filterPositionText : positionText}
