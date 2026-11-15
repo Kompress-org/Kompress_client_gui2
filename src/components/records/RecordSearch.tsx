@@ -28,7 +28,6 @@ type TableDetail = {
 };
 // Newest rows shown for the selected table, so a table is recognised by what it holds.
 const TABLE_SAMPLE_ROWS = 8;
-const TABLE_SAMPLE_COLUMNS = 4;
 type SearchQuery = { profile: string; query: string; table: string };
 type SearchResult = {
   key: string;
@@ -257,13 +256,11 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     return () => { cancelled = true; clearTimeout(id); };
   }, [selectedTableKey, tableSamples]);
 
-  // The table's own display columns identify its rows best; without them, its first columns.
-  const sampleColumns = (() => {
-    const columns = selectedTableDetail?.columns ?? [];
-    const display = (selectedTableDetail?.row_display_columns ?? []).map((name) => columns.find((column) => column.name === name)).filter((column): column is NonNullable<typeof column> => column !== undefined);
-    return (display.length ? display : columns).slice(0, TABLE_SAMPLE_COLUMNS);
-  })();
   const sampleRows = selectedTableKey ? tableSamples[selectedTableKey] : undefined;
+  // Every column of the table; before its details arrive, the keys the rows carry.
+  const sampleColumns = selectedTableDetail?.columns?.length
+    ? selectedTableDetail.columns.map((column) => ({ name: column.name, fieldType: column.field_type ?? "text" }))
+    : [...new Set((sampleRows ?? []).flatMap((hit) => Object.keys(hitContent(hit))))].map((name) => ({ name, fieldType: "text" }));
   // Rows come newest first and a row's position is its number in the table, so the newest one's position is the row count.
   const tableRowCount = sampleRows?.length ? Number(sampleRows[0].position) || null : sampleRows ? 0 : null;
   const linkedFrom = [...new Set((selectedTableDetail?.child_references ?? []).map((reference) => reference.table))];
@@ -520,35 +517,41 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
               )}
             </div>
             {!tableLoading && selectedTable && (
-              <div className="hidden max-h-[min(60dvh,560px)] content-start gap-3 overflow-y-auto rounded-md border p-3 text-sm md:grid">
-                <div className="flex min-w-0 items-baseline gap-3">
-                  <span className="min-w-0 flex-1 truncate font-medium">{selectedTable.name}</span>
-                  {tableRowCount !== null && <span className="shrink-0 text-xs text-muted-foreground">{tr("record-search-table-rows", { count: tableRowCount })}</span>}
-                  <span className="shrink-0 text-xs text-muted-foreground">{selectedTable.profile}</span>
-                </div>
-                {[{ label: tr("record-search-links-to"), tables: selectedTable.linksTo }, { label: tr("record-search-linked-from"), tables: linkedFrom }]
-                  .filter((links) => links.tables.length > 0)
-                  .map((links) => (
-                    <div key={links.label} className="flex min-w-0 flex-wrap items-baseline gap-1.5">
-                      <span className="mr-1 text-xs text-muted-foreground">{links.label}</span>
-                      {links.tables.map((name) => (
-                        <Button key={name} type="button" size="sm" variant="secondary" className="h-6 px-2 text-xs" onClick={() => showTable(name)}>
-                          {name}
-                        </Button>
-                      ))}
-                    </div>
-                  ))}
+              <div className="hidden max-h-[min(60dvh,560px)] min-w-0 content-start gap-3 overflow-y-auto rounded-md border p-3 text-sm md:grid">
+                <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+                  {tableRowCount !== null && (
+                    <>
+                      <dt className="text-muted-foreground">{tr("record-search-rows")}</dt>
+                      <dd>{tableRowCount}</dd>
+                    </>
+                  )}
+                  {[{ label: tr("record-search-links-to"), tables: selectedTable.linksTo }, { label: tr("record-search-linked-from"), tables: linkedFrom }]
+                    .filter((links) => links.tables.length > 0)
+                    .map((links) => (
+                      <div key={links.label} className="contents">
+                        <dt className="text-muted-foreground">{links.label}</dt>
+                        <dd className="min-w-0 [overflow-wrap:anywhere]">
+                          {links.tables.map((name, index) => (
+                            <span key={name}>
+                              {index > 0 && ", "}
+                              <button type="button" className="hover:underline" onClick={() => showTable(name)}>{name}</button>
+                            </span>
+                          ))}
+                        </dd>
+                      </div>
+                    ))}
+                </dl>
                 {sampleRows === undefined || (!selectedTableDetail && !tableDetails[selectedTable.profile]) ? (
                   <p className="text-muted-foreground">{tr("common-loading")}</p>
-                ) : sampleRows === null ? null : sampleRows.length === 0 ? (
-                  <p className="text-muted-foreground">{tr("gui-no-rows-in-this-table")}</p>
-                ) : sampleColumns.length > 0 && (
-                  <section className="min-w-0">
-                    <h3 className="mb-1 text-xs text-muted-foreground">{tr("record-search-newest-rows")}</h3>
-                    <table className="w-full table-fixed text-xs">
+                ) : sampleRows === null ? null : (
+                  // The table's columns as the header and its newest rows under them, so its shape and contents read at once.
+                  <div className="min-w-0 overflow-x-auto">
+                    <table className="w-full">
                       <thead>
-                        <tr className="text-left text-muted-foreground">
-                          {sampleColumns.map((column) => <th key={column.name} className="truncate pb-1 pr-2 font-normal" title={column.name}>{column.name}</th>)}
+                        <tr>
+                          {sampleColumns.map((column) => (
+                            <th key={column.name} className="whitespace-nowrap pb-1 pr-4 text-left font-normal text-muted-foreground">{column.name}</th>
+                          ))}
                         </tr>
                       </thead>
                       <tbody>
@@ -557,15 +560,16 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                           return (
                             <tr key={`${String(hit.id)}:${index}`} className="cursor-pointer border-t hover:bg-accent hover:text-accent-foreground" onClick={() => openSampleRow(selectedTable, hit)}>
                               {sampleColumns.map((column) => {
-                                const value = formatFieldValue(content[column.name] ?? "", column.field_type ?? "text");
-                                return <td key={column.name} className="truncate py-1 pr-2" title={value}>{value}</td>;
+                                const value = formatFieldValue(content[column.name] ?? "", column.fieldType);
+                                return <td key={column.name} className="max-w-[16rem] truncate whitespace-nowrap py-0.5 pr-4" title={value}>{value}</td>;
                               })}
                             </tr>
                           );
                         })}
                       </tbody>
                     </table>
-                  </section>
+                    {sampleRows.length === 0 && <p className="pt-1 text-muted-foreground">{tr("gui-no-rows-in-this-table")}</p>}
+                  </div>
                 )}
               </div>
             )}
