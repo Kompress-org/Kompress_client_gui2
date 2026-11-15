@@ -72,7 +72,7 @@ import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, newe
 import { RecordCommandBar, type RecordBarConfirm, type RecordCommand } from "@/components/records/RecordCommandBar";
 import type { CommandLineAction } from "@/lib/commandLine";
 import { RecordTabs } from "@/components/records/RecordTabs";
-import { RecordSearch, type SearchMode, type SearchOpenKind } from "@/components/records/RecordSearch";
+import { RecordSearch, type SearchMode, type SearchOpenKind, type SearchQuery } from "@/components/records/RecordSearch";
 import { AccountNumberInput } from "@/components/records/AccountNumberInput";
 import { fxHelpKey, revaluationChoices } from "@/lib/forms/revaluation";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
@@ -161,11 +161,12 @@ type RecordEditorProps = {
   isActive: boolean;
   openedRecord: { key: string; sequence: number } | null;
   narrowRequest: { key: string; query: string; sequence: number } | null;
+  lastSearchQuery: string;
   onFind: () => void;
   onFindTables: () => void;
 };
 
-function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, onFindTables }: RecordEditorProps) {
+function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, lastSearchQuery, onFind, onFindTables }: RecordEditorProps) {
   useKeybindingSettings();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const ws = useWorkspace();
@@ -1966,6 +1967,9 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       { id: "discardPrevious", label: tr("keybindings-action-revert-and-previous-entry"), keys: editing ? undefined : keysFor("revert_and_previous_entry"), blocked: working ?? archivedBlock, run: () => void discardInline(true) },
       find,
       findTables,
+      { id: "filter", label: recordFilter ? tr("record-filter-off") : tr("record-filter-on"),
+        blocked: working ?? archivedBlock ?? unsavedBlock ?? (!recordFilter && !lastSearchQuery ? tr("record-filter-needs-search") : undefined),
+        run: () => recordFilter ? clearRecordFilter() : void applyRecordFilter(lastSearchQuery) },
       { id: "definition", label: tr("keybindings-action-go-to-definition"), keys: keysFor("go_to_definition"), run: () => { const view = fieldViews[active]; if (view) handleGoToDefinition(view); } },
       { id: "view", label: tr("record-view-grid"), keys: keysFor("toggle_grid_view"), inBar: !editing && !dirty, blocked: working ?? unsavedBlock, run: () => void setRecordView("grid") },
       { id: "previous", label: tr("record-command-previous"), keys: keysFor("previous_entry"), blocked: previousRecordDisabled ? (working ?? archivedBlock ?? tr("record-no-previous-row")) : undefined, run: () => moveKeepingDraft(-1) },
@@ -2719,6 +2723,7 @@ export default function RecordPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [openedRecord, setOpenedRecord] = useState<{ key: string; sequence: number } | null>(null);
   const [narrowRequest, setNarrowRequest] = useState<NarrowRequest | null>(null);
+  const [lastTableSearch, setLastTableSearch] = useState<SearchQuery | null>(null);
   const searchOpen = searchParams.get("search") === "1";
   useKeymapModes(["form_search", "picker", "global"], searchOpen, { text: true });
   const searchModeParam = searchParams.get("search_mode");
@@ -2784,10 +2789,11 @@ export default function RecordPage() {
         }
       }}>
         <RecordSearch key={JSON.stringify([catalogProfile, profile])} profile={profile} catalogProfile={catalogProfile} initialTable={activeBuffer?.table ?? ""} requestedMode={requestedSearchMode} open={searchOpen} onRecordOpened={handleRecordOpened}
-          narrowTable={activeBuffer?.profile === profile ? activeBuffer.table : ""} onNarrow={handleNarrow} />
+          narrowTable={activeBuffer?.profile === profile ? activeBuffer.table : ""} onNarrow={handleNarrow} onTableSearched={setLastTableSearch} />
       </div>
       <RecordTabs renderEditor={(buffer, isActive) => (
-        <RecordEditor buffer={buffer} isActive={isActive} openedRecord={openedRecord} narrowRequest={narrowRequest} onFind={() => setSearchOpen(!searchOpen, "data")} onFindTables={() => setSearchOpen(!searchOpen, "tables")} />
+        <RecordEditor buffer={buffer} isActive={isActive} openedRecord={openedRecord} narrowRequest={narrowRequest}
+          lastSearchQuery={lastTableSearch?.profile === buffer.profile && lastTableSearch.table === buffer.table ? lastTableSearch.query : ""} onFind={() => setSearchOpen(!searchOpen, "data")} onFindTables={() => setSearchOpen(!searchOpen, "tables")} />
       )} />
     </div>
   );

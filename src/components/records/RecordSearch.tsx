@@ -28,7 +28,7 @@ type TableDetail = {
 };
 // Newest rows shown for the selected table, so a table is recognised by what it holds.
 const TABLE_SAMPLE_ROWS = 8;
-type SearchQuery = { profile: string; query: string; table: string };
+export type SearchQuery = { profile: string; query: string; table: string };
 type SearchResult = {
   key: string;
   table_name: string;
@@ -69,9 +69,10 @@ type RecordSearchProps = {
   onRecordOpened: (kind: SearchOpenKind) => void;
   narrowTable: string;
   onNarrow: (query: string) => void;
+  onTableSearched: (search: SearchQuery) => void;
 };
 
-export function RecordSearch({ profile, catalogProfile, initialTable, requestedMode, open, onRecordOpened, narrowTable, onNarrow }: RecordSearchProps) {
+export function RecordSearch({ profile, catalogProfile, initialTable, requestedMode, open, onRecordOpened, narrowTable, onNarrow, onTableSearched }: RecordSearchProps) {
   const ws = useWorkspace();
   const [mode, setMode] = useState<SearchMode>(initialTable ? "data" : "tables");
   const [tableQuery, setTableQuery] = useState("");
@@ -346,6 +347,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
         setHighlightedIndex(mapped.length > 0 ? 0 : null);
       }
       setSubmittedSearch(submitted);
+      if (!append && mapped.length > 0 && submitted.query && submitted.table !== "__all__") onTableSearched(submitted);
       const total = res.total_hits ?? res.totalHits;
       setHasMore(hits.length === PAGE_SIZE && (typeof total !== "number" || nextOffset + hits.length < total));
       setTotalHint(typeof total === "number" ? tr("search-total-hits", { count: total }) : "");
