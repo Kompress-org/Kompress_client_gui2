@@ -29,3 +29,9 @@ test("each child link gets a distinct read-only count field", () => {
 test("missing child references produce no child fields", () => {
   assert.deepEqual(buildRecordFieldDefinitions([], { tables: [{ name: "Parent" }] }, "Parent"), []);
 });
+
+test("linked value fields are labelled as linked", () => {
+  const columns = [{ name: "Amount", field_type: "text", linked_value: { link_column: "Account", source_column: "Name" } }];
+  const [field] = buildRecordFieldDefinitions(columns, { tables: [{ name: "Parent", columns }] }, "Parent");
+  assert.equal(field.displayName, "Amount [linked]");
+});

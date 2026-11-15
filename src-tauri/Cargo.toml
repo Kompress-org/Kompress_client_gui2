@@ -36,6 +36,7 @@ common = { path = "../../common" }
 komp-app = { path = "../../komp-app" }
 ui-guide = { path = "../../ui-guide" }
 ux-config = { path = "../../tui-pages/ux-config" }
+tui-canvas = { path = "../../tui-canvas", default-features = false, features = ["textmode-vim", "phonenumber", "iban"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 regex = "1"

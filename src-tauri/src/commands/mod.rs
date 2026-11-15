@@ -10,6 +10,7 @@ pub mod command_line;
 pub mod design;
 pub mod diagnostics;
 pub mod documents;
+pub mod field_checks;
 pub mod health;
 pub mod history;
 pub mod import_export;

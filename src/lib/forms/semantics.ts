@@ -79,6 +79,52 @@ export function semanticKindFor(dataType: string): SemanticKind {
   return "plain";
 }
 
+// ── Rust-checked kinds (answers filled by the server through fieldChecks.ts) ──
+
+export const RUST_CHECKED_KINDS: readonly SemanticKind[] = ["phone", "phone-extension", "iban"];
+
+const rustChecks = new Map<string, string | null>();
+let rustCheckCountryValue = "";
+let rustChecksVersionValue = 0;
+const rustCheckListeners = new Set<() => void>();
+
+const rustCheckKey = (kind: SemanticKind, raw: string) => `${kind}\u0000${raw}`;
+
+function notifyRustChecks() {
+  rustChecksVersionValue += 1;
+  for (const listener of rustCheckListeners) listener();
+}
+
+/** Phone validity depends on the default country, so a change drops every stored answer. */
+export function rustCheckCountry(country: string) {
+  if (country === rustCheckCountryValue) return;
+  rustChecks.clear();
+  rustCheckCountryValue = country;
+  notifyRustChecks();
+}
+
+export function rustCheckMissing(kind: SemanticKind, raw: string): boolean {
+  return !rustChecks.has(rustCheckKey(kind, raw));
+}
+
+/** An answer checked for another phone country than the current one is dropped. */
+export function storeRustCheck(kind: SemanticKind, raw: string, error: string | null, country: string) {
+  if (country !== rustCheckCountryValue) return;
+  rustChecks.set(rustCheckKey(kind, raw), error);
+  notifyRustChecks();
+}
+
+export function subscribeRustChecks(listener: () => void): () => void {
+  rustCheckListeners.add(listener);
+  return () => {
+    rustCheckListeners.delete(listener);
+  };
+}
+
+export function rustChecksVersion(): number {
+  return rustChecksVersionValue;
+}
+
 // ── diagnostics (mirrors FieldSemantic::diagnostics) ───────────────────────
 
 export type Diagnostic = { level: "error" | "warning"; message: string };
@@ -94,9 +140,11 @@ export function diagnosticsFor(kind: SemanticKind, raw: string): Diagnostic[] {
       // loose check — mirrors email_address crate: must have @ and domain
       return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) ? [] : [{ level: "error", message: tr("ui-invalid-email-address") }];
     }
+    case "phone":
+    case "phone-extension":
     case "iban": {
-      const compact = raw.replace(/\s+/g, "").toUpperCase();
-      return /^[A-Z]{2}\d{2}[A-Z0-9]{1,30}$/.test(compact) ? [] : [{ level: "error", message: tr("ui-invalid-iban") }];
+      const error = rustChecks.get(rustCheckKey(kind, raw));
+      return error ? [{ level: "error", message: error }] : [];
     }
     case "credit-card": {
       const digits = raw.replace(/\D/g, "");

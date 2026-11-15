@@ -1,0 +1,116 @@
+//! Checks the TUI runs on a record before saving it, run here with the same
+//! code so both clients accept and refuse the same values.
+
+use common::field_type::FieldType;
+use serde::Deserialize;
+use std::collections::HashMap;
+use tui_canvas::{
+    FieldSemantic, FieldSemanticDiagnosticSeverity, IbanField, PhoneNumberCountry,
+    PhoneNumberExtensionField, PhoneNumberField,
+};
+
+#[derive(Deserialize)]
+pub struct FieldValue {
+    field_type: String,
+    value: String,
+}
+
+/// The first error each value has under its field type's checks, `None` when
+/// it has none. `phone_country` is the user's default country for numbers
+/// written without a calling code; an empty or unknown one means international.
+#[tauri::command]
+pub fn field_value_errors(
+    items: Vec<FieldValue>,
+    phone_country: String,
+) -> Result<Vec<Option<String>>, String> {
+    let country = parse_phone_country(&phone_country);
+    items
+        .iter()
+        .map(|item| {
+            let field_type = FieldType::parse(&item.field_type).map_err(super::command_error)?;
+            Ok(first_error(&field_type, country, &item.value))
+        })
+        .collect()
+}
+
+/// The translation key of what keeps an `fx_rules` row from being saved,
+/// `None` when it can be saved.
+#[tauri::command]
+pub fn fx_rule_issue(values: HashMap<String, String>) -> Option<&'static str> {
+    common::fx_rule::validate(|key| values.get(key).map_or("", String::as_str))
+        .err()
+        .map(common::fx_rule::FxRuleIssue::message_key)
+}
+
+fn first_error(
+    field_type: &FieldType,
+    country: Option<PhoneNumberCountry>,
+    raw: &str,
+) -> Option<String> {
+    let diagnostics = match field_type {
+        FieldType::Phone => country
+            .map(PhoneNumberField::with_default_country)
+            .unwrap_or_else(PhoneNumberField::international)
+            .diagnostics(raw),
+        FieldType::PhoneExtension => PhoneNumberExtensionField.diagnostics(raw),
+        FieldType::Iban => IbanField::new().diagnostics(raw),
+        _ => return None,
+    };
+    diagnostics
+        .into_iter()
+        .find(|diagnostic| diagnostic.severity == FieldSemanticDiagnosticSeverity::Error)
+        .map(|diagnostic| diagnostic.message)
+}
+
+fn parse_phone_country(value: &str) -> Option<PhoneNumberCountry> {
+    let normalized = value.trim().to_ascii_uppercase();
+    if normalized.is_empty() {
+        return None;
+    }
+    normalized
+        .parse::<PhoneNumberCountry>()
+        .inspect_err(|_| tracing::warn!("Ignoring invalid phone country '{normalized}'"))
+        .ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{first_error, fx_rule_issue, parse_phone_country};
+    use common::field_type::FieldType;
+    use std::collections::HashMap;
+
+    #[test]
+    fn iban_checksum_is_checked() {
+        assert_eq!(first_error(&FieldType::Iban, None, "SK31 1200 0000 1987 4263 7541"), None);
+        assert!(first_error(&FieldType::Iban, None, "SK32 1200 0000 1987 4263 7541").is_some());
+        assert_eq!(first_error(&FieldType::Iban, None, " "), None);
+    }
+
+    #[test]
+    fn phone_numbers_use_the_default_country() {
+        let sk = parse_phone_country(" sk ");
+        assert!(sk.is_some());
+        assert_eq!(first_error(&FieldType::Phone, sk, "0905 123 456"), None);
+        assert!(first_error(&FieldType::Phone, sk, "12").is_some());
+        assert_eq!(parse_phone_country(""), None);
+        assert_eq!(parse_phone_country("nowhere"), None);
+    }
+
+    #[test]
+    fn extensions_take_up_to_twenty_digits() {
+        assert_eq!(first_error(&FieldType::PhoneExtension, None, "123"), None);
+        assert!(first_error(&FieldType::PhoneExtension, None, "12a").is_some());
+        assert!(first_error(&FieldType::PhoneExtension, None, &"1".repeat(21)).is_some());
+    }
+
+    #[test]
+    fn other_types_have_no_checks_here() {
+        assert_eq!(first_error(&FieldType::Text, None, "anything"), None);
+    }
+
+    #[test]
+    fn fx_rules_report_their_translation_key() {
+        let values = HashMap::from([("account".to_string(), "1".to_string())]);
+        assert_eq!(fx_rule_issue(values), Some("forms-fx-mode-required"));
+    }
+}

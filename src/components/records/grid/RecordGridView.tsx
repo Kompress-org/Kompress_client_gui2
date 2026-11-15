@@ -44,6 +44,7 @@ import { clearDependentScriptFields, formScriptsFromResponse, type FormTableScri
 import { ComputedScriptRunner, scriptPreviewInput } from "@/lib/forms/computedScripts";
 import { recordScriptPreviewBridge } from "@/lib/forms/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/lib/forms/semantics";
+import { ensureRustChecks } from "@/lib/forms/fieldChecks";
 import type { FieldDefinition } from "@/lib/forms/state";
 import {
   buildFormValidationSet,
@@ -588,14 +589,20 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     setRows((before) => before.map((candidate) => candidate.__key === row.__key ? { ...row } : candidate));
     void followCurrencySource(row, fieldKey);
     const validation = validations[fieldIndex];
-    const validationError = fieldError(fields[fieldIndex], row[fieldKey], validation);
-    setCellErrors((previous) => {
-      const next = new Map(previous);
-      const key = `${row.__key}:${fieldKey}`;
-      if (validationError) next.set(key, validationError);
-      else next.delete(key);
-      return next;
-    });
+    const showCellError = () => {
+      const validationError = fieldError(fields[fieldIndex], row[fieldKey], validation);
+      setCellErrors((previous) => {
+        const next = new Map(previous);
+        const key = `${row.__key}:${fieldKey}`;
+        if (validationError) next.set(key, validationError);
+        else next.delete(key);
+        return next;
+      });
+    };
+    showCellError();
+    const checkedValue = row[fieldKey];
+    void ensureRustChecks([{ dataType: fields[fieldIndex].dataType, value: checkedValue }], auth.phoneCountry)
+      .then(() => { if (row[fieldKey] === checkedValue) showCellError(); }, () => {});
     setRowErrors((previous) => {
       const next = new Map(previous);
       next.delete(row.__key);
@@ -703,6 +710,12 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         continue;
       }
       const values = fields.map((field) => row[field.dataKey] ?? "");
+      try {
+        await ensureRustChecks(fields.map((field, index) => ({ dataType: field.dataType, value: values[index] })), auth.phoneCountry);
+      } catch (error) {
+        failed.set(row.__key, translateError(error));
+        continue;
+      }
       const validationError = validateFormBeforeSave(fields, values, validations.map((validation, index) => fields[index]?.isComputed ? null : validation))
         ?? fields.map((field, index) => field.isComputed ? null : fieldError(field, values[index], validations[index])).find(Boolean)
         ?? null;

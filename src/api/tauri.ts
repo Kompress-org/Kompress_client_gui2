@@ -352,6 +352,9 @@ export const api = {
     invoke<any>("get_filtered_record", { profileName, tableName, query, offset }),
   countChildRecords: (profileName: string, rows: [string, string, string][]) =>
     invoke<Array<{ count?: string; error?: string }>>("count_child_records", { profileName, rows }),
+  fieldValueErrors: (items: Array<{ fieldType: string; value: string }>, phoneCountry: string) =>
+    invoke<Array<string | null>>("field_value_errors", { items: items.map((item) => ({ field_type: item.fieldType, value: item.value })), phoneCountry }),
+  fxRuleIssue: (values: Record<string, string>) => invoke<string | null>("fx_rule_issue", { values }),
   getRecordCount: (profileName: string, tableName: string) => invoke<number>("get_record_count", { profileName, tableName }),
   getRecordAtPosition: (profileName: string, tableName: string, position: number) => invoke<any>("get_record_at_position", { profileName, tableName, position }),
   prepareRecordScriptPreview: (profileName: string, tableName: string, rowId: string | null, rowData: Record<string, string>) =>

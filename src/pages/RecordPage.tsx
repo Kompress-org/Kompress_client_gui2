@@ -33,7 +33,9 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Search, TriangleAlert, CircleAler
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 
-import { diagnosticsFor, semanticKindFor, dataFactsFor } from "@/lib/forms/semantics";
+import { diagnosticsFor, semanticKindFor, dataFactsFor, rustChecksVersion, subscribeRustChecks } from "@/lib/forms/semantics";
+import { ensureRustChecks } from "@/lib/forms/fieldChecks";
+import { hiddenPhoneExtension } from "@/lib/forms/phoneExtension";
 import {
   type FieldDefinition,
   type FormStateShape,
@@ -72,7 +74,7 @@ import type { CommandLineAction } from "@/lib/commandLine";
 import { RecordTabs } from "@/components/records/RecordTabs";
 import { RecordSearch, type SearchMode, type SearchOpenKind } from "@/components/records/RecordSearch";
 import { AccountNumberInput } from "@/components/records/AccountNumberInput";
-import { revaluationChoices } from "@/lib/forms/revaluation";
+import { fxHelpKey, revaluationChoices } from "@/lib/forms/revaluation";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
 import { SalesRecordTools } from "@/features/sales/SalesRecordTools";
 import { AccountingRecordTools } from "@/components/records/AccountingRecordTools";
@@ -772,6 +774,17 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     lastCursorRef.current = active;
   }, [active, visitedRow]);
 
+  const rustCheckRevision = useSyncExternalStore(subscribeRustChecks, rustChecksVersion);
+  useEffect(() => {
+    if (!form) return;
+    ensureRustChecks(form.fields.map((field, idx) => ({ dataType: field.dataType, value: form.values[idx] ?? "" })), auth.phoneCountry).catch(() => {});
+  }, [form, auth.phoneCountry]);
+
+  /** An empty extension of an empty number stays hidden even when it would be focused, so moves skip it. */
+  function extensionHiddenWhenActive(index: number) {
+    return !!form && hiddenPhoneExtension(form.fields, form.values, index, index, semanticKindFor);
+  }
+
   const fieldViews: FieldView[] = useMemo(() => {
     if (!form) return [];
     const computedSet = new Set(tableScripts.filter((s) => s.clientEvaluable).map((s) => s.targetColumn));
@@ -828,7 +841,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
         choices: def.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validation) ?? (def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
       };
     });
-  }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder, pricingCatalog.tables, currencyCodes]);
+  }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder, pricingCatalog.tables, currencyCodes, rustCheckRevision]);
 
   // A row's currency follows the source its link field points at.
   const currencySourceKey = form ? currencySources.map((source) => form.values[form.fields.findIndex((field) => field.dataKey === source.link)] ?? "").join("\u0000") : "";
@@ -1028,7 +1041,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   }
 
   function moveFieldEditor(direction: -1 | 1) {
-    const editable = fieldViews.map((field) => ({ computed: field.def.isComputed, filterLocked: field.filterLocked }));
+    const editable = fieldViews.map((field) => ({ computed: field.def.isComputed || extensionHiddenWhenActive(field.index), filterLocked: field.filterLocked }));
     const next = adjacentEditableField(active, editable, direction) ?? adjacentEditableField(direction > 0 ? -1 : editable.length, editable, direction);
     if (next === null || next === active) return;
     finishFieldEdit();
@@ -1101,7 +1114,11 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
         if (viewMode === "form" && fieldViews.length > 0) {
           const move = (direction: number) => () => {
             setStatusHint("");
-            setActive((previous) => Math.max(0, Math.min(previous + direction, fieldViews.length - 1)));
+            setActive((previous) => {
+              let next = previous + direction;
+              while (next >= 0 && next < fieldViews.length && extensionHiddenWhenActive(next)) next += direction;
+              return next >= 0 && next < fieldViews.length ? next : Math.max(0, Math.min(previous, fieldViews.length - 1));
+            });
           };
           handlers.move_down = move(1);
           handlers.move_up = move(-1);
@@ -1409,6 +1426,10 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
         return;
       }
     }
+    if (table === "fx_rules") {
+      const issue = await api.fxRuleIssue(Object.fromEntries(form.fields.map((field, idx) => [field.dataKey, form.values[idx] ?? ""])));
+      if (issue) { showSaveError(tr(issue)); return; }
+    }
     // 1) Server-driven validation first — mirrors `validate_form_before_save` (validation.rs)
     const validationError = validateFormBeforeSave(
       form.fields.map((f) => ({ dataKey: f.dataKey, dataType: f.dataType })),
@@ -1428,6 +1449,12 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       return;
     }
     // 2) Hard semantic checks (decimal strict, etc.) — always enforced
+    try {
+      await ensureRustChecks(form.fields.map((field, idx) => ({ dataType: field.dataType, value: form.values[idx] ?? "" })), auth.phoneCountry);
+    } catch (error) {
+      showSaveError(translateError(error));
+      return;
+    }
     for (let i = 0; i < form.fields.length; i++) {
       if (form.referenceDisplayFields.has(i) || form.childReferenceFields.has(i)) continue;
       if (form.serverOwnedFields.has(i) || form.quantityLedgerFields.has(i)) continue;
@@ -2051,9 +2078,10 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     : "";
   const titleText = form?.activeFilter ? tr("record-title-filtered", { table }) : (table ?? "");
   const changedCount = fieldViews.filter((field) => field.modified).length;
-  const showFxHelp = table === "fx_rules" || form.fields.some((field) => field.dataType === "account_currency");
+  const modeIndex = form.fields.findIndex((field) => field.dataKey === "mode");
+  const fxHelp = fxHelpKey(table ?? "", form.fields[active], modeIndex < 0 ? "" : form.values[modeIndex] ?? "");
   const pricingNotice = pricing.setupError || (editing ? pricing.previewError : "");
-  const noticeCount = newerLinkedValues(form).length + (viewingArchived ? 0 : recoverableDrafts.length) + (showFxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
+  const noticeCount = newerLinkedValues(form).length + (viewingArchived ? 0 : recoverableDrafts.length) + (fxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
   const barError = error || computedScriptError;
   const barMode = confirmDelete || confirmArchive ? "confirm" : editing ? "edit" : dirty ? "unsaved" : "read";
   const barStatus = barError ? barError
@@ -2123,6 +2151,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
             ) : (
               <div className="record-fields" data-wide={fieldViews.length > 24 || undefined}>
                 {fieldViews.map((f) => {
+                  if (form && hiddenPhoneExtension(form.fields, form.values, f.index, active, semanticKindFor)) return null;
                   const isActive = f.index === active;
                   const shownDiagnostic = visitedFields.has(f.index) ? f.diagnostic : "";
                   const problem = shownDiagnostic && <div className="record-field-diagnostic" data-level={f.diagnosticLevel} role="status">{shownDiagnostic}</div>;
@@ -2502,7 +2531,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
               {pricingNotice}
               <Button type="button" variant="link" onClick={pricing.refresh}>{tr("msg-refresh")}</Button>
             </ErrorAlert>}
-            {showFxHelp && <p className="text-sm text-muted-foreground">{tr(table === "fx_rules" ? "accounting-fx-rules-help" : "accounting-fx-account-help")}</p>}
+            {fxHelp && <p className="text-sm text-muted-foreground">{tr(fxHelp)}</p>}
       {newerLinkedValues(form).map((link) => (
         <section
           key={link.linkColumn}

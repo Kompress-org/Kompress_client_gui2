@@ -46,3 +46,30 @@ export const revaluationChoices: Record<string, { value: string; labelKey: strin
     { value: "period", labelKey: "accounting-fx-period-all" },
   ],
 };
+
+/**
+ * Help text key for the active field of a record form, ported from the TUI
+ * revaluation help. `mode` is the current value of the rule's `mode` field.
+ */
+export function fxHelpKey(table: string, field: { dataKey: string; dataType: string } | undefined, mode: string): string | null {
+  if (!field) return null;
+  if (field.dataType === "account_currency") return "forms-fx-currency-help";
+  if (table !== "fx_rules") return null;
+  switch (field.dataKey) {
+    case "account": return "forms-fx-account-help";
+    case "adjustment_account": return "forms-fx-adjustment-help";
+    case "gain_account":
+    case "loss_account": return "forms-fx-destination-help";
+    case "reason": return "forms-fx-reason-help";
+    case "policy": return "forms-fx-policy-help";
+    case "rate_source": return "forms-fx-source-help";
+    case "period": return "forms-fx-period-help";
+    default:
+      switch (mode) {
+        case "manual": return "forms-fx-manual-help";
+        case "automatic": return "forms-fx-automatic-help";
+        case "not_applicable": return "forms-fx-not-applicable-help";
+        default: return "forms-fx-unconfigured-help";
+      }
+  }
+}

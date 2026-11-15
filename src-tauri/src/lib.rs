@@ -236,6 +236,8 @@ pub fn run() {
             commands::logic::post_table_script,
             commands::logic::expand_logic_references,
             commands::logic::complete_logic_references,
+            commands::field_checks::field_value_errors,
+            commands::field_checks::fx_rule_issue,
             commands::validation::get_table_validation,
             commands::validation::update_field_validation,
             commands::validation::upsert_rule,

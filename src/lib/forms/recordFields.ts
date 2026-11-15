@@ -67,7 +67,7 @@ export function buildRecordFieldDefinitions(
         }),
       } } : {}),
       originalDisplayName: column.name,
-      displayName: isComputed ? `${column.name}${tr("record-field-auto-suffix")}` : column.name,
+      displayName: linkedValue ? `${column.name}${tr("record-field-linked-suffix")}` : isComputed ? `${column.name}${tr("record-field-auto-suffix")}` : column.name,
       dataKey: column.name,
       generatedFrom,
       generatedRole: parseCompanionRole(column.generated_role ?? 0),
