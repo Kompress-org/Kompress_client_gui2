@@ -6,11 +6,12 @@ use common::proto::komp_ac::search::ColumnConstraint;
 pub struct SearchFieldInput {
     pub column: String,
     pub value: String,
+    pub exact: bool,
 }
 
 pub(crate) fn field_constraints(fields: &[SearchFieldInput]) -> Vec<ColumnConstraint> {
     fields.iter().filter_map(|field| {
-        komp_app::picker_query::search_field_constraint(&field.column, &field.value, false)
+        komp_app::picker_query::search_field_constraint(&field.column, &field.value, field.exact)
     }).collect()
 }
 

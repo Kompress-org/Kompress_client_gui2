@@ -119,7 +119,7 @@ type RecordViewMode = "form" | "grid";
 type ActiveRecordFilter = { query: string; fields: SearchField[] };
 
 function recordFilterSummary(filter: ActiveRecordFilter): string {
-  return [filter.query, ...filter.fields.map((field) => `${field.column}: ${field.value}`)].filter(Boolean).join(" · ");
+  return [filter.query, ...filter.fields.map((field) => `${field.column}: ${field.display ?? field.value}`)].filter(Boolean).join(" · ");
 }
 
 type ConflictState = {
@@ -226,7 +226,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
   const visitedRowRef = useRef("");
   const lastCursorRef = useRef<number | null>(null);
   const [editing, setEditing] = useState(false);
-  const [filterEntry, setFilterEntry] = useState<Record<string, string> | null>(null);
+  // A picked link keeps its display and filters by that exact record.
+  const [filterEntry, setFilterEntry] = useState<Record<string, { value: string; display?: string }> | null>(null);
   const [filterActive, setFilterActive] = useState(0);
   const [filterEditing, setFilterEditing] = useState(false);
   const [fieldEditing, setFieldEditing] = useState<number | null>(null);
@@ -1852,7 +1853,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
     setStatusHint("");
     setFilterActive(0);
     setFilterEditing(false);
-    setFilterEntry(Object.fromEntries(filterFields.map((field) => [field.dataKey, ""])));
+    setFilterEntry(Object.fromEntries(filterFields.map((field) => [field.dataKey, { value: "" }])));
   }
 
   function cancelFilterEntry() {
@@ -1866,8 +1867,9 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
 
   function submitFilterEntry() {
     const fields = filterFields.flatMap((field) => {
-      const value = (filterEntry?.[field.dataKey] ?? "").trim();
-      return value ? [{ column: field.dataKey, value }] : [];
+      const entry = filterEntry?.[field.dataKey];
+      const value = (entry?.value ?? "").trim();
+      return value ? [{ column: field.dataKey, value, exact: entry?.display !== undefined, display: entry?.display }] : [];
     });
     if (!fields.length) { setStatusHint(tr("record-filter-empty")); return; }
     setStatusHint("");
@@ -2267,14 +2269,22 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
                       <span className="min-w-0 truncate" title={field.originalDisplayName}>{field.originalDisplayName}</span>
                     </div>
                     <div className="record-field-value">
-                      {filterEditing && index === filterActive ? (
+                      {filterEditing && index === filterActive && field.isLink && field.linkTargetTable && !isCompanyTable(field.linkTargetTable) ? (
+                        <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
+                          <RecordLinkInput profile={profile} targetTable={field.linkTargetTable} displayColumns={field.linkDisplayColumns ?? []}
+                            selected={!!filterEntry[field.dataKey]?.value} selectedDisplay={filterEntry[field.dataKey]?.display ?? ""}
+                            onClearSelection={() => setFilterEntry((current) => current && ({ ...current, [field.dataKey]: { value: "" } }))}
+                            onSelect={(id, displayValues) => setFilterEntry((current) => current && ({ ...current, [field.dataKey]: { value: id, display: displayValues.join(" · ") } }))}
+                            placeholder={field.originalDisplayName} autoFocus />
+                        </div>
+                      ) : filterEditing && index === filterActive ? (
                         <div data-record-field-editor>
-                          <Input type="text" autoFocus disabled={busy} value={filterEntry[field.dataKey] ?? ""}
+                          <Input type="text" autoFocus disabled={busy} value={filterEntry[field.dataKey]?.value ?? ""}
                             placeholder={field.originalDisplayName} className="h-7 text-sm md:text-sm"
-                            onChange={(event) => setFilterEntry((current) => current && ({ ...current, [field.dataKey]: event.target.value }))} />
+                            onChange={(event) => setFilterEntry((current) => current && ({ ...current, [field.dataKey]: { value: event.target.value } }))} />
                         </div>
                       ) : (
-                        <div className="record-field-text min-w-0 flex-1 truncate text-sm">{filterEntry[field.dataKey] || "\u00a0"}</div>
+                        <div className="record-field-text min-w-0 flex-1 truncate text-sm">{filterEntry[field.dataKey]?.display ?? (filterEntry[field.dataKey]?.value || "\u00a0")}</div>
                       )}
                     </div>
                   </div>
