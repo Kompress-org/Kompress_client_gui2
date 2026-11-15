@@ -130,7 +130,7 @@ function flagsFor(col: DetailColumn): string[] {
   if (col.quantity_ledger) flags.push(tr("column-flag-quantity-ledger"));
   if (col.unique) flags.push(tr("column-flag-unique"));
   if (col.read_only) flags.push(tr("column-flag-read-only"));
-  if (col.linked_value) flags.push(tr("column-flag-generated-from", { source: `${col.linked_value.link_column} → ${col.linked_value.source_column}` }));
+  if (col.linked_value) flags.push(tr(linkedValueKindLabelKey(col.linked_value)), tr("column-flag-generated-from", { source: `${col.linked_value.link_column} → ${col.linked_value.source_column}` }));
   else if (col.generated_from) flags.push(tr("column-flag-generated-from", { source: col.generated_from }));
   else if (col.generated) flags.push(tr("column-flag-generated"));
   if (col.system) flags.push(tr("column-flag-system"));

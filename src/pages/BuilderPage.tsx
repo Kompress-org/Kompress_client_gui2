@@ -27,7 +27,7 @@ import { hasValidTableNameSyntax } from "@/lib/tableNames";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { showErrorDialog } from "@/lib/errorDialog";
 import { emptyPerRowCurrency, PER_ROW_CURRENCY, PerRowCurrencyFields, rowCurrencyDefinition, type PerRowCurrency } from "@/components/design/PerRowCurrencyFields";
-import { isLinkedValueType, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type LedgerTargetTable, type ProjectionSourceTable } from "@/lib/linkProjections";
+import { isLinkedValueType, linkedValueKindLabelKey, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type LedgerTargetTable, type ProjectionSourceTable } from "@/lib/linkProjections";
 import { MessageDialog } from "@/components/layout/MessageDialog";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -887,7 +887,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     {col.name}
                   </span>
                   <span className="min-w-0 w-full break-words text-sm text-muted-foreground sm:w-[200px]">
-                    {col.linked_value ? `${col.linked_value.link_column} → ${col.linked_value.source_column}` : col.field_type}
+                    {col.linked_value ? `${tr(linkedValueKindLabelKey(col.linked_value))}: ${col.linked_value.link_column} → ${col.linked_value.source_column}` : col.field_type}
                   </span>
                   <div className="flex w-full items-center sm:w-[170px]">
                     {indexable ? (

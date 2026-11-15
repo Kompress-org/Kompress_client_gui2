@@ -30,8 +30,18 @@ test("missing child references produce no child fields", () => {
   assert.deepEqual(buildRecordFieldDefinitions([], { tables: [{ name: "Parent" }] }, "Parent"), []);
 });
 
-test("linked value fields are labelled as linked", () => {
+test("copied value fields are labelled as copied", () => {
   const columns = [{ name: "Amount", field_type: "text", linked_value: { link_column: "Account", source_column: "Name" } }];
   const [field] = buildRecordFieldDefinitions(columns, { tables: [{ name: "Parent", columns }] }, "Parent");
-  assert.equal(field.displayName, "Amount [linked]");
+  assert.equal(field.displayName, "Amount [linked copied]");
+  assert.equal(field.linkedValue?.kind, 0);
+});
+
+
+test("lookup fields retain their source kind and stay read-only", () => {
+  const columns = [{ name: "Address", field_type: "text", linked_value: { link_column: "Customer", source_column: "Street", kind: 1 } }];
+  const [field] = buildRecordFieldDefinitions(columns, { tables: [{ name: "Parent", columns }] }, "Parent");
+  assert.equal(field.displayName, "Address [linked]");
+  assert.equal(field.isComputed, true);
+  assert.deepEqual(field.linkedValue, { linkColumn: "Customer", sourceColumn: "Street", kind: 1 });
 });

@@ -24,10 +24,10 @@ export function buildRecordFieldDefinitions(
     if (column.name) currentTypes[column.name] = column.field_type ?? column.fieldType ?? "";
   }
 
-  const projections = new Map<string, { linkColumn: string; sourceColumn: string }>();
+  const projections = new Map<string, { linkColumn: string; sourceColumn: string; kind?: 0 | 1 }>();
   for (const column of tableDetail?.columns ?? []) {
     const linked = column.linked_value;
-    if (linked) projections.set(column.name, { linkColumn: linked.link_column, sourceColumn: linked.source_column });
+    if (linked) projections.set(column.name, { linkColumn: linked.link_column, sourceColumn: linked.source_column, kind: linked.kind ?? 0 });
   }
 
   const computedTargets = new Set(scripts.filter((script) => script.clientEvaluable).map((script) => script.targetColumn));
@@ -67,7 +67,7 @@ export function buildRecordFieldDefinitions(
         }),
       } } : {}),
       originalDisplayName: column.name,
-      displayName: linkedValue ? `${column.name}${tr("record-field-linked-suffix")}` : isComputed ? `${column.name}${tr("record-field-auto-suffix")}` : column.name,
+      displayName: linkedValue ? `${column.name}${tr(linkedValue.kind === 1 ? "record-field-linked-suffix" : "record-field-linked-copied-suffix")}` : isComputed ? `${column.name}${tr("record-field-auto-suffix")}` : column.name,
       dataKey: column.name,
       generatedFrom,
       generatedRole: parseCompanionRole(column.generated_role ?? 0),

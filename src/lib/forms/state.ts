@@ -40,7 +40,7 @@ export type FieldDefinition = {
   linkDisplayColumns?: string[];
   linkDisplayTypes?: string[];
   childReference?: { table: string; column: string };
-  linkedValue?: { linkColumn: string; sourceColumn: string };
+  linkedValue?: { linkColumn: string; sourceColumn: string; kind?: 0 | 1 };
   /** The currency a fixed money column is in. No column holds it; it is only shown. */
   fixedCurrency?: string;
   /** A read-only source currency field with no stored column. */
