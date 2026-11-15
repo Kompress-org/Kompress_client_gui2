@@ -1,6 +1,7 @@
 import { AccountNumber } from "@/components/accounting/AccountNumber";
 import { useKeybindingSettings } from "@/lib/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerKeymapBlocker, subscribeUnhandledPlainKeys } from "@/lib/keybindings";
+import { useFieldModes, type FieldModesScreen } from "@/lib/fieldModes";
 import { companyFieldDirectory } from "@/lib/forms/companies";
 import { CompanyInput } from "@/components/records/CompanyInput";
 import { allowedFieldValues } from "@/lib/forms/fieldChoices";
@@ -226,7 +227,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
   const lastCursorRef = useRef<number | null>(null);
   const [editing, setEditing] = useState(false);
   const [filterEntry, setFilterEntry] = useState<Record<string, string> | null>(null);
-  useKeymapModes(filterEntry ? ["form_search", "general", "common", "global"] : editing ? ["ins", "tauri", "general", "common", "global"] : ["nor", "tauri", "general", "common", "global"], isActive, { text: editing || filterEntry !== null });
+  const [filterActive, setFilterActive] = useState(0);
+  const [filterEditing, setFilterEditing] = useState(false);
   const [fieldEditing, setFieldEditing] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [saveConfirmation, setSaveConfirmation] = useState<"saved" | null>(null);
@@ -239,9 +241,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
   const [error, setError] = useState("");
   const [statusHint, setStatusHint] = useState("");
   const [recordFilter, setRecordFilter] = useState<ActiveRecordFilter | null>(null);
-  const lastFilterRef = useRef<ActiveRecordFilter | null>(null);
   useEffect(() => {
-    if (recordFilter) lastFilterRef.current = recordFilter;
     onFilterChange(buffer.key, recordFilter);
   }, [buffer.key, recordFilter, onFilterChange]);
   const recordFilterRef = useRef(recordFilter);
@@ -1080,7 +1080,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
 
   useEffect(() => {
     activeLabelRef.current?.scrollIntoView({ block: "nearest" });
-  }, [active]);
+  }, [active, filterActive]);
 
   useEffect(() => {
     if (!isActive || !narrowRequest || narrowRequest.key !== buffer.key || handledNarrow.current === narrowRequest.sequence || !form) return;
@@ -1140,7 +1140,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
       if (viewMode === "form" && !filterEntry) handlers.toggle_filter = run("filter");
       if (filterEntry) {
         handlers.save = run("applyFilter");
-        handlers.exit = run("cancelFilter");
         delete handlers.refresh;
       } else if (viewMode === "grid") {
         handlers.picker_toggle_current = run("find");
@@ -1148,30 +1147,40 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
         handlers.toggle_grid_view = run("view");
         delete handlers.refresh;
         delete handlers.save;
-      } else if (editing) {
-        handlers.exit = run("done");
-      } else {
-        for (const [action, command] of Object.entries({ enter_edit_mode_before: "edit", enter_edit_mode_after: "edit", enter_edit_mode_line_start: "edit", enter_edit_mode_line_end: "edit", picker_toggle_current: "find", picker_toggle: "findTables", go_to_definition: "definition", previous_entry: "previous", next_entry: "next", save_and_next_entry: "saveNext", revert_and_previous_entry: "discardPrevious", revert: "discard", toggle_grid_view: "view", record_panel: "panel" })) handlers[action] = run(command);
-        if (viewMode === "form" && fieldViews.length > 0) {
-          const move = (direction: number) => () => {
-            setStatusHint("");
-            setActive((previous) => {
-              let next = previous + direction;
-              while (next >= 0 && next < fieldViews.length && extensionHiddenWhenActive(next)) next += direction;
-              return next >= 0 && next < fieldViews.length ? next : Math.max(0, Math.min(previous, fieldViews.length - 1));
-            });
-          };
-          handlers.move_down = move(1);
-          handlers.move_up = move(-1);
-          handlers.next_field = move(1);
-          handlers.prev_field = move(-1);
-          handlers.move_first_line = move(-Infinity);
-          handlers.move_last_line = move(Infinity);
-        }
+      } else if (!editing) {
+        for (const [action, command] of Object.entries({ picker_toggle_current: "find", picker_toggle: "findTables", go_to_definition: "definition", previous_entry: "previous", next_entry: "next", save_and_next_entry: "saveNext", revert_and_previous_entry: "discardPrevious", revert: "discard", toggle_grid_view: "view", record_panel: "panel" })) handlers[action] = run(command);
       }
     }
     return registerActions(handlers);
   }, [isActive, editing, dirty, busy, viewMode, fieldViews, confirmDelete, confirmArchive, filterEntry]);
+
+  // The record and filter entry are the same NOR/INS screen of fields; only what their moves do differs.
+  const recordFieldModes: FieldModesScreen = {
+    editing,
+    move: (direction) => {
+      if (fieldViews.length === 0) return;
+      setStatusHint("");
+      setActive((previous) => {
+        let next = previous + direction;
+        while (next >= 0 && next < fieldViews.length && extensionHiddenWhenActive(next)) next += direction;
+        return next >= 0 && next < fieldViews.length ? next : Math.max(0, Math.min(previous, fieldViews.length - 1));
+      });
+    },
+    enterEdit: () => runCommandRef.current("edit"),
+    leaveEdit: () => runCommandRef.current("done"),
+    moveEditor: (direction) => { if (fieldEditing !== null && !busy) moveFieldEditor(direction); },
+  };
+  const filterFieldModes: FieldModesScreen = {
+    editing: filterEditing,
+    move: (direction) => setFilterActive((previous) => Math.max(0, Math.min(previous + direction, filterFields.length - 1))),
+    enterEdit: () => { if (!busy) setFilterEditing(true); },
+    leaveEdit: () => setFilterEditing(false),
+    moveEditor: (direction) => setFilterActive((previous) => (previous + direction + filterFields.length) % Math.max(1, filterFields.length)),
+  };
+  useFieldModes(filterEntry ? filterFieldModes : recordFieldModes, {
+    modes: isActive, keys: isActive && viewMode === "form" && !confirmDelete && !confirmArchive,
+    extraModes: filterEntry ? ["form_search"] : [],
+  });
 
   useEffect(() => {
     if (!isActive) return;
@@ -1212,14 +1221,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
       if (target instanceof Element && target.closest("[data-record-search], [role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], .ag-root-wrapper")) return;
       const inFieldEditor = target instanceof Element && target.closest("[data-record-field-editor]");
       if (!inFieldEditor && target instanceof Element && target.closest("button, a[href], [role='tab']")) return;
-
-      const action = actionIn(event, "ins");
-      if (editing && fieldEditing !== null && !busy && inFieldEditor && (action === "next_field" || action === "prev_field")) {
-        if (action === "next_field" && event.key === "Enter" && target instanceof HTMLTextAreaElement) return;
-        event.preventDefault();
-        moveFieldEditor(action === "prev_field" ? -1 : 1);
-        return;
-      }
 
       if (editing && fieldEditing === null && !busy && actionIn(event, "tauri") === "edit_field") {
         const element = target as HTMLElement | null;
@@ -1849,14 +1850,16 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
     setEditing(false);
     setError("");
     setStatusHint("");
-    setFilterEntry(Object.fromEntries(filterFields.map((field) => [field.dataKey,
-      lastFilterRef.current?.fields.find((constraint) => constraint.column === field.dataKey)?.value ?? ""])));
+    setFilterActive(0);
+    setFilterEditing(false);
+    setFilterEntry(Object.fromEntries(filterFields.map((field) => [field.dataKey, ""])));
   }
 
   function cancelFilterEntry() {
     if (busy) loadGenerationRef.current++;
     setBusy(false);
     setFilterEntry(null);
+    setFilterEditing(false);
     setStatusHint("");
     setError("");
   }
@@ -1873,7 +1876,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
 
   function clearRecordFilter() {
     if (!form || form.hasUnsavedChanges) { setError(tr("msg-unsaved-changes-save-or-discard-before-clearing-the-fil")); return; }
-    lastFilterRef.current = recordFilter;
     recordFilterRef.current = null;
     setRecordFilter(null);
     void loadRecord(form.id || undefined);
@@ -2189,7 +2191,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
   const pricingNotice = pricing.setupError || (editing ? pricing.previewError : "");
   const noticeCount = newerLinkedValues(form).length + (viewingArchived ? 0 : recoverableDrafts.length) + (fxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
   const barError = error || computedScriptError;
-  const barMode = confirmDelete || confirmArchive ? "confirm" : editing ? "edit" : dirty ? "unsaved" : "read";
+  const barMode = confirmDelete || confirmArchive ? "confirm" : (filterEntry ? filterEditing : editing) ? "edit" : dirty ? "unsaved" : "read";
   const barStatus = barError ? barError
     : statusHint ? statusHint
     : filterEntry ? tr("record-filter-entry-hint", { save: keysFor("save") ?? "", cancel: keysFor("cancel_form_search") ?? "" })
@@ -2254,16 +2256,28 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
       )}
 
       <div className="record-body" data-ledger-fullscreen={ledgerFullscreen || undefined}>
-        <section className="record-fields-pane" style={filterEntry ? { flex: "1 1 0" } : undefined}>
+        <section className="record-fields-pane">
           <div className="record-fields-scroll">
             {filterEntry ? (
-              <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              <div className="record-fields" data-wide={filterFields.length > 24 || undefined}>
                 {filterFields.map((field, index) => (
-                  <label key={field.dataKey} className="min-w-0 space-y-1 text-sm">
-                    <span>{field.originalDisplayName}</span>
-                    <Input type="text" autoFocus={index === 0} disabled={busy} value={filterEntry[field.dataKey] ?? ""}
-                      onChange={(event) => setFilterEntry((current) => current && ({ ...current, [field.dataKey]: event.target.value }))} />
-                  </label>
+                  <div key={field.dataKey} data-active={index === filterActive || undefined} className="record-field-row group"
+                    onClick={() => setFilterActive(index)}>
+                    <div ref={index === filterActive ? activeLabelRef : undefined} className="record-field-label">
+                      <span className="min-w-0 truncate" title={field.originalDisplayName}>{field.originalDisplayName}</span>
+                    </div>
+                    <div className="record-field-value">
+                      {filterEditing && index === filterActive ? (
+                        <div data-record-field-editor>
+                          <Input type="text" autoFocus disabled={busy} value={filterEntry[field.dataKey] ?? ""}
+                            placeholder={field.originalDisplayName} className="h-7 text-sm md:text-sm"
+                            onChange={(event) => setFilterEntry((current) => current && ({ ...current, [field.dataKey]: event.target.value }))} />
+                        </div>
+                      ) : (
+                        <div className="record-field-text min-w-0 flex-1 truncate text-sm">{filterEntry[field.dataKey] || "\u00a0"}</div>
+                      )}
+                    </div>
+                  </div>
                 ))}
               </div>
             ) : fieldViews.length === 0 ? (
