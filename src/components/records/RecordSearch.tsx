@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, Table2, X } from "lucide-react";
+import { Search, Table2 } from "lucide-react";
 import { directRecordNumber, recordIdFromResponse } from "@/lib/forms/openExactRecord";
 import { assessSearchHit, responseMatchesSearchHit, type SearchHitAssessment } from "@/lib/forms/searchHit";
 import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
@@ -69,10 +69,10 @@ type RecordSearchProps = {
   onRecordOpened: (kind: SearchOpenKind) => void;
   narrowTable: string;
   onNarrow: (filter: { query: string; fields: SearchField[] }) => void;
-  onTableSearched: (search: SearchQuery) => void;
+  activeFilter: { query: string; fields: SearchField[] } | null;
 };
 
-export function RecordSearch({ profile, catalogProfile, initialTable, requestedMode, open, onRecordOpened, narrowTable, onNarrow, onTableSearched }: RecordSearchProps) {
+export function RecordSearch({ profile, catalogProfile, initialTable, requestedMode, open, onRecordOpened, narrowTable, onNarrow, activeFilter }: RecordSearchProps) {
   const ws = useWorkspace();
   const [mode, setMode] = useState<SearchMode>(initialTable ? "data" : "tables");
   const [tableQuery, setTableQuery] = useState("");
@@ -84,8 +84,6 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   const [tableSamples, setTableSamples] = useState<Record<string, SearchHit[] | null>>({});
   const [q, setQ] = useState("");
   const [tableFilter, setTableFilter] = useState<string>(initialTable || "__all__");
-  const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
-  const [fieldsOpen, setFieldsOpen] = useState(false);
   const [tables, setTables] = useState<string[]>([]);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [submittedSearch, setSubmittedSearch] = useState<SearchQuery | null>(null);
@@ -113,15 +111,8 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   const tableInputRef = useRef<HTMLInputElement>(null);
   const recordFormatting = useRecordFormatting(profile);
 
-  const searchColumns = tableFilter === "__all__" ? [] : recordFormatting.columns(tableFilter);
-  const fields: SearchField[] = searchColumns.flatMap((column) => {
-    const value = (fieldValues[column] ?? "").trim();
-    return value ? [{ column, value }] : [];
-  });
-
-  useEffect(() => {
-    setFieldValues({});
-  }, [tableFilter, profile]);
+  const scopedFilter = tableFilter === narrowTable ? activeFilter : null;
+  const fields = scopedFilter?.fields ?? [];
 
   function cancelDataRequests() {
     searchSequence.current += 1;
@@ -321,7 +312,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     if (!openRef.current || mode !== "data") return;
     const append = action === "more";
     const nextOffset = append ? resultsRef.current.length : 0;
-    const submitted = action === "search" ? { profile, query: q.trim(), table: tableFilter, fields } : submittedSearch;
+    const submitted = action === "search" ? { profile, query: [scopedFilter?.query, q.trim()].filter(Boolean).join(" "), table: tableFilter, fields } : submittedSearch;
     cancelDataRequests();
     if (!submitted) return;
     // Without a workspace, the line under the input says so.
@@ -359,7 +350,6 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
         setHighlightedIndex(mapped.length > 0 ? 0 : null);
       }
       setSubmittedSearch(submitted);
-      if (!append && mapped.length > 0 && (submitted.query || submitted.fields.length > 0) && submitted.table !== "__all__") onTableSearched(submitted);
       const total = res.total_hits ?? res.totalHits;
       setHasMore(hits.length === PAGE_SIZE && (typeof total !== "number" || nextOffset + hits.length < total));
       setTotalHint(typeof total === "number" ? tr("search-total-hits", { count: total }) : "");
@@ -376,7 +366,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     const id = setTimeout(() => void doSearch(), q.trim() || fields.length > 0 ? 250 : 0);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, mode, q, tableFilter, profile, fieldValues]);
+  }, [open, mode, q, tableFilter, profile, activeFilter, narrowTable]);
 
   async function openNavigationNumber(navigationNumber: string) {
     cancelDataRequests();
@@ -640,39 +630,18 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                 ))}
               </SelectContent>
             </Select>
-            {tableFilter !== "__all__" && (
-              <Button type="button" size="sm" variant="ghost" aria-expanded={fieldsOpen} onClick={() => setFieldsOpen(!fieldsOpen)}>
-                {tr("record-search-by-fields")}
-              </Button>
-            )}
             {results.length > 0 && submittedSearch && (submittedSearch.query || submittedSearch.fields.length > 0) && submittedSearch.table === narrowTable && (
               <Button type="button" size="sm" variant="ghost" onClick={() => onNarrow({ query: submittedSearch.query, fields: submittedSearch.fields })}>
                 {tr("record-search-show-only")}
               </Button>
             )}
           </div>
-          {fieldsOpen && tableFilter !== "__all__" && (
-            <div className="grid max-h-64 grid-cols-1 gap-2 overflow-auto rounded-md border p-3 md:grid-cols-2">
-              {searchColumns.map((column) => (
-                <label key={column} className="min-w-0 space-y-1 text-xs">
-                  <span>{column}</span>
-                  <Input
-                    value={fieldValues[column] ?? ""}
-                    onChange={(event) => setFieldValues((current) => ({ ...current, [column]: event.target.value }))}
-                    onKeyDown={handleSearchKeyDown}
-                  />
-                </label>
-              ))}
-            </div>
-          )}
-          {fields.length > 0 && (
+          {scopedFilter && (
             <div className="flex flex-wrap gap-1">
+              {scopedFilter.query && <Badge variant="secondary">{scopedFilter.query}</Badge>}
               {fields.map((field) => (
-                <Badge key={field.column} variant="secondary" className="max-w-full gap-1">
+                <Badge key={field.column} variant="secondary" className="max-w-full">
                   <span className="truncate">{field.column}: {field.value}</span>
-                  <button type="button" aria-label={`${tr("common-remove")}: ${field.column}`} onClick={() => setFieldValues((current) => ({ ...current, [field.column]: "" }))}>
-                    <X className="h-3 w-3" />
-                  </button>
                 </Badge>
               ))}
             </div>

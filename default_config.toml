@@ -27,6 +27,7 @@ save_and_quit = ["ctrl+shift+s"]
 # MODE SPECIFIC
 # NOR MODE
 [keybindings.nor]
+toggle_filter = ["space+d+p"]
 previous_entry = ["q"]
 next_entry = ["1"]
 save_and_next_entry = ["Home"]
