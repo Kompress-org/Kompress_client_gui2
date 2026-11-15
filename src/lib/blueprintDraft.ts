@@ -4,7 +4,7 @@ export type TableCreationDraft = {
   columns: Array<{
     name: string;
     field_type: string;
-    linked_value: { link_column: string; source_column: string } | null;
+    linked_value: { link_column: string; source_column: string; kind?: 0 | 1 } | null;
     indexed: boolean;
     quantity_ledger: boolean;
     required: boolean;
@@ -85,7 +85,8 @@ export function parseBlueprintDraft(json: string): any {
       || table.scripts.some((script: any) => !script || typeof script.target_column !== "string" || typeof script.script !== "string")
       || (table.validations !== undefined && (!Array.isArray(table.validations) || table.validations.some((validation: any) => !validation || typeof validation.data_key !== "string")))
       || table.links.some((link: any) => !link || typeof link.physical_column !== "string" || typeof link.target_table !== "string" || typeof link.target_global !== "boolean")
-      || table.projections.some((projection: any) => !projection || [projection.output_physical_column, projection.link_physical_column, projection.source_physical_column].some((name) => typeof name !== "string"))
+      || table.projections.some((projection: any) => !projection || [projection.output_physical_column, projection.link_physical_column, projection.source_physical_column].some((name) => typeof name !== "string")
+        || (projection.kind != null && projection.kind !== "Copied" && projection.kind !== "Lookup"))
       || table.columns.some((column: any, index: number) => !column
         || typeof column.physical_name !== "string" || typeof column.display_name !== "string" || typeof column.field_type !== "string"
         || table.columns_json[index]?.name !== column.display_name))) {
@@ -168,7 +169,7 @@ export function blueprintTableDraft(blueprint: any, tableIndex: number, typeMeta
       const sourceTable = blueprint.tables.find((candidate: any) => candidate.global === link.target_global && candidate.name.toLowerCase() === link.target_table.toLowerCase());
       const sourceColumn = sourceTable?.columns.find((candidate: any) => candidate.physical_name === projection.source_physical_column);
       if (!sourceColumn) unsupported(column.display_name);
-      add(column.display_name, "", stored(physical), { link_column: mapping(projection.link_physical_column).display_name, source_column: sourceColumn.display_name });
+      add(column.display_name, "", stored(physical), { link_column: mapping(projection.link_physical_column).display_name, source_column: sourceColumn.display_name, ...(projection.kind === "Lookup" ? { kind: 1 as const } : {}) });
     } else {
       const link = table.links.find((candidate: any) => candidate.physical_column === physical);
       add(column.display_name, link ? `link(${link.target_table})` : fieldType.startsWith("enum_ledger(") ? column.field_type : fieldType, stored(physical));

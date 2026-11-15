@@ -225,3 +225,22 @@ test("current document roles reject obsolete and unqualified names", () => {
   obsolete.profile.documents_typst.invoice_bindings[0].accounting_role = "debit";
   assert.throws(() => parseBlueprintDraft(JSON.stringify(obsolete)), { message: "blueprint-obsolete-field", cause: "invoice_bindings.accounting_role" });
 });
+
+
+test("blueprints preserve lookup kinds and keep legacy projections as copies", () => {
+  const source = table("customers", [column("8", "Name")]);
+  const target = table("invoices", [column("1", "Customer", "link(customers)"), column("2", "Title")], {
+    links: [{ physical_column: "1", target_table: "customers", target_global: false }],
+    projections: [{ output_physical_column: "2", link_physical_column: "1", source_physical_column: "8", kind: "Lookup" }],
+  });
+  const input = blueprint([source, target]);
+  const parsed = parseBlueprintDraft(JSON.stringify(input));
+  assert.deepEqual(blueprintTableDraft(parsed, 1, meta).columns[1].linked_value,
+    { link_column: "Customer", source_column: "Name", kind: 1 });
+  delete input.tables[1].projections[0].kind;
+  const legacy = parseBlueprintDraft(JSON.stringify(input));
+  assert.deepEqual(blueprintTableDraft(legacy, 1, meta).columns[1].linked_value,
+    { link_column: "Customer", source_column: "Name" });
+  input.tables[1].projections[0].kind = "Unknown";
+  assert.throws(() => parseBlueprintDraft(JSON.stringify(input)), /blueprint-invalid-draft/);
+});

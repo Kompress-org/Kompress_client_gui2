@@ -5,7 +5,7 @@ export type PhysicalColumn = {
   name: string;
   field_type: string;
   generated_from: string;
-  linked_value?: { link_column: string; source_column: string };
+  linked_value?: { link_column: string; source_column: string; kind?: 0 | 1 };
   system: boolean;
   removable: boolean;
 };
@@ -13,7 +13,7 @@ export type PhysicalColumn = {
 export type NewPhysicalColumn = {
   name: string;
   field_type: string;
-  linked_value: { link_column: string; source_column: string } | null;
+  linked_value: { link_column: string; source_column: string; kind?: 0 | 1 } | null;
   indexed: boolean;
   quantity_ledger: boolean;
   boolean_ledger: 0 | 1 | 2;

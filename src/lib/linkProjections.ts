@@ -1,3 +1,11 @@
+export function isLinkedValueType(type: string): boolean {
+  return type === "from" || type === "from_copied";
+}
+
+export function linkedValueKindLabelKey(value: { kind?: number }): string {
+  return value.kind === 1 ? "builder-from-type" : "builder-from-copied-type";
+}
+
 export type ProjectionSourceColumn = {
   name: string;
   fieldType: string;
@@ -124,7 +132,8 @@ export function projectionSourceTablesFromDetails(details: any, linkTargets: str
   return (details?.tables ?? []).filter((table: any) => allowedTargets.has(String(table.name))).map((table: any) => {
     const columns = (table.columns ?? []).filter((column: any) => {
       const fieldType = String(column.field_type ?? column.fieldType ?? column.type ?? "").trim().toLowerCase();
-      return PROJECTION_SOURCE_TYPES.has(fieldType) || !!linkTargetFromFieldType(fieldType);
+      return column.linked_value?.kind !== 1 && column.linkedValue?.kind !== 1
+        && (PROJECTION_SOURCE_TYPES.has(fieldType) || !!linkTargetFromFieldType(fieldType));
     }).map((column: any) => ({
       name: String(column.name),
       fieldType: String(column.field_type ?? column.fieldType ?? column.type ?? "text"),

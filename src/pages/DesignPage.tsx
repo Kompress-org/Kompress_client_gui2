@@ -36,7 +36,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
-import { currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type LedgerTargetTable, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
+import { isLinkedValueType, linkedValueKindLabelKey, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type LedgerTargetTable, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
 
 import { PhysicalDefinitionEditor } from "@/components/forms/PhysicalDefinitionEditor";
 import { CashRoundingSettings } from "@/components/forms/CashRoundingSettings";
@@ -66,7 +66,7 @@ type DetailColumn = {
   generated: boolean;
   read_only: boolean;
   generated_from: string;
-  linked_value?: { link_column: string; source_column: string };
+  linked_value?: { link_column: string; source_column: string; kind?: 0 | 1 };
   renameable: boolean;
   required: boolean;
   required_by: string[];
@@ -83,7 +83,7 @@ type DetailColumn = {
 const TYPE_DISPLAY_ORDER = [
   "text", "boolean", "money", "account", "accounting",
   "int", "bigint", "numeric", "temporal", "duration", "period", "phone",
-  "iban", "email_address", "credit_card", "gtin", "link", "from",
+  "iban", "email_address", "credit_card", "gtin", "link", "from", "from_copied",
 ];
 const PROFILE_ONLY_TYPES = ["account", "accounting"];
 const ACCOUNTING_TYPES = ["account", "accounting", "account_group", "account_balance_side", "account_statement_class", "account_currency", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss", "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period", "accounting_payment_method"];
@@ -352,12 +352,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const newFromSourceColumns = projectionSourceTables.find((sourceTable) => sourceTable.name === newFromLinkColumn?.target)?.columns ?? [];
   const newAutomaticallyIndexed = isAutomaticallyIndexedFieldType(newConcreteType);
   const newTypeRequiresCurrency = newTypeMeta.requires_currency || newTypeMeta.requiresCurrency;
-  const newCanBeUnique = newType !== "from" && !!(newTypeMeta.allows_unique ?? newTypeMeta.allowsUnique)
+  const newCanBeUnique = !isLinkedValueType(newType) && !!(newTypeMeta.allows_unique ?? newTypeMeta.allowsUnique)
     && !newQuantityLedger && !newBooleanLedger;
   const newIsUnique = newCanBeUnique && newUnique;
   const canAddColumn = !busy && !!table && canManageTables && canAddColumns;
 
-  let newProjectionSummary = tr("builder-from-hint");
+  let newProjectionSummary = tr(newType === "from_copied" ? "builder-from-copied-hint" : "builder-from-hint");
   if (availableFromLinks.length > 0 && newFromLink) {
     if (newFromSource) {
       newProjectionSummary = tr("builder-from-preview", { link: newFromLink, source: newFromSource });
@@ -467,6 +467,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         if (group) typeGroups[group] = [...(typeGroups[group] ?? []), name];
       });
       offeredTypes.add("from");
+      offeredTypes.add("from_copied");
       if (typeGroups.accounting) typeGroups.accounting.sort((left, right) => ACCOUNTING_TYPES.indexOf(left) - ACCOUNTING_TYPES.indexOf(right));
       const sortedTypes = Array.from(offeredTypes).sort((left, right) => {
         const leftIndex = TYPE_DISPLAY_ORDER.indexOf(left);
@@ -652,7 +653,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       return;
     }
     const meta = columnTypeMeta[selectedType] ?? {};
-    const isProjection = selectedType === "from";
+    const isProjection = isLinkedValueType(selectedType);
     const compound = !!meta.compound;
     const name = compound ? selectedType : newName.trim();
     if (!hasValidColumnDisplayNameBoundary(name)) {
@@ -694,8 +695,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     const added = {
         name,
         field_type: fieldType,
-        linked_value: isProjection ? { link_column: newFromLink, source_column: newFromSource } : null,
-        indexed: !compound && !newAutomaticallyIndexed && !newIsUnique && newIndexed,
+        linked_value: isProjection ? { link_column: newFromLink, source_column: newFromSource, kind: selectedType === "from_copied" ? 0 as const : 1 as const } : null,
+        indexed: selectedType !== "from" && !compound && !newAutomaticallyIndexed && !newIsUnique && newIndexed,
         quantity_ledger: !isProjection && newQuantityLedger,
         boolean_ledger: isProjection ? 0 as const : newBooleanLedger,
         required: !compound && newRequired,
@@ -758,7 +759,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   function columnTypeLabel(type: string): string {
     if (type === "link") return tr("td-fk-link");
-    if (type === "from") return tr("builder-from-type");
+    if (isLinkedValueType(type)) return tr(type === "from_copied" ? "builder-from-copied-type" : "builder-from-type");
     return type;
   }
 
@@ -766,7 +767,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setNewType(value);
     setNewGroupType("");
     if (value !== "link") setNewLinkTarget("");
-    if (value !== "from") {
+    if (!isLinkedValueType(value)) {
       setNewFromLink("");
       setNewFromSource("");
     }
@@ -828,11 +829,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError(tr("msg-stage-an-addition-removal-or-table-rename-first"));
       return;
     }
-    if (operation === "add" ? !canAddColumns : !canAdjustDefinition) {
+    const lookupRemoval = operation === "remove" && removals.every((id) => columns.find((column) => Number(column.column_id) === id)?.linked_value?.kind === 1);
+    if (operation === "add" ? !canAddColumns : !(canReplaceDefinition && (!hasData || lookupRemoval))) {
       setError(tr("msg-system-tables-cannot-be-modified"));
       return;
     }
-    if (hasData && (removals.length > 0 || isRename)) {
+    if (hasData && ((!lookupRemoval && removals.length > 0) || isRename)) {
       setError(tr("msg-a-table-containing-rows-is-append-only-removals-and-ren"));
       return;
     }
@@ -1563,7 +1565,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                           </Select>
                         </div>
                       )}
-                      {newType === "from" && (
+                      {isLinkedValueType(newType) && (
                         <div className="space-y-1.5">
                           <Label>{tr("builder-from-link-column")}</Label>
                           <Select
@@ -1586,7 +1588,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                           </Select>
                         </div>
                       )}
-                      {newType === "from" && (
+                      {isLinkedValueType(newType) && (
                         <div className="space-y-1.5">
                           <Label>{tr("builder-from-source-column")}</Label>
                           <Select
@@ -1637,7 +1639,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         </div>
                       )}
                     </div>
-                    {newType === "from" && (
+                    {isLinkedValueType(newType) && (
                       <div className="rounded-lg border border-primary/30 bg-primary-surface text-primary-surface-foreground px-4 py-3">
                         <p className="text-sm font-medium">{tr("builder-from-summary")}</p>
                         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -1678,7 +1680,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         </span>
                       </Label>
                     )}
-                    {newType !== "from" && <LedgerRoleField disabled={newPush}
+                    {!isLinkedValueType(newType) && <LedgerRoleField disabled={newPush}
                       keeps={newQuantityLedger} onKeepsChange={setNewQuantityLedger} booleanLedger={newBooleanLedger} onBooleanLedgerChange={setNewBooleanLedger}
                       canKeepBoolean={!isGlobalTable && !!(newTypeMeta.allows_boolean_ledger ?? newTypeMeta.allowsBooleanLedger)}
                       canKeep={!isGlobalTable && (newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) !== false} />}
@@ -1699,13 +1701,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                           <Label className="flex items-center gap-2 text-sm">
                             <Checkbox
                               checked={newIndexed || newIsUnique}
-                              disabled={!!newTypeMeta.compound || newIsUnique}
+                              disabled={!!newTypeMeta.compound || newIsUnique || newType === "from"}
                               onCheckedChange={(checked) => setNewIndexed(!!checked)}
                             />
                             {tr("td-col-indexed")}
                           </Label>
                         )}
-                        {newType === "from" && (
+                        {isLinkedValueType(newType) && (
                           <Badge variant="secondary" className="font-normal">
                             {tr("column-flag-read-only")}
                           </Badge>
@@ -1979,7 +1981,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         >
                           <Checkbox
                             checked={automatic || stagedTableIndexes.includes(column.name)}
-                            disabled={busy || !canSetIndexes || automatic}
+                            disabled={busy || !canSetIndexes || automatic || column.linked_value?.kind === 1}
                             onCheckedChange={() => toggleTableIndex(column.name)}
                           />
                           <code
@@ -2068,7 +2070,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         <Label className="flex items-center gap-2 text-xs shrink-0">
                           <Checkbox
                             checked={col.selected_for_removal}
-                            disabled={!col.removable || hasData || !canAdjustDefinition}
+                            disabled={!col.removable || !canReplaceDefinition || (hasData && col.linked_value?.kind !== 1)}
                             onCheckedChange={() => {
                               setColumns((prev) => prev.map((c) => c.column_id === col.column_id
                                 ? { ...c, selected_for_removal: !c.selected_for_removal }
@@ -2090,7 +2092,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     </span>
                     <Button
                       variant="destructive"
-                      disabled={busy || hasData || !canAdjustDefinition || !columns.some((column) => column.selected_for_removal)}
+                      disabled={busy || !canReplaceDefinition || !columns.some((column) => column.selected_for_removal)
+                        || (hasData && columns.some((column) => column.selected_for_removal && column.linked_value?.kind !== 1))}
                       onClick={() => {
                         const removals = columns.filter((column) => column.selected_for_removal);
                         void (async () => {
@@ -2341,7 +2344,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     {col.name}
                   </span>
                   <div className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">
-                    {col.linked_value ? tr("builder-from-type") : col.field_type}
+                    {col.linked_value ? tr(linkedValueKindLabelKey(col.linked_value)) : col.field_type}
                   </div>
                   <Input
                     value={stagedAliases[col.column_id] ?? col.name}
