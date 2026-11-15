@@ -1,5 +1,18 @@
 use crate::state::AppState;
 use tauri::State;
+use common::proto::komp_ac::search::ColumnConstraint;
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct SearchFieldInput {
+    pub column: String,
+    pub value: String,
+}
+
+pub(crate) fn field_constraints(fields: &[SearchFieldInput]) -> Vec<ColumnConstraint> {
+    fields.iter().filter_map(|field| {
+        komp_app::picker_query::search_field_constraint(&field.column, &field.value, false)
+    }).collect()
+}
 
 pub(crate) fn search_response_json(
     response: common::proto::komp_ac::search::SearchResponse,
@@ -25,6 +38,7 @@ pub async fn search(
     profile_name: String,
     table_name: Option<String>,
     free_query: String,
+    fields: Vec<SearchFieldInput>,
     limit: Option<u32>,
     offset: Option<u32>,
 ) -> Result<serde_json::Value, String> {
@@ -41,7 +55,7 @@ pub async fn search(
             profile_name,
             table_name,
             free_query,
-            vec![],
+            field_constraints(&fields),
             limit,
             offset,
             None,

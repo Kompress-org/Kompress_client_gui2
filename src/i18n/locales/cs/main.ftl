@@ -2839,10 +2839,12 @@ record-notices = { $count ->
 }
 record-notices-title = Upozornění
 record-search-show-only = Filtrovat
+record-search-by-fields = Podle polí
 record-filter-only = Jen „{ $query }“
 record-filter-on = Filtrovat
 record-filter-off = Vypnout filtr
 record-filter-needs-search = Nejprve vyhledejte v této tabulce
+record-filter-only-matches = Jen { $count } shod
 record-buffers-label = Otevřené záznamy
 record-buffer-unsaved = Neuložené změny
 record-buffer-saving = Ukládá se

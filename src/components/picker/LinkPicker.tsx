@@ -50,7 +50,7 @@ export function LinkPicker({
     setBusy(true);
     try {
       const offset = append ? resultsRef.current.length : 0;
-      const res: any = await api.search(profile, targetTable, q, 60, offset);
+      const res: any = await api.search(profile, targetTable, q, [], 60, offset);
       if (requestId !== requestSequence.current) return;
       const hits: any[] = res.hits ?? res.results ?? [];
       const mapped = hits.map((h: any, index: number) => ({

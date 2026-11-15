@@ -2819,10 +2819,12 @@ record-notices = { $count ->
 }
 record-notices-title = Notices
 record-search-show-only = Filter
+record-search-by-fields = By fields
 record-filter-only = Only "{ $query }"
 record-filter-on = Filter
 record-filter-off = Turn off filter
 record-filter-needs-search = Search this table first
+record-filter-only-matches = Only { $count } matches
 record-buffers-label = Open records
 record-buffer-unsaved = Unsaved changes
 record-buffer-saving = Saving

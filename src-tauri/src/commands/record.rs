@@ -294,6 +294,7 @@ pub async fn get_filtered_record(
     profile_name: String,
     table_name: String,
     query: String,
+    fields: Vec<super::search::SearchFieldInput>,
     offset: u32,
 ) -> Result<serde_json::Value, String> {
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
@@ -301,7 +302,7 @@ pub async fn get_filtered_record(
         .ok_or("not connected")?
         .clone();
     let response = client
-        .get_filtered_table_row(profile_name, table_name, query, vec![], offset, None)
+        .get_filtered_table_row(profile_name, table_name, query, super::search::field_constraints(&fields), offset, None)
         .await
         .map_err(crate::commands::command_error)?;
     let navigation = response

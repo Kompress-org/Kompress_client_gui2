@@ -168,6 +168,8 @@ export function notifyEndpointChanged() {
 }
 type RecordId = string | number;
 export type ResolvedTheme = { name: string; variables: Record<string, string>; dark: boolean };
+export type SearchField = { column: string; value: string };
+
 export type SearchHit = { id: string; position?: number | string | null; [key: string]: unknown };
 export type SearchResponse = { hits: SearchHit[]; total_hits?: number; totalHits?: number };
 export type SearchTableResponse = { hits: SearchHit[]; total_count: number };
@@ -348,8 +350,8 @@ export const api = {
     invoke<any>("resolve_record_navigation_number", { profileName, tableName, number: wireRecordId(number) }),
   getAdjacentRecord: (profileName: string, tableName: string, anchorId: RecordId, direction: number, navigationMode: "id" | "position", anchorPosition: number) =>
     invoke<any>("get_adjacent_record", { profileName, tableName, anchorId: wireRecordId(anchorId), direction, navigationMode, anchorPosition }),
-  getFilteredRecord: (profileName: string, tableName: string, query: string, offset: number) =>
-    invoke<any>("get_filtered_record", { profileName, tableName, query, offset }),
+  getFilteredRecord: (profileName: string, tableName: string, query: string, fields: SearchField[], offset: number) =>
+    invoke<any>("get_filtered_record", { profileName, tableName, query, fields, offset }),
   countChildRecords: (profileName: string, rows: [string, string, string][]) =>
     invoke<Array<{ count?: string; error?: string }>>("count_child_records", { profileName, rows }),
   fieldValueErrors: (items: Array<{ fieldType: string; value: string }>, phoneCountry: string) =>
@@ -436,8 +438,8 @@ export const api = {
   getRecordVersion: (profileName: string, tableName: string, id: RecordId, version: number) =>
     invoke<any>("get_record_version", { profileName, tableName, id: wireRecordId(id), version }),
 
-  search: (profileName: string, tableName: string | null, freeQuery: string, limit?: number, offset?: number) =>
-    invoke<SearchResponse>("search", { profileName, tableName, freeQuery, limit, offset }),
+  search: (profileName: string, tableName: string | null, freeQuery: string, fields: SearchField[], limit?: number, offset?: number) =>
+    invoke<SearchResponse>("search", { profileName, tableName, freeQuery, fields, limit, offset }),
   searchTable: (profileName: string, tableName: string, textQuery: string, limit?: number) =>
     invoke<SearchTableResponse>("search_table", { profileName, tableName, textQuery, limit }),
   searchTableByColumn: (profileName: string, tableName: string, columnName: string, value: string, limit?: number) =>

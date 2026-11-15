@@ -2582,10 +2582,12 @@ record-notices = { $count ->
 }
 record-notices-title = Értesítések
 record-search-show-only = Szűrés
+record-search-by-fields = Mezők szerint
 record-filter-only = Csak „{ $query }”
 record-filter-on = Szűrés
 record-filter-off = Szűrés kikapcsolása
 record-filter-needs-search = Előbb keressen ebben a táblában
+record-filter-only-matches = Csak { $count } találat
 record-buffers-label = Nyitott rekordok
 record-buffer-unsaved = Nem mentett módosítások
 record-buffer-saving = Mentés

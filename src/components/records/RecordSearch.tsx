@@ -2,13 +2,13 @@ import { listAction } from "@/lib/keybindings";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
-import { api, type SearchHit } from "@/api/tauri";
+import { api, type SearchField, type SearchHit } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, Table2 } from "lucide-react";
+import { Search, Table2, X } from "lucide-react";
 import { directRecordNumber, recordIdFromResponse } from "@/lib/forms/openExactRecord";
 import { assessSearchHit, responseMatchesSearchHit, type SearchHitAssessment } from "@/lib/forms/searchHit";
 import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
@@ -28,7 +28,7 @@ type TableDetail = {
 };
 // Newest rows shown for the selected table, so a table is recognised by what it holds.
 const TABLE_SAMPLE_ROWS = 8;
-export type SearchQuery = { profile: string; query: string; table: string };
+export type SearchQuery = { profile: string; query: string; table: string; fields: SearchField[] };
 type SearchResult = {
   key: string;
   table_name: string;
@@ -68,7 +68,7 @@ type RecordSearchProps = {
   open: boolean;
   onRecordOpened: (kind: SearchOpenKind) => void;
   narrowTable: string;
-  onNarrow: (query: string) => void;
+  onNarrow: (filter: { query: string; fields: SearchField[] }) => void;
   onTableSearched: (search: SearchQuery) => void;
 };
 
@@ -84,6 +84,8 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   const [tableSamples, setTableSamples] = useState<Record<string, SearchHit[] | null>>({});
   const [q, setQ] = useState("");
   const [tableFilter, setTableFilter] = useState<string>(initialTable || "__all__");
+  const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
+  const [fieldsOpen, setFieldsOpen] = useState(false);
   const [tables, setTables] = useState<string[]>([]);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [submittedSearch, setSubmittedSearch] = useState<SearchQuery | null>(null);
@@ -110,6 +112,16 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   const inputRef = useRef<HTMLInputElement>(null);
   const tableInputRef = useRef<HTMLInputElement>(null);
   const recordFormatting = useRecordFormatting(profile);
+
+  const searchColumns = tableFilter === "__all__" ? [] : recordFormatting.columns(tableFilter);
+  const fields: SearchField[] = searchColumns.flatMap((column) => {
+    const value = (fieldValues[column] ?? "").trim();
+    return value ? [{ column, value }] : [];
+  });
+
+  useEffect(() => {
+    setFieldValues({});
+  }, [tableFilter, profile]);
 
   function cancelDataRequests() {
     searchSequence.current += 1;
@@ -248,7 +260,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     let cancelled = false;
     // A short wait, so moving quickly through the list does not fetch every table passed over.
     const id = setTimeout(() => {
-      api.search(sampleProfile, sampleTable, "", TABLE_SAMPLE_ROWS, 0).then((res) => {
+      api.search(sampleProfile, sampleTable, "", [], TABLE_SAMPLE_ROWS, 0).then((res) => {
         if (!cancelled) setTableSamples((current) => ({ ...current, [selectedTableKey]: res.hits ?? [] }));
       }).catch(() => {
         if (!cancelled) setTableSamples((current) => ({ ...current, [selectedTableKey]: null }));
@@ -309,13 +321,13 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     if (!openRef.current || mode !== "data") return;
     const append = action === "more";
     const nextOffset = append ? resultsRef.current.length : 0;
-    const submitted = action === "search" ? { profile, query: q.trim(), table: tableFilter } : submittedSearch;
+    const submitted = action === "search" ? { profile, query: q.trim(), table: tableFilter, fields } : submittedSearch;
     cancelDataRequests();
     if (!submitted) return;
     // Without a workspace, the line under the input says so.
     if (!submitted.profile) { clearDataResults(); return; }
     // Across all tables there is nothing to list until something is typed; `:number` only opens on Enter.
-    if ((!submitted.query && submitted.table === "__all__") || directRecordNumber(submitted.query)) {
+    if ((!submitted.query && submitted.fields.length === 0 && submitted.table === "__all__") || directRecordNumber(submitted.query)) {
       clearDataResults();
       return;
     }
@@ -324,7 +336,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     setError("");
     try {
       const tableName = submitted.table === "__all__" ? null : submitted.table;
-      const res = await api.search(submitted.profile, tableName, submitted.query, PAGE_SIZE, nextOffset);
+      const res = await api.search(submitted.profile, tableName, submitted.query, submitted.fields, PAGE_SIZE, nextOffset);
       if (requestId !== searchSequence.current || !openRef.current) return;
       const hits = res.hits ?? [];
       // Tantivy search is same engine as picker — row_display_values is the label
@@ -347,7 +359,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
         setHighlightedIndex(mapped.length > 0 ? 0 : null);
       }
       setSubmittedSearch(submitted);
-      if (!append && mapped.length > 0 && submitted.query && submitted.table !== "__all__") onTableSearched(submitted);
+      if (!append && mapped.length > 0 && (submitted.query || submitted.fields.length > 0) && submitted.table !== "__all__") onTableSearched(submitted);
       const total = res.total_hits ?? res.totalHits;
       setHasMore(hits.length === PAGE_SIZE && (typeof total !== "number" || nextOffset + hits.length < total));
       setTotalHint(typeof total === "number" ? tr("search-total-hits", { count: total }) : "");
@@ -361,10 +373,10 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   // The list follows the query as it is typed, like the TUI's picker.
   useEffect(() => {
     if (!open || mode !== "data") return;
-    const id = setTimeout(() => void doSearch(), q.trim() ? 250 : 0);
+    const id = setTimeout(() => void doSearch(), q.trim() || fields.length > 0 ? 250 : 0);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, mode, q, tableFilter, profile]);
+  }, [open, mode, q, tableFilter, profile, fieldValues]);
 
   async function openNavigationNumber(navigationNumber: string) {
     cancelDataRequests();
@@ -628,12 +640,43 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                 ))}
               </SelectContent>
             </Select>
-            {results.length > 0 && submittedSearch?.query && submittedSearch.table === narrowTable && (
-              <Button type="button" size="sm" variant="ghost" onClick={() => onNarrow(submittedSearch.query)}>
+            {tableFilter !== "__all__" && (
+              <Button type="button" size="sm" variant="ghost" aria-expanded={fieldsOpen} onClick={() => setFieldsOpen(!fieldsOpen)}>
+                {tr("record-search-by-fields")}
+              </Button>
+            )}
+            {results.length > 0 && submittedSearch && (submittedSearch.query || submittedSearch.fields.length > 0) && submittedSearch.table === narrowTable && (
+              <Button type="button" size="sm" variant="ghost" onClick={() => onNarrow({ query: submittedSearch.query, fields: submittedSearch.fields })}>
                 {tr("record-search-show-only")}
               </Button>
             )}
           </div>
+          {fieldsOpen && tableFilter !== "__all__" && (
+            <div className="grid max-h-64 grid-cols-1 gap-2 overflow-auto rounded-md border p-3 md:grid-cols-2">
+              {searchColumns.map((column) => (
+                <label key={column} className="min-w-0 space-y-1 text-xs">
+                  <span>{column}</span>
+                  <Input
+                    value={fieldValues[column] ?? ""}
+                    onChange={(event) => setFieldValues((current) => ({ ...current, [column]: event.target.value }))}
+                    onKeyDown={handleSearchKeyDown}
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+          {fields.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {fields.map((field) => (
+                <Badge key={field.column} variant="secondary" className="max-w-full gap-1">
+                  <span className="truncate">{field.column}: {field.value}</span>
+                  <button type="button" aria-label={`${tr("common-remove")}: ${field.column}`} onClick={() => setFieldValues((current) => ({ ...current, [field.column]: "" }))}>
+                    <X className="h-3 w-3" />
+                  </button>
+                </Badge>
+              ))}
+            </div>
+          )}
           {!profile && <p className="text-xs text-warning-text">{tr("gui-choose-a-workspace-on-home-first")}</p>}
           {error && <p className="whitespace-pre-wrap text-xs text-destructive [overflow-wrap:anywhere]" role="alert">{error}</p>}
           {catalogError && (

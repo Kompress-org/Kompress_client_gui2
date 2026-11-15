@@ -28,7 +28,7 @@ function AccountPicker({ profile, table, selected, onSelect }: { profile: string
     setOptions([]); setError("");
     if (!table) return;
     const timeout = setTimeout(() => {
-      api.search(profile, table.name, query, 50, 0).then((response) => {
+      api.search(profile, table.name, query, [], 50, 0).then((response) => {
         if (!current) return;
         setOptions(response.hits.flatMap((hit) => {
           const assessment = assessSearchHit(hit);
