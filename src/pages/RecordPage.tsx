@@ -1624,7 +1624,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     if (!form || !profile || !table) return;
     if (viewingArchived) { setError(tr("msg-archived-versions-are-read-only-and-cannot-use-record-n")); return; }
     if (recordFilter) {
-      const offset = form.id ? form.currentPosition - 1 + dir : dir < 0 ? form.totalCount - 1 : 0;
+      if (!form.id && dir > 0) return;
+      const offset = form.id ? form.currentPosition - 1 + dir : form.totalCount - 1;
       if (form.id && dir > 0 && offset >= form.totalCount) {
         if (recordAccess.canInsert) startNewRow(form, false);
         else setStatusHint(tr("record-last-row"));
@@ -1936,7 +1937,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     ? form.totalCount === 0 || (form.id ? form.currentPosition <= 1 : false)
     : positionUnavailable || (!form.id && form.currentPosition <= 1));
   const nextRecordDisabled = !form || navigationDisabled || (recordFilter
-    ? form.totalCount === 0
+    ? form.totalCount === 0 || !form.id
     : positionUnavailable || !form.id);
 
   function buildCommands(): RecordCommand[] {
