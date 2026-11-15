@@ -639,9 +639,9 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
           {scopedFilter && (
             <div className="flex flex-wrap gap-1">
               {scopedFilter.query && <Badge variant="secondary">{scopedFilter.query}</Badge>}
-              {fields.map((field) => (
-                <Badge key={field.column} variant="secondary" className="max-w-full">
-                  <span className="truncate">{field.column}: {field.display ?? field.value}</span>
+              {fields.map((field, index) => (
+                <Badge key={index} variant="secondary" className="max-w-full">
+                  <span className="truncate">{field.kind === "child" ? field.table : field.column}: {field.display ?? field.value}</span>
                 </Badge>
               ))}
             </div>

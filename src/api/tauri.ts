@@ -169,7 +169,11 @@ export function notifyEndpointChanged() {
 type RecordId = string | number;
 export type ResolvedTheme = { name: string; variables: Record<string, string>; dark: boolean };
 /** `exact` matches a picked link's id; `display` is only what the filter shows for it. */
-export type SearchField = { column: string; value: string; exact: boolean; display?: string };
+export type SearchField = (
+  | { kind: "column"; column: string; value: string; exact: boolean }
+  | { kind: "linked"; column: string; value: string }
+  | { kind: "child"; table: string; column: string; value: string }
+) & { display?: string };
 
 export type SearchHit = { id: string; position?: number | string | null; [key: string]: unknown };
 export type SearchResponse = { hits: SearchHit[]; total_hits?: number; totalHits?: number };

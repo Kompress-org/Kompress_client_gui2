@@ -301,8 +301,9 @@ pub async fn get_filtered_record(
         .as_ref()
         .ok_or("not connected")?
         .clone();
+    let (must, linked, children) = super::search::field_constraints(&fields);
     let response = client
-        .get_filtered_table_row(profile_name, table_name, query, super::search::field_constraints(&fields), offset, None)
+        .get_filtered_table_row(profile_name, table_name, query, must, linked, children, offset, None)
         .await
         .map_err(crate::commands::command_error)?;
     let navigation = response

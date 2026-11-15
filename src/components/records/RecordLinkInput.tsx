@@ -17,6 +17,7 @@ export function RecordLinkInput({
   selectedDisplay,
   onClearSelection,
   onSelect,
+  onQueryChange,
   placeholder,
   autoFocus,
   problem,
@@ -28,6 +29,7 @@ export function RecordLinkInput({
   selectedDisplay: string;
   onClearSelection: () => void;
   onSelect: (id: string, displayValues: string[]) => void;
+  onQueryChange?: (text: string) => void;
   placeholder?: string;
   autoFocus?: boolean;
   problem?: ReactNode;
@@ -131,6 +133,7 @@ export function RecordLinkInput({
             typed.current = true;
             setHighlighted(null);
             setQuery(event.target.value);
+            onQueryChange?.(event.target.value);
             setDismissed(false);
           }}
           onFocus={(event) => {

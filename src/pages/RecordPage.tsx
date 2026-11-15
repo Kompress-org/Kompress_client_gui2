@@ -117,9 +117,11 @@ type FieldView = {
 type NavigationMode = "id" | "position";
 type RecordViewMode = "form" | "grid";
 type ActiveRecordFilter = { query: string; fields: SearchField[] };
+/** One row of filter entry; child tables can have several. */
+type FilterSlot = { id: number; fieldIndex: number; field: SearchField; display: string | null };
 
 function recordFilterSummary(filter: ActiveRecordFilter): string {
-  return [filter.query, ...filter.fields.map((field) => `${field.column}: ${field.display ?? field.value}`)].filter(Boolean).join(" · ");
+  return [filter.query, ...filter.fields.map((field) => `${field.kind === "child" ? field.table : field.column}: ${field.display ?? field.value}`)].filter(Boolean).join(" · ");
 }
 
 type ConflictState = {
@@ -227,7 +229,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
   const lastCursorRef = useRef<number | null>(null);
   const [editing, setEditing] = useState(false);
   // A picked link keeps its display and filters by that exact record.
-  const [filterEntry, setFilterEntry] = useState<Record<string, { value: string; display?: string }> | null>(null);
+  const [filterEntry, setFilterEntry] = useState<FilterSlot[] | null>(null);
   const [filterActive, setFilterActive] = useState(0);
   const [filterEditing, setFilterEditing] = useState(false);
   const [fieldEditing, setFieldEditing] = useState<number | null>(null);
@@ -1173,10 +1175,10 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
   };
   const filterFieldModes: FieldModesScreen = {
     editing: filterEditing,
-    move: (direction) => setFilterActive((previous) => Math.max(0, Math.min(previous + direction, filterFields.length - 1))),
+    move: (direction) => setFilterActive((previous) => Math.max(0, Math.min(previous + direction, (filterEntry?.length ?? 0) - 1))),
     enterEdit: () => { if (!busy) setFilterEditing(true); },
     leaveEdit: () => setFilterEditing(false),
-    moveEditor: (direction) => setFilterActive((previous) => (previous + direction + filterFields.length) % Math.max(1, filterFields.length)),
+    moveEditor: (direction) => setFilterActive((previous) => (previous + direction + (filterEntry?.length ?? 0)) % Math.max(1, filterEntry?.length ?? 0)),
   };
   useFieldModes(filterEntry ? filterFieldModes : recordFieldModes, {
     modes: isActive, keys: isActive && viewMode === "form" && !confirmDelete && !confirmArchive,
@@ -1843,8 +1845,31 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
     await loadFilteredRecord({ query, fields: filter.fields }, 0, entering);
   }
 
-  const filterFields = form?.fields.filter((field, index) => !field.dataKey.startsWith("__")
-    && !form.referenceDisplayFields.has(index) && !form.childReferenceFields.has(index)) ?? [];
+  function emptyFilterField(field: FormStateShape["fields"][number]): SearchField {
+    if (field.childReference) return { kind: "child", ...field.childReference, value: "" };
+    if (field.isLink) return { kind: "linked", column: field.dataKey, value: "" };
+    return { kind: "column", column: field.dataKey, value: "", exact: false };
+  }
+
+  function updateFilterSlot(slot: FilterSlot, value: string, display?: string) {
+    const def = form?.fields[slot.fieldIndex];
+    if (!def) return;
+    const field: SearchField = display !== undefined
+      ? { kind: "column", column: def.dataKey, value, exact: true }
+      : { ...emptyFilterField(def), value };
+    setFilterEntry((slots) => {
+      const index = slots?.findIndex((entry) => entry.id === slot.id) ?? -1;
+      if (!slots || index < 0) return slots;
+      const next = [...slots];
+      next[index] = { ...slots[index], field, display: display ?? null };
+      // Filling the last slot of a child table opens another one under it; clearing never removes slots.
+      if (field.kind === "child" && field.value.trim()
+        && !next.slice(index + 1).some((entry) => entry.field.kind === "child" && entry.field.table === field.table)) {
+        next.splice(index + 1, 0, { id: Math.max(...next.map((entry) => entry.id)) + 1, fieldIndex: slot.fieldIndex, field: { ...field, value: "" }, display: null });
+      }
+      return next;
+    });
+  }
 
   function toggleRecordFilter() {
     if (recordFilter) { clearRecordFilter(); return; }
@@ -1853,7 +1878,12 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
     setStatusHint("");
     setFilterActive(0);
     setFilterEditing(false);
-    setFilterEntry(Object.fromEntries(filterFields.map((field) => [field.dataKey, { value: "" }])));
+    const normal = form?.fields.flatMap((field, index) => !field.dataKey.startsWith("__")
+      && !form.referenceDisplayFields.has(index) && !form.childReferenceFields.has(index) ? [index] : []) ?? [];
+    const children = form?.fields.flatMap((field, index) => form.childReferenceFields.has(index) && field.childReference ? [index] : []) ?? [];
+    setFilterEntry([...normal, ...children].map((fieldIndex, id) => ({
+      id, fieldIndex, field: emptyFilterField(form!.fields[fieldIndex]), display: null,
+    })));
   }
 
   function cancelFilterEntry() {
@@ -1866,10 +1896,9 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
   }
 
   function submitFilterEntry() {
-    const fields = filterFields.flatMap((field) => {
-      const entry = filterEntry?.[field.dataKey];
-      const value = (entry?.value ?? "").trim();
-      return value ? [{ column: field.dataKey, value, exact: entry?.display !== undefined, display: entry?.display }] : [];
+    const fields: SearchField[] = (filterEntry ?? []).flatMap((slot) => {
+      const value = slot.field.value.trim();
+      return value ? [{ ...slot.field, value, display: slot.display ?? undefined }] : [];
     });
     if (!fields.length) { setStatusHint(tr("record-filter-empty")); return; }
     setStatusHint("");
@@ -2261,34 +2290,37 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
         <section className="record-fields-pane">
           <div className="record-fields-scroll">
             {filterEntry ? (
-              <div className="record-fields" data-wide={filterFields.length > 24 || undefined}>
-                {filterFields.map((field, index) => (
-                  <div key={field.dataKey} data-active={index === filterActive || undefined} className="record-field-row group"
+              <div className="record-fields" data-wide={filterEntry.length > 24 || undefined}>
+                {filterEntry.map((slot, index) => {
+                  const field = form!.fields[slot.fieldIndex];
+                  return (
+                  <div key={slot.id} data-active={index === filterActive || undefined} className="record-field-row group"
                     onClick={() => setFilterActive(index)}>
                     <div ref={index === filterActive ? activeLabelRef : undefined} className="record-field-label">
                       <span className="min-w-0 truncate" title={field.originalDisplayName}>{field.originalDisplayName}</span>
                     </div>
                     <div className="record-field-value">
-                      {filterEditing && index === filterActive && field.isLink && field.linkTargetTable && !isCompanyTable(field.linkTargetTable) ? (
+                      {filterEditing && index === filterActive && !field.childReference && field.isLink && field.linkTargetTable && !isCompanyTable(field.linkTargetTable) ? (
                         <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
                           <RecordLinkInput profile={profile} targetTable={field.linkTargetTable} displayColumns={field.linkDisplayColumns ?? []}
-                            selected={!!filterEntry[field.dataKey]?.value} selectedDisplay={filterEntry[field.dataKey]?.display ?? ""}
-                            onClearSelection={() => setFilterEntry((current) => current && ({ ...current, [field.dataKey]: { value: "" } }))}
-                            onSelect={(id, displayValues) => setFilterEntry((current) => current && ({ ...current, [field.dataKey]: { value: id, display: displayValues.join(" · ") } }))}
+                            selected={slot.field.kind === "column" && !!slot.field.value} selectedDisplay={slot.display ?? slot.field.value}
+                            onClearSelection={() => updateFilterSlot(slot, "")}
+                            onQueryChange={(text) => updateFilterSlot(slot, text)}
+                            onSelect={(id, displayValues) => updateFilterSlot(slot, id, displayValues.join(" · "))}
                             placeholder={field.originalDisplayName} autoFocus />
                         </div>
                       ) : filterEditing && index === filterActive ? (
                         <div data-record-field-editor>
-                          <Input type="text" autoFocus disabled={busy} value={filterEntry[field.dataKey]?.value ?? ""}
+                          <Input type="text" autoFocus disabled={busy} value={slot.field.value}
                             placeholder={field.originalDisplayName} className="h-7 text-sm md:text-sm"
-                            onChange={(event) => setFilterEntry((current) => current && ({ ...current, [field.dataKey]: { value: event.target.value } }))} />
+                            onChange={(event) => updateFilterSlot(slot, event.target.value)} />
                         </div>
                       ) : (
-                        <div className="record-field-text min-w-0 flex-1 truncate text-sm">{filterEntry[field.dataKey]?.display ?? (filterEntry[field.dataKey]?.value || "\u00a0")}</div>
+                        <div className="record-field-text min-w-0 flex-1 truncate text-sm">{slot.display ?? (slot.field.value || "\u00a0")}</div>
                       )}
                     </div>
                   </div>
-                ))}
+                ); })}
               </div>
             ) : fieldViews.length === 0 ? (
               <Placeholder>

@@ -1,18 +1,34 @@
 use crate::state::AppState;
 use tauri::State;
-use common::proto::komp_ac::search::ColumnConstraint;
+use common::proto::komp_ac::search::{ColumnConstraint, LinkedConstraint, ChildConstraint};
 
 #[derive(Debug, Clone, serde::Deserialize)]
-pub struct SearchFieldInput {
-    pub column: String,
-    pub value: String,
-    pub exact: bool,
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SearchFieldInput {
+    Column { column: String, value: String, exact: bool },
+    Linked { column: String, value: String },
+    Child { table: String, column: String, value: String },
 }
 
-pub(crate) fn field_constraints(fields: &[SearchFieldInput]) -> Vec<ColumnConstraint> {
-    fields.iter().filter_map(|field| {
-        komp_app::picker_query::search_field_constraint(&field.column, &field.value, field.exact)
-    }).collect()
+pub(crate) fn field_constraints(fields: &[SearchFieldInput]) -> (Vec<ColumnConstraint>, Vec<LinkedConstraint>, Vec<ChildConstraint>) {
+    let (mut must, mut linked, mut children) = (Vec::new(), Vec::new(), Vec::new());
+    for field in fields {
+        match field {
+            SearchFieldInput::Column { column, value, exact } => {
+                if let Some(constraint) = komp_app::picker_query::search_field_constraint(column, value, *exact) {
+                    must.push(constraint);
+                }
+            }
+            SearchFieldInput::Linked { column, value } if !value.trim().is_empty() => linked.push(LinkedConstraint {
+                link_column: column.clone(), query: value.trim().to_owned(),
+            }),
+            SearchFieldInput::Child { table, column, value } if !value.trim().is_empty() => children.push(ChildConstraint {
+                child_table: table.clone(), link_column: column.clone(), query: value.trim().to_owned(),
+            }),
+            _ => {}
+        }
+    }
+    (must, linked, children)
 }
 
 pub(crate) fn search_response_json(
@@ -51,12 +67,15 @@ pub async fn search(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
+    let (must, linked, children) = field_constraints(&fields);
     let resp = client
         .search(
             profile_name,
             table_name,
             free_query,
-            field_constraints(&fields),
+            must,
+            linked,
+            children,
             limit,
             offset,
             None,
@@ -461,4 +480,38 @@ pub async fn select_company(
     Ok(
         serde_json::json!({ "id": response.id.to_string(), "details": response.details, "preview_changed": response.preview_changed }),
     )
+}
+
+#[cfg(test)]
+mod filter_tests {
+    use super::*;
+
+    #[test]
+    fn tagged_fields_convert_to_separate_constraints() {
+        let fields: Vec<SearchFieldInput> = serde_json::from_value(serde_json::json!([
+            { "kind": "column", "column": "code", "value": " A ", "exact": true, "display": "Code A" },
+            { "kind": "column", "column": "name", "value": " smith ", "exact": false },
+            { "kind": "linked", "column": "customer", "value": " Alice " },
+            { "kind": "child", "table": "lines", "column": "invoice", "value": " widget " },
+            { "kind": "column", "column": "code", "value": " ", "exact": false },
+            { "kind": "linked", "column": "customer", "value": "\t" },
+            { "kind": "child", "table": "lines", "column": "invoice", "value": "\n" }
+        ])).unwrap();
+        let (must, linked, children) = field_constraints(&fields);
+        assert_eq!(must.len(), 2);
+        assert_eq!(must[0].column, "code");
+        assert_eq!(must[0].query, "A");
+        assert_eq!(must[0].mode, common::proto::komp_ac::search::MatchMode::Exact as i32);
+        assert_eq!(must[1].mode, common::proto::komp_ac::search::MatchMode::Fuzzy as i32);
+        assert_eq!(linked.len(), 1);
+        assert_eq!(linked[0].link_column, "customer");
+        assert_eq!(linked[0].query, "Alice");
+        assert_eq!(children.len(), 1);
+        assert_eq!(children[0].child_table, "lines");
+        assert_eq!(children[0].link_column, "invoice");
+        assert_eq!(children[0].query, "widget");
+        assert!(serde_json::from_value::<SearchFieldInput>(serde_json::json!({
+            "kind": "unknown", "column": "code", "value": "A"
+        })).is_err());
+    }
 }
