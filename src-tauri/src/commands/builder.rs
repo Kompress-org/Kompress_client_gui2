@@ -16,6 +16,7 @@ pub async fn create_table(
     client.auth_token = token;
     let req: common::proto::komp_ac::table_definition::PostTableDefinitionRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    validate_column_link_modes(&req.columns)?;
     let resp = client
         .post_table_definition(req)
         .await
@@ -38,4 +39,60 @@ pub async fn list_column_types(state: State<'_, AppState>) -> Result<serde_json:
         .await
         .map_err(crate::commands::command_error)?;
     serde_json::to_value(resp).map_err(crate::commands::command_error)
+}
+
+pub(super) fn validate_column_link_modes(
+    columns: &[common::proto::komp_ac::table_definition::ColumnDefinition],
+) -> Result<(), String> {
+    use common::field_type::FieldType;
+    use common::proto::komp_ac::table_definition::LinkMode;
+
+    for column in columns {
+        let mode = LinkMode::try_from(column.link_mode).map_err(crate::commands::command_error)?;
+        if mode == LinkMode::Copied {
+            let field_type = FieldType::parse(&column.field_type).map_err(crate::commands::command_error)?;
+            if column.linked_value.is_some() || !matches!(field_type, FieldType::Link(_)) {
+                return Err("Only LINK columns may be COPIED".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use common::proto::komp_ac::table_definition::{ColumnDefinition, LinkMode, LinkedValueDefinition};
+
+    #[test]
+    fn link_modes_survive_creation_transport_and_reject_invalid_columns() {
+        for mode in [LinkMode::Lookup, LinkMode::Copied] {
+            let column = ColumnDefinition {
+                name: "Customer".into(), field_type: "link(customers)".into(), link_mode: mode as i32,
+                ..Default::default()
+            };
+            let json = serde_json::to_value(&column).unwrap();
+            assert_eq!(json["link_mode"], mode as i32);
+            let decoded: ColumnDefinition = serde_json::from_value(json).unwrap();
+            validate_column_link_modes(&[decoded]).unwrap();
+        }
+        for column in [
+            ColumnDefinition { field_type: "link(customers)".into(), link_mode: 2, ..Default::default() },
+            ColumnDefinition { field_type: "text".into(), link_mode: LinkMode::Copied as i32, ..Default::default() },
+            ColumnDefinition {
+                link_mode: LinkMode::Copied as i32,
+                linked_value: Some(LinkedValueDefinition { link_column: "Customer".into(), source_column: "Name".into() }),
+                ..Default::default()
+            },
+        ] {
+            assert!(validate_column_link_modes(&[column]).is_err());
+        }
+        let projection = ColumnDefinition {
+            linked_value: Some(LinkedValueDefinition { link_column: "Customer".into(), source_column: "Name".into() }),
+            ..Default::default()
+        };
+        validate_column_link_modes(&[projection.clone()]).unwrap();
+        assert_eq!(serde_json::to_value(projection).unwrap()["linked_value"],
+            serde_json::json!({ "link_column": "Customer", "source_column": "Name" }));
+    }
 }

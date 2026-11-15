@@ -6,8 +6,8 @@ import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, newe
 function form(): FormStateShape {
   return {
     fields: [
-      { dataKey: "primary.link", isLink: true, linkDisplayColumns: ["name"] },
-      { dataKey: "secondary.link", isLink: true, linkDisplayColumns: ["name"] },
+      { dataKey: "primary.link", isLink: true, linkMode: 1, linkDisplayColumns: ["name"] },
+      { dataKey: "secondary.link", isLink: true, linkMode: 1, linkDisplayColumns: ["name"] },
       { dataKey: "primary_address", linkedValue: { linkColumn: "primary.link", sourceColumn: "address.v2" } },
       { dataKey: "secondary_address", linkedValue: { linkColumn: "secondary.link", sourceColumn: "address.v2" } },
     ],
@@ -82,4 +82,29 @@ test("acceptance sends one FK selection and preserves 64-bit identities as strin
   assert.deepEqual(acceptLinkVersionData("primary.link", "9223372036854775807", "3"), {
     "primary.link": { id: "9223372036854775807", version: "3" },
   });
+});
+
+
+test("LOOKUP links hydrate current values without superseded or refresh notices", () => {
+  const state = form();
+  state.fields[0].linkMode = 0;
+  const link = state.resolvedLinks!["primary.link"];
+  link.saved = { version: "3", data: { name: "Current name", "address.v2": "Current address" }, row_display_values: ["Current name"] };
+  link.status = 0;
+  link.newer = null;
+  hydrateSavedLinks(state);
+  assert.equal(state.linkDisplayMap[0], "Current name");
+  assert.equal(state.values[2], "Current address");
+  assert.deepEqual(newerLinkedValues(state), []);
+  link.status = 1;
+  link.newer = link.saved;
+  assert.deepEqual(newerLinkedValues(state), []);
+});
+
+test("COPIED refresh follows the server status", () => {
+  const state = form();
+  state.resolvedLinks!["primary.link"].status = 0;
+  assert.deepEqual(newerLinkedValues(state), []);
+  state.resolvedLinks!["primary.link"].status = 1;
+  assert.equal(newerLinkedValues(state).length, 1);
 });

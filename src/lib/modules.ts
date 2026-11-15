@@ -187,7 +187,7 @@ export function accountingEngine(configuration: ModuleConfiguration): string | n
 
 export function moduleAllowsFieldType(configuration: ModuleConfiguration | null, fieldType: string): boolean {
   if (!configuration) return true;
-  const normalized = fieldType.trim().toLowerCase() === "from_copied" ? "from" : fieldType.trim().toLowerCase();
+  const normalized = fieldType.trim().toLowerCase();
   const providers = configuration.modules.filter((module) => module.field_types.some((type) => type.name === normalized));
   return providers.length === 0 || providers.some((module) => configuration.effective_modules.includes(module.id)
     && module.field_types.find((type) => type.name === normalized)!.required_modules.every((id) => configuration.effective_modules.includes(id)));

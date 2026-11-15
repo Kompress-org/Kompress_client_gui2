@@ -1,3 +1,4 @@
+import type { LinkMode } from "../linkMode.ts";
 import type { CompanionRole } from "../currencyConversion";
 import { translate as uiMessage } from "../../i18n";
 import { hasCompanyDraft } from "./companies.ts";
@@ -34,13 +35,14 @@ export type FieldDefinition = {
   companySource?: { linkColumn: string; options: { value: string; directory: import("./companies").CompanyDirectory }[] };
   catalogReference?: "table" | "column";
   isLink: boolean;
+  linkMode?: LinkMode;
   isAccountNumber?: boolean;
   isComputed: boolean;
   linkTargetTable?: string;
   linkDisplayColumns?: string[];
   linkDisplayTypes?: string[];
   childReference?: { table: string; column: string };
-  linkedValue?: { linkColumn: string; sourceColumn: string; kind?: 0 | 1 };
+  linkedValue?: { linkColumn: string; sourceColumn: string };
   /** The currency a fixed money column is in. No column holds it; it is only shown. */
   fixedCurrency?: string;
   /** A read-only source currency field with no stored column. */

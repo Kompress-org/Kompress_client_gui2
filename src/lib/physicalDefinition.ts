@@ -1,11 +1,13 @@
+import type { LinkMode } from "./linkMode.ts";
 import type { ConversionDefinition, LedgerPostingDefinition, RowCurrencyDefinition } from "@/api/tauri";
 
 export type PhysicalColumn = {
   column_id: string;
   name: string;
   field_type: string;
+  link_mode?: LinkMode;
   generated_from: string;
-  linked_value?: { link_column: string; source_column: string; kind?: 0 | 1 };
+  linked_value?: { link_column: string; source_column: string };
   system: boolean;
   removable: boolean;
 };
@@ -13,7 +15,8 @@ export type PhysicalColumn = {
 export type NewPhysicalColumn = {
   name: string;
   field_type: string;
-  linked_value: { link_column: string; source_column: string; kind?: 0 | 1 } | null;
+  link_mode?: LinkMode;
+  linked_value: { link_column: string; source_column: string } | null;
   indexed: boolean;
   quantity_ledger: boolean;
   boolean_ledger: 0 | 1 | 2;
@@ -53,7 +56,7 @@ export function initialPhysicalEntries(columns: PhysicalColumn[]): PhysicalEntry
 export function physicalColumnDefinition(column: NewPhysicalColumn) {
   return column.linked_value
     ? { name: column.name, linked_value: column.linked_value, required: column.required }
-    : { name: column.name, field_type: column.field_type, quantity_ledger: column.quantity_ledger, boolean_ledger: column.boolean_ledger,
+    : { name: column.name, field_type: column.field_type, ...(column.link_mode !== undefined ? { link_mode: column.link_mode } : {}), quantity_ledger: column.quantity_ledger, boolean_ledger: column.boolean_ledger,
         currency: column.currency, ...(column.row_currency ? { row_currency: column.row_currency } : {}),
         ...(column.conversion ? { conversion: column.conversion } : {}),
         ...(column.ledger_postings?.length ? { ledger_postings: column.ledger_postings } : {}), required: column.required,

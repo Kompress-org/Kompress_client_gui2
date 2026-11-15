@@ -2,7 +2,7 @@ type RemovalColumn = {
   column_id: string;
   name: string;
   generated_from: string;
-  linked_value?: { link_column: string; source_column: string; kind?: 0 | 1 };
+  linked_value?: { link_column: string; source_column: string };
 };
 
 export function expandedRemovalIds(columns: RemovalColumn[], selectedIds: number[]): number[] | null {

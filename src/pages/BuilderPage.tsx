@@ -1,3 +1,4 @@
+import { LinkMode, linkModeLabelKey } from "@/lib/linkMode";
 import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
 import type { ConversionDefinition } from "@/api/tauri";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/components/design/LedgerPostingFields";
@@ -27,7 +28,7 @@ import { hasValidTableNameSyntax } from "@/lib/tableNames";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { showErrorDialog } from "@/lib/errorDialog";
 import { emptyPerRowCurrency, PER_ROW_CURRENCY, PerRowCurrencyFields, rowCurrencyDefinition, type PerRowCurrency } from "@/components/design/PerRowCurrencyFields";
-import { isLinkedValueType, linkedValueKindLabelKey, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type LedgerTargetTable, type ProjectionSourceTable } from "@/lib/linkProjections";
+import { isLinkedValueType, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type LedgerTargetTable, type ProjectionSourceTable } from "@/lib/linkProjections";
 import { MessageDialog } from "@/components/layout/MessageDialog";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -52,7 +53,6 @@ const TYPE_DISPLAY_ORDER = [
   "link",
   "enum_ledger",
   "from",
-  "from_copied",
 ];
 
 const PROFILE_ONLY_TYPES = ["account", "accounting"];
@@ -93,6 +93,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [pendingName, setPendingName] = useState("");
   const [pendingType, setPendingType] = useState("text");
   const [pendingGroupType, setPendingGroupType] = useState("");
+  const [pendingLinkMode, setPendingLinkMode] = useState<LinkMode>(LinkMode.Lookup);
   const [pendingLinkTarget, setPendingLinkTarget] = useState("");
   const [pendingEnumOptions, setPendingEnumOptions] = useState("");
   const [pendingFromLink, setPendingFromLink] = useState("");
@@ -203,7 +204,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         if (group) groups[group] = [...(groups[group] ?? []), name];
       });
       offered.add("from");
-      offered.add("from_copied");
       if (groups.accounting) groups.accounting.sort((left, right) => ACCOUNTING_TYPES.indexOf(left) - ACCOUNTING_TYPES.indexOf(right));
       setTypeMeta(meta);
       setTypeGroups(groups);
@@ -282,13 +282,13 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     const postable = !global && POSTABLE_TYPES.has(t) && !pendingQuantityLedger && !pendingBooleanLedger;
     if (!isProjection && pendingQuantityLedger && !allowsQL) { showErrorDialog(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
     setColumns((prev) => [...prev, {
-      name, field_type: fieldType, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource, kind: t === "from_copied" ? 0 as const : 1 as const } : null, indexed: t !== "from" && !isCompound && !automaticallyIndexed && !pendingIsUnique && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, boolean_ledger: isProjection ? 0 : pendingBooleanLedger, required: !isCompound && pendingRequired, unique: pendingIsUnique, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
+      name, field_type: fieldType, link_mode: t === "link" ? pendingLinkMode : LinkMode.Lookup, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource } : null, indexed: !isProjection && !isCompound && !automaticallyIndexed && !pendingIsUnique && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, boolean_ledger: isProjection ? 0 : pendingBooleanLedger, required: !isCompound && pendingRequired, unique: pendingIsUnique, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
       conversion: t === "money" && pendingConversion ? { ...pendingConversion, target_currency: pendingConversion.target_currency || conversionCurrency } : null,
       pushes: postable && pendingPush, ledger_postings: [],
       row_currency: requiresCurrency && !isProjection && pendingPerRow ? rowCurrencyDefinition(pendingPerRow) : null,
     }]);
-    setPendingName(""); setPendingLinkTarget(""); setPendingEnumOptions(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingPerRow(null); setPendingConversion(null); setPendingPush(false); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingBooleanLedger(0); setPendingRequired(false); setPendingUnique(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
+    setPendingName(""); setPendingLinkMode(LinkMode.Lookup); setPendingLinkTarget(""); setPendingEnumOptions(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingPerRow(null); setPendingConversion(null); setPendingPush(false); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingBooleanLedger(0); setPendingRequired(false); setPendingUnique(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
   }
 
   /** Stages a link column to `target`, for a ledger push that needs one. */
@@ -298,7 +298,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     for (let suffix = 2; taken.has(name); suffix++) name = `${target}_${suffix}`;
     const meta = typeMeta.link ?? {};
     setColumns((prev) => [...prev, {
-      name, field_type: `link(${target})`, linked_value: null, indexed: false, quantity_ledger: false, boolean_ledger: 0, required: false, unique: false, rounded: false, currency: "",
+      name, field_type: `link(${target})`, link_mode: LinkMode.Copied, linked_value: null, indexed: false, quantity_ledger: false, boolean_ledger: 0, required: false, unique: false, rounded: false, currency: "",
       compound: false, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [], conversion: null, ledger_postings: [], row_currency: null,
     }]);
     return name;
@@ -401,7 +401,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     try {
       const res = await api.createTable({
         table_name: tableName.trim(),
-        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, unique: c.unique, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, conversion: c.conversion ? { ...c.conversion, target_currency: conversionCurrency } : undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined }),
+        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, unique: c.unique, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, conversion: c.conversion ? { ...c.conversion, target_currency: conversionCurrency } : undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined }),
         indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
@@ -448,7 +448,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const availableForeignCurrencies = currencyCodes.filter((currency) =>
     currency !== accountingCurrency && !foreignCurrencies.includes(currency));
 
-  let pendingProjectionSummary = tr(pendingType === "from_copied" ? "builder-from-copied-hint" : "builder-from-hint");
+  let pendingProjectionSummary = tr("builder-from-hint");
   if (stagedLinkColumns.length > 0 && pendingFromLink) {
     if (pendingFromSource) {
       pendingProjectionSummary = tr("builder-from-preview", { link: pendingFromLink, source: pendingFromSource });
@@ -664,7 +664,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                 <SelectContent>
                   {visibleTypes.map((t) => (
                     <SelectItem key={t} value={t}>
-                      {t === "link" ? tr("td-fk-link") : isLinkedValueType(t) ? tr(t === "from_copied" ? "builder-from-copied-type" : "builder-from-type") : t}
+                      {t === "link" ? tr("td-fk-link") : isLinkedValueType(t) ? tr("builder-from-type") : t}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -705,6 +705,14 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     {linkTargets.map((t) => (
                       <SelectItem key={t} value={t}>{t}</SelectItem>
                     ))}
+                  </SelectContent>
+                </Select>
+                <Label>{tr("link-mode")}</Label>
+                <Select value={String(pendingLinkMode)} onValueChange={(value) => setPendingLinkMode(value === "1" ? LinkMode.Copied : LinkMode.Lookup)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="0">{tr("link-mode-lookup")}</SelectItem>
+                    <SelectItem value="1">{tr("link-mode-copied")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -811,7 +819,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                 <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
                   <Checkbox
                     checked={pendingIndexed || pendingIsUnique}
-                    disabled={pendingMeta.compound || pendingIsUnique || pendingType === "from"}
+                    disabled={pendingMeta.compound || pendingIsUnique || isLinkedValueType(pendingType)}
                     onCheckedChange={(v) => setPendingIndexed(!!v)}
                   />
                   {tr("td-col-indexed")}
@@ -878,7 +886,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             <p className={uiText.help}>{tr("gui-add-at-least-one-column")}</p>
           ) : columns.map((col, idx) => {
             const automaticallyIndexed = isAutomaticallyIndexedFieldType(col.field_type) || col.unique;
-            const indexable = !col.compound && !automaticallyIndexed;
+            const indexable = !col.compound && !automaticallyIndexed && !col.linked_value;
             const generatedColumns = generatedColumnsFor(col);
             return (
               <div key={idx} className="overflow-hidden rounded-md border bg-muted">
@@ -887,7 +895,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     {col.name}
                   </span>
                   <span className="min-w-0 w-full break-words text-sm text-muted-foreground sm:w-[200px]">
-                    {col.linked_value ? `${tr(linkedValueKindLabelKey(col.linked_value))}: ${col.linked_value.link_column} → ${col.linked_value.source_column}` : col.field_type}
+                    {col.linked_value ? `${tr("builder-from-type")}: ${col.linked_value.link_column} → ${col.linked_value.source_column}` : `${col.field_type}${col.field_type.startsWith("link(") ? ` · ${tr(linkModeLabelKey(col.link_mode))}` : ""}`}
                   </span>
                   <div className="flex w-full items-center sm:w-[170px]">
                     {indexable ? (

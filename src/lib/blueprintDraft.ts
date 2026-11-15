@@ -1,9 +1,12 @@
+import { LinkMode } from "./linkMode.ts";
+
 export type TableCreationDraft = {
   tableName: string;
   global: boolean;
   columns: Array<{
     name: string;
     field_type: string;
+    link_mode?: LinkMode;
     linked_value: { link_column: string; source_column: string } | null;
     indexed: boolean;
     quantity_ledger: boolean;
@@ -84,11 +87,16 @@ export function parseBlueprintDraft(json: string): any {
       || !Array.isArray(table.links) || !Array.isArray(table.scripts) || !Array.isArray(table.projections)
       || table.scripts.some((script: any) => !script || typeof script.target_column !== "string" || typeof script.script !== "string")
       || (table.validations !== undefined && (!Array.isArray(table.validations) || table.validations.some((validation: any) => !validation || typeof validation.data_key !== "string")))
-      || table.links.some((link: any) => !link || typeof link.physical_column !== "string" || typeof link.target_table !== "string" || typeof link.target_global !== "boolean")
-      || table.projections.some((projection: any) => !projection || [projection.output_physical_column, projection.link_physical_column, projection.source_physical_column].some((name) => typeof name !== "string"))
+      || table.links.some((link: any) => !link || typeof link.physical_column !== "string" || typeof link.target_table !== "string" || typeof link.target_global !== "boolean"
+        || !["Lookup", "Copied"].includes(link.mode)
+        || Object.keys(link).some((key) => !["physical_column", "target_table", "target_global", "mode"].includes(key)))
+      || table.projections.some((projection: any) => !projection || [projection.output_physical_column, projection.link_physical_column, projection.source_physical_column].some((name) => typeof name !== "string")
+        || Object.keys(projection).some((key) => !["output_physical_column", "link_physical_column", "source_physical_column"].includes(key)))
       || table.columns.some((column: any, index: number) => !column
         || typeof column.physical_name !== "string" || typeof column.display_name !== "string" || typeof column.field_type !== "string"
-        || table.columns_json[index]?.name !== column.display_name))) {
+        || table.columns_json[index]?.name !== column.display_name
+        || ![LinkMode.Lookup, LinkMode.Copied].includes(table.columns_json[index]?.link_mode)
+        || table.columns_json[index].link_mode !== (table.links.find((link: any) => link.physical_column === column.physical_name)?.mode === "Copied" ? LinkMode.Copied : LinkMode.Lookup)))) {
     throw new Error("blueprint-invalid-draft");
   }
   return draft;
@@ -126,7 +134,7 @@ export function blueprintTableDraft(blueprint: any, tableIndex: number, typeMeta
   const mapping = (physical: string): any => table.columns.find((column: any) => column.physical_name === physical) ?? unsupported(physical);
   const stored = (physical: string): any => table.columns_json[table.columns.findIndex((column: any) => column.physical_name === physical)];
   const generated = (type: string): any[] => typeMeta[type]?.generated_columns ?? typeMeta[type]?.generatedColumns ?? [];
-  const add = (name: string, fieldType: string, definition: any, linkedValue: TableCreationDraft["columns"][number]["linked_value"] = null) => {
+  const add = (name: string, fieldType: string, definition: any, linkedValue: TableCreationDraft["columns"][number]["linked_value"] = null, linkMode?: LinkMode) => {
     const baseType = fieldType.split("(", 1)[0];
     const meta = typeMeta[baseType];
     if (!linkedValue && !meta?.declarable) unsupported(`${name}: ${fieldType}`);
@@ -134,6 +142,7 @@ export function blueprintTableDraft(blueprint: any, tableIndex: number, typeMeta
     if (definition.rounding != null && definition.rounding !== 0 && definition.rounding !== 1) unsupported(`${name}: rounding`);
     columns.push({
       name, field_type: linkedValue ? "" : fieldType, linked_value: linkedValue,
+      ...(linkMode !== undefined ? { link_mode: linkMode } : {}),
       indexed: !meta?.compound && baseType !== "account" && baseType !== "link" && table.indexes_json.includes(name), quantity_ledger: !!definition.quantity_ledger,
       required: !!definition.required, unique: !!definition.unique, rounded: definition.rounding === 1,
       currency: linkedValue ? "" : definition.currency ?? "", compound: !linkedValue && !!meta?.compound,
@@ -171,7 +180,9 @@ export function blueprintTableDraft(blueprint: any, tableIndex: number, typeMeta
       add(column.display_name, "", stored(physical), { link_column: mapping(projection.link_physical_column).display_name, source_column: sourceColumn.display_name });
     } else {
       const link = table.links.find((candidate: any) => candidate.physical_column === physical);
-      add(column.display_name, link ? `link(${link.target_table})` : fieldType.startsWith("enum_ledger(") ? column.field_type : fieldType, stored(physical));
+      if (link && link.mode !== "Lookup" && link.mode !== "Copied") unsupported(`${column.display_name}: mode`);
+      add(column.display_name, link ? `link(${link.target_table})` : fieldType.startsWith("enum_ledger(") ? column.field_type : fieldType, stored(physical), null,
+        link ? link.mode === "Copied" ? LinkMode.Copied : LinkMode.Lookup : undefined);
     }
     consumed.add(physical);
     const companions = table.columns.filter((candidate: any) => candidate.generated_from_physical_column === physical

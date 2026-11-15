@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isLinkedValueType, linkedValueKindLabelKey, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails } from "./linkProjections.ts";
+import { isLinkedValueType, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails } from "./linkProjections.ts";
 
 test("multiple FK columns to one table remain separate, including dotted names", () => {
   assert.deepEqual(projectionLinksFromColumns([
@@ -45,17 +45,7 @@ test("global links exclude profile-scoped system tables", () => {
 });
 
 
-test("lookup and copied field choices have distinct labels and sources", () => {
+test("linked values use one field choice", () => {
   assert.equal(isLinkedValueType("from"), true);
-  assert.equal(isLinkedValueType("from_copied"), true);
   assert.equal(isLinkedValueType("text"), false);
-  assert.equal(linkedValueKindLabelKey({ kind: 1 }), "builder-from-type");
-  assert.equal(linkedValueKindLabelKey({ kind: 0 }), "builder-from-copied-type");
-  assert.equal(linkedValueKindLabelKey({}), "builder-from-copied-type");
-  const sources = projectionSourceTablesFromDetails({ tables: [{ name: "sources", columns: [
-    { name: "original", field_type: "text" },
-    { name: "snapshot", field_type: "text", linked_value: { kind: 0 } },
-    { name: "lookup", field_type: "text", linked_value: { kind: 1 } },
-  ] }] }, ["sources"]);
-  assert.deepEqual(sources[0].columns.map((column) => column.name), ["original", "snapshot"]);
 });

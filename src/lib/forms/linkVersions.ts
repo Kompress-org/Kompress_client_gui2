@@ -1,3 +1,4 @@
+import { LinkMode } from "../linkMode.ts";
 import type { FormStateShape } from "./state.ts";
 import { linkDisplayValue, linkProjectionUpdates } from "./linkSuggestions.ts";
 
@@ -42,7 +43,7 @@ export function hydrateSavedLinks(state: FormStateShape): void {
 }
 
 export function newerLinkedValues(state: FormStateShape) {
-  return state.fields.filter((field) => field.isLink && !field.linkedValue).flatMap((field) => {
+  return state.fields.filter((field) => field.isLink && field.linkMode === LinkMode.Copied && !field.linkedValue).flatMap((field) => {
     const link = state.resolvedLinks?.[field.dataKey];
     const index = state.fields.indexOf(field);
     if (!link?.saved || !link.newer || String(link.id) !== state.values[index]) return [];

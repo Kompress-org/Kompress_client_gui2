@@ -248,6 +248,14 @@ pub async fn put_table_definition(
     client.auth_token = token;
     let req: common::proto::komp_ac::table_definition::PutTableDefinitionRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    super::builder::validate_column_link_modes(&req.add_columns)?;
+    if let Some(replacement) = &req.replacement {
+        for column in &replacement.columns {
+            if let Some(common::proto::komp_ac::table_definition::empty_table_column::Column::NewColumn(column)) = &column.column {
+                super::builder::validate_column_link_modes(std::slice::from_ref(column))?;
+            }
+        }
+    }
     let resp = client
         .put_table_definition(req)
         .await
@@ -270,6 +278,7 @@ pub async fn add_table_columns(
     client.auth_token = token;
     let req: common::proto::komp_ac::table_definition::AddTableColumnsRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    super::builder::validate_column_link_modes(&req.columns)?;
     let resp = client
         .add_table_columns(req)
         .await

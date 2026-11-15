@@ -1,3 +1,4 @@
+import { LinkMode, linkModeLabelKey } from "@/lib/linkMode";
 import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
 import type { ConversionDefinition, TableDeletionPlan } from "@/api/tauri";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/components/design/LedgerPostingFields";
@@ -36,7 +37,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
-import { isLinkedValueType, linkedValueKindLabelKey, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type LedgerTargetTable, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
+import { isLinkedValueType, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type LedgerTargetTable, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
 
 import { PhysicalDefinitionEditor } from "@/components/forms/PhysicalDefinitionEditor";
 import { CashRoundingSettings } from "@/components/forms/CashRoundingSettings";
@@ -58,6 +59,7 @@ type DetailColumn = {
   column_id: string;
   name: string;
   field_type: string;
+  link_mode: LinkMode;
   sql_type: string;
   currency: string;
   per_row_currency: boolean;
@@ -66,7 +68,7 @@ type DetailColumn = {
   generated: boolean;
   read_only: boolean;
   generated_from: string;
-  linked_value?: { link_column: string; source_column: string; kind?: 0 | 1 };
+  linked_value?: { link_column: string; source_column: string };
   renameable: boolean;
   required: boolean;
   required_by: string[];
@@ -83,7 +85,7 @@ type DetailColumn = {
 const TYPE_DISPLAY_ORDER = [
   "text", "boolean", "money", "account", "accounting",
   "int", "bigint", "numeric", "temporal", "duration", "period", "phone",
-  "iban", "email_address", "credit_card", "gtin", "link", "from", "from_copied",
+  "iban", "email_address", "credit_card", "gtin", "link", "from",
 ];
 const PROFILE_ONLY_TYPES = ["account", "accounting"];
 const ACCOUNTING_TYPES = ["account", "accounting", "account_group", "account_balance_side", "account_statement_class", "account_currency", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss", "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period", "accounting_payment_method"];
@@ -127,10 +129,11 @@ function flagsFor(col: DetailColumn): string[] {
   if (col.currency) flags.push(col.currency);
   else if (col.per_row_currency) flags.push(tr("column-flag-currency-per-row"));
   if (col.rounded) flags.push(tr("column-flag-half-up"));
+  if (col.field_type.toLowerCase().startsWith("link(")) flags.push(tr(linkModeLabelKey(col.link_mode)));
   if (col.quantity_ledger) flags.push(tr("column-flag-quantity-ledger"));
   if (col.unique) flags.push(tr("column-flag-unique"));
   if (col.read_only) flags.push(tr("column-flag-read-only"));
-  if (col.linked_value) flags.push(tr(linkedValueKindLabelKey(col.linked_value)), tr("column-flag-generated-from", { source: `${col.linked_value.link_column} → ${col.linked_value.source_column}` }));
+  if (col.linked_value) flags.push(tr("builder-from-type"), tr("column-flag-generated-from", { source: `${col.linked_value.link_column} → ${col.linked_value.source_column}` }));
   else if (col.generated_from) flags.push(tr("column-flag-generated-from", { source: col.generated_from }));
   else if (col.generated) flags.push(tr("column-flag-generated"));
   if (col.system) flags.push(tr("column-flag-system"));
@@ -189,6 +192,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [newQuantityLedger, setNewQuantityLedger] = useState(false);
   const [newBooleanLedger, setNewBooleanLedger] = useState<BooleanLedger>(0);
   const [newRounded, setNewRounded] = useState(false);
+  const [newLinkMode, setNewLinkMode] = useState<LinkMode>(LinkMode.Lookup);
   const [newLinkTarget, setNewLinkTarget] = useState("");
   const [newFromLink, setNewFromLink] = useState("");
   const [newConversion, setNewConversion] = useState<ConversionDefinition | null>(null);
@@ -357,7 +361,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const newIsUnique = newCanBeUnique && newUnique;
   const canAddColumn = !busy && !!table && canManageTables && canAddColumns;
 
-  let newProjectionSummary = tr(newType === "from_copied" ? "builder-from-copied-hint" : "builder-from-hint");
+  let newProjectionSummary = tr("builder-from-hint");
   if (availableFromLinks.length > 0 && newFromLink) {
     if (newFromSource) {
       newProjectionSummary = tr("builder-from-preview", { link: newFromLink, source: newFromSource });
@@ -467,7 +471,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         if (group) typeGroups[group] = [...(typeGroups[group] ?? []), name];
       });
       offeredTypes.add("from");
-      offeredTypes.add("from_copied");
       if (typeGroups.accounting) typeGroups.accounting.sort((left, right) => ACCOUNTING_TYPES.indexOf(left) - ACCOUNTING_TYPES.indexOf(right));
       const sortedTypes = Array.from(offeredTypes).sort((left, right) => {
         const leftIndex = TYPE_DISPLAY_ORDER.indexOf(left);
@@ -540,6 +543,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           column_id: String(b.column_id ?? b.columnId ?? col.column_id ?? col.columnId ?? idx + 1),
           name: col.name,
           field_type: col.field_type ?? col.fieldType ?? col.type ?? "text",
+          link_mode: structureColumn?.link_mode ?? col.link_mode,
           sql_type: col.sql_type ?? col.sqlType ?? "",
           currency: structureColumn ? structureColumn.currency ?? "" : col.currency ?? "",
           per_row_currency: !!structureColumn?.currency_column || !!col.row_currency,
@@ -695,8 +699,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     const added = {
         name,
         field_type: fieldType,
-        linked_value: isProjection ? { link_column: newFromLink, source_column: newFromSource, kind: selectedType === "from_copied" ? 0 as const : 1 as const } : null,
-        indexed: selectedType !== "from" && !compound && !newAutomaticallyIndexed && !newIsUnique && newIndexed,
+        link_mode: selectedType === "link" ? newLinkMode : LinkMode.Lookup,
+        linked_value: isProjection ? { link_column: newFromLink, source_column: newFromSource } : null,
+        indexed: !isProjection && !compound && !newAutomaticallyIndexed && !newIsUnique && newIndexed,
         quantity_ledger: !isProjection && newQuantityLedger,
         boolean_ledger: isProjection ? 0 as const : newBooleanLedger,
         required: !compound && newRequired,
@@ -715,6 +720,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setStaged((prev) => [...prev, added]);
     }
     setNewName("");
+    setNewLinkMode(LinkMode.Lookup);
     setNewCurrency("");
     setNewPerRow(null); setNewConversion(null); setNewPush(false);
     setNewIndexed(false);
@@ -733,7 +739,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     let name = target;
     for (let suffix = 2; taken.has(name); suffix++) name = `${target}_${suffix}`;
     const link = {
-      name, field_type: `link(${target})`, linked_value: null, indexed: false, quantity_ledger: false, boolean_ledger: 0 as const,
+      name, field_type: `link(${target})`, link_mode: LinkMode.Copied as LinkMode, linked_value: null, indexed: false, quantity_ledger: false, boolean_ledger: 0 as const,
       required: false, unique: false, rounded: false, currency: "", conversion: null, ledger_postings: [], row_currency: null,
     };
     if (editingPhysicalDefinition) {
@@ -759,7 +765,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   function columnTypeLabel(type: string): string {
     if (type === "link") return tr("td-fk-link");
-    if (isLinkedValueType(type)) return tr(type === "from_copied" ? "builder-from-copied-type" : "builder-from-type");
+    if (isLinkedValueType(type)) return tr("builder-from-type");
     return type;
   }
 
@@ -829,19 +835,19 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError(tr("msg-stage-an-addition-removal-or-table-rename-first"));
       return;
     }
-    const lookupRemoval = operation === "remove" && removals.every((id) => columns.find((column) => Number(column.column_id) === id)?.linked_value?.kind === 1);
-    if (operation === "add" ? !canAddColumns : !(canReplaceDefinition && (!hasData || lookupRemoval))) {
+    const projectionRemoval = operation === "remove" && removals.every((id) => !!columns.find((column) => Number(column.column_id) === id)?.linked_value);
+    if (operation === "add" ? !canAddColumns : !(canReplaceDefinition && (!hasData || projectionRemoval))) {
       setError(tr("msg-system-tables-cannot-be-modified"));
       return;
     }
-    if (hasData && ((!lookupRemoval && removals.length > 0) || isRename)) {
+    if (hasData && ((!projectionRemoval && removals.length > 0) || isRename)) {
       setError(tr("msg-a-table-containing-rows-is-append-only-removals-and-ren"));
       return;
     }
     setBusy(true);
     try {
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
-      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
+      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
         const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
         if (res.success) {
@@ -1563,6 +1569,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                               ))}
                             </SelectContent>
                           </Select>
+                          <Label>{tr("link-mode")}</Label>
+                          <Select value={String(newLinkMode)} onValueChange={(value) => setNewLinkMode(value === "1" ? LinkMode.Copied : LinkMode.Lookup)}>
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="0">{tr("link-mode-lookup")}</SelectItem>
+                              <SelectItem value="1">{tr("link-mode-copied")}</SelectItem>
+                            </SelectContent>
+                          </Select>
                         </div>
                       )}
                       {isLinkedValueType(newType) && (
@@ -1701,7 +1715,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                           <Label className="flex items-center gap-2 text-sm">
                             <Checkbox
                               checked={newIndexed || newIsUnique}
-                              disabled={!!newTypeMeta.compound || newIsUnique || newType === "from"}
+                              disabled={!!newTypeMeta.compound || newIsUnique || isLinkedValueType(newType)}
                               onCheckedChange={(checked) => setNewIndexed(!!checked)}
                             />
                             {tr("td-col-indexed")}
@@ -1981,7 +1995,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         >
                           <Checkbox
                             checked={automatic || stagedTableIndexes.includes(column.name)}
-                            disabled={busy || !canSetIndexes || automatic || column.linked_value?.kind === 1}
+                            disabled={busy || !canSetIndexes || automatic || !!column.linked_value}
                             onCheckedChange={() => toggleTableIndex(column.name)}
                           />
                           <code
@@ -2070,7 +2084,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         <Label className="flex items-center gap-2 text-xs shrink-0">
                           <Checkbox
                             checked={col.selected_for_removal}
-                            disabled={!col.removable || !canReplaceDefinition || (hasData && col.linked_value?.kind !== 1)}
+                            disabled={!col.removable || !canReplaceDefinition || (hasData && !col.linked_value)}
                             onCheckedChange={() => {
                               setColumns((prev) => prev.map((c) => c.column_id === col.column_id
                                 ? { ...c, selected_for_removal: !c.selected_for_removal }
@@ -2093,7 +2107,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     <Button
                       variant="destructive"
                       disabled={busy || !canReplaceDefinition || !columns.some((column) => column.selected_for_removal)
-                        || (hasData && columns.some((column) => column.selected_for_removal && column.linked_value?.kind !== 1))}
+                        || (hasData && columns.some((column) => column.selected_for_removal && !column.linked_value))}
                       onClick={() => {
                         const removals = columns.filter((column) => column.selected_for_removal);
                         void (async () => {
@@ -2344,7 +2358,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     {col.name}
                   </span>
                   <div className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">
-                    {col.linked_value ? tr(linkedValueKindLabelKey(col.linked_value)) : col.field_type}
+                    {col.linked_value ? tr("builder-from-type") : `${col.field_type}${col.field_type.startsWith("link(") ? ` · ${tr(linkModeLabelKey(col.link_mode))}` : ""}`}
                   </div>
                   <Input
                     value={stagedAliases[col.column_id] ?? col.name}

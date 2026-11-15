@@ -1,3 +1,4 @@
+import type { LinkMode } from "../linkMode.ts";
 import { parseCompanionRole } from "../currencyConversion";
 import { parseCompanyDirectory } from "./companies.ts";
 import type { FieldDefinition } from "./state";
@@ -24,10 +25,10 @@ export function buildRecordFieldDefinitions(
     if (column.name) currentTypes[column.name] = column.field_type ?? column.fieldType ?? "";
   }
 
-  const projections = new Map<string, { linkColumn: string; sourceColumn: string; kind?: 0 | 1 }>();
+  const projections = new Map<string, { linkColumn: string; sourceColumn: string }>();
   for (const column of tableDetail?.columns ?? []) {
     const linked = column.linked_value;
-    if (linked) projections.set(column.name, { linkColumn: linked.link_column, sourceColumn: linked.source_column, kind: linked.kind ?? 0 });
+    if (linked) projections.set(column.name, { linkColumn: linked.link_column, sourceColumn: linked.source_column });
   }
 
   const computedTargets = new Set(scripts.filter((script) => script.clientEvaluable).map((script) => script.targetColumn));
@@ -67,7 +68,7 @@ export function buildRecordFieldDefinitions(
         }),
       } } : {}),
       originalDisplayName: column.name,
-      displayName: linkedValue ? `${column.name}${tr(linkedValue.kind === 1 ? "record-field-linked-suffix" : "record-field-linked-copied-suffix")}` : isComputed ? `${column.name}${tr("record-field-auto-suffix")}` : column.name,
+      displayName: linkedValue ? `${column.name}${tr("record-field-linked-suffix")}` : isComputed ? `${column.name}${tr("record-field-auto-suffix")}` : column.name,
       dataKey: column.name,
       generatedFrom,
       generatedRole: parseCompanionRole(column.generated_role ?? 0),
@@ -75,6 +76,7 @@ export function buildRecordFieldDefinitions(
       ...(["pricing_table_ref", "sales_table_ref", "bank_reconciliation_table_ref", "eshop_table_ref"].includes(logicalType.toLowerCase()) ? { catalogReference: "table" as const }
         : ["pricing_column_ref", "sales_column_ref", "bank_reconciliation_column_ref", "eshop_column_ref"].includes(logicalType.toLowerCase()) ? { catalogReference: "column" as const } : {}),
       isLink,
+      ...(isLink ? { linkMode: column.link_mode as LinkMode } : {}),
       isAccountNumber,
       isComputed,
       currencyChoice: !isComputed && column.currency_choice === true,

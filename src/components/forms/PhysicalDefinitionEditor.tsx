@@ -1,3 +1,4 @@
+import { linkModeLabelKey } from "@/lib/linkMode";
 import type { LedgerTargetTable, ProjectionLink } from "@/lib/linkProjections";
 import { LedgerPushTargets } from "@/components/design/LedgerPostingFields";
 import type { PointerEvent as ReactPointerEvent } from "react";
@@ -60,6 +61,7 @@ export function PhysicalDefinitionEditor({ ledgerLinks, ledgerTargetTables, ledg
             <span className={uiText.hint}>{row.column.linked_value
               ? `${row.column.linked_value.link_column} → ${row.column.linked_value.source_column}`
               : row.column.field_type}</span>
+            {row.column.link_mode !== undefined && row.column.field_type.toLowerCase().startsWith("link(") && <Badge variant="secondary">{tr(linkModeLabelKey(row.column.link_mode))}</Badge>}
             {row.kind === "new" && <Badge variant="secondary"><Plus className="mr-1 h-3 w-3" />{tr("physical-new-column")}</Badge>}
             {row.kind === "new" && (row.column.pushes || !!row.column.ledger_postings?.length) && <LedgerPushTargets column={row.column}
               links={ledgerLinks} targetTables={ledgerTargetTables} onAddLink={onAddLink} dates={ledgerDates} disabled={disabled}

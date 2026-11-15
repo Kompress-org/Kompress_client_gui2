@@ -64,3 +64,13 @@ test("linked values send inferred-type definitions and removals omit only remove
   } } });
   assert.deepEqual(physicalReplacement([]), { columns: [] });
 });
+
+
+test("physical replacement preserves the new LINK column mode", () => {
+  for (const link_mode of [0, 1] as const) {
+    const replacement = physicalReplacement([{ kind: "new", key: "link", column: {
+      ...added, field_type: "link(customers)", link_mode,
+    } }]);
+    assert.equal((replacement.columns[0].column.NewColumn as { link_mode?: number } | undefined)?.link_mode, link_mode);
+  }
+});

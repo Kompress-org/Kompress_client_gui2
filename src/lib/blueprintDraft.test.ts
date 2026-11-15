@@ -17,7 +17,7 @@ const column = (physical: string, name: string, type = "TEXT", extra = {}) => ({
 });
 const table = (name: string, columns: any[], extra = {}): any => ({
   name, global: false, columns,
-  columns_json: columns.map((entry) => ({ name: entry.display_name, field_type: entry.field_type, required: false, rounding: 0, currency: "", quantity_ledger: false, boolean_ledger: 0 })),
+  columns_json: columns.map((entry) => ({ name: entry.display_name, field_type: entry.field_type, required: false, rounding: 0, currency: "", quantity_ledger: false, boolean_ledger: 0, link_mode: 0 })),
   indexes_json: [], row_display_columns: [], links: [], projections: [], scripts: [], ...extra,
 });
 const blueprint = (tables: any[]) => ({
@@ -27,7 +27,7 @@ const blueprint = (tables: any[]) => ({
 
 test("prefills ordinary form fields using only creation inputs", () => {
   const source = table("invoices", [column("1", "Amount", "MONEY")], {
-    columns_json: [{ name: "Amount", field_type: "MONEY", required: true, rounding: 1, currency: "EUR", quantity_ledger: true, arbitrary: "ignored" }],
+    columns_json: [{ name: "Amount", field_type: "MONEY", required: true, rounding: 1, currency: "EUR", quantity_ledger: true, link_mode: 0, arbitrary: "ignored" }],
     indexes_json: ["Amount"], row_display_columns: ["Amount"],
     scripts: [{ target_column: "1", script: "(+ 1 2)" }], validations: [{ data_key: "1", locked: true }],
   });
@@ -45,7 +45,7 @@ test("prefills ordinary form fields using only creation inputs", () => {
 test("links and projections are resolved from physical references to public names", () => {
   const source = table("customers", [column("8", "Customer name")], { global: true });
   const target = table("invoices", [column("1", "Customer", "link(customers)"), column("2", "Customer title")], {
-    links: [{ physical_column: "1", target_table: "customers", target_global: true }],
+    links: [{ physical_column: "1", target_table: "customers", target_global: true, mode: "Lookup" }],
     projections: [{ output_physical_column: "2", link_physical_column: "1", source_physical_column: "8" }],
   });
   const draft = blueprintTableDraft(blueprint([source, target]), 1, meta);
@@ -75,7 +75,7 @@ test("accounting metadata becomes one compound form row and generated aliases", 
     column("3", "Debit EUR", "MONEY"), column("4", "Credit EUR", "MONEY"), column("account_id", "Account", "link(ledger_accounts)"),
   ], {
     accounting: { name: "1", tax_point_date: "2", debit: "3", credit: "4", account: "account_id" },
-    links: [{ physical_column: "account_id", target_table: "ledger_accounts", target_global: false }],
+    links: [{ physical_column: "account_id", target_table: "ledger_accounts", target_global: false, mode: "Lookup" }],
     indexes_json: ["Debit EUR", "Account"], row_display_columns: ["Title"],
   });
   for (const definition of source.columns_json.filter((entry: any) => entry.field_type === "MONEY")) {
@@ -155,8 +155,8 @@ test("shared tables remain available when switching destination profiles", () =>
 
 test("created dependencies are satisfied while remaining tables can still be created", () => {
   const orders = table("orders", [], { links: [
-    { physical_column: "1", target_table: "customers", target_global: false },
-    { physical_column: "2", target_table: "countries", target_global: true },
+    { physical_column: "1", target_table: "customers", target_global: false, mode: "Lookup" },
+    { physical_column: "2", target_table: "countries", target_global: true, mode: "Lookup" },
   ] });
   const source = { blueprint: blueprint([table("customers", []), orders]), target: "billing", returnTo: "/profile-settings",
     created: { 0: { name: "customers", profile: "billing", global: false } } };
@@ -224,4 +224,40 @@ test("current document roles reject obsolete and unqualified names", () => {
   delete obsolete.profile.documents_typst.invoice_bindings[0].module_role;
   obsolete.profile.documents_typst.invoice_bindings[0].accounting_role = "debit";
   assert.throws(() => parseBlueprintDraft(JSON.stringify(obsolete)), { message: "blueprint-obsolete-field", cause: "invoice_bindings.accounting_role" });
+});
+
+
+test("link modes are required, strict and preserved in creation drafts", () => {
+  for (const [mode, linkMode] of [["Lookup", 0], ["Copied", 1]] as const) {
+    const source = table("orders", [column("1", "Customer", "link(customers)")], {
+      links: [{ physical_column: "1", target_table: "customers", target_global: false, mode }],
+    });
+    source.columns_json[0].link_mode = linkMode;
+    const valid = blueprint([source]);
+    const parsed = parseBlueprintDraft(JSON.stringify(valid));
+    assert.equal(blueprintTableDraft(parsed, 0, meta).columns[0].link_mode, linkMode);
+    for (const invalidMode of [undefined, null, 0, 1, "lookup", "copied", "Other"]) {
+      const invalid = structuredClone(valid);
+      invalid.tables[0].links[0].mode = invalidMode;
+      assert.throws(() => parseBlueprintDraft(JSON.stringify(invalid)), /blueprint-invalid-draft/);
+    }
+    for (const invalidMode of [undefined, null, 2, "Copied", 1 - linkMode]) {
+      const invalid = structuredClone(valid);
+      invalid.tables[0].columns_json[0].link_mode = invalidMode;
+      assert.throws(() => parseBlueprintDraft(JSON.stringify(invalid)), /blueprint-invalid-draft/);
+    }
+    const unknown = structuredClone(valid);
+    unknown.tables[0].links[0].unknown = true;
+    assert.throws(() => parseBlueprintDraft(JSON.stringify(unknown)), /blueprint-invalid-draft/);
+  }
+  const invalid = blueprint([table("notes", [column("1", "Note")])]);
+  invalid.tables[0].columns_json[0].link_mode = 1;
+  assert.throws(() => parseBlueprintDraft(JSON.stringify(invalid)), /blueprint-invalid-draft/);
+});
+
+test("projections reject unknown contract fields", () => {
+  const invalid = blueprint([table("notes", [], { projections: [{
+    output_physical_column: "2", link_physical_column: "1", source_physical_column: "8", unknown: true,
+  }] })]);
+  assert.throws(() => parseBlueprintDraft(JSON.stringify(invalid)), /blueprint-invalid-draft/);
 });

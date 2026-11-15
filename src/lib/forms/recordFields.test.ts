@@ -30,18 +30,16 @@ test("missing child references produce no child fields", () => {
   assert.deepEqual(buildRecordFieldDefinitions([], { tables: [{ name: "Parent" }] }, "Parent"), []);
 });
 
-test("copied value fields are labelled as copied", () => {
-  const columns = [{ name: "Amount", field_type: "text", linked_value: { link_column: "Account", source_column: "Name" } }];
-  const [field] = buildRecordFieldDefinitions(columns, { tables: [{ name: "Parent", columns }] }, "Parent");
-  assert.equal(field.displayName, "Amount [linked copied]");
-  assert.equal(field.linkedValue?.kind, 0);
-});
-
-
-test("lookup fields retain their source kind and stay read-only", () => {
-  const columns = [{ name: "Address", field_type: "text", linked_value: { link_column: "Customer", source_column: "Street", kind: 1 } }];
+test("linked values retain their source and stay read-only", () => {
+  const columns = [{ name: "Address", field_type: "text", linked_value: { link_column: "Customer", source_column: "Street" } }];
   const [field] = buildRecordFieldDefinitions(columns, { tables: [{ name: "Parent", columns }] }, "Parent");
   assert.equal(field.displayName, "Address [linked]");
   assert.equal(field.isComputed, true);
-  assert.deepEqual(field.linkedValue, { linkColumn: "Customer", sourceColumn: "Street", kind: 1 });
+  assert.deepEqual(field.linkedValue, { linkColumn: "Customer", sourceColumn: "Street" });
+});
+
+test("LINK fields carry the structure mode for forms and grids", () => {
+  const columns = [0, 1].map((link_mode) => ({ name: `Link${link_mode}`, field_type: "link(customers)", link_target: "customers", link_mode }));
+  const fields = buildRecordFieldDefinitions(columns);
+  assert.deepEqual(fields.map((field) => field.linkMode), [0, 1]);
 });

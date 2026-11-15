@@ -1424,6 +1424,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
 
   async function acceptLinkedVersion(linkColumn: string, id: string, version: string) {
     if (!form?.id || busy || editing || form.hasUnsavedChanges || viewingArchived || mutationGuard || !recordAccess.canUpdate) return;
+    if (!newerLinkedValues(form).some((link) => link.linkColumn === linkColumn && link.id === id && link.version === version)) return;
     if (pricing.setupLoading || pricing.setupError) { showSaveError(pricing.setupError || tr("pricing-wait-for-preview")); return; }
     if (pricing.bindings.some((binding) => binding.fields.some((field) => (field.via_column_name ?? field.column_name) === linkColumn))) {
       const next = { ...form, values: [...form.values], linkDisplayMap: { ...form.linkDisplayMap }, resolvedLinks: { ...form.resolvedLinks } };

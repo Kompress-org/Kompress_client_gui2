@@ -180,12 +180,12 @@ export type SearchResponse = { hits: SearchHit[]; total_hits?: number; totalHits
 export type SearchTableResponse = { hits: SearchHit[]; total_count: number };
 export type ReindexResponse = { row_count: number; affected_tables: number };
 export type GeneratedColumnAlias = { generated_name: string; alias: string };
-export const LinkedValueKind = { Copied: 0, Lookup: 1 } as const;
-export type LinkedValueKind = typeof LinkedValueKind[keyof typeof LinkedValueKind];
-export type LinkedValueDefinition = { link_column: string; source_column: string; kind?: LinkedValueKind };
+import type { LinkMode } from "@/lib/linkMode";
+export type LinkedValueDefinition = { link_column: string; source_column: string };
 export type TableColumnDefinition = {
   name: string;
   field_type?: string;
+  link_mode?: LinkMode;
   rounding?: 0 | 1;
   quantity_ledger?: boolean;
   currency?: string;

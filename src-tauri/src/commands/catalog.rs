@@ -25,6 +25,25 @@ mod tests {
     };
 
     #[test]
+    fn structure_preserves_link_modes_and_rejects_unknown_modes() {
+        use common::proto::komp_ac::table_definition::LinkMode;
+        use common::proto::komp_ac::table_structure::{TableColumn, TableStructureResponse};
+
+        let mut structure = TableStructureResponse {
+            columns: [LinkMode::Lookup, LinkMode::Copied].into_iter().map(|mode| TableColumn {
+                name: format!("Customer{mode:?}"), field_type: "link(customers)".into(), link_mode: mode as i32,
+                ..Default::default()
+            }).collect(),
+            ..Default::default()
+        };
+        let json = table_structure_json("orders", &structure).unwrap();
+        assert_eq!(json["columns"][0]["link_mode"], LinkMode::Lookup as i32);
+        assert_eq!(json["columns"][1]["link_mode"], LinkMode::Copied as i32);
+        structure.columns[0].link_mode = 2;
+        assert!(table_structure_json("orders", &structure).is_err());
+    }
+
+    #[test]
     fn linked_value_names_the_table_its_link_points_to() {
         let tables = vec![TableDetail {
             name: "Tovar".into(),
@@ -184,6 +203,8 @@ fn table_structure_json(
     let ledger_accounts = common::alias::canonical_table_name(table_name) == "ledger_accounts";
     if let Some(columns) = value["columns"].as_array_mut() {
         for (value, column) in columns.iter_mut().zip(&structure.columns) {
+            common::proto::komp_ac::table_definition::LinkMode::try_from(column.link_mode)
+                .map_err(crate::commands::command_error)?;
             value["currency_choice"] = common::money_layout::is_editable_currency(column).into();
             add_column_kind(
                 value,
