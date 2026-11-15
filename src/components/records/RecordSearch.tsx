@@ -9,12 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Search, SearchX, Table2, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, Table2 } from "lucide-react";
 import { directRecordNumber, recordIdFromResponse } from "@/lib/forms/openExactRecord";
 import { assessSearchHit, responseMatchesSearchHit, type SearchHitAssessment } from "@/lib/forms/searchHit";
 import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
@@ -23,7 +22,7 @@ import { tableProfile, profileMetadataError } from "@/lib/forms/tableTarget";
 
 const PAGE_SIZE = 50;
 export type SearchMode = "tables" | "data";
-type SearchAction = "search" | "retry" | "next" | "previous" | "more";
+type SearchAction = "search" | "retry" | "more";
 export type SearchOpenKind = "table" | "record";
 type TableResult = { name: string; profile: string; error: string };
 type SearchQuery = { profile: string; query: string; table: string };
@@ -32,7 +31,6 @@ type SearchResult = {
   table_name: string;
   profile_name: string;
   label: string;
-  preview: string;
   raw: SearchHit;
   assessment: SearchHitAssessment;
   stale: boolean;
@@ -40,6 +38,23 @@ type SearchResult = {
 
 function hitText(value: unknown, fallback = ""): string {
   return typeof value === "string" && value.trim() ? value : fallback;
+}
+
+// A hit's stored values as text, like the TUI picker's preview: empty for null, list items joined.
+function contentText(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (Array.isArray(value)) return value.map(contentText).filter(Boolean).join(", ");
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
+
+function hitContent(hit: SearchHit): Record<string, string> {
+  try {
+    const parsed: unknown = JSON.parse(hitText(hit.content_json ?? hit.contentJson, "{}"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).map(([key, value]) => [key, contentText(value)]));
+  } catch {
+    return {};
+  }
 }
 
 type RecordSearchProps = {
@@ -67,17 +82,14 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   const [results, setResults] = useState<SearchResult[]>([]);
   const [submittedSearch, setSubmittedSearch] = useState<SearchQuery | null>(null);
   const [validatingKey, setValidatingKey] = useState<string | null>(null);
-  const [startOffset, setStartOffset] = useState(0);
   const [catalogError, setCatalogError] = useState("");
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogRetry, setCatalogRetry] = useState(0);
-  const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [totalHint, setTotalHint] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
-  const [desktopResults, setDesktopResults] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches);
   const resultsId = useId();
   const searchSequence = useRef(0);
   const validationSequence = useRef(0);
@@ -104,8 +116,6 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     cancelDataRequests();
     setResults([]);
     setSubmittedSearch(null);
-    setOffset(0);
-    setStartOffset(0);
     setHasMore(false);
     setTotalHint("");
     setError("");
@@ -134,19 +144,21 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialTable]);
 
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 768px)");
-    const updateDesktopResults = () => setDesktopResults(media.matches);
-    updateDesktopResults();
-    media.addEventListener("change", updateDesktopResults);
-    return () => media.removeEventListener("change", updateDesktopResults);
-  }, []);
+  // Like the TUI's picker, a non-empty list always has a row selected, and that row is the one Enter opens.
+  const current = results.length > 0 ? Math.min(highlightedIndex ?? 0, results.length - 1) : null;
+
+  const selectedResult = current === null ? null : results[current];
+  const selectedContent = selectedResult ? hitContent(selectedResult.raw) : {};
+  // Columns in the table's order, like the form; before the schema arrives, the hit's own keys.
+  const schemaColumns = selectedResult ? recordFormatting.columns(selectedResult.table_name) : [];
+  const previewColumns = schemaColumns.length
+    ? schemaColumns.filter((column) => column in selectedContent)
+    : Object.keys(selectedContent).sort();
 
   useEffect(() => {
-    if (!open || mode !== "data" || highlightedIndex === null) return;
-    const layout = desktopResults ? "desktop" : "mobile";
-    document.getElementById(`${resultsId}-${layout}-result-${highlightedIndex}`)?.scrollIntoView({ block: "nearest" });
-  }, [open, mode, desktopResults, highlightedIndex, resultsId]);
+    if (!open || mode !== "data" || current === null) return;
+    document.getElementById(`${resultsId}-result-${current}`)?.scrollIntoView({ block: "nearest" });
+  }, [open, mode, current, resultsId]);
 
   useEffect(() => {
     if (!open || mode !== "data" || !profile) return;
@@ -234,32 +246,21 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   async function doSearch(action: SearchAction = "search") {
     if (!openRef.current || mode !== "data") return;
     const append = action === "more";
-    const nextOffset = action === "next" || append ? offset + PAGE_SIZE
-      : action === "previous" ? Math.max(0, startOffset - PAGE_SIZE) : 0;
+    const nextOffset = append ? resultsRef.current.length : 0;
     const submitted = action === "search" ? { profile, query: q.trim(), table: tableFilter } : submittedSearch;
     cancelDataRequests();
     if (!submitted) return;
-    if (!submitted.profile) { setError(tr("msg-choose-a-workspace-first-home-workspace")); return; }
-    if (!submitted.query && submitted.table === "__all__") { setError(tr("msg-enter-a-search-query")); return; }
-    const requestId = searchSequence.current;
-    const navigationNumber = directRecordNumber(submitted.query);
-    if (navigationNumber && submitted.table === "__all__") {
-      setError(tr("msg-choose-a-table-before-opening-number-positions-and-ids-"));
+    // Without a workspace, the line under the input says so.
+    if (!submitted.profile) { clearDataResults(); return; }
+    // Across all tables there is nothing to list until something is typed; `:number` only opens on Enter.
+    if ((!submitted.query && submitted.table === "__all__") || directRecordNumber(submitted.query)) {
+      clearDataResults();
       return;
     }
+    const requestId = searchSequence.current;
     setLoading(true);
-    setHighlightedIndex(null);
     setError("");
     try {
-      if (navigationNumber) {
-        const response = await api.resolveRecordNavigationNumber(submitted.profile, submitted.table, navigationNumber);
-        if (requestId !== searchSequence.current || !openRef.current) return;
-        const id = recordIdFromResponse(response);
-        if (!id) throw new Error(tr("dynamic-no-record-resolves-from-navigationnumber-with-the-confi", { navigationNumber }));
-        if (!ws.openExactRecord(submitted.profile, submitted.table, id)) throw new Error(tr("msg-the-resolved-record-could-not-be-opened"));
-        onRecordOpened("record");
-        return;
-      }
       const tableName = submitted.table === "__all__" ? null : submitted.table;
       const res = await api.search(submitted.profile, tableName, submitted.query, PAGE_SIZE, nextOffset);
       if (requestId !== searchSequence.current || !openRef.current) return;
@@ -273,7 +274,6 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
           table_name: hitText(h.table_name ?? h.tableName, tableName ?? ""),
           profile_name: hitText(h.profile_name, submitted.profile),
           label: label || hitText(h.label, String(h.id)),
-          preview: hitText(h.content_json ?? h.preview ?? h.contentJson),
           raw: h,
           assessment: assessSearchHit(h),
           stale: false,
@@ -282,14 +282,11 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
       if (append) setResults((prev) => [...prev, ...mapped]);
       else {
         setResults(mapped);
-        // Like the TUI's lists, results arrive with a row selected, so the next Enter opens it.
         setHighlightedIndex(mapped.length > 0 ? 0 : null);
-        setStartOffset(nextOffset);
       }
       setSubmittedSearch(submitted);
       const total = res.total_hits ?? res.totalHits;
       setHasMore(hits.length === PAGE_SIZE && (typeof total !== "number" || nextOffset + hits.length < total));
-      setOffset(nextOffset);
       setTotalHint(typeof total === "number" ? tr("search-total-hits", { count: total }) : "");
     } catch (cause) {
       if (requestId === searchSequence.current && openRef.current) setError(translateError(cause));
@@ -298,8 +295,38 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     }
   }
 
+  // The list follows the query as it is typed, like the TUI's picker.
+  useEffect(() => {
+    if (!open || mode !== "data") return;
+    const id = setTimeout(() => void doSearch(), q.trim() ? 250 : 0);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, mode, q, tableFilter, profile]);
+
+  async function openNavigationNumber(navigationNumber: string) {
+    cancelDataRequests();
+    if (!profile) { setError(tr("msg-choose-a-workspace-first-home-workspace")); return; }
+    if (tableFilter === "__all__") { setError(tr("msg-choose-a-table-before-opening-number-positions-and-ids-")); return; }
+    const requestId = searchSequence.current;
+    setError("");
+    try {
+      const response = await api.resolveRecordNavigationNumber(profile, tableFilter, navigationNumber);
+      if (requestId !== searchSequence.current || !openRef.current) return;
+      const id = recordIdFromResponse(response);
+      if (!id) throw new Error(tr("dynamic-no-record-resolves-from-navigationnumber-with-the-confi", { navigationNumber }));
+      if (!ws.openExactRecord(profile, tableFilter, id)) throw new Error(tr("msg-the-resolved-record-could-not-be-opened"));
+      onRecordOpened("record");
+    } catch (cause) {
+      if (requestId === searchSequence.current && openRef.current) setError(translateError(cause));
+    }
+  }
+
+  function loadMoreNear(index: number) {
+    if (hasMore && !loading && index >= results.length - 10) void doSearch("more");
+  }
+
   async function openResult(result: SearchResult) {
-    if (!openRef.current || loading || validatingKey === result.key) return;
+    if (!openRef.current || validatingKey === result.key) return;
     const validationId = ++validationSequence.current;
     setValidatingKey(null);
     setError("");
@@ -329,25 +356,21 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     }
   }
 
-  function handleSearch() {
-    void doSearch();
-  }
-
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     const action = listAction(event, "picker");
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || loading) return;
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     // Like Helix's picker, Tab and S-Tab move through the results like C-n and C-p.
     if (action === "move_next" || action === "move_previous" || action === "command_autocomplete" || action === "command_autocomplete_previous") {
       if (results.length === 0) return;
       event.preventDefault();
-      setHighlightedIndex((current) => nextPickerIndex(current, results.length, action === "move_next" || action === "command_autocomplete" ? 1 : -1));
-    } else if (action === "select" && highlightedIndex !== null) {
-      event.preventDefault();
-      const result = results[highlightedIndex];
-      if (result) void openResult(result);
+      const next = nextPickerIndex(current, results.length, action === "move_next" || action === "command_autocomplete" ? 1 : -1);
+      setHighlightedIndex(next);
+      if (next !== null) loadMoreNear(next);
     } else if (action === "select") {
       event.preventDefault();
-      handleSearch();
+      const navigationNumber = directRecordNumber(q);
+      if (navigationNumber) void openNavigationNumber(navigationNumber);
+      else if (current !== null && results[current]) void openResult(results[current]);
     }
   }
 
@@ -363,14 +386,6 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
       const selected = tableCurrent === null ? undefined : visibleTables[tableCurrent];
       if (selected) void openTable(selected);
     }
-  }
-
-  function handleLoadMore() {
-    void doSearch("more");
-  }
-
-  function handlePrevPage() {
-    void doSearch("previous");
   }
 
   return (
@@ -441,53 +456,38 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
           </CardContent>
         </Card>
       ) : (
-      <>
-      {error && (
-        <ErrorAlert descriptionClassName="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
-            {error}
-          </ErrorAlert>
-      )}
-
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">{tr("gui-query")}</CardTitle>
-          <CardDescription>{tr("record-search-data-description")}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Toolbar>
-            <ToolbarField grow className="relative">
+        <div className="space-y-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="relative min-w-0 flex-1">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 ref={inputRef}
                 aria-label={tr("nav-search")}
                 value={q}
-                onChange={(e) => {
-                  setQ(e.target.value);
-                  clearDataResults();
-                }}
+                onChange={(e) => setQ(e.target.value)}
                 placeholder={tr("gui-search-e-g-acme-status-active-or-6")}
                 onKeyDown={handleSearchKeyDown}
                 className="pl-9"
                 role="combobox"
                 aria-autocomplete="list"
-                aria-expanded={!loading && results.length > 0}
-                aria-controls={`${resultsId}-${desktopResults ? "desktop" : "mobile"}`}
-                aria-activedescendant={loading || highlightedIndex === null ? undefined : `${resultsId}-${desktopResults ? "desktop" : "mobile"}-result-${highlightedIndex}`}
+                aria-expanded={results.length > 0}
+                aria-controls={`${resultsId}-results`}
+                aria-activedescendant={current === null ? undefined : `${resultsId}-result-${current}`}
                 aria-describedby={`${resultsId}-selection-status`}
               />
               <p id={`${resultsId}-selection-status`} className="sr-only" aria-live="polite">
-                {highlightedIndex === null
+                {current === null
                   ? ""
                   : tr(
                     "dynamic-result-value1-of-length-selected-value3",
                     {
-                      value1: highlightedIndex + 1,
+                      value1: current + 1,
                       length: results.length,
-                      value3: results[highlightedIndex]?.label ?? ""
+                      value3: results[current]?.label ?? ""
                     }
                   )}
               </p>
-            </ToolbarField>
+            </div>
             <Select
               value={tableFilter}
               onValueChange={(value) => {
@@ -496,7 +496,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                 clearDataResults();
               }}
             >
-              <SelectTrigger className="w-auto" aria-label={tr("record-search-scope")} disabled={catalogLoading}>
+              <SelectTrigger className="w-auto max-w-[40%]" aria-label={tr("record-search-scope")} disabled={catalogLoading}>
                 <SelectValue placeholder={tr("grants-label-all-tables")} />
               </SelectTrigger>
               <SelectContent data-record-search>
@@ -506,235 +506,80 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                 ))}
               </SelectContent>
             </Select>
-            <Button onClick={handleSearch} disabled={loading || !profile || (!q.trim() && tableFilter === "__all__")} className="w-auto">
-              {loading ? tr("msg-searching") : tr("msg-search")}
-            </Button>
-          </Toolbar>
+            {results.length > 0 && submittedSearch?.query && submittedSearch.table === narrowTable && (
+              <Button type="button" size="sm" variant="ghost" onClick={() => onNarrow(submittedSearch.query)}>
+                {tr("record-search-show-only")}
+              </Button>
+            )}
+          </div>
+          {!profile && <p className="text-xs text-warning-text">{tr("gui-choose-a-workspace-on-home-first")}</p>}
+          {error && <p className="whitespace-pre-wrap text-xs text-destructive [overflow-wrap:anywhere]" role="alert">{error}</p>}
           {catalogError && (
-            <ErrorAlert>
+            <p className="flex flex-wrap items-center gap-2 text-xs text-destructive" role="alert">
               {catalogError}
-              <Button type="button" variant="outline" size="sm" className="ml-2" onClick={() => setCatalogRetry((current) => current + 1)}>
+              <Button type="button" variant="outline" size="sm" onClick={() => setCatalogRetry((current) => current + 1)}>
                 {tr("record-search-retry-tables")}
               </Button>
-            </ErrorAlert>
+            </p>
           )}
-          <p className={uiText.hint}>{tr("record-search-data-hint")}</p>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span className="max-w-full break-all">
-              {tr("grants-profile-prefix")}
-              <span className="font-medium text-foreground">{profile || "—"}</span>
-            </span>
-            {profile && tables.length > 0 && (
-              <Badge variant="secondary" className="text-xs">
-                {tables.length}
-                {" "}
-                {tr("msg-table-s")}
-              </Badge>
-            )}
-            {totalHint && (
-              <Badge variant="outline" className="max-w-full whitespace-normal break-all sm:ml-auto">
-                {totalHint}
-              </Badge>
-            )}
-          </div>
-          {!profile && (
-            <p className="text-xs text-warning-text">{tr("gui-choose-a-workspace-on-home-first")}</p>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-2">
-          {results.length > 0 && submittedSearch?.query && submittedSearch.table === narrowTable && (
-            <Button type="button" size="sm" className="order-last" onClick={() => onNarrow(submittedSearch.query)}>
-              {tr("record-search-show-only")}
-            </Button>
-          )}
-          <div>
-            <CardTitle className="text-base">{tr("gui-results")}</CardTitle>
-            <CardDescription>
-              {loading
-                ? tr("msg-searching")
-                : results.length
-                  ? tr(
-                    "dynamic-length-value2-hit-s-value3",
-                    {
-                      length: results.length,
-                      value2: hasMore ? "+" : "",
-                      value3: startOffset ? ` · offset ${startOffset}` : ""
-                    }
-                  )
-                  : submittedSearch ? tr("msg-no-results") : tr("msg-no-query-yet")}
-            </CardDescription>
-          </div>
-          <div className="flex gap-1">
-            <Button variant="outline" size="sm" disabled={loading || startOffset === 0} onClick={handlePrevPage}>
-              <ChevronLeft />
-              {tr("gui-prev")}
-            </Button>
-            <Button variant="outline" size="sm" disabled={loading || !hasMore} onClick={() => void doSearch("next")}>
-              {tr("gui-next")}
-              <ChevronRight />
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent aria-busy={loading}>
-          {loading ? (
-            <div className="space-y-2">
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-            </div>
-          ) : results.length === 0 ? (
-            <div className="py-10 text-center space-y-2" role="status">
-              <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
-              <p className="text-sm font-medium">
-                {submittedSearch ? tr("msg-no-results") : tr("msg-no-results-yet")}
-              </p>
-              <p className={uiText.hint}>
-                {submittedSearch ? tr("msg-try-a-broader-query-or-switch-tables") : tr("record-search-data-hint")}
-              </p>
-            </div>
-          ) : (
-            <>
-              <ScrollArea
-                id={`${resultsId}-mobile`}
-                role="listbox"
-                aria-label={tr("gui-search-results")}
-                className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:max-h-[480px] [&_[data-slot=scroll-area-viewport]]:overscroll-contain md:hidden"
-              >
-                <div className="space-y-2 pr-3">
-                  {results.map((r, index) => (
-                    <div
-                      key={r.key}
-                      id={`${resultsId}-mobile-result-${index}`}
-                      role="option"
-                      aria-selected={highlightedIndex === index}
-                      onMouseEnter={() => setHighlightedIndex(index)}
-                      className={`rounded-md border p-3 ${highlightedIndex === index ? "bg-accent ring-2 ring-primary" : ""}`}
-                    >
-                      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-                        <p className="min-w-0 break-words font-medium" title={recordFormatting.label(r.raw, r.label, r.table_name)}>{recordFormatting.label(r.raw, r.label, r.table_name)}</p>
-                        <Badge
-                          variant="outline"
-                          className="max-w-full whitespace-normal break-all font-mono text-xs"
-                        >
-                          <Table2 className="mr-1 h-3 w-3 shrink-0" />
-                          {r.table_name}
+          <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <div
+              id={`${resultsId}-results`}
+              role="listbox"
+              aria-label={tr("gui-search-results")}
+              aria-busy={loading}
+              className="max-h-[min(60dvh,560px)] overflow-y-auto overscroll-contain rounded-md border"
+              onScroll={(event) => {
+                const list = event.currentTarget;
+                if (list.scrollTop + list.clientHeight >= list.scrollHeight - 80) loadMoreNear(results.length);
+              }}
+            >
+              {results.map((r, index) => {
+                const label = recordFormatting.label(r.raw, r.label, r.table_name);
+                const stale = r.stale || r.assessment.kind === "stale";
+                return (
+                  <div
+                    key={r.key}
+                    id={`${resultsId}-result-${index}`}
+                    role="option"
+                    aria-selected={current === index}
+                    onMouseEnter={() => setHighlightedIndex(index)}
+                    onClick={() => void openResult(r)}
+                    className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm ${current === index ? "bg-accent text-accent-foreground" : ""}`}
+                  >
+                    <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
+                    {tableFilter === "__all__" && <span className="shrink-0 font-mono text-xs text-muted-foreground">{r.table_name}</span>}
+                    {validatingKey === r.key
+                      ? <span className="shrink-0 text-xs text-muted-foreground">{tr("msg-checking")}</span>
+                      : (stale || r.assessment.kind === "archived") && (
+                        <Badge variant={stale ? "destructive" : "secondary"} className="shrink-0 text-xs">
+                          {r.stale ? tr("msg-stale-unavailable") : r.assessment.label}
                         </Badge>
-                      </div>
-                      <p className="mt-2 break-words text-xs text-muted-foreground" title={r.preview}>
-                        {r.preview || "—"}
-                      </p>
-                      <Badge
-                        variant={r.stale || r.assessment.kind === "stale" ? "destructive" : "secondary"}
-                        className="mt-2 max-w-full whitespace-normal break-all"
-                      >
-                        {r.stale ? tr("msg-stale-unavailable") : r.assessment.label}
-                      </Badge>
-                      <Button
-                        className="mt-3 w-full"
-                        size="sm"
-                        variant="secondary"
-                        disabled={validatingKey === r.key}
-                        onClick={() => openResult(r)}
-                      >
-                        <ExternalLink />
-                        {" "}
-                        {validatingKey === r.key
-                          ? tr("msg-validating")
-                          : r.stale || r.assessment.kind === "stale"
-                            ? tr("msg-refresh-retry")
-                            : tr("msg-open")}
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              </ScrollArea>
-              <div
-                id={`${resultsId}-desktop`}
-                role="listbox"
-                aria-label={tr("gui-search-results")}
-                className="hidden rounded-md border overflow-hidden md:block"
-              >
-                <ScrollArea className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:max-h-[480px] [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
-                  <Table>
-                    <TableHeader className="sticky top-0 bg-card z-10">
-                      <TableRow>
-                        <TableHead>{tr("gui-label")}</TableHead>
-                        <TableHead>{tr("td-col-table")}</TableHead>
-                        <TableHead>{tr("gui-preview")}</TableHead>
-                        <TableHead className="w-[100px] text-right"></TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {results.map((r, index) => (
-                        <TableRow
-                          key={r.key}
-                          id={`${resultsId}-desktop-result-${index}`}
-                          role="option"
-                          aria-selected={highlightedIndex === index}
-                          data-state={highlightedIndex === index ? "selected" : undefined}
-                          onMouseEnter={() => setHighlightedIndex(index)}
-                        >
-                          <TableCell className="font-medium max-w-[260px] truncate" title={recordFormatting.label(r.raw, r.label, r.table_name)}>
-                            <div>{recordFormatting.label(r.raw, r.label, r.table_name)}</div>
-                            <Badge
-                              variant={r.stale || r.assessment.kind === "stale" ? "destructive" : "secondary"}
-                              className="mt-1 max-w-full whitespace-normal break-all text-xs"
-                            >
-                              {r.stale ? tr("msg-stale-unavailable") : r.assessment.label}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>
-                            <Badge
-                              variant="outline"
-                              className="max-w-full whitespace-normal break-all font-mono text-xs"
-                            >
-                              <Table2 className="mr-1 h-3 w-3 shrink-0" />
-                              {r.table_name}
-                            </Badge>
-                          </TableCell>
-                          <TableCell
-                            className="text-muted-foreground truncate max-w-[320px] text-xs"
-                            title={r.preview}
-                          >
-                            {r.preview || "—"}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={validatingKey === r.key}
-                              onClick={() => openResult(r)}
-                            >
-                              <ExternalLink />
-                              {" "}
-                              {validatingKey === r.key
-                                ? tr("msg-checking")
-                                : r.stale || r.assessment.kind === "stale"
-                                  ? tr("msg-retry")
-                                  : tr("msg-open")}
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </ScrollArea>
-              </div>
-              {hasMore && (
-                <div className="mt-3 flex justify-center">
-                  <Button variant="outline" size="sm" onClick={handleLoadMore} disabled={loading}>
-                    {tr("gui-load-more")}
-                  </Button>
-                </div>
+                      )}
+                  </div>
+                );
+              })}
+              {results.length === 0 && (
+                <p className="px-3 py-2 text-sm text-muted-foreground" role="status">
+                  {loading ? tr("msg-searching") : !q.trim() && tableFilter === "__all__" ? tr("msg-enter-a-search-query") : directRecordNumber(q) ? tr("record-search-data-hint") : tr("msg-no-results")}
+                </p>
               )}
-            </>
-          )}
-        </CardContent>
-      </Card>
-      </>
+            </div>
+            {selectedResult && (
+              <dl className="hidden max-h-[min(60dvh,560px)] grid-cols-[auto_minmax(0,1fr)] content-start gap-x-3 gap-y-1 overflow-y-auto rounded-md border p-3 text-sm md:grid">
+                {previewColumns.map((column) => (
+                  <div key={column} className="contents">
+                    <dt className="text-muted-foreground">{column}</dt>
+                    <dd className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{recordFormatting.field(selectedResult.table_name, column, selectedContent[column])}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground" aria-live="polite">
+            {loading && results.length > 0 ? tr("msg-searching") : totalHint}
+          </p>
+        </div>
       )}
     </div>
   );

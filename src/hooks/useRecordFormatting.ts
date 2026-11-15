@@ -24,5 +24,6 @@ export function useRecordFormatting(profile: string) {
     const columns: string[] = hit.row_display_columns ?? hit.rowDisplayColumns ?? tables.find((item) => item.name === table)?.row_display_columns ?? [];
     return values.length ? values.map((value, index) => field(table, columns[index], String(value))).join(" · ") : fallback;
   };
-  return { field, label };
+  const columns = (table: string) => tables.find((item) => item.name === table)?.columns.map((column) => column.name) ?? [];
+  return { field, label, columns };
 }
