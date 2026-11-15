@@ -749,6 +749,13 @@ record-search-retry-tables = Refresh tables
 record-search-data-hint = Leave the query empty to browse the selected table. Use :number to open an ID or position according to your record navigation settings.
 record-search-data-description = Search text across tables, or narrow the search with a table and %column, %data or %order_by modifiers.
 record-search-scope = Search in table
+record-search-table-rows = { $count ->
+    [one] { $count } row
+   *[other] { $count } rows
+}
+record-search-links-to = Links to
+record-search-linked-from = Linked from
+record-search-newest-rows = Newest rows
 gui-search-workspace = Search workspace…
 gui-k-2 = k
 gui-collapsed = : collapsed ?

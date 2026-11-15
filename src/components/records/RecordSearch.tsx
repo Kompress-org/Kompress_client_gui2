@@ -1,30 +1,34 @@
 import { listAction } from "@/lib/keybindings";
-import { Toolbar, ToolbarField } from "@/components/layout/Toolbar";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, type SearchHit } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Search, Table2 } from "lucide-react";
 import { directRecordNumber, recordIdFromResponse } from "@/lib/forms/openExactRecord";
 import { assessSearchHit, responseMatchesSearchHit, type SearchHitAssessment } from "@/lib/forms/searchHit";
 import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
-import { uiText } from "@/lib/uiText";
 import { tableProfile, profileMetadataError } from "@/lib/forms/tableTarget";
+import { formatFieldValue } from "@/lib/temporal";
 
 const PAGE_SIZE = 50;
 export type SearchMode = "tables" | "data";
 type SearchAction = "search" | "retry" | "more";
 export type SearchOpenKind = "table" | "record";
-type TableResult = { name: string; profile: string; error: string };
+type TableResult = { name: string; profile: string; error: string; linksTo: string[] };
+type TableDetail = {
+  name: string;
+  columns?: { name: string; field_type?: string }[];
+  row_display_columns?: string[];
+  child_references?: { table: string; column: string }[];
+};
+// Newest rows shown for the selected table, so a table is recognised by what it holds.
+const TABLE_SAMPLE_ROWS = 8;
+const TABLE_SAMPLE_COLUMNS = 4;
 type SearchQuery = { profile: string; query: string; table: string };
 type SearchResult = {
   key: string;
@@ -76,6 +80,8 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   const [tableLoading, setTableLoading] = useState(false);
   const [tableError, setTableError] = useState("");
   const [tableHighlight, setTableHighlight] = useState<number | null>(null);
+  const [tableDetails, setTableDetails] = useState<Record<string, TableDetail[]>>({});
+  const [tableSamples, setTableSamples] = useState<Record<string, SearchHit[] | null>>({});
   const [q, setQ] = useState("");
   const [tableFilter, setTableFilter] = useState<string>(initialTable || "__all__");
   const [tables, setTables] = useState<string[]>([]);
@@ -194,6 +200,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
           name,
           profile: resolution.profile,
           error: resolution.conflict || resolution.malformed ? profileMetadataError(name, resolution) : "",
+          linksTo: [...new Set((table.depends_on ?? table.dependsOn ?? []).map((dependency: any) => String(dependency.table_name ?? dependency.tableName ?? "")).filter(Boolean))] as string[],
         };
       }).filter((table) => table.name).sort((a, b) => a.name.localeCompare(b.name));
       setTableResults(targets);
@@ -217,6 +224,63 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     .sort((a, b) => tableRank(a.name.toLocaleLowerCase()) - tableRank(b.name.toLocaleLowerCase()));
   // Like the TUI's lists, a non-empty list always has a row selected, and that row is the one Enter opens.
   const tableCurrent = visibleTables.length > 0 ? Math.min(tableHighlight ?? 0, visibleTables.length - 1) : null;
+  const selectedTable = tableCurrent === null ? null : visibleTables[tableCurrent];
+  const selectedTableDetail = selectedTable ? tableDetails[selectedTable.profile]?.find((table) => table.name === selectedTable.name) : undefined;
+
+  // Column names and types come with the profile's details, fetched once per profile.
+  const selectedTableProfile = open && mode === "tables" ? selectedTable?.profile ?? "" : "";
+  useEffect(() => {
+    if (!selectedTableProfile || tableDetails[selectedTableProfile]) return;
+    let cancelled = false;
+    api.getProfileDetails(selectedTableProfile).then((details: any) => {
+      if (!cancelled) setTableDetails((current) => ({ ...current, [selectedTableProfile]: details.tables ?? [] }));
+    }).catch(() => {
+      // Without details the pane still shows what the catalog knows.
+      if (!cancelled) setTableDetails((current) => ({ ...current, [selectedTableProfile]: [] }));
+    });
+    return () => { cancelled = true; };
+  }, [selectedTableProfile, tableDetails]);
+
+  const selectedTableKey = selectedTableProfile && selectedTable ? JSON.stringify([selectedTable.profile, selectedTable.name]) : "";
+  useEffect(() => {
+    if (!selectedTableKey || selectedTableKey in tableSamples) return;
+    const [sampleProfile, sampleTable] = JSON.parse(selectedTableKey) as [string, string];
+    let cancelled = false;
+    // A short wait, so moving quickly through the list does not fetch every table passed over.
+    const id = setTimeout(() => {
+      api.search(sampleProfile, sampleTable, "", TABLE_SAMPLE_ROWS, 0).then((res) => {
+        if (!cancelled) setTableSamples((current) => ({ ...current, [selectedTableKey]: res.hits ?? [] }));
+      }).catch(() => {
+        if (!cancelled) setTableSamples((current) => ({ ...current, [selectedTableKey]: null }));
+      });
+    }, 150);
+    return () => { cancelled = true; clearTimeout(id); };
+  }, [selectedTableKey, tableSamples]);
+
+  // The table's own display columns identify its rows best; without them, its first columns.
+  const sampleColumns = (() => {
+    const columns = selectedTableDetail?.columns ?? [];
+    const display = (selectedTableDetail?.row_display_columns ?? []).map((name) => columns.find((column) => column.name === name)).filter((column): column is NonNullable<typeof column> => column !== undefined);
+    return (display.length ? display : columns).slice(0, TABLE_SAMPLE_COLUMNS);
+  })();
+  const sampleRows = selectedTableKey ? tableSamples[selectedTableKey] : undefined;
+  // Rows come newest first and a row's position is its number in the table, so the newest one's position is the row count.
+  const tableRowCount = sampleRows?.length ? Number(sampleRows[0].position) || null : sampleRows ? 0 : null;
+  const linkedFrom = [...new Set((selectedTableDetail?.child_references ?? []).map((reference) => reference.table))];
+
+  // A linked table is one step away: picking it puts its name in the filter, which selects it.
+  function showTable(name: string) {
+    setTableQuery(name);
+    setTableHighlight(null);
+    tableInputRef.current?.focus();
+  }
+
+  function openSampleRow(table: TableResult, hit: SearchHit) {
+    const assessment = assessSearchHit(hit);
+    if (assessment.kind !== "current") return;
+    if (ws.openExactRecord(table.profile, table.name, assessment.id)) onRecordOpened("record");
+    else setTableError(tr("msg-search-hit-has-no-openable-workspace-target"));
+  }
 
   useEffect(() => {
     if (open && tableCurrent !== null && mode === "tables") {
@@ -401,60 +465,112 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
         </Button>
       </div>
       {mode === "tables" ? (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">{tr("record-search-tables")}</CardTitle>
-            <CardDescription>{tr("record-search-tables-description")}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Toolbar>
-              <ToolbarField grow className="relative">
-                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input
-                  ref={tableInputRef}
-                  value={tableQuery}
-                  onChange={(event) => { setTableQuery(event.target.value); setTableHighlight(null); }}
-                  onKeyDown={handleTableKeyDown}
-                  placeholder={tr("gui-filter-tables")}
-                  aria-label={tr("record-search-tables")}
-                  className="pl-9"
-                  role="combobox"
-                  aria-autocomplete="list"
-                  aria-expanded={!tableLoading && visibleTables.length > 0}
-                  aria-controls={`${resultsId}-tables`}
-                  aria-activedescendant={tableCurrent === null ? undefined : `${resultsId}-table-${tableCurrent}`}
-                />
-              </ToolbarField>
-              <Button type="button" variant="outline" disabled={tableLoading || !catalogProfile} onClick={() => void loadTableResults()}>
+        <div className="space-y-2">
+          <div className="relative min-w-0">
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              ref={tableInputRef}
+              value={tableQuery}
+              onChange={(event) => { setTableQuery(event.target.value); setTableHighlight(null); }}
+              onKeyDown={handleTableKeyDown}
+              placeholder={tr("gui-filter-tables")}
+              aria-label={tr("record-search-tables")}
+              className="pl-9"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={!tableLoading && visibleTables.length > 0}
+              aria-controls={`${resultsId}-tables`}
+              aria-activedescendant={tableCurrent === null ? undefined : `${resultsId}-table-${tableCurrent}`}
+            />
+          </div>
+          {tableError && (
+            <p className="flex flex-wrap items-center gap-2 whitespace-pre-wrap text-xs text-destructive [overflow-wrap:anywhere]" role="alert">
+              {tableError}
+              <Button type="button" variant="outline" size="sm" disabled={tableLoading || !catalogProfile} onClick={() => void loadTableResults()}>
                 {tr("record-search-retry-tables")}
               </Button>
-            </Toolbar>
-            {tableError && <ErrorAlert descriptionClassName="whitespace-pre-wrap break-words">{tableError}</ErrorAlert>}
-            {tableLoading ? <Skeleton className="h-12 w-full" /> : (
-              <ScrollArea id={`${resultsId}-tables`} role="listbox" aria-label={tr("record-search-tables")} className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:max-h-[480px]">
-                <div className="space-y-1 pr-3">
-                  {visibleTables.map((table, index) => (
-                    <Button
-                      key={JSON.stringify([table.profile, table.name])}
-                      id={`${resultsId}-table-${index}`}
-                      type="button"
-                      role="option"
-                      aria-selected={tableCurrent === index}
-                      variant={tableCurrent === index ? "secondary" : "ghost"}
-                      className="flex h-auto w-full justify-between gap-3 whitespace-normal text-left"
-                      onMouseEnter={() => setTableHighlight(index)}
-                      onClick={() => void openTable(table)}
-                    >
-                      <span className="min-w-0 break-words">{table.name}</span>
-                      <span className="shrink-0 text-xs text-muted-foreground">{table.profile}</span>
-                    </Button>
-                  ))}
-                  {!visibleTables.length && <p className={uiText.hint}>{tr("gui-no-tables-match")}</p>}
+            </p>
+          )}
+          <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <div
+              id={`${resultsId}-tables`}
+              role="listbox"
+              aria-label={tr("record-search-tables")}
+              aria-busy={tableLoading}
+              className="max-h-[min(60dvh,560px)] overflow-y-auto overscroll-contain rounded-md border"
+            >
+              {!tableLoading && visibleTables.map((table, index) => (
+                <div
+                  key={JSON.stringify([table.profile, table.name])}
+                  id={`${resultsId}-table-${index}`}
+                  role="option"
+                  aria-selected={tableCurrent === index}
+                  onMouseEnter={() => setTableHighlight(index)}
+                  onClick={() => void openTable(table)}
+                  className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm ${tableCurrent === index ? "bg-accent text-accent-foreground" : ""}`}
+                >
+                  <span className="min-w-0 flex-1 truncate" title={table.name}>{table.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{table.profile}</span>
                 </div>
-              </ScrollArea>
+              ))}
+              {(tableLoading || !visibleTables.length) && (
+                <p className="px-3 py-2 text-sm text-muted-foreground" role="status">
+                  {tableLoading ? tr("common-loading") : tr("gui-no-tables-match")}
+                </p>
+              )}
+            </div>
+            {!tableLoading && selectedTable && (
+              <div className="hidden max-h-[min(60dvh,560px)] content-start gap-3 overflow-y-auto rounded-md border p-3 text-sm md:grid">
+                <div className="flex min-w-0 items-baseline gap-3">
+                  <span className="min-w-0 flex-1 truncate font-medium">{selectedTable.name}</span>
+                  {tableRowCount !== null && <span className="shrink-0 text-xs text-muted-foreground">{tr("record-search-table-rows", { count: tableRowCount })}</span>}
+                  <span className="shrink-0 text-xs text-muted-foreground">{selectedTable.profile}</span>
+                </div>
+                {[{ label: tr("record-search-links-to"), tables: selectedTable.linksTo }, { label: tr("record-search-linked-from"), tables: linkedFrom }]
+                  .filter((links) => links.tables.length > 0)
+                  .map((links) => (
+                    <div key={links.label} className="flex min-w-0 flex-wrap items-baseline gap-1.5">
+                      <span className="mr-1 text-xs text-muted-foreground">{links.label}</span>
+                      {links.tables.map((name) => (
+                        <Button key={name} type="button" size="sm" variant="secondary" className="h-6 px-2 text-xs" onClick={() => showTable(name)}>
+                          {name}
+                        </Button>
+                      ))}
+                    </div>
+                  ))}
+                {sampleRows === undefined || (!selectedTableDetail && !tableDetails[selectedTable.profile]) ? (
+                  <p className="text-muted-foreground">{tr("common-loading")}</p>
+                ) : sampleRows === null ? null : sampleRows.length === 0 ? (
+                  <p className="text-muted-foreground">{tr("gui-no-rows-in-this-table")}</p>
+                ) : sampleColumns.length > 0 && (
+                  <section className="min-w-0">
+                    <h3 className="mb-1 text-xs text-muted-foreground">{tr("record-search-newest-rows")}</h3>
+                    <table className="w-full table-fixed text-xs">
+                      <thead>
+                        <tr className="text-left text-muted-foreground">
+                          {sampleColumns.map((column) => <th key={column.name} className="truncate pb-1 pr-2 font-normal" title={column.name}>{column.name}</th>)}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sampleRows.map((hit, index) => {
+                          const content = hitContent(hit);
+                          return (
+                            <tr key={`${String(hit.id)}:${index}`} className="cursor-pointer border-t hover:bg-accent hover:text-accent-foreground" onClick={() => openSampleRow(selectedTable, hit)}>
+                              {sampleColumns.map((column) => {
+                                const value = formatFieldValue(content[column.name] ?? "", column.field_type ?? "text");
+                                return <td key={column.name} className="truncate py-1 pr-2" title={value}>{value}</td>;
+                              })}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </section>
+                )}
+              </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       ) : (
         <div className="space-y-2">
           <div className="flex min-w-0 items-center gap-2">
