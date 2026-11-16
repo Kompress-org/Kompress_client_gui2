@@ -1,6 +1,6 @@
 import { LinkMode } from "../linkMode.ts";
 import type { FormStateShape } from "./state.ts";
-import { linkDisplayValue, linkProjectionUpdates } from "./linkSuggestions.ts";
+import { linkProjectionUpdates, linkSelectedValue } from "./linkSuggestions.ts";
 
 export type LinkVersion = {
   version: string | number;
@@ -34,7 +34,7 @@ export function hydrateSavedLinks(state: FormStateShape): void {
     const link = state.resolvedLinks?.[field.dataKey];
     if (!link || String(link.id) !== state.values[index]) return;
     const parts = link.saved?.row_display_values ?? [];
-    state.linkDisplayMap[index] = linkDisplayValue(parts) || state.values[index];
+    state.linkDisplayMap[index] = linkSelectedValue(parts) || state.values[index];
     for (const [displayIndex, value] of linkProjectionUpdates(state.fields.map((item) => item.dataKey), field.dataKey, parts)) {
       state.values[displayIndex] = value;
     }

@@ -12,6 +12,11 @@ export function linkDisplayValue(values: readonly string[]): string {
   return values.map((value) => value.trim()).filter(Boolean).join(" · ");
 }
 
+/** A chosen link shows only its first Row display value, like the TUI; the suggestions show them all. */
+export function linkSelectedValue(values: readonly string[]): string {
+  return values[0]?.trim() ?? "";
+}
+
 export function linkProjectionUpdates(
   dataKeys: readonly string[],
   linkKey: string,

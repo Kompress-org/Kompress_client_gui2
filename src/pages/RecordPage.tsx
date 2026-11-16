@@ -70,6 +70,7 @@ import { DRAFT_SNAPSHOT_VERSION, isNewRecordDraftId, listNewRecordDraftSnapshots
 import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "@/lib/forms/linkVersions";
+import { linkSelectedValue } from "@/lib/forms/linkSuggestions";
 import { RecordCommandBar, type RecordBarConfirm, type RecordCommand } from "@/components/records/RecordCommandBar";
 import type { CommandLineAction } from "@/lib/commandLine";
 import { RecordTabs } from "@/components/records/RecordTabs";
@@ -2307,7 +2308,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
                             selected={slot.field.kind === "column" && !!slot.field.value} selectedDisplay={slot.display ?? slot.field.value}
                             onClearSelection={() => updateFilterSlot(slot, "")}
                             onQueryChange={(text) => updateFilterSlot(slot, text)}
-                            onSelect={(id, displayValues) => updateFilterSlot(slot, id, displayValues.join(" · "))}
+                            onSelect={(id, displayValues) => updateFilterSlot(slot, id, linkSelectedValue(displayValues) || id)}
                             placeholder={field.originalDisplayName} autoFocus />
                         </div>
                       ) : filterEditing && index === filterActive ? (

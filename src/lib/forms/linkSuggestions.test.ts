@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { linkDisplayValue, linkProjectionUpdates, linkSuggestionsFromResponse } from "./linkSuggestions.ts";
+import { linkDisplayValue, linkProjectionUpdates, linkSelectedValue, linkSuggestionsFromResponse } from "./linkSuggestions.ts";
 
 test("uses the configured Row display columns as headers and aligns hit values by name", () => {
   const result = linkSuggestionsFromResponse({ hits: [{
@@ -37,9 +37,15 @@ test("searches only visible Row display values and supports multiple typed terms
   );
 });
 
-test("the selected field display contains every non-empty configured value and no id", () => {
+test("a suggestion's display contains every non-empty configured value and no id", () => {
   assert.equal(linkDisplayValue(["Acme s.r.o.", "Bratislava", "12345678"]), "Acme s.r.o. · Bratislava · 12345678");
   assert.equal(linkDisplayValue(["Acme s.r.o.", "", "12345678"]), "Acme s.r.o. · 12345678");
+});
+
+test("the selected field shows only the first Row display value", () => {
+  assert.equal(linkSelectedValue(["Acme s.r.o.", "Bratislava", "12345678"]), "Acme s.r.o.");
+  assert.equal(linkSelectedValue(["", "Bratislava"]), "");
+  assert.equal(linkSelectedValue([]), "");
 });
 
 test("selection hydrates the configured link projection fields by display-column position", () => {

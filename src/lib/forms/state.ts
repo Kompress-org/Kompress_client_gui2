@@ -20,7 +20,7 @@ import { diagnosticsFor, semanticKindFor, type Diagnostic } from "./semantics.ts
 import { normalizeRecordId } from "./openExactRecord.ts";
 import { carryMappingValue, carryRulesFingerprint, type CarryMappings, type CarryTransfers } from "./carryMappings.ts";
 import { carrySourceFromSavedRow } from "./carrySource.ts";
-import { linkDisplayValue, linkProjectionUpdates } from "./linkSuggestions.ts";
+import { linkProjectionUpdates, linkSelectedValue } from "./linkSuggestions.ts";
 import type { ResolvedLink } from "./linkVersions.ts";
 import type { SaveOperation } from "./saveOperation.ts";
 
@@ -333,7 +333,7 @@ export function pendingLinkHydrations(state: FormStateShape): PendingLinkHydrati
 }
 
 export function applyLinkHydration(state: FormStateShape, fieldIndex: number, parts: string[]): void {
-  state.linkDisplayMap[fieldIndex] = linkDisplayValue(parts);
+  state.linkDisplayMap[fieldIndex] = linkSelectedValue(parts) || state.values[fieldIndex];
   const linkKey = state.fields[fieldIndex]?.dataKey;
   if (!linkKey) return;
   for (const [index, value] of linkProjectionUpdates(state.fields.map((field) => field.dataKey), linkKey, parts)) {

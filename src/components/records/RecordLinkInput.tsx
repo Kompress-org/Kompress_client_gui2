@@ -4,7 +4,7 @@ import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
-import { linkSuggestionsFromResponse, type LinkSuggestion } from "@/lib/forms/linkSuggestions";
+import { linkSelectedValue, linkSuggestionsFromResponse, type LinkSuggestion } from "@/lib/forms/linkSuggestions";
 import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -86,7 +86,7 @@ export function RecordLinkInput({
 
   function choose(suggestion: LinkSuggestion) {
     typed.current = false;
-    setQuery(suggestion.display);
+    setQuery(selectedText(suggestion));
     setDismissed(true);
     setHighlighted(null);
     onSelect(suggestion.id, suggestion.values);
@@ -121,7 +121,7 @@ export function RecordLinkInput({
   const open = focused && !dismissed;
   // Like the TUI's lists, an open list always has a row selected, so Enter and Tab take the row that is shown selected.
   // Until something is typed, that row is the value the field already holds.
-  const keptIndex = selected && !typed.current ? suggestions.findIndex((suggestion) => suggestion.display === selectedDisplay) : -1;
+  const keptIndex = selected && !typed.current ? suggestions.findIndex((suggestion) => selectedText(suggestion) === selectedDisplay) : -1;
   const current = open && suggestions.length > 0 ? highlighted ?? Math.max(keptIndex, 0) : null;
   return (
     <Popover open={open} onOpenChange={(nextOpen) => { if (!nextOpen) setFocused(false); }}>
@@ -205,4 +205,8 @@ export function RecordLinkInput({
       </PopoverContent>
     </Popover>
   );
+}
+
+function selectedText(suggestion: LinkSuggestion): string {
+  return linkSelectedValue(suggestion.values) || suggestion.id;
 }
