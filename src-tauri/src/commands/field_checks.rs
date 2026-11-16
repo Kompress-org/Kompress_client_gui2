@@ -33,6 +33,39 @@ pub fn field_value_errors(
         .collect()
 }
 
+/// Today (`YYYY-MM-DD`) in `timezone` when `value` is one of config.toml's
+/// `[date_words]` today words, `None` for any other value. Without a known
+/// timezone the error is the hint to show.
+#[tauri::command]
+pub fn today_word_date(value: String, timezone: String) -> Result<Option<String>, String> {
+    let config = super::settings::load_document().map(|(doc, ..)| doc.to_string());
+    today_word_in(config, &value, &timezone, jiff::Timestamp::now())
+}
+
+/// A broken config only matters for text typed as a word, i.e. with letters
+/// in it: dates, whole or half typed, never get its error.
+fn today_word_in(
+    config: Result<String, String>,
+    value: &str,
+    timezone: &str,
+    now: jiff::Timestamp,
+) -> Result<Option<String>, String> {
+    let words = config.and_then(|config| {
+        komp_app::date_words::DateWords::from_config(&config)
+            .map_err(|error| format!("Invalid [date_words] in config.toml: {error}"))
+    });
+    let words = match words {
+        Ok(words) => words,
+        Err(error) if value.chars().any(char::is_alphabetic) => return Err(error),
+        Err(_) => return Ok(None),
+    };
+    match words.today(value, Some(timezone), now) {
+        None => Ok(None),
+        Some(Ok(today)) => Ok(Some(today.to_string())),
+        Some(Err(hint)) => Err(hint.to_string()),
+    }
+}
+
 /// The translation key of what keeps an `fx_rules` row from being saved,
 /// `None` when it can be saved.
 #[tauri::command]
@@ -75,9 +108,27 @@ fn parse_phone_country(value: &str) -> Option<PhoneNumberCountry> {
 
 #[cfg(test)]
 mod tests {
-    use super::{first_error, fx_rule_issue, parse_phone_country};
+    use super::{first_error, fx_rule_issue, parse_phone_country, today_word_in};
     use common::field_type::FieldType;
     use std::collections::HashMap;
+
+    #[test]
+    fn a_broken_date_words_config_only_flags_typed_words() {
+        let now = "2026-11-16T10:00:00Z".parse().unwrap();
+        let broken = || Ok("[date_words]\ntoday = \"dnes\"".to_string());
+        for date in ["2026-11-16", "16-11", ""] {
+            assert_eq!(today_word_in(broken(), date, "UTC", now), Ok(None), "{date}");
+        }
+        let error = today_word_in(broken(), "dnes", "UTC", now).unwrap_err();
+        assert!(error.starts_with("Invalid [date_words]"), "{error}");
+
+        let unreadable = Err("Failed to read config.toml".to_string());
+        assert_eq!(today_word_in(unreadable.clone(), "2026-11-16", "UTC", now), Ok(None));
+        assert_eq!(today_word_in(unreadable, "today", "UTC", now), Err("Failed to read config.toml".to_string()));
+
+        let valid = Ok("[date_words]\ntoday = [\"today\", \"dnes\"]".to_string());
+        assert_eq!(today_word_in(valid, "dnes", "UTC", now), Ok(Some("2026-11-16".to_string())));
+    }
 
     #[test]
     fn iban_checksum_is_checked() {

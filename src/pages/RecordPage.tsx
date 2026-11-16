@@ -34,7 +34,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Search, TriangleAlert, CircleAler
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 
-import { diagnosticsFor, semanticKindFor, dataFactsFor, rustChecksVersion, subscribeRustChecks } from "@/lib/forms/semantics";
+import { diagnosticsFor, semanticKindFor, dataFactsFor, rustChecksVersion, storeTodayWordHint, subscribeRustChecks } from "@/lib/forms/semantics";
 import { ensureRustChecks } from "@/lib/forms/fieldChecks";
 import { hiddenPhoneExtension } from "@/lib/forms/phoneExtension";
 import {
@@ -288,6 +288,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
 
   const formRef = useRef<FormStateShape | null>(null);
   formRef.current = form;
+  const updateFieldRef = useRef(updateField);
+  updateFieldRef.current = updateField;
   const editingRef = useRef(editing);
   editingRef.current = editing;
   const loadGenerationRef = useRef(0);
@@ -1240,6 +1242,15 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
     // The state dependencies refresh the handler with the current save/load closures.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, fieldEditing, busy, dirty, active, fieldViews, isActive]);
+
+  // A `[date_words]` today word in a date field: Rust turns it into today when the user's timezone is known, otherwise says why not.
+  function fillTodayWord(dataKey: string, text: string) {
+    api.todayWordDate(text, auth.timezone ?? "").then((today) => {
+      const current = formRef.current;
+      const index = current?.fields.findIndex((field) => field.dataKey === dataKey) ?? -1;
+      if (today && current?.values[index] === text) updateFieldRef.current(dataKey, today);
+    }, (hint) => storeTodayWordHint(text, String(hint)));
+  }
 
   function updateField(dataKey: string, value: string) {
     if (!editing || !form || mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
@@ -2486,7 +2497,10 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
                             <div className="space-y-1.5" data-record-field-editor>
                               <Input
                                 value={f.value}
-                                onChange={(e) => updateField(f.def.dataKey, e.target.value)}
+                                onChange={(e) => {
+                                  updateField(f.def.dataKey, e.target.value);
+                                  if (temporalInputType(f.def.dataType) === "date") fillTodayWord(f.def.dataKey, e.target.value);
+                                }}
                                 placeholder={f.def.originalDisplayName}
                                 className="h-7 text-sm md:text-sm"
                                 type={temporalInputType(f.def.dataType) ?? (f.def.dataType.toLowerCase().includes("decimal") || f.def.dataType.toLowerCase().includes("numeric")

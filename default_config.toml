@@ -66,6 +66,10 @@ revert = ["r"]
 archive_entry = ["archive"]
 print = ["print"]
 
+# Words a date field turns into a date, typed instead of the date itself.
+[date_words]
+today = ["today", "dnes"]
+
 [picker]
 # Default ordering for the current-table form picker. Uncomment one example.
 # default_order_by = "position desc"

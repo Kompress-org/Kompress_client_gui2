@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/lib/temporal"
+import { formatTemporal, getDateOrder, parseTemporal, subscribeDateOrder } from "@/lib/temporal"
 import type { TemporalInputKind } from "@/lib/temporalInput"
 
 import { temporalInputPattern, temporalInputPlaceholder, withTemporalInputValue } from "@/lib/temporalInput"
@@ -14,7 +14,10 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
     : type === "datetime-local" ? "datetime-local" : null
   const [draft, setDraft] = React.useState<string | null>(null)
   const [focused, setFocused] = React.useState(false)
-  React.useEffect(() => { if (!focused) setDraft(null) }, [props.value, order, focused])
+  // A value set from outside while typing (e.g. `dnes` read as today) replaces the draft.
+  React.useEffect(() => {
+    if (!focused || (draft !== null && parseTemporal(draft, order) !== String(props.value ?? ""))) setDraft(null)
+  }, [props.value, order, focused])
   const display = formatTemporal(String(props.value ?? props.defaultValue ?? ""), order)
   const temporalProps: React.ComponentProps<"input"> = temporalKind ? {
     type: "text",
