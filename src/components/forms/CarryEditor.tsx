@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import { translate as tr, translateError } from "@/i18n";
 import { api } from "@/api/tauri";
 import { useAuth } from "@/stores/app";
-import { GripVertical } from "lucide-react";
+import { GripVertical, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,7 +17,6 @@ import { carryDestinations, carryRulesFingerprint, carrySourceFields, carrySourc
 import { cloneCarryForm, loadCarryForm, rememberedCarryForm } from "@/lib/forms/carryForm";
 import { describeFieldBehaviour, type FieldBehaviour } from "@/lib/forms/behaviour";
 import { registerUnsavedDiscardHandler } from "@/lib/unsaved";
-import { uiText } from "@/lib/uiText";
 import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 
 const RULES: FieldBehaviour[] = ["copy", "+1", "sticky", "today", "clear", "unset"];
@@ -284,23 +283,20 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
 
   return (
     <div ref={editorRef} className="space-y-3" data-dirty={dirty ? "true" : undefined}>
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-48 flex-1 space-y-1">
-          <Label htmlFor="carry-destination">{tr("carry-destination")}</Label>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <Label htmlFor="carry-destination" className="shrink-0">{tr("carry-destination")}</Label>
           <Select value={destinationKey} onValueChange={setDestinationKey} disabled={loading || saving}>
-            <SelectTrigger id="carry-destination" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectTrigger id="carry-destination" className="h-8 w-72 max-w-full"><SelectValue /></SelectTrigger>
             <SelectContent>{destinations.map((item) => <SelectItem key={item.key} value={item.key}>{destinationLabel(item)}</SelectItem>)}</SelectContent>
           </Select>
         </div>
-        <div className="space-y-1">
-          <Label htmlFor="carry-record">{tr("carry-source-record")}</Label>
-          <div className="flex gap-2">
-            <Input id="carry-record" value={recordId} onChange={(event) => setRecordId(event.target.value)} className="w-32" disabled={loading || saving} />
-            <Button variant="outline" onClick={() => void loadSourceRecord()} disabled={loading || saving || !recordId.trim()}>{tr("carry-load-record")}</Button>
-          </div>
+        <div className="ml-auto flex items-center gap-2">
+          <Label htmlFor="carry-record" className="shrink-0">{tr("carry-source-record")}</Label>
+          <Input id="carry-record" value={recordId} onChange={(event) => setRecordId(event.target.value)} className="h-8 w-24" disabled={loading || saving} />
+          <Button variant="outline" size="sm" onClick={() => void loadSourceRecord()} disabled={loading || saving || !recordId.trim()}>{tr("carry-load-record")}</Button>
         </div>
       </div>
-      <p className={uiText.help}>{tr("carry-instructions")}</p>
       {(error || preview.error) && <ErrorAlert>{error || preview.error}</ErrorAlert>}
       {(loading || (source && !target && !error)) ? <Skeleton className="h-64 w-full" /> : !source || !targetPreview ? (
         <Button variant="outline" onClick={() => {
@@ -346,6 +342,9 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                 const index = targetPreview.fields.findIndex((item) => item.dataKey === field.dataKey);
                 const writable = isCarryWritable(targetPreview, index);
                 const mapping = mappings[field.dataKey];
+                // Where the value comes from, unless it is this same field of this same table.
+                const sourceName = mapping?.source && (destination?.kind !== "self" || mapping.source !== field.dataKey)
+                  ? source.fields.find((item) => item.dataKey === mapping.source)?.displayName ?? mapping.source : "";
                 return <div key={field.dataKey} data-carry-drop={writable && !saving && !loading ? field.dataKey : undefined} className={`flex min-w-0 items-center gap-2 rounded border-b pr-3 transition-colors duration-100 last:border-b-0 ${!draggedField && highlightedTarget !== field.dataKey && !saving && !loading && (writable || mapping) ? "hover:bg-muted" : ""} ${dropField === field.dataKey ? "bg-primary-surface text-primary-surface-foreground ring-2 ring-inset ring-primary" : highlightedTarget === field.dataKey ? "bg-primary-surface text-primary-surface-foreground ring-2 ring-inset ring-primary" : mapping?.source ? "bg-warning-surface text-warning-surface-foreground ring-1 ring-inset ring-warning/40" : ""}`}>
                   <button type="button" data-carry-field aria-pressed={highlightedTarget === field.dataKey} disabled={saving || loading || (!writable && !mapping)} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-1.5 text-left text-sm disabled:opacity-50" onClick={() => {
                     setTargetField(field.dataKey);
@@ -353,9 +352,11 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                     setRule(mapping?.rule ?? "copy");
                     setSourceField(mapping?.source ?? "");
                   }}>
-                    <span className="w-32 shrink-0 truncate font-medium" title={`${field.displayName}${!writable ? ` · ${tr("carry-locked")}` : ""}`}>{field.displayName}{!writable && ` · ${tr("carry-locked")}`}</span>
-                    <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={mapping ? `${describeFieldBehaviour(mapping.rule)} · ${ruleExample(mapping.rule)}` : tr("carry-example-unset")}>{formatFieldValue(targetPreview.values[index] ?? "", field.dataType) || (mapping ? mappingExample(mapping) : tr("carry-example-unset"))}</span>
-                    {mapping?.source && <span className="max-w-48 truncate text-xs text-primary-text" title={`${mapping.source} → ${field.dataKey}`}>{mapping.source} → {field.dataKey}</span>}
+                    <span className="flex w-32 shrink-0 flex-col">
+                      <span className="truncate font-medium" title={`${field.displayName}${!writable ? ` · ${tr("carry-locked")}` : ""}`}>{field.displayName}{!writable && ` · ${tr("carry-locked")}`}</span>
+                      {sourceName && <span className="truncate text-xs text-primary-text" title={`${sourceName} → ${field.displayName}`}>← {sourceName}</span>}
+                    </span>
+                    <span className="min-w-20 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={mapping ? `${describeFieldBehaviour(mapping.rule)} · ${ruleExample(mapping.rule)}` : tr("carry-example-unset")}>{formatFieldValue(targetPreview.values[index] ?? "", field.dataType) || (mapping ? mappingExample(mapping) : " ")}</span>
                   </button>
                   {mapping && (
                     <div className="flex shrink-0 items-center gap-2">
@@ -367,10 +368,10 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                         setSourceField(from ?? "");
                         apply(field.dataKey, nextRule, from);
                       }} disabled={saving || loading}>
-                        <SelectTrigger className="h-8 w-36" aria-label={`${field.displayName}: ${tr("carry-rule")}`}><SelectValue placeholder={tr("carry-no-rule")}>{mapping ? tr(RULE_KEYS[mapping.rule]) : tr("carry-no-rule")}</SelectValue></SelectTrigger>
+                        <SelectTrigger className="h-8 w-44 min-w-0" aria-label={`${field.displayName}: ${tr("carry-rule")}`}><SelectValue placeholder={tr("carry-no-rule")}>{mapping ? tr(RULE_KEYS[mapping.rule]) : tr("carry-no-rule")}</SelectValue></SelectTrigger>
                         <SelectContent>{RULES.filter((value) => writable && value !== "clear" && value !== "unset" && (ruleOptions[field.dataKey] ?? []).includes(value)).map((value) => <SelectItem key={value} value={value} textValue={tr(RULE_KEYS[value])}><span>{tr(RULE_KEYS[value])}</span><span className="ml-2 text-xs text-muted-foreground">{ruleExample(value)}</span></SelectItem>)}</SelectContent>
                       </Select>
-                      {mapping && <Button variant="ghost" size="sm" disabled={saving || loading} onClick={() => apply(field.dataKey, "unset")}>{tr("carry-rule-remove")}</Button>}
+                      <Button variant="ghost" size="icon-sm" disabled={saving || loading} onClick={() => apply(field.dataKey, "unset")} aria-label={`${field.displayName}: ${tr("carry-rule-remove")}`} title={tr("carry-rule-remove")}><X /></Button>
                     </div>
                   )}
                 </div>;

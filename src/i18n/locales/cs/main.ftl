@@ -3264,9 +3264,8 @@ carry-destination = Cíl
 carry-same-table = Stejná tabulka · Nový záznam
 carry-child-table = { $table } · Nový podřízený záznam ({ $field })
 carry-link-table = { $table } · Nový záznam ({ $field })
-carry-source-record = ID zdrojového záznamu
+carry-source-record = Náhled ze záznamu
 carry-load-record = Načíst
-carry-instructions = Přetáhněte zdrojové pole na cílové pole a zkopírujte jeho hodnotu. Vpravo je náhled nového záznamu. Kliknutím pole vyberete; jeho chování upravíte pomocí pravidel.
 carry-select-source = Nejprve vyberte zdrojové pole.
 carry-search-source = Najít zdrojové pole
 carry-search-target = Najít cílové pole
@@ -3304,7 +3303,7 @@ profile-duplicate-title = Duplikovat profil
 settings-data-entry = Pravidla přenosu
 settings-carry-rules = Pravidla přenosu
 settings-on-this-device = Na tomto zařízení
-settings-data-entry-description = Nastavte přenos hodnot polí do nových záznamů.
+settings-data-entry-description = Automaticky vyplní pole nového záznamu. Přetáhněte zdrojové pole na pole nového záznamu a vyberte pravidlo.
 
 carry-apply-rule = Použít pravidlo
 

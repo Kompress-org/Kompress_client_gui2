@@ -1895,7 +1895,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             <CardHeader>
               <CardTitle className="flex flex-wrap items-center gap-2">
                 {tr("settings-carry-rules")}
-                <Badge variant="secondary">{tr("settings-on-this-device")}</Badge>
+                <Badge variant="outline">{tr("settings-on-this-device")}</Badge>
               </CardTitle>
               <CardDescription>{tr("settings-data-entry-description")}</CardDescription>
             </CardHeader>

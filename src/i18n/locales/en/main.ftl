@@ -3244,9 +3244,8 @@ carry-destination = Destination
 carry-same-table = Same table · New entry
 carry-child-table = { $table } · New child ({ $field })
 carry-link-table = { $table } · New entry ({ $field })
-carry-source-record = Source record ID
+carry-source-record = Preview from record
 carry-load-record = Load
-carry-instructions = Drag a source field onto a destination field to copy its value. The right side previews a new entry. Click a field to select it; use the rule controls to edit its behavior.
 carry-select-source = Select a source field first.
 carry-search-source = Find source field
 carry-search-target = Find destination field
@@ -3284,7 +3283,7 @@ profile-duplicate-title = Duplicate profile
 settings-data-entry = Carry rules
 settings-carry-rules = Carry rules
 settings-on-this-device = On this device
-settings-data-entry-description = Configure how field values carry into new records.
+settings-data-entry-description = Fill fields of a new entry automatically. Drag a source field onto a new-entry field, then pick its rule.
 
 carry-apply-rule = Apply rule
 
