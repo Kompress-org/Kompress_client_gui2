@@ -914,6 +914,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tui-canvas",
+ "tui-pages",
  "ui-guide",
  "unicode-segmentation",
  "unicode-width 0.2.2",

@@ -31,6 +31,7 @@ pub fn run() {
         })
         .manage(state::AppState::new())
         .manage(commands::scheme_lsp::SchemeLspSessions::default())
+        .manage(commands::buffers::RecordBuffers::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 if let Err(error) = window
@@ -44,6 +45,12 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::ui_guide::ui_guide_enabled,
+            commands::buffers::buffers_snapshot,
+            commands::buffers::buffers_open_table,
+            commands::buffers::buffers_activate,
+            commands::buffers::buffers_switch,
+            commands::buffers::buffers_close,
+            commands::buffers::buffers_clear,
             commands::ui_guide::ui_guide_publish,
             two_factor::complete_second_factor,
             commands::custom_eshop_enabled,
