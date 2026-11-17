@@ -34,7 +34,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ArrowUp, ArrowDown, GripVertical, CheckCircle2, ShieldAlert, Wrench, History, Columns3, Copy, Download, Plus, Save, Trash2, Upload } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { isLinkedValueType, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type LedgerTargetTable, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
@@ -44,7 +44,7 @@ import { CashRoundingSettings } from "@/components/forms/CashRoundingSettings";
 import { initialPhysicalEntries, physicalRoot, physicalReplacement, type NewPhysicalColumn, type PhysicalEntry } from "@/lib/physicalDefinition";
 
 import { expandedRemovalIds } from "@/lib/columnRemoval";
-import { parseBlueprintDraft, type BlueprintCreatedTable, type BlueprintSource } from "@/lib/blueprintDraft";
+import type { BlueprintCreatedTable, BlueprintSource } from "@/lib/blueprintDraft";
 import { useLocation, useNavigate } from "react-router-dom";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -1486,9 +1486,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         return;
       }
       await api.logBlueprintImportStage("reading-file");
-      const json = await readTextFile(selected);
-      await api.logBlueprintImportStage("parsing-json");
-      const draft = parseBlueprintDraft(json);
+      const draft = await api.readBlueprint(selected);
       await api.logBlueprintImportStage("rendering-preview");
       setBlueprintPlan(null);
       setBlueprintKeepExisting([]);
@@ -1497,10 +1495,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setBlueprintImportSuccess(false);
     } catch (error: any) {
       await api.logBlueprintImportStage("failed");
-      setBlueprintImportError(error instanceof Error && error.message === "blueprint-unsupported-version"
-        ? tr("blueprint-unsupported-version", { version: String((error.cause as { version: unknown }).version ?? "?"), supported: 4 })
-        : error instanceof Error && error.message === "blueprint-obsolete-field" ? tr("blueprint-obsolete-field", { field: String(error.cause) })
-        : error instanceof Error && error.message === "blueprint-invalid-draft" ? tr("blueprint-invalid-draft") : blueprintErrorMessage(error));
+      setBlueprintImportError(blueprintErrorMessage(error));
     } finally {
       setBusy(false);
     }

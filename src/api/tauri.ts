@@ -18,6 +18,7 @@ import type * as Reports from "@/lib/reporting/contracts";
 import { parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, type FinancialReportRequest } from "@/lib/financialReports";
 import type { CarryTransfers } from "@/lib/forms/carryMappings";
 import type { FieldBehaviour } from "@/lib/forms/behaviour";
+import type { TableCreationDraft } from "@/lib/blueprintDraft";
 import { parseModuleConfiguration, type ModuleScope, type ModuleDataAccessUpdate } from "@/lib/modules";
 import { parsePostingTemplateApplied, parsePostingTemplateDescription, parsePostingTemplatePreview, type PostingTemplateRequest } from "@/lib/postingTemplates";
 import type { ConversionPreviewRequest, ConversionPreviewResult } from "@/lib/currencyConversion";
@@ -305,7 +306,7 @@ export const api = {
   ...legalArchiveApi(invoke),
   searchCompanies: (profileName: string, directory: CompanyDirectory | undefined, query: string) => invoke<CompanySearch>("search_companies", { profileName, directory: directory ?? null, query }),
   selectCompany: (profileName: string, company: CompanySuggestion) => invoke<CompanySelection>("select_company", { profileName, source: company.key.source, id: company.key.id, preview: company.details }),
-  logBlueprintImportStage: (stage: "opening-picker" | "cancelled" | "reading-file" | "parsing-json" | "rendering-preview" | "preview-rendered" | "failed") =>
+  logBlueprintImportStage: (stage: "opening-picker" | "cancelled" | "reading-file" | "rendering-preview" | "preview-rendered" | "failed") =>
     tauriInvoke<void>("log_blueprint_import_stage", { stage }).catch((error) => { console.error("Blueprint diagnostics failed", error); }),
   getEndpoint: () => invoke<string>("get_endpoint"),
   setEndpoint: (endpoint: string) => invoke<string>("set_endpoint", { endpoint }),
@@ -561,6 +562,9 @@ export const api = {
   exportProfileBlueprint: (payload: any) => invoke<any>("export_profile_blueprint", { payload }),
   planProfileBlueprintImport: (payload: any) => invoke<any>("plan_profile_blueprint_import", { payload }),
   importProfileBlueprint: (payload: any) => invoke<any>("import_profile_blueprint", { payload }),
+  readBlueprint: (path: string) => invoke<any>("read_blueprint", { path }),
+  blueprintTableDraft: (blueprint: any, tableIndex: number) =>
+    invoke<TableCreationDraft>("blueprint_table_draft", { blueprint, tableIndex }),
   getColumnHistory: (profileName: string, tableName?: string) => invoke<any>("get_column_history", { profileName, tableName }),
   setColumnPresentation: (payload: any) => invoke<any>("set_column_presentation", { payload }),
   setRowDisplayColumns: (payload: any) => invoke<any>("set_row_display_columns", { payload }),

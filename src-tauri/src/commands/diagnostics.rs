@@ -31,7 +31,6 @@ pub fn log_blueprint_import_stage(stage: String) -> Result<(), String> {
         "opening-picker"
             | "cancelled"
             | "reading-file"
-            | "parsing-json"
             | "rendering-preview"
             | "preview-rendered"
             | "failed"

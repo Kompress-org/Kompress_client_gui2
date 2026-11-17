@@ -3340,14 +3340,14 @@ forms-fx-clear-automatic = Clear adjustment, gain, loss, rate policy, provider a
 
 blueprint-review-description = Review the file and import everything now, or open individual tables in Create table to adjust and create them.
 blueprint-invalid-draft = This file is not a supported profile blueprint.
+blueprint-too-large = The profile blueprint file is too large.
 blueprint-unsupported-version = This profile blueprint uses version { $version }. This application supports version { $supported } only. Keep the original file and use an application that supports its format.
-blueprint-obsolete-field = This blueprint uses obsolete field { $field }. Export it in the current version 4 format before importing.
 blueprint-create-scope = This fills the existing Create table form. Scripts, custom validations, invoice settings and table-family relationships require separate setup.
 blueprint-create-dependencies = Required tables (create these first if missing): { $tables }
 blueprint-created-table = Created: { $table }
 blueprint-open-create-table = Open in Create table
 blueprint-return = Return to blueprint
-blueprint-draft-unsupported = These settings cannot be loaded into the current Create table form:
+blueprint-draft-unsupported = These settings cannot be loaded into the current Create table form: { $detail }
 blueprint-table-available = Already available: { $table }
 blueprint-detail-rate-sources = Enabled rate sources
 blueprint-detail-currency-sources = Foreign currency sources

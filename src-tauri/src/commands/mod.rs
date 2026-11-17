@@ -3,6 +3,7 @@ pub mod analytics;
 pub mod auth;
 pub mod backup;
 pub mod buffers;
+pub mod blueprint;
 pub mod builder;
 pub mod carry;
 pub mod catalog;

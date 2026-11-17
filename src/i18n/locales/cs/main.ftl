@@ -3360,14 +3360,14 @@ forms-fx-clear-automatic = Před použitím režimu Ručně nebo Neuplatňuje se
 
 blueprint-review-description = Zkontrolujte soubor a importujte vše nyní nebo otevřete jednotlivé tabulky ve formuláři Vytvořit tabulku, upravte je a vytvořte.
 blueprint-invalid-draft = Tento soubor není podporovaný plán profilu.
+blueprint-too-large = Soubor plánu profilu je příliš velký.
 blueprint-unsupported-version = Tento plán profilu používá verzi { $version }. Tato aplikace podporuje pouze verzi { $supported }. Uchovejte původní soubor a použijte aplikaci, která podporuje jeho formát.
-blueprint-obsolete-field = Tento plán používá zastaralou položku { $field }. Před importem jej exportujte v aktuálním formátu verze 4.
 blueprint-create-scope = Vyplní se stávající formulář Vytvořit tabulku. Skripty, vlastní validace, nastavení faktur a vztahy rodin tabulek vyžadují samostatné nastavení.
 blueprint-create-dependencies = Požadované tabulky (pokud chybí, vytvořte je nejprve): { $tables }
 blueprint-created-table = Vytvořeno: { $table }
 blueprint-open-create-table = Otevřít ve Vytvořit tabulku
 blueprint-return = Zpět na plán
-blueprint-draft-unsupported = Tato nastavení nelze načíst do aktuálního formuláře Vytvořit tabulku:
+blueprint-draft-unsupported = Tato nastavení nelze načíst do aktuálního formuláře Vytvořit tabulku: { $detail }
 blueprint-table-available = Již dostupná: { $table }
 blueprint-detail-rate-sources = Povolené zdroje kurzů
 blueprint-detail-currency-sources = Zdroje cizích měn

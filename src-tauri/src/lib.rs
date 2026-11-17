@@ -234,6 +234,8 @@ pub fn run() {
             commands::design::export_profile_blueprint,
             commands::design::plan_profile_blueprint_import,
             commands::design::import_profile_blueprint,
+            commands::blueprint::read_blueprint,
+            commands::blueprint::blueprint_table_draft,
             commands::design::get_column_history,
             commands::builder::create_table,
             commands::builder::list_column_types,

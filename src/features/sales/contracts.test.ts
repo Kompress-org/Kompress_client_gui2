@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseBinding, parseSetup, transitions, DocumentKind, businessSetupIssues, businessSetupWarnings, type Table } from "./contracts.ts";
-import { parseBlueprintDraft } from "../../lib/blueprintDraft.ts";
 
 test("terminal documents cannot reopen and quote/order transitions stay distinct", () => {
   assert.deepEqual(transitions(DocumentKind.Quote, "sent"), ["draft", "accepted", "cancelled"]);
@@ -16,16 +15,6 @@ test("bindings retain exact column identities and reject ambiguous roles", () =>
   assert.throws(() => parseSetup({ enabled: true, bindings: [], tables: [{ id: "1", name: "quotes", columns: [{ id: "2", name: "state", field_type: "text", linked_table_id: 1 }] }], configuration_tables: [] }));
   assert.deepEqual(parseSetup({ enabled: true, bindings: [], tables: [], configuration_tables: ["sales_rules"] }).configuration_tables, ["sales_rules"]);
   for (const configuration_tables of [undefined, ["quotes"]]) assert.throws(() => parseSetup({ enabled: true, bindings: [], tables: [], configuration_tables }));
-});
-test("existing and Sales blueprints retain all profile configuration", () => {
-  const original = { format: "komp-ac-profile-blueprint", version: 4, modules: ["sales"], module_tables: [], reports: [], tables: [],
-    profile: { sales_bindings: [{ table: "Quotes", state_column: "Approval", kind: "Quote", lines: [{ table: "Items", parent_column: "Quote" }] }] } };
-  assert.deepEqual(parseBlueprintDraft(JSON.stringify(original)), original);
-  const configured = structuredClone(original);
-  Object.assign(configured.profile.sales_bindings[0], { customer_column: "Client", total_column: "Agreed amount" });
-  assert.deepEqual(parseBlueprintDraft(JSON.stringify(configured)), configured);
-  const legacy = { ...original, modules: [], profile: {} };
-  assert.deepEqual(parseBlueprintDraft(JSON.stringify(legacy)), legacy);
 });
 
 test("setup guidance follows column identities and required/script metadata", () => {

@@ -6,7 +6,7 @@ import { PageLayout } from "@/components/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { blueprintTableDraft, type BlueprintSource } from "@/lib/blueprintDraft";
+import type { BlueprintSource } from "@/lib/blueprintDraft";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
@@ -224,7 +224,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       setSharedProfileName(String(tree.shared_profile_name ?? tree.sharedProfileName ?? ""));
       if (!initialSource && !profile && profs[0]) setProfile(profs[0]);
       if (initialSource && tableIndex !== undefined) {
-        const draft = blueprintTableDraft(initialSource.blueprint, tableIndex, meta);
+        const draft = await api.blueprintTableDraft(initialSource.blueprint, tableIndex);
         const target = initialSource.target || ws.selectedProfile || profs[0] || "";
         setTableName(draft.tableName);
         setGlobal(draft.global);
@@ -242,8 +242,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         setForeignCurrencies([...new Set<string>((settings.foreign_currency_defaults ?? []).map((entry: any) => String(entry.currency)))]);
       }
     } catch (e: any) {
-      const message = e instanceof Error && e.message === "blueprint-draft-unsupported"
-        ? `${tr("blueprint-draft-unsupported")} ${String(e.cause ?? "")}` : translateError(e);
+      const message = translateError(e);
       if (initialSource) setBlueprintError(message);
       else showErrorDialog(message);
     } finally { setBusy(false); }
