@@ -1,4 +1,4 @@
-import { LinkMode, linkModeLabelKey } from "@/lib/linkMode";
+import { LinkMode, linkModeLabelKey, linkedValueModeLabelKey } from "@/lib/linkMode";
 import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
 import type { ConversionDefinition, TableDeletionPlan } from "@/api/tauri";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/components/design/LedgerPostingFields";
@@ -68,7 +68,7 @@ type DetailColumn = {
   generated: boolean;
   read_only: boolean;
   generated_from: string;
-  linked_value?: { link_column: string; source_column: string };
+  linked_value?: { link_column: string; source_column: string; mode: LinkMode };
   renameable: boolean;
   required: boolean;
   required_by: string[];
@@ -133,7 +133,7 @@ function flagsFor(col: DetailColumn): string[] {
   if (col.quantity_ledger) flags.push(tr("column-flag-quantity-ledger"));
   if (col.unique) flags.push(tr("column-flag-unique"));
   if (col.read_only) flags.push(tr("column-flag-read-only"));
-  if (col.linked_value) flags.push(tr("builder-from-type"), tr("column-flag-generated-from", { source: `${col.linked_value.link_column} → ${col.linked_value.source_column}` }));
+  if (col.linked_value) flags.push(tr("builder-from-type"), tr(linkedValueModeLabelKey(col.linked_value.mode)), tr("column-flag-generated-from", { source: `${col.linked_value.link_column} → ${col.linked_value.source_column}` }));
   else if (col.generated_from) flags.push(tr("column-flag-generated-from", { source: col.generated_from }));
   else if (col.generated) flags.push(tr("column-flag-generated"));
   if (col.system) flags.push(tr("column-flag-system"));
@@ -199,6 +199,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [newPush, setNewPush] = useState(false);
   const [newPerRow, setNewPerRow] = useState<PerRowCurrency | null>(null);
   const [newFromSource, setNewFromSource] = useState("");
+  const [newFromMode, setNewFromMode] = useState<LinkMode>(LinkMode.Lookup);
 
   const [copyDestination, setCopyDestination] = useState("");
   const [copyNewTarget, setCopyNewTarget] = useState("");
@@ -700,7 +701,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         name,
         field_type: fieldType,
         link_mode: selectedType === "link" ? newLinkMode : LinkMode.Lookup,
-        linked_value: isProjection ? { link_column: newFromLink, source_column: newFromSource } : null,
+        linked_value: isProjection ? { link_column: newFromLink, source_column: newFromSource, mode: newFromMode } : null,
         indexed: !isProjection && !compound && !newAutomaticallyIndexed && !newIsUnique && newIndexed,
         quantity_ledger: !isProjection && newQuantityLedger,
         boolean_ledger: isProjection ? 0 as const : newBooleanLedger,
@@ -721,6 +722,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
     setNewName("");
     setNewLinkMode(LinkMode.Lookup);
+    setNewFromMode(LinkMode.Lookup);
     setNewCurrency("");
     setNewPerRow(null); setNewConversion(null); setNewPush(false);
     setNewIndexed(false);
@@ -1624,6 +1626,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                               ))}
                             </SelectContent>
                           </Select>
+                          <Label>{tr("link-mode")}</Label>
+                          <Select value={String(newFromMode)} onValueChange={(value) => setNewFromMode(value === "1" ? LinkMode.Copied : LinkMode.Lookup)}>
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="0">{tr("linked-value-mode-lookup")}</SelectItem>
+                              <SelectItem value="1">{tr("linked-value-mode-copied")}</SelectItem>
+                            </SelectContent>
+                          </Select>
                         </div>
                       )}
                       {newTypeRequiresCurrency && (
@@ -2358,7 +2368,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     {col.name}
                   </span>
                   <div className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">
-                    {col.linked_value ? tr("builder-from-type") : `${col.field_type}${col.field_type.startsWith("link(") ? ` · ${tr(linkModeLabelKey(col.link_mode))}` : ""}`}
+                    {col.linked_value ? `${tr("builder-from-type")} · ${tr(linkedValueModeLabelKey(col.linked_value.mode))}` : `${col.field_type}${col.field_type.startsWith("link(") ? ` · ${tr(linkModeLabelKey(col.link_mode))}` : ""}`}
                   </div>
                   <Input
                     value={stagedAliases[col.column_id] ?? col.name}

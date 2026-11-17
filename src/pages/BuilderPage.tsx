@@ -1,4 +1,4 @@
-import { LinkMode, linkModeLabelKey } from "@/lib/linkMode";
+import { LinkMode, linkModeLabelKey, linkedValueModeLabelKey } from "@/lib/linkMode";
 import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
 import type { ConversionDefinition } from "@/api/tauri";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/components/design/LedgerPostingFields";
@@ -98,6 +98,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [pendingEnumOptions, setPendingEnumOptions] = useState("");
   const [pendingFromLink, setPendingFromLink] = useState("");
   const [pendingFromSource, setPendingFromSource] = useState("");
+  const [pendingFromMode, setPendingFromMode] = useState<LinkMode>(LinkMode.Lookup);
   const [pendingCurrency, setPendingCurrency] = useState("");
   const conversionCurrency = newProfile ? accountingCurrency : modules.configuration?.accounting_currency ?? "";
   const [pendingConversion, setPendingConversion] = useState<ConversionDefinition | null>(null);
@@ -282,13 +283,13 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     const postable = !global && POSTABLE_TYPES.has(t) && !pendingQuantityLedger && !pendingBooleanLedger;
     if (!isProjection && pendingQuantityLedger && !allowsQL) { showErrorDialog(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
     setColumns((prev) => [...prev, {
-      name, field_type: fieldType, link_mode: t === "link" ? pendingLinkMode : LinkMode.Lookup, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource } : null, indexed: !isProjection && !isCompound && !automaticallyIndexed && !pendingIsUnique && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, boolean_ledger: isProjection ? 0 : pendingBooleanLedger, required: !isCompound && pendingRequired, unique: pendingIsUnique, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
+      name, field_type: fieldType, link_mode: t === "link" ? pendingLinkMode : LinkMode.Lookup, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource, mode: pendingFromMode } : null, indexed: !isProjection && !isCompound && !automaticallyIndexed && !pendingIsUnique && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, boolean_ledger: isProjection ? 0 : pendingBooleanLedger, required: !isCompound && pendingRequired, unique: pendingIsUnique, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
       conversion: t === "money" && pendingConversion ? { ...pendingConversion, target_currency: pendingConversion.target_currency || conversionCurrency } : null,
       pushes: postable && pendingPush, ledger_postings: [],
       row_currency: requiresCurrency && !isProjection && pendingPerRow ? rowCurrencyDefinition(pendingPerRow) : null,
     }]);
-    setPendingName(""); setPendingLinkMode(LinkMode.Lookup); setPendingLinkTarget(""); setPendingEnumOptions(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingPerRow(null); setPendingConversion(null); setPendingPush(false); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingBooleanLedger(0); setPendingRequired(false); setPendingUnique(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
+    setPendingName(""); setPendingLinkMode(LinkMode.Lookup); setPendingLinkTarget(""); setPendingEnumOptions(""); setPendingFromLink(""); setPendingFromSource(""); setPendingFromMode(LinkMode.Lookup); setPendingCurrency(""); setPendingPerRow(null); setPendingConversion(null); setPendingPush(false); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingBooleanLedger(0); setPendingRequired(false); setPendingUnique(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
   }
 
   /** Stages a link column to `target`, for a ledger push that needs one. */
@@ -771,6 +772,14 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     ))}
                   </SelectContent>
                 </Select>
+                <Label>{tr("link-mode")}</Label>
+                <Select value={String(pendingFromMode)} onValueChange={(value) => setPendingFromMode(value === "1" ? LinkMode.Copied : LinkMode.Lookup)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="0">{tr("linked-value-mode-lookup")}</SelectItem>
+                    <SelectItem value="1">{tr("linked-value-mode-copied")}</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             )}
             {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && (
@@ -895,7 +904,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     {col.name}
                   </span>
                   <span className="min-w-0 w-full break-words text-sm text-muted-foreground sm:w-[200px]">
-                    {col.linked_value ? `${tr("builder-from-type")}: ${col.linked_value.link_column} → ${col.linked_value.source_column}` : `${col.field_type}${col.field_type.startsWith("link(") ? ` · ${tr(linkModeLabelKey(col.link_mode))}` : ""}`}
+                    {col.linked_value ? `${tr("builder-from-type")}: ${col.linked_value.link_column} → ${col.linked_value.source_column} · ${tr(linkedValueModeLabelKey(col.linked_value.mode))}` : `${col.field_type}${col.field_type.startsWith("link(") ? ` · ${tr(linkModeLabelKey(col.link_mode))}` : ""}`}
                   </span>
                   <div className="flex w-full items-center sm:w-[170px]">
                     {indexable ? (

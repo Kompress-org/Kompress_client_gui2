@@ -182,7 +182,7 @@ export type SearchTableResponse = { hits: SearchHit[]; total_count: number };
 export type ReindexResponse = { row_count: number; affected_tables: number };
 export type GeneratedColumnAlias = { generated_name: string; alias: string };
 import type { LinkMode } from "@/lib/linkMode";
-export type LinkedValueDefinition = { link_column: string; source_column: string };
+export type LinkedValueDefinition = { link_column: string; source_column: string; mode: LinkMode };
 export type TableColumnDefinition = {
   name: string;
   field_type?: string;

@@ -59,6 +59,7 @@ mod tests {
                     linked_value: Some(LinkedValueDefinition {
                         link_column: "C.Zakazky".into(),
                         source_column: "Odberatel".into(),
+                        ..Default::default()
                     }),
                     ..Default::default()
                 },

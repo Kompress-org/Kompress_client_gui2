@@ -7,7 +7,7 @@ export type TableCreationDraft = {
     name: string;
     field_type: string;
     link_mode?: LinkMode;
-    linked_value: { link_column: string; source_column: string } | null;
+    linked_value: { link_column: string; source_column: string; mode: LinkMode } | null;
     indexed: boolean;
     quantity_ledger: boolean;
     required: boolean;
@@ -91,7 +91,8 @@ export function parseBlueprintDraft(json: string): any {
         || !["Lookup", "Copied"].includes(link.mode)
         || Object.keys(link).some((key) => !["physical_column", "target_table", "target_global", "mode"].includes(key)))
       || table.projections.some((projection: any) => !projection || [projection.output_physical_column, projection.link_physical_column, projection.source_physical_column].some((name) => typeof name !== "string")
-        || Object.keys(projection).some((key) => !["output_physical_column", "link_physical_column", "source_physical_column"].includes(key)))
+        || !["Lookup", "Copied"].includes(projection.mode)
+        || Object.keys(projection).some((key) => !["output_physical_column", "link_physical_column", "source_physical_column", "mode"].includes(key)))
       || table.columns.some((column: any, index: number) => !column
         || typeof column.physical_name !== "string" || typeof column.display_name !== "string" || typeof column.field_type !== "string"
         || table.columns_json[index]?.name !== column.display_name
@@ -177,7 +178,8 @@ export function blueprintTableDraft(blueprint: any, tableIndex: number, typeMeta
       const sourceTable = blueprint.tables.find((candidate: any) => candidate.global === link.target_global && candidate.name.toLowerCase() === link.target_table.toLowerCase());
       const sourceColumn = sourceTable?.columns.find((candidate: any) => candidate.physical_name === projection.source_physical_column);
       if (!sourceColumn) unsupported(column.display_name);
-      add(column.display_name, "", stored(physical), { link_column: mapping(projection.link_physical_column).display_name, source_column: sourceColumn.display_name });
+      add(column.display_name, "", stored(physical), { link_column: mapping(projection.link_physical_column).display_name, source_column: sourceColumn.display_name,
+        mode: projection.mode === "Copied" ? LinkMode.Copied : LinkMode.Lookup });
     } else {
       const link = table.links.find((candidate: any) => candidate.physical_column === physical);
       if (link && link.mode !== "Lookup" && link.mode !== "Copied") unsupported(`${column.display_name}: mode`);

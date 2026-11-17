@@ -1,5 +1,5 @@
 import type { LinkMode } from "./linkMode.ts";
-import type { ConversionDefinition, LedgerPostingDefinition, RowCurrencyDefinition } from "@/api/tauri";
+import type { ConversionDefinition, LedgerPostingDefinition, LinkedValueDefinition, RowCurrencyDefinition } from "@/api/tauri";
 
 export type PhysicalColumn = {
   column_id: string;
@@ -7,7 +7,7 @@ export type PhysicalColumn = {
   field_type: string;
   link_mode?: LinkMode;
   generated_from: string;
-  linked_value?: { link_column: string; source_column: string };
+  linked_value?: LinkedValueDefinition;
   system: boolean;
   removable: boolean;
 };
@@ -16,7 +16,7 @@ export type NewPhysicalColumn = {
   name: string;
   field_type: string;
   link_mode?: LinkMode;
-  linked_value: { link_column: string; source_column: string } | null;
+  linked_value: LinkedValueDefinition | null;
   indexed: boolean;
   quantity_ledger: boolean;
   boolean_ledger: 0 | 1 | 2;

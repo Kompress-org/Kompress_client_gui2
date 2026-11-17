@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { initialPhysicalEntries, physicalReplacement, physicalRoot, type NewPhysicalColumn, type PhysicalColumn } from "./physicalDefinition.ts";
+import { LinkMode } from "./linkMode.ts";
 
 function existing(column_id: string, name: string, extra: Partial<PhysicalColumn> = {}): PhysicalColumn {
   return { column_id, name, field_type: "text", generated_from: "", system: false, removable: true, ...extra };
@@ -37,11 +38,11 @@ test("system fields and generated companions are not sent as separate retained c
 
 test("stored linked values remain roots while their own companions follow them", () => {
   const columns = [existing("1", "partner"), existing("2", "Address", {
-    generated_from: "partner.address", linked_value: { link_column: "partner", source_column: "address" },
+    generated_from: "partner.address", linked_value: { link_column: "partner", source_column: "address", mode: LinkMode.Lookup },
   }), existing("3", "Address country", {
-    generated_from: "Address", linked_value: { link_column: "partner", source_column: "country" },
+    generated_from: "Address", linked_value: { link_column: "partner", source_column: "country", mode: LinkMode.Lookup },
   }), existing("4", "Unrelated", {
-    generated_from: "Address", linked_value: { link_column: "other", source_column: "country" },
+    generated_from: "Address", linked_value: { link_column: "other", source_column: "country", mode: LinkMode.Lookup },
   })];
   assert.deepEqual(initialPhysicalEntries(columns).map((row) => row.column.name), ["partner", "Address", "Unrelated"]);
 });
@@ -57,10 +58,10 @@ test("invalid, imprecise and duplicate identities are rejected before invocation
 test("linked values send inferred-type definitions and removals omit only removed IDs", () => {
   const [a] = initialPhysicalEntries([existing("101", "A")]);
   const result = physicalReplacement([a, { kind: "new", key: "projection", column: {
-    ...added, linked_value: { link_column: "partner", source_column: "name" },
+    ...added, linked_value: { link_column: "partner", source_column: "name", mode: LinkMode.Copied },
   } }]);
   assert.deepEqual(result.columns[1], { column: { NewColumn: {
-    name: "X", linked_value: { link_column: "partner", source_column: "name" }, required: false,
+    name: "X", linked_value: { link_column: "partner", source_column: "name", mode: LinkMode.Copied }, required: false,
   } } });
   assert.deepEqual(physicalReplacement([]), { columns: [] });
 });

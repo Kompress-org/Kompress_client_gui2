@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { blueprintTableDependencies, blueprintTableDraft, blueprintTableStatus, parseBlueprintDraft } from "./blueprintDraft.ts";
+import { LinkMode } from "./linkMode.ts";
 
 const meta: Record<string, any> = {
   text: { declarable: true }, money: { declarable: true }, link: { declarable: true },
@@ -46,13 +47,19 @@ test("links and projections are resolved from physical references to public name
   const source = table("customers", [column("8", "Customer name")], { global: true });
   const target = table("invoices", [column("1", "Customer", "link(customers)"), column("2", "Customer title")], {
     links: [{ physical_column: "1", target_table: "customers", target_global: true, mode: "Lookup" }],
-    projections: [{ output_physical_column: "2", link_physical_column: "1", source_physical_column: "8" }],
+    projections: [{ output_physical_column: "2", link_physical_column: "1", source_physical_column: "8", mode: "Copied" }],
   });
-  const draft = blueprintTableDraft(blueprint([source, target]), 1, meta);
+  const valid = blueprint([source, target]);
+  const draft = blueprintTableDraft(parseBlueprintDraft(JSON.stringify(valid)), 1, meta);
   assert.equal(draft.columns[0].field_type, "link(customers)");
-  assert.deepEqual(draft.columns[1].linked_value, { link_column: "Customer", source_column: "Customer name" });
+  assert.deepEqual(draft.columns[1].linked_value, { link_column: "Customer", source_column: "Customer name", mode: LinkMode.Copied });
   assert.equal(draft.columns[1].field_type, "");
   assert.deepEqual(blueprintTableDependencies(target), ["global.customers"]);
+  for (const invalidMode of [undefined, null, 0, 1, "copied", "Other"]) {
+    const invalid = structuredClone(valid);
+    invalid.tables[1].projections[0].mode = invalidMode;
+    assert.throws(() => parseBlueprintDraft(JSON.stringify(invalid)), /blueprint-invalid-draft/);
+  }
 });
 
 test("phone and IBAN companions become generated aliases instead of explicit columns", () => {
@@ -257,7 +264,7 @@ test("link modes are required, strict and preserved in creation drafts", () => {
 
 test("projections reject unknown contract fields", () => {
   const invalid = blueprint([table("notes", [], { projections: [{
-    output_physical_column: "2", link_physical_column: "1", source_physical_column: "8", unknown: true,
+    output_physical_column: "2", link_physical_column: "1", source_physical_column: "8", mode: "Lookup", unknown: true,
   }] })]);
   assert.throws(() => parseBlueprintDraft(JSON.stringify(invalid)), /blueprint-invalid-draft/);
 });
