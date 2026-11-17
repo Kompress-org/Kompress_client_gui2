@@ -25,7 +25,7 @@ export type BlueprintCreatedTable = { name: string; profile: string; global: boo
 
 export type BlueprintSource = {
   blueprint: any;
-  filePath?: string;
+  filePath: string;
   target: string;
   returnTo: string;
   created?: Record<number, BlueprintCreatedTable>;

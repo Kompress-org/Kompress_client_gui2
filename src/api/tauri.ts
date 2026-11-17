@@ -563,8 +563,8 @@ export const api = {
   planProfileBlueprintImport: (payload: any) => invoke<any>("plan_profile_blueprint_import", { payload }),
   importProfileBlueprint: (payload: any) => invoke<any>("import_profile_blueprint", { payload }),
   readBlueprint: (path: string) => invoke<any>("read_blueprint", { path }),
-  blueprintTableDraft: (blueprint: any, tableIndex: number) =>
-    invoke<TableCreationDraft>("blueprint_table_draft", { blueprint, tableIndex }),
+  blueprintTableDraft: (path: string, tableIndex: number) =>
+    invoke<TableCreationDraft>("blueprint_table_draft", { path, tableIndex }),
   getColumnHistory: (profileName: string, tableName?: string) => invoke<any>("get_column_history", { profileName, tableName }),
   setColumnPresentation: (payload: any) => invoke<any>("set_column_presentation", { payload }),
   setRowDisplayColumns: (payload: any) => invoke<any>("set_row_display_columns", { payload }),

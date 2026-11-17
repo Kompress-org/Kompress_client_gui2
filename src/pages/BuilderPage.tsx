@@ -224,7 +224,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       setSharedProfileName(String(tree.shared_profile_name ?? tree.sharedProfileName ?? ""));
       if (!initialSource && !profile && profs[0]) setProfile(profs[0]);
       if (initialSource && tableIndex !== undefined) {
-        const draft = await api.blueprintTableDraft(initialSource.blueprint, tableIndex);
+        const draft = await api.blueprintTableDraft(initialSource.filePath, tableIndex);
         const target = initialSource.target || ws.selectedProfile || profs[0] || "";
         setTableName(draft.tableName);
         setGlobal(draft.global);

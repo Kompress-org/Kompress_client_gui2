@@ -31,7 +31,7 @@ test("dependencies leave out the table itself and its accounting account", () =>
 });
 
 test("a table created from a blueprint is complete on return, including an adjusted name", () => {
-  const source = { blueprint: blueprint([table("notes", [])]), target: "billing", returnTo: "/profile-settings",
+  const source = { blueprint: blueprint([table("notes", [])]), filePath: "notes.komp-ac-profile.json", target: "billing", returnTo: "/profile-settings",
     created: { 0: { name: "my_notes", profile: "billing", global: false } } };
   assert.deepEqual(blueprintTableStatus(source, 0, "billing").existing, source.created[0]);
   assert.deepEqual(blueprintTableStatus(source, 0, "billing", [source.created[0]]).existing, source.created[0]);

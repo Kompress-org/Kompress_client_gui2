@@ -1,10 +1,11 @@
 //! Reads profile blueprint files and turns their tables into builder drafts.
 //! The server checks a blueprint again when it plans or imports it.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 use common::blueprint::{Blueprint, ColumnContract, ParseError, TableContract};
 use common::field_type::{AccountingField, FieldType};
+use common::proto::komp_ac::table_definition::ColumnTypeSpelling;
 use common::proto::komp_ac::table_definition::list_column_types_response::ColumnType;
 use common::proto::komp_ac::table_definition::list_column_types_response::column_type::GeneratedColumn;
 use serde::Serialize;
@@ -94,13 +95,15 @@ fn unsupported<T>(detail: impl Into<String>) -> Result<T, Unsupported> {
     Err(Unsupported(detail.into()))
 }
 
-/// Builds the create-table draft for the table at `table_index`.
+/// Builds the create-table draft for the table at `table_index` of the
+/// blueprint file at `path`.
 #[tauri::command]
 pub async fn blueprint_table_draft(
     state: State<'_, AppState>,
-    blueprint: Blueprint,
+    path: String,
     table_index: usize,
 ) -> Result<TableCreationDraft, String> {
+    let blueprint = read_blueprint(path)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -133,14 +136,10 @@ fn table_draft(
     if !table.ledger_postings.is_empty() {
         return unsupported("ledger_postings");
     }
-    let meta = types
-        .iter()
-        .map(|kind| (kind.name.trim().to_lowercase(), kind))
-        .collect::<HashMap<_, _>>();
     let indexes = string_list(&table.indexes_json)?;
     let mut draft = Draft {
         table,
-        meta: &meta,
+        types,
         indexes: &indexes,
         aliases: BTreeMap::new(),
         consumed: HashSet::new(),
@@ -326,7 +325,7 @@ fn table_draft(
 
 struct Draft<'a> {
     table: &'a TableContract,
-    meta: &'a HashMap<String, &'a ColumnType>,
+    types: &'a [ColumnType],
     indexes: &'a [String],
     aliases: BTreeMap<String, String>,
     consumed: HashSet<String>,
@@ -356,8 +355,7 @@ impl<'a> Draft<'a> {
     }
 
     fn generated(&self, field_type: &FieldType) -> Vec<&'a GeneratedColumn> {
-        self.meta
-            .get(field_type.name())
+        column_type(self.types, field_type)
             .map(|kind| kind.generated_columns.iter().collect())
             .unwrap_or_default()
     }
@@ -373,7 +371,7 @@ impl<'a> Draft<'a> {
     ) -> Result<(), Unsupported> {
         let meta = field_type
             .as_ref()
-            .and_then(|field_type| self.meta.get(field_type.name()));
+            .and_then(|field_type| column_type(self.types, field_type));
         if linked_value.is_none() && !meta.is_some_and(|meta| meta.declarable) {
             let spelling = field_type.as_ref().map(ToString::to_string).unwrap_or_default();
             return unsupported(format!("{name}: {spelling}"));
@@ -414,6 +412,17 @@ impl<'a> Draft<'a> {
         self.consumed.insert(column.physical_name.clone());
         Ok(())
     }
+}
+
+/// The server's description of `field_type`. A bare type is matched by its
+/// name; a link or an enum ledger by the spelling taking its arguments.
+fn column_type<'a>(types: &'a [ColumnType], field_type: &FieldType) -> Option<&'a ColumnType> {
+    types.iter().find(|kind| match kind.spelling() {
+        ColumnTypeSpelling::Bare => FieldType::parse(&kind.name)
+            .is_ok_and(|declared| declared.same_type(field_type)),
+        ColumnTypeSpelling::Link => matches!(field_type, FieldType::Link(_)),
+        ColumnTypeSpelling::Options => matches!(field_type, FieldType::EnumLedger(_)),
+    })
 }
 
 /// The accounting columns of a table, by role, when it posts to accounting.
@@ -475,7 +484,10 @@ mod tests {
         vec![
             kind("text", false, &[]),
             kind("money", false, &[]),
-            kind("link", false, &[]),
+            ColumnType {
+                spelling: ColumnTypeSpelling::Link.into(),
+                ..kind("link", false, &[])
+            },
             kind("phone", false, &[("phone_ext", "phone_extension")]),
             kind("iban", false, &[("iban_bban", "iban_bban")]),
             kind("account", false, &[("Account currency", "account_currency")]),
