@@ -1,4 +1,4 @@
-import { LinkMode, linkModeLabelKey, linkedValueModeLabelKey } from "@/lib/linkMode";
+import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/lib/linkMode";
 import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
 import type { ConversionDefinition } from "@/api/tauri";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/components/design/LedgerPostingFields";
@@ -709,7 +709,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   </SelectContent>
                 </Select>
                 <Label>{tr("link-mode")}</Label>
-                <Select value={String(pendingLinkMode)} onValueChange={(value) => setPendingLinkMode(value === "1" ? LinkMode.Copied : LinkMode.Lookup)}>
+                <Select value={String(pendingLinkMode)} onValueChange={(value) => setPendingLinkMode(linkModeFromSelect(value))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="0">{tr("link-mode-lookup")}</SelectItem>
@@ -773,7 +773,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   </SelectContent>
                 </Select>
                 <Label>{tr("link-mode")}</Label>
-                <Select value={String(pendingFromMode)} onValueChange={(value) => setPendingFromMode(value === "1" ? LinkMode.Copied : LinkMode.Lookup)}>
+                <Select value={String(pendingFromMode)} onValueChange={(value) => setPendingFromMode(linkModeFromSelect(value))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="0">{tr("linked-value-mode-lookup")}</SelectItem>

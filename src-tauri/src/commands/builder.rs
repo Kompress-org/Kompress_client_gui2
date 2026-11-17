@@ -55,6 +55,17 @@ pub(super) fn validate_column_link_modes(
                 return Err("Only LINK columns may be COPIED".into());
             }
         }
+        if let Some(linked) = &column.linked_value {
+            let value = LinkMode::try_from(linked.mode).map_err(crate::commands::command_error)?;
+            if let Some(link) = columns.iter().find(|candidate| candidate.name == linked.link_column)
+                && !LinkMode::try_from(link.link_mode).map_err(crate::commands::command_error)?.carries(value)
+            {
+                return Err(format!(
+                    "Linked value '{}' must be COPIED because link '{}' is COPIED",
+                    column.name, linked.link_column
+                ));
+            }
+        }
     }
     Ok(())
 }
@@ -92,7 +103,15 @@ mod tests {
             ..Default::default()
         };
         validate_column_link_modes(&[projection.clone()]).unwrap();
-        assert_eq!(serde_json::to_value(projection).unwrap()["linked_value"],
+        assert_eq!(serde_json::to_value(&projection).unwrap()["linked_value"],
             serde_json::json!({ "link_column": "Customer", "source_column": "Name", "mode": LinkMode::Copied as i32 }));
+        let copied_link = ColumnDefinition {
+            name: "Customer".into(), field_type: "link(customers)".into(), link_mode: LinkMode::Copied as i32,
+            ..Default::default()
+        };
+        validate_column_link_modes(&[copied_link.clone(), projection.clone()]).unwrap();
+        let mut lookup_value = projection;
+        lookup_value.linked_value.as_mut().unwrap().mode = LinkMode::Lookup as i32;
+        assert!(validate_column_link_modes(&[copied_link, lookup_value]).is_err());
     }
 }

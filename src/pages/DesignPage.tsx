@@ -1,4 +1,4 @@
-import { LinkMode, linkModeLabelKey, linkedValueModeLabelKey } from "@/lib/linkMode";
+import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/lib/linkMode";
 import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
 import type { ConversionDefinition, TableDeletionPlan } from "@/api/tauri";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/components/design/LedgerPostingFields";
@@ -1572,7 +1572,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                             </SelectContent>
                           </Select>
                           <Label>{tr("link-mode")}</Label>
-                          <Select value={String(newLinkMode)} onValueChange={(value) => setNewLinkMode(value === "1" ? LinkMode.Copied : LinkMode.Lookup)}>
+                          <Select value={String(newLinkMode)} onValueChange={(value) => setNewLinkMode(linkModeFromSelect(value))}>
                             <SelectTrigger><SelectValue /></SelectTrigger>
                             <SelectContent>
                               <SelectItem value="0">{tr("link-mode-lookup")}</SelectItem>
@@ -1627,7 +1627,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                             </SelectContent>
                           </Select>
                           <Label>{tr("link-mode")}</Label>
-                          <Select value={String(newFromMode)} onValueChange={(value) => setNewFromMode(value === "1" ? LinkMode.Copied : LinkMode.Lookup)}>
+                          <Select value={String(newFromMode)} onValueChange={(value) => setNewFromMode(linkModeFromSelect(value))}>
                             <SelectTrigger><SelectValue /></SelectTrigger>
                             <SelectContent>
                               <SelectItem value="0">{tr("linked-value-mode-lookup")}</SelectItem>
