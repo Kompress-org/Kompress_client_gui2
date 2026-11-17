@@ -21,7 +21,7 @@ import { lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, 
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type SearchField } from "@/api/tauri";
 import { useCustomEshopAvailability } from "@/features/eshop/useCustomEshopAvailability";
-import { useAuth, useWorkspace, type RecordBuffer } from "@/stores/app";
+import { useAuth, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/stores/app";
 import { LinkPicker } from "@/components/picker/LinkPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -295,6 +295,10 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
   const loadGenerationRef = useRef(0);
   const journalRequestRef = useRef(0);
   const pendingNewRowRef = useRef("");
+  const pendingCarryRef = useRef<InitialCarry | undefined>(undefined);
+  const handledRequestRef = useRef(0);
+  // A buffer still dirty when its editor opens was left with an unsaved entry: bring it back.
+  const resumeDraftRef = useRef(buffer.dirty && !buffer.request);
   const pendingFieldEditorRef = useRef<number | null>(null);
   const activeLabelRef = useRef<HTMLDivElement>(null);
   const runCommandRef = useRef<(id: string) => void>(() => undefined);
@@ -423,12 +427,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
     setJournalLoading(false);
     setJournalError("");
   }
-
-  useEffect(() => {
-    if (!isActive) return;
-    document.documentElement.setAttribute("data-dirty", dirty ? "true" : "false");
-    return () => document.documentElement.setAttribute("data-dirty", "false");
-  }, [dirty, isActive]);
 
   useEffect(() => {
     if (busy || !form?.hasUnsavedChanges || !auth.serverId || !auth.userId) return;
@@ -641,9 +639,11 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
       const requestedNewRow = pendingNewRowRef.current === `${profile}/${table}`;
       if (requestedNewRow) {
         pendingNewRowRef.current = "";
-        if (buffer.initialCarry) next.activeFilter = buffer.initialCarry.filter;
+        const carry = pendingCarryRef.current;
+        pendingCarryRef.current = undefined;
+        if (carry) next.activeFilter = carry.filter;
         beginNewRow(next);
-        if (buffer.initialCarry) applyCarryMappings(next, buffer.initialCarry.mappings, buffer.initialCarry.sources);
+        if (carry) applyCarryMappings(next, carry.mappings, carry.sources);
         clearCommittedRowLedger();
         setEditing(recordAccess.canInsert);
       } else if (!next.id) {
@@ -761,16 +761,55 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
     // Capture the target from this render. React StrictMode may run this
     // effect setup twice; both setups must load the same row, never one exact
     // row followed by the table's last row.
-    if (buffer.newRecord) pendingNewRowRef.current = `${profile}/${table}`;
-    const initialTarget = buffer.id
-      ? exactRecordTarget(profile, table, buffer.id, buffer.version)
-      : undefined;
+    const request = buffer.request;
+    if (request) {
+      handledRequestRef.current = request.sequence;
+      ws.updateRecordBuffer(buffer.key, { request: undefined });
+    }
+    const initialTarget = request
+      ? request.kind === "record" ? request.target : undefined
+      : buffer.id ? exactRecordTarget(profile, table, buffer.id, buffer.version) ?? undefined : undefined;
+    pendingNewRowRef.current = (request ? request.kind === "new" : buffer.newRecord) ? `${profile}/${table}` : "";
+    pendingCarryRef.current = request?.kind === "new" ? request.initialCarry : undefined;
     // A filter belongs to its table.
     recordFilterRef.current = null;
     setRecordFilter(null);
-    loadRecord(initialTarget ?? undefined);
+    loadRecord(initialTarget);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [table, profile, navigationMode, navigationConfigPath]);
+
+  // Opening a record or a new entry of this table reuses this buffer; unsaved work is kept as a draft.
+  useEffect(() => {
+    const request = buffer.request;
+    if (!request || request.sequence === handledRequestRef.current || navigationConfigPath !== `${profile}/${table}`) return;
+    handledRequestRef.current = request.sequence;
+    ws.updateRecordBuffer(buffer.key, { request: undefined });
+    openRequest(request);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buffer.request, navigationConfigPath]);
+
+  function openRequest(request: RecordBufferRequest) {
+    if (buffer.saving) { setError(tr("record-buffer-wait-for-save")); return; }
+    if (viewMode === "grid" && gridDirty) { setError(tr("msg-unsaved-changes-save-or-discard-first")); return; }
+    const current = formRef.current;
+    if (current?.hasUnsavedChanges) {
+      if (!persistDraft(current)) { setError(tr("msg-unsaved-changes-save-or-discard-first")); return; }
+      pricing.reset();
+      setPricingLinks({ key: "", values: {} });
+    }
+    setViewMode("form");
+    pendingNewRowRef.current = request.kind === "new" ? `${profile}/${table}` : "";
+    pendingCarryRef.current = request.kind === "new" ? request.initialCarry : undefined;
+    void loadRecord(request.kind === "record" ? request.target : undefined);
+  }
+
+  useEffect(() => {
+    if (!resumeDraftRef.current || busy || !form) return;
+    resumeDraftRef.current = false;
+    const draft = recoverableDrafts.find((candidate) => candidate.recordId === (form.id || newDraftRecordId));
+    if (draft) restoreDraft(draft);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busy, form, recoverableDrafts]);
 
   // A table bound to the eshop first receives the shop's changes, so editing
   // starts from current data. Saving is still guarded by the shop's version.
@@ -1976,7 +2015,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
 
   async function leaveRecord(path: string | number) {
     if (!await confirmDiscardUnsavedChanges()) return;
-    if (formRef.current?.hasUnsavedChanges) clearDraft(formRef.current);
     if (typeof path === "number") nav(path); else nav(path);
   }
 

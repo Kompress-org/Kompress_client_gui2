@@ -59,6 +59,18 @@ export async function confirmUnsavedChanges(dirty: boolean): Promise<boolean> {
   });
 }
 
+/** Edits on the page on screen that leaving it would lose. Record buffers keep theirs. */
+function pageHasUnsavedChanges(): boolean {
+  return document.querySelector("[data-dirty='true']") !== null;
+}
+
+function waitForSavingBuffers(): boolean {
+  if (!hasSavingRecordBuffer(useWorkspace.getState().recordBuffers)) return true;
+  showErrorDialog(tr("record-buffer-wait-for-save"), tr("msg-error"));
+  return false;
+}
+
+/** Leaving a page. Open record buffers stay open and keep their unsaved entries. */
 export async function confirmDiscardUnsavedChanges(dirtyOverride?: boolean): Promise<boolean> {
   if (!await confirmLeaveUnsavedChanges(dirtyOverride)) return false;
   discardUnsavedChanges(dirtyOverride);
@@ -66,20 +78,33 @@ export async function confirmDiscardUnsavedChanges(dirtyOverride?: boolean): Pro
 }
 
 export async function confirmLeaveUnsavedChanges(dirtyOverride?: boolean): Promise<boolean> {
-  const buffers = useWorkspace.getState().recordBuffers;
-  if (dirtyOverride === undefined && hasSavingRecordBuffer(buffers)) {
-    showErrorDialog(tr("record-buffer-wait-for-save"), tr("msg-error"));
-    return false;
+  if (dirtyOverride === undefined) {
+    if (!waitForSavingBuffers()) return false;
+    persistRecordBuffers();
   }
-  const dirty = dirtyOverride ?? hasUnsavedWorkspaceChanges();
-  if (!dirty) return true;
-  return await confirmUnsavedChanges(dirty);
+  return await confirmUnsavedChanges(dirtyOverride ?? pageHasUnsavedChanges());
 }
 
 export function discardUnsavedChanges(dirtyOverride?: boolean): void {
-  if (!(dirtyOverride ?? hasUnsavedWorkspaceChanges())) return;
+  if (!(dirtyOverride ?? pageHasUnsavedChanges())) return;
   discardHandlers.forEach((handler) => handler());
-  if (dirtyOverride !== undefined) return;
+}
+
+/** Closing the whole workspace (sign-out, switching connection): record buffers are lost too. */
+export async function confirmDiscardWorkspaceChanges(): Promise<boolean> {
+  if (!await confirmLeaveWorkspace()) return false;
+  discardWorkspaceChanges();
+  return true;
+}
+
+export async function confirmLeaveWorkspace(): Promise<boolean> {
+  if (!waitForSavingBuffers()) return false;
+  return await confirmUnsavedChanges(hasUnsavedWorkspaceChanges());
+}
+
+export function discardWorkspaceChanges(): void {
+  if (!hasUnsavedWorkspaceChanges()) return;
+  discardHandlers.forEach((handler) => handler());
   recordDiscardHandlers.forEach((handlers) => handlers.forEach((handler) => handler()));
   useWorkspace.setState((state) => ({
     recordBuffers: state.recordBuffers.map((buffer) => ({ ...buffer, dirty: false, saveError: "" })),

@@ -30,7 +30,7 @@ import { applyTypography } from "@/lib/typography";
 import { getCuratedThemes } from "@/lib/themeCatalog";
 import { ThemePreviewCard } from "@/components/ThemePreviewCard";
 import { DEFAULT_SETTINGS, settingsDraftFromResponse, type SettingsDraft } from "@/lib/settings/config";
-import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
+import { confirmDiscardWorkspaceChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { setLanguage, translate as tr, translateError, useTranslation } from "@/i18n";
 import { showErrorDialog } from "@/lib/errorDialog";
 import { uiText } from "@/lib/uiText";
@@ -763,7 +763,7 @@ export default function SettingsPage() {
               <Button
                 variant="destructive"
                 onClick={async () => {
-                  if (!await confirmDiscardUnsavedChanges()) return;
+                  if (!await confirmDiscardWorkspaceChanges()) return;
                   await api.logout();
                   auth.clear();
                   ws.clearRecordBuffers();

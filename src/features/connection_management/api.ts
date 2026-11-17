@@ -1,7 +1,7 @@
 import { invoke as rawInvoke } from "@tauri-apps/api/core";
 import { beginRequest } from "./context";
 import { createConnectionOpener, switchSavedConnection } from "./workflow";
-import { confirmLeaveUnsavedChanges, discardUnsavedChanges } from "@/lib/unsaved";
+import { confirmLeaveWorkspace, discardWorkspaceChanges } from "@/lib/unsaved";
 import { waitForWindowTheme } from "@/lib/theme";
 import type { AuthSession } from "@/api/tauri";
 async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
@@ -42,9 +42,9 @@ export const connectionsApi = {
         if (progress?.status === "running") throw new Error("Wait for the active import to finish before switching connections");
         await invoke<void>("test_saved_connection", { id });
       },
-      confirm: confirmLeaveUnsavedChanges,
+      confirm: confirmLeaveWorkspace,
       select: () => rawInvoke("select_connection", { id }),
-      discard: discardUnsavedChanges,
+      discard: discardWorkspaceChanges,
       reload: async () => { await waitForWindowTheme(); window.location.hash = "#/login"; window.location.reload(); },
     });
   },

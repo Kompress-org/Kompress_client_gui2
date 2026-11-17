@@ -32,7 +32,7 @@ import {
   STRUCT_PROFILE,
   STRUCT_VALIDATION,
 } from "@/lib/authz";
-import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges, confirmDiscardWorkspaceChanges } from "@/lib/unsaved";
 import { useTranslation } from "@/i18n";
 
 const primary: NavItem[] = [
@@ -267,7 +267,7 @@ export function Sidebar() {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={async () => {
-                    if (!await confirmDiscardUnsavedChanges()) return;
+                    if (!await confirmDiscardWorkspaceChanges()) return;
                     await api.logout();
                     auth.clear();
                     ws.clearRecordBuffers();

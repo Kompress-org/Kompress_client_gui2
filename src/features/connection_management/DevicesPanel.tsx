@@ -9,7 +9,7 @@ import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
 import { translateError } from "@/i18n";
 import { connectionsApi as api, type DeviceSession } from "./api";
-import { confirmLeaveUnsavedChanges } from "@/lib/unsaved";
+import { confirmLeaveWorkspace } from "@/lib/unsaved";
 import { twoFactor } from "@/features/two_factor/api";
 import { deviceSessionStatus } from "./workflow";
 
@@ -38,7 +38,7 @@ export function DevicesPanel() {
     if (!confirmation) return;
     const action = confirmation;
     await run(async () => {
-      if ((action.kind === "all" || (action.kind === "device" && action.session.current)) && !await confirmLeaveUnsavedChanges()) return;
+      if ((action.kind === "all" || (action.kind === "device" && action.session.current)) && !await confirmLeaveWorkspace()) return;
       if (action.kind === "all") await api.revokeAll();
       else if (action.kind === "others") await twoFactor.revokeOtherSessions();
       else await api.revoke(action.session.id);
