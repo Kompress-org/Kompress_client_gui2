@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blueprintImportTableStatuses, blueprintImportSummary, type BlueprintImportAction } from "./blueprintImportPlan.ts";
+import { blueprintImportTableStatuses, blueprintImportSummary, type BlueprintImportAction, type BlueprintTableDifferences } from "./blueprintImportPlan.ts";
 
 const action = (action: string, resource: string, detail = "server explanation"): BlueprintImportAction => ({ action, resource, detail });
 
@@ -69,4 +69,14 @@ test("table statuses distinguish kept, matching, new and conflicting tables by i
   const before = structuredClone({ actions, blueprint, keep });
   assert.deepEqual(blueprintImportTableStatuses(actions, blueprint, "target", keep), ["kept", "matches", "new", "conflict"]);
   assert.deepEqual({ actions, blueprint, keep }, before);
+});
+
+
+test("v5 table differences preserve the reported settings parts and default local scope", () => {
+  const differences: BlueprintTableDifferences = { only_in_blueprint: [], only_stored: [], changed_columns: [],
+    column_order_differs: false, other_parts: [5, 6, 7, 9] };
+  const input: BlueprintImportAction = { ...action("conflict", "profile/target/orders"), differences };
+  const blueprint = { tables: [{ name: "orders" }] };
+  assert.deepEqual(blueprintImportSummary([input], blueprint, "target").conflicts[0].differences, differences);
+  assert.deepEqual(blueprintImportTableStatuses([action("reuse", "profile/target/orders")], blueprint, "target", [{ name: "orders", global: false }]), ["kept"]);
 });

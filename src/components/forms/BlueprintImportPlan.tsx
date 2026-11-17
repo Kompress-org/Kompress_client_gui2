@@ -1,7 +1,7 @@
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { Fragment, useMemo, type ReactNode } from "react";
 import { translate as tr, translateSystemMessage, useTranslation } from "@/i18n";
-import { blueprintImportSummary, type BlueprintImportAction, type BlueprintTableDifferences, type BlueprintTablePart } from "@/lib/blueprintImportPlan";
+import { blueprintImportSummary, type BlueprintImportAction, type BlueprintTableDifferences } from "@/lib/blueprintImportPlan";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { FeedbackAlert } from "@/components/layout/FeedbackAlert";
@@ -17,7 +17,7 @@ function moduleName(id: string) {
 }
 
 function TableDifferences({ differences }: { differences: BlueprintTableDifferences }) {
-  const parts: Record<BlueprintTablePart, string> = {
+  const parts: Record<number, string> = {
     0: "blueprint-plan-part-other", 1: "blueprint-plan-part-links", 2: "blueprint-plan-part-projections",
     4: "blueprint-plan-part-conversions", 5: "blueprint-plan-part-validations",
     6: "blueprint-plan-part-scripts", 7: "blueprint-plan-part-indexes", 8: "blueprint-plan-part-settings", 9: "blueprint-plan-part-presentation",
@@ -56,6 +56,8 @@ export function BlueprintImportPlan({ actions, blueprint, target, canImport, chi
   if (blueprint.profile?.enabled_rate_sources?.length) settings.push({ label: tr("blueprint-detail-rate-sources"), value: blueprint.profile.enabled_rate_sources.join(", ") });
   for (const binding of blueprint.profile?.foreign_currency_defaults ?? []) if (binding.currency && binding.source) settings.push({ label: binding.currency, value: binding.source });
   for (const [module, count] of moduleTables) settings.push({ label: moduleName(module), value: tr("blueprint-plan-module-settings", { count }) });
+  for (const table of blueprint.module_tables ?? []) settings.push({ label: `${moduleName(table.module)} · ${table.table}`,
+    value: Object.entries(table.columns ?? {}).map(([column, settings]: [string, any]) => settings.alias ? `${column} → ${settings.alias}` : column).join(", ") });
   if (blueprint.reports?.length) settings.push({ label: tr("blueprint-plan-report-drafts"), value: blueprint.reports.length });
   return <section aria-label={tr("blueprint-plan-title")} className="space-y-4">
     <div>

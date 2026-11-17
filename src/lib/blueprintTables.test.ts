@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blueprintTableRemovalBlockers, blueprintTables, type BlueprintTable } from "./blueprintTables.ts";
+import { blueprintTables, type BlueprintTable } from "./blueprintTables.ts";
 
-const table = (name: string, global = false): BlueprintTable => ({ name, global, columns: [], links: [], scripts: [] });
-const rows = (tables: BlueprintTable[], extra = {}) => blueprintTables(JSON.stringify({
-  tables, profile: { documents_typst: { templates: [], enabled_templates: [], invoice_bindings: [], ...extra } },
-}));
+const table = (name: string, global = false): BlueprintTable => ({ name, global, columns: [], scripts: [] });
+const rows = (tables: BlueprintTable[], extra = {}) => {
+  const blueprint = {
+    format: "komp-ac-profile-blueprint", version: 5, source_profile: "source", modules: [], module_tables: [], reports: [],
+    tables, profile: { description: null, is_active: true, documents_typst: { templates: [], enabled_templates: [], invoice_bindings: [], ...extra } },
+  };
+  return blueprintTables(blueprint);
+};
 
 test("incoming links block removal by case-insensitive name and matching scope", () => {
   const owner = table("Invoices");
-  owner.links.push({ target_table: "ACCOUNTS", target_global: false });
+  owner.columns.push({ name: "Account", field_type: "link(ACCOUNTS)" });
   const result = rows([table("Accounts"), table("Accounts", true), owner]);
   assert.deepEqual(result.map(({ blockers }) => blockers), [["Invoices"], [], []]);
   assert.deepEqual(rows([table("Accounts")])[0].blockers, []);
@@ -17,7 +21,7 @@ test("incoming links block removal by case-insensitive name and matching scope",
 
 test("self-links do not prevent removal but family children do", () => {
   const root = table("Root");
-  root.links.push({ target_table: "Root", target_global: false });
+  root.columns.push({ name: "Root", field_type: "link(Root)" });
   assert.deepEqual(rows([root])[0].blockers, []);
   const child = { ...table("Child"), root_table: "ROOT" };
   assert.deepEqual(rows([root, child]).map(({ blockers }) => blockers), [["Child"], []]);
@@ -25,52 +29,56 @@ test("self-links do not prevent removal but family children do", () => {
 
 test("template roots and binding targets and sources prevent removal", () => {
   const result = rows([table("Root"), table("Target"), table("Source"), table("Source", true)], {
-    enabled_templates: [{ template_name: "Invoice", root_table: "root" }],
-    invoice_bindings: [{ template_name: "Invoice", table: "target", source_table: "source" }],
+    enabled_templates: [{ template_name: "Invoice", root_table: "root", input_table_name: "root" }],
+    invoice_bindings: [{ template_name: "Invoice", table: "target", column: "Value", field_path: "value", source_table: "source" }],
   });
   assert.deepEqual(result.map(({ blockers }) => blockers), [["Invoice"], ["Invoice"], ["Invoice"], []]);
 });
 
 test("script references block removal without matching longer table names", () => {
   const owner = table("Invoices");
-  owner.scripts.push({ script: '(lookup "profile.ACCOUNTS" "1")' });
+  owner.scripts!.push({ column: "Value", script: '(lookup "profile.ACCOUNTS" "1")' });
   assert.deepEqual(rows([table("Accounts"), table("Account"), owner]).map(({ blockers }) => blockers), [["Invoices"], [], []]);
 });
 
-test("invalid files do not crash the table list", () => {
-  for (const json of ["", "{", "null", "{}", '{"tables":[null],"enabled_templates":[],"invoice_bindings":[]}']) {
-    assert.deepEqual(blueprintTables(json), []);
-  }
+test("empty parsed blueprints have no table rows", () => {
+  assert.deepEqual(blueprintTables({ tables: [] }), []);
 });
 
 test("ACCOUNT ownership is required by accounting, ledger links and ledger scripts", () => {
-  const catalog = { ...table("Uc_Osnova"), columns: [{ field_type: "ACCOUNT" }] };
-  const accounting = { ...table("Uctovnictvo"), accounting: {} };
-  const linked = { ...table("Balances"), links: [{ target_table: "LEDGER_ACCOUNTS", target_global: false }] };
-  const scripted = { ...table("Report"), scripts: [{ script: '(steel_get_column "ledger_accounts" "id")' }] };
+  const catalog = { ...table("Uc_Osnova"), columns: [{ name: "Value", field_type: "ACCOUNT" }] };
+  const accounting = { ...table("Uctovnictvo"), columns: [{ name: "accounting", field_type: "accounting" }] };
+  const linked = { ...table("Balances"), columns: [{ name: "Account", field_type: "link(LEDGER_ACCOUNTS)" }] };
+  const scripted = { ...table("Report"), scripts: [{ column: "Value", script: '(steel_get_column "ledger_accounts" "id")' }] };
   assert.deepEqual(rows([catalog, accounting, linked, scripted])[0].blockers,
     ["Uctovnictvo", "Balances", "Report"]);
   assert.deepEqual(rows([catalog])[0].blockers, []);
 });
 
 test("money and quantity columns alone do not require an ACCOUNT catalogue", () => {
-  const catalog = { ...table("Accounts"), columns: [{ field_type: "account" }] };
-  const prices = { ...table("Prices"), columns: [{ field_type: "money" }] };
+  const catalog = { ...table("Accounts"), columns: [{ name: "Value", field_type: "account" }] };
+  const prices = { ...table("Prices"), columns: [{ name: "Value", field_type: "money" }] };
   assert.deepEqual(rows([catalog, prices])[0].blockers, []);
 });
 
 test("related aggregates protect unnamed intermediate tables on reverse FK paths", () => {
-  const source = { ...table("Source"), links: [{ target_table: "Anchor", target_global: false }],
-    scripts: [{ script: '(steel_related_count_rows "End" "Anchor")' }] };
-  const bridge = { ...table("Bridge"), links: [
-    { target_table: "Anchor", target_global: false }, { target_table: "End", target_global: false },
+  const source = { ...table("Source"), columns: [{ name: "Anchor", field_type: "link(Anchor)" }],
+    scripts: [{ column: "Value", script: '(steel_related_count_rows "End" "Anchor")' }] };
+  const bridge = { ...table("Bridge"), columns: [
+    { name: "Anchor", field_type: "link(Anchor)" }, { name: "End", field_type: "link(End)" },
   ] };
   const result = rows([source, table("Anchor"), bridge, table("End"), table("Unrelated")]);
   assert.deepEqual(result[2].blockers, ["Source"]);
   assert.deepEqual(result[4].blockers, []);
   const globals = [source, table("Anchor"), bridge, table("End")].map((item) => ({
-    ...item, global: true, links: item.links.map((link) => ({ ...link, target_global: true })),
+    ...item, global: true,
   }));
   assert.deepEqual(rows(globals)[2].blockers, ["Source"]);
   assert.deepEqual(rows([table("Anchor"), bridge, table("End")])[1].blockers, []);
+});
+
+test("omitted global defaults and shared declarations resolve incoming links", () => {
+  const target = { name: "Countries", global: true, columns: [] };
+  const owner = { name: "Invoices", columns: [{ name: "Country", field_type: "link(Countries)" }] };
+  assert.deepEqual(rows([target, owner]).map(({ blockers }) => blockers), [["Invoices"], []]);
 });

@@ -1,73 +1,45 @@
-import { blueprintDocuments } from "./blueprintDraft.ts";
+import { blueprintDocuments, blueprintTableLinks } from "./blueprintDraft.ts";
 
 export function blueprintValidationRules(config: any): Record<string, unknown> {
-  if (!config || typeof config !== "object" || Array.isArray(config)) return {};
-  const rules: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(config)) {
-    if (key === "data_key" || key === "locked" || value == null || value === "") continue;
-    if ((key === "required" || key === "external_validation_enabled") && value === false) continue;
-    if (Array.isArray(value) && !value.length) continue;
-    if (key === "limits") {
-      const limits = value as Record<string, unknown>;
-      const active = Object.fromEntries(Object.entries(limits).filter(([name, item]) => item != null
-        && (name === "min" || name === "max" ? item !== 0 : name !== "count_mode")));
-      if (Object.keys(active).length) rules.limits = { ...active, ...(limits.count_mode != null ? { count_mode: limits.count_mode } : {}) };
-    } else if (key === "allowed_values") {
-      const allowed = value as { values?: unknown[] };
-      if (allowed.values?.length) rules.allowed_values = value;
-    } else {
-      rules[key] = value;
-    }
-  }
-  return rules;
-}
-
-export function blueprintColumnLabel(table: any, physicalName: string): string {
-  return table?.columns?.find((column: any) => column.physical_name === physicalName)?.display_name ?? physicalName;
+  return config && typeof config === "object" && !Array.isArray(config) ? { ...config } : {};
 }
 
 export function blueprintContents(blueprint: any, selectedTables?: any[], selectedBindings?: any[]) {
   const documents = blueprintDocuments(blueprint);
   const allTables: any[] = blueprint.tables ?? [];
   const tables = selectedTables ?? allTables;
-  const tableLabel = (table: any) => `${table.global ? "global." : ""}${table.name}`;
-  const findTable = (name: string, global: boolean) => allTables.find((table) => table.global === global && table.name.toLowerCase() === name.toLowerCase());
+  const tableLabel = (table: any) => table.module ? `${table.module} · ${table.table}` : `${table.global ? "global." : ""}${table.name}`;
   return {
     scripts: tables.flatMap((table) => ((table.scripts ?? []) as any[]).map((script: any) => ({
-      table: tableLabel(table), column: blueprintColumnLabel(table, script.target_column), definition: script,
+      table: tableLabel(table), column: script.column, definition: script,
     }))),
     validations: tables.flatMap((table) => ((table.validations ?? []) as any[]).map((validation: any) => ({
-      table: tableLabel(table), column: blueprintColumnLabel(table, validation.data_key), definition: validation,
+      table: tableLabel(table), column: validation.column, definition: validation,
     }))),
-    links: tables.flatMap((table) => (table.links as any[]).map((link: any) => ({
-      from: `${tableLabel(table)}.${blueprintColumnLabel(table, link.physical_column)}`,
+    links: tables.flatMap((table) => blueprintTableLinks({ ...table, columns: Array.isArray(table.columns) ? table.columns : [] }, allTables).map((link) => ({
+      from: `${tableLabel(table)}.${link.column}`,
       to: `${link.target_global ? "global." : ""}${link.target_table}`,
     }))),
-    projections: tables.flatMap((table) => (table.projections as any[]).map((projection: any) => {
-      const link = table.links.find((candidate: any) => candidate.physical_column === projection.link_physical_column);
-      const source = link ? findTable(link.target_table, link.target_global) : undefined;
+    linkedValues: tables.flatMap((table) => (Array.isArray(table.columns) ? table.columns : []).filter((column: any) => column.linked_value).map((column: any) => {
+      const projection = column.linked_value;
+      const link = blueprintTableLinks(table, allTables).find((candidate) => candidate.column === projection.link_column);
       return {
-        from: `${tableLabel(table)}.${blueprintColumnLabel(table, projection.output_physical_column)}`,
-        through: `${tableLabel(table)}.${blueprintColumnLabel(table, projection.link_physical_column)}`,
-        to: source ? `${tableLabel(source)}.${blueprintColumnLabel(source, projection.source_physical_column)}` : projection.source_physical_column,
+        from: `${tableLabel(table)}.${column.name}`,
+        through: `${tableLabel(table)}.${projection.link_column}`,
+        to: link ? `${link.target_global ? "global." : ""}${link.target_table}.${projection.source_column}` : projection.source_column,
       };
     })),
     families: tables.filter((table) => table.root_table).map((table) => ({
       from: tableLabel(table), to: `${table.global ? "global." : ""}${table.root_table}`,
     })),
-    bindings: (selectedBindings ?? documents.invoice_bindings ?? []).map((binding: any) => ({
-      ...binding,
-      column: blueprintColumnLabel(findTable(binding.table, false), binding.column),
-      source_column: binding.source_table && binding.source_column
-        ? blueprintColumnLabel(findTable(binding.source_table, binding.source_global === true), binding.source_column) : binding.source_column,
-    })),
+    bindings: selectedBindings ?? documents.invoice_bindings ?? [],
   };
 }
 
 export type BlueprintContentKind = "definition" | "scripts" | "validations" | "relationships" | "templates";
 export type BlueprintContentRow = {
   key: string;
-  kind: "table" | "profile" | "templates" | "report";
+  kind: "table" | "module_table" | "profile" | "templates" | "report";
   report?: any;
   tableIndex?: number;
   table?: any;
@@ -95,10 +67,15 @@ export function blueprintContentRows(blueprint: any): BlueprintContentRow[] {
       definition: table.columns.length,
       scripts: table.scripts?.length ?? 0,
       validations: table.validations?.length ?? 0,
-      relationships: table.links.length + table.projections.length + (table.root_table ? 1 : 0),
+      relationships: blueprintTableLinks(table).length + table.columns.filter((column: any) => column.linked_value).length + (table.root_table ? 1 : 0),
       templates: templates.length + enabled.length + bindings.length,
     } };
   });
+  for (const [index, customization] of (blueprint.module_tables ?? []).entries()) {
+    rows.push({ key: `module-table-${index}`, kind: "module_table", table: customization, templates: [], enabled: [], bindings: [],
+      counts: { definition: Object.keys(customization.columns ?? {}).length + (customization.row_display_columns != null ? 1 : 0),
+        scripts: customization.scripts?.length ?? 0, validations: customization.validations?.length ?? 0, relationships: 0, templates: 0 } });
+  }
   if (Object.values(blueprint.profile ?? {}).some((value) => value != null && value !== "" && (!Array.isArray(value) || value.length > 0))) {
     rows.push({ key: "profile", kind: "profile", templates: [], enabled: [], bindings: [],
       counts: { definition: 1, scripts: 0, validations: 0, relationships: 0, templates: 0 } });

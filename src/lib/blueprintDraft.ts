@@ -1,3 +1,4 @@
+import type { ConversionDefinition, LedgerPostingDefinition, RowCurrencyDefinition } from "../api/tauri";
 import type { LinkMode } from "./linkMode.ts";
 
 export type TableCreationDraft = {
@@ -15,6 +16,10 @@ export type TableCreationDraft = {
     rounded: boolean;
     currency: string;
     compound: boolean;
+    boolean_ledger: 0 | 1 | 2;
+    row_currency: RowCurrencyDefinition | null;
+    conversion: ConversionDefinition | null;
+    ledger_postings: LedgerPostingDefinition[];
   }>;
   generatedAliases: Record<string, string>;
   generatedIndexes: string[];
@@ -40,12 +45,24 @@ export function blueprintDocuments(blueprint: any) {
   };
 }
 
-export function blueprintTableDependencies(table: any, available: BlueprintCreatedTable[] = []): string[] {
-  return [...new Set<string>(table.links
-    .filter((link: any) => !(link.target_table.toLowerCase() === table.name.toLowerCase() && link.target_global === table.global)
-      && !(table.accounting && link.physical_column === table.accounting.account)
-      && !available.some((existing) => existing.global === link.target_global && existing.name.toLowerCase() === link.target_table.toLowerCase()))
-    .map((link: any) => `${link.target_global ? "global." : ""}${link.target_table}`))];
+export function blueprintTableLinks(table: any, tables: Array<{ name: string; global?: boolean }> = []): Array<{ column: string; target_table: string; target_global: boolean }> {
+  return table.columns.flatMap((column: any) => {
+    const target = /^link\((.+)\)$/i.exec(column.field_type ?? "")?.[1];
+    if (!target) return [];
+    const name = target.replace(/^global\./i, "");
+    const candidates = tables.filter((candidate) => candidate.name.toLowerCase() === name.toLowerCase());
+    const global = /^global\./i.test(target) || !!table.global
+      || (!candidates.some((candidate) => !candidate.global) && candidates.some((candidate) => candidate.global));
+    return [{ column: column.name, target_table: name, target_global: global }];
+  });
+}
+
+export function blueprintTableDependencies(table: any, available: BlueprintCreatedTable[] = [], declarations: Array<{ name: string; global?: boolean }> = []): string[] {
+  const links = blueprintTableLinks(table, [...declarations, ...available]);
+  if (table.root_table) links.push({ column: "", target_table: table.root_table, target_global: !!table.global });
+  return [...new Set(links.filter((link) => !(link.target_table.toLowerCase() === table.name.toLowerCase() && link.target_global === !!table.global)
+    && !available.some((existing) => existing.global === link.target_global && existing.name.toLowerCase() === link.target_table.toLowerCase()))
+    .map((link) => `${link.target_global ? "global." : ""}${link.target_table}`))];
 }
 
 export function blueprintTableStatus(source: BlueprintSource, tableIndex: number, target: string, catalog?: BlueprintCreatedTable[]) {
@@ -56,6 +73,6 @@ export function blueprintTableStatus(source: BlueprintSource, tableIndex: number
   const created = recorded && inTarget(recorded)
     ? available.find((table) => table.global === recorded.global && table.name.toLowerCase() === recorded.name.toLowerCase())
     : undefined;
-  const existing = created ?? available.find((table) => table.global === imported.global && table.name.toLowerCase() === imported.name.toLowerCase());
-  return { existing, dependencies: blueprintTableDependencies(imported, available) };
+  const existing = created ?? available.find((table) => table.global === !!imported.global && table.name.toLowerCase() === imported.name.toLowerCase());
+  return { existing, dependencies: blueprintTableDependencies(imported, available, source.blueprint.tables) };
 }

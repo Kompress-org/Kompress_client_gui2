@@ -1,19 +1,17 @@
-import { blueprintDocuments } from "./blueprintDraft";
+import { blueprintDocuments, blueprintTableLinks } from "./blueprintDraft";
 
 export type BlueprintTable = {
   name: string;
-  global: boolean;
-  columns: Array<{ field_type: string }>;
-  accounting?: unknown;
+  global?: boolean;
+  columns: Array<{ name: string; field_type?: string; linked_value?: { link_column: string; source_column: string } }>;
   root_table?: string | null;
-  links: Array<{ target_table: string; target_global: boolean }>;
-  scripts: Array<{ script: string }>;
+  scripts?: Array<{ column: string; script: string }>;
 };
 
 type Blueprint = {
   tables: BlueprintTable[];
   profile?: { documents_typst?: unknown; documents_text?: unknown };
-  module_tables?: Array<{ table: string; scripts: Array<{ script: string }> }>;
+  module_tables?: Array<{ table: string; scripts?: Array<{ column: string; script: string }> }>;
 };
 
 function tableReference(name: string): RegExp {
@@ -22,12 +20,12 @@ function tableReference(name: string): RegExp {
 }
 
 function breaksRelatedScriptPath(blueprint: Blueprint, source: BlueprintTable, removed: BlueprintTable): boolean {
-  if (source.global !== removed.global) return false;
+  if (!!source.global !== !!removed.global) return false;
   const graph = new Map<string, Set<string>>();
-  for (const table of blueprint.tables.filter((table) => table.global === source.global)) {
+  for (const table of blueprint.tables.filter((table) => !!table.global === !!source.global)) {
     const name = table.name.toLowerCase();
     if (!graph.has(name)) graph.set(name, new Set());
-    for (const link of table.links.filter((link) => link.target_global === source.global)) {
+    for (const link of blueprintTableLinks(table, blueprint.tables).filter((link) => link.target_global === !!source.global)) {
       const target = link.target_table.toLowerCase();
       if (!graph.has(target)) graph.set(target, new Set());
       graph.get(name)!.add(target);
@@ -50,7 +48,7 @@ function breaksRelatedScriptPath(blueprint: Blueprint, source: BlueprintTable, r
     }
     return Infinity;
   };
-  for (const { script } of source.scripts) {
+  for (const { script } of source.scripts ?? []) {
     if (!/\bsteel_related_(aggregate|count_rows|exists)\b/.test(script)) continue;
     const endpoints = [...new Set([source.name.toLowerCase(), ...[...graph.keys()]
       .filter((name) => tableReference(name).test(script))])];
@@ -68,28 +66,28 @@ export function blueprintTableRemovalBlockers(blueprint: Blueprint, target: Blue
   const sameName = (name: string | null | undefined) => name?.toLowerCase() === target.name.toLowerCase();
   const scriptReference = tableReference(target.name);
   const blockers = new Set<string>();
-  const isAccountCatalog = !target.global && target.columns.some((column) => column.field_type.toLowerCase() === "account");
+  const isAccountCatalog = !target.global && target.columns.some((column) => (column.field_type ?? "").toLowerCase() === "account");
   for (const table of blueprint.tables) {
     if (table === target) continue;
-    if (isAccountCatalog && !table.global && (table.accounting != null
-      || table.links.some((link) => !link.target_global && link.target_table.toLowerCase() === "ledger_accounts")
-      || table.scripts.some(({ script }) => /(^|[^a-z0-9_-])ledger_accounts($|[^a-z0-9_-])/i.test(script)))) {
+    if (isAccountCatalog && !table.global && (table.columns.some((column) => column.field_type?.toLowerCase() === "accounting")
+      || blueprintTableLinks(table, blueprint.tables).some((link) => !link.target_global && link.target_table.toLowerCase() === "ledger_accounts")
+      || (table.scripts ?? []).some(({ script }) => /(^|[^a-z0-9_-])ledger_accounts($|[^a-z0-9_-])/i.test(script)))) {
       blockers.add(table.name);
     }
-    if ((table.global === target.global && sameName(table.root_table))
-      || table.links.some((link) => link.target_global === target.global && sameName(link.target_table))) {
+    if ((!!table.global === !!target.global && sameName(table.root_table))
+      || blueprintTableLinks(table, blueprint.tables).some((link) => link.target_global === !!target.global && sameName(link.target_table))) {
       blockers.add(table.name);
     }
     // Script dependencies are not listed in the portable format. Keep tables
     // mentioned in scripts until those scripts' owning tables are removed.
-    if (table.scripts.some(({ script }) => scriptReference.test(script))
-      || (table.scripts.some(({ script }) => /\bsteel_related_/.test(script))
+    if ((table.scripts ?? []).some(({ script }) => scriptReference.test(script))
+      || ((table.scripts ?? []).some(({ script }) => /\bsteel_related_/.test(script))
         && breaksRelatedScriptPath(blueprint, table, target))) {
       blockers.add(table.name);
     }
   }
   for (const table of blueprint.module_tables ?? []) {
-    if (table.scripts.some(({ script }) => scriptReference.test(script))) blockers.add(table.table);
+    if ((table.scripts ?? []).some(({ script }) => scriptReference.test(script))) blockers.add(table.table);
   }
   const documents = blueprintDocuments(blueprint);
   if (!target.global) {
@@ -103,15 +101,6 @@ export function blueprintTableRemovalBlockers(blueprint: Blueprint, target: Blue
   return [...blockers];
 }
 
-export function blueprintTables(json: string): Array<{ table: BlueprintTable; blockers: string[] }> {
-  if (!json) return [];
-  try {
-    const blueprint: Blueprint = JSON.parse(json);
-    if (!blueprint || !Array.isArray(blueprint.tables)
-    || blueprint.tables.some((table) => typeof table.name !== "string"
-      || !Array.isArray(table.columns) || !Array.isArray(table.links) || !Array.isArray(table.scripts))) return [];
-    return blueprint.tables.map((table) => ({ table, blockers: blueprintTableRemovalBlockers(blueprint, table) }));
-  } catch {
-    return [];
-  }
+export function blueprintTables(blueprint: Blueprint): Array<{ table: BlueprintTable; blockers: string[] }> {
+  return blueprint.tables.map((table) => ({ table, blockers: blueprintTableRemovalBlockers(blueprint, table) }));
 }

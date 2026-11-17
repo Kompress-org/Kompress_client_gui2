@@ -1424,7 +1424,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       const renamed = Object.entries(blueprintSource.created ?? {}).find(([index, table]) =>
         (table.global || table.profile === target)
         && (table.name !== blueprintSource.blueprint.tables[Number(index)]?.name
-          || table.global !== blueprintSource.blueprint.tables[Number(index)]?.global));
+          || table.global !== !!blueprintSource.blueprint.tables[Number(index)]?.global));
       if (renamed) throw new Error(tr("blueprint-import-renamed", { table: renamed[1].name }));
       const payload = { target_profile_name: target, blueprint_json: JSON.stringify(blueprintSource.blueprint), keep_existing_tables: keepExisting };
       const reviewed = blueprintPlan?.canImport && blueprintPlan.target === target && blueprintPlan.json === payload.blueprint_json

@@ -1,33 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blueprintTableDependencies, blueprintTableStatus } from "./blueprintDraft.ts";
+import { blueprintTableDependencies, blueprintTableLinks, blueprintTableStatus } from "./blueprintDraft.ts";
 
-const column = (physical: string, name: string, type = "TEXT", extra = {}) => ({
-  physical_name: physical, display_name: name, field_type: type, ...extra,
-});
-const table = (name: string, columns: any[], extra = {}): any => ({
-  name, global: false, columns,
-  columns_json: columns.map((entry) => ({ name: entry.display_name, field_type: entry.field_type, required: false, rounding: 0, currency: "", quantity_ledger: false, boolean_ledger: 0, link_mode: 0 })),
-  indexes_json: [], row_display_columns: [], links: [], projections: [], scripts: [], ...extra,
-});
+const table = (name: string, columns: any[] = [], extra = {}): any => ({ name, columns, ...extra });
 const blueprint = (tables: any[]) => ({
-  format: "komp-ac-profile-blueprint", version: 4,
-  profile: { accounting_currency: "EUR" }, modules: [], module_tables: [], reports: [], tables,
+  format: "komp-ac-profile-blueprint", version: 5, source_profile: "source",
+  profile: { description: null, is_active: true }, modules: [], module_tables: [], reports: [], tables,
 });
 
-test("dependencies leave out the table itself and its accounting account", () => {
-  const customers = table("customers", [column("8", "Customer name")], { global: true });
-  const invoices = table("invoices", [column("1", "Customer", "link(customers)")], {
-    links: [{ physical_column: "1", target_table: "customers", target_global: true, mode: "Lookup" }],
-  });
-  assert.deepEqual(blueprintTableDependencies(invoices), ["global.customers"]);
-  assert.deepEqual(blueprintTableDependencies(invoices, [{ name: "customers", profile: "", global: true }]), []);
-  assert.deepEqual(blueprintTableDependencies(customers), []);
-  const journal = table("journal", [column("account_id", "Account", "link(ledger_accounts)")], {
-    accounting: { name: "1", tax_point_date: "2", debit: "3", credit: "4", account: "account_id" },
-    links: [{ physical_column: "account_id", target_table: "ledger_accounts", target_global: false, mode: "Lookup" }],
-  });
-  assert.deepEqual(blueprintTableDependencies(journal), []);
+test("dependencies use declared links and families, omitting self and available tables", () => {
+  const customers = table("customers", [], { global: true });
+  const orders = table("orders", [
+    { name: "Customer", field_type: "link(customers)" },
+    { name: "Parent", field_type: "link(orders)" },
+    { name: "City", linked_value: { link_column: "Customer", source_column: "City" } },
+  ], { root_table: "invoices" });
+  assert.deepEqual(blueprintTableDependencies(orders, [], [customers, orders]), ["global.customers", "invoices"]);
+  assert.deepEqual(blueprintTableDependencies(orders, [{ name: "customers", profile: "", global: true }]), ["invoices"]);
+  assert.deepEqual(blueprintTableLinks(orders, [customers, table("customers")])[0],
+    { column: "Customer", target_table: "customers", target_global: false });
+  assert.deepEqual(blueprintTableDependencies(table("journal", [{ name: "Posting", field_type: "accounting" }])), []);
 });
 
 test("a table created from a blueprint is complete on return, including an adjusted name", () => {
@@ -40,7 +32,7 @@ test("a table created from a blueprint is complete on return, including an adjus
 });
 
 test("existing destination tables satisfy blueprint entries without session history", () => {
-  const source = { blueprint: blueprint([table("Notes", [])]), target: "billing", returnTo: "/profile-settings" };
+  const source = { blueprint: blueprint([table("Notes", [])]), filePath: "notes.json", target: "billing", returnTo: "/profile-settings" };
   const existing = { name: "notes", profile: "billing", global: false };
   assert.deepEqual(blueprintTableStatus(source, 0, "billing", [existing]).existing, existing);
   assert.equal(blueprintTableStatus(source, 0, "other", [existing]).existing, undefined);
@@ -48,7 +40,7 @@ test("existing destination tables satisfy blueprint entries without session hist
 });
 
 test("shared tables remain available when switching destination profiles", () => {
-  const source = { blueprint: blueprint([table("countries", [], { global: true })]), target: "billing", returnTo: "/profile-settings",
+  const source = { blueprint: blueprint([table("countries", [], { global: true })]), filePath: "notes.json", target: "billing", returnTo: "/profile-settings",
     created: { 0: { name: "countries", profile: "", global: true } } };
   assert.deepEqual(blueprintTableStatus(source, 0, "other").existing, source.created[0]);
   const existing = { name: "countries", profile: "global", global: true };
@@ -56,11 +48,11 @@ test("shared tables remain available when switching destination profiles", () =>
 });
 
 test("created dependencies are satisfied while remaining tables can still be created", () => {
-  const orders = table("orders", [], { links: [
-    { physical_column: "1", target_table: "customers", target_global: false, mode: "Lookup" },
-    { physical_column: "2", target_table: "countries", target_global: true, mode: "Lookup" },
-  ] });
-  const source = { blueprint: blueprint([table("customers", []), orders]), target: "billing", returnTo: "/profile-settings",
+  const orders = table("orders", [
+    { name: "Customer", field_type: "link(customers)" },
+    { name: "Country", field_type: "link(global.countries)" },
+  ]);
+  const source = { blueprint: blueprint([table("customers"), orders]), filePath: "orders.json", target: "billing", returnTo: "/profile-settings",
     created: { 0: { name: "customers", profile: "billing", global: false } } };
   assert.deepEqual(blueprintTableStatus(source, 1, "billing"), { existing: undefined, dependencies: ["global.countries"] });
   assert.deepEqual(blueprintTableStatus(source, 1, "billing", [source.created[0], { name: "countries", profile: "global", global: true }]),
