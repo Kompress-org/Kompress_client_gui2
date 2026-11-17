@@ -103,7 +103,9 @@ impl Workspace {
     }
 
     fn activate(&mut self, key: u64) -> Result<(), String> {
-        let index = self.position(key).ok_or_else(|| format!("No record buffer {key}"))?;
+        let index = self
+            .position(key)
+            .ok_or_else(|| format!("No record buffer {key}"))?;
         self.activate_index(index);
         Ok(())
     }
@@ -155,7 +157,9 @@ fn required(value: String, label: &str) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn buffers_snapshot(buffers: tauri::State<'_, RecordBuffers>) -> Result<BuffersSnapshot, String> {
+pub fn buffers_snapshot(
+    buffers: tauri::State<'_, RecordBuffers>,
+) -> Result<BuffersSnapshot, String> {
     with_workspace(&buffers, |_| Ok(()))
 }
 
@@ -174,7 +178,10 @@ pub fn buffers_open_table(
 }
 
 #[tauri::command]
-pub fn buffers_activate(buffers: tauri::State<'_, RecordBuffers>, key: u64) -> Result<BuffersSnapshot, String> {
+pub fn buffers_activate(
+    buffers: tauri::State<'_, RecordBuffers>,
+    key: u64,
+) -> Result<BuffersSnapshot, String> {
     with_workspace(&buffers, |workspace| workspace.activate(key))
 }
 
@@ -192,14 +199,20 @@ pub fn buffers_switch(
 }
 
 #[tauri::command]
-pub fn buffers_close(buffers: tauri::State<'_, RecordBuffers>, key: u64) -> Result<BuffersSnapshot, String> {
+pub fn buffers_close(
+    buffers: tauri::State<'_, RecordBuffers>,
+    key: u64,
+) -> Result<BuffersSnapshot, String> {
     with_workspace(&buffers, |workspace| workspace.close(key))
 }
 
 #[tauri::command]
-pub fn buffers_clear(buffers: tauri::State<'_, RecordBuffers>) -> Result<BuffersSnapshot, String> {
+pub fn buffers_clear(
+    buffers: tauri::State<'_, RecordBuffers>,
+) -> Result<BuffersSnapshot, String> {
+    // Keys keep counting, so a new buffer never takes an old one's drafts.
     with_workspace(&buffers, |workspace| {
-        *workspace = Workspace::default();
+        workspace.buffers = BufferState::new(GuiView::Start);
         Ok(())
     })
 }
@@ -210,7 +223,10 @@ mod tests {
 
     fn keys(workspace: &Workspace) -> (Vec<u64>, Option<u64>) {
         let snapshot = workspace.snapshot();
-        (snapshot.buffers.iter().map(|record| record.key).collect(), snapshot.active)
+        (
+            snapshot.buffers.iter().map(|record| record.key).collect(),
+            snapshot.active,
+        )
     }
 
     #[test]

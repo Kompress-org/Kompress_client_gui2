@@ -21,7 +21,7 @@ import { lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, 
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type SearchField } from "@/api/tauri";
 import { useCustomEshopAvailability } from "@/features/eshop/useCustomEshopAvailability";
-import { useAuth, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/stores/app";
+import { recordBuffersSettled, useAuth, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/stores/app";
 import { LinkPicker } from "@/components/picker/LinkPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -2973,18 +2973,21 @@ export default function RecordPage() {
   }
 
   function handleRecordOpened(kind: SearchOpenKind) {
-    const workspace = useWorkspace.getState();
-    const key = workspace.activeRecordBufferKey;
-    const target = workspace.recordBuffers.find((buffer) => buffer.key === key);
-    const switchToForm = kind === "record" && !target?.dirty && !target?.saving;
-    if (switchToForm) setOpenedRecord((current) => ({ key, sequence: (current?.sequence ?? 0) + 1 }));
-    setSearchParams((current) => {
-      const next = new URLSearchParams(current);
-      next.delete("search");
-      next.delete("search_mode");
-      if (switchToForm) next.set("view", "form");
-      return next;
-    }, { replace: true });
+    setSearchOpen(false);
+    if (kind !== "record") return;
+    // The opened buffer is known once Tauri has answered.
+    void recordBuffersSettled().then(() => {
+      const workspace = useWorkspace.getState();
+      const key = workspace.activeRecordBufferKey;
+      const target = workspace.recordBuffers.find((buffer) => buffer.key === key);
+      if (!target || target.dirty || target.saving) return;
+      setOpenedRecord((current) => ({ key, sequence: (current?.sequence ?? 0) + 1 }));
+      setSearchParams((current) => {
+        const next = new URLSearchParams(current);
+        next.set("view", "form");
+        return next;
+      }, { replace: true });
+    });
   }
 
   const noBuffers = buffers.length === 0;

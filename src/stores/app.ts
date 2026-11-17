@@ -1,4 +1,6 @@
-import { accountingRecordScope, type AccountingRecordContext } from "@/lib/accountingWorkspace";
+import type { AccountingRecordContext } from "@/lib/accountingWorkspace";
+import { buffersApi, type BuffersSnapshot, type RecordBufferView } from "@/api/buffers";
+import { showErrorDialog } from "@/lib/errorDialog";
 import type { CarryMappings } from "@/lib/forms/carryMappings";
 import type { FormFilter } from "@/lib/forms/state";
 import { create } from "zustand";
@@ -103,9 +105,10 @@ type WorkspaceState = {
   setSelectedProfile: (p: string) => void;
   setTables: (t: any[]) => void;
   setSelectedTable: (t: string, profile: string) => void;
-  openExactRecord: (profile: string, table: string, id: unknown, version?: unknown) => boolean;
+  openExactRecord: (profile: string, table: string, id: unknown, version?: unknown, accountingContext?: AccountingRecordContext) => boolean;
   openRecordBuffer: (profile: string, table: string, newRecord?: boolean, initialCarry?: InitialCarry, accountingContext?: AccountingRecordContext) => boolean;
   activateRecordBuffer: (key: string) => void;
+  switchRecordBuffer: (forward: boolean) => void;
   updateRecordBuffer: (key: string, update: Partial<Pick<RecordBuffer, "id" | "version" | "dirty" | "newRecord" | "saving" | "saveError" | "accountingContext" | "request">>) => void;
   closeRecordBuffer: (key: string) => void;
   clearRecordBuffers: () => void;
@@ -137,22 +140,43 @@ export type RecordBuffer = {
   saveError: string;
 };
 
-let nextRecordBufferKey = 1;
-
-function recordBufferKey(): string {
-  return `record-buffer-${nextRecordBufferKey++}`;
-}
-
 let nextRecordBufferRequest = 1;
 
-/** A table has one buffer, as in the TUI: the active one, else the newest. */
-function tableBuffer(state: WorkspaceState, profile: string, table: string): RecordBuffer | undefined {
-  const matching = state.recordBuffers.filter((buffer) => buffer.profile === profile && buffer.table === table);
-  return matching.find((buffer) => buffer.key === state.activeRecordBufferKey) ?? matching[matching.length - 1];
+function recordBuffer(view: RecordBufferView): RecordBuffer {
+  const key = String(view.key);
+  return { key, draftId: `record-buffer-${key}`, profile: view.profile, table: view.table,
+    dirty: false, newRecord: false, saving: false, saveError: "" };
 }
 
-function withRequest(buffers: RecordBuffer[], key: string, request: RecordBufferRequest): RecordBuffer[] {
-  return buffers.map((buffer) => buffer.key === key ? { ...buffer, request } : buffer);
+type BufferPatch = (buffer: RecordBuffer, created: boolean) => Partial<RecordBuffer>;
+
+/** Tauri owns which buffers exist, their order and the active one; React keeps each one's editor status. */
+function adoptSnapshot(state: WorkspaceState, snapshot: BuffersSnapshot, patch?: BufferPatch): Partial<WorkspaceState> {
+  const known = new Map(state.recordBuffers.map((buffer) => [buffer.key, buffer]));
+  const activeKey = snapshot.active === null ? "" : String(snapshot.active);
+  const recordBuffers = snapshot.buffers.map((view) => {
+    const existing = known.get(String(view.key));
+    const buffer = existing ?? recordBuffer(view);
+    return patch && buffer.key === activeKey ? { ...buffer, ...patch(buffer, !existing) } : buffer;
+  });
+  const active = recordBuffers.find((buffer) => buffer.key === activeKey);
+  if (!active) return { recordBuffers, activeRecordBufferKey: "" };
+  persistRecordBufferSelection(active);
+  return { recordBuffers, activeRecordBufferKey: activeKey, selectedTable: active.table, selectedProfileForTable: active.profile };
+}
+
+// One change at a time, so each snapshot lands on the state the next change sees.
+let buffersQueue: Promise<void> = Promise.resolve();
+
+function changeBuffers(call: () => Promise<BuffersSnapshot>, patch?: BufferPatch): void {
+  buffersQueue = buffersQueue.then(call).then((snapshot) => {
+    useWorkspace.setState((state) => adoptSnapshot(state, snapshot, patch));
+  }).catch((error) => showErrorDialog(String(error)));
+}
+
+/** Resolves once every buffer change asked for so far is shown. */
+export function recordBuffersSettled(): Promise<void> {
+  return buffersQueue;
 }
 
 function sameRecordBuffer(buffer: RecordBuffer, target: ExactRecordTarget): boolean {
@@ -216,7 +240,7 @@ function wsPersistRecentRecords(targets: ExactRecordTarget[]) {
   } catch {}
 }
 
-export const useWorkspace = create<WorkspaceState>((set) => ({
+export const useWorkspace = create<WorkspaceState>((set, get) => ({
   profiles: [],
   selectedProfile: wsStored(WS_PROFILE_KEY),
   tables: [],
@@ -241,144 +265,65 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
     wsPersistRecord(null);
     set({ selectedTable, selectedProfileForTable, pendingExactRecord: null, lastRecord: null });
   },
-  openExactRecord: (selectedProfileForTable, selectedTable, id, version) => {
+  openExactRecord: (selectedProfileForTable, selectedTable, id, version, accountingContext) => {
     const pendingExactRecord = exactRecordTarget(selectedProfileForTable, selectedTable, id, version);
     if (!pendingExactRecord) return false;
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
     wsPersistRecord(pendingExactRecord);
-    set((state) => {
-      const existing = state.recordBuffers.find((buffer) => sameRecordBuffer(buffer, pendingExactRecord));
-      if (existing) {
-        return {
-          selectedTable,
-          selectedProfileForTable,
-          pendingExactRecord,
-          lastRecord: pendingExactRecord,
-          activeRecordBufferKey: existing.key,
-        };
-      }
-      const reused = tableBuffer(state, selectedProfileForTable, selectedTable);
-      if (reused) {
-        return {
-          selectedTable,
-          selectedProfileForTable,
-          pendingExactRecord,
-          lastRecord: pendingExactRecord,
-          recordBuffers: withRequest(state.recordBuffers, reused.key, { sequence: nextRecordBufferRequest++, kind: "record", target: pendingExactRecord }),
-          activeRecordBufferKey: reused.key,
-        };
-      }
-      const key = recordBufferKey();
-      const buffer: RecordBuffer = {
-        key,
-        draftId: key,
-        profile: selectedProfileForTable,
-        table: selectedTable,
-        id: pendingExactRecord.id,
-        version: pendingExactRecord.version,
-        dirty: false,
-        newRecord: false,
-        saving: false,
-        saveError: "",
-      };
-      return {
-        selectedTable,
-        selectedProfileForTable,
-        pendingExactRecord,
-        lastRecord: pendingExactRecord,
-        recordBuffers: [...state.recordBuffers, buffer],
-        activeRecordBufferKey: buffer.key,
-      };
-    });
+    set({ selectedTable, selectedProfileForTable, pendingExactRecord, lastRecord: pendingExactRecord });
+    const shown = get().recordBuffers.find((buffer) => sameRecordBuffer(buffer, pendingExactRecord));
+    const context = accountingContext ? { accountingContext } : {};
+    if (shown) {
+      changeBuffers(() => buffersApi.activate(Number(shown.key)), () => context);
+      return true;
+    }
+    changeBuffers(() => buffersApi.openTable(selectedProfileForTable, selectedTable), (_, created) => created
+      ? { id: pendingExactRecord.id, version: pendingExactRecord.version, ...context }
+      : { request: { sequence: nextRecordBufferRequest++, kind: "record", target: pendingExactRecord }, ...context });
     return true;
   },
   openRecordBuffer: (selectedProfileForTable, selectedTable, newRecord = false, initialCarry, accountingContext) => {
     if (!selectedProfileForTable || !selectedTable) return false;
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
-    set((state) => {
-      const request: RecordBufferRequest | undefined = newRecord
-        ? { sequence: nextRecordBufferRequest++, kind: "new", ...(initialCarry ? { initialCarry } : {}) }
-        : undefined;
-      if (request) {
-        const reused = tableBuffer(state, selectedProfileForTable, selectedTable);
-        if (reused) {
-          return {
-            selectedTable,
-            selectedProfileForTable,
-            pendingExactRecord: null,
-            recordBuffers: withRequest(state.recordBuffers, reused.key, request),
-            activeRecordBufferKey: reused.key,
-          };
-        }
-      }
-      const matching = !newRecord
-        ? state.recordBuffers.filter((buffer) => buffer.profile === selectedProfileForTable
-          && buffer.table === selectedTable
-          && accountingRecordScope(buffer.accountingContext) === accountingRecordScope(accountingContext))
-        : [];
-      const existing = matching.find((buffer) => buffer.key === state.activeRecordBufferKey)
-        ?? matching[matching.length - 1];
-      if (existing) return { selectedTable, selectedProfileForTable, activeRecordBufferKey: existing.key };
-      const key = recordBufferKey();
-      const buffer: RecordBuffer = {
-        key,
-        draftId: key,
-        profile: selectedProfileForTable,
-        table: selectedTable,
-        dirty: false,
-        newRecord,
-        ...(request ? { request } : {}),
-        ...(accountingContext ? { accountingContext } : {}),
-        saving: false,
-        saveError: "",
-      };
-      return {
-        selectedTable,
-        selectedProfileForTable,
-        pendingExactRecord: null,
-        recordBuffers: [...state.recordBuffers, buffer],
-        activeRecordBufferKey: buffer.key,
-      };
-    });
+    set({ selectedTable, selectedProfileForTable, pendingExactRecord: null });
+    changeBuffers(() => buffersApi.openTable(selectedProfileForTable, selectedTable), (_, created) => ({
+      ...(newRecord ? {
+        ...(created ? { newRecord: true } : {}),
+        request: { sequence: nextRecordBufferRequest++, kind: "new" as const, ...(initialCarry ? { initialCarry } : {}) },
+      } : {}),
+      ...(accountingContext ? { accountingContext } : {}),
+    }));
     return true;
   },
-  activateRecordBuffer: (key) => set((state) => {
-    const buffer = state.recordBuffers.find((candidate) => candidate.key === key);
-    if (!buffer) return {};
+  activateRecordBuffer: (key) => {
+    const buffer = get().recordBuffers.find((candidate) => candidate.key === key);
+    if (!buffer) return;
     persistRecordBufferSelection(buffer);
-    return {
-      activeRecordBufferKey: key,
-      selectedTable: buffer.table,
-      selectedProfileForTable: buffer.profile,
-      pendingExactRecord: null,
-    };
-  }),
+    set({ activeRecordBufferKey: key, selectedTable: buffer.table, selectedProfileForTable: buffer.profile, pendingExactRecord: null });
+    changeBuffers(() => buffersApi.activate(Number(key)));
+  },
+  switchRecordBuffer: (forward) => {
+    const profile = get().selectedProfile;
+    changeBuffers(() => buffersApi.switch(forward, [profile, "global"]));
+  },
   updateRecordBuffer: (key, update) => set((state) => ({
     recordBuffers: state.recordBuffers.map((buffer) => buffer.key === key ? { ...buffer, ...update } : buffer),
   })),
-  closeRecordBuffer: (key) => set((state) => {
-    const closingIndex = state.recordBuffers.findIndex((buffer) => buffer.key === key);
-    if (closingIndex < 0) return {};
-    const recordBuffers = state.recordBuffers.filter((buffer) => buffer.key !== key);
-    if (state.activeRecordBufferKey !== key) return { recordBuffers };
-    const next = recordBuffers[Math.max(0, closingIndex - 1)] ?? recordBuffers[0];
-    if (!next) return { recordBuffers, activeRecordBufferKey: "" };
-    persistRecordBufferSelection(next);
-    return {
-      recordBuffers,
-      activeRecordBufferKey: next.key,
-      selectedTable: next.table,
-      selectedProfileForTable: next.profile,
-      pendingExactRecord: null,
-    };
-  }),
-  clearRecordBuffers: () => set({ recordBuffers: [], activeRecordBufferKey: "", recordBufferServerId: "", recordBufferUsername: "" }),
+  closeRecordBuffer: (key) => {
+    set({ pendingExactRecord: null });
+    changeBuffers(() => buffersApi.close(Number(key)));
+  },
+  clearRecordBuffers: () => {
+    set({ recordBuffers: [], activeRecordBufferKey: "", recordBufferServerId: "", recordBufferUsername: "" });
+    changeBuffers(buffersApi.clear);
+  },
   resumeRecordBuffers: (recordBufferServerId, recordBufferUsername) => set((state) => {
     const sameOwner = state.recordBufferServerId === recordBufferServerId
       && state.recordBufferUsername === recordBufferUsername;
     if (sameOwner) return { recordBufferServerId, recordBufferUsername };
+    changeBuffers(buffersApi.clear);
     workspaceOwner = JSON.stringify([recordBufferServerId, recordBufferUsername]);
     return { recordBuffers: [], activeRecordBufferKey: "", recordBufferServerId, recordBufferUsername,
       profiles: [], tables: [], selectedProfile: wsStored(WS_PROFILE_KEY), selectedTable: wsStored(WS_TABLE_KEY),

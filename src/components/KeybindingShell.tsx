@@ -26,12 +26,6 @@ export function KeybindingShell() {
   useEffect(() => installKeymapListener(window), []);
   useEffect(() => subscribePending(setPending), []);
   useEffect(() => {
-    const cycle = (direction: number) => {
-      const ws = useWorkspace.getState();
-      if (!ws.recordBuffers.length) return;
-      const current = ws.recordBuffers.findIndex((buffer) => buffer.key === ws.activeRecordBufferKey);
-      ws.activateRecordBuffer(ws.recordBuffers[(current + direction + ws.recordBuffers.length) % ws.recordBuffers.length].key);
-    };
     const close = async () => {
       if (pathname !== "/record") {
         if (await confirmDiscardUnsavedChanges(document.querySelector("[data-dirty='true']") !== null)) nav(-1);
@@ -48,8 +42,8 @@ export function KeybindingShell() {
       toggle_sidebar: toggleSidebar, keybindings_picker: () => setOpen(true),
     };
     if (pathname === "/record") {
-      handlers.next_buffer = () => cycle(1);
-      handlers.previous_buffer = () => cycle(-1);
+      handlers.next_buffer = () => useWorkspace.getState().switchRecordBuffer(true);
+      handlers.previous_buffer = () => useWorkspace.getState().switchRecordBuffer(false);
     } else {
       // The record page owns the pickers; from anywhere else the keys go there and open them.
       const openPicker = (mode: "tables" | "data") => () => {
