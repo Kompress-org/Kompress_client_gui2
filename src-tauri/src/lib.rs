@@ -196,6 +196,7 @@ pub fn run() {
             commands::ux::resolve_theme,
             commands::carry::get_carry_rules,
             commands::carry::save_carry_rules,
+            commands::carry::carry_rule_options,
             commands::settings::get_record_navigation,
             commands::settings::set_record_navigation,
             commands::settings::set_default_record_navigation,

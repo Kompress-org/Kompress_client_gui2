@@ -70,6 +70,7 @@ export function buildRecordFieldDefinitions(
       originalDisplayName: column.name,
       displayName: linkedValue ? `${column.name}${tr("record-field-linked-suffix")}` : isComputed ? `${column.name}${tr("record-field-auto-suffix")}` : column.name,
       dataKey: column.name,
+      ...(logicalType ? { fieldType: logicalType } : {}),
       generatedFrom,
       generatedRole: parseCompanionRole(column.generated_role ?? 0),
       dataType: logicalType.toLowerCase().startsWith("account_revaluation_") || ["account_currency", "exchange_rate_mode"].includes(logicalType.toLowerCase()) ? logicalType.toLowerCase() : column.data_type ?? logicalType ?? "text",

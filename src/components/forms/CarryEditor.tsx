@@ -58,6 +58,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
+  const [ruleOptions, setRuleOptions] = useState<Record<string, FieldBehaviour[]>>({});
   const editorRef = useRef<HTMLDivElement>(null);
   const suppressSourceClick = useRef(false);
   const dragCleanup = useRef<(() => void) | null>(null);
@@ -116,6 +117,17 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     })().catch((cause) => { if (targetRequest.current === request) setError(translateError(cause)); });
     return () => { targetRequest.current += 1; };
   }, [source, destinationKey, profile, auth.serverId, auth.userId, auth.timezone, reload]);
+
+  useEffect(() => {
+    setRuleOptions({});
+    if (!target) return;
+    let cancelled = false;
+    const fieldTypes = Object.fromEntries(target.fields.flatMap((field) => field.fieldType ? [[field.dataKey, field.fieldType]] : []));
+    api.carryRuleOptions(fieldTypes)
+      .then((options) => { if (!cancelled) setRuleOptions(options); })
+      .catch((cause) => { if (!cancelled) setError(translateError(cause)); });
+    return () => { cancelled = true; };
+  }, [target]);
 
   useEffect(() => registerUnsavedDiscardHandler(() => setWorking(structuredClone(saved))), [saved]);
   useEffect(() => {
@@ -356,7 +368,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                         apply(field.dataKey, nextRule, from);
                       }} disabled={saving || loading}>
                         <SelectTrigger className="h-8 w-36" aria-label={`${field.displayName}: ${tr("carry-rule")}`}><SelectValue placeholder={tr("carry-no-rule")}>{mapping ? tr(RULE_KEYS[mapping.rule]) : tr("carry-no-rule")}</SelectValue></SelectTrigger>
-                        <SelectContent>{RULES.filter((value) => writable && value !== "clear" && value !== "unset").map((value) => <SelectItem key={value} value={value} textValue={tr(RULE_KEYS[value])}><span>{tr(RULE_KEYS[value])}</span><span className="ml-2 text-xs text-muted-foreground">{ruleExample(value)}</span></SelectItem>)}</SelectContent>
+                        <SelectContent>{RULES.filter((value) => writable && value !== "clear" && value !== "unset" && (ruleOptions[field.dataKey] ?? []).includes(value)).map((value) => <SelectItem key={value} value={value} textValue={tr(RULE_KEYS[value])}><span>{tr(RULE_KEYS[value])}</span><span className="ml-2 text-xs text-muted-foreground">{ruleExample(value)}</span></SelectItem>)}</SelectContent>
                       </Select>
                       {mapping && <Button variant="ghost" size="sm" disabled={saving || loading} onClick={() => apply(field.dataKey, "unset")}>{tr("carry-rule-remove")}</Button>}
                     </div>

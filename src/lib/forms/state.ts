@@ -29,6 +29,8 @@ export type FieldDefinition = {
   displayName: string;
   dataKey: string;
   dataType: string;
+  /** The declared field type spelling, such as `date` or `instant(3)`. */
+  fieldType?: string;
   generatedFrom?: string;
   generatedRole?: CompanionRole;
   conversionInputs?: string[];

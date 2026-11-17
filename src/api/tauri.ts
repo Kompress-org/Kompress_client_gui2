@@ -17,6 +17,7 @@ import type { ReferenceContext, ReferenceCompletion } from "@/lib/forms/steelRef
 import type * as Reports from "@/lib/reporting/contracts";
 import { parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, type FinancialReportRequest } from "@/lib/financialReports";
 import type { CarryTransfers } from "@/lib/forms/carryMappings";
+import type { FieldBehaviour } from "@/lib/forms/behaviour";
 import { parseModuleConfiguration, type ModuleScope, type ModuleDataAccessUpdate } from "@/lib/modules";
 import { parsePostingTemplateApplied, parsePostingTemplateDescription, parsePostingTemplatePreview, type PostingTemplateRequest } from "@/lib/postingTemplates";
 import type { ConversionPreviewRequest, ConversionPreviewResult } from "@/lib/currencyConversion";
@@ -526,6 +527,7 @@ export const api = {
   resolveTheme: (name: string) => invoke<ResolvedTheme>("resolve_theme", { name }),
   getCarryRules: (tablePath: string) => invoke<CarryTransfers>("get_carry_rules", { tablePath }),
   saveCarryRules: (tablePath: string, transfers: CarryTransfers, expected: CarryTransfers) => invoke<CarryTransfers>("save_carry_rules", { tablePath, transfers, expected }),
+  carryRuleOptions: (fieldTypes: Record<string, string>) => invoke<Record<string, FieldBehaviour[]>>("carry_rule_options", { fieldTypes }),
   getRecordNavigation: (tablePath: string) => invoke<{ global: "id" | "position"; table_override: "id" | "position" | null; effective: "id" | "position" }>("get_record_navigation", { tablePath }),
   setRecordNavigation: (tablePath: string, mode: "inherit" | "id" | "position") => invoke<{ global: "id" | "position"; table_override: "id" | "position" | null; effective: "id" | "position" }>("set_record_navigation", { tablePath, mode }),
   setDefaultRecordNavigation: (mode: "id" | "position") => invoke<{ saved: boolean }>("set_default_record_navigation", { mode }),
