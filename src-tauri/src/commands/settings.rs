@@ -384,6 +384,11 @@ pub(super) fn load_record_form_profile() -> Result<CanvasKeybindingProfile, Stri
     Ok(record_form_profile(&doc, preset).unwrap_or_else(|_| preset.profile()))
 }
 
+pub(super) fn load_date_order() -> Result<DateOrder, String> {
+    let (doc, source, _, _) = load_document()?;
+    Ok(settings_from_document(&doc, source).i18n.date_order)
+}
+
 #[tauri::command]
 pub fn get_settings(
     app: tauri::AppHandle,

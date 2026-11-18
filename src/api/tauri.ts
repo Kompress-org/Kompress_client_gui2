@@ -367,6 +367,7 @@ export const api = {
     invoke<Array<string | null>>("field_value_errors", { items: items.map((item) => ({ field_type: item.fieldType, value: item.value })), phoneCountry }),
   fxRuleIssue: (values: Record<string, string>) => invoke<string | null>("fx_rule_issue", { values }),
   todayWordDate: (value: string, timezone: string) => invoke<string | null>("today_word_date", { value, timezone }),
+  shortDate: (profileName: string, value: string) => invoke<string | null>("short_date", { profileName, value }),
   getRecordCount: (profileName: string, tableName: string) => invoke<number>("get_record_count", { profileName, tableName }),
   getRecordAtPosition: (profileName: string, tableName: string, position: number) => invoke<any>("get_record_at_position", { profileName, tableName, position }),
   prepareRecordScriptPreview: (profileName: string, tableName: string, rowId: string | null, rowData: Record<string, string>) =>

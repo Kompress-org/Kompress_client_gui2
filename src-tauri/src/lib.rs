@@ -171,6 +171,7 @@ pub fn run() {
             commands::accounting::approve_profile,
             commands::accounting::get_profile_approval,
             commands::accounting::list_accounting_periods,
+            commands::accounting::short_date,
             commands::accounting::list_period_balances,
             commands::accounting::get_trial_balance,
             commands::accounting::preview_financial_reports,

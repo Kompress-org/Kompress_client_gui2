@@ -248,6 +248,43 @@ pub async fn list_accounting_periods(
     json_with_string_ids(response)
 }
 
+/// The date (`YYYY-MM-DD`) a date field's `value` means when it is only a day
+/// and month (`0101`): the one such date in the profile's accounting period.
+/// `None` for any other value, and when the profile has no accounting period
+/// this user can read, so the date is typed in full. The error is the hint to show.
+#[tauri::command]
+pub async fn short_date(
+    state: State<'_, AppState>,
+    profile_name: String,
+    value: String,
+) -> Result<Option<String>, String> {
+    use komp_app::short_date::{AccountingYear, ShortDateOrder};
+    if !komp_app::short_date::is_short_date(&value) {
+        return Ok(None);
+    }
+    let Ok(response) = client(&state)?.list_accounting_periods(profile_name).await else {
+        return Ok(None);
+    };
+    let [period] = response.periods.as_slice() else {
+        return Ok(None);
+    };
+    let (Ok(start), Ok(end)) = (period.period_start.parse(), period.period_end.parse()) else {
+        return Ok(None);
+    };
+    let Some(year) = AccountingYear::new(start, end) else {
+        return Ok(None);
+    };
+    let order = match super::settings::load_date_order()? {
+        super::settings::DateOrder::DayMonthYear => ShortDateOrder::DayMonth,
+        super::settings::DateOrder::YearMonthDay => ShortDateOrder::MonthDay,
+    };
+    match year.complete(&value, order) {
+        Some(Ok(date)) => Ok(Some(date.to_string())),
+        Some(Err(hint)) => Err(hint.to_string()),
+        None => Ok(None),
+    }
+}
+
 #[tauri::command]
 pub async fn list_period_balances(
     state: State<'_, AppState>,

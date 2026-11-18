@@ -90,11 +90,11 @@ const rustCheckListeners = new Set<() => void>();
 
 const rustCheckKey = (kind: SemanticKind, raw: string) => `${kind}\u0000${raw}`;
 
-// Why Rust left a `[date_words]` today word in a date field instead of today's date.
-const todayWordHints = new Map<string, string>();
+// Why Rust left a `[date_words]` today word, or a day and month without a year, in a date field instead of a date.
+const dateHints = new Map<string, string>();
 
-export function storeTodayWordHint(raw: string, hint: string) {
-  todayWordHints.set(raw, hint);
+export function storeDateHint(raw: string, hint: string) {
+  dateHints.set(raw, hint);
   notifyRustChecks();
 }
 
@@ -163,7 +163,7 @@ export function diagnosticsFor(kind: SemanticKind, raw: string): Diagnostic[] {
     case "gtin-13": return gtinDiagnostics(raw, 13);
     case "gtin-14": return gtinDiagnostics(raw, 14);
     case "jiff-date": {
-      const hint = todayWordHints.get(raw);
+      const hint = dateHints.get(raw);
       if (hint) return [{ level: "error", message: hint }];
       return isValidDate(raw) ? [] : [{ level: "error", message: tr("reports-invalid-date") }];
     }

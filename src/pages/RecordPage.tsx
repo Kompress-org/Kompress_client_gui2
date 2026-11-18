@@ -36,7 +36,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Search, TriangleAlert, CircleAler
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 
-import { diagnosticsFor, semanticKindFor, dataFactsFor, rustChecksVersion, storeTodayWordHint, subscribeRustChecks } from "@/lib/forms/semantics";
+import { diagnosticsFor, semanticKindFor, dataFactsFor, rustChecksVersion, storeDateHint, subscribeRustChecks } from "@/lib/forms/semantics";
 import { ensureRustChecks } from "@/lib/forms/fieldChecks";
 import { hiddenPhoneExtension } from "@/lib/forms/phoneExtension";
 import {
@@ -318,6 +318,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   formRef.current = form;
   const updateFieldRef = useRef(updateField);
   updateFieldRef.current = updateField;
+  const updateFieldsRef = useRef(updateFields);
+  updateFieldsRef.current = updateFields;
   const editingRef = useRef(editing);
   editingRef.current = editing;
   const loadGenerationRef = useRef(0);
@@ -1108,6 +1110,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
 
   function finishFieldEdit() {
     flushComputedScripts();
+    const field = fieldEditing === null ? undefined : formRef.current?.fields[fieldEditing];
+    if (field && temporalInputType(field.dataType) === "date") fillShortDate(field.dataKey, formRef.current?.values[fieldEditing!] ?? "");
     setFieldEditing(null);
   }
 
@@ -1423,7 +1427,17 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       const current = formRef.current;
       const index = current?.fields.findIndex((field) => field.dataKey === dataKey) ?? -1;
       if (today && current?.values[index] === text) updateFieldRef.current(dataKey, today);
-    }, (hint) => storeTodayWordHint(text, String(hint)));
+    }, (hint) => storeDateHint(text, String(hint)));
+  }
+
+  // A date typed as only its day and month (`0101`): Rust gives it the year of the profile's accounting period, or says why not.
+  // The field was typed while editing, so the date lands even when edit mode was left before Rust answered.
+  function fillShortDate(dataKey: string, text: string) {
+    api.shortDate(profile, text).then((date) => {
+      const current = formRef.current;
+      const index = current?.fields.findIndex((field) => field.dataKey === dataKey) ?? -1;
+      if (date && current && current.values[index] === text) updateFieldsRef.current(current, [{ index, value: date }]);
+    }, (hint) => storeDateHint(text, String(hint)));
   }
 
   function updateField(dataKey: string, value: string) {
