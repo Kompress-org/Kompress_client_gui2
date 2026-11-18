@@ -1,10 +1,14 @@
 import { useEffect } from "react";
+import { flushSync } from "react-dom";
 import type { KeybindingsSettings } from "@/lib/settings/config";
 
 export type Step = KeybindingsSettings["modes"][string][number]["sequences"][number][number];
 type KeyboardInput = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"> & Partial<Pick<KeyboardEvent, "code">>;
 type DispatchInput = KeyboardInput & Pick<KeyboardEvent, "defaultPrevented" | "isComposing" | "preventDefault"> & { target: unknown };
 export type PendingKeybindings = { pending: Step[]; continuations: Array<{ step: Step; action: string }> };
+export type CanvasOutcome = "consumed" | "pending" | "notHandled";
+type CanvasLayer = { send: (step: Step) => Promise<CanvasOutcome>; abandon: () => void; first: () => boolean };
+type LayerOwner = "keymap" | "canvas";
 
 let configured: KeybindingsSettings = { preset: "default", show_key_hints: true, modes: {}, unavailable: [], issues: [], conflicts: [] };
 let pending: Step[] = [];
@@ -12,8 +16,12 @@ const registrations: Array<Record<string, () => void>> = [];
 const blockers = new Set<() => boolean>();
 const unhandledSubscribers = new Set<(event: DispatchInput) => void>();
 const subscribers = new Set<(state: PendingKeybindings) => void>();
+let canvasLayer: CanvasLayer | undefined;
+let pendingOwners: LayerOwner[] = [];
+let routingRevision = 0;
+let canvasQueue = Promise.resolve();
 
-export type KeymapMode = "carry_fields" | "confirm" | "general" | "global" | "common" | "nor" | "ins" | "tauri" | "command" | "palette" | "picker" | "carry" | "form_search" | "company_completion";
+export type KeymapMode = "carry_fields" | "confirm" | "general" | "global" | "common" | "nor" | "ins" | "sel" | "tauri" | "command" | "palette" | "picker" | "carry" | "form_search" | "company_completion";
 const surfaces: Array<{ modes: KeymapMode[]; text: boolean; root: Element | null }> = [];
 const activeModes = (): KeymapMode[] => surfaces.at(-1)?.modes ?? ["general", "global"];
 
@@ -21,15 +29,13 @@ export function pushModes(modes: KeymapMode[], options?: { text?: boolean }): ()
   const surface = { modes: [...modes], text: options?.text ?? false,
     root: typeof document === "undefined" ? null : document.activeElement?.closest('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]') ?? null };
   surfaces.push(surface);
-  pending = [];
-  publish();
+  clearRouting();
   notifyGuideSurface();
   return () => {
     const index = surfaces.indexOf(surface);
     if (index < 0) return;
     surfaces.splice(index, 1);
-    pending = [];
-    publish();
+    clearRouting();
     notifyGuideSurface();
   };
 }
@@ -80,10 +86,29 @@ function clearPending() {
   publish();
 }
 
-export function configureKeybindings(keybindings: KeybindingsSettings | undefined) {
-  configured = keybindings ?? { preset: "default", show_key_hints: true, modes: {}, unavailable: [], issues: [], conflicts: [] };
+function clearRouting() {
+  routingRevision += 1;
+  if (pendingOwners.includes("canvas")) canvasLayer?.abandon();
+  pendingOwners = [];
   pending = [];
   publish();
+}
+
+export function registerCanvasLayer(layer: CanvasLayer): () => void {
+  if (canvasLayer) clearRouting();
+  canvasLayer = { ...layer };
+  const registration = canvasLayer;
+  pendingOwners = pending.length ? ["keymap"] : [];
+  return () => {
+    if (canvasLayer !== registration) return;
+    clearRouting();
+    canvasLayer = undefined;
+  };
+}
+
+export function configureKeybindings(keybindings: KeybindingsSettings | undefined) {
+  configured = keybindings ?? { preset: "default", show_key_hints: true, modes: {}, unavailable: [], issues: [], conflicts: [] };
+  clearRouting();
 }
 
 export function registerActions(handlers: Record<string, () => void>): () => void {
@@ -94,7 +119,10 @@ export function registerActions(handlers: Record<string, () => void>): () => voi
     const index = registrations.indexOf(registration);
     if (index < 0) return;
     registrations.splice(index, 1);
-    if (!candidates().some(({ sequence }) => startsWith(sequence, pending))) pending = [];
+    if (pending.length && !candidates().length) {
+      clearRouting();
+      return;
+    }
     publish();
   };
 }
@@ -106,6 +134,7 @@ let guideState: GuideSurface = { modes: [], typing: false, dialog: false, list: 
 
 /** Tells the guide a blocker's condition may have changed; surfaces announce themselves. */
 export function notifyGuideSurface(): void {
+  if (canvasLayer && [...blockers].some((isBlocked) => isBlocked())) clearRouting();
   for (const subscriber of guideSubscribers) subscriber();
 }
 
@@ -139,6 +168,7 @@ export function subscribeGuideSurface(subscriber: () => void): () => void {
 
 export function registerKeymapBlocker(isBlocked: () => boolean): () => void {
   blockers.add(isBlocked);
+  if (canvasLayer && isBlocked()) clearRouting();
   return () => { blockers.delete(isBlocked); };
 }
 
@@ -154,7 +184,7 @@ function eventStep(event: KeyboardInput): Step | undefined {
   if (["Shift", "Control", "Alt", "Meta", "AltGraph"].includes(key)) return;
   const names: Record<string, string> = { Escape: "esc", ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", " ": "space" };
   const modified = event.ctrlKey || event.altKey || event.metaKey;
-  const character = key.length === 1 && key !== " ";
+  const character = [...key].length === 1 && key !== " ";
   return {
     key: character ? (modified ? key.toLowerCase() : key) : (names[key] ?? key.toLowerCase()),
     ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey,
@@ -215,25 +245,113 @@ function inside(target: unknown, selector: string): boolean {
   return Boolean(closest(target, selector));
 }
 
+const dialogSelector = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]';
+const textSelector = 'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[data-record-search]';
+
+function reportUnhandled(step: Step, event: DispatchInput) {
+  if ([...step.key].length === 1 && !step.ctrl && !step.alt && !step.meta) {
+    for (const subscriber of unhandledSubscribers) subscriber(event);
+  }
+}
+
+async function routeCanvasKey(layer: CanvasLayer, step: Step, event: DispatchInput) {
+  if (layer !== canvasLayer) return;
+  const focused = typeof document === "undefined" ? null : document.activeElement;
+  if (surfaces.at(-1)?.text || inside(focused, textSelector) || inside(focused, dialogSelector)
+    || [...blockers].some((isBlocked) => isBlocked())) {
+    clearRouting();
+    return;
+  }
+
+  const revision = routingRevision;
+  const owners = pendingOwners;
+  const waiting: LayerOwner[] = [];
+  const order: LayerOwner[] = layer.first() ? ["canvas", "keymap"] : ["keymap", "canvas"];
+  const interrupted = () => {
+    if (revision === routingRevision && layer === canvasLayer) return false;
+    if (waiting.includes("canvas") && !owners.includes("canvas")) layer.abandon();
+    return true;
+  };
+  const route = async (owner: LayerOwner, remaining: LayerOwner[]) => {
+    if (interrupted()) return true;
+    if (owner === "keymap") {
+      const sequence = [...pending, step];
+      const matches = candidates(sequence);
+      const exact = matches.find((candidate) => candidate.sequence.length === sequence.length);
+      if (exact) {
+        if (waiting.includes("canvas") || remaining.includes("canvas")) layer.abandon();
+        pendingOwners = [];
+        clearPending();
+        flushSync(exact.handler);
+        return true;
+      }
+      if (matches.length) {
+        pending = sequence;
+        waiting.push(owner);
+        publish();
+      } else {
+        clearPending();
+      }
+    } else {
+      const outcome = await layer.send(step);
+      if (outcome === "pending") waiting.push(owner);
+      if (interrupted()) return true;
+      if (outcome === "consumed") {
+        pendingOwners = [];
+        clearPending();
+        return true;
+      }
+    }
+    return false;
+  };
+
+  for (const [index, owner] of owners.entries()) {
+    if (await route(owner, owners.slice(index + 1))) return;
+  }
+  if (waiting.length === 0) {
+    for (const owner of order) {
+      if (!owners.includes(owner) && await route(owner, [])) return;
+    }
+  }
+  if (interrupted()) return;
+  pendingOwners = waiting;
+  if (waiting.length === 0) reportUnhandled(step, event);
+}
+
 export function dispatchKey(event: DispatchInput): void {
   if ([...blockers].some((isBlocked) => isBlocked())) {
-    clearPending();
+    if (canvasLayer) clearRouting();
+    else clearPending();
     return;
   }
   if (event.defaultPrevented || event.isComposing) return;
-  const dialog = closest(event.target, '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]');
+  const dialog = closest(event.target, dialogSelector);
   if (dialog && dialog !== surfaces.at(-1)?.root) {
-    clearPending();
+    if (canvasLayer) clearRouting();
+    else clearPending();
     return;
   }
   const step = eventStep(event);
   if (!step) return;
+  const textSurface = surfaces.at(-1)?.text || inside(event.target, textSelector);
+  const layer = canvasLayer;
+  if (layer && (dialog || textSurface)) clearRouting();
+  if (layer && !dialog && !textSurface) {
+    event.preventDefault();
+    canvasQueue = canvasQueue.then(() => routeCanvasKey(layer, step, event)).catch(() => {
+      if (canvasLayer === layer) {
+        if (!pendingOwners.includes("canvas")) layer.abandon();
+        clearRouting();
+      }
+    });
+    return;
+  }
   if (pending.length > 0 && step.key === "esc") {
     event.preventDefault();
     clearPending();
     return;
   }
-  if ((surfaces.at(-1)?.text || inside(event.target, 'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[data-record-search]'))
+  if (textSurface
     && !step.ctrl && !step.alt && !step.meta && step.key !== "esc" && !/^f([1-9]|1[0-2])$/.test(step.key)) {
     clearPending();
     return;
@@ -254,8 +372,8 @@ export function dispatchKey(event: DispatchInput): void {
   } else if (pending.length > 0) {
     event.preventDefault();
     clearPending();
-  } else if (step.key.length === 1 && !step.ctrl && !step.alt && !step.meta) {
-    for (const subscriber of unhandledSubscribers) subscriber(event);
+  } else {
+    reportUnhandled(step, event);
   }
 }
 
@@ -284,6 +402,13 @@ export function showKeyHints(): boolean {
 
 export function installKeymapListener(target: Pick<Window, "addEventListener" | "removeEventListener">): () => void {
   const listener = (event: KeyboardEvent) => dispatchKey(event);
+  const focus = (event: FocusEvent) => {
+    if (canvasLayer && (inside(event.target, dialogSelector) || inside(event.target, textSelector))) clearRouting();
+  };
   target.addEventListener("keydown", listener);
-  return () => target.removeEventListener("keydown", listener);
+  target.addEventListener("focusin", focus);
+  return () => {
+    target.removeEventListener("keydown", listener);
+    target.removeEventListener("focusin", focus);
+  };
 }

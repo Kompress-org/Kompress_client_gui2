@@ -4,6 +4,10 @@ use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
 use toml_edit::{DocumentMut, Item};
+use tui_pages::keybindings::canvas_profile_from_keymap;
+use tui_canvas::{BuiltinCanvasKeybindingPreset, CanvasKeybindingProfile};
+
+use super::{command_error, record_form::RecordForms};
 
 pub(super) const DEFAULT_CONFIG: &str = include_str!("../../../default_config.toml");
 const DEFAULT_THEME: &str = "modus_vivendi_deuteranopia";
@@ -347,8 +351,44 @@ pub(super) fn load_document()
     })
 }
 
+fn canvas_preset(doc: &DocumentMut) -> BuiltinCanvasKeybindingPreset {
+    let preset = doc
+        .get("editor")
+        .and_then(|editor| editor.get("keybinding_mode"))
+        .and_then(Item::as_str)
+        .and_then(|preset| preset.parse().ok())
+        .unwrap_or(Preset::Default);
+    match preset {
+        Preset::Default | Preset::Vim => BuiltinCanvasKeybindingPreset::Vim,
+        Preset::Helix => BuiltinCanvasKeybindingPreset::Helix,
+        Preset::Emacs => BuiltinCanvasKeybindingPreset::Emacs,
+        Preset::Vscode => BuiltinCanvasKeybindingPreset::Vscode,
+    }
+}
+
+fn record_form_profile(
+    doc: &DocumentMut,
+    preset: BuiltinCanvasKeybindingPreset,
+) -> Result<CanvasKeybindingProfile, String> {
+    let parsed = komp_app::keybindings::parse_config(&doc.to_string()).map_err(command_error)?;
+    if !parsed.issues.is_empty() {
+        let issues = parsed.issues.iter().map(ToString::to_string).collect::<Vec<_>>();
+        return Err(command_error(issues.join("; ")));
+    }
+    canvas_profile_from_keymap(&parsed.document, preset).map_err(command_error)
+}
+
+pub(super) fn load_record_form_profile() -> Result<CanvasKeybindingProfile, String> {
+    let (doc, _, _, _) = load_document()?;
+    let preset = canvas_preset(&doc);
+    Ok(record_form_profile(&doc, preset).unwrap_or_else(|_| preset.profile()))
+}
+
 #[tauri::command]
-pub fn get_settings(app: tauri::AppHandle) -> Result<SettingsResponse, String> {
+pub fn get_settings(
+    app: tauri::AppHandle,
+    forms: tauri::State<'_, RecordForms>,
+) -> Result<SettingsResponse, String> {
     let (doc, source, path, unreadable) = load_document()?;
     let mut settings = settings_from_document(&doc, source);
     settings.config_path = path.display().to_string();
@@ -364,6 +404,17 @@ pub fn get_settings(app: tauri::AppHandle) -> Result<SettingsResponse, String> {
     if let Some(issue) = unreadable {
         settings.issues.insert(0, issue);
     }
+    let preset = canvas_preset(&doc);
+    let profile = record_form_profile(&doc, preset).unwrap_or_else(|message| {
+        settings.issues.push(ConfigIssue {
+            path: Some("keybindings".into()),
+            value: None,
+            message,
+            fallback: Some(preset.to_string()),
+        });
+        preset.profile()
+    });
+    forms.set_profile(profile)?;
     Ok(settings)
 }
 
@@ -477,7 +528,11 @@ fn write_document(path: &Path, doc: &DocumentMut) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn save_settings(app: tauri::AppHandle, patch: Value) -> Result<serde_json::Value, String> {
+pub fn save_settings(
+    app: tauri::AppHandle,
+    patch: Value,
+    forms: tauri::State<'_, RecordForms>,
+) -> Result<serde_json::Value, String> {
     let path = crate::storage::config_file().map_err(crate::commands::command_error)?;
     let mut doc: DocumentMut = if path.exists() {
         let text = std::fs::read_to_string(&path)
@@ -496,12 +551,14 @@ pub fn save_settings(app: tauri::AppHandle, patch: Value) -> Result<serde_json::
     if let Some(issue) = settings.issues.first() {
         return Err(issue.message.clone());
     }
+    let profile = record_form_profile(&doc, canvas_preset(&doc))?;
     super::ux::validate_theme(&app, &settings.colors.theme)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|error| format!("Failed to create config directory: {error}"))?;
     }
     write_document(&path, &doc)?;
+    forms.set_profile(profile)?;
     Ok(serde_json::json!({"saved": true}))
 }
 

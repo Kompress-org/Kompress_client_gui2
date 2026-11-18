@@ -1,6 +1,6 @@
 import { AccountNumber } from "@/components/accounting/AccountNumber";
 import { useKeybindingSettings } from "@/lib/keybindingSettings";
-import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerKeymapBlocker, subscribeUnhandledPlainKeys } from "@/lib/keybindings";
+import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/lib/keybindings";
 import { useFieldModes, type FieldModesScreen } from "@/lib/fieldModes";
 import { companyFieldDirectory } from "@/lib/forms/companies";
 import { CompanyInput } from "@/components/records/CompanyInput";
@@ -17,9 +17,11 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, temporalInputType, formatTemporal } from "@/lib/temporal";
 import { translate as tr, translateError, translateAccountingDescription } from "@/i18n";
-import { lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type SearchField } from "@/api/tauri";
+import { recordFormApi, type RecordFormResponse, type RecordFormSync } from "@/api/recordForm";
 import { useCustomEshopAvailability } from "@/features/eshop/useCustomEshopAvailability";
 import { recordBuffersSettled, useAuth, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/stores/app";
 import { LinkPicker } from "@/components/picker/LinkPicker";
@@ -115,6 +117,24 @@ type FieldView = {
   choices: string[] | null;
 };
 
+function recordCanvasText(value: string, cursor: number | null, from: number, to: number) {
+  const chars = [...value];
+  const caret = cursor === null ? null : Math.min(cursor, chars.length);
+  if (caret === chars.length) chars.push("\u00a0");
+  const parts = [];
+  let start = 0;
+  while (start < chars.length) {
+    const selected = start >= from && start <= to;
+    const atCaret = start === caret;
+    let end = start + 1;
+    while (!atCaret && end < chars.length && end !== caret && (end >= from && end <= to) === selected) end++;
+    const text = chars.slice(start, end).join("");
+    parts.push(atCaret || selected ? <span key={start} className={atCaret ? "record-canvas-caret" : "record-canvas-selection"}>{text}</span> : text);
+    start = end;
+  }
+  return parts.length ? parts : "\u00a0";
+}
+
 type NavigationMode = "id" | "position";
 type RecordViewMode = "form" | "grid";
 type ActiveRecordFilter = { query: string; fields: SearchField[] };
@@ -167,6 +187,7 @@ function navigationBounds(response: any, fallback: { current: number; total: num
 type RecordEditorProps = {
   buffer: RecordBuffer;
   isActive: boolean;
+  searchOpen: boolean;
   openedRecord: { key: string; sequence: number } | null;
   narrowRequest: { key: string; filter: ActiveRecordFilter; sequence: number } | null;
   onFilterChange: (bufferKey: string, filter: ActiveRecordFilter | null) => void;
@@ -174,7 +195,7 @@ type RecordEditorProps = {
   onFindTables: () => void;
 };
 
-function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables }: RecordEditorProps) {
+function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables }: RecordEditorProps) {
   useKeybindingSettings();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const ws = useWorkspace();
@@ -224,11 +245,18 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
   fieldValidationsRef.current = fieldValidations;
 
   const [active, setActive] = useState(0);
+  const [canvasPosition, setCanvasPosition] = useState<Pick<RecordFormResponse, "mode" | "field" | "cursor" | "selection"> & { rowId: string } | null>(null);
+  const recordFieldsRef = useRef<HTMLDivElement>(null);
+  const canvasIo = useRef<Promise<unknown>>(Promise.resolve());
+  const lastCanvasSync = useRef<string | undefined>(undefined);
+  const leftInsert = useRef<{ rowId: string; field: number; cursor: number } | null>(null);
+  const insertCaret = useRef<{ field: number; cursor: number } | null>(null);
+  const newCanvasRow = useRef(0);
   // Fields the cursor has left on this row. Only these show their problems.
   const [visitedFields, setVisitedFields] = useState<ReadonlySet<number>>(() => new Set());
   const visitedRowRef = useRef("");
   const lastCursorRef = useRef<number | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [editing, setRecordEditing] = useState(false);
   // A picked link keeps its display and filters by that exact record.
   const [filterEntry, setFilterEntry] = useState<FilterSlot[] | null>(null);
   const [filterActive, setFilterActive] = useState(0);
@@ -308,6 +336,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
   const handledNarrow = useRef(0);
 
   const recordId = form ? (form.id ? String(form.id) : "") : "";
+  const canvasRowId = form ? JSON.stringify([form.profileName, form.tableName, form.id, form.rowRevision, archivedVersion, form.id ? 0 : newCanvasRow.current]) : "";
   const pricingLinkKey = JSON.stringify([profile, table, recordId, form?.rowRevision]);
   const pendingPricingLinks = pricingLinks.key === pricingLinkKey ? pricingLinks.values : {};
   const pricingRow = { ...(form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""])) : {}), ...pendingPricingLinks };
@@ -337,6 +366,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
 
   function forgetVisitedFields() {
     lastCursorRef.current = null;
+    newCanvasRow.current += 1;
     setVisitedFields(new Set());
   }
 
@@ -1058,6 +1088,24 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
     setFieldEditing(field.index);
   }
 
+  function insertInput() {
+    return recordFieldsRef.current?.querySelector<HTMLInputElement>('[data-active="true"] [data-record-field-editor] input');
+  }
+
+  function setEditing(next: boolean) {
+    if (next && canvasState.current.mode === "sel") {
+      setCanvasPosition((current) => current?.mode === "sel" ? { ...current, mode: "nor", selection: null } : current);
+    } else if (!next && editingRef.current) {
+      const input = insertInput();
+      const sync = canvasState.current.sync;
+      leftInsert.current = input && input.selectionStart !== null && sync
+        ? { rowId: sync.rowId, field: sync.active, cursor: [...input.value.slice(0, input.selectionStart)].length }
+        : null;
+      insertCaret.current = null;
+    }
+    setRecordEditing(next);
+  }
+
   function finishFieldEdit() {
     flushComputedScripts();
     setFieldEditing(null);
@@ -1070,19 +1118,36 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
     beginFieldEdit(fieldViews[index]);
   }, [editing, fieldViews]);
 
-  function enterEditMode() {
-    if (!form || viewingArchived) return;
+  useLayoutEffect(() => {
+    const caret = insertCaret.current;
+    if (!editing || !caret || fieldEditing !== caret.field) return;
+    const input = insertInput();
+    if (input && input.selectionStart !== null) {
+      const offset = [...input.value].slice(0, caret.cursor).join("").length;
+      input.setSelectionRange(offset, offset);
+    }
+    insertCaret.current = null;
+  }, [editing, fieldEditing]);
+
+  function enterEditMode(caret?: { field: number; cursor: number }) {
+    if (!form || viewingArchived) return false;
     if (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) {
       setError(form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required"));
-      return;
+      return false;
     }
     const editable = form.fields.map((field, fieldIndex) => ({ computed: field.isComputed, filterLocked: isFilterLockedField(form, fieldIndex) }));
-    const index = editable[active] && !editable[active].computed && !editable[active].filterLocked ? active : firstEditableField(editable);
+    const index = caret ? caret.field
+      : editable[active] && !editable[active].computed && !editable[active].filterLocked ? active : firstEditableField(editable);
     // With every field filled in automatically there is nothing to type into, so stay in read mode and say why.
-    if (index === null) { setStatusHint(tr("record-no-editable-fields")); return; }
+    if (index === null || (caret && (!fieldViews[index] || fieldViews[index].def.isComputed || fieldViews[index].filterLocked))) {
+      setStatusHint(tr("record-no-editable-fields"));
+      return false;
+    }
     setActive(index);
+    insertCaret.current = caret ?? null;
     pendingFieldEditorRef.current = index;
     setEditing(true);
+    return true;
   }
 
   // An open choice list keeps its keys to itself, except that the record's exit and save still apply: Esc closes it and leaves edit mode in one press.
@@ -1096,8 +1161,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
 
   // Leaving edit mode never loses changes: they stay on the row until saved or discarded.
   function leaveEditMode() {
-    finishFieldEdit();
     setEditing(false);
+    finishFieldEdit();
   }
 
   // An untouched new row stays open: refreshing must not dismiss it.
@@ -1197,21 +1262,11 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
       }
     }
     return registerActions(handlers);
-  }, [isActive, editing, dirty, busy, viewMode, fieldViews, confirmDelete, confirmArchive, filterEntry]);
+  }, [isActive, editing, dirty, busy, viewMode, confirmDelete, confirmArchive, filterEntry]);
 
-  // The record and filter entry are the same NOR/INS screen of fields; only what their moves do differs.
+  const canvasMode = canvasPosition?.rowId === canvasRowId ? canvasPosition.mode : "nor";
   const recordFieldModes: FieldModesScreen = {
     editing,
-    move: (direction) => {
-      if (fieldViews.length === 0) return;
-      setStatusHint("");
-      setActive((previous) => {
-        let next = previous + direction;
-        while (next >= 0 && next < fieldViews.length && extensionHiddenWhenActive(next)) next += direction;
-        return next >= 0 && next < fieldViews.length ? next : Math.max(0, Math.min(previous, fieldViews.length - 1));
-      });
-    },
-    enterEdit: () => runCommandRef.current("edit"),
     leaveEdit: () => runCommandRef.current("done"),
     moveEditor: (direction) => { if (fieldEditing !== null && !busy) moveFieldEditor(direction); },
   };
@@ -1225,7 +1280,87 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
   useFieldModes(filterEntry ? filterFieldModes : recordFieldModes, {
     modes: isActive, keys: isActive && viewMode === "form" && !confirmDelete && !confirmArchive,
     extraModes: filterEntry ? ["form_search"] : [],
+    selecting: !filterEntry && viewMode === "form" && canvasMode === "sel",
   });
+
+  const canvasEnabled = isActive && viewMode === "form" && !editing && !filterEntry && !searchOpen && fieldViews.length > 0
+    && !confirmDelete && !confirmArchive && !commandsOpen && !noticesOpen && !conflictState;
+  const canvasSync: RecordFormSync | null = form && {
+    rowId: canvasRowId,
+    fields: fieldViews.map((field) => ({
+      name: field.def.originalDisplayName, dataKey: field.def.dataKey, dataType: field.def.dataType,
+      scriptComputed: field.isComputedScript, locked: field.filterLocked, readOnly: field.def.isComputed,
+    })),
+    values: form.values,
+    active,
+    leftInsertAt: null,
+    phoneCountry: auth.phoneCountry,
+  };
+  const canvasFieldsKey = JSON.stringify(canvasSync?.fields);
+  const canvasState = useRef({ enabled: canvasEnabled, sync: canvasSync, mode: canvasMode, enterEditMode, updateFields });
+  canvasState.current = { enabled: canvasEnabled, sync: canvasSync, mode: canvasMode, enterEditMode, updateFields };
+
+  useEffect(() => {
+    const key = Number(buffer.key);
+    return () => {
+      lastCanvasSync.current = undefined;
+      canvasIo.current = canvasIo.current.then(() => recordFormApi.close(key)).catch(() => {});
+    };
+  }, [buffer.key]);
+
+  useLayoutEffect(() => {
+    if (!canvasEnabled) return;
+    const key = Number(buffer.key);
+    let registered = true;
+    const unregister = registerCanvasLayer({
+      first: () => canvasState.current.mode === "sel",
+      abandon: () => {
+        canvasIo.current = canvasIo.current.then(() => recordFormApi.abandonSequence(key)).catch(() => {});
+      },
+      send: async (step: Step) => {
+        const { enabled, sync: current } = canvasState.current;
+        if (!registered || !enabled || !current || barConfirmRef.current) return "notHandled";
+        const left = leftInsert.current;
+        const sync = { ...current, values: [...current.values], leftInsertAt: left?.rowId === current.rowId && left.field === current.active ? left.cursor : null };
+        const request = canvasIo.current.then(() => recordFormApi.key(key, step, JSON.stringify(sync) === lastCanvasSync.current ? undefined : sync));
+        canvasIo.current = request.catch(() => {});
+        let response: RecordFormResponse;
+        try {
+          response = await request;
+        } catch (cause) {
+          lastCanvasSync.current = undefined;
+          if (registered) setError(translateError(cause));
+          throw cause;
+        }
+        if (leftInsert.current === left) leftInsert.current = null;
+        const { outcome, mode, field, cursor, selection, values } = response;
+        const latest = canvasState.current;
+        const nextSync = latest.sync;
+        if (!registered || !latest.enabled || !nextSync) {
+          lastCanvasSync.current = undefined;
+          return outcome;
+        }
+        lastCanvasSync.current = JSON.stringify({ ...sync, values, active: field, leftInsertAt: null });
+        const currentForm = formRef.current;
+        flushSync(() => {
+          if (currentForm) latest.updateFields(currentForm, values.flatMap((value, index) => {
+            const field = nextSync.fields[index];
+            return field && !field.readOnly && !field.locked && !field.scriptComputed
+              && value !== sync.values[index] && currentForm.values[index] === sync.values[index] ? [{ index, value }] : [];
+          }));
+          setCanvasPosition({ rowId: sync.rowId, mode, field, cursor, selection });
+          if (nextSync.active === sync.active) setActive(field);
+          if (outcome !== "notHandled") setStatusHint("");
+          if (mode === "ins" && !latest.enterEditMode({ field, cursor })) lastCanvasSync.current = undefined;
+        });
+        return outcome;
+      },
+    });
+    return () => {
+      registered = false;
+      unregister();
+    };
+  }, [buffer.key, canvasEnabled, canvasRowId, canvasFieldsKey]);
 
   useEffect(() => {
     if (!isActive) return;
@@ -1243,7 +1378,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
       }
     };
     const stopHint = subscribeUnhandledPlainKeys((event) => {
-      if (event.defaultPrevented || event.isComposing || editing || barConfirmRef.current || viewMode !== "form" || viewingArchived) return;
+      if (event.isComposing || editing || barConfirmRef.current || viewMode !== "form" || viewingArchived) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest("input, textarea, select, [contenteditable], [role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], [data-record-search], .ag-root-wrapper")) return;
       setStatusHint(tr("record-read-only-hint"));
@@ -1292,12 +1427,12 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
   }
 
   function updateField(dataKey: string, value: string) {
-    if (!editing || !form || mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
-    const idx = form.fields.findIndex((f) => f.dataKey === dataKey);
-    if (idx < 0 || conversionInputLocked(form.fields, form.fields[idx], (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "")) return;
-    if (pendingPricingLinks[dataKey] && pendingPricingLinks[dataKey].id !== value) {
-      setPricingLinks((before) => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== dataKey)) }));
-    }
+    if (!editing || !form) return;
+    updateFields(form, [{ index: form.fields.findIndex((field) => field.dataKey === dataKey), value }]);
+  }
+
+  function updateFields(form: FormStateShape, changes: { index: number; value: string }[]) {
+    if (!changes.length || mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
     const next: FormStateShape = {
       ...form,
       values: [...form.values],
@@ -1311,16 +1446,28 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
       referenceDisplayFields: new Set(form.referenceDisplayFields),
       childReferenceFields: new Set(form.childReferenceFields),
     };
-    setFieldValue(next, idx, value, true);
+    let written = false;
     next.resolvedLinks = { ...next.resolvedLinks };
-    if (next.fields[idx].dataType === "exchange_rate_mode") clearRateModeInputs(next.fields, next.fields[idx], value, (key) => {
-      const index = next.fields.findIndex((field) => field.dataKey === key);
-      setFieldValue(next, index, "", true);
-      delete next.resolvedLinks[key];
-      delete next.linkDisplayMap[index];
-    });
-    // Clear transitive Steel dependents — mirrors client/src/pages/forms/scripts.rs::clear_dependent_script_fields
-    clearDependentScriptFields(next, idx, tableScriptsRef.current);
+    for (const { index, value } of changes) {
+      const field = next.fields[index];
+      if (!field
+        || conversionInputLocked(next.fields, field, (key) => next.values[next.fields.findIndex((candidate) => candidate.dataKey === key)] ?? "")) continue;
+      const dataKey = field.dataKey;
+      if (pendingPricingLinks[dataKey] && pendingPricingLinks[dataKey].id !== value) {
+        setPricingLinks((before) => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== dataKey)) }));
+      }
+      setFieldValue(next, index, value, true);
+      if (field.dataType === "exchange_rate_mode") clearRateModeInputs(next.fields, field, value, (key) => {
+        const index = next.fields.findIndex((field) => field.dataKey === key);
+        setFieldValue(next, index, "", true);
+        delete next.resolvedLinks[key];
+        delete next.linkDisplayMap[index];
+      });
+      // Clear transitive Steel dependents — mirrors client/src/pages/forms/scripts.rs::clear_dependent_script_fields
+      clearDependentScriptFields(next, index, tableScriptsRef.current);
+      written = true;
+    }
+    if (!written) return;
     // Re-derive dirty after clearing dependents (cleared values are not dirty)
     recomputeUnsavedChanges(next);
     setConflictReady(false);
@@ -2302,6 +2449,15 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
   } : null;
   barConfirmRef.current = barConfirm;
   const activeField = fieldViews[active];
+  const position = !editing && canvasPosition?.rowId === canvasRowId ? canvasPosition : null;
+  const selection = position?.field === active ? position.selection : null;
+  const anchorField = selection?.anchorField ?? active;
+  const firstSelectedField = Math.min(anchorField, active);
+  const lastSelectedField = Math.max(anchorField, active);
+  const cursor = position?.cursor ?? 0;
+  const anchorCursor = selection?.kind === "chars" ? selection.anchorCursor : 0;
+  const firstSelectedCursor = anchorField === active ? Math.min(anchorCursor, cursor) : anchorField < active ? anchorCursor : cursor;
+  const lastSelectedCursor = anchorField === active ? Math.max(anchorCursor, cursor) : anchorField < active ? cursor : anchorCursor;
 
   return (
     <div className="record-shell" data-mode={barMode}>
@@ -2378,16 +2534,26 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
                 {busy ? tr("common-loading") : tr("msg-no-fields")}
               </Placeholder>
             ) : (
-              <div className="record-fields" data-wide={fieldViews.length > 24 || undefined}>
+              <div ref={recordFieldsRef} className="record-fields" data-wide={fieldViews.length > 24 || undefined}>
                 {fieldViews.map((f) => {
                   if (form && hiddenPhoneExtension(form.fields, form.values, f.index, active, semanticKindFor)) return null;
                   const isActive = f.index === active;
+                  const selected = selection !== null && f.index >= firstSelectedField && f.index <= lastSelectedField;
+                  const rawText = !f.def.isLink && !f.def.isAccountNumber && !f.def.catalogReference && !f.isBoolean
+                    && !temporalInputType(f.def.dataType) && f.linkDisplay === undefined && !form.companyQueries?.[f.def.dataKey]
+                    && f.value === (form.values[f.index] ?? "") && (f.displayValue === f.value || f.value === "" && f.displayValue === "—");
+                  const canvasText = !editing && rawText && (isActive || selected && selection?.kind === "chars")
+                    ? recordCanvasText(f.value, isActive ? cursor : null,
+                      selected && selection?.kind === "chars" ? (f.index === firstSelectedField ? firstSelectedCursor : 0) : Infinity,
+                      f.index === lastSelectedField ? lastSelectedCursor : Infinity)
+                    : null;
                   const shownDiagnostic = visitedFields.has(f.index) ? f.diagnostic : "";
                   const problem = shownDiagnostic && <div className="record-field-diagnostic" data-level={f.diagnosticLevel} role="status">{shownDiagnostic}</div>;
                   return (
                     <div
                       key={f.def.dataKey}
                       data-active={isActive || undefined}
+                      data-line-selected={selected && selection?.kind === "lines" || undefined}
                       onClick={() => {
                         if (editing && fieldEditing !== null && (f.def.isComputed || f.filterLocked)) return;
                         if (fieldEditing !== null && fieldEditing !== f.index) finishFieldEdit();
@@ -2585,7 +2751,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFilterC
                                 className="record-field-text min-w-0 flex-1 truncate text-sm"
                                 title={f.def.isAccountNumber ? undefined : f.linkDisplay ?? f.displayValue}
                               >
-                                {f.def.isAccountNumber && f.value ? <AccountNumber value={f.value} /> : form.companyQueries?.[f.def.dataKey] || (f.linkDisplay ?? (f.value === "" && f.displayValue === "—" ? "\u00a0" : f.displayValue))}
+                                {canvasText ?? (f.def.isAccountNumber && f.value ? <AccountNumber value={f.value} /> : form.companyQueries?.[f.def.dataKey] || (f.linkDisplay ?? (f.value === "" && f.displayValue === "—" ? "\u00a0" : f.displayValue)))}
                               </div>
                               {(f.def.isLink || (f.def.childReference && form.id)) && (
                                 <Button
@@ -3025,7 +3191,7 @@ export default function RecordPage() {
           narrowTable={activeBuffer?.profile === profile ? activeBuffer.table : ""} onNarrow={handleNarrow} activeFilter={activeBuffer ? bufferFilters[activeBuffer.key] ?? null : null} />
       </div>
       <RecordTabs renderEditor={(buffer, isActive) => (
-        <RecordEditor buffer={buffer} isActive={isActive} openedRecord={openedRecord} narrowRequest={narrowRequest}
+        <RecordEditor buffer={buffer} isActive={isActive} searchOpen={searchOpen} openedRecord={openedRecord} narrowRequest={narrowRequest}
           onFilterChange={handleFilterChange} onFind={() => setSearchOpen(!searchOpen, "data")} onFindTables={() => setSearchOpen(!searchOpen, "tables")} />
       )} />
     </div>

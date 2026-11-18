@@ -32,6 +32,7 @@ pub fn run() {
         .manage(state::AppState::new())
         .manage(commands::scheme_lsp::SchemeLspSessions::default())
         .manage(commands::buffers::RecordBuffers::default())
+        .manage(commands::record_form::RecordForms::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 if let Err(error) = window
@@ -51,6 +52,9 @@ pub fn run() {
             commands::buffers::buffers_switch,
             commands::buffers::buffers_close,
             commands::buffers::buffers_clear,
+            commands::record_form::record_form_key,
+            commands::record_form::record_form_abandon_sequence,
+            commands::record_form::record_form_close,
             commands::ui_guide::ui_guide_publish,
             two_factor::complete_second_factor,
             commands::custom_eshop_enabled,

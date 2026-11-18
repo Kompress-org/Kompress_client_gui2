@@ -483,6 +483,19 @@ html {
   color: var(--primary);
 }
 
+.record-field-row[data-line-selected="true"] .record-field-label,
+.record-field-row[data-line-selected="true"] .record-field-value,
+.record-canvas-selection {
+  background: color-mix(in srgb, var(--primary) 22%, var(--background));
+  color: var(--foreground);
+}
+
+.record-canvas-caret {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  white-space: pre;
+}
+
 .record-shell[data-mode="edit"] .record-field-row {
   cursor: text;
 }

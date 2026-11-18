@@ -193,15 +193,15 @@ test("exact matches beat longer prefixes and ignored events keep pending", () =>
 });
 
 test("listener installation has explicit cleanup", () => {
-  let listener: ((event: KeyboardEvent) => void) | undefined;
+  const listeners = new Map<string, EventListener>();
   const target = {
-    addEventListener(name: string, callback: (event: KeyboardEvent) => void) { assert.equal(name, "keydown"); listener = callback; },
-    removeEventListener(name: string, callback: (event: KeyboardEvent) => void) { assert.equal(name, "keydown"); assert.equal(callback, listener); listener = undefined; },
+    addEventListener(name: string, callback: EventListener) { listeners.set(name, callback); },
+    removeEventListener(name: string, callback: EventListener) { assert.equal(callback, listeners.get(name)); listeners.delete(name); },
   };
   const cleanup = engine.installKeymapListener(target as unknown as Window);
-  assert.equal(typeof listener, "function");
+  assert.deepEqual([...listeners.keys()], ["keydown", "focusin"]);
   cleanup();
-  assert.equal(listener, undefined);
+  assert.equal(listeners.size, 0);
 });
 
 
@@ -329,4 +329,130 @@ test("actionIn reads a press in the first mode that binds it", () => {
   assert.equal(engine.actionIn(event("Enter"), "ins", "tauri"), "edit_field");
   assert.equal(engine.actionIn(event("Enter"), "ins"), undefined);
   engine.configureKeybindings(undefined);
+});
+
+const drainCanvas = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+test("NOR offers the keymap first and forwards unhandled plain keys", async () => {
+  const seen: string[] = [];
+  const stop = setup({ go: [[step("g")]] }, { go: () => seen.push("keymap") });
+  const unsubscribe = engine.subscribeUnhandledPlainKeys(({ key }) => seen.push(`unhandled:${key}`));
+  const unregister = engine.registerCanvasLayer({
+    first: () => false,
+    send: async ({ key }) => { seen.push(`canvas:${key}`); return "notHandled"; },
+    abandon: () => assert.fail("no pending canvas sequence"),
+  });
+  try {
+    assert.equal(press("g"), true);
+    assert.equal(press("x"), true);
+    assert.deepEqual(seen, []);
+    await drainCanvas();
+    assert.deepEqual(seen, ["keymap", "canvas:x", "unhandled:x"]);
+  } finally { unregister(); unsubscribe(); stop(); }
+});
+
+test("a canvas with first() gets first refusal", async () => {
+  const seen: string[] = [];
+  const stop = setup({ go: [[step("g")], [step("x")]] }, { go: () => seen.push("keymap") });
+  const unregister = engine.registerCanvasLayer({
+    first: () => true,
+    send: async ({ key }) => { seen.push(`canvas:${key}`); return key === "g" ? "consumed" : "notHandled"; },
+    abandon: () => assert.fail("no pending canvas sequence"),
+  });
+  try {
+    press("g");
+    press("x");
+    await drainCanvas();
+    assert.deepEqual(seen, ["canvas:g", "canvas:x", "keymap"]);
+  } finally { unregister(); stop(); }
+});
+
+test("pending owners keep their consultation order when first() changes", async () => {
+  const seen: string[] = [];
+  const stop = setup({ go: [[step("g"), step("x")]] }, { go: () => seen.push("keymap") });
+  let first = false;
+  const unregister = engine.registerCanvasLayer({
+    first: () => first,
+    send: async ({ key }) => { seen.push(`canvas:${key}`); return key === "g" ? "pending" : "consumed"; },
+    abandon: () => seen.push("abandon"),
+  });
+  try {
+    press("g");
+    await drainCanvas();
+    first = true;
+    press("x");
+    await drainCanvas();
+    assert.deepEqual(seen, ["canvas:g", "abandon", "keymap"]);
+
+    press("g");
+    await drainCanvas();
+    first = false;
+    press("x");
+    await drainCanvas();
+    assert.deepEqual(seen, ["canvas:g", "abandon", "keymap", "canvas:g", "canvas:x"]);
+    assert.equal(engine.claimsKey(event("x")), false);
+  } finally { unregister(); stop(); }
+});
+
+test("a dropped keymap prefix gives an unseen canvas the stroke", async () => {
+  const seen: string[] = [];
+  const stop = setup({ go: [[step("g"), step("x")]] }, { go: () => assert.fail("unexpected keymap action") });
+  const unregister = engine.registerCanvasLayer({
+    first: () => true,
+    send: async ({ key }) => { seen.push(key); return key === "g" ? "notHandled" : "consumed"; },
+    abandon: () => assert.fail("no pending canvas sequence"),
+  });
+  try {
+    press("g");
+    press("y");
+    await drainCanvas();
+    assert.deepEqual(seen, ["g", "y"]);
+  } finally { unregister(); stop(); }
+});
+
+test("canvas calls are serial and the next key sees the resolved pending owner", async () => {
+  const seen: string[] = [];
+  const stop = setup({ go: [[step("x")]] }, { go: () => seen.push("keymap") });
+  let resolvePrefix!: (outcome: engine.CanvasOutcome) => void;
+  const prefix = new Promise<engine.CanvasOutcome>((resolve) => { resolvePrefix = resolve; });
+  const unregister = engine.registerCanvasLayer({
+    first: () => false,
+    send: async ({ key }) => { seen.push(`canvas:${key}`); return key === "g" ? prefix : "consumed"; },
+    abandon: () => assert.fail("the canvas resolved its sequence"),
+  });
+  try {
+    press("g");
+    press("x");
+    await drainCanvas();
+    assert.deepEqual(seen, ["canvas:g"]);
+    resolvePrefix("pending");
+    await drainCanvas();
+    assert.deepEqual(seen, ["canvas:g", "canvas:x"]);
+  } finally { resolvePrefix("notHandled"); unregister(); stop(); }
+});
+
+test("mode changes, dialogs and blockers abandon pending canvas sequences", async () => {
+  let abandoned = 0;
+  const stop = setup({}, {});
+  const unregister = engine.registerCanvasLayer({
+    first: () => false,
+    send: async () => "pending",
+    abandon: () => { abandoned++; },
+  });
+  try {
+    press("g");
+    await drainCanvas();
+    const pop = engine.pushModes(["nor", "global"]);
+    pop();
+    assert.equal(abandoned, 1);
+    press("g");
+    await drainCanvas();
+    assert.equal(press("g", { target: target('[role="dialog"]') }), false);
+    assert.equal(abandoned, 2);
+    press("g");
+    await drainCanvas();
+    const unblock = engine.registerKeymapBlocker(() => true);
+    unblock();
+    assert.equal(abandoned, 3);
+  } finally { unregister(); stop(); }
 });
