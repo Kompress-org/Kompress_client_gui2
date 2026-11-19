@@ -190,11 +190,11 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
   if (blocked) return <ModuleNotice state={modules} module={FINANCIAL_REPORTS_MODULE} />;
   return <div className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div>
+      {screen !== "current" && <div>
         <h2 className="flex items-center gap-1.5 text-lg font-semibold">{t(screen === "history" ? "financial-history" : screen === "saved" ? "financial-saved-title" : "financial-title")}{screen === "history" && <Hint id="financial-history-help" />}</h2>
         <p className={uiText.help}>{profile}{shownPeriod && <> · {formatTemporal(shownPeriod.period_start)} – {formatTemporal(shownPeriod.period_end)}</>}{report && <> · {report.source.currency}</>}</p>
-      </div>
-      <div className="flex flex-wrap gap-2">
+      </div>}
+      <div className="ml-auto flex flex-wrap gap-2">
         {screen !== "current" && <Button variant="outline" disabled={saving} onClick={() => showScreen("current")}><ArrowLeft aria-hidden className="size-4" />{t("financial-current")}</Button>}
         {screen !== "history" && <Button variant="outline" disabled={saving} onClick={() => showScreen("history")}><History aria-hidden className="size-4" />{t("financial-history")}</Button>}
         <RefreshButton label={t("common-refresh")} loading={previewLoading || !!operation || (screen === "history" && historyBusy)} disabled={!available || (screen === "current" && !valid)} onRefresh={refresh} />
@@ -238,7 +238,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
         </fieldset>
       </DisclosureContent></Disclosure>
     </>}
-    {screen === "current" && !period && <FeedbackAlert><p>{t("accounting-no-periods")}</p><Button variant="link" className="h-auto p-0" onClick={onPeriods}>{t("accounting-periods-closing")}</Button></FeedbackAlert>}
+    {screen === "current" && !period && <FeedbackAlert><p>{t("accounting-no-periods")}</p><Button variant="link" className="h-auto p-0" onClick={onPeriods}>{t("accounting-tab-closing")}</Button></FeedbackAlert>}
     {screen === "current" && available && period && !valid && <FeedbackAlert>{t(closingAccessMissing && basis === ReportBasis.BeforeClosing ? "financial-closing-access" : "financial-complete-closing")}</FeedbackAlert>}
 
     {(previewError || actionError) && <ErrorAlert>
@@ -278,7 +278,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
       </DisclosureContent></Disclosure>
       {screen === "current" && <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t bg-background py-3">
         <p id="report-save-help" className={uiText.help}>{t(saveBlock ? hasOpenPeriods || saveBlock === "open" ? "financial-save-open" : saveBlock === "drafts" ? "financial-save-drafts" : "financial-save-issues" : "financial-save-ready")}</p>
-        <div className="flex flex-wrap gap-2">{(hasOpenPeriods || saveBlock === "open") && <Button variant="ghost" disabled={saving} onClick={onPeriods}>{t("accounting-periods-closing")}</Button>}<Button disabled={saving || previewLoading || !valid || !!saveBlock} aria-describedby="report-save-help" onClick={() => void saveSnapshot()}><Save aria-hidden className="size-4" />{t("financial-save")}</Button></div>
+        <div className="flex flex-wrap gap-2">{(hasOpenPeriods || saveBlock === "open") && <Button variant="ghost" disabled={saving} onClick={onPeriods}>{t("accounting-tab-closing")}</Button>}<Button disabled={saving || previewLoading || !valid || !!saveBlock} aria-describedby="report-save-help" onClick={() => void saveSnapshot()}><Save aria-hidden className="size-4" />{t("financial-save")}</Button></div>
       </div>}
     </>}
 

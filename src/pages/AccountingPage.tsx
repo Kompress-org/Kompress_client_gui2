@@ -1,12 +1,11 @@
 import { YearClosing } from "@/components/accounting/YearClosing";
 import { carryAccountsMode } from "@/lib/modules";
 import { AccountNumber } from "@/components/accounting/AccountNumber";
-import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
-import { Toolbar, ToolbarField } from "@/components/layout/Toolbar";
+import { PageLayout } from "@/components/layout/PageLayout";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { formatTemporal, formatLocalDateTime, isCanonicalDate } from "@/lib/temporal";
 import { shiftCalendarDay } from "@/lib/temporalCalendar";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useEnabledModules, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
@@ -33,7 +32,6 @@ import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
 import { Hint } from "@/components/ui/hint";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -41,14 +39,14 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TabsContent } from "@/components/ui/tabs";
-import { CheckCircle2, Loader2, LockKeyhole } from "lucide-react";
+import { CheckCircle2, ChevronDown, Loader2, LockKeyhole } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { uiText } from "@/lib/uiText";
 import { uiTable } from "@/lib/uiTable";
-import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
-import { RefreshButton } from "@/components/layout/RefreshButton";
+import { RefreshButton, RefreshIcon } from "@/components/layout/RefreshButton";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 
 type ConfirmAction = { kind: "close"; period: AccountingPeriod } | { kind: "reopen"; period: AccountingPeriod } | { kind: "approve" };
@@ -299,44 +297,60 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   const allPeriodsClosed = periods.length > 0 && periods.every((period) => period.status === PERIOD_CLOSED);
   const searchAccount = (account: string) => account.toLocaleLowerCase().includes(accountQuery.trim().toLocaleLowerCase());
   const confirmation = confirmationCopy(confirmAction, profile, t);
-  const readySections = sections.filter((entry) => entry.availability.state === "ready").map((entry) => ({ value: SECTION_VIEW[entry.section], label: t(SECTION_LABEL[entry.section]) }));
+  // Year closing is part of the Opening tab, not a tab of its own.
+  const readyViews = sections.filter((entry) => entry.availability.state === "ready" && entry.section !== "year_closing").map((entry) => entry.section);
+  const yearClosingReady = sections.some((entry) => entry.section === "year_closing" && entry.availability.state === "ready");
   const hiddenSections = sections.map((entry) => ({ label: t(SECTION_LABEL[entry.section]), availability: entry.availability }));
-  const shownTab = readySections.some((section) => section.value === activeTab) ? activeTab : readySections[0]?.value ?? activeTab;
+  const shownTab = readyViews.some((section) => SECTION_VIEW[section] === activeTab) ? activeTab : readyViews.length ? SECTION_VIEW[readyViews[0]] : activeTab;
+  const hasPrevious = !!selectedPeriod?.previous_period_id && selectedPeriod.previous_period_id !== "0";
+  const tabHint = (value: AccountingView) => value === "journal" ? <Hint id="accounting-journal-help" />
+    : value === "balances" ? <Hint id={["accounting-balances-help", selectedPeriod?.status === PERIOD_CLOSED ? "accounting-snapshot-final" : "accounting-snapshot-preview"]} />
+      : value === "opening" ? <Hint id={["accounting-opening-review-help", !hasPrevious && "accounting-root-no-opening"]} />
+        : value === "periods" ? <Hint id={["accounting-period-management-help", "accounting-dates-protection", "accounting-close-workflow-help", !reportLoading && selectedPeriod?.status === PERIOD_OPEN && "accounting-close-step-confirm-help"]} />
+          : null;
+  const readySections = readyViews.map((section) => {
+    const value = SECTION_VIEW[section];
+    return { value, label: <>{t(SECTION_LABEL[section])}{tabHint(value)}</> };
+  });
   useEffect(() => {
     if (shownTab !== activeTab) navigate(accountingLocation(profile, selectedPeriodId, shownTab, ""), { replace: true });
   }, [shownTab, activeTab]);
 
   return <PageLayout>
-    <PageHeaderRow>
-      <PageHeader
-        title={t("accounting-title")}
-        hint="accounting-workspace-help"
-      />
-      <RefreshButton label={t("common-refresh")} loading={loading || busy} onRefresh={() => setRevision((value) => value + 1)} />
-    </PageHeaderRow>
+    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+      <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">{t("accounting-title")}<Hint id="accounting-workspace-help" /></h1>
+      {selectedPeriod && <ProfileAccountingPeriod period={selectedPeriod} approved={approval.approved} />}
+      <div className="ml-auto flex items-center gap-1">
+        {selectedPeriod && (posting || catalog) && <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="sm">{t("accounting-records-menu")}<ChevronDown aria-hidden className="size-4" /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {posting && <DropdownMenuItem onSelect={() => openRecords(posting.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: shownTab })}>{t("accounting-open-postings-records")}</DropdownMenuItem>}
+            {catalog && <DropdownMenuItem onSelect={() => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: shownTab })}>{t("accounting-open-catalog-records")}</DropdownMenuItem>}
+          </DropdownMenuContent>
+        </DropdownMenu>}
+        <Button variant="ghost" size="icon" aria-label={t("common-refresh")} title={t("common-refresh")} aria-busy={loading || busy} disabled={loading || busy} onClick={() => setRevision((value) => value + 1)}><RefreshIcon busy={loading || busy} /></Button>
+      </div>
+    </div>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {notice && <FeedbackAlert tone="success" icon={false} descriptionClassName="flex items-center justify-between gap-2">{notice}<Button variant="ghost" size="xs" onClick={() => setNotice("")}>{t("common-dismiss")}</Button></FeedbackAlert>}
     {moduleBlocked ? <ModuleNotice state={modules} module={ACCOUNTING_MODULE} /> : loading ? <LoadingStatus className="p-8" label={t("accounting-loading")} /> : !profileLoaded ? <RefreshButton label={t("common-refresh")} loading={loading} onRefresh={() => setRevision((value) => value + 1)} /> : periodState.kind === "conflict" ? <ErrorAlert>{t("accounting-period-conflict")}</ErrorAlert> : <>
       {!selectedPeriod ? <div className="space-y-3"><NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} /><HiddenChip entries={hiddenSections} /></div> : <>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted p-4">
-        <ProfileAccountingPeriod period={selectedPeriod} approved={approval.approved} />
-        {posting && <Button variant="outline" onClick={() => openRecords(posting.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: activeTab })}>{t("accounting-open-postings-records")}</Button>}
-      </div>
       <SectionSwitcher
         value={shownTab}
         onSwitch={(value) => view(accountingView(value))}
         label={t("accounting-title")}
         sections={readySections}
+        className="gap-4"
         trailing={<HiddenChip entries={hiddenSections} />}
       >
-        <TabsContent value="balances" className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="flex items-center gap-1.5 text-lg font-semibold">{t("accounting-balances")}<Hint id="accounting-balances-help" /></h2></div>{catalog && <Button variant="outline" onClick={() => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "balances" })}>{t("accounting-open-catalog-records")}</Button>}</div>
-          {selectedPeriod ? <>
-            <Toolbar><ToolbarField><Label htmlFor="accounting-report">{t("accounting-report-view")}</Label><Select value={reportMode} onValueChange={(value) => { if (value === "book" || value === "denomination") setReportMode(value); }}><SelectTrigger id="accounting-report"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="book">{t("accounting-book-balances")}</SelectItem><SelectItem value="denomination">{t("accounting-denomination-balances")}</SelectItem></SelectContent></Select></ToolbarField><ToolbarField grow><Label htmlFor="accounting-account-search">{t("accounting-find-account")}</Label><Input id="accounting-account-search" value={accountQuery} onChange={(event) => setAccountQuery(event.target.value)} /></ToolbarField></Toolbar>
-            <p className={uiText.help}>{t(selectedPeriod.status === PERIOD_CLOSED ? "accounting-snapshot-final" : "accounting-snapshot-preview")} <Button variant="link" className="h-auto p-0" onClick={() => navigate(`${accountingLocation(profile, selectedPeriodId, "reports")}&report=trial`)}>{t("accounting-open-trial")}</Button></p>
-            {reportLoading ? <LoadingStatus label={t("accounting-loading")} />
-              : data.balancesError ? <ErrorAlert>{data.balancesError}</ErrorAlert> : reportMode === "book" ? <BookBalanceTable rows={data.book.filter((row) => searchAccount(row.account))} locale={language} t={t} onAccount={(account) => view("journal", account)} /> : <DenominationTable rows={data.denominations.filter((row) => searchAccount(row.account))} locale={language} t={t} onAccount={(account) => view("journal", account)} />}
-          </> : <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} />}
+        <TabsContent value="balances" className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div role="group" aria-label={t("accounting-report-view")} className="flex overflow-hidden rounded-md border">{(["book", "denomination"] as const).map((mode) => <button key={mode} type="button" aria-pressed={reportMode === mode} onClick={() => setReportMode(mode)} className={`border-r px-3 py-1.5 text-sm last:border-r-0 ${reportMode === mode ? "bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:bg-muted"}`}>{t(mode === "book" ? "accounting-book-balances" : "accounting-denomination-balances")}</button>)}</div>
+            <Input className="max-w-xs" type="search" aria-label={t("accounting-find-account")} placeholder={t("accounting-find-account")} value={accountQuery} onChange={(event) => setAccountQuery(event.target.value)} />
+            <Button variant="link" className="ml-auto h-auto p-0" onClick={() => navigate(`${accountingLocation(profile, selectedPeriodId, "reports")}&report=trial`)}>{t("accounting-open-trial")}</Button>
+          </div>
+          {reportLoading ? <LoadingStatus label={t("accounting-loading")} />
+            : data.balancesError ? <ErrorAlert>{data.balancesError}</ErrorAlert> : reportMode === "book" ? <BookBalanceTable rows={data.book.filter((row) => searchAccount(row.account))} locale={language} t={t} onAccount={(account) => view("journal", account)} /> : <DenominationTable rows={data.denominations.filter((row) => searchAccount(row.account))} locale={language} t={t} onAccount={(account) => view("journal", account)} />}
         </TabsContent>
         <TabsContent value="reports">
           <FinancialReports key={`${selectedPeriodId}:${revision}:${modules.revision}`} profile={profile} period={selectedPeriod} journals={journals} modules={modules}
@@ -344,9 +358,9 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
             initialView={params.get("report") === "trial" ? "trial" : undefined} onPeriods={() => view("periods")} onJournals={() => view("journal")} onAccount={(account) => view("journal", account)} onAccountRecords={catalog ? (account) => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "reports", account }) : undefined}
             onSettings={() => { ws.setSelectedProfile(profile); navigate("/profile-settings", { state: { tab: "modules" } }); }} />
         </TabsContent>
-        <TabsContent value="journal"><AccountingJournal key={selectedPeriodId} profile={profile} period={selectedPeriod} initialJournalId={params.get("journal") ?? undefined} account={accountFilter} closing={params.get("closing") === "1"} onClearAccount={() => view("journal")} onOpenRecords={openJournalRecords} /></TabsContent>
+        <TabsContent value="journal"><AccountingJournal key={selectedPeriodId} profile={profile} period={selectedPeriod} initialJournalId={params.get("journal") ?? undefined} account={accountFilter} closing={params.get("closing") === "1"} onClearAccount={() => view("journal")} onOpenRecords={openJournalRecords} onOpenPostings={posting ? () => openRecords(posting.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "journal" }) : undefined} /></TabsContent>
         <TabsContent value="opening" className="space-y-3">
-          {!selectedPeriod ? <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} /> : reportLoading ? <LoadingStatus label={t("accounting-loading")} /> : <>
+          {reportLoading ? <LoadingStatus label={t("accounting-loading")} /> : <>
             {data.openingError && <ErrorAlert>{data.openingError}</ErrorAlert>}{data.balancesError && <ErrorAlert>{data.balancesError}</ErrorAlert>}{data.previousError && <ErrorAlert>{data.previousError}</ErrorAlert>}
             <OpeningBalanceReview carryManual={carryManual} profile={profile} period={selectedPeriod} previous={data.previous} opening={data.opening} balances={data.book}
               canEdit={CARRY_FORWARD_TABLES.every((table) => permitsTable(auth.permissions, profile, table, "read"))}
@@ -354,28 +368,26 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
               onEdit={(table) => openRecords(table, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "opening" })}
               onOpenLine={(lineId) => openRecords(CARRY_FORWARD_LINES, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "opening" }, lineId)} />
           </>}
+          {carryMode && yearClosingReady && <div className="border-t pt-4">
+            <YearClosing key={`${selectedPeriod.id}:${revision}:${modules.revision}`} profile={profile} period={selectedPeriod} mode={carryMode}
+              canEdit={!approval.approved && ["carry_account_settings", "carry_account_rules", "carry_account_closing_rules"].every((table) => ["insert", "update", "delete"].every((action) => permitsTable(auth.permissions, profile, table, action)))}
+              onJournal={(journalProfile, periodId, journalId) => navigate(accountingLocation(journalProfile, periodId, "journal", "", false, journalId))} />
+          </div>}
         </TabsContent>
-        {carryMode && <TabsContent value="closing">
-          {selectedPeriod ? <YearClosing key={`${selectedPeriod.id}:${revision}:${modules.revision}`} profile={profile} period={selectedPeriod} mode={carryMode}
-            canEdit={!approval.approved && ["carry_account_settings", "carry_account_rules", "carry_account_closing_rules"].every((table) => ["insert", "update", "delete"].every((action) => permitsTable(auth.permissions, profile, table, action)))}
-            onJournal={(journalProfile, periodId, journalId) => navigate(accountingLocation(journalProfile, periodId, "journal", "", false, journalId))} />
-            : <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} />}
-        </TabsContent>}
         <TabsContent value="periods" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="flex items-center gap-1.5 text-lg font-semibold">{t("accounting-periods-closing")}<Hint id={["accounting-period-management-help", !!selectedPeriod && "accounting-dates-protection"]} /></h2></div>{canManage && !approval.approved && (!selectedPeriod || (selectedPeriod.status === PERIOD_OPEN && journals.length === 0)) && <Button variant="outline" disabled={busy} onClick={() => void openConfigure()}>{t(selectedPeriod ? "accounting-edit-profile-dates" : "accounting-create-period")}</Button>}</div>
-          {!selectedPeriod && <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} />}
-          {selectedPeriod && <Card><CardHeader><CardTitle className="flex items-center gap-1.5">{selectedPeriod.profile_name}<Hint id={["accounting-close-workflow-help", !reportLoading && selectedPeriod.status === PERIOD_OPEN && "accounting-close-step-confirm-help"]} /></CardTitle></CardHeader><CardContent className="space-y-4">
-            {reportLoading ? <LoadingStatus label={t("accounting-loading")} /> : <>
-              {data.previous && <p className="text-sm">{t("accounting-previous")}: {periodLabel(data.previous)} · {t(data.previous.status === PERIOD_CLOSED ? "accounting-closed" : "accounting-open")}</p>}
-              {data.previousError && <ErrorAlert>{data.previousError}</ErrorAlert>}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><p className="text-sm">{blockers.length > 0 ? t("accounting-open-blockers", { count: blockers.length }) : t("accounting-no-open-journals")}</p><Button variant="outline" onClick={() => view("journal", "", true)}>{t("accounting-view-journals")}</Button></div>
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><div className="inline-flex items-center gap-1.5"><Button variant="outline" onClick={() => view("opening")}>{t("accounting-opening-balances")}</Button><Hint id="accounting-review-opening-help" /></div><p className="w-full whitespace-pre-wrap text-sm text-destructive-text">{data.balancesError || data.openingError}</p></div>
-              {selectedPeriod.status === PERIOD_OPEN ? <div className="space-y-2">{closeReason && <p className="whitespace-pre-wrap text-sm">{closeReason}</p>}{canManage && <Button disabled={busy || !!error || !!closeReason} onClick={() => setConfirmAction({ kind: "close", period: selectedPeriod })}>{t("accounting-review-close")}</Button>}</div>
-                : <div className="space-y-2"><p className="text-sm">{t("accounting-period-closed")}</p>{canManage && <Button variant="outline" disabled={busy || !canReopenPeriod(periods, selectedPeriod, approval.approved)} onClick={() => setConfirmAction({ kind: "reopen", period: selectedPeriod })}>{t("accounting-reopen")}</Button>}{!canReopenPeriod(periods, selectedPeriod, approval.approved) && <p className={uiText.help}>{t(approval.approved ? "accounting-approved" : "accounting-reopen-latest-first")}</p>}</div>}
-              {!canManage && <p className={uiText.help}>{t("accounting-manage-permission")}</p>}
-            </>}
-          </CardContent></Card>}
-          <Card><CardHeader><CardTitle className="flex items-center gap-1.5">{t("accounting-approval")}{!approval.approved && <Hint id="accounting-approval-help" />}</CardTitle></CardHeader><CardContent className="space-y-3">{approval.approved && <p className="text-sm">{t("accounting-approved-detail", { user: approval.approved_by_user_id || "—", date: formatDateTime(approval.approved_at, language) })}</p>}{!approval.approved && !allPeriodsClosed && <p className={uiText.help}>{t("accounting-approve-disabled")}</p>}{canManage && !approval.approved && <Button variant="outline" disabled={busy || !allPeriodsClosed || !!error} onClick={() => setConfirmAction({ kind: "approve" })}>{t("accounting-approve")}</Button>}</CardContent></Card>
+          {canManage && !approval.approved && selectedPeriod.status === PERIOD_OPEN && journals.length === 0 && <div className="flex justify-end"><Button variant="outline" disabled={busy} onClick={() => void openConfigure()}>{t("accounting-edit-profile-dates")}</Button></div>}
+          {reportLoading ? <LoadingStatus label={t("accounting-loading")} /> : <>
+            {data.previous && <p className="text-sm">{t("accounting-previous")}: {periodLabel(data.previous)} · {t(data.previous.status === PERIOD_CLOSED ? "accounting-closed" : "accounting-open")}</p>}
+            {data.previousError && <ErrorAlert>{data.previousError}</ErrorAlert>}
+            <ol className="space-y-2">
+              <ClosingStep step={1} done={blockers.length === 0} action={<Button variant="outline" onClick={() => view("journal", "", true)}>{t("accounting-view-journals")}</Button>}><p className="text-sm">{blockers.length > 0 ? t("accounting-open-blockers", { count: blockers.length }) : t("accounting-no-open-journals")}</p></ClosingStep>
+              <ClosingStep step={2} done={!data.balancesError && !data.openingError}><div className="inline-flex items-center gap-1.5"><Button variant="outline" onClick={() => view("opening")}>{t("accounting-opening-balances")}</Button><Hint id="accounting-review-opening-help" /></div>{(data.balancesError || data.openingError) && <p className="whitespace-pre-wrap text-sm text-destructive-text">{data.balancesError || data.openingError}</p>}</ClosingStep>
+              {selectedPeriod.status === PERIOD_OPEN ? <ClosingStep step={3} done={false} action={canManage && <Button disabled={busy || !!error || !!closeReason} onClick={() => setConfirmAction({ kind: "close", period: selectedPeriod })}>{t("accounting-review-close")}</Button>}>{closeReason && <p className="whitespace-pre-wrap text-sm">{closeReason}</p>}</ClosingStep>
+                : <ClosingStep step={3} done action={canManage && <Button variant="outline" disabled={busy || !canReopenPeriod(periods, selectedPeriod, approval.approved)} onClick={() => setConfirmAction({ kind: "reopen", period: selectedPeriod })}>{t("accounting-reopen")}</Button>}><p className="text-sm">{t("accounting-period-closed")}</p>{!canReopenPeriod(periods, selectedPeriod, approval.approved) && <p className={uiText.help}>{t(approval.approved ? "accounting-approved" : "accounting-reopen-latest-first")}</p>}</ClosingStep>}
+              <ClosingStep step={4} done={approval.approved} action={canManage && !approval.approved && <Button variant="outline" disabled={busy || !allPeriodsClosed || !!error} onClick={() => setConfirmAction({ kind: "approve" })}>{t("accounting-approve")}</Button>}><p className="flex items-center gap-1.5 text-sm font-medium">{t("accounting-approval")}{!approval.approved && <Hint id="accounting-approval-help" />}</p>{approval.approved && <p className="text-sm">{t("accounting-approved-detail", { user: approval.approved_by_user_id || "—", date: formatDateTime(approval.approved_at, language) })}</p>}{!approval.approved && !allPeriodsClosed && <p className={uiText.help}>{t("accounting-approve-disabled")}</p>}</ClosingStep>
+            </ol>
+            {!canManage && <p className={uiText.help}>{t("accounting-manage-permission")}</p>}
+          </>}
         </TabsContent>
       </SectionSwitcher>
       </>}
@@ -515,11 +527,18 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   </PageLayout>;
 }
 
-const SECTION_VIEW: Record<AccountingSectionId, AccountingView> = { balances: "balances", reports: "reports", journal: "journal", opening: "opening", year_closing: "closing", periods: "periods" };
-const SECTION_LABEL: Record<AccountingSectionId, string> = { balances: "accounting-balances", reports: "financial-title", journal: "accounting-journal-title", opening: "accounting-opening-balances", year_closing: "year-closing-title", periods: "accounting-periods-closing" };
+const SECTION_VIEW: Record<AccountingSectionId, AccountingView> = { balances: "balances", reports: "reports", journal: "journal", opening: "opening", year_closing: "opening", periods: "periods" };
+const SECTION_LABEL: Record<AccountingSectionId, string> = { balances: "accounting-tab-balances", reports: "accounting-tab-reports", journal: "accounting-tab-journal", opening: "accounting-tab-opening", year_closing: "year-closing-title", periods: "accounting-tab-closing" };
 
 function NoPeriod({ canManage, onConfigure, t }: { canManage: boolean; onConfigure: () => void; t: (key: string) => string }) {
   return <div className="space-y-3 rounded-lg border border-dashed p-6"><p className="flex items-center gap-1.5 font-medium">{t("accounting-get-started")}<Hint id="accounting-setup-help" /></p>{canManage ? <Button onClick={onConfigure}>{t("accounting-create-period")}</Button> : <p className="text-sm">{t("accounting-setup-permission")}</p>}</div>;
+}
+function ClosingStep({ step, done, action, children }: { step: number; done: boolean; action?: ReactNode; children: ReactNode }) {
+  return <li className="flex flex-wrap items-center gap-3 rounded-md border p-3">
+    {done ? <CheckCircle2 aria-hidden className="size-5 shrink-0 text-success-text" /> : <span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-full border text-xs">{step}</span>}
+    <div className="min-w-0 flex-1 space-y-1">{children}</div>
+    {action}
+  </li>;
 }
 function nextDate(value: string): string {
   return isCanonicalDate(value) ? shiftCalendarDay(value, 1) : "";
@@ -546,9 +565,9 @@ async function listAllJournals(profile: string): Promise<JournalSummary[]> {
 function BookBalanceTable({ rows, locale, t, onAccount }: { onAccount: (account: string) => void; rows: PeriodBalance[]; locale: string; t: (key: string, args?: any) => string }) {
   if (rows.length === 0) return <EmptyReport t={t} />;
   return (
-    <div className="overflow-x-auto rounded-md border">
+    <div className="rounded-md border [&_[data-slot=table-container]]:max-h-[calc(100dvh-13rem)] [&_[data-slot=table-container]]:overflow-y-auto">
       <Table>
-        <TableHeader>
+        <TableHeader className="sticky top-0 z-10 bg-background">
           <TableRow>
             <TableHead>{t("accounting-account")}</TableHead>
             <TableHead className="text-right">{t("accounting-opening")}</TableHead>
@@ -584,9 +603,9 @@ function BookBalanceTable({ rows, locale, t, onAccount }: { onAccount: (account:
 function DenominationTable({ rows, locale, t, onAccount }: { onAccount: (account: string) => void; rows: PeriodDenominationBalance[]; locale: string; t: (key: string, args?: any) => string }) {
   if (rows.length === 0) return <EmptyReport t={t} />;
   return (
-    <div className="overflow-x-auto rounded-md border">
+    <div className="rounded-md border [&_[data-slot=table-container]]:max-h-[calc(100dvh-13rem)] [&_[data-slot=table-container]]:overflow-y-auto">
       <Table>
-        <TableHeader>
+        <TableHeader className="sticky top-0 z-10 bg-background">
           <TableRow>
             <TableHead>{t("accounting-account")}</TableHead>
             <TableHead>{t("accounting-currency")}</TableHead>

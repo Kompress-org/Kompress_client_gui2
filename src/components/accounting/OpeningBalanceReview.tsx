@@ -9,10 +9,8 @@ import { amountOf } from "@/lib/money";
 import { CarryForwardStreams } from "@/components/accounting/CarryForwardStreams";
 import { FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
-import { Hint } from "@/components/ui/hint";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { BalanceSheetSection, type AmountRow } from "@/components/accounting/BalanceSheetSection";
 import { uiText } from "@/lib/uiText";
 import { uiTable } from "@/lib/uiTable";
@@ -43,7 +41,6 @@ export function OpeningBalanceReview({ carryManual, profile, period, previous, o
   const balanced = !opening || isBalanced(amountOf(opening.opening_total));
   const hasPrevious = !!period.previous_period_id && period.previous_period_id !== "0";
   return <div className="space-y-4">
-    <div><h2 className="flex items-center gap-1.5 text-lg font-semibold">{t("accounting-opening-balances")}<Hint id={["accounting-opening-review-help", !hasPrevious && "accounting-root-no-opening"]} /></h2></div>
     {hasPrevious ? <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted p-3 text-sm"><span>{previous ? periodLabel(previous) : t("accounting-source-unavailable")}</span><span aria-hidden="true">→</span><span>{periodLabel(period)}</span></div>
       : null}
     {previous?.status === PERIOD_OPEN && <FeedbackAlert tone="info">{t("accounting-opening-provisional-help")}</FeedbackAlert>}
@@ -54,7 +51,7 @@ export function OpeningBalanceReview({ carryManual, profile, period, previous, o
       {balanced && <CheckCircle2 aria-label={t("accounting-opening-balanced")} className="size-4 text-success-text" />}
     </dl>}
     {balances.length > 0 && <>
-      <div className="grid max-w-sm gap-1"><Label htmlFor="opening-account-search">{t("accounting-find-account")}</Label><Input id="opening-account-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
+      <Input className="max-w-xs" type="search" aria-label={t("accounting-find-account")} placeholder={t("accounting-find-account")} value={query} onChange={(event) => setQuery(event.target.value)} />
       <BalanceSheetSection label="accounting-opening" rows={rows} total={opening?.opening_total ?? null} currency={opening?.currency ?? balances[0]?.currency ?? ""} query={query} />
     </>}
     {carryManual && <Disclosure className="rounded-lg border p-3" defaultOpen={!!opening && (opening.issues.length > 0 || !balanced)}>

@@ -23,10 +23,11 @@ test("year closing gates on the selected carry mode and accepts YearCarry contra
 });
 
 test("year closing navigation retains target period and journal navigation retains source profile", () => {
-  assert.equal(accountingView("closing"), "closing");
-  const closing = new URL(accountingLocation("new_year", "13", "closing"), "http://localhost");
-  assert.equal(closing.searchParams.get("view"), "closing");
-  assert.equal(closing.searchParams.get("period"), "13");
+  // Year closing sits in the Opening tab of the target period.
+  assert.equal(accountingView("opening"), "opening");
+  const opening = new URL(accountingLocation("new_year", "13", "opening"), "http://localhost");
+  assert.equal(opening.searchParams.get("view"), "opening");
+  assert.equal(opening.searchParams.get("period"), "13");
   const journal = new URL(accountingLocation("old_year", "12", "journal", "", false, "9007199254740993"), "http://localhost");
   assert.equal(journal.searchParams.get("profile"), "old_year");
   assert.equal(journal.searchParams.get("period"), "12");

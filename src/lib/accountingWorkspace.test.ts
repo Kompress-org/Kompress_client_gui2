@@ -46,7 +46,7 @@ test("return navigation keeps accounting scope and filters without interpreting 
   assert.equal(url.searchParams.get("account"), "013001");
   assert.equal(url.searchParams.get("closing"), "1");
   assert.equal(url.searchParams.get("journal"), "9007199254740994");
-  assert.equal(accountingView("unknown"), "balances");
+  assert.equal(accountingView("unknown"), "journal");
   assert.equal(accountingView("opening"), "opening");
 });
 

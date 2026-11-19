@@ -3,7 +3,7 @@ import { shiftCalendarDay, shiftCalendarMonth } from "./temporalCalendar.ts";
 import { PERIOD_YEAR, PERIOD_MONTH, PERIOD_PARTIAL, type AccountingPeriod } from "./accounting.ts";
 import { normalizeRecordId } from "./forms/openExactRecord.ts";
 
-export type AccountingView = "balances" | "reports" | "journal" | "opening" | "closing" | "periods";
+export type AccountingView = "balances" | "reports" | "journal" | "opening" | "periods";
 export type AccountingTableKind = "catalog" | "posting";
 export type AccountingTable = {
   name: string;
@@ -29,8 +29,8 @@ function object(value: unknown): Record<string, unknown> {
 }
 
 export function accountingView(value: unknown): AccountingView {
-  if (value === "reports" || value === "journal" || value === "opening" || value === "closing" || value === "periods") return value;
-  return "balances";
+  if (value === "balances" || value === "reports" || value === "opening" || value === "periods") return value;
+  return "journal";
 }
 
 export function accountingLocation(profile: string, periodId: string, view: AccountingView, account = "", closing = false, journalId = ""): string {
