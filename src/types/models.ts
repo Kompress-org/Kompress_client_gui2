@@ -39,7 +39,6 @@ export type RecordField = {
   gtin: boolean;
   currency: string;
   childReference: boolean;
-  carryRule: string;
   carryWritable: boolean;
   dateYear: number;
   dateMonth: number;

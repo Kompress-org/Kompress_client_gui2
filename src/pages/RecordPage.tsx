@@ -56,7 +56,7 @@ import {
 import { type FormTableScript, formScriptsFromResponse, clearDependentScriptFields } from "@/lib/forms/scripts";
 import { useComputedScripts } from "@/lib/forms/useComputedScripts";
 import { SCRIPT_RECOMPUTE_DELAY } from "@/lib/forms/computedScripts";
-import { carrySourceValues, type CarryTransfers } from "@/lib/forms/carryMappings";
+import { carryFieldsFor, carrySourceValues, type CarryTransfer } from "@/lib/forms/carryMappings";
 import { rememberCarryForm } from "@/lib/forms/carryForm";
 import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/lib/forms/validation";
 import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
@@ -227,9 +227,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const pricingCatalog = usePricingCatalog(profile, !!form?.fields.some((field) => field.catalogReference));
   useEffect(() => {
     const update = (event: Event) => {
-      const detail = (event as CustomEvent<{ profile: string; table: string; transfers: CarryTransfers }>).detail;
+      const detail = (event as CustomEvent<{ profile: string; table: string; transfers: CarryTransfer[] }>).detail;
       setForm((current) => current && current.ownerProfile === detail.profile && current.tableName === detail.table
-        ? { ...current, carryRules: {}, carryTransfers: detail.transfers } : current);
+        ? { ...current, carryTransfers: detail.transfers } : current);
     };
     window.addEventListener("carry-rules-saved", update);
     return () => window.removeEventListener("carry-rules-saved", update);
@@ -620,7 +620,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         next.ownerProfile = tableDetail.profile_name ?? tableDetail.profileName ?? profile;
       }
       // carry is configured on Tables → Settings only — just load; no inline editing here
-      next.carryTransfers = await api.getCarryRules(`${next.ownerProfile}/${table}`);
+      next.carryTransfers = (await api.getCarryRules(profile, table)).transfers;
       if (loadGeneration !== loadGenerationRef.current) return;
 
       for (let i = 0; i < defs.length; i++) {
@@ -1454,7 +1454,6 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       stickyValues: { ...form.stickyValues },
       lastRowValues: { ...form.lastRowValues },
       linkDisplayMap: { ...form.linkDisplayMap },
-      carryRules: { ...form.carryRules },
       quantityLedgerFields: new Set(form.quantityLedgerFields),
       serverOwnedFields: new Set(form.serverOwnedFields),
       referenceDisplayFields: new Set(form.referenceDisplayFields),
@@ -1502,7 +1501,6 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       stickyValues: { ...form.stickyValues },
       lastRowValues: { ...form.lastRowValues },
       linkDisplayMap: { ...form.linkDisplayMap },
-      carryRules: { ...form.carryRules },
       quantityLedgerFields: new Set(form.quantityLedgerFields),
       serverOwnedFields: new Set(form.serverOwnedFields),
       referenceDisplayFields: new Set(form.referenceDisplayFields),
@@ -1535,7 +1533,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     const next: FormStateShape = {
       ...current, values: [...current.values], baselineValues: [...current.baselineValues],
       stickyValues: { ...draft.stickyValues }, lastRowValues: { ...draft.lastRowValues }, linkDisplayMap: {},
-      carryRules: { ...current.carryRules }, quantityLedgerFields: new Set(current.quantityLedgerFields),
+      quantityLedgerFields: new Set(current.quantityLedgerFields),
       serverOwnedFields: new Set(current.serverOwnedFields), referenceDisplayFields: new Set(current.referenceDisplayFields),
       childReferenceFields: new Set(current.childReferenceFields),
     };
@@ -1604,7 +1602,6 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       stickyValues: { ...current.stickyValues },
       lastRowValues: { ...current.lastRowValues },
       linkDisplayMap: {},
-      carryRules: { ...current.carryRules },
       quantityLedgerFields: new Set(current.quantityLedgerFields),
       serverOwnedFields: new Set(current.serverOwnedFields),
       referenceDisplayFields: new Set(current.referenceDisplayFields),
@@ -1779,7 +1776,6 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           next.stickyValues = { ...form.stickyValues };
           next.lastRowValues = { ...form.lastRowValues };
           next.linkDisplayMap = { ...form.linkDisplayMap };
-          next.carryRules = { ...form.carryRules };
           next.values = [...form.values];
           next.baselineValues = [...form.baselineValues];
           syncBaseline(next);
@@ -1848,7 +1844,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         ...form,
         values: form.fields.map((field) => field.dataKey.startsWith("__") ? "" : data[field.dataKey] == null ? "" : String(data[field.dataKey])),
         baselineValues: [...form.baselineValues], stickyValues: { ...form.stickyValues }, lastRowValues: { ...form.lastRowValues },
-        linkDisplayMap: {}, carryRules: { ...form.carryRules }, quantityLedgerFields: new Set(form.quantityLedgerFields),
+        linkDisplayMap: {}, quantityLedgerFields: new Set(form.quantityLedgerFields),
         serverOwnedFields: new Set(form.serverOwnedFields), referenceDisplayFields: new Set(form.referenceDisplayFields), childReferenceFields: new Set(form.childReferenceFields),
         id: target, rowRevision: Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0),
         currentPosition: bounds.current, totalCount: bounds.total,
@@ -1943,7 +1939,6 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
             stickyValues: { ...form.stickyValues },
             lastRowValues: { ...form.lastRowValues },
             linkDisplayMap: {},
-            carryRules: { ...form.carryRules },
             quantityLedgerFields: new Set(form.quantityLedgerFields),
             serverOwnedFields: new Set(form.serverOwnedFields),
             referenceDisplayFields: new Set(form.referenceDisplayFields),
@@ -1990,7 +1985,6 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
             stickyValues: { ...form.stickyValues },
             lastRowValues: { ...form.lastRowValues },
             linkDisplayMap: { ...form.linkDisplayMap },
-            carryRules: { ...form.carryRules },
             quantityLedgerFields: new Set(form.quantityLedgerFields),
             serverOwnedFields: new Set(form.serverOwnedFields),
             referenceDisplayFields: new Set(form.referenceDisplayFields),
@@ -2022,7 +2016,6 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         stickyValues: { ...form.stickyValues },
         lastRowValues: { ...form.lastRowValues },
         linkDisplayMap: {},
-        carryRules: { ...form.carryRules },
         quantityLedgerFields: new Set(form.quantityLedgerFields),
         serverOwnedFields: new Set(form.serverOwnedFields),
         referenceDisplayFields: new Set(form.referenceDisplayFields),
@@ -2200,7 +2193,6 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       stickyValues: { ...current.stickyValues },
       lastRowValues: { ...current.lastRowValues },
       linkDisplayMap: { ...current.linkDisplayMap },
-      carryRules: { ...current.carryRules },
       quantityLedgerFields: new Set(current.quantityLedgerFields),
       serverOwnedFields: new Set(current.serverOwnedFields),
       referenceDisplayFields: new Set(current.referenceDisplayFields),
@@ -2228,7 +2220,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     }
     if (field?.childReference && form.id) {
       const child = field.childReference;
-      const mappings = form.carryTransfers?.[`child:${child.table}/${child.column}`] ?? {};
+      const mappings = carryFieldsFor(form.carryTransfers, { kind: "child", table: child.table, link_column: child.column });
       try {
         ws.openRecordBuffer(profile, child.table, true, {
           mappings, sources: carrySourceValues(form, mappings),
@@ -2247,7 +2239,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       requestExactRecord(p, t, target.recordId);
     } else if (target.kind === "newRow") {
       const [p, t] = target.path.split("/");
-      const mappings = form.carryTransfers?.[`link:${t}/${field.dataKey}`] ?? {};
+      const mappings = carryFieldsFor(form.carryTransfers, { kind: "parent", link_column: field.dataKey });
       try {
         ws.openRecordBuffer(p, t, true, { mappings, sources: carrySourceValues(form, mappings), filter: null });
       } catch (cause) { setError(translateError(cause)); }

@@ -1,6 +1,6 @@
 import type { Money } from "./money";
 import type { CurrencyConversionOptions } from "./currencyConversion.ts";
-import type { CarryMappings } from "./forms/carryMappings.ts";
+import type { CarryFields } from "./forms/carryMappings.ts";
 import { parseMoneyRounding, type MoneyRounding } from "./protocolEnums.ts";
 
 export const PricingFieldRole = { Item: 1, Customer: 2, Quantity: 3, Date: 4, Price: 5 } as const;
@@ -174,6 +174,6 @@ export function parsePricingCatalog(value: unknown): PricingCatalogTable[] {
   }));
 }
 
-export function pricingSourceCarry(values: Record<string, string>): { mappings: CarryMappings; sources: Record<string, string>; filter: null } {
+export function pricingSourceCarry(values: Record<string, string>): { mappings: CarryFields; sources: Record<string, string>; filter: null } {
   return { mappings: Object.fromEntries(Object.keys(values).map((key) => [key, { rule: "copy" as const, source: key }])), sources: values, filter: null };
 }

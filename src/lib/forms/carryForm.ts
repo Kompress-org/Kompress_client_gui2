@@ -21,19 +21,19 @@ export function rememberedCarryForm(server: string, user: string, profile: strin
   return form ? cloneCarryForm(form) : undefined;
 }
 
-export async function loadCarryForm(profile: string, table: string, timezone?: string, recordId?: string): Promise<FormStateShape> {
+export async function loadCarryForm(profile: string, table: string, timezone?: string, recordId?: string) {
   const navigation = await api.getRecordNavigation(`${profile}/${table}`);
-  const [structure, details, scripts, loaded, transfers] = await Promise.all([
+  const [structure, details, scripts, loaded, carry] = await Promise.all([
     api.getTableStructure(profile, table), api.getProfileDetails(profile), api.getTableScripts(profile, table),
     recordId ? api.getRecord(profile, table, recordId) : api.getLastRecord(profile, table, navigation.effective),
-    api.getCarryRules(`${profile}/${table}`),
+    api.getCarryRules(profile, table),
   ]);
   const setup = effectiveTableSetup({ tableName: table, selectedProfile: profile, structure, profileDetails: details });
   if (setup.sources.structure !== "available" || setup.sources.profileDetails !== "available") throw new Error("Carry metadata is unavailable");
   const fields = buildRecordFieldDefinitions(structure.columns ?? structure.table_structure?.columns ?? [], details, table, formScriptsFromResponse(scripts));
   const state = createEmptyFormState(profile, table, fields, { userTimezone: timezone });
   state.ownerProfile = setup.ownerProfile ?? profile;
-  state.carryTransfers = state.ownerProfile === profile ? transfers : await api.getCarryRules(`${state.ownerProfile}/${table}`);
+  state.carryTransfers = carry.transfers;
   const row = loaded.row ?? loaded.data ?? loaded;
   const data = row?.data ?? row ?? {};
   state.id = normalizeRecordId(data.id ?? row?.id ?? loaded.last_id ?? loaded.lastId) ?? "";
@@ -45,5 +45,5 @@ export async function loadCarryForm(profile: string, table: string, timezone?: s
     if (setup.columns.find((column) => column.name === field.dataKey)?.quantityLedger) state.quantityLedgerFields.add(index);
   });
   syncBaseline(state);
-  return state;
+  return { form: state, carry };
 }

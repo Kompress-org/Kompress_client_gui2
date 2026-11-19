@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { carryDestinations, carrySourceValues } from "./carryMappings.ts";
+import { carryDestinations, carryFieldsFor, carryRulesFingerprint, carrySourceValues, type CarryTransfer } from "./carryMappings.ts";
 import { applyCarryMappings, beginNewRow, createEmptyFormState, syncBaseline, type FieldDefinition } from "./state.ts";
 
 function form() {
@@ -16,7 +16,7 @@ function form() {
 
 test("same-table cross-field increment is stable when a new entry is restarted", () => {
   const state = form();
-  state.carryTransfers = { self: { description: { source: "number", rule: "+1" } } };
+  state.carryTransfers = [{ destination: { kind: "this" }, fields: { description: { rule: "increment", source: "number" } } }];
   beginNewRow(state);
   assert.equal(state.values[1], "INV-010");
   assert.equal(state.hasUnsavedChanges, true);
@@ -64,18 +64,22 @@ test("child destinations require a saved parent and source projections are rejec
   state.fields[3].childReference = { table: "items", column: "order_id" };
   state.childReferenceFields.add(3);
   state.fields[0].linkTargetTable = "customers";
-  assert.deepEqual(carryDestinations(state).map((item) => item.key), ["self", "link:customers/number", "child:items/order_id"]);
+  assert.deepEqual(carryDestinations(state).map((item) => item.destination), [
+    { kind: "this" },
+    { kind: "parent", link_column: "number" },
+    { kind: "child", table: "items", link_column: "order_id" },
+  ]);
   assert.throws(() => carrySourceValues(state, { description: { rule: "copy", source: "parent_id" } }), /Invalid carry source/);
   state.id = "";
-  assert.equal(carryDestinations(state).some((item) => item.kind === "child"), false);
+  assert.equal(carryDestinations(state).some((item) => item.destination.kind === "child"), false);
 });
 
 test("removing a mapping restores the untouched new-entry default", () => {
   const state = form();
-  state.carryTransfers = { self: { description: { source: "number", rule: "copy" } } };
+  state.carryTransfers = [{ destination: { kind: "this" }, fields: { description: { rule: "copy", source: "number" } } }];
   beginNewRow(state);
   assert.equal(state.values[1], "INV-009");
-  state.carryTransfers = { self: {} };
+  state.carryTransfers = [];
   beginNewRow(state);
   assert.equal(state.values[1], "");
 });
@@ -83,10 +87,10 @@ test("removing a mapping restores the untouched new-entry default", () => {
 test("editable quantity fields accept mappings over their new-row zero default", () => {
   const state = form();
   state.quantityLedgerFields.add(2);
-  state.carryTransfers = { self: { amount: { source: "amount", rule: "copy" } } };
+  state.carryTransfers = [{ destination: { kind: "this" }, fields: { amount: { rule: "copy", source: "amount" } } }];
   beginNewRow(state);
   assert.equal(state.values[2], "12");
-  state.carryTransfers = { self: {} };
+  state.carryTransfers = [];
   beginNewRow(state);
   assert.equal(state.values[2], "0");
 });
@@ -99,4 +103,16 @@ test("today respects the target field's date representation and time-only fields
   applyCarryMappings(state, { number: { rule: "today" }, description: { rule: "today" } }, {});
   assert.match(state.values[0], /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(state.values[1], "");
+});
+
+test("typed destinations match links by their full display names", () => {
+  const transfers: CarryTransfer[] = [
+    { destination: { kind: "child", table: "Warehouse", link_column: "Order" }, fields: { Type: { rule: "clear" } } },
+    { destination: { kind: "child", table: "Warehouse", link_column: "A/Order" }, fields: { Type: { rule: "sticky" } } },
+    { destination: { kind: "parent", link_column: "A/Order" }, fields: { Type: { rule: "copy", source: "Type" } } },
+  ];
+  assert.deepEqual(carryFieldsFor(transfers, { kind: "child", table: "Warehouse", link_column: "Order" }), { Type: { rule: "clear" } });
+  assert.deepEqual(carryFieldsFor(transfers, { kind: "child", table: "Warehouse", link_column: "A/Order" }), { Type: { rule: "sticky" } });
+  assert.deepEqual(carryFieldsFor(transfers, { kind: "parent", link_column: "A/Order" }), { Type: { rule: "copy", source: "Type" } });
+  assert.equal(carryRulesFingerprint(transfers), carryRulesFingerprint([...transfers].reverse()));
 });

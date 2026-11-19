@@ -45,7 +45,7 @@ test("Save & next creates a new row carrying the inserted row", () => {
     dataType: "text",
     isLink: false,
     isComputed: false,
-  }], { carryRules: { description: "copy" } });
+  }], { carryTransfers: [{ destination: { kind: "this" }, fields: { description: { rule: "copy", source: "description" } } }] });
   committed.id = "41";
   committed.values[0] = "saved value";
 

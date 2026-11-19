@@ -13,7 +13,6 @@ function setup(overrides: Record<string, unknown> = {}) {
     structure: { columns: [] },
     profileDetails: { tables: [{ name: "invoices", columns: [] }] },
     navigation: { global: "id", table_override: null, effective: "id" },
-    carryRules: {},
     ...overrides,
   });
 }
@@ -50,7 +49,6 @@ test("keeps physical order and display precedence while conservatively marking s
     quantityLedger: true,
     currency: undefined,
     linkTarget: undefined,
-    carryRule: undefined,
   });
   assert.equal(result.columns[2].nullable, undefined);
   assert.equal(result.columns[2].required, false);
@@ -194,7 +192,6 @@ test("positive camelCase aliases win while contradictory aliases mark their sour
     quantityLedger: true,
     currency: undefined,
     linkTarget: undefined,
-    carryRule: undefined,
   });
   assert.equal(isCarryEligibleColumn(result.columns[0]), false);
 });
@@ -293,20 +290,6 @@ test("prefers valid row-display aliases and only rejects conflicting valid lists
   assert.equal(noValidAlias.sources.profileDetails, "malformed");
 });
 
-test("keeps only configured valid device-local carry rules", () => {
-  const result = setup({
-    structure: { columns: [{ name: "number" }, { name: "date" }, { name: "memo" }] },
-    carryRules: { number: "+1", date: "today", memo: "unset", bad: "surprise", count: 3 },
-  });
-  assert.equal(result.columns[0].carryRule, "+1");
-  assert.equal(result.columns[1].carryRule, "today");
-  assert.equal(result.columns[2].carryRule, undefined);
-  assert.equal(result.sources.carryRules, "malformed");
-
-  assert.equal(setup({ carryRules: { memo: "unset" } }).sources.carryRules, "none");
-  assert.equal(setup({ carryRules: null }).sources.carryRules, "malformed");
-});
-
 test("normalizes LINK, generated, ledger, and currency metadata without inventing absent values", () => {
   const result = setup({
     structure: { columns: [
@@ -371,7 +354,6 @@ test("surfaces malformed behavior fields while retaining valid behavior metadata
     quantityLedger: undefined,
     currency: undefined,
     linkTarget: undefined,
-    carryRule: undefined,
   });
   assert.equal(result.columns.find((column) => column.name === "invalid")?.readOnly, undefined);
   assert.equal(result.columns.find((column) => column.name === "invalid")?.generated, undefined);
@@ -384,7 +366,6 @@ test("marks unavailable and malformed payloads explicitly", () => {
   const unavailable = effectiveTableSetup({ tableName: "invoices", selectedProfile: "branch" });
   assert.equal(unavailable.sources.structure, "unavailable");
   assert.equal(unavailable.sources.profileDetails, "unavailable");
-  assert.equal(unavailable.sources.carryRules, "unavailable");
   assert.deepEqual(unavailable.navigation, { state: "unavailable" });
   assert.deepEqual(unavailable.columns, []);
 

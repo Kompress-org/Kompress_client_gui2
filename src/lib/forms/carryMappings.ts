@@ -1,21 +1,51 @@
 import { translate as uiMessage } from "../../i18n";
-import { incrementTrailingNumber, midnightDateTime, todayDateString, todayForField, type FieldBehaviour } from "./behaviour.ts";
+import { incrementTrailingNumber, midnightDateTime, todayDateString, todayForField } from "./behaviour.ts";
 import { diagnosticsFor, semanticKindFor } from "./semantics.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 
-export type CarryMapping = { rule: FieldBehaviour; source?: string };
-export type CarryMappings = Record<string, CarryMapping>;
-export type CarryTransfers = Record<string, CarryMappings>;
-export type CarryDestination = { key: string; table: string; field?: string; kind: "self" | "child" | "link" };
+export type CarryDestination =
+  | { kind: "this" }
+  | { kind: "child"; table: string; link_column: string }
+  | { kind: "parent"; link_column: string };
 
-export function carryDestinations(source: FormStateShape): CarryDestination[] {
-  const destinations: CarryDestination[] = [{ key: "self", table: source.tableName, kind: "self" }];
+export type CarryRule =
+  | { rule: "copy"; source: string }
+  | { rule: "increment"; source: string }
+  | { rule: "sticky" }
+  | { rule: "today" }
+  | { rule: "clear" };
+
+export type CarryRuleKind = CarryRule["rule"];
+export type CarryFields = Record<string, CarryRule>;
+export type CarryTransfer = { destination: CarryDestination; fields: CarryFields };
+
+export function carryDestinationKey(destination: CarryDestination): string {
+  switch (destination.kind) {
+    case "this": return JSON.stringify(["this"]);
+    case "child": return JSON.stringify(["child", destination.table, destination.link_column]);
+    case "parent": return JSON.stringify(["parent", destination.link_column]);
+  }
+}
+
+export function carryFieldsFor(transfers: CarryTransfer[] | undefined, destination: CarryDestination): CarryFields {
+  const key = carryDestinationKey(destination);
+  return transfers?.find((transfer) => carryDestinationKey(transfer.destination) === key)?.fields ?? {};
+}
+
+type CarryDestinationOption = { key: string; destination: CarryDestination; table: string };
+
+export function carryDestinations(source: FormStateShape): CarryDestinationOption[] {
+  const destinations: CarryDestinationOption[] = [];
+  const add = (destination: CarryDestination, table: string) => {
+    destinations.push({ key: carryDestinationKey(destination), destination, table });
+  };
+  add({ kind: "this" }, source.tableName);
   for (const field of source.fields) {
     if (field.childReference && source.id) {
       const { table, column } = field.childReference;
-      if (column) destinations.push({ key: `child:${table}/${column}`, table, field: column, kind: "child" });
+      if (column) add({ kind: "child", table, link_column: column }, table);
     } else if (field.linkTargetTable) {
-      destinations.push({ key: `link:${field.linkTargetTable}/${field.dataKey}`, table: field.linkTargetTable, field: field.dataKey, kind: "link" });
+      add({ kind: "parent", link_column: field.dataKey }, field.linkTargetTable);
     }
   }
   return destinations;
@@ -26,40 +56,44 @@ export function carrySourceFields(source: FormStateShape): FieldDefinition[] {
     && !source.childReferenceFields.has(index) && !source.referenceDisplayFields.has(index));
 }
 
-export function carrySourceValues(source: FormStateShape, mappings: CarryMappings): Record<string, string> {
+export function carrySourceValues(source: FormStateShape, mappings: CarryFields): Record<string, string> {
   const allowed = new Set(carrySourceFields(source).map((field) => field.dataKey));
-  const values: Record<string, string> = {};
+  const values = new Map<string, string>();
   for (const mapping of Object.values(mappings)) {
-    if (mapping.rule !== "copy" && mapping.rule !== "+1") continue;
+    if (mapping.rule !== "copy" && mapping.rule !== "increment") continue;
     if (!mapping.source || !allowed.has(mapping.source)) throw new Error(uiMessage("ui-final-1df05fe25e4b"));
     const index = source.fields.findIndex((field) => field.dataKey === mapping.source);
     const value = source.values[index] ?? "";
     const error = diagnosticsFor(semanticKindFor(source.fields[index].dataType), value).find((item) => item.level === "error");
     if (error) throw new Error(`${mapping.source}: ${error.message}`);
-    values[mapping.source] = value;
+    values.set(mapping.source, value);
   }
-  return values;
+  return Object.fromEntries(values);
 }
 
-export function carryMappingValue(mapping: CarryMapping, field: FieldDefinition, sources: Record<string, string>, sticky: Record<string, string>, timezone?: string): string | undefined {
+export function carryMappingValue(mapping: CarryRule, field: FieldDefinition, sources: Record<string, string>, sticky: Record<string, string>, timezone?: string): string | undefined {
   switch (mapping.rule) {
-    case "copy": return mapping.source ? sources[mapping.source] : undefined;
-    case "+1": {
-      const value = mapping.source ? sources[mapping.source] : undefined;
+    case "copy": return Object.hasOwn(sources, mapping.source) ? sources[mapping.source] : undefined;
+    case "increment": {
+      const value = Object.hasOwn(sources, mapping.source) ? sources[mapping.source] : undefined;
       return value === undefined ? undefined : incrementTrailingNumber(value) ?? undefined;
     }
-    case "sticky": return sticky[field.dataKey];
+    case "sticky": return Object.hasOwn(sticky, field.dataKey) ? sticky[field.dataKey] : undefined;
     case "today": {
       const today = todayDateString(timezone);
       return todayForField({ fieldType: field.dataType, todayDate: today, todayDateTime: midnightDateTime(today) });
     }
     case "clear": return "";
-    case "unset": return undefined;
   }
 }
 
-export function carryRulesFingerprint(transfers: CarryTransfers): string {
-  return JSON.stringify(Object.keys(transfers).sort().map((destination) => [destination,
-    Object.keys(transfers[destination]).sort().map((field) => [field, transfers[destination][field].rule, transfers[destination][field].source ?? null]),
-  ]));
+export function carryRulesFingerprint(transfers: CarryTransfer[]): string {
+  const destinations = transfers.map(({ destination, fields }) => [
+    carryDestinationKey(destination),
+    Object.keys(fields).sort().map((field) => {
+      const mapping = fields[field];
+      return [field, mapping.rule, "source" in mapping ? mapping.source : null];
+    }),
+  ] as const);
+  return JSON.stringify(destinations.sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0));
 }

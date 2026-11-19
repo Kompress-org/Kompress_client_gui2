@@ -274,7 +274,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     && !column.generated_from && !column.linked_value && !column.quantity_ledger
     && !!(columnTypeMeta[column.field_type.trim().toLowerCase()]?.allows_unique
       ?? columnTypeMeta[column.field_type.trim().toLowerCase()]?.allowsUnique)));
-  const canSetDataEntry = supports(CatalogFeature.WriteRows);
+  const canSetDataEntry = canManageTables && supports(CatalogFeature.WriteRows);
   const hasColumnSettings = canAddColumns || canReplaceDefinition || canRequireColumns;
   const hasPresentationSettings = canPresentColumns || canSetFormVisibility || canAliasOptions || canSetRowDisplay;
   const hasSettings = hasColumnSettings || hasPresentationSettings || canSetIndexes || canDeleteTable || canSetDataEntry
@@ -790,7 +790,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   async function changeTab(value: string) {
-    if (!profileSettings && value !== "data-entry" && !canManageTables) return;
+    if (!profileSettings && !canManageTables) return;
     if (["data-entry", "modules", "profile", "single-entry"].includes(tab) && !await confirmDiscardUnsavedChanges()) return;
     if (tab === "physical" && value !== tab) {
       if (!await confirmDiscardUnsavedChanges(physicalDirty)) return;
@@ -1894,7 +1894,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <CardTitle className="flex flex-wrap items-center gap-2">
                 {tr("settings-carry-rules")}
                 <Hint id="settings-data-entry-description" />
-                <Badge variant="outline">{tr("settings-on-this-device")}</Badge>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -1903,7 +1902,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   key={`${profile}/${table}`}
                   profile={profile}
                   table={table}
-                  onSaved={() => setOk(tr("msg-saved"))}
+                  onSaved={(revision, expectedRevision) => {
+                    setRowVersion((current) => current === expectedRevision ? revision : current);
+                    setOk(tr("msg-saved"));
+                  }}
                   onCancel={() => setOk("")}
                 />
               ) : <p className={uiText.help}>{tr("design-select-table-for-section")}</p>}

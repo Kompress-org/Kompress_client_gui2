@@ -1,7 +1,7 @@
 import type { AccountingRecordContext } from "@/lib/accountingWorkspace";
 import { buffersApi, type BuffersSnapshot, type RecordBufferView } from "@/api/buffers";
 import { showErrorDialog } from "@/lib/errorDialog";
-import type { CarryMappings } from "@/lib/forms/carryMappings";
+import type { CarryFields } from "@/lib/forms/carryMappings";
 import type { FormFilter } from "@/lib/forms/state";
 import { create } from "zustand";
 import type { Connection } from "@/features/connection_management/api";
@@ -119,7 +119,7 @@ type WorkspaceState = {
   clearRememberedRecord: (profile: string, table: string) => void;
 };
 
-export type InitialCarry = { mappings: CarryMappings; sources: Record<string, string>; filter: FormFilter | null };
+export type InitialCarry = { mappings: CarryFields; sources: Record<string, string>; filter: FormFilter | null };
 
 /** What an open buffer is asked to show next: a record, or a new entry. */
 export type RecordBufferRequest = { sequence: number }

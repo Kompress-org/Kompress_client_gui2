@@ -1,4 +1,3 @@
-import { parseFieldBehaviour, type FieldBehaviour } from "./behaviour.ts";
 import { ManagedTableKind, parseManagedTableKind } from "../protocolEnums.ts";
 
 export type SetupSourceState = "available" | "unavailable" | "malformed" | "not-found";
@@ -25,7 +24,6 @@ export type EffectiveSetupColumn = {
   quantityLedger?: boolean;
   currency?: string | null;
   linkTarget?: string;
-  carryRule?: FieldBehaviour;
   hiddenFromForms?: boolean;
 };
 
@@ -35,7 +33,6 @@ export type EffectiveTableSetup = {
   sources: {
     structure: SetupSourceState;
     profileDetails: SetupSourceState;
-    carryRules: SetupSourceState | "none";
   };
   tableKind?: ManagedTableKind;
   global?: boolean;
@@ -51,7 +48,6 @@ export type EffectiveTableSetupInput = {
   structure?: unknown;
   profileDetails?: unknown;
   navigation?: unknown;
-  carryRules?: unknown;
 };
 
 export function isCarryEligibleColumn(column: EffectiveSetupColumn): boolean {
@@ -348,27 +344,6 @@ function normalizeNavigation(payload: unknown): EffectiveNavigation {
   };
 }
 
-function normalizeCarryRules(payload: unknown): {
-  state: SetupSourceState | "none";
-  rules: Record<string, FieldBehaviour>;
-} {
-  if (payload === undefined) return { state: "unavailable", rules: {} };
-  const source = record(payload);
-  if (!source) return { state: "malformed", rules: {} };
-  const rules: Record<string, FieldBehaviour> = {};
-  let invalid = false;
-  for (const [name, rawRule] of Object.entries(source)) {
-    const rule = typeof rawRule === "string" ? parseFieldBehaviour(rawRule) : null;
-    if (!name.trim() || !rule) {
-      invalid = true;
-      continue;
-    }
-    if (rule !== "unset") rules[name] = rule;
-  }
-  if (Object.keys(rules).length > 0) return { state: invalid ? "malformed" : "available", rules };
-  return { state: invalid ? "malformed" : "none", rules };
-}
-
 function linkTarget(logicalType?: string): string | undefined {
   if (!logicalType) return undefined;
   const match = /^link\(([^()]+)\)$/i.exec(logicalType.trim());
@@ -406,7 +381,6 @@ function conservativeReadOnly(sources: unknown[]): boolean | undefined {
 export function effectiveTableSetup(input: EffectiveTableSetupInput): EffectiveTableSetup {
   const physical = structureColumns(input.structure);
   const logical = tableDetail(input.profileDetails, input.tableName);
-  const carry = normalizeCarryRules(input.carryRules);
   const detail = logical.detail;
   const behaviorMap = normalizeBehaviorMap(detail);
 
@@ -437,7 +411,6 @@ export function effectiveTableSetup(input: EffectiveTableSetupInput): EffectiveT
       quantityLedger: conservativeBoolean(metadataSources, ["quantity_ledger", "quantityLedger"]),
       currency: optionalString(read(logicalColumn, ["currency"])),
       linkTarget: linkTarget(logicalType),
-      carryRule: carry.rules[name],
       ...(hiddenFromForms === undefined ? {} : { hiddenFromForms }),
     };
   });
@@ -453,7 +426,6 @@ export function effectiveTableSetup(input: EffectiveTableSetupInput): EffectiveT
       profileDetails: logical.state === "available" && behaviorMap.malformed
         ? "malformed"
         : logical.state,
-      carryRules: carry.state,
     },
     tableKind: tableKindRead(detail).value,
     global: boolValue(read(detail, ["global"])),

@@ -19,7 +19,7 @@ function form(amount = "1"): FormStateShape {
     profileName: "finance", ownerProfile: "finance", tableName: "invoice", id: "42", rowRevision: 3,
     fields, values: [amount, "", "9223372036854775807", "2026-10-15T09:30:00+02:00"], baselineValues: ["1", "2", "7", ""],
     hasUnsavedChanges: true, isGlobal: false, totalCount: 1, currentPosition: 1, activeFilter: null,
-    carryRules: {}, stickyValues: {}, lastRowValues: {}, linkDisplayMap: {},
+    stickyValues: {}, lastRowValues: {}, linkDisplayMap: {},
     quantityLedgerFields: new Set(), serverOwnedFields: new Set(), referenceDisplayFields: new Set(), childReferenceFields: new Set(),
   };
 }
