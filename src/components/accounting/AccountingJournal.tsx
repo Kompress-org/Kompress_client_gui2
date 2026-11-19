@@ -12,6 +12,7 @@ import { permitsTable } from "@/lib/authz";
 import { useAuth } from "@/stores/app";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
+import { Hint } from "@/components/ui/hint";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -111,7 +112,7 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
     </section>;
 
   return <div className="space-y-4">
-    <div className="space-y-1"><h2 className="text-lg font-semibold">{t("accounting-journal-title")}</h2><p className={uiText.help}>{t("accounting-journal-help")}</p></div>
+    <div className="space-y-1"><h2 className="flex items-center gap-1.5 text-lg font-semibold">{t("accounting-journal-title")}<Hint id="accounting-journal-help" /></h2></div>
     <div className="flex flex-wrap items-end gap-3">
       <div className="grid gap-1"><Label htmlFor="accounting-journal-search">{t("accounting-find-document")}</Label><Input id="accounting-journal-search" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
       <div className="grid gap-1"><Label htmlFor="accounting-journal-filter">{t("accounting-show")}</Label><Select value={filter} onValueChange={(value) => {

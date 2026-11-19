@@ -5,6 +5,7 @@ import { LoaderCircle } from "lucide-react";
 import type { AuthSession } from "@/api/tauri";
 import { FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 import { useTranslation } from "@/i18n";
 import LoginPage from "@/pages/LoginPage";
 import { useConnection } from "@/stores/app";
@@ -53,8 +54,7 @@ export function ConnectionLockOverlay({ lock, signInActive, onSession, onSignOut
           <DialogPrimitive.Title className="sr-only">{t("connection-lost-title")}</DialogPrimitive.Title>
           {lock === "waiting" ? (
             <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center gap-4 p-6">
-              <h2 aria-hidden="true" className="text-xl font-semibold">{t("connection-lost-title")}</h2>
-              <p className="text-sm text-muted-foreground">{t("connection-lost-description")}</p>
+              <h2 aria-hidden="true" className="flex items-center gap-1.5 text-xl font-semibold">{t("connection-lost-title")}<Hint id="connection-lost-description" /></h2>
               {endpoint && <p className="break-all text-sm text-muted-foreground">{endpoint}</p>}
               <div role="status" className="flex items-center gap-2 text-sm">
                 <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />

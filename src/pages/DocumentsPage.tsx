@@ -63,6 +63,7 @@ export default function DocumentsPage() {
   const rendererVersion = useRef("");
   const table = ws.selectedTable;
   const [scope, setScope] = useState<"table" | "profile">(table ? "table" : "profile");
+  const documentScope = scope === "table" && table ? `${profile}/${table}` : profile;
   const [docs, setDocs] = useState<DocumentSnapshot[]>([]);
   const [filter, setFilter] = useState("");
   const [content, setContent] = useState("");
@@ -339,7 +340,9 @@ export default function DocumentsPage() {
         <PageHeader
           icon={<Files className="h-6 w-6 text-primary-text" />}
           title={tr("nav-documents")}
-          description={tr("documents-page-description", { scope: scope === "table" && table ? `${profile}/${table}` : profile })}
+          hint="documents-page-description"
+          hintArgs={{ scope: documentScope }}
+          description={documentScope}
         />
         <div className="ml-auto flex gap-2">
           <Button

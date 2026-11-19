@@ -3,7 +3,7 @@ import { api } from "@/api/tauri";
 import { useTranslation, translateError } from "@/i18n";
 import type { DatasetDefinition } from "@/lib/reporting/contracts";
 import { ChoiceField, ChoiceOption, ToggleField } from "./EditorFields";
-import { uiText } from "@/lib/uiText";
+import { Hint } from "@/components/ui/hint";
 
 type DateTable = { name: string; columns: { name: string; field_type: string }[] };
 
@@ -21,8 +21,10 @@ export function ViewPeriodSettings({ profile, dataset, onChange }: { profile: st
   const dateTable = dateTables.find((table) => table.name === dataset.view_date?.table_name);
   return (
     <section className="space-y-3 rounded-lg border p-4">
-      <ToggleField label={t("reports-allow-view-period")} value={!!dataset.view_date} onChange={(enabled) => onChange({ view_date: enabled ? { table_name: "", column_name: "" } : null })} />
-      <p className={uiText.help}>{t("reports-view-period-setup-help")}</p>
+      <div className="flex items-center gap-1.5">
+        <ToggleField label={t("reports-allow-view-period")} value={!!dataset.view_date} onChange={(enabled) => onChange({ view_date: enabled ? { table_name: "", column_name: "" } : null })} />
+        <Hint id="reports-view-period-setup-help" />
+      </div>
       {dataset.view_date && <>
         <ChoiceField label={t("reports-source-table")} value={dataset.view_date.table_name} onChange={([table_name]) => onChange({ view_date: { table_name, column_name: "" } })}>
           <ChoiceOption value="">{t("reports-choose-source")}</ChoiceOption>

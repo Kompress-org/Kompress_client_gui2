@@ -22,7 +22,8 @@ import { FinancialReportTables, type ReportView } from "./FinancialReportTables"
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -190,7 +191,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
   return <div className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 className="text-lg font-semibold">{t(screen === "history" ? "financial-history" : screen === "saved" ? "financial-saved-title" : "financial-title")}</h2>
+        <h2 className="flex items-center gap-1.5 text-lg font-semibold">{t(screen === "history" ? "financial-history" : screen === "saved" ? "financial-saved-title" : "financial-title")}{screen === "history" && <Hint id="financial-history-help" />}</h2>
         <p className={uiText.help}>{profile}{shownPeriod && <> · {formatTemporal(shownPeriod.period_start)} – {formatTemporal(shownPeriod.period_end)}</>}{report && <> · {report.source.currency}</>}</p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -208,23 +209,22 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
           <div className="flex flex-wrap items-center gap-2" role="status">
             <Badge variant="outline">{t(provisional ? "financial-provisional" : "financial-closed-period")}</Badge>
             <span className="text-sm">{t(basis === ReportBasis.IncludeOpen ? "financial-open-included" : basis === ReportBasis.BeforeClosing ? "financial-before-closing" : "financial-posted-only", { count: openJournals.length })}</span>
+            <Hint id={basis === ReportBasis.BeforeClosing ? "financial-reconstruction-scope" : provisional ? "financial-provisional-help" : "financial-closed-help"} />
             <span aria-hidden className="text-muted-foreground">·</span><span className={uiText.help}>{t("financial-not-saved")}</span>
           </div>
           {period.status !== PERIOD_CLOSED && <div className="flex items-center gap-2">
             <Switch id="report-include-open" checked={basis === ReportBasis.IncludeOpen} disabled={saving || !available || basis === ReportBasis.BeforeClosing} onCheckedChange={(checked) => changeBasis(checked ? ReportBasis.IncludeOpen : ReportBasis.Posted)} aria-describedby="report-scope-help" />
             <Label htmlFor="report-include-open">{t("financial-include-open")}</Label>
+            <p id="report-scope-help" className="sr-only">{t(basis === ReportBasis.BeforeClosing ? "financial-reconstruction-scope" : provisional ? "financial-provisional-help" : "financial-closed-help")}</p>
           </div>}
         </div>
-        <p id="report-scope-help" className={uiText.help}>{t(basis === ReportBasis.BeforeClosing ? "financial-reconstruction-scope" : provisional ? "financial-provisional-help" : "financial-closed-help")}</p>
         {basis === ReportBasis.Posted && openJournals.length > 0 && <p className="text-sm font-medium">{t("financial-open-excluded", { count: openJournals.length })}</p>}
       </div>
       <Disclosure className="rounded-lg border px-4 py-3">
         <DisclosureTrigger className="cursor-pointer text-sm font-medium">{t("financial-options")}</DisclosureTrigger><DisclosureContent>
         <fieldset disabled={saving || !available} className="mt-3 space-y-3 disabled:opacity-60">
-          <div className="flex items-center gap-2"><Switch id="report-before-closing" checked={basis === ReportBasis.BeforeClosing} disabled={saving || !available} onCheckedChange={(checked) => changeBasis(checked ? ReportBasis.BeforeClosing : regularBasis.current)} /><Label htmlFor="report-before-closing">{t("financial-before-closing")}</Label></div>
-          <p className={uiText.help}>{t("financial-before-help")}</p>
+          <div className="flex items-center gap-2"><Switch id="report-before-closing" checked={basis === ReportBasis.BeforeClosing} disabled={saving || !available} onCheckedChange={(checked) => changeBasis(checked ? ReportBasis.BeforeClosing : regularBasis.current)} /><Label htmlFor="report-before-closing">{t("financial-before-closing")}</Label><Hint id="financial-before-help" /></div>
           {basis === ReportBasis.BeforeClosing && <div className="space-y-3">
-            <p className={uiText.help}>{t("financial-closing-help")}</p>
             {closingAccessMissing && <FeedbackAlert tone="warning">{t("financial-closing-access")}{modules.canInspect && <Button variant="link" onClick={onSettings}>{t("modules-open-settings")}</Button>}</FeedbackAlert>}
             {!closedJournals.length && <p className="text-sm">{t("financial-no-closing-journals")}</p>}
             {selections.map((selection) => <div key={selection.key} className="layout-cards grid items-end gap-3 rounded-md border p-3">
@@ -233,7 +233,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
               <div className="grid gap-1"><Label htmlFor={`closing-account-${selection.key}`}>{t("financial-closing-account")}</Label><AccountNumberInput id={`closing-account-${selection.key}`} profile={profile} value={selection.closing_account} onChange={(closing_account) => updateSelection(selection.key, { closing_account })} placeholder={t("financial-account-placeholder")} /></div>
               <Button size="icon" variant="ghost" aria-label={t("financial-remove-journal")} onClick={() => setSelections((rows) => rows.filter((row) => row.key !== selection.key))}><Trash2 aria-hidden className="size-4" /></Button>
             </div>)}
-            <Button variant="outline" disabled={!closedJournals.length} onClick={() => setSelections((rows) => [...rows, { key: ++selectionId.current, journal_id: "", kind: ClosingKind.Income, closing_account: "" }])}><Plus aria-hidden className="size-4" />{t("financial-add-journal")}</Button>
+            <div className="flex items-center gap-1.5"><Button variant="outline" disabled={!closedJournals.length} onClick={() => setSelections((rows) => [...rows, { key: ++selectionId.current, journal_id: "", kind: ClosingKind.Income, closing_account: "" }])}><Plus aria-hidden className="size-4" />{t("financial-add-journal")}</Button><Hint id="financial-closing-help" /></div>
           </div>}
         </fieldset>
       </DisclosureContent></Disclosure>
@@ -245,16 +245,15 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
       <p className="font-medium">{t(previewError ? "financial-calculation-failed" : saving || screen === "current" ? "financial-save-failed" : "financial-open-failed")}</p>
       <p>{previewError || actionError}</p>
       {(previewError || screen === "saved") && <RefreshButton label={t("common-retry")} loading={previewLoading || !!operation} disabled={!available} onRefresh={refresh} />}
-      <Disclosure className="mt-2"><DisclosureTrigger className="cursor-pointer">{t("financial-help")}</DisclosureTrigger><DisclosureContent><div className="mt-2 space-y-2">
-        <p>{t("financial-class-help")}</p>
+      <Disclosure className="mt-2"><DisclosureTrigger className="cursor-pointer">{t("financial-help")}<Hint id="financial-class-help" /></DisclosureTrigger><DisclosureContent><div className="mt-2 space-y-2">
         <div className="flex flex-wrap gap-2">{onCatalogue && <Button variant="outline" onClick={onCatalogue}>{t("accounting-open-catalog-records")}</Button>}{modules.canInspect && <Button variant="outline" onClick={onSettings}>{t("modules-open-settings")}</Button>}</div>
       </div></DisclosureContent></Disclosure>
     </ErrorAlert>}
     {(previewLoading || operation) && <LoadingStatus className="py-6" label={t(saving ? "financial-saving" : "financial-loading")} />}
 
     {screen === "saved" && saved && <div className="space-y-2 rounded-lg border border-ring bg-primary-surface text-primary-surface-foreground p-4">
-      <div className="flex flex-wrap items-center gap-2"><Badge>{t("financial-saved-title")} #{saved.id}</Badge><span className="text-sm">{t("financial-saved-by", { date: formatTemporal(saved.created_at), user: saved.created_by_user_id })}</span></div>
-      <p className={uiText.help}>{t(saved.period_state === SavedPeriodState.Same ? "financial-saved-unchanged" : saved.period_state === SavedPeriodState.Changed ? "financial-saved-changed" : "financial-saved-removed")}</p>
+      <div className="flex flex-wrap items-center gap-2"><Badge>{t("financial-saved-title")} #{saved.id}</Badge>{saved.period_state === SavedPeriodState.Same && <Hint id="financial-saved-unchanged" />}<span className="text-sm">{t("financial-saved-by", { date: formatTemporal(saved.created_at), user: saved.created_by_user_id })}</span></div>
+      {saved.period_state !== SavedPeriodState.Same && <p className={uiText.help}>{t(saved.period_state === SavedPeriodState.Changed ? "financial-saved-changed" : "financial-saved-removed")}</p>}
       <p className={uiText.help}>{t(saved.report.source.basis === ReportBasis.BeforeClosing ? "financial-before-closing" : "financial-posted-only")}</p>
     </div>}
 
@@ -284,7 +283,6 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
     </>}
 
     {screen === "history" && <Card>
-      <CardHeader><CardDescription>{t("financial-history-help")}</CardDescription></CardHeader>
       <CardContent className="space-y-3">
         {historyError && <ErrorAlert>{historyError}<RefreshButton label={t("common-retry")} loading={historyBusy} disabled={!available} onRefresh={() => loadHistory("0")} /></ErrorAlert>}
         {history.length > 0 && <Table><TableHeader><TableRow><TableHead>{t("financial-period")}</TableHead><TableHead>{t("financial-created")}</TableHead><TableHead>{t("financial-author")}</TableHead><TableHead><span className="sr-only">{t("financial-open-saved")}</span></TableHead></TableRow></TableHeader><TableBody>{history.map((item) => <TableRow key={item.id}>

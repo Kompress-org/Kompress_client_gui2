@@ -11,6 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -149,13 +150,12 @@ export default function ErrorsPage() {
       <PageHeader
         icon={<CircleAlert className="h-6 w-6 text-primary-text" />}
         title={t("errors-title")}
-        description={t("errors-description")}
+        hint="errors-description"
       />
 
       <Card>
         <CardHeader>
-          <CardTitle>{t("diagnostics-lookup")}</CardTitle>
-          <CardDescription>{t("diagnostics-lookup-help")}</CardDescription>
+          <CardTitle className="flex items-center gap-1.5">{t("diagnostics-lookup")}<Hint id="diagnostics-lookup-help" /></CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <form className="flex gap-2" onSubmit={async (event) => {
@@ -186,8 +186,7 @@ export default function ErrorsPage() {
       {canList && <>
       <Card>
         <CardHeader>
-          <CardTitle>{t("errors-filters")}</CardTitle>
-          <CardDescription>{t("errors-filters-help")}</CardDescription>
+          <CardTitle className="flex items-center gap-1.5">{t("errors-filters")}<Hint id="errors-filters-help" /></CardTitle>
         </CardHeader>
         <CardContent>
           <form className="space-y-4" onSubmit={applyFilters}>

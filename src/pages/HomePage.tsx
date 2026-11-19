@@ -5,7 +5,8 @@ import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
@@ -16,7 +17,6 @@ import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { Database, Table2, ArrowRight, Layers, History } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { RefreshButton } from "@/components/layout/RefreshButton";
-import { uiText } from "@/lib/uiText";
 
 function recentKey(target: ExactRecordTarget): string {
   return `${target.profile}\0${target.table}\0${target.id}\0${target.version ?? "current"}`;
@@ -110,7 +110,7 @@ export default function HomePage() {
       <PageHeader
         icon={<Layers className="h-6 w-6 text-primary-text" />}
         title={tr("nav-home")}
-        description={tr("gui-choose-a-workspace-to-browse-its-tables-profiles-are-is")}
+        hint="gui-choose-a-workspace-to-browse-its-tables-profiles-are-is"
       />
 
       {error && (
@@ -123,14 +123,12 @@ export default function HomePage() {
             <CardTitle className="flex items-center gap-2">
               <Database className="h-5 w-5 text-primary-text" />
               {tr("admin-eyebrow-workspace")}
+              <Hint id="gui-profiles-are-isolated-workspaces-tables-live-inside-a-p" />
             </CardTitle>
             {!loading && profileOptions.length > 0 && (
               <Badge variant="secondary">{profileOptions.length} {tr("msg-profile-s-2")}</Badge>
             )}
           </div>
-          <CardDescription>
-            {tr("gui-profiles-are-isolated-workspaces-tables-live-inside-a-p")}
-          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {loading ? (
@@ -146,10 +144,7 @@ export default function HomePage() {
             <div className="rounded-lg border border-dashed bg-muted p-4 text-center space-y-3 sm:p-8">
               <Table2 className="mx-auto h-10 w-10 text-muted-foreground" />
               <div>
-                <p className="text-sm font-semibold">{tr("gui-no-workspaces-available-yet")}</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {tr("gui-create-a-profile-and-its-first-table-in-design-or-creat")}
-                </p>
+                <p className="flex items-center justify-center gap-1.5 text-sm font-semibold">{tr("gui-no-workspaces-available-yet")}<Hint id="gui-create-a-profile-and-its-first-table-in-design-or-creat" /></p>
               </div>
               <div className="flex flex-wrap justify-center gap-2">
                 <RefreshButton label={tr("gui-refresh")} loading={loading} onRefresh={loadProfiles} />
@@ -189,8 +184,8 @@ export default function HomePage() {
             <CardTitle className="flex items-center gap-2 text-base">
               <History className="h-4 w-4 text-primary-text" />
               {tr("gui-continue-working")}
+              <Hint id="gui-recently-opened-exact-records-on-this-device" />
             </CardTitle>
-            <CardDescription>{tr("gui-recently-opened-exact-records-on-this-device")}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="divide-y rounded-md border">

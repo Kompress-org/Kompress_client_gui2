@@ -5,6 +5,7 @@ import { rulesOf, type PricingRules } from "@/lib/pricingRules";
 import { savePricingRules } from "@/lib/pricingRulesRecords";
 import { ManualPrice, MissingPrice, type ManualPrice as ManualPriceValue, type MissingPrice as MissingPriceValue } from "@/lib/pricingSetup";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
+import { Hint } from "@/components/ui/hint";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export function PricingRulesEditor({ profile, binding, disabled, onSaved }: {
@@ -25,7 +26,8 @@ export function PricingRulesEditor({ profile, binding, disabled, onSaved }: {
 
   return <div className="space-y-3 rounded-md border p-4">
     <fieldset disabled={disabled || busy} className="grid gap-3 sm:grid-cols-2">
-      <label className="grid gap-1 text-sm">{tr("pricing-setup-missing")}
+      <label className="grid gap-1 text-sm">
+        <span className="flex items-center gap-1.5">{tr("pricing-setup-missing")}<Hint id="pricing-rules-missing-help" /></span>
         <Select value={rules.missing} onValueChange={(next) => void change({ missing: next as MissingPriceValue })}>
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -33,9 +35,9 @@ export function PricingRulesEditor({ profile, binding, disabled, onSaved }: {
             <SelectItem value={MissingPrice.RequireMatch}>{tr("pricing-setup-missing-block")}</SelectItem>
           </SelectContent>
         </Select>
-        <span className="text-xs text-muted-foreground">{tr("pricing-rules-missing-help")}</span>
       </label>
-      <label className="grid gap-1 text-sm">{tr("pricing-setup-manual")}
+      <label className="grid gap-1 text-sm">
+        <span className="flex items-center gap-1.5">{tr("pricing-setup-manual")}<Hint id="pricing-rules-manual-help" /></span>
         <Select value={rules.manual} onValueChange={(next) => void change({ manual: next as ManualPriceValue })}>
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -43,14 +45,13 @@ export function PricingRulesEditor({ profile, binding, disabled, onSaved }: {
             <SelectItem value={ManualPrice.Forbidden}>{tr("pricing-setup-manual-forbidden")}</SelectItem>
           </SelectContent>
         </Select>
-        <span className="text-xs text-muted-foreground">{tr("pricing-rules-manual-help")}</span>
       </label>
       <label className="grid gap-1 text-sm sm:col-span-2">
         <span className="flex items-center gap-2">
           <input type="checkbox" checked={rules.requireReason} onChange={(event) => void change({ requireReason: event.target.checked })} />
           {tr("pricing-setup-reason")}
+          <Hint id="pricing-rules-reason-help" />
         </span>
-        <span className="text-xs text-muted-foreground">{tr("pricing-rules-reason-help")}</span>
       </label>
     </fieldset>
     {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}

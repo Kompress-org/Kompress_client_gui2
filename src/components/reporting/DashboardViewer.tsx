@@ -14,6 +14,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Hint } from "@/components/ui/hint";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
@@ -288,6 +289,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={busy || pending || !viewTitle.trim() || !runnable} onClick={() => saveView()}>{t("reports-save-view")}</Button>
           {selectedView && <Button variant="outline" disabled={busy || pending || !viewTitle.trim() || !runnable} onClick={() => saveView(true)}>{t("reports-save-new-view")}</Button>}
+          <Hint id="reports-selection-save-help" className="self-center" />
           {selectedView && <Button variant="ghost" disabled={busy} onClick={() => void perform(async () => {
             const view = views.find((view) => view.id === selectedView);
             if (!view) return;
@@ -297,7 +299,6 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
           })}>{t("reports-delete-view")}</Button>}
         </div>
         {pending && <p className="text-sm text-muted-foreground">{t("reports-apply-before-save")}</p>}
-        <p className="text-sm text-muted-foreground">{t("reports-selection-save-help")}</p>
           </PopoverContent>
         </Popover>
         <Button variant="outline" onClick={() => setCustomizing(!customizing)} aria-expanded={customizing} aria-controls={layoutControlsId}><SlidersHorizontal />{t("reports-customize")}</Button>

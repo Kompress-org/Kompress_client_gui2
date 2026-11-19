@@ -2,7 +2,8 @@ import { useTranslation as useUiLanguage } from "@/i18n";
 import { translate as uiMessage } from "@/i18n";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
@@ -50,7 +51,7 @@ export function DevicesPanel() {
     });
   }
   return <Card>
-    <CardHeader><CardTitle>{uiMessage("ui-message-d223f894cb67")}</CardTitle><CardDescription>{uiMessage("ui-message-e8515e877987")}</CardDescription></CardHeader>
+    <CardHeader><CardTitle className="flex items-center gap-1.5">{uiMessage("ui-message-d223f894cb67")}<Hint id="ui-message-e8515e877987" /></CardTitle></CardHeader>
     <CardContent className="space-y-4">
       {error && <ErrorAlert>{error}</ErrorAlert>}
       <div className="flex flex-wrap gap-2">

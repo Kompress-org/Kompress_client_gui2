@@ -8,6 +8,7 @@ import { formatTemporal } from "@/lib/temporal";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Hint } from "@/components/ui/hint";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
@@ -63,8 +64,7 @@ export function SingleEntryComparativesEditor({ profile, profiles, period, curre
     void onSave(() => api.singleEntrySaveComparatives({ profile_name: profile, comparatives: preparedComparatives({ ...draft, balances: comparativeLines(lines).map(line => ({ line_id: line.id, label: line.label, total: false,
       amount_accounting: moneyIn(amount(line), currency), previous_amount_accounting: null, form_row: line.form_row })) }, lines, currency) }));
   }}>
-    <h2 className="font-semibold">{tr("single-entry-comparatives")}</h2>
-    <p className="text-sm text-muted-foreground">{tr("single-entry-comparatives-help")}</p>
+    <h2 className="flex items-center gap-1.5 font-semibold">{tr("single-entry-comparatives")}<Hint id="single-entry-comparatives-help" /></h2>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <fieldset disabled={busy || loading} className="space-y-3">
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.omitted} onChange={event => { setDirty(true); setDraft(value => ({ ...value, omitted: event.target.checked })); }} />{tr("single-entry-omit-comparatives")}</label>

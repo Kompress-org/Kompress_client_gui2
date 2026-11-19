@@ -17,11 +17,15 @@ import serverEn from "../../../server/locales/en/main.ftl?raw";
 import serverSk from "../../../server/locales/sk/main.ftl?raw";
 import serverCs from "../../../server/locales/cs/main.ftl?raw";
 import serverHu from "../../../server/locales/hu/main.ftl?raw";
+import hintsEn from "../../../komp-app/locales/en/hints.ftl?raw";
+import hintsSk from "../../../komp-app/locales/sk/hints.ftl?raw";
+import hintsCs from "../../../komp-app/locales/cs/hints.ftl?raw";
+import hintsHu from "../../../komp-app/locales/hu/hints.ftl?raw";
 
 export type Language = "en" | "sk" | "cs" | "hu";
 export type TranslationArgs = Record<string, FluentVariable>;
 
-const sources: Record<Language, string> = { en: enSource + "\n" + salesEn + "\n" + serverEn + "\n" + messagesEn, sk: skSource + "\n" + salesSk + "\n" + serverSk + "\n" + messagesSk, cs: csSource + "\n" + salesCs + "\n" + serverCs + "\n" + messagesCs, hu: huSource + "\n" + salesHu + "\n" + serverHu + "\n" + messagesHu };
+const sources: Record<Language, string> = { en: enSource + "\n" + salesEn + "\n" + serverEn + "\n" + messagesEn + "\n" + hintsEn, sk: skSource + "\n" + salesSk + "\n" + serverSk + "\n" + messagesSk + "\n" + hintsSk, cs: csSource + "\n" + salesCs + "\n" + serverCs + "\n" + messagesCs + "\n" + hintsCs, hu: huSource + "\n" + salesHu + "\n" + serverHu + "\n" + messagesHu + "\n" + hintsHu };
 const serverMessageKeys = new Map(new FluentResource(enSource + "\n" + messagesEn + "\n" + serverEn).body.flatMap((message) =>
   typeof message.value === "string" ? [[message.value, message.id] as const] : []));
 const serverMessagePatterns = new FluentResource(serverEn + "\n" + messagesEn).body.flatMap((message) => {

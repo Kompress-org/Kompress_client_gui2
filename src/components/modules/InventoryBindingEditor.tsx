@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 import { Input } from "@/components/ui/input";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
@@ -31,7 +32,7 @@ export const inventoryDocumentLabels: Record<Effect, string> = {
 };
 
 type Option = { value: string; label: string };
-function Select({ title, value, options, onChange, required = false }: { title: string; value: string; options: Option[]; onChange: (value: string) => void; required?: boolean }) {
+function Select({ title, value, options, onChange, required = false }: { title: ReactNode; value: string; options: Option[]; onChange: (value: string) => void; required?: boolean }) {
   return <label className="grid gap-1 text-sm"><span>{title}</span><select className="h-9 rounded-md border border-input bg-background px-2" required={required} value={value} onChange={event => onChange(event.target.value)}>
     <option value="">—</option>{value && !options.some(option => option.value === value) && <option value={value}>{tr("inventory-field-unavailable")}</option>}
     {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -79,9 +80,7 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
     finally { saving.current = false; if (alive.current) setBusy(false); }
   }
   return <form className="space-y-3 rounded-lg border p-4" data-dirty={dirty ? "true" : undefined} onSubmit={event => { event.preventDefault(); void save(); }}>
-    <h3 className="font-semibold">{tr("inventory-document-workflow")}</h3>
-    <p className="text-sm text-muted-foreground">{tr("inventory-document-workflow-help")}</p>
-    {draft.effect === Effect.Opening && <p className="text-sm text-muted-foreground">{tr("inventory-opening-document-help")}</p>}
+    <h3 className="flex items-center gap-1.5 font-semibold">{tr("inventory-document-workflow")}<Hint id="inventory-document-workflow-help" />{draft.effect === Effect.Opening && <Hint id="inventory-opening-document-help" />}</h3>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <fieldset disabled={busy} className="grid gap-3 md:grid-cols-2">
       <label className="grid gap-1 text-sm">{tr("inventory-workflow-name")}<Input required maxLength={200} value={draft.name} onChange={event => update({ name: event.target.value })} /></label>
@@ -110,8 +109,7 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
       {original && mapped("original_column_id", "inventory-original-line-field", sourceFields([Kind.Link]), true)}
       {(receipt || count) && <>
         {mapped("amount_column_id", count ? "inventory-surplus-cost-field" : "inventory-cost-field", sourceFields([Kind.Money]), true)}
-        <Select title={tr("inventory-cost-basis")} value={String(draft.cost_basis)} required options={[{ value: String(InventoryCostBasis.LineTotal), label: tr("inventory-line-total") }, { value: String(InventoryCostBasis.UnitCost), label: tr("inventory-input-unit-cost") }]} onChange={value => update({ cost_basis: Number(value) as InventoryCostBasis })} />
-        {count && <p className="text-sm text-muted-foreground md:col-span-2">{tr("inventory-count-mapping-help")}</p>}
+        <Select title={count ? <span className="inline-flex items-center gap-1.5">{tr("inventory-cost-basis")}<Hint id="inventory-count-mapping-help" /></span> : tr("inventory-cost-basis")} value={String(draft.cost_basis)} required options={[{ value: String(InventoryCostBasis.LineTotal), label: tr("inventory-line-total") }, { value: String(InventoryCostBasis.UnitCost), label: tr("inventory-input-unit-cost") }]} onChange={value => update({ cost_basis: Number(value) as InventoryCostBasis })} />
       </>}
       {receipt && <>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={provisional} onChange={event => { setProvisional(event.target.checked); if (!event.target.checked) update({ provisional_column_id: "", estimate_reason_column_id: "", estimate_date_column_id: "" }); }} />{tr("inventory-provisional-mapping")}</label>
@@ -125,10 +123,9 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
       <Select title={tr("inventory-stock-ownership")} value={String(draft.ownership)} required options={[{ value: String(InventoryOwnership.Profile), label: tr("inventory-profile-owned") }, { value: String(InventoryOwnership.Flag), label: tr("inventory-owned-flag") }]} onChange={value => update({ ownership: Number(value) as InventoryOwnership, ownership_column_id: "" })} />
       {draft.ownership === InventoryOwnership.Flag && mapped("ownership_column_id", "inventory-owned-flag", allFields([Kind.Boolean]), true)}
       <label className="grid gap-1 text-sm">{tr("inventory-unit")}<Input required value={draft.base_unit} onChange={event => update({ base_unit: event.target.value })} /></label>
-      <label className="grid gap-1 text-sm">{tr("inventory-document-unit")}<Input required value={draft.input_unit} onChange={event => update({ input_unit: event.target.value })} /></label>
+      <label className="grid gap-1 text-sm"><span className="flex items-center gap-1.5">{tr("inventory-document-unit")}<Hint id="inventory-unit-conversion-help" /></span><Input required value={draft.input_unit} onChange={event => update({ input_unit: event.target.value })} /></label>
       <label className="grid gap-1 text-sm">{tr("inventory-unit-numerator")}<Input required inputMode="decimal" value={draft.unit_numerator} onChange={event => update({ unit_numerator: event.target.value })} /></label>
       <label className="grid gap-1 text-sm">{tr("inventory-unit-denominator")}<Input required inputMode="decimal" value={draft.unit_denominator} onChange={event => update({ unit_denominator: event.target.value })} /></label>
-      <p className="text-sm text-muted-foreground md:col-span-2">{tr("inventory-unit-conversion-help")}</p>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.enabled} onChange={event => update({ enabled: event.target.checked })} />{tr("inventory-enable-workflow")}</label>
       <div className="flex gap-2"><Button type="submit">{tr("inventory-save-workflow")}</Button><Button type="button" variant="outline" onClick={() => { void confirmUnsavedChanges(dirty).then(discard => { if (discard && alive.current) onCancel(); }); }}>{tr("common-cancel")}</Button></div>
     </fieldset>

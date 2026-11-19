@@ -4,6 +4,7 @@ import { formatTemporal } from "@/lib/temporal";
 import { useTranslation, translateError } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Hint } from "@/components/ui/hint";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { ClassBook, LineSection, LineTarget, WorkflowField as F, WorkflowOperation as O, type Workspace, type TableWorkflow, type WorkflowLine, type WorkflowValue } from "@/lib/singleEntryAccounting";
@@ -91,8 +92,7 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
     finally { saving.current = false; if (alive.current) setBusy(false); }
   }
   return <form className="space-y-4 rounded-lg border p-4" data-dirty={dirty ? "true" : undefined} onSubmit={event => { event.preventDefault(); void save(); }}>
-    <h2 className="font-semibold">{t("single-entry-workflow-title")}</h2>
-    <p className="text-sm text-muted-foreground">{t("single-entry-workflow-help")}</p>
+    <h2 className="flex items-center gap-1.5 font-semibold">{t("single-entry-workflow-title")}<Hint id="single-entry-workflow-help" /></h2>
     {error && <ErrorAlert>{error}</ErrorAlert>}{notice && <p role="status">{notice}</p>}
     <fieldset disabled={busy} className="space-y-4">
       <label className="grid gap-1 text-sm">{t("single-entry-workflow-operation")}<select className={selectClass} value={operation} onChange={event => {
@@ -109,7 +109,7 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
         </div>;
       })}
       {operation !== O.Reverse && <div className="space-y-3 border-t pt-3">
-        <h3 className="font-medium">{t("single-entry-lines")}</h3><p className="text-sm text-muted-foreground">{t("single-entry-workflow-lines-help")}</p>
+        <h3 className="flex items-center gap-1.5 font-medium">{t("single-entry-lines")}<Hint id="single-entry-workflow-lines-help" /></h3>
         {draft.lines.map((line, index) => <div key={index} className="grid gap-2 rounded border p-3">
           <div className="flex flex-wrap items-center gap-2">
             <select className={selectClass} aria-label={t("single-entry-kind")} value={line.target} onChange={event => setLine(index, newWorkflowLine(operation, Number(event.target.value) as LineTarget))}>

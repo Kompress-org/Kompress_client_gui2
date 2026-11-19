@@ -17,11 +17,11 @@ import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Hint } from "@/components/ui/hint";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Database, Table2, Layers, Users, ArrowRight, Globe, Wrench } from "lucide-react";
-import { uiText } from "@/lib/uiText";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { RefreshButton } from "@/components/layout/RefreshButton";
@@ -482,18 +482,15 @@ export default function AdminPage() {
                 <DialogContent>
                   <DialogHeader>
                     <DialogTitle>{tr("profile-create")}</DialogTitle>
-                    <DialogDescription>{tr("profile-create-description")}</DialogDescription>
                   </DialogHeader>
                   <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void createProfile(); }}>
                     <div className="space-y-2">
-                      <Label htmlFor="new-profile-name">{tr("label-profile-name")}</Label>
+                      <Label htmlFor="new-profile-name" className="flex items-center gap-1.5">{tr("label-profile-name")}<Hint id="profile-create-name-hint" /></Label>
                       <Input id="new-profile-name" value={profileName} onChange={(event) => setProfileName(event.target.value)} required pattern="[a-z][a-z0-9_]*" maxLength={63} disabled={creating} autoFocus />
-                      <p className={uiText.hint}>{tr("profile-create-name-hint")}</p>
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="new-profile-currency">{tr("builder-accounting-currency")}</Label>
+                      <Label htmlFor="new-profile-currency" className="flex items-center gap-1.5">{tr("builder-accounting-currency")}<Hint id="profile-create-currency-hint" /></Label>
                       <Input id="new-profile-currency" value={profileCurrency} onChange={(event) => setProfileCurrency(event.target.value.toUpperCase())} pattern="[A-Z]{3}" maxLength={3} placeholder="EUR" disabled={creating} />
-                      <p className={uiText.hint}>{tr("profile-create-currency-hint")}</p>
                     </div>
                     {createError && <ErrorAlert descriptionClassName="break-words whitespace-pre-wrap">{createError}</ErrorAlert>}
                     <DialogFooter>

@@ -5,6 +5,7 @@ import { api } from "@/api/tauri";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Hint } from "@/components/ui/hint";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
@@ -46,8 +47,7 @@ export function InventoryLocationSetup({ profile, pool, tables, documents, disab
     finally { saving.current = false; if (alive.current) { setBusy(false); onBusy(false); } }
   }
   return <details className="rounded-lg border p-4" data-dirty={dirty ? "true" : undefined}>
-    <summary className="cursor-pointer font-semibold">{tr("inventory-location-setup")}</summary>
-    <p className="my-2 text-sm text-muted-foreground">{tr("inventory-location-setup-help")}</p>
+    <summary className="cursor-pointer font-semibold">{tr("inventory-location-setup")}<Hint id="inventory-location-setup-help" /></summary>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <fieldset disabled={locked} className="grid gap-3 md:grid-cols-2" onChangeCapture={() => setDirty(true)}>
       <label className="grid gap-1 text-sm">{tr("inventory-location-table")}<select className="h-9 rounded-md border bg-background px-2" value={tableId} onChange={event => { setTableId(event.target.value); setRowId(""); setDisplay([]); }}><option value="">—</option>{tables.filter(table => table.profile_name === profile).map(table => <option key={table.id} value={table.id}>{table.name}</option>)}</select></label>

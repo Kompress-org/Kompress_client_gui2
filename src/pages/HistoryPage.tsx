@@ -18,13 +18,14 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { History, Search, SearchX, Clock, Eye, Database, X, ChevronDown } from "lucide-react";
+import { History, Search, SearchX, Eye, Database, X, ChevronDown } from "lucide-react";
 import { archivedTargetFromHit, archivedVersionFromHit } from "@/lib/forms/historyVersionTarget";
 import { historyPreviewValue, normalizeHistoryPreview, type HistoryPreviewPayload } from "@/lib/forms/historyPreview";
 import type { ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { Hint } from "@/components/ui/hint";
 
 type PreviewState =
   | { status: "idle" }
@@ -96,14 +97,14 @@ export default function HistoryPage() {
           className="min-w-0"
           icon={<History className="h-6 w-6 text-primary-text" />}
           title={tr("nav-history")}
-          description={tr("gui-archived-row-search-and-exact-archived-version-opening-")}
+          hint="gui-archived-row-search-and-exact-archived-version-opening-"
         />
         <Card className="border-dashed">
           <CardContent className="py-10 text-center space-y-2">
             <Database className="mx-auto h-8 w-8 text-muted-foreground" />
-            <p className="text-sm font-medium">{tr("gui-no-table-selected")}</p>
-            <p className={uiText.hint}>
-              {tr("gui-choose-a-workspace-on-home-then-open-a-table-on-tables-")}
+            <p className="flex items-center justify-center gap-1.5 text-sm font-medium">
+              {tr("gui-no-table-selected")}
+              <Hint id="gui-choose-a-workspace-on-home-then-open-a-table-on-tables-" />
             </p>
             <Button
               size="sm"
@@ -129,7 +130,9 @@ export default function HistoryPage() {
           icon={<History className="h-6 w-6 text-primary-text" />}
           title={tr("nav-history")}
           descriptionClassName="break-words text-sm text-muted-foreground"
-          description={tr("history-page-description", { scope: `${profile}/${table}` })}
+          hint="history-page-description"
+          hintArgs={{ scope: `${profile}/${table}` }}
+          description={`${profile}/${table}`}
         />
         <Badge variant="secondary" className="ml-auto">{rows.length} {tr("msg-archived-row-s")}</Badge>
       </PageHeaderRow>
@@ -144,10 +147,9 @@ export default function HistoryPage() {
           <CardTitle className="text-base flex items-center gap-2">
             <Search className="h-4 w-4" />
             {tr("gui-search-archived-rows")}
+            <Hint id="gui-same-search-engine-as-search-scoped-to-archived-version" />
+            <Hint id="gui-archived-rows-are-immutable-opening-a-version-shows-tha" />
           </CardTitle>
-          <CardDescription>
-            {tr("gui-same-search-engine-as-search-scoped-to-archived-version")}
-          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">
@@ -176,10 +178,6 @@ export default function HistoryPage() {
               <X />
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground flex items-center gap-1">
-            <Clock className="h-3 w-3" />
-            {tr("gui-archived-rows-are-immutable-opening-a-version-shows-tha")}
-          </p>
         </CardContent>
       </Card>
 

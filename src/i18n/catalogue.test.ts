@@ -11,9 +11,14 @@ const root = resolve(i18nRoot, "locales");
 const sourceRoot = resolve(i18nRoot, "..");
 const languages = ["en", "sk", "cs", "hu"] as const;
 
+function hintsSource(language: typeof languages[number]) {
+  return readFileSync(resolve(sourceRoot, "../../komp-app/locales", language, "hints.ftl"), "utf8");
+}
+
 function source(language: typeof languages[number]) {
   return readFileSync(resolve(root, language, "main.ftl"), "utf8")
-    + "\n" + readFileSync(resolve(sourceRoot, "features/sales/locales", `${language}.ftl`), "utf8");
+    + "\n" + readFileSync(resolve(sourceRoot, "features/sales/locales", `${language}.ftl`), "utf8")
+    + "\n" + hintsSource(language);
 }
 
 function messages(input: string) {
@@ -136,6 +141,35 @@ test("every statically referenced translation key exists", () => {
     visit(sourceFile);
   }
   assert.deepEqual(missing, [], `translation keys are missing from the English catalogue`);
+});
+
+test("every hint is placed and every placement names a hint", () => {
+  const hints = new Set(messageIds(hintsSource("en")));
+  const placed = new Set<string>();
+  const unknown: string[] = [];
+  for (const path of sourceFiles(sourceRoot)) {
+    const input = readFileSync(path, "utf8");
+    const sourceFile = ts.createSourceFile(path, input, ts.ScriptTarget.Latest, true, path.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const collect = (node: ts.Node) => {
+      if (ts.isStringLiteral(node)) {
+        placed.add(node.text);
+        if (!hints.has(node.text)) unknown.push(`${path.slice(sourceRoot.length + 1)}: ${node.text}`);
+      } else if (ts.isConditionalExpression(node)) {
+        collect(node.whenTrue);
+        collect(node.whenFalse);
+      } else ts.forEachChild(node, collect);
+    };
+    const visit = (node: ts.Node) => {
+      const tag = ts.isJsxAttribute(node) && ts.isJsxAttributes(node.parent) && ts.isIdentifier(node.parent.parent.tagName) ? node.parent.parent.tagName.text : "";
+      const hintAttribute = ts.isJsxAttribute(node) && ts.isIdentifier(node.name)
+        && ((tag === "Hint" && node.name.text === "id") || (tag === "PageHeader" && node.name.text === "hint"));
+      if (hintAttribute && node.initializer) collect(node.initializer);
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+  }
+  assert.deepEqual(unknown, [], "hint placements must name a message in komp-app/locales/en/hints.ftl");
+  assert.deepEqual([...hints].filter((id) => !placed.has(id)), [], "every hint in hints.ftl must be placed with a literal id");
 });
 
 test("translations are not evaluated at module initialization", () => {

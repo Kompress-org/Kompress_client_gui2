@@ -1,17 +1,22 @@
 import type { ReactNode } from "react";
+import { Hint } from "@/components/ui/hint";
+import type { TranslationArgs } from "@/i18n";
 import { uiText } from "@/lib/uiText";
 import { cn } from "@/lib/utils";
 
 type PageHeaderProps = {
   title: ReactNode;
   description?: ReactNode;
+  /** A message from `hints.ftl`, shown from an info circle next to the title. */
+  hint?: string;
+  hintArgs?: TranslationArgs;
   descriptionClassName?: string;
   icon?: ReactNode;
   className?: string;
 };
 
-export function PageHeader({ title, description, descriptionClassName, icon, className }: PageHeaderProps) {
-  const titleClassName = icon
+export function PageHeader({ title, description, hint, hintArgs, descriptionClassName, icon, className }: PageHeaderProps) {
+  const titleClassName = icon || hint
     ? "flex items-center gap-2 text-2xl font-semibold tracking-tight"
     : "text-2xl font-semibold tracking-tight";
 
@@ -20,6 +25,7 @@ export function PageHeader({ title, description, descriptionClassName, icon, cla
       <h1 className={titleClassName}>
         {icon}
         {title}
+        {hint && <Hint id={hint} args={hintArgs} />}
       </h1>
       {description && <p className={descriptionClassName ?? `${uiText.help} max-w-3xl leading-relaxed`}>{description}</p>}
     </div>

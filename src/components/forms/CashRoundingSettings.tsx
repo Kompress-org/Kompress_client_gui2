@@ -4,7 +4,8 @@ import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { loadCashRounding, paidColumns, roundingData, sameRounding, saveCashRounding,
   type CashRoundingDraft, type CashRoundingSetup } from "@/lib/forms/cashRounding";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -97,8 +98,7 @@ export function CashRoundingSettings({ profile, table, revision, disabled = fals
 
   return <Card data-dirty={dirty ? "true" : undefined} aria-busy={busy}>
     <CardHeader>
-      <CardTitle>{tr("cash-rounding-title")}</CardTitle>
-      <CardDescription>{tr("cash-rounding-description")}</CardDescription>
+      <CardTitle className="flex items-center gap-1.5">{tr("cash-rounding-title")}<Hint id="cash-rounding-description" />{setup?.table.accounting && <Hint id="cash-rounding-posting-hint" />}</CardTitle>
     </CardHeader>
     <CardContent className="space-y-4">
       {!setup && busy && <p className="text-sm text-muted-foreground">{tr("gui-loading")}</p>}
@@ -145,9 +145,8 @@ export function CashRoundingSettings({ profile, table, revision, disabled = fals
           <p className="text-sm">{tr("cash-rounding-missing-column")}</p>
           <Button variant="outline" disabled={!editable} onClick={() => { setDraft(null); setSuccess(false); }}>{tr("common-remove")}</Button>
         </div>}
-        <p className="text-sm text-muted-foreground">{tr("cash-rounding-accounts-hint")}</p>
+        <p className="flex items-center gap-1.5 text-sm font-medium">{tr("bank-setup")}<Hint id="cash-rounding-accounts-hint" /></p>
         {!setup.accountsReady && <p className="text-sm text-muted-foreground">{tr("cash-rounding-accounts-required")}</p>}
-        <p className="text-xs text-muted-foreground">{tr("cash-rounding-posting-hint")}</p>
         <div className="flex flex-wrap gap-2">
           <Button disabled={!editable || !dirty} onClick={() => void save()}>{tr(busy ? "common-saving" : "cash-rounding-save")}</Button>
           <Button variant="outline" disabled={busy || !dirty} onClick={() => { setDraft(saved); setError(""); setSuccess(false); }}>{tr("common-discard")}</Button>

@@ -4,7 +4,8 @@ import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
@@ -99,8 +100,8 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
         <CardTitle className="flex items-center gap-2 text-base">
           <RefreshCw className="h-4 w-4" />
           {tr("admin-reindex-title")}
+          <Hint id="admin-reindex-description" />
         </CardTitle>
-        <CardDescription>{tr("admin-reindex-description")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {loadError && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{loadError}</ErrorAlert>}
@@ -168,7 +169,6 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
                 </Button>
               )}
             </div>
-            <p className={uiText.hint}>{tr("admin-reindex-maintenance-note")}</p>
           </>
         )}
       </CardContent>

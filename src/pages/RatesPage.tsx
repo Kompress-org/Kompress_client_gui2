@@ -14,6 +14,7 @@ import { ConversionPreview } from "@/components/modules/ConversionPreview";
 import { ConversionEvidence } from "@/components/modules/ConversionEvidence";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -241,7 +242,7 @@ export default function RatesPage() {
     <PageLayout>
       <PageHeader
         title={tr("admin-exchange-rates")}
-        description={tr("gui-provider-health-profile-currency-configuration-and-conv")}
+        hint="gui-provider-health-profile-currency-configuration-and-conv"
       />
       {error && (
         <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
@@ -432,8 +433,7 @@ export default function RatesPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>{tr("gui-conversion-audit")}</CardTitle>
-          <CardDescription>{tr("gui-look-up-why-a-stored-value-carries-the-rate-it-does")}</CardDescription>
+          <CardTitle className="flex items-center gap-1.5">{tr("gui-conversion-audit")}<Hint id="gui-look-up-why-a-stored-value-carries-the-rate-it-does" /></CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">

@@ -16,6 +16,7 @@ import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/l
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { uiText } from "@/lib/uiText";
 import { RefreshButton } from "@/components/layout/RefreshButton";
+import { Hint } from "@/components/ui/hint";
 
 export function moduleLabel(id: string): string {
   if (id === "eshop") return tr("eshop-title");
@@ -93,8 +94,12 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
   if (!modules.canInspect) return null;
   return <Card data-dirty={dirty}>
     <CardHeader>
-      <CardTitle>{tr(scope.kind === "defaults" ? "modules-defaults-title" : "modules-title")}</CardTitle>
-      <CardDescription>{scope.kind === "defaults" ? tr("modules-global-description") : validModuleScope(scope) ? tr("modules-profile-description", { profile: scope.profile_name }) : tr("modules-choose-profile")}</CardDescription>
+      <CardTitle className="flex items-center gap-1.5">
+        {tr(scope.kind === "defaults" ? "modules-defaults-title" : "modules-title")}
+        {validModuleScope(scope) && <Hint id={scope.kind === "defaults" ? "modules-global-description" : "modules-profile-description"}
+          args={scope.kind === "profile" ? { profile: scope.profile_name } : undefined} />}
+      </CardTitle>
+      {scope.kind !== "defaults" && !validModuleScope(scope) && <CardDescription>{tr("modules-choose-profile")}</CardDescription>}
     </CardHeader>
     <CardContent className="space-y-4">
       {configuration && <>
@@ -143,15 +148,15 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
                       decision: request.granted ? ModuleDataAccessDecision.Revoke : ModuleDataAccessDecision.Allow }])}>
                     {tr(request.granted ? dirty ? "modules-data-save-revoke" : "modules-data-revoke" : dirty ? "modules-data-save-allow" : "modules-data-allow")}
                   </Button>
-                </> : <p>{tr("modules-data-defaults-hint")}</p>}
+                </> : <Hint id="modules-data-defaults-hint" />}
               </AlertDescription>
             </Alert>
           ))}
         </div>
         {configuration.available_modules.length === 0 && <p className={uiText.help}>{tr("modules-none-available")}</p>}
-        <p className={uiText.help}>{tr("modules-save-hint")}</p>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <Button disabled={!dirty || saving || modules.loading || !!modules.error} onClick={() => void save()}>{tr(saving ? "msg-working" : "modules-save")}</Button>
+          <Hint id="modules-save-hint" />
           <RefreshButton label={tr("msg-refresh")} loading={saving || modules.loading} onRefresh={async () => { if (!await confirmDiscardUnsavedChanges(dirty)) return; setError(""); setSaved(false); modules.refresh(); }} />
         </div>
       </>}

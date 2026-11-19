@@ -32,6 +32,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Hint } from "@/components/ui/hint";
 import { ArrowUp, ArrowDown, GripVertical, CheckCircle2, ShieldAlert, Wrench, History, Columns3, Copy, Download, Plus, Save, Trash2, Upload } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
@@ -362,7 +363,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const newIsUnique = newCanBeUnique && newUnique;
   const canAddColumn = !busy && !!table && canManageTables && canAddColumns;
 
-  let newProjectionSummary = tr("builder-from-hint");
+  let newProjectionSummary = "";
   if (availableFromLinks.length > 0 && newFromLink) {
     if (newFromSource) {
       newProjectionSummary = tr("builder-from-preview", { link: newFromLink, source: newFromSource });
@@ -1504,8 +1505,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const addColumnEditor = (
               <Card hidden={!canAddColumns}>
                 <CardHeader>
-                  <CardTitle>{tr("builder-add-column-heading")}</CardTitle>
-                  <CardDescription>{tr("design-add-column-description", { table })}</CardDescription>
+                  <CardTitle className="flex items-center gap-1.5">{tr("builder-add-column-heading")}<Hint id="design-add-column-description" args={{ table }} /></CardTitle>
                 </CardHeader>
                 <CardContent>
                   <form className="space-y-4" onSubmit={(event) => {
@@ -1660,10 +1660,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     </div>
                     {isLinkedValueType(newType) && (
                       <div className="rounded-lg border border-ring bg-primary-surface text-primary-surface-foreground px-4 py-3">
-                        <p className="text-sm font-medium">{tr("builder-from-summary")}</p>
-                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                        <p className="flex items-center gap-1.5 text-sm font-medium">{tr("builder-from-summary")}<Hint id="builder-from-hint" /></p>
+                        {newProjectionSummary && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                           {newProjectionSummary}
-                        </p>
+                        </p>}
                       </div>
                     )}
                     {newType === "money" && <MoneyConversionFields value={newConversion} onChange={setNewConversion}
@@ -1679,10 +1679,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         onCheckedChange={(checked) => setNewRequired(!!checked)}
                       />
                       <span>
-                        <span className="block font-medium">{tr("td-required")}</span>
-                        <span className="text-xs font-normal text-muted-foreground">
-                          {tr("td-required-hint")}
-                        </span>
+                        <span className="flex items-center gap-1.5 font-medium">{tr("td-required")}<Hint id="td-required-hint" /></span>
                       </span>
                     </Label>
                     {newCanBeUnique && (
@@ -1692,10 +1689,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                           onCheckedChange={(checked) => setNewUnique(!!checked)}
                         />
                         <span>
-                          <span className="block font-medium">{tr("td-unique")}</span>
-                          <span className="text-xs font-normal text-muted-foreground">
-                            {tr("td-unique-hint")}
-                          </span>
+                          <span className="flex items-center gap-1.5 font-medium">{tr("td-unique")}<Hint id="td-unique-hint" /></span>
                         </span>
                       </Label>
                     )}
@@ -1772,11 +1766,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     <PageLayout data-dirty={designSelectionDirty ? "true" : undefined}>
       <PageHeader
         title={tr(profileSettings ? "nav-profile-settings" : "nav-design")}
+        hint={profileSettings ? "profile-settings-description" : undefined}
         descriptionClassName={profileSettings || !table ? uiText.help : "flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground"}
         description={
-          profileSettings ? (
-            tr("profile-settings-description")
-          ) : table ? (
+          profileSettings ? undefined : table ? (
             <>
               <span>{tr("msg-designing")}</span>
               <span className="break-all font-medium text-foreground">{table}</span>
@@ -1836,7 +1829,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           },
           {
             value: "presentation",
-            label: tr("td-tab-presentation"),
+            label: <>{tr("td-tab-presentation")}{table && canPresentColumns && <Hint id="gui-presentation-draft-hint" />}</>,
             icon: <Wrench />,
             hidden: profileSettings || !hasPresentationSettings,
             disabled: !canManageTables,
@@ -1900,9 +1893,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             <CardHeader>
               <CardTitle className="flex flex-wrap items-center gap-2">
                 {tr("settings-carry-rules")}
+                <Hint id="settings-data-entry-description" />
                 <Badge variant="outline">{tr("settings-on-this-device")}</Badge>
               </CardTitle>
-              <CardDescription>{tr("settings-data-entry-description")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               {profile && table ? (
@@ -1927,10 +1920,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <CardTitle className="flex items-center gap-2 text-base">
                     <Wrench className="h-4 w-4 text-primary-text" />
                     {tr("design-rename-table-title")}
+                    {!hasData && <Hint id="design-rename-table-description" />}
                   </CardTitle>
-                  <CardDescription>
-                    {hasData ? tr("design-rename-table-populated-hint") : tr("design-rename-table-description")}
-                  </CardDescription>
+                  {hasData && <CardDescription>{tr("design-rename-table-populated-hint")}</CardDescription>}
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div className="space-y-1.5">
@@ -1964,8 +1956,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           {table && (
             <Card>
               <CardHeader>
-                <CardTitle>{tr("blueprint-export-table", { table })}</CardTitle>
-                <CardDescription>{tr("blueprint-no-data-hint")}</CardDescription>
+                <CardTitle className="flex items-center gap-1.5">{tr("blueprint-export-table", { table })}<Hint id="blueprint-no-data-hint" /></CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <Button
@@ -1986,8 +1977,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           {table ? (
               <Card>
                 <CardHeader className="pb-5">
-                  <CardTitle>{tr("gui-table-indexes-title")}</CardTitle>
-                  <CardDescription>{tr("gui-table-indexes-hint")}</CardDescription>
+                  <CardTitle className="flex items-center gap-1.5">{tr("gui-table-indexes-title")}<Hint id="gui-table-indexes-hint" /></CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="layout-cards grid gap-3">
@@ -2141,8 +2131,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
               <Card hidden={!canRequireColumns}>
                 <CardHeader className="pb-5">
-                  <CardTitle>{tr("gui-required-columns-title")}</CardTitle>
-                  <CardDescription>{tr("gui-required-columns-hint")}</CardDescription>
+                  <CardTitle className="flex items-center gap-1.5">{tr("gui-required-columns-title")}<Hint id="gui-required-columns-hint" /></CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2">
                   {columns.filter((column) => !column.system).map((column) => {
@@ -2188,8 +2177,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
               <Card hidden={!canSetIndexes || !uniqueCandidates.length}>
                 <CardHeader className="pb-5">
-                  <CardTitle>{tr("gui-unique-columns-title")}</CardTitle>
-                  <CardDescription>{tr("gui-unique-columns-hint")}</CardDescription>
+                  <CardTitle className="flex items-center gap-1.5">{tr("gui-unique-columns-title")}<Hint id="gui-unique-columns-hint" /></CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2">
                   {uniqueCandidates.map((column) => {
@@ -2229,8 +2217,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         <TabsContent value="physical" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>{tr("physical-title")}</CardTitle>
-              <CardDescription>{tr("physical-description")}</CardDescription>
+              <CardTitle className="flex items-center gap-1.5">{tr("physical-title")}<Hint id="physical-description" /></CardTitle>
             </CardHeader>
             {hasData && <CardContent><FeedbackAlert tone="info">{tr("physical-has-data")}</FeedbackAlert></CardContent>}
           </Card>
@@ -2250,10 +2237,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             ) : (
               <Card hidden={!canAddColumns}>
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-base">
+                  <CardTitle className="flex items-center gap-1.5 text-base">
                     {tr("design-pending-structural-changes", { count: staged.length })}
+                    <Hint id="design-pending-structural-description" />
                   </CardTitle>
-                  <CardDescription>{tr("design-pending-structural-description")}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   {staged.map((column, index) => (
@@ -2336,7 +2323,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             </Card>
           ) : (
             <>
-              {canPresentColumns && <p className={uiText.hint}>{tr("gui-presentation-draft-hint")}</p>}
               {(canPresentColumns || canSetFormVisibility || canAliasOptions) && presentationColumns.map((col, idx) => (
                 <div
                   key={col.column_id}
@@ -2403,10 +2389,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   {canAliasOptions && col.option_value_aliases.length > 0 && (
                     <div className="w-full space-y-2 border-t pt-3">
                       <div>
-                        <p className="text-sm font-medium">{tr("option-value-aliases")}</p>
-                        <p className={uiText.hint}>
-                          {tr("option-value-aliases-description")}
-                        </p>
+                        <p className="flex items-center gap-1.5 text-sm font-medium">{tr("option-value-aliases")}<Hint id="option-value-aliases-description" /></p>
                       </div>
                       <div className="layout-cards grid gap-2">
                         {col.option_value_aliases.map((option) => (
@@ -2527,8 +2510,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <CardTitle className="flex items-center gap-2 text-base">
                 <Download className="h-4 w-4 text-primary-text" />
                 {tr("blueprint-export-title")}
+                <Hint id="blueprint-export-description" />
+                <Hint id="blueprint-no-data-hint" />
               </CardTitle>
-              <CardDescription>{tr("blueprint-export-description")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex flex-wrap gap-2">
@@ -2537,7 +2521,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   {tr("blueprint-export-profile")}
                 </Button>
 
-              </div><FeedbackAlert tone="info">{tr("blueprint-no-data-hint")}</FeedbackAlert>
+              </div>
               {blueprintExportError && (<ErrorAlert>{blueprintExportError}</ErrorAlert>
               )}
             </CardContent>
@@ -2547,8 +2531,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <CardTitle className="flex items-center gap-2 text-base">
                 <Upload className="h-4 w-4 text-primary-text" />
                 {tr("blueprint-import-title")}
+                <Hint id="blueprint-review-description" />
+                {blueprintSource && !blueprintImportSuccess && <Hint id={reviewedBlueprintPlan ? "blueprint-plan-no-rows" : "blueprint-plan-review-hint"} />}
               </CardTitle>
-              <CardDescription>{tr("blueprint-review-description")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="layout-fields grid gap-3 sm:items-end">
@@ -2607,7 +2592,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 {blueprintImportDisabledReason && <p id="blueprint-import-disabled-reason" role="status" className={uiText.help}>
                   {tr(blueprintImportDisabledReason)}
                 </p>}
-                {!blueprintImportSuccess && <p className={uiText.help}>{tr(reviewedBlueprintPlan ? "blueprint-plan-no-rows" : "blueprint-plan-review-hint")}</p>}
               </div>}
               {blueprintImportError && (
                 <ErrorAlert descriptionClassName="whitespace-pre-wrap">{blueprintImportError}</ErrorAlert>
@@ -2623,8 +2607,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <CardTitle className="flex items-center gap-2 text-base">
                 <Copy className="h-4 w-4 text-primary-text" />
                 {tr("profile-duplicate-title")}
+                <Hint id="copy-tables-description" />
+                <Hint id="copy-no-rows-hint" />
               </CardTitle>
-              <CardDescription>{tr("copy-tables-description")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="layout-fields grid gap-4">
@@ -2750,7 +2735,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     {tr("copy-no-tables")}
                   </p>
                 )}
-              </div><FeedbackAlert tone="info">{tr("copy-no-rows-hint")}</FeedbackAlert>
+              </div>
               {copyError && (<ErrorAlert>{copyError}</ErrorAlert>
               )}
               {copyConflicts.length > 0 && (

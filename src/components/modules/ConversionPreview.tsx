@@ -6,7 +6,8 @@ import { defaultRateSelection, exchangeRateSelection, type ConversionPreviewResu
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RateSelectionFields } from "./RateSelectionFields";
@@ -51,7 +52,7 @@ function ProfileConversionPreview({ profile }: { profile: string }) {
   }
 
   return <Card>
-    <CardHeader><CardTitle>{tr("conversion-preview")}</CardTitle><CardDescription>{tr("conversion-preview-hint")}</CardDescription></CardHeader>
+    <CardHeader><CardTitle className="flex items-center gap-1.5">{tr("conversion-preview")}<Hint id="conversion-preview-hint" /></CardTitle></CardHeader>
     <CardContent className="space-y-4">
       <div className="layout-cards grid gap-3">
         <div className="space-y-1.5"><Label htmlFor="conversion-amount">{tr("conversion-original-amount")}</Label>

@@ -3,7 +3,8 @@ import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -112,11 +113,9 @@ function PolicyForm({ profile, editable }: { profile: string; editable: boolean 
 
   return <Card data-dirty={dirty}>
     <CardHeader>
-      <CardTitle>{tr("transfer-policy-title")}</CardTitle>
-      <CardDescription>{tr("transfer-policy-description")}</CardDescription>
+      <CardTitle className="flex items-center gap-1.5">{tr("transfer-policy-title")}<Hint id="transfer-policy-description" /><Hint id="transfer-policy-scope" /></CardTitle>
     </CardHeader>
     <CardContent className="space-y-4">
-      <p className="text-sm text-muted-foreground">{tr("transfer-policy-scope")}</p>
       {!editable && <p className="text-sm">{tr("transfer-policy-superadmin")}</p>}
       {busy && saved === null && <p className="text-sm">{tr("gui-loading")}</p>}
       {saved !== null && <>

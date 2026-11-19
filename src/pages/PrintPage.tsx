@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,7 +26,7 @@ import { invoiceFileStem } from "@/lib/invoiceIdentity";
 import { moneyIn } from "@/lib/money";
 import { canonicalTableName } from "@/lib/tableNames";
 import { InvoiceDataReview } from "@/components/invoices/InvoiceDataReview";
-import { uiText } from "@/lib/uiText";
+import { Hint } from "@/components/ui/hint";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { RefreshButton } from "@/components/layout/RefreshButton";
 
@@ -464,7 +464,7 @@ export default function PrintPage() {
         <PageHeader
           icon={<Printer className="h-6 w-6 text-primary-text" />}
           title={tr("print-invoice-title")}
-          description={tr("print-invoice-subtitle")}
+          hint="print-invoice-subtitle"
         />
         {profile && table && (
           <Badge variant="secondary" className="ml-auto">{profile} / {table}</Badge>
@@ -502,8 +502,7 @@ export default function PrintPage() {
       <div className="grid min-w-0 layout-panels gap-4">
         <Card>
           <CardHeader>
-            <CardTitle>{tr("print-invoice-source-heading")}</CardTitle>
-            <CardDescription>{tr("print-invoice-source-description")}</CardDescription>
+            <CardTitle className="flex items-center gap-1.5">{tr("print-invoice-source-heading")}<Hint id="print-invoice-source-description" /></CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="layout-fields grid gap-3">
@@ -582,7 +581,7 @@ export default function PrintPage() {
               )}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="invoice-record-id">{tr("print-invoice-record")}</Label>
+              <Label htmlFor="invoice-record-id" className="flex items-center gap-1.5">{tr("print-invoice-record")}<Hint id="print-invoice-current-record-hint" /></Label>
               <div className="flex gap-2">
                 <Input
                   id="invoice-record-id"
@@ -606,7 +605,6 @@ export default function PrintPage() {
                   {loadingRecord ? tr("msg-loading") : tr("print-invoice-load-record")}
                 </Button>
               </div>
-              <p className={uiText.hint}>{tr("print-invoice-current-record-hint")}</p>
             </div>
             {hydrationSummary && (
               <div className="space-y-2 rounded-lg border bg-muted p-3">
@@ -650,15 +648,15 @@ export default function PrintPage() {
             >
               <FileCheck2 />
               {generating ? tr("print-invoice-generating") : tr("print-invoice-generate")}
+              <Hint id="print-invoice-generate-description" />
             </Button>
-            <p className={uiText.hint}>{tr("print-invoice-generate-description")}</p>
           </CardContent>
         </Card>
 
         <Card className="min-w-0">
           <CardHeader>
             <div className="flex flex-wrap items-center gap-2">
-              <CardTitle>{tr("print-invoice-data-heading")}</CardTitle>
+              <CardTitle className="flex items-center gap-1.5">{tr("print-invoice-data-heading")}<Hint id="print-invoice-data-description" /></CardTitle>
               {loadedRecordId && (
                 <Badge variant="outline" className="font-mono">#{loadedRecordId}</Badge>
               )}
@@ -673,7 +671,6 @@ export default function PrintPage() {
                 {tr("print-invoice-export-json")}
               </Button>
             </div>
-            <CardDescription>{tr("print-invoice-data-description")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {invoiceReviewData && (

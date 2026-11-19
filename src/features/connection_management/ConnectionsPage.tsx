@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Hint } from "@/components/ui/hint";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
@@ -99,7 +100,7 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
 
   const page = <PageLayout>
     <PageHeaderRow>
-      {embedded ? <p className="text-sm text-muted-foreground">{uiMessage("ui-message-4ace076cb5be")}</p> : <PageHeader title={uiMessage("settings-tab-connection")} description={uiMessage("ui-message-4ace076cb5be")} />}
+      {embedded ? <p className="text-sm text-muted-foreground">{uiMessage("ui-message-4ace076cb5be")}</p> : <PageHeader title={uiMessage("settings-tab-connection")} hint="ui-message-4ace076cb5be" />}
       <div className="flex flex-wrap gap-2">
         {!embedded && <Button variant="outline" disabled={disabled} onClick={async () => { if (await confirmUnsavedChanges(dirty)) nav(authenticated ? "/home" : "/login"); }}>{uiMessage("common-back")}</Button>}
         <Button disabled={disabled} onClick={() => void edit(null)}>{uiMessage("ui-message-1099b2a9965f")}</Button>
@@ -127,8 +128,7 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
     </div>}
 
     {registry && (registry.connections.length === 0 ? <div className="rounded-lg border border-dashed p-6 text-center">
-      <h2 className="font-medium">{uiMessage("ui-message-b03b0d0fa621")}</h2>
-      <p className="mt-2 text-sm text-muted-foreground">{uiMessage("ui-message-3f80cf52021b")}</p>
+      <h2 className="flex items-center justify-center gap-1.5 font-medium">{uiMessage("ui-message-b03b0d0fa621")}<Hint id="ui-message-3f80cf52021b" /></h2>
       <div className="mt-4 flex flex-wrap justify-center gap-2">
         <Button disabled={disabled} onClick={() => void edit(null)}>{uiMessage("ui-message-1099b2a9965f")}</Button>
       </div>

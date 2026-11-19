@@ -4,6 +4,7 @@ import { CatalogFeature, supportsCatalogFeature } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { useSearchParams } from "react-router-dom";
+import { createPortal } from "react-dom";
 import { api } from "@/api/tauri";
 import { SteelEditor } from "@/components/logic/SteelEditor";
 import { ProfileScriptBrowser } from "@/components/logic/ProfileScriptBrowser";
@@ -13,7 +14,7 @@ import { useAuth, useWorkspace } from "@/stores/app";
 import { formScriptsFromResponse, type FormTableScript } from "@/lib/forms/scripts";
 import { diagnoseSteel, type SteelColumn } from "@/lib/forms/steelEditor";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
@@ -24,6 +25,7 @@ import { Code2, FileCode, Plus, SearchX } from "lucide-react";
 import { uiText } from "@/lib/uiText";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { Hint } from "@/components/ui/hint";
 import { RefreshButton } from "@/components/layout/RefreshButton";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 
@@ -105,6 +107,10 @@ export default function LogicPage() {
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
+  const [steelEditorToolbar, setSteelEditorToolbar] = useState<HTMLElement | null>(null);
+  const bindSteelEditorToolbar = useCallback((element: HTMLDivElement | null) => {
+    setSteelEditorToolbar(element?.querySelector('label[for="steel-editor"]')?.parentElement ?? null);
+  }, []);
   const [pendingDiscard, setPendingDiscard] = useState<"clear" | FormTableScript | null>(null);
   const metadataRequest = useRef(0);
   const scriptsRequest = useRef(0);
@@ -295,7 +301,7 @@ export default function LogicPage() {
           className="min-w-0"
           icon={<FileCode className="h-6 w-6 text-primary-text" />}
           title={tr("nav-table-logic")}
-          description={tr("gui-create-or-replace-computed-column-steel-scripts-with-ed")}
+          hint="gui-create-or-replace-computed-column-steel-scripts-with-ed"
         />
         {selectedTable && <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={busy} onClick={() => {
@@ -321,15 +327,13 @@ export default function LogicPage() {
             <Code2 className="h-4 w-4" />
             {" "}
             {tr("msg-existing-scripts")}
+            <Hint id="gui-stored-scripts-and-the-dependency-allowlists-derived-by" />
             {scriptsBusy ? (
               <Badge variant="secondary">{tr("gui-loading")}</Badge>
             ) : (
               <Badge variant="secondary">{scripts.length} {tr("msg-script-s")}</Badge>
             )}
           </CardTitle>
-          <CardDescription>
-            {tr("gui-stored-scripts-and-the-dependency-allowlists-derived-by")}
-          </CardDescription>
         </CardHeader>
         <CardContent>
           {scriptsError && <ErrorAlert className="mb-3">{scriptsError}</ErrorAlert>}
@@ -338,9 +342,9 @@ export default function LogicPage() {
           ) : empty ? (
             <div className="space-y-2 rounded-lg border border-dashed bg-muted p-6 text-center">
               <SearchX className="mx-auto h-6 w-6 text-muted-foreground" />
-              <p className="text-sm font-medium">{tr("gui-no-scripts-for-this-table")}</p>
-              <p className={uiText.hint}>
-                {tr("gui-add-one-below-a-script-targets-a-column-and-is-evaluate")}
+              <p className="flex items-center justify-center gap-1.5 text-sm font-medium">
+                {tr("gui-no-scripts-for-this-table")}
+                <Hint id="gui-add-one-below-a-script-targets-a-column-and-is-evaluate" />
               </p>
             </div>
           ) : (
@@ -393,10 +397,8 @@ export default function LogicPage() {
               : existingTarget
                 ? tr("dynamic-replace-targetcolumn-logic", { targetColumn: targetColumn })
                 : tr("msg-create-logic")}
+            <Hint id="gui-editor-diagnostics-and-completions-provide-fast-feedbac" />
           </CardTitle>
-          <CardDescription>
-            {tr("gui-editor-diagnostics-and-completions-provide-fast-feedbac")}
-          </CardDescription>
         </CardHeader>
         <CardContent className="min-w-0">
           <form
@@ -462,7 +464,7 @@ export default function LogicPage() {
               )}
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-2 [&>div>div:first-child>label+div]:order-2" ref={bindSteelEditorToolbar}>
               <SteelEditor
                 id="steel-editor"
                 value={script}
@@ -475,10 +477,8 @@ export default function LogicPage() {
                 targetColumn={targetColumn || undefined}
                 disabled={busy}
               />
+              {steelEditorToolbar && createPortal(<Hint id="gui-local-diagnostics-catch-editor-level-mistakes-and-can-b" className="order-1 me-auto" />, steelEditorToolbar)}
               <p className="text-xs text-muted-foreground font-mono">@column · @table.column · @sum(table.column via anchor) · @add(table.column @quantity)</p>
-              <p className={uiText.hint}>
-                {tr("gui-local-diagnostics-catch-editor-level-mistakes-and-can-b")}
-              </p>
               {localIssue && script.trim() && (
                 <p className="text-xs text-destructive-text" role="status">
                   {tr("msg-submit-blocked-locally")}

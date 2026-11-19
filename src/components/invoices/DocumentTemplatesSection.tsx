@@ -12,13 +12,14 @@ import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/l
 import { TextPdfLayoutEditor } from "./TextPdfLayoutEditor";
 import { formatTemporal } from "@/lib/temporal";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Hint } from "@/components/ui/hint";
 import { hasInvoiceRenderFunction } from "@/lib/invoiceHydration";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
 import { TextTemplateTestData } from "@/components/invoices/TextTemplateTestData";
@@ -333,8 +334,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
   const detailsSection = (
     <section className="space-y-3 rounded-lg border p-4">
       <div>
-        <h3 className="font-semibold">{mode === "new" ? tr("invoice-new-details-step-heading") : tr("invoice-details-step-heading")}</h3>
-        <p className={uiText.hint}>{mode === "new" ? tr("invoice-new-details-step-description") : tr("invoice-details-step-description")}</p>
+        <h3 className="flex items-center gap-1.5 font-semibold">{mode === "new" ? tr("invoice-new-details-step-heading") : tr("invoice-details-step-heading")}<Hint id={mode === "new" ? "invoice-new-details-step-description" : "invoice-details-step-description"} /></h3>
       </div>
       <div className="layout-fields grid gap-3">
         <div className="space-y-1">
@@ -375,10 +375,10 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
         <CardHeader>
           <div className="flex flex-wrap gap-3 sm:items-start">
             <div className="min-w-0 flex-1">
-              <CardTitle>{tr("gui-table-from-invoice-template")}</CardTitle>
-              <CardDescription>
-                {documentFormat === "text" ? tr("gui-generates-a-table-family-from-a-text-invoice-template") : tr("gui-generates-a-table-family-from-a-typst-invoice-template-")}
-              </CardDescription>
+              <CardTitle className="flex items-center gap-1.5">
+                {tr("gui-table-from-invoice-template")}
+                <Hint id={documentFormat === "text" ? "gui-generates-a-table-family-from-a-text-invoice-template" : "gui-generates-a-table-family-from-a-typst-invoice-template-"} />
+              </CardTitle>
             </div>
           </div>
         </CardHeader>
@@ -386,11 +386,10 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
           {mode === "published" ? (
           <section className="space-y-3 rounded-lg border bg-muted p-4">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-semibold">{tr("invoice-use-published-heading")}</h3>
+              <h3 className="flex items-center gap-1.5 font-semibold">{tr("invoice-use-published-heading")}<Hint id="invoice-use-published-description" /></h3>
               <Badge variant="secondary">{templateCatalogue.length}</Badge>
               <RefreshButton className="ml-auto" label={tr("gui-refresh")} loading={templateCatalogueLoading} disabled={!profile} onRefresh={loadInvoiceCatalogue} />
             </div>
-            <p className={uiText.hint}>{tr("invoice-use-published-description")}</p>
             <div className="flex flex-wrap gap-2">
               <Select
                 value={selectedCatalogueTemplateName}
@@ -476,8 +475,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
           <section className="space-y-3 rounded-lg border p-4">
             {mode === "import" && (
               <div>
-                <h3 className="font-semibold">{tr("invoice-import-step-heading")}</h3>
-                <p className={uiText.hint}>{documentFormat === "text" ? tr("invoice-import-text-step-description") : tr("invoice-import-step-description")}</p>
+                <h3 className="flex items-center gap-1.5 font-semibold">{tr("invoice-import-step-heading")}<Hint id={documentFormat === "text" ? "invoice-import-text-step-description" : "invoice-import-step-description"} /></h3>
               </div>
             )}
             {mode === "import" && (
@@ -515,9 +513,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
                   <Badge>
                     {tr("invoice-import-read-success", { count: String(importedTemplateFields.length) })}
                   </Badge>
-                  <span className={uiText.hint}>
-                    {tr("invoice-detected-fields-description")}
-                  </span>
+                  <Hint id="invoice-detected-fields-description" />
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {importedTemplateFields.map((field) => (
@@ -552,8 +548,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
           ) : (
           <section className="space-y-3 rounded-lg border p-4">
             <div>
-              <h3 className="font-semibold">{tr("invoice-preview-step-heading")}</h3>
-              <p className={uiText.hint}>{tr("invoice-preview-step-description")}</p>
+              <h3 className="flex items-center gap-1.5 font-semibold">{tr("invoice-preview-step-heading")}<Hint id="invoice-preview-step-description" /></h3>
             </div>
             <div>
               <Label htmlFor="invoice-template-sample">{tr("invoice-template-sample-data")}</Label>
@@ -609,8 +604,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
             )}
             {(templatePreviewUrl || templatePreviewText) && templateMapping?.candidate && (
               <FeedbackAlert tone="info" descriptionClassName="space-y-2">
-                  <p className="font-medium">{tr("invoice-preview-next-heading")}</p>
-                  <p>{tr("invoice-preview-next-description")}</p>
+                  <p className="flex items-center gap-1.5 font-medium">{tr("invoice-preview-next-heading")}<Hint id="invoice-preview-next-description" /></p>
                 </FeedbackAlert>
             )}
             <div className="flex flex-wrap items-center gap-2">
@@ -633,16 +627,14 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
 
           {documentFormat === "text" ? (
           <Disclosure className="rounded-lg border bg-muted p-3 text-xs">
-            <DisclosureTrigger className="cursor-pointer font-medium">{tr("invoice-text-format-help")}</DisclosureTrigger><DisclosureContent>
-            <p className="mt-2 text-muted-foreground">{tr("invoice-text-format-description")}</p>
+            <DisclosureTrigger className="cursor-pointer font-medium">{tr("invoice-text-format-help")}<Hint id="invoice-text-format-description" /></DisclosureTrigger><DisclosureContent>
             <pre className="mt-2 overflow-x-auto rounded-lg border bg-background p-3">
               <code>{"Faktúra {{ cislo:10 }}\nOdberateľ: {{ adresar.Nazov }}\n{{ #polozky }}{{ nazov:20 }}{{ mnozstvo:5 }}\n{{ /polozky }}"}</code>
             </pre>
           </DisclosureContent></Disclosure>
           ) : (
           <Disclosure className="rounded-lg border bg-muted p-3 text-xs">
-            <DisclosureTrigger className="cursor-pointer font-medium">{tr("invoice-contract-format-help")}</DisclosureTrigger><DisclosureContent>
-            <p className="mt-2 text-muted-foreground">{tr("invoice-contract-format-description")}</p>
+            <DisclosureTrigger className="cursor-pointer font-medium">{tr("invoice-contract-format-help")}<Hint id="invoice-contract-format-description" /></DisclosureTrigger><DisclosureContent>
             <pre className="mt-2 overflow-x-auto rounded-lg border bg-background p-3">
               <code>
                 #let komp_ac_fields = (&#10;  &quot;invoice.number&quot;,&#10;  &quot;items[].description&quot;,&#10;)&#10;&#10;#let komp_ac_render(data) = [&#10;  = Invoice #data.number&#10;]

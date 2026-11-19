@@ -16,7 +16,7 @@ export function TextField({ label, value, onChange, placeholder, type }: { label
   const id = useId();
   return <div className="min-w-0 space-y-1.5"><Label htmlFor={id}>{label}</Label><Input id={id} type={type} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} /></div>;
 }
-export function ChoiceField({ label, value, onChange, children, multiple = false, disabled = false, required = false, hideLabel = false, id: suppliedId, className = "", emptyLabel }: { label: string; value: string | string[]; onChange: (value: string[]) => void; children: ReactNode; multiple?: boolean; disabled?: boolean; required?: boolean; hideLabel?: boolean; id?: string; className?: string; emptyLabel?: string }) {
+export function ChoiceField({ label, value, onChange, children, multiple = false, disabled = false, required = false, hideLabel = false, id: suppliedId, className = "", emptyLabel }: { label: ReactNode; value: string | string[]; onChange: (value: string[]) => void; children: ReactNode; multiple?: boolean; disabled?: boolean; required?: boolean; hideLabel?: boolean; id?: string; className?: string; emptyLabel?: string }) {
   const generatedId = useId();
   const id = suppliedId ?? generatedId;
   const { t } = useTranslation();
@@ -39,7 +39,7 @@ export function ChoiceOption({ value, children, disabled = false }: { value: str
     ? <DropdownMenuCheckboxItem disabled={disabled} checked={multiple.values.includes(key)} onSelect={(event) => event.preventDefault()} onCheckedChange={(checked) => multiple.onChange(checked ? [...multiple.values.filter((value) => value !== key), key] : multiple.values.filter((value) => value !== key))}>{children}</DropdownMenuCheckboxItem>
     : <SelectItem value={choiceValue(value)} disabled={disabled}>{children}</SelectItem>;
 }
-export function EnumField<T extends number>({ label, value, values, onChange, group }: { label: string; value: T; values: Record<string, T>; onChange: (value: T) => void; group: string }) {
+export function EnumField<T extends number>({ label, value, values, onChange, group }: { label: ReactNode; value: T; values: Record<string, T>; onChange: (value: T) => void; group: string }) {
   const { t } = useTranslation();
   return <ChoiceField label={label} value={String(value)} onChange={([value]) => {
     const parsed = Object.values(values).find((candidate) => candidate === Number(value));

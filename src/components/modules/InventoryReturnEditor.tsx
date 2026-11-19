@@ -3,6 +3,7 @@ import { api } from "@/api/tauri";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { formatTemporal } from "@/lib/temporal";
 import { registerUnsavedDiscardHandler } from "@/lib/unsaved";
@@ -68,8 +69,7 @@ export function InventoryReturnEditor({ profile, pool, position, accountingEnabl
     }}><option value="">—</option>{pool.locations.map(target => <option key={target.id} value={inventoryLocationKey(target.location)}>{target.table_name ? `${target.table_name} #${target.location.record?.row_id}` : tr("inventory-unlocated")}</option>)}</select></label>;
   }
   return <section className="space-y-3 rounded-lg border p-4" data-dirty={dirty ? "true" : undefined}>
-    <h3 className="font-medium">{tr("inventory-record-return")}</h3>
-    <p className="text-sm text-muted-foreground">{tr("inventory-return-help")}</p>
+    <h3 className="flex items-center gap-1.5 font-medium">{tr("inventory-record-return")}<Hint id="inventory-return-help" /></h3>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <fieldset disabled={locked} className="grid gap-3 md:grid-cols-2" onChangeCapture={() => setDirty(true)}>
       <label className="grid gap-1 text-sm">{tr("inventory-original-movement")}<select className={selectClass} value={eventId} onChange={event => select(event.target.value)}><option value="">—</option>{movements.map(value => <option key={value.event_id} value={value.event_id}>#{value.event_id} · {tr(inventoryMovementLabels[value.kind])} · {formatTemporal(value.effective.value)}</option>)}</select></label>

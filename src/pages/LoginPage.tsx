@@ -10,7 +10,8 @@ import { openSavedConnection } from "@/features/connection_management/workflow";
 import { twoFactor, type CodeKind } from "@/features/two_factor/api";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -208,7 +209,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     : conn.error ? uiMessage("ui-message-b0f398a57ea3") : uiMessage("ui-message-89d099e88aef");
 
   if (secondFactor) return <div className="mx-auto max-w-md p-6">
-    <Card><CardHeader><CardTitle>{uiMessage("ui-message-7c00476e6d90")}</CardTitle><CardDescription>{uiMessage("ui-message-ee0b98132eca")}</CardDescription></CardHeader>
+    <Card><CardHeader><CardTitle className="flex items-center gap-1.5">{uiMessage("ui-message-7c00476e6d90")}<Hint id="ui-message-ee0b98132eca" /></CardTitle></CardHeader>
       <CardContent><form onSubmit={verifyCode} className="space-y-4">
         {error && <ErrorAlert>{error}</ErrorAlert>}
         <Label htmlFor="login-factor-code">{codeKind === "recovery" ? uiMessage("ui-message-5bda8302b5ec") : uiMessage("ui-message-eab111732640")}</Label>
@@ -232,8 +233,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
         <Card className="w-full min-w-0 gap-6 py-6">
           <CardHeader className="min-w-0 gap-2 px-6">
             <div className="break-words text-sm font-medium text-muted-foreground">{tr("gui-komp-ac")}</div>
-            <CardTitle className="break-words text-2xl leading-tight">{t("login-welcome")}</CardTitle>
-            <CardDescription className="break-words">{t("login-description")}</CardDescription>
+            <CardTitle className="flex items-center gap-1.5 break-words text-2xl leading-tight">{t("login-welcome")}<Hint id="login-description" /></CardTitle>
           </CardHeader>
           <CardContent className="grid min-w-0 items-start gap-6 px-6 md:grid-cols-2">
             <section aria-labelledby="login-connection-heading" className="min-w-0 space-y-4 rounded-lg border bg-muted p-4">
@@ -292,7 +292,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
                 <Tabs value={loginMethod} onValueChange={(value) => { if (value === "password" || value === "ssh") setLoginMethod(value); }} className="min-w-0 gap-4">
                   <TabsList className="w-full">
                     <TabsTrigger value="password" className="min-w-0 flex-1">{t("login-password")}</TabsTrigger>
-                    <TabsTrigger value="ssh" className="min-w-0 flex-1">{uiMessage("ui-message-2cd99229deff")}</TabsTrigger>
+                    <TabsTrigger value="ssh" className="min-w-0 flex-1">{uiMessage("ui-message-2cd99229deff")}<Hint id="ui-message-9babec3bc58d" /></TabsTrigger>
                   </TabsList>
                   <TabsContent value="password" forceMount hidden={loginMethod !== "password"} className="min-w-0 space-y-2">
                     <Label htmlFor="login-password" className="h-auto whitespace-normal break-words leading-normal">
@@ -328,7 +328,6 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
                     </div>
                   </TabsContent>
                   <TabsContent value="ssh" forceMount hidden={loginMethod !== "ssh"} className="min-w-0 space-y-3">
-                    <p className="text-sm text-muted-foreground">{uiMessage("ui-message-9babec3bc58d")}</p>
                     <AgentSelector id="ssh-login" value={sshSelection} onChange={setSshSelection} disabled={busy} />
                   </TabsContent>
                 </Tabs>
@@ -348,7 +347,6 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
 
               {!resume && <><Separator />
               <div className="space-y-2">
-                <p className="break-words text-center text-sm leading-normal text-muted-foreground">{t("login-no-account")}</p>
                 <Button
                   type="button"
                   className="h-auto min-h-11 w-full whitespace-normal py-2 text-center"

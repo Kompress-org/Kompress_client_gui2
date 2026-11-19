@@ -10,6 +10,7 @@ import { PageLayout } from "@/components/layout/PageLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -46,7 +47,7 @@ export default function KeybindingDiagnosticsPage() {
       .some((text) => text.toLocaleLowerCase().includes(query)));
 
   return <PageLayout>
-    <PageHeader title={tr("nav-keybindings")} description={tr("keybindings-diagnostics-description")} />
+    <PageHeader title={tr("nav-keybindings")} hint="keybindings-diagnostics-description" />
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {!settings && !error && <p className="text-sm text-muted-foreground">{tr("msg-loading")}</p>}
     {settings && report && commands && <>
@@ -107,9 +108,8 @@ export default function KeybindingDiagnosticsPage() {
         </CardContent>
       </Card>}
       <Card>
-        <CardHeader className="pb-2"><CardTitle className="text-base">{tr("keybindings-commands")}</CardTitle></CardHeader>
+        <CardHeader className="pb-2"><CardTitle className="flex items-center gap-1.5 text-base">{tr("keybindings-commands")}<Hint id="keybindings-commands-help" /></CardTitle></CardHeader>
         <CardContent className="space-y-3">
-          <p className="text-sm text-muted-foreground">{tr("keybindings-commands-help")}</p>
           <Table>
             <TableHeader><TableRow>
               <TableHead>{tr("keybindings-column-function")}</TableHead><TableHead>{tr("keybindings-column-name")}</TableHead><TableHead>{tr("keybindings-column-aliases")}</TableHead>

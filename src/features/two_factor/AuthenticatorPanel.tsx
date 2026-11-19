@@ -5,7 +5,8 @@ import { Link } from "react-router-dom";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -63,7 +64,7 @@ export function AuthenticatorPanel() {
       </DialogContent>
     </Dialog>
     <Card>
-    <CardHeader><CardTitle>{uiMessage("ui-message-8566559104b1")}</CardTitle><CardDescription>{uiMessage("ui-message-f46565d3b0d6")}</CardDescription></CardHeader>
+    <CardHeader><CardTitle className="flex items-center gap-1.5">{uiMessage("ui-message-8566559104b1")}<Hint id="ui-message-f46565d3b0d6" /></CardTitle></CardHeader>
     <CardContent className="space-y-4">
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {message && <p role="status">{message}</p>}

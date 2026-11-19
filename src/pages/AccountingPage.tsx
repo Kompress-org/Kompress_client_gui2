@@ -29,8 +29,9 @@ import { useAuth, useWorkspace } from "@/stores/app";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
+import { Hint } from "@/components/ui/hint";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -287,7 +288,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     <PageHeaderRow>
       <PageHeader
         title={t("accounting-title")}
-        description={t("accounting-workspace-help")}
+        hint="accounting-workspace-help"
       />
       <RefreshButton label={t("common-refresh")} loading={loading || busy} onRefresh={() => setRevision((value) => value + 1)} />
     </PageHeaderRow>
@@ -312,7 +313,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
         ]}
       >
         <TabsContent value="balances" className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold">{t("accounting-balances")}</h2><p className={uiText.help}>{t("accounting-balances-help")}</p></div>{catalog && <Button variant="outline" onClick={() => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "balances" })}>{t("accounting-open-catalog-records")}</Button>}</div>
+          <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="flex items-center gap-1.5 text-lg font-semibold">{t("accounting-balances")}<Hint id="accounting-balances-help" /></h2></div>{catalog && <Button variant="outline" onClick={() => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "balances" })}>{t("accounting-open-catalog-records")}</Button>}</div>
           {selectedPeriod ? <>
             <Toolbar><ToolbarField><Label htmlFor="accounting-report">{t("accounting-report-view")}</Label><Select value={reportMode} onValueChange={(value) => { if (value === "book" || value === "denomination") setReportMode(value); }}><SelectTrigger id="accounting-report"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="book">{t("accounting-book-balances")}</SelectItem><SelectItem value="denomination">{t("accounting-denomination-balances")}</SelectItem></SelectContent></Select></ToolbarField><ToolbarField grow><Label htmlFor="accounting-account-search">{t("accounting-find-account")}</Label><Input id="accounting-account-search" value={accountQuery} onChange={(event) => setAccountQuery(event.target.value)} /></ToolbarField></Toolbar>
             <p className={uiText.help}>{t(selectedPeriod.status === PERIOD_CLOSED ? "accounting-snapshot-final" : "accounting-snapshot-preview")} <Button variant="link" className="h-auto p-0" onClick={() => navigate(`${accountingLocation(profile, selectedPeriodId, "reports")}&report=trial`)}>{t("accounting-open-trial")}</Button></p>
@@ -344,21 +345,20 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
             : <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} />}
         </TabsContent>}
         <TabsContent value="periods" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">{t("accounting-periods-closing")}</h2><p className={uiText.help}>{t("accounting-period-management-help")}</p></div>{canManage && !approval.approved && (!selectedPeriod || (selectedPeriod.status === PERIOD_OPEN && journals.length === 0)) && <Button variant="outline" disabled={busy} onClick={() => void openConfigure()}>{t(selectedPeriod ? "accounting-edit-profile-dates" : "accounting-create-period")}</Button>}</div>
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="flex items-center gap-1.5 text-lg font-semibold">{t("accounting-periods-closing")}<Hint id="accounting-period-management-help" />{selectedPeriod && <Hint id="accounting-dates-protection" />}</h2></div>{canManage && !approval.approved && (!selectedPeriod || (selectedPeriod.status === PERIOD_OPEN && journals.length === 0)) && <Button variant="outline" disabled={busy} onClick={() => void openConfigure()}>{t(selectedPeriod ? "accounting-edit-profile-dates" : "accounting-create-period")}</Button>}</div>
           {!selectedPeriod && <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} />}
-          {selectedPeriod && <p className={uiText.help}>{t("accounting-dates-protection")}</p>}
-          {selectedPeriod && <Card><CardHeader><CardTitle>{selectedPeriod.profile_name}</CardTitle><CardDescription>{t("accounting-close-workflow-help")}</CardDescription></CardHeader><CardContent className="space-y-4">
+          {selectedPeriod && <Card><CardHeader><CardTitle className="flex items-center gap-1.5">{selectedPeriod.profile_name}<Hint id="accounting-close-workflow-help" />{!reportLoading && selectedPeriod.status === PERIOD_OPEN && <Hint id="accounting-close-step-confirm-help" />}</CardTitle></CardHeader><CardContent className="space-y-4">
             {reportLoading ? <LoadingStatus label={t("accounting-loading")} /> : <>
               {data.previous && <p className="text-sm">{t("accounting-previous")}: {periodLabel(data.previous)} · {t(data.previous.status === PERIOD_CLOSED ? "accounting-closed" : "accounting-open")}</p>}
               {data.previousError && <ErrorAlert>{data.previousError}</ErrorAlert>}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><p className="text-sm">{blockers.length > 0 ? t("accounting-open-blockers", { count: blockers.length }) : t("accounting-no-open-journals")}</p><Button variant="outline" onClick={() => view("journal", "", true)}>{t("accounting-view-journals")}</Button></div>
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><p className="text-sm">{t("accounting-review-opening-help")}</p><Button variant="outline" onClick={() => view("opening")}>{t("accounting-opening-balances")}</Button><p className="w-full whitespace-pre-wrap text-sm text-destructive-text">{data.balancesError || data.openingError}</p></div>
-              {selectedPeriod.status === PERIOD_OPEN ? <div className="space-y-2"><p className={uiText.help}>{t("accounting-close-step-confirm-help")}</p>{closeReason && <p className="whitespace-pre-wrap text-sm">{closeReason}</p>}{canManage && <Button disabled={busy || !!error || !!closeReason} onClick={() => setConfirmAction({ kind: "close", period: selectedPeriod })}>{t("accounting-review-close")}</Button>}</div>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><div className="inline-flex items-center gap-1.5"><Button variant="outline" onClick={() => view("opening")}>{t("accounting-opening-balances")}</Button><Hint id="accounting-review-opening-help" /></div><p className="w-full whitespace-pre-wrap text-sm text-destructive-text">{data.balancesError || data.openingError}</p></div>
+              {selectedPeriod.status === PERIOD_OPEN ? <div className="space-y-2">{closeReason && <p className="whitespace-pre-wrap text-sm">{closeReason}</p>}{canManage && <Button disabled={busy || !!error || !!closeReason} onClick={() => setConfirmAction({ kind: "close", period: selectedPeriod })}>{t("accounting-review-close")}</Button>}</div>
                 : <div className="space-y-2"><p className="text-sm">{t("accounting-period-closed")}</p>{canManage && <Button variant="outline" disabled={busy || !canReopenPeriod(periods, selectedPeriod, approval.approved)} onClick={() => setConfirmAction({ kind: "reopen", period: selectedPeriod })}>{t("accounting-reopen")}</Button>}{!canReopenPeriod(periods, selectedPeriod, approval.approved) && <p className={uiText.help}>{t(approval.approved ? "accounting-approved" : "accounting-reopen-latest-first")}</p>}</div>}
               {!canManage && <p className={uiText.help}>{t("accounting-manage-permission")}</p>}
             </>}
           </CardContent></Card>}
-          <Card><CardHeader><CardTitle>{t("accounting-approval")}</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm">{approval.approved ? t("accounting-approved-detail", { user: approval.approved_by_user_id || "—", date: formatDateTime(approval.approved_at, language) }) : t("accounting-approval-help")}</p>{!approval.approved && !allPeriodsClosed && <p className={uiText.help}>{t("accounting-approve-disabled")}</p>}{canManage && !approval.approved && <Button variant="outline" disabled={busy || !allPeriodsClosed || !!error} onClick={() => setConfirmAction({ kind: "approve" })}>{t("accounting-approve")}</Button>}</CardContent></Card>
+          <Card><CardHeader><CardTitle className="flex items-center gap-1.5">{t("accounting-approval")}{!approval.approved && <Hint id="accounting-approval-help" />}</CardTitle></CardHeader><CardContent className="space-y-3">{approval.approved && <p className="text-sm">{t("accounting-approved-detail", { user: approval.approved_by_user_id || "—", date: formatDateTime(approval.approved_at, language) })}</p>}{!approval.approved && !allPeriodsClosed && <p className={uiText.help}>{t("accounting-approve-disabled")}</p>}{canManage && !approval.approved && <Button variant="outline" disabled={busy || !allPeriodsClosed || !!error} onClick={() => setConfirmAction({ kind: "approve" })}>{t("accounting-approve")}</Button>}</CardContent></Card>
         </TabsContent>
       </SectionSwitcher>
     </>}
@@ -375,7 +375,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
           )}
           <div className="grid gap-4 py-2">
             <div className="grid gap-2">
-              <Label htmlFor="accounting-period-type">{t("accounting-period-type")}</Label>
+              <Label htmlFor="accounting-period-type" className="flex items-center gap-1.5">{t("accounting-period-type")}{Number(periodType) === PERIOD_YEAR && <Hint id="accounting-year-length-help" />}</Label>
               <Select value={periodType} onValueChange={setPeriodType}>
                 <SelectTrigger id="accounting-period-type">
                   <SelectValue />
@@ -386,10 +386,9 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
                   <SelectItem value={String(PERIOD_PARTIAL)}>{t("accounting-type-partial")}</SelectItem>
                 </SelectContent>
               </Select>
-              {Number(periodType) === PERIOD_YEAR && <p className={uiText.hint}>{t("accounting-year-length-help")}</p>}
             </div>
             <div className="grid gap-2">
-              <Label>{t("accounting-previous")}</Label>
+              <Label className="flex items-center gap-1.5">{t("accounting-previous")}<Hint id="accounting-predecessor-help" /></Label>
               <Select
                 value={previousPeriodId || "__none"}
                 disabled={busy || predecessorLoading}
@@ -411,12 +410,11 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
                   ))}
                 </SelectContent>
               </Select>
-              <p className={uiText.hint}>{t("accounting-predecessor-help")}</p>
               {predecessorLoading && <p role="status" className={uiText.hint}>{t("accounting-predecessor-loading")}</p>}
               {unavailablePredecessors.length > 0 && <p role="status" className={uiText.hint}>{t("accounting-predecessor-unavailable", { profiles: unavailablePredecessors.join(", ") })}</p>}
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="accounting-period-start">{t("accounting-start")}</Label>
+              <Label htmlFor="accounting-period-start" className="flex items-center gap-1.5">{t("accounting-start")}{Number(periodType) === PERIOD_PARTIAL && <Hint id="accounting-partial-start-help" />}</Label>
               <DatePicker
                 id="accounting-period-start"
                 label={t("accounting-start")}
@@ -424,11 +422,9 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
                 value={periodStart}
                 onValueChange={setPeriodStart}
               />
-              <p className={uiText.hint}>
-                {t(Number(periodType) === PERIOD_PARTIAL ? "accounting-partial-start-help" : "accounting-start-help")}
-              </p>
+              {Number(periodType) !== PERIOD_PARTIAL && <p className={uiText.hint}>{t("accounting-start-help")}</p>}
             </div>
-            {Number(periodType) !== PERIOD_PARTIAL && <div className="grid gap-2"><Label htmlFor="accounting-derived-end">{t("accounting-end")}</Label><Input id="accounting-derived-end" type="date" value={periodEndPreview ?? ""} readOnly /><p className={uiText.hint}>{t("accounting-derived-end-help")}</p></div>}
+            {Number(periodType) !== PERIOD_PARTIAL && <div className="grid gap-2"><Label htmlFor="accounting-derived-end" className="flex items-center gap-1.5">{t("accounting-end")}<Hint id="accounting-derived-end-help" /></Label><Input id="accounting-derived-end" type="date" value={periodEndPreview ?? ""} readOnly /></div>}
             {Number(periodType) === PERIOD_PARTIAL && (
               <div className="grid gap-2">
                 <Label htmlFor="accounting-period-end">{t("accounting-end")}</Label>
@@ -502,7 +498,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
 }
 
 function NoPeriod({ canManage, onConfigure, t }: { canManage: boolean; onConfigure: () => void; t: (key: string) => string }) {
-  return <div className="space-y-3 rounded-lg border border-dashed p-6"><p className="font-medium">{t("accounting-get-started")}</p><p className={uiText.help}>{t("accounting-setup-help")}</p>{canManage ? <Button onClick={onConfigure}>{t("accounting-create-period")}</Button> : <p className="text-sm">{t("accounting-setup-permission")}</p>}</div>;
+  return <div className="space-y-3 rounded-lg border border-dashed p-6"><p className="flex items-center gap-1.5 font-medium">{t("accounting-get-started")}<Hint id="accounting-setup-help" /></p>{canManage ? <Button onClick={onConfigure}>{t("accounting-create-period")}</Button> : <p className="text-sm">{t("accounting-setup-permission")}</p>}</div>;
 }
 function nextDate(value: string): string {
   return isCanonicalDate(value) ? shiftCalendarDay(value, 1) : "";

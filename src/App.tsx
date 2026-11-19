@@ -131,7 +131,6 @@ function SecurityNotice() {
         <div className="font-semibold">
           {auth.enrollmentCodes.length > 0 ? uiMessage("ui-message-2d868e445ee8") : uiMessage("ui-message-f3a817530eff")}
         </div>
-        <div className="text-muted-foreground">{uiMessage("ui-message-fa5b358d841f")}</div>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button

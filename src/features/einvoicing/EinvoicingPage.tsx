@@ -141,7 +141,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
   }
 
   return <PageLayout>
-    <PageHeader title={tr("einvoicing-title")} description={tr("einvoicing-description")} />
+    <PageHeader title={tr("einvoicing-title")} hint="einvoicing-description" />
     {profile && <ModuleNotice state={modules} module="einvoicing" />}
     {!profile && <p>{tr("modules-choose-profile")}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}

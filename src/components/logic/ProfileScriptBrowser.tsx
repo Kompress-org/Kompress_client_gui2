@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { translate as tr, translateError } from "@/i18n";
@@ -86,10 +87,11 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
           <Code2 className="h-4 w-4" />
           {tr("logic-all-profile-scripts")}
           <Badge variant="secondary">{count} {tr("msg-script-s")}</Badge>
+          {profile && <Hint id="logic-profile-overview" args={{ profile }} />}
         </CardTitle>
         <RefreshButton label={tr("common-refresh")} loading={loading} disabled={!profile} onRefresh={load} />
       </div>
-      <CardDescription>{profile ? tr("logic-profile-overview", { profile }) : tr("logic-choose-profile")}</CardDescription>
+      {!profile && <CardDescription>{tr("logic-choose-profile")}</CardDescription>}
     </CardHeader>
     <CardContent className="space-y-4">
       {profile && <Toolbar>
@@ -119,8 +121,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
       {loading && <LoadingStatus label={tr("gui-loading-scripts")} />}
       {profile && !loading && !error && visible.length === 0 && <div className="space-y-2 rounded-lg border border-dashed bg-muted p-6 text-center">
         <SearchX className="mx-auto h-6 w-6 text-muted-foreground" />
-        <p className="text-sm font-medium">{search.trim() ? tr("logic-no-matching-scripts") : failures.length ? tr("logic-no-loaded-scripts") : tr("logic-no-profile-scripts")}</p>
-        <p className={uiText.hint}>{search.trim() ? tr("logic-search-hint") : tr("logic-create-hint")}</p>
+        <p className="flex items-center justify-center gap-1.5 text-sm font-medium">{search.trim() ? tr("logic-no-matching-scripts") : failures.length ? tr("logic-no-loaded-scripts") : tr("logic-no-profile-scripts")}<Hint id={search.trim() ? "logic-search-hint" : "logic-create-hint"} /></p>
       </div>}
       {visible.map((group) => <section key={JSON.stringify([group.profile, group.table])} className="min-w-0 overflow-hidden rounded-lg border">
         <header className="flex items-center gap-2 border-b bg-muted px-3 py-2">

@@ -2,6 +2,7 @@ import { translate as tr } from "@/i18n";
 import { PricingFieldRole, type PricingBinding, type PricingSource, type PricingTable } from "@/lib/pricing";
 import { PricingRulesEditor } from "@/components/pricing/PricingRulesEditor";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 
 const roleLabels: Record<PricingFieldRole, string> = {
   [PricingFieldRole.Item]: "pricing-role-item", [PricingFieldRole.Customer]: "pricing-role-customer", [PricingFieldRole.Quantity]: "pricing-role-quantity",
@@ -17,8 +18,7 @@ export function PricingCard({ profile, binding, source, canEdit, onOpen, onSaved
   const fields = roleOrder.flatMap((role) => binding.fields.filter((field) => field.role === role));
   return <section className="space-y-4 rounded-lg border p-4">
     <header>
-      <h2 className="text-lg font-semibold">{binding.name}</h2>
-      <p className="text-sm text-muted-foreground">{tr("pricing-card-help", { table: binding.name })}</p>
+      <h2 className="flex items-center gap-1.5 text-lg font-semibold">{binding.name}<Hint id="pricing-card-help" args={{ table: binding.name }} /></h2>
     </header>
     <div className="space-y-1">
       <h3 className="text-sm font-medium">{tr("pricing-card-fields")}</h3>
@@ -30,8 +30,7 @@ export function PricingCard({ profile, binding, source, canEdit, onOpen, onSaved
       </dl>
     </div>
     {source?.entries && <div className="space-y-1">
-      <h3 className="text-sm font-medium">{tr("pricing-card-prices")}</h3>
-      <p className="text-sm text-muted-foreground">{tr("pricing-publishing-help")}</p>
+      <h3 className="flex items-center gap-1.5 text-sm font-medium">{tr("pricing-card-prices")}<Hint id="pricing-publishing-help" /></h3>
       <Button variant="outline" onClick={() => onOpen(source.entries!)}>{tr("pricing-edit-prices")}</Button>
     </div>}
     <div className="space-y-1">

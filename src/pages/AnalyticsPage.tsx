@@ -18,6 +18,7 @@ import { Separator } from "@/components/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Copy, Check, ChevronDown, Database, Search, Sparkles } from "lucide-react";
 import { uiText } from "@/lib/uiText";
+import { Hint } from "@/components/ui/hint";
 
 // ── mirrors web/src/pages/analytics/loader.rs helpers ───────────────────────
 function quoteIdentifier(identifier: string): string {
@@ -400,15 +401,10 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
                     <Sparkles className="shrink-0" />
                     {" "}
                     {tr("msg-llm-context")}
-                    <span className="text-xs font-normal text-muted-foreground">
-                      {tr("gui-copy-for-an-external-model")}
-                    </span>
+                    <Hint id="gui-same-text-as-the-web-catalog-s-llm-context-block-profil" />
                   </Button>
                 </CollapsibleTrigger>
                 <CollapsibleContent className="border-t p-3 space-y-2">
-                  <p className={uiText.hint}>
-                    {tr("gui-same-text-as-the-web-catalog-s-llm-context-block-profil")}
-                  </p>
                   <Textarea
                     value={llmContext}
                     readOnly
@@ -452,10 +448,7 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
 
       <Card>
         <CardHeader>
-          <CardTitle>{tr("gui-query")}</CardTitle>
-          <CardDescription>
-            {tr("gui-single-read-only-select-add-a-limit-unless-the-result-i")}
-          </CardDescription>
+          <CardTitle className="flex items-center gap-1.5">{tr("gui-query")}<Hint id="gui-single-read-only-select-add-a-limit-unless-the-result-i" /></CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <Textarea

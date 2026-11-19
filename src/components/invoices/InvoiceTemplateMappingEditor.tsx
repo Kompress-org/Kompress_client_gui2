@@ -6,8 +6,9 @@ import { useState } from "react";
 import { translate as tr } from "@/i18n";
 import { showErrorDialog } from "@/lib/errorDialog";
 import { Badge } from "@/components/ui/badge";
+import { Hint } from "@/components/ui/hint";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,7 +21,6 @@ import {
   type TemplateColumnDraft,
   type TemplateModuleMapping,
 } from "@/lib/invoiceTemplateMapping";
-import { uiText } from "@/lib/uiText";
 
 type Props = {
   profileName: string;
@@ -188,17 +188,14 @@ export function InvoiceTemplateMappingEditor(props: Props) {
     <Card className="border-ring">
       <CardHeader>
         <div className="flex flex-wrap items-center gap-2">
-          <CardTitle>{props.heading}</CardTitle>
+          <CardTitle className="flex items-center gap-1.5">{props.heading}<Hint id="invoice-mapping-description" /></CardTitle>
           <Badge variant="secondary">{props.templateVersionLabel}</Badge>
           <Badge variant="outline">
             {tr("invoice-mapping-field-count", { count: String(props.fieldPaths.length) })}
           </Badge>
         </div>
-        <CardDescription>{tr("invoice-mapping-description")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <p className={uiText.help}>{tr("invoice-mapping-drag-help")}</p>
-        <p className={uiText.help}>{tr("invoice-mapping-empty-help")}</p>
         <div className="flex flex-wrap gap-2" aria-live="polite">
           <Badge variant="secondary">{tr("invoice-mapping-mapped-count", { count: mappedCount })}</Badge>
           <Badge variant="outline">{tr("invoice-mapping-new-count", { count: localCount })}</Badge>
@@ -206,7 +203,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
         </div>
         <div className="layout-panels grid min-w-0 gap-3">
           <section className={mappingStyles.panel}>
-            <h3 className="flex h-10 items-center font-semibold">{tr("invoice-mapping-template-field")}</h3>
+            <h3 className="flex h-10 items-center gap-1.5 font-semibold">{tr("invoice-mapping-template-field")}<Hint id="invoice-mapping-drag-help" /><Hint id="invoice-mapping-empty-help" /></h3>
             <div className="space-y-1">
               {draft.tables.map((table) => {
                 const allFields = draft.bindings.filter((binding) => binding.scope === table.scope);
@@ -346,8 +343,9 @@ export function InvoiceTemplateMappingEditor(props: Props) {
               <div key={table.scope || "root"} className="space-y-3 rounded-lg border p-3">
                 <div className="flex flex-wrap items-end gap-2">
                   <div className="min-w-0 flex-1 space-y-1">
-                    <Label>
+                    <Label className="flex items-center gap-1.5">
                       {table.scope ? tr("invoice-mapping-scope", { scope: table.scope }) : tr("invoice-mapping-root-scope")}
+                      <Hint id="invoice-mapping-local-columns-help" />
                     </Label>
                     <Input
                       value={table.tableName}
@@ -361,7 +359,6 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                 </div>
 
                 <div className="space-y-2">
-                  <p className={uiText.help}>{tr("invoice-mapping-local-columns-help")}</p>
                   {table.columns.filter((column) => !sourceColumnIds.has(column.id)).map((column) => {
                     const type = baseType(column.fieldType);
                     const typeGroup = Object.entries(props.columnTypeGroups).find(([, members]) => members.includes(type))?.[0];
@@ -547,7 +544,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
           <Button type="button" disabled={props.busy} onClick={submit}>
             {props.busy ? tr("msg-working") : props.submitLabel}
           </Button>
-          <p className={uiText.hint}>{tr("invoice-mapping-submit-note")}</p>
+          <Hint id="invoice-mapping-submit-note" />
         </div>
       </CardContent>
     </Card>

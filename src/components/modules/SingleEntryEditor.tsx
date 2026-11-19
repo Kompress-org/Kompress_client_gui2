@@ -2,6 +2,7 @@ import { amountOf, moneyIn } from "@/lib/money";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr } from "@/i18n";
+import { Hint } from "@/components/ui/hint";
 import * as book from "@/lib/singleEntryAccounting";
 import { categorySections, classSections, lineCurrency, newPosting, retryKey, revaluationRule, sectionLines, selectedChoice, standardBankLine, standardCashLine, standardLineId, standardLineLabel, standardOverdraftLine, type BookEditor } from "@/lib/singleEntryDrafts";
 import { SingleEntryPostingLines } from "@/components/accounting/SingleEntryPostingLines";
@@ -148,7 +149,7 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
     }
   }
   return <form className="rounded-lg border p-4" data-dirty={dirty ? "true" : "false"} onChange={() => setDirty(true)} onSubmit={(event) => { event.preventDefault(); void onSave(submit); }}>
-    <h2 className="mb-4 font-semibold">{tr(`single-entry-editor-${editor.kind}`)}</h2>
+    <h2 className="mb-4 flex items-center gap-1.5 font-semibold">{tr(`single-entry-editor-${editor.kind}`)}{editor.kind === "category" && <Hint id="single-entry-category-help" />}{editor.kind === "class" && <Hint id="single-entry-class-help" />}{editor.kind === "line" && <Hint id="single-entry-line-help" />}{editor.kind === "rule" && <Hint id="single-entry-rule-help" />}{editor.kind === "obligation" && !editor.obligation && <Hint id="single-entry-obligation-posting-help" />}{editor.kind === "revalue" && <Hint id={automatic ? "single-entry-revalue-automatic-help" : "single-entry-revalue-help"} />}</h2>
     <fieldset disabled={busy} className="grid gap-4 md:grid-cols-2">
       {editor.kind === "period" && <>{field("starts_on", "single-entry-start", { type: "date" })}{field("ends_on", "single-entry-end", { type: "date" })}</>}
       {editor.kind === "account" && <>{field("name", "single-entry-name")}<BookChoice label="single-entry-kind" choices={book.CashAccountKind} prefix="single-entry-account-kind" value={accountKind} onChange={setAccountKind} />
@@ -161,13 +162,11 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
         <BookChoice label="single-entry-kind" choices={book.CategoryKind} prefix="single-entry-category-kind" value={categoryKind} onChange={value => { setCategoryKind(value); setLineId(""); }} />
         {lineSelect("single-entry-statement-line", categorySections[categoryKind], lineId, setLineId, editor.category?.line_id ?? "", "single-entry-outside-tax-base")}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={archived} onChange={event => setArchived(event.target.checked)} />{tr("single-entry-archived")}</label>
-        <p className="text-sm text-muted-foreground md:col-span-2">{tr("single-entry-category-help")}</p>
       </>}
       {editor.kind === "class" && <>{field("name", "single-entry-name")}
         <BookChoice label="single-entry-class-book" choices={book.ClassBook} prefix="single-entry-class-book" value={classBook} onChange={value => { setClassBook(value); setLineId(""); }} />
         {lineSelect("single-entry-statement-line", classSections[classBook], lineId, setLineId, editor.bookClass?.line_id ?? "")}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={archived} onChange={event => setArchived(event.target.checked)} />{tr("single-entry-archived")}</label>
-        <p className="text-sm text-muted-foreground md:col-span-2">{tr("single-entry-class-help")}</p>
       </>}
       {editor.kind === "line" && <>{field("label", "single-entry-label")}
         <BookChoice label="single-entry-form-statement" choices={book.Statement} prefix="single-entry-form-statement" value={statement} onChange={value => {
@@ -190,7 +189,6 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
           <div><Button type="button" variant="outline" onClick={() => { setDirty(true); setParts([...parts, { line_id: "", subtract: false }]); }}>{tr("single-entry-line-add-part")}</Button></div>
         </fieldset>}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={archived} onChange={event => setArchived(event.target.checked)} />{tr("single-entry-archived")}</label>
-        <p className="text-sm text-muted-foreground md:col-span-2">{tr("single-entry-line-help")}</p>
       </>}
       {editor.kind === "rule" && <><p className="md:col-span-2">{editor.label}</p>
         <BookChoice label="single-entry-revaluation-mode" choices={book.RevaluationMode} prefix="single-entry-revaluation-mode" value={mode} onChange={setMode} />
@@ -198,7 +196,6 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
         {mode === book.RevaluationMode.Automatic && <><BookChoice label="single-entry-rate-policy" choices={book.RatePolicy} prefix="single-entry-rate-policy" value={ratePolicy} onChange={setRatePolicy} />
           {field("rate_source", "single-entry-rate-source", { required: false })}</>}
         {ruleCash && mode !== book.RevaluationMode.NotApplicable && <>{categorySelect("gain_category_id", "single-entry-gain-category", book.CategoryKind.Income)}{categorySelect("loss_category_id", "single-entry-loss-category", book.CategoryKind.Expense)}</>}
-        <p className="text-sm text-muted-foreground md:col-span-2">{tr("single-entry-rule-help")}</p>
       </>}
       {editor.kind === "posting" && <>{field("document_number", "single-entry-document")}{field("description", "single-entry-description")}{postingFields}</>}
       {editor.kind === "reverse" && <><p className="md:col-span-2">{editor.posting.document_number} · {editor.posting.description}</p>{field("booked_on", "single-entry-correction-date", { type: "date" })}{field("document_number", "single-entry-document")}{field("reason", "single-entry-reason")}</>}
@@ -208,11 +205,11 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
         {lineSelect("single-entry-statement-classification", classSections[obligationBook], lineId, setLineId, editor.obligation?.line_id ?? "", "single-entry-statement-default")}
         {field("document_number", "single-entry-document")}{field("counterparty", "single-entry-counterparty")}{field("issued_on", "single-entry-issued", { type: "date" })}{field("due_on", "single-entry-due", { type: "date" })}
         {field("description", "single-entry-description", { required: false })}{field("currency", "single-entry-currency")}
-        {!editor.obligation && <><p className="text-sm text-muted-foreground md:col-span-2">{tr("single-entry-obligation-posting-help")}</p>{postingFields}</>}
+        {!editor.obligation && postingFields}
       </>}
       {editor.kind === "revalue" && <><p className="md:col-span-2">{editor.label}</p>{field("document_number", "single-entry-document")}{field("description", "single-entry-description")}
         {!automatic && <>{field("exchange_rate", "single-entry-exchange-rate", { args: { currency: accounting } })}{field("exchange_rate_evidence", "single-entry-rate-evidence")}</>}
-        <p className="text-sm text-muted-foreground md:col-span-2">{tr(automatic ? "single-entry-revalue-automatic-help" : "single-entry-revalue-help")}</p></>}
+        </>}
       {editor.kind === "register" && <>{classSelect(book.ClassBook.Register, editor.item?.class_id ?? "")}
         {field("name", "single-entry-name")}{field("reference", "single-entry-reference")}{field("description", "single-entry-description", { required: false })}{field("quantity_unit", "single-entry-unit", { required: false })}</>}
       <div className="flex gap-2 md:col-span-2"><Button type="submit">{tr("single-entry-save")}</Button><Button type="button" variant="outline" onClick={() => { void confirmUnsavedChanges(dirty).then(proceed => { if (proceed) onCancel(); }); }}>{tr("common-cancel")}</Button></div>

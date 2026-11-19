@@ -4,6 +4,7 @@ import { api } from "@/api/tauri";
 import { useTranslation } from "@/i18n";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import type { Period, RegisterItem } from "@/lib/singleEntryAccounting";
 import { retryKey } from "@/lib/singleEntryDrafts";
@@ -31,7 +32,7 @@ export function SingleEntryCountEditor({ profile, period, items, currency, busy,
     return api.singleEntrySaveInventoryCount({ ...input, request_key: request.current.key });
   }
   return <form className="space-y-4 rounded-lg border p-4" data-dirty={dirty ? "true" : undefined} onChange={() => setDirty(true)} onSubmit={event => { event.preventDefault(); void onSave(submit); }}>
-    <h2 className="font-semibold">{t("single-entry-count")}</h2><p className="text-sm text-muted-foreground">{t("single-entry-count-help")}</p>
+    <h2 className="flex items-center gap-1.5 font-semibold">{t("single-entry-count")}<Hint id="single-entry-count-help" /></h2>
     <fieldset disabled={busy} className="grid gap-4 md:grid-cols-2">
       <label className="grid gap-1 text-sm">{t("single-entry-date")}<Input required type="date" value={date} onChange={event => setDate(event.target.value)} /></label>
       <label className="grid gap-1 text-sm">{t("single-entry-document")}<Input required value={document} onChange={event => setDocument(event.target.value)} /></label>

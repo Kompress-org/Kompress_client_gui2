@@ -1,6 +1,5 @@
 import { useKeybindingSettings } from "@/lib/keybindingSettings";
 import type { KeybindingsSettings } from "@/lib/settings/config";
-import { translate as uiMessage } from "@/i18n";
 import { AccountingTransferSettings } from "@/components/modules/AccountingTransferSettings";
 import { SecurityPolicyPanel } from "@/features/two_factor/SecurityPolicyPanel";
 import { SshKeysPanel } from "@/features/ssh_auth/SshKeysPanel";
@@ -35,6 +34,7 @@ import { setLanguage, translate as tr, translateError, useTranslation } from "@/
 import { showErrorDialog } from "@/lib/errorDialog";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { Hint } from "@/components/ui/hint";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 
 const unsavedToastId = "settings-unsaved";
@@ -406,7 +406,7 @@ export default function SettingsPage() {
         <div className="min-w-0 flex-1">
           <PageHeader
             title={t("settings-title")}
-            description={t(activeTab === "security" ? "settings-security-description" : "settings-description")}
+            hint={activeTab === "security" ? "settings-security-description" : "settings-description"}
           />
           {(activeTab === "appearance" || activeTab === "language" || isDirty) && <p className={`mt-1 text-xs ${isDirty ? "font-medium text-warning-text" : "text-muted-foreground"}`}>
             {!loaded ? (settingsLoadError ? t("settings-unavailable") : t("settings-loading")) : isDirty ? t("settings-unsaved") : t("settings-saved")}
@@ -474,10 +474,7 @@ export default function SettingsPage() {
         <TabsContent value="appearance" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>{tr("gui-theme")}</CardTitle>
-              <CardDescription>
-                {tr("gui-select-a-theme-to-preview-it-immediately-it-is-only-per")}
-              </CardDescription>
+              <CardTitle className="flex items-center gap-1.5">{tr("gui-theme")}<Hint id="gui-select-a-theme-to-preview-it-immediately-it-is-only-per" /></CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <Toolbar className="items-center">
@@ -535,9 +532,7 @@ export default function SettingsPage() {
                 <Button variant="ghost" size="sm" onClick={() => setShowAllThemes((current) => !current)}>
                   {showAllThemes ? tr("msg-hide-all-themes") : tr("dynamic-show-all-themes-length", { length: extraThemes.length })}
                 </Button>
-                <span className={uiText.hint}>
-                  {tr("gui-additional-themes-from-your-local-theme-directory")}
-                </span>
+                <Hint id="gui-additional-themes-from-your-local-theme-directory" />
               </div>
               {showAllThemes && (
                 <div className="space-y-2">
@@ -580,14 +575,11 @@ export default function SettingsPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>{tr("gui-typography")}</CardTitle>
-              <CardDescription>
-                {tr("gui-choose-how-text-is-displayed-throughout-the-application")}
-              </CardDescription>
+              <CardTitle className="flex items-center gap-1.5">{tr("gui-typography")}<Hint id="gui-choose-how-text-is-displayed-throughout-the-application" /></CardTitle>
             </CardHeader>
             <CardContent className="max-w-md space-y-4">
               <div className="space-y-2">
-                <Label>{tr("keybindings-preset")}</Label>
+                <Label className="flex items-center gap-1.5">{tr("keybindings-preset")}<Hint id="keybindings-preset-help" /></Label>
                 <Select value={keybindings?.preset ?? "vscode"} disabled={!loaded || presetSaving} onValueChange={(value) => {
                   setPresetSaving(true);
                   void api.saveSettings({ "editor.keybinding_mode": value as KeybindingsSettings["preset"] })
@@ -597,7 +589,6 @@ export default function SettingsPage() {
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{["default", "vim", "helix", "emacs", "vscode"].map((preset) => <SelectItem key={preset} value={preset}>{preset === "default" ? tr("gui-default") : preset}</SelectItem>)}</SelectContent>
                 </Select>
-                <p className="text-xs text-muted-foreground">{tr("keybindings-preset-help")}</p>
                 {!!keybindings && keybindings.issues.length + keybindings.conflicts.length > 0 && <p className="text-xs text-warning-text" role="status"><Link className="underline" to="/diagnostics/keybindings">{tr("keybindings-diagnostics-link", { count: keybindings.issues.length + keybindings.conflicts.length })}</Link></p>}
               </div>
               <div className="space-y-2">
@@ -639,7 +630,6 @@ export default function SettingsPage() {
           <Card>
             <CardHeader>
               <CardTitle>{tr("gui-rendering")}</CardTitle>
-              <CardDescription>{tr("gui-configure-how-the-application-draws-its-interface")}</CardDescription>
             </CardHeader>
             <CardContent className="max-w-md">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
@@ -656,10 +646,7 @@ export default function SettingsPage() {
         <TabsContent value="record" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>{tr("gui-record-navigation")}</CardTitle>
-              <CardDescription>
-                {tr("gui-choose-how-the-record-page-numbers-rows-these-settings-")}
-              </CardDescription>
+              <CardTitle className="flex items-center gap-1.5">{tr("gui-record-navigation")}<Hint id="gui-choose-how-the-record-page-numbers-rows-these-settings-" /></CardTitle>
             </CardHeader>
             <CardContent className="max-w-lg space-y-5">
               {recordSettingsError && (
@@ -729,8 +716,7 @@ export default function SettingsPage() {
         <TabsContent value="language" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>{t("settings-tab-language")}</CardTitle>
-              <CardDescription>{t("settings-language-description")}</CardDescription>
+              <CardTitle className="flex items-center gap-1.5">{t("settings-tab-language")}<Hint id="settings-language-description" /></CardTitle>
             </CardHeader>
             <CardContent className="max-w-md space-y-3">
               <Select
@@ -798,8 +784,7 @@ export default function SettingsPage() {
             <TabsContent value="password" forceMount hidden={securityTab !== "password"}>
               <Card>
                 <CardHeader>
-                  <CardTitle>{t("settings-change-password")}</CardTitle>
-                  <CardDescription>{t("settings-change-password-description")}</CardDescription>
+                  <CardTitle className="flex items-center gap-1.5">{t("settings-change-password")}<Hint id="settings-change-password-description" /></CardTitle>
                 </CardHeader>
                 <CardContent className="max-w-md space-y-3">
                   {pwError && (
@@ -807,10 +792,9 @@ export default function SettingsPage() {
                   )}
                   {pwOk && (<FeedbackAlert tone="success">{pwOk}</FeedbackAlert>
                   )}
-                  <p className="text-sm">{uiMessage("ui-message-fd84ee69c266")}</p>
                   <form onSubmit={submitPassword} className="space-y-3">
                     <div className="space-y-2">
-                      <Label htmlFor="settings-current-password">{t("field-current-password")}</Label>
+                      <div className="flex items-center gap-1.5"><Label htmlFor="settings-current-password">{t("field-current-password")}</Label><Hint id="ui-message-fd84ee69c266" /></div>
                       <Input
                         id="settings-current-password"
                         type="password"

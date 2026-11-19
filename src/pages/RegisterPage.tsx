@@ -4,7 +4,8 @@ import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -56,8 +57,7 @@ export default function RegisterPage() {
         <Card className="my-auto w-full min-w-0 gap-[16px] py-[16px]">
           <CardHeader className="min-w-0 gap-[4px] px-[24px]">
             <div className="break-words text-sm font-medium text-muted-foreground">{tr("gui-komp-ac")}</div>
-            <CardTitle className="break-words text-2xl leading-tight">{t("register-title")}</CardTitle>
-            <CardDescription className="break-words">{t("register-description")}</CardDescription>
+            <CardTitle className="flex items-center gap-1.5 break-words text-2xl leading-tight">{t("register-title")}<Hint id="register-description" /></CardTitle>
           </CardHeader>
           <CardContent className="min-w-0 space-y-[14px] px-[24px]">
             {error && (
@@ -179,9 +179,6 @@ export default function RegisterPage() {
 
             <Separator />
             <div className="flex min-w-0 flex-wrap gap-[8px] md:items-center md:justify-between">
-              <p className="break-words text-sm leading-normal text-muted-foreground">
-                {t("register-have-account")}
-              </p>
               <Button
                 type="button"
                 className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center md:w-auto"

@@ -16,7 +16,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DashboardViewer } from "@/components/reporting/DashboardViewer";
 import { ReportDesigner } from "@/components/reporting/ReportDesigner";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
@@ -25,6 +25,7 @@ import { completeDefinition, definitionText, parseDefinition } from "@/lib/repor
 import { reportSelections, type ViewerSelection } from "@/lib/reporting/viewer";
 import AnalyticsPage from "./AnalyticsPage";
 import { uiText } from "@/lib/uiText";
+import { Hint } from "@/components/ui/hint";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
@@ -208,7 +209,8 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     <PageHeaderRow>
       <PageHeader
         title={current?.summary.title ?? t("reports-title")}
-        description={current?.summary.description ?? t("reports-navigation-intro")}
+        description={current?.summary.description}
+        hint={current?.summary.description == null ? "reports-navigation-intro" : undefined}
       />
       <div className="flex flex-wrap items-end gap-2">
         {reportId && parent && typeof parent.title === "string" && <Button variant="outline" onClick={() => navigate(-1)}><ArrowLeft />{t("reports-back-report", { report: parent.title })}</Button>}
@@ -233,22 +235,21 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
 
         return {
           value,
-          label: t(labelKey),
+          label: <>{t(labelKey)}{value !== "view" && <Hint id={value === "library" ? "reports-nav-library-help" : value === "design" ? "reports-nav-design-help" : value === "import" ? "reports-nav-import-help" : "reports-nav-sql-help"} />}</>,
           icon: Icon ? <Icon /> : undefined,
           disabled: working || (value === "view" && !reportId),
         };
       })}
     >
       <div className="space-y-4">
-      {section !== "view" && <p className="max-w-3xl text-sm text-muted-foreground">{t(`reports-nav-${section}-help`)}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {!profile ? <p className="text-muted-foreground">{t("reports-choose-profile")}</p> : <>
     <TabsContent value="design"><ReportDesigner key={params.get("edit") ?? temporary?.key ?? "new"} profile={profile} initialAssetId={params.get("edit") ?? ""} initialDefinition={temporary?.definition} canPublish={canManage} onCancel={() => {
       setTemporary(null); setParams(reportId ? { report: reportId } : {}); setLibraryRefresh((value) => value + 1); setError("");
     }} onPublished={(id) => { setParams({ report: id }); setLibraryRefresh((value) => value + 1); setRefresh((value) => value + 1); }} /></TabsContent>
     <TabsContent value="import"><Card className="max-w-2xl">
-      <CardHeader><CardTitle className="flex flex-wrap items-center gap-2"><FileInput className="size-5" />{t("reports-import-heading")}</CardTitle><CardDescription>{t("reports-import-help")}</CardDescription></CardHeader>
-      <CardContent className="space-y-4"><Button disabled={working} onClick={() => void importDefinition()}><FileInput />{t(working ? "reports-author-working" : "reports-import-choose-file")}</Button><p className={uiText.help}>{t("reports-import-next")}</p>
+      <CardHeader><CardTitle className="flex flex-wrap items-center gap-2"><FileInput className="size-5" />{t("reports-import-heading")}<Hint id="reports-import-help" /></CardTitle></CardHeader>
+      <CardContent className="space-y-4"><div className="flex flex-wrap items-center gap-1.5"><Button disabled={working} onClick={() => void importDefinition()}><FileInput />{t(working ? "reports-author-working" : "reports-import-choose-file")}</Button><Hint id="reports-import-next" /></div>
         <div className="space-y-2 border-t pt-4">
           <h3 className="text-sm font-medium">{t("reports-import-other-profile")}</h3>
           <select className="h-9 rounded-md border border-input bg-background px-2" aria-label={t("reports-import-other-profile")} value={sourceProfile} onChange={(event) => setSourceProfile(event.target.value)}>

@@ -4,6 +4,7 @@ import { translate as tr } from "@/i18n";
 import { Badge } from "@/components/ui/badge";
 import { ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { blueprintContents, blueprintContentRows, blueprintValidationRules, type BlueprintContentKind, type BlueprintContentRow } from "@/lib/blueprintContents";
 import { blueprintTableStatus, type BlueprintCreatedTable, type BlueprintSource } from "@/lib/blueprintDraft";
@@ -49,11 +50,11 @@ function Values({ value }: { value: unknown }) {
   return <span className="whitespace-pre-wrap break-words">{String(value)}</span>;
 }
 
-function Section({ title, count, separate = false, children }: { title: string; count?: number; separate?: boolean; children: ReactNode }) {
+function Section({ title, titleHint, count, separate = false, children }: { title: string; titleHint?: ReactNode; count?: number; separate?: boolean; children: ReactNode }) {
   if (count === 0) return null;
   return <section className="space-y-3">
     <div className="flex flex-wrap items-center gap-2">
-      <h3 className="font-medium">{tr(title)}{count !== undefined ? ` (${count})` : ""}</h3>
+      <h3 className="font-medium">{tr(title)}{count !== undefined ? ` (${count})` : ""}{titleHint && <> {titleHint}</>}</h3>
       {separate && <Badge variant="outline">{tr("blueprint-detail-separate")}</Badge>}
     </div>
     {children}
@@ -148,8 +149,7 @@ function ExpandedContents({ blueprint, row, category }: { blueprint: any; row: B
   const contents = useMemo(() => blueprintContents(blueprint, row.table ? [row.table] : [], row.bindings), [blueprint, row]);
   const [showJson, setShowJson] = useState(false);
   return <div className="space-y-4 text-sm">
-    {category === "definition" && row.report && <Section title="reports-title">
-      <p className="mb-3 text-muted-foreground">{tr("blueprint-detail-reports-hint")}</p>
+    {category === "definition" && row.report && <Section title="reports-title" titleHint={<Hint id="blueprint-detail-reports-hint" />}>
       <p className="mb-3">{row.report.definition.content?.Dashboard?.description ?? row.report.definition.content?.Dataset?.description}</p>
       <Badge variant="secondary">{tr(row.report.definition.content?.Dashboard ? "reports-dashboard" : "reports-dataset")}</Badge>
       {row.report.definition.content?.Dashboard?.panels?.map((panel: any, index: number) => <p key={index}>{panel.title}</p>)}
@@ -228,12 +228,11 @@ export function BlueprintContents({ source, target, catalog, busy, tableStatuses
   const hasActions = rows.some((row) => row.tableIndex !== undefined && row.table.create !== false && !blueprintTableStatus(source, row.tableIndex, target, catalog).existing);
   return <div className="space-y-4">
     <div className="space-y-2 rounded-md border p-4">
-      <p className="font-medium">{tr("blueprint-detail-source-profile", { profile: String(source.blueprint.source_profile ?? "") })}</p>
+      <p className="flex items-center gap-1.5 font-medium">{tr("blueprint-detail-source-profile", { profile: String(source.blueprint.source_profile ?? "") })}<Hint id="blueprint-summary-hint" /></p>
       <div className="flex flex-wrap gap-2">
         <Badge variant="secondary">{tr("blueprint-summary-tables", { count: source.blueprint.tables.length })}</Badge>
         {!!source.blueprint.reports?.length && <Badge variant="secondary">{tr("blueprint-summary-reports", { count: source.blueprint.reports.length })}</Badge>}
       </div>
-      <p className="text-sm text-muted-foreground">{tr("blueprint-summary-hint")}</p>
     </div>
     <Table>
     <TableHeader><TableRow>

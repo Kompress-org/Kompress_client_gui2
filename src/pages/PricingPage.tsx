@@ -17,13 +17,10 @@ import { RefreshButton } from "@/components/layout/RefreshButton";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 
 const configurationLabels: Record<string, string> = {
   price_lists: "pricing-lists", sources: "pricing-sources", price_links: "pricing-bindings",
-};
-
-const helpLabels: Record<string, string> = {
-  sources: "pricing-sources-help", price_links: "pricing-bindings-help",
 };
 
 /** The module's own tables and the price tables it created can never be a sales table. */
@@ -83,7 +80,7 @@ export default function PricingPage() {
   const advanced = setup?.configuration_tables.filter((table) => table.table_name !== "price_rules") ?? [];
   return <PageLayout>
     <PageHeaderRow>
-      <PageHeader title={tr("nav-pricing")} description={tr("pricing-description")} />
+      <PageHeader title={tr("nav-pricing")} hint="pricing-description" />
       <RefreshButton label={tr("msg-refresh")} loading={loading} disabled={!profile || blocked} onRefresh={load} />
     </PageHeaderRow>
     {!profile && <Alert><AlertDescription>{tr("modules-choose-profile")}</AlertDescription></Alert>}
@@ -104,11 +101,10 @@ export default function PricingPage() {
       {canCreate && <div><PricingSetupDialog key={context} profile={profile} exclude={priceTables(setup)} label={tr(setup.sources.length ? "pricing-add-table" : "pricing-create-tables")}
         onDone={(entries) => { void load(); void open(entries); }} /></div>}
       {!!advanced.length && <details className="rounded-md border p-4">
-        <summary className="cursor-pointer font-medium">{tr("pricing-advanced")}</summary>
-        <p className="my-3 text-sm text-muted-foreground">{tr("pricing-admin-help")}</p>
+        <summary className="cursor-pointer font-medium">{tr("pricing-advanced")}<Hint id="pricing-admin-help" /></summary>
         <div className="grid gap-3">{advanced.map((table) => <div key={table.id} className="flex flex-wrap items-center gap-3">
           <Button variant="outline" onClick={() => void open(table)}>{configurationLabels[table.table_name] ? tr(configurationLabels[table.table_name]) : table.table_name}</Button>
-          {helpLabels[table.table_name] && <span className="text-sm text-muted-foreground">{tr(helpLabels[table.table_name])}</span>}
+          {(table.table_name === "sources" || table.table_name === "price_links") && <Hint id={table.table_name === "sources" ? "pricing-sources-help" : "pricing-bindings-help"} />}
         </div>)}</div>
       </details>}
     </>}

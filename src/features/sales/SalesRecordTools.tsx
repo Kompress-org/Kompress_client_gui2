@@ -7,6 +7,7 @@ import { permitsTable } from "@/lib/authz";
 import type { FormStateShape } from "@/lib/forms/state";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { type Setup, type SaleState, transitions, businessSetupIssues } from "./contracts";
@@ -65,11 +66,10 @@ function RecordWorkflow({ form, disabled, onBusyChange, onReload }: {
   if (!enabled || !form.id) return null;
   if (!binding) return error ? <ErrorAlert>{error}</ErrorAlert> : null;
   return <div className="rounded-md border p-3 space-y-2">
-    <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{tr("sales-title")}: {state ? tr(`sales-state-${state}`) : tr("sales-state-unavailable")}</span>
+    <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{tr("sales-title")}: {state ? tr(`sales-state-${state}`) : tr("sales-state-unavailable")}</span><Hint id="sales-record-help" />
       {permitsTable(auth.permissions, form.profileName, form.tableName, "update") && allowed.map(next =>
         <Button key={next} variant="outline" size="sm" disabled={disabled || busy || stale} onClick={() => void review(next)}>{tr(`sales-action-${next}`)}</Button>)}
     </div>
-    <p className="text-sm text-muted-foreground">{tr("sales-record-help")}</p>
     {setupIssues.length > 0 && <ErrorAlert>{tr("sales-setup-incomplete")} {tr("sales-contact-admin")}</ErrorAlert>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <Dialog open={!!action} onOpenChange={open => { if (!open && !busy) setAction(null); }}><DialogContent>

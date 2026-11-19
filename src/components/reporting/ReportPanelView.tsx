@@ -5,6 +5,7 @@ import { useTranslation, translateError } from "@/i18n";
 import { FullscreenView } from "@/components/layout/FullscreenView";
 import { ReportChart } from "./ReportChart";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
@@ -85,7 +86,7 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
   } as CSSProperties}>
     <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 px-4">
       <div className="min-w-[min(100%,12rem)] flex-1 space-y-1 break-words">
-        <CardTitle className="text-sm font-semibold">{panel.title}</CardTitle>
+        <CardTitle className="flex items-center gap-1.5 text-sm font-semibold"><span className="min-w-0 break-words">{panel.title}</span>{onAction && !table && panel.kind !== PanelKind.Kpi && panel.actions.length > 0 && !activeRow && result && !error && <Hint id="reports-chart-details-help" />}</CardTitle>
         {panel.description && <CardDescription>{panel.description}</CardDescription>}
       </div>
       <div className="ml-auto flex shrink-0 gap-1">
@@ -123,7 +124,6 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
         {onAction && panel.actions.length > 0 && <div className="flex flex-wrap gap-2">{panel.actions.map((action, index) => <Button key={index} variant="outline" size="sm" onClick={() => onAction(index, result.rows[0])}>{action.label}</Button>)}</div>}
       </div>}
       {result && !table && panel.kind !== PanelKind.Kpi && <ReportChart panel={panel} dataset={dataset} result={result} embedded onSelectRow={setSelectedRow} onError={setChartError} onMinimumWidthChange={setChartMinimumWidth} />}
-      {onAction && !table && panel.kind !== PanelKind.Kpi && panel.actions.length > 0 && !activeRow && result && !error && <p className={uiText.hint}>{t("reports-chart-details-help")}</p>}
       {onAction && !table && panel.kind !== PanelKind.Kpi && activeRow && panel.actions.length > 0 && <div className="flex flex-wrap items-center gap-2 border-t pt-3" aria-label={t("reports-details")}>
         {panel.x_field && <span className="text-sm">{formatted(activeRow, panel.x_field)}</span>}
         {panel.actions.map((action, index) => <Button key={index} size="sm" variant="outline" onClick={() => onAction(index, activeRow)}>{action.label}</Button>)}

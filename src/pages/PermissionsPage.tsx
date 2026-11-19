@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import { Hint } from "@/components/ui/hint";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -60,14 +61,14 @@ function grantGroupTitle(group: GrantGroup) {
 }
 
 function grantRowPresentation(row: GrantRow) {
-  if (row.object.startsWith("diagnostics:internal-errors")) return { label: tr("nav-errors"), note: tr("diagnostics-restriction-help") };
-  if (row.object === "data:*") return { label: tr("grants-label-all-tables"), note: tr("grants-note-all-tables") };
+  if (row.object.startsWith("diagnostics:internal-errors")) return { label: tr("nav-errors"), hint: <Hint id="diagnostics-restriction-help" /> };
+  if (row.object === "data:*") return { label: tr("grants-label-all-tables"), hint: <Hint id="grants-note-all-tables" /> };
   if (row.object === "journal:*") return { label: tr("grants-label-all-journals"), note: tr("grants-note-all-journals") };
-  if (row.object === "exchange-rates:*") return { label: tr("grants-label-all-rates"), note: tr("grants-note-all-rates") };
-  if (row.wildcard && row.object.startsWith("data:")) return { label: tr("grants-label-all-tables"), note: tr("grants-note-profile-tables") };
+  if (row.object === "exchange-rates:*") return { label: tr("grants-label-all-rates"), hint: <Hint id="grants-note-all-rates" /> };
+  if (row.wildcard && row.object.startsWith("data:")) return { label: tr("grants-label-all-tables"), hint: <Hint id="grants-note-profile-tables" /> };
   if (row.object.startsWith("journal:")) return { label: tr("grants-label-journal"), note: tr("grants-note-journal") };
-  if (row.object.startsWith("exchange-rates:")) return { label: tr("grants-label-rates"), note: tr("grants-note-rates") };
-  return { label: row.label, note: tr("grants-note-table") };
+  if (row.object.startsWith("exchange-rates:")) return { label: tr("grants-label-rates"), hint: <Hint id="grants-note-rates" /> };
+  return { label: row.label, hint: <Hint id="grants-note-table" /> };
 }
 
 function catalogItems(payload: unknown, key: string): any[] | null {
@@ -113,8 +114,8 @@ function GrantRowView({ row, parent, draft, busy, onStage, onCell }: {
   return (
     <div className="grid gap-2 px-3 py-2 sm:grid-cols-[minmax(140px,1fr)_auto_minmax(120px,200px)] sm:items-center">
       <div className="min-w-0">
-        <div className="break-words text-sm font-medium">{presentation.label}</div>
-        <div className="line-clamp-2 break-words text-xs text-muted-foreground" title={presentation.note}>{presentation.note}</div>
+        <div className="flex items-center gap-1.5 break-words text-sm font-medium">{presentation.label}{presentation.hint && <> {presentation.hint}</>}</div>
+        {presentation.note && <div className="line-clamp-2 break-words text-xs text-muted-foreground" title={presentation.note}>{presentation.note}</div>}
       </div>
       {maxRank > 0 ? (
         <div role="group" aria-label={presentation.label} className="inline-flex w-fit overflow-hidden rounded-md border">
@@ -581,10 +582,10 @@ export default function PermissionsPage() {
         <TabsContent value="roles" className="space-y-4">
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">{tr("gui-check-access")}</CardTitle>
-              <CardDescription>
-                {tr("gui-read-only-preview-from-server-authoritative-effective-g")}
-              </CardDescription>
+              <CardTitle className="flex items-center gap-1.5 text-base">
+                {tr("gui-check-access")}
+                <Hint id="gui-read-only-preview-from-server-authoritative-effective-g" />
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="layout-cards grid gap-2">
@@ -686,7 +687,7 @@ export default function PermissionsPage() {
                 <Badge variant={permissionExplanation.state === "denied" ? "destructive" : permissionExplanation.state === "unavailable" ? "secondary" : "default"}>
                   {permissionExplanation.label}
                 </Badge>
-                <span>{permissionExplanation.explanation}</span>
+                {permissionExplanation.explanation && <span>{permissionExplanation.explanation}</span>}
               </div>
             </CardContent>
           </Card>

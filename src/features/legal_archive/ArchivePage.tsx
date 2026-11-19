@@ -66,7 +66,7 @@ function ArchiveScope({ profile }: { profile: string }) {
   const shown = needle ? entries.filter(entry => entry.title.toLowerCase().includes(needle) || entry.search_text.toLowerCase().includes(needle)) : entries;
 
   return <PageLayout>
-    <PageHeader title={tr("legal-archive-title")} description={tr("legal-archive-description")} />
+    <PageHeader title={tr("legal-archive-title")} hint="legal-archive-description" />
     {profile && <ModuleNotice state={modules} module="legal_archive" />}
     {!profile && <p>{tr("modules-choose-profile")}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}

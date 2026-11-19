@@ -2,13 +2,14 @@ import { PageLayout } from "@/components/layout/PageLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { CatalogFeature, supportsCatalogFeature } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Hint } from "@/components/ui/hint";
 import { TabsContent } from "@/components/ui/tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
@@ -391,6 +392,7 @@ export default function ValidationPage() {
 }
 
 function ValidationFields(props: any) {
+  const patternRulesId = useId();
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
@@ -448,15 +450,16 @@ function ValidationFields(props: any) {
           className="min-w-0 flex-1 basis-28 sm:max-w-36"
         />
       </div>
-      <p className={uiText.hint}>
-        {tr("gui-position-rules-0-3-alphabetic-4-5-one-of-6-regex-0-9")}
-      </p>
-      <Textarea
-        value={props.patternRules}
-        onChange={(e) => props.setPatternRules(e.target.value)}
-        placeholder={tr("msg-0-3-alphabetic-4-5-one-of")}
-        className="min-h-[130px] font-mono text-xs"
-      />
+      <div className="space-y-1.5">
+        <Label htmlFor={patternRulesId} className="flex items-center gap-1.5">{tr("validation-position-rules")}<Hint id="gui-position-rules-0-3-alphabetic-4-5-one-of-6-regex-0-9" /></Label>
+        <Textarea
+          id={patternRulesId}
+          value={props.patternRules}
+          onChange={(e) => props.setPatternRules(e.target.value)}
+          placeholder={tr("msg-0-3-alphabetic-4-5-one-of")}
+          className="min-h-[130px] font-mono text-xs"
+        />
+      </div>
       <Input
         value={props.patternDescription}
         onChange={(e) => props.setPatternDescription(e.target.value)}

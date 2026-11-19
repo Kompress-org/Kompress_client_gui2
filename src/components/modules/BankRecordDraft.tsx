@@ -65,7 +65,6 @@ export function BankRecordDraft({ profile, binding, source, table, entry, amount
 
   return <div className="grid gap-3 rounded-lg border bg-muted p-4" data-dirty={dirty ? "true" : undefined}>
     <p className="font-medium">{tr("bank-create-record")} · {table.name}</p>
-    <p className="text-sm text-muted-foreground">{tr("bank-create-help")}</p>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {loading && <p role="status">{tr("msg-loading")}</p>}
     {saved ? <p role="status">{tr("bank-record-saved")}</p> : <fieldset disabled={busy || loading} className="grid gap-3 md:grid-cols-2">
@@ -81,6 +80,7 @@ export function BankRecordDraft({ profile, binding, source, table, entry, amount
             onChange={(event) => { setValues((values) => ({ ...values, [field.dataKey]: event.target.value })); setDirty(true); }} />}
       </label>)}
     </fieldset>}
+    <p className="text-sm text-muted-foreground">{tr("bank-create-help")}</p>
     <div className="flex gap-2"><Button disabled={busy || loading || !fields.length} onClick={() => { if (saved) void onSaved(); else void save(); }}>{tr(saved ? "bank-analyse-again" : "bank-save-record")}</Button>
       <Button variant="outline" disabled={busy} onClick={onCancel}>{tr("bank-cancel")}</Button></div>
   </div>;

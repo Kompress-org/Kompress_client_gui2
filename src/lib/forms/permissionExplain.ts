@@ -87,7 +87,7 @@ export function resolvePermissionExplanation(
   if (!role) return unavailable(tr("permission-choose-subject"));
   if (!action) return unavailable(tr("permission-choose-action"));
   if (!(PERMISSION_ACTIONS as readonly string[]).includes(action)) {
-    return unavailable(tr("permission-unsupported-action-explanation"), tr("permission-unsupported-action"));
+    return unavailable("", tr("permission-unsupported-action"));
   }
   if (!isRecord(payload)
     || payload.role !== role
@@ -100,7 +100,7 @@ export function resolvePermissionExplanation(
 
   const objects = inspectablePermissionObjects(payload);
   if (objects.length === 0) {
-    return unavailable(tr("permission-no-objects-explanation"), tr("permission-no-objects"));
+    return unavailable("", tr("permission-no-objects"));
   }
   if (!object) return unavailable(tr("permission-choose-object"));
   const selectedObject = objects.find((item) => item.object === object);
@@ -129,7 +129,7 @@ export function resolvePermissionExplanation(
   return {
     state: "denied",
     label: tr("dynamic-denied-no-effective-grant"),
-    explanation: tr("ui-denied-no-effective-grant-matches-this-object-and-actio"),
+    explanation: "",
   };
 }
 

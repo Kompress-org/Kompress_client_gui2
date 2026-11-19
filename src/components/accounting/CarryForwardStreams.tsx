@@ -12,6 +12,7 @@ import { MoneySum } from "@/components/accounting/MoneySum";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 import { Badge } from "@/components/ui/badge";
+import { Hint } from "@/components/ui/hint";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -223,12 +224,11 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
   };
 
   return <div className="space-y-4">
-    <p className={uiText.help}>{t("accounting-carry-streams-help")}</p>
+    <h3 className="flex items-center gap-1.5 font-semibold">{t("accounting-mappings")}<Hint id="accounting-carry-streams-help" /></h3>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {opening.sources.length === 0 && <div className="space-y-2">
       <p className={uiText.help}>{t("accounting-no-explicit-assignments")}</p>
-      {canEdit && <Button type="button" disabled={busy} onClick={() => void startCarryForward()}>{t("accounting-carry-start")}</Button>}
-      {canEdit && <p className={uiText.hint}>{t("accounting-carry-start-help")}</p>}
+      {canEdit && <div className="flex items-center gap-1.5"><Button type="button" disabled={busy} onClick={() => void startCarryForward()}>{t("accounting-carry-start")}</Button><Hint id="accounting-carry-start-help" /></div>}
     </div>}
     {opening.sources.map((source) => {
       const transferId = source.transfer_id;
@@ -261,13 +261,13 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
             return <tr key={key}><td className="py-0.5 align-top"><AccountNumber value={issue.account} /></td>
               <td className={`${uiTable.numericCell} align-top`}>{issue.amount?.amount} {issue.amount?.currency}{issue.quantity && ` · ${amountOf(issue.quantity)} ${issue.denomination_currency}`}</td>
               {canEdit && <td className="py-0.5 pl-2 text-right align-top">{assigning?.key === key
-                ? <div className="ml-auto max-w-80 space-y-1"><div className="flex gap-2"><AccountNumberInput profile={profile} value={assigning.target} onChange={(target) => setAssigning({ key, target })} autoFocus />
+                ? <div className="ml-auto max-w-80 space-y-1"><div className="flex items-center gap-2"><AccountNumberInput profile={profile} value={assigning.target} onChange={(target) => setAssigning({ key, target })} autoFocus />
+                    <Hint id="accounting-carry-to-account-help" />
                     <Button type="button" size="sm" disabled={busy || !assigning.target.trim()} onClick={() => {
                       const plan = assignAccount(own, issue.account, assigning.target);
                       void run(() => saveCarryLine(profile, transferId, plan.shape, plan.line));
                     }}>{t("accounting-carry-add")}</Button>
-                    <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setAssigning(null)}>{t("common-cancel")}</Button></div>
-                    <p className={`${uiText.hint} text-left`}>{t("accounting-carry-to-account-help")}</p></div>
+                    <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setAssigning(null)}>{t("common-cancel")}</Button></div></div>
                 : <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setAssigning({ key, target: issue.account })}>{t("accounting-carry-to-account-action")}</Button>}</td>}
             </tr>;
           })}</tbody></table>

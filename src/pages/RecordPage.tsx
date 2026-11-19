@@ -2882,9 +2882,6 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                     ) : ledgerNotPosted ? (
                       <div className="py-10 text-center">
                         <Badge variant="secondary">{tr("gui-not-posted")}</Badge>
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          {tr("gui-this-committed-row-has-no-journal")}
-                        </p>
                       </div>
                     ) : !ledgerMatchesCurrent || !journalPreview ? (
                       <Placeholder className="text-xs">

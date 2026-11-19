@@ -6,7 +6,8 @@ import { ArrowDown, ArrowUp, GripVertical, Plus, Save } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
 import type { PhysicalEntry } from "@/lib/physicalDefinition";
 import { uiText } from "@/lib/uiText";
 
@@ -39,11 +40,9 @@ export function PhysicalDefinitionEditor({ ledgerLinks, ledgerTargetTables, ledg
   return (
     <Card data-dirty={dirty ? "true" : undefined}>
       <CardHeader>
-        <CardTitle>{tr("physical-order-title")}</CardTitle>
-        <CardDescription>{tr("physical-order-hint")}</CardDescription>
+        <CardTitle className="flex items-center gap-1.5">{tr("physical-order-title")}<Hint id="physical-order-hint" /><Hint id="physical-companions-hint" /></CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <p className={uiText.hint}>{tr("physical-companions-hint")}</p>
         {rows.map((row, index) => (
           <div key={row.key} data-reorder-column={row.key}
             className={`relative flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 ${draggedKey === row.key ? "opacity-50" : ""}`}>
@@ -91,10 +90,10 @@ export function PhysicalDefinitionEditor({ ledgerLinks, ledgerTargetTables, ledg
             </Button>
           </div>)}
         </div>}
-        <p className={uiText.hint}>{tr("physical-dependency-hint")}</p>
         <div className="flex justify-end gap-2 border-t pt-3">
           <Button variant="outline" disabled={disabled || !dirty} onClick={onReset}>{tr("td-order-reset")}</Button>
           <Button disabled={disabled || !dirty} onClick={onSave}><Save />{tr("physical-save")}</Button>
+          <Hint id="physical-dependency-hint" className="self-center" />
         </div>
       </CardContent>
     </Card>

@@ -1,10 +1,10 @@
-import { translate as uiMessage } from "@/i18n";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useState } from "react";
 import { api } from "@/api/tauri";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -32,7 +32,7 @@ export default function ChangePasswordPage() {
     <PageLayout>
       <PageHeader
         title={tr("password-title")}
-        description={tr("gui-update-your-account-password")}
+        hint="gui-update-your-account-password"
       />
       {error && (<ErrorAlert>{error}</ErrorAlert>
       )}
@@ -40,15 +40,13 @@ export default function ChangePasswordPage() {
       )}
       <Card>
         <CardHeader>
-          <CardTitle>{tr("nav-password")}</CardTitle>
-          <CardDescription>{tr("settings-change-password-description")}</CardDescription>
+          <CardTitle className="flex items-center gap-1.5">{tr("nav-password")}<Hint id="settings-change-password-description" /></CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="space-y-3">
             <div className="space-y-2">
-              <Label>{tr("field-current-password")}</Label>
+              <Label>{tr("field-current-password")}<Hint id="ui-message-34fc3d190e69" /></Label>
               <Input type="password" value={current} onChange={(e)=>setCurrent(e.target.value)} />
-              <p className="text-sm text-muted-foreground">{uiMessage("ui-message-34fc3d190e69")}</p>
             </div>
             <div className="space-y-2">
               <Label>{tr("field-new-password")}</Label>

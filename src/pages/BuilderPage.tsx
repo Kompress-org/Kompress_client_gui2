@@ -32,6 +32,7 @@ import { isLinkedValueType, currencySourceTablesFromDetails, ledgerTargetTablesF
 import { MessageDialog } from "@/components/layout/MessageDialog";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { Hint } from "@/components/ui/hint";
 
 const TYPE_DISPLAY_ORDER = [
   "text",
@@ -448,7 +449,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const availableForeignCurrencies = currencyCodes.filter((currency) =>
     currency !== accountingCurrency && !foreignCurrencies.includes(currency));
 
-  let pendingProjectionSummary = tr("builder-from-hint");
+  let pendingProjectionSummary = "";
   if (stagedLinkColumns.length > 0 && pendingFromLink) {
     if (pendingFromSource) {
       pendingProjectionSummary = tr("builder-from-preview", { link: pendingFromLink, source: pendingFromSource });
@@ -463,12 +464,11 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   return (
     <PageLayout data-dirty={!!blueprintSource && (columns.length > 0 || !!tableName)}>
       <PageHeader
-        title={tr("builder-create-table")}
-        description={tr("builder-create-description")}
+        title={<>{tr("builder-create-table")}{blueprintSource && <Hint id="blueprint-create-scope" />}</>}
+        hint="builder-create-description"
       />
-      {blueprintSource && <div className="space-y-3">
+      {blueprintSource && <div>
         <Button variant="outline" disabled={busy} onClick={returnToBlueprint}>{tr("blueprint-return")}</Button>
-        <p className={uiText.help}>{tr("blueprint-create-scope")}</p>
       </div>}
       {blueprintError && <ErrorAlert>{blueprintError}</ErrorAlert>}
       <Card>
@@ -807,10 +807,10 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
           </div>
           {isLinkedValueType(pendingType) && (
             <div className="rounded-lg border border-ring bg-primary-surface text-primary-surface-foreground px-4 py-3">
-              <p className="text-sm font-medium">{tr("builder-from-summary")}</p>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              <p className="flex items-center gap-1.5 text-sm font-medium">{tr("builder-from-summary")}<Hint id="builder-from-hint" /></p>
+              {pendingProjectionSummary && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 {pendingProjectionSummary}
-              </p>
+              </p>}
             </div>
           )}
           <div className="flex flex-wrap gap-4 border-t pt-4 sm:items-end">
@@ -884,9 +884,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         <CardHeader>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <CardTitle className="text-base">{tr("msg-columns-2")}{columns.length})</CardTitle>
-            {columns.length > 0 && (
-              <p className={uiText.hint}>{tr("builder-columns-order-hint")}</p>
-            )}
+            {columns.length > 0 && <Hint id="builder-columns-order-hint" />}
           </div>
         </CardHeader>
         <CardContent className="space-y-2">
@@ -1046,8 +1044,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       {generatedAliasRows.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">{tr("builder-rename-generated")}</CardTitle>
-            <p className={uiText.hint}>{tr("builder-rename-generated-hint2")}</p>
+            <CardTitle className="flex items-center gap-1.5 text-base">{tr("builder-rename-generated")}<Hint id="builder-rename-generated-hint2" /></CardTitle>
           </CardHeader>
           <CardContent className="layout-cards grid gap-3">
             {generatedAliasRows.map(({ source, fieldType }) => (

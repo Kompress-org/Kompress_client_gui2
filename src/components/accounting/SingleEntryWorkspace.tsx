@@ -18,6 +18,7 @@ import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Hint } from "@/components/ui/hint";
 
 const empty: book.Workspace = { accounting_currency: "", settings: null, comparatives: null, periods: [], cash_accounts: [], postings: [], obligations: [], register_items: [], inventory_counts: [], categories: [], classes: [], revaluation_rules: [], form_lines: [] };
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
@@ -168,7 +169,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
       line.section ? t(`single-entry-line-section-${line.section}`) : <>{t("single-entry-line-total")}<div className="text-muted-foreground">{line.parts.map(part => `${part.subtract ? "−" : "+"} ${lineLabel(part.line_id)}`).join(" ")}</div></>,
       actions(may("form_lines", "update") && <Button variant="outline" onClick={() => void edit({ kind: "line", line })}>{t("single-entry-edit")}</Button>)] }))} />;
   return <PageLayout>
-    <PageHeader title={t("single-entry-title")} description={t("single-entry-workspace-help")} />
+    <PageHeader title={t("single-entry-title")} hint="single-entry-workspace-help" />
     <fieldset disabled={busy || loading} className="flex flex-wrap items-end gap-3">
       <label className="grid gap-1 text-sm">{t("single-entry-profile")}<select className={selectClass} value={profile} onChange={event => { const value = event.target.value; void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) navigate(`/accounting?profile=${encodeURIComponent(value)}`); }); }}>{profiles.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
       <label className="grid gap-1 text-sm">{t("single-entry-period")}<select className={selectClass} value={period?.id ?? ""} onChange={event => { const value = event.target.value; void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) { setEditor(null); setComparatives(false); setPeriodId(value); } }); }}><option value="" disabled>{t("single-entry-select")}</option>{workspace.periods.map(value => <option key={value.id} value={value.id}>{formatTemporal(value.starts_on)} – {formatTemporal(value.ends_on)} · {t(`single-entry-period-state-${value.state}`)}</option>)}</select></label>
@@ -221,9 +222,9 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
           </>)] }))} />
         </>}
         {section === "categories" && <>
+          <h2 className="flex items-center gap-1.5 font-semibold">{t("single-entry-section-categories")}<Hint id="single-entry-categories-help" /></h2>
           {actions(<>{may("categories", "insert") && <Button onClick={() => void edit({ kind: "category" })}>{t("single-entry-editor-category")}</Button>}
             {may("categories", "insert") && missingStandard.length > 0 && <Button variant="outline" onClick={() => void addStandard()}>{t("single-entry-add-standard-categories")}</Button>}</>)}
-          <p className="text-sm text-muted-foreground">{t("single-entry-categories-help")}</p>
           <Grid headings={[t("single-entry-name"), t("single-entry-kind"), t("single-entry-statement-line"), t("single-entry-actions")]} rows={workspace.categories.map(category => ({ key: category.id, cells: [
             category.archived ? <>{category.name}<div className="text-muted-foreground">{t("single-entry-archived")}</div></> : category.name,
             t(`single-entry-category-kind-${category.kind}`), categoryLine(category.line_id),
@@ -232,7 +233,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
         {section === "classes" && <>
           {actions(<>{may("book_classes", "insert") && <Button onClick={() => void edit({ kind: "class" })}>{t("single-entry-editor-class")}</Button>}
             {may("book_classes", "insert") && missingClasses.length > 0 && <Button variant="outline" onClick={() => void addClasses()}>{t("single-entry-add-standard-classes")}</Button>}</>)}
-          <p className="text-sm text-muted-foreground">{t("single-entry-classes-help")}</p>
+          <h2 className="flex items-center gap-1.5 font-semibold">{t("single-entry-section-classes")}<Hint id="single-entry-classes-help" /></h2>
           <Grid headings={[t("single-entry-name"), t("single-entry-class-book"), t("single-entry-statement-line"), t("single-entry-actions")]} rows={workspace.classes.map(bookClass => ({ key: bookClass.id, cells: [
             bookClass.archived ? <>{bookClass.name}<div className="text-muted-foreground">{t("single-entry-archived")}</div></> : bookClass.name,
             t(`single-entry-class-book-${bookClass.book}`), lineLabel(bookClass.line_id),
@@ -240,9 +241,9 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
               {bookClass.book !== book.ClassBook.Register && ruleAction({ class_id: bookClass.id }, bookClass.name)}</>)] }))} />
         </>}
         {section === "form" && <>
+          <h2 className="flex items-center gap-1.5 font-semibold">{t("single-entry-section-form")}<Hint id="single-entry-form-help" /></h2>
           {actions(<>{may("form_lines", "insert") && <Button onClick={() => void edit({ kind: "line" })}>{t("single-entry-editor-line")}</Button>}
             {may("form_lines", "insert") && missingLines.length > 0 && <Button variant="outline" onClick={() => void save(addForm)}>{t("single-entry-add-standard-form")}</Button>}</>)}
-          <p className="text-sm text-muted-foreground">{t("single-entry-form-help")}</p>
           <h2 className="font-semibold">{t("single-entry-income-expenses")}</h2>{formGrid(book.Statement.IncomeAndExpenses)}
           <h2 className="font-semibold">{t("single-entry-assets-liabilities")}</h2>{formGrid(book.Statement.AssetsAndLiabilities)}
         </>}
@@ -264,7 +265,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
           </>}
         </>}
         {section === "books" && <>
-          <p className="text-sm text-muted-foreground">{t("single-entry-books-help")}</p>
+          <h2 className="flex items-center gap-1.5 font-semibold">{t("single-entry-section-books")}<Hint id="single-entry-books-help" /></h2>
           {!summary && <p>{t("single-entry-preview-help")}</p>}
           {summary && ([book.BookKind.CashAccount, book.BookKind.Transit, book.BookKind.Receivable, book.BookKind.Payable, book.BookKind.Register] as const).map(kind => {
             const lines = summary.lines.filter(line => line.book === kind);

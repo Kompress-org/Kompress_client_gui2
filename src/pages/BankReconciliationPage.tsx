@@ -21,6 +21,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Hint } from "@/components/ui/hint";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export default function BankReconciliationPage() {
@@ -32,7 +33,7 @@ export default function BankReconciliationPage() {
   const blocked = moduleUnavailable(modules, BANK_RECONCILIATION_MODULE);
   const context = JSON.stringify([profile, auth.serverId, auth.userId, auth.role, auth.permissions, connection.endpoint, connection.status, modules.revision, blocked]);
   return <PageLayout>
-    <PageHeaderRow><PageHeader title={tr("bank-title")} description={tr("bank-simple-description")} /></PageHeaderRow>
+    <PageHeaderRow><PageHeader title={tr("bank-title")} hint="bank-simple-description" /></PageHeaderRow>
     {!profile && <p>{tr("modules-choose-profile")}</p>}
     {profile && <ModuleNotice state={modules} module={BANK_RECONCILIATION_MODULE} />}
     {profile && !blocked && <BankWorkspaceView key={context} profile={profile} />}
@@ -179,7 +180,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
       <Button variant="ghost" disabled={busy} onClick={async () => { if (!setup || await confirmDiscardUnsavedChanges()) { if (alive.current) setSetup((value) => !value); } }}>{tr("bank-setup")}</Button>
     </div>
     {setup && <section className="grid gap-3 rounded-xl border p-5">
-      <h2 className="font-semibold">{tr("bank-setup")}</h2><p className="text-sm text-muted-foreground">{tr("bank-setup-help")}</p>
+      <h2 className="flex items-center gap-1.5 font-semibold">{tr("bank-setup")}<Hint id="bank-setup-help" /></h2>
       {manage && <div className="flex gap-2"><Button disabled={busy} onClick={async () => { if (await confirmDiscardUnsavedChanges() && alive.current) setEditor(emptyBinding()); }}>{tr("bank-add-account")}</Button>
         {binding && <Button variant="outline" disabled={busy} onClick={async () => { if (await confirmDiscardUnsavedChanges() && alive.current) setEditor(binding); }}>{tr("bank-edit-binding")}</Button>}</div>}
       {!manage && <p>{tr("bank-setup-admin")}</p>}
@@ -194,12 +195,11 @@ function BankWorkspaceView({ profile }: { profile: string }) {
           setWorkspace(workspace); setBindingId(savedId); setSetup(false);
           if (workspace.statements.some((statement) => statement.binding_id === savedId) && canAnalyse) await analyse(savedId, false);
         }, "bank-saving-setup")} />}
-      <details><summary className="cursor-pointer text-sm">{tr("bank-support")}</summary><p className="my-2 text-sm">{tr("bank-support-help")}</p>
+      <details><summary className="cursor-pointer text-sm">{tr("bank-support")}<Hint id="bank-support-help" /></summary>
         <ul className="text-sm">{workspace?.support.map((support) => <li key={support.bank}>{bankNames[support.bank]} · camt.053 · {tr(support.state === 2 ? "bank-confirmed-support" : "bank-unverified")}</li>)}</ul></details>
     </section>}
     <section className="grid gap-3 rounded-xl border-2 border-dashed bg-muted p-6">
-      <div className="flex items-center gap-3"><Upload aria-hidden className="h-6 w-6 text-muted-foreground" /><div><h2 className="font-semibold">{tr("bank-upload")}</h2>
-        <p className="text-sm text-muted-foreground">{tr("bank-upload-recognise")}</p></div></div>
+      <div className="flex items-center gap-3"><Upload aria-hidden className="h-6 w-6 text-muted-foreground" /><div><h2 className="flex items-center gap-1.5 font-semibold">{tr("bank-upload")}<Hint id="bank-upload-recognise" /></h2></div></div>
       <Input ref={uploadInput} aria-label={tr("bank-upload")} type="file" accept=".xml,application/xml,text/xml" disabled={busy || !workspace?.bindings.length || !permission("bank_imports", "import") || !canAnalyse}
         onChange={(event) => { void upload(event.target.files?.[0]); event.target.value = ""; }} />
       {!workspace?.bindings.length && <p className="text-sm">{tr("bank-first-setup")}</p>}
@@ -241,7 +241,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
           {review.through_date && <p>{tr(review.state === ReviewState.Complete ? "bank-reconciled-through" : "bank-through-date")}: {formatTemporal(review.through_date)}</p>}
           <p className="text-sm">{review.resolved_count} / {review.total_count} {tr("bank-resolved-transactions")}{review.automatically_resolved > 0 && ` · ${review.automatically_resolved} ${tr("bank-automatic-count")}`}</p>
           {review.state !== ReviewState.Complete && review.reconciliation?.reconciled_through && <p className="text-sm">{tr("bank-reconciled-through")}: {formatTemporal(review.reconciliation.reconciled_through)}</p>}
-          <p className="text-xs text-muted-foreground">{tr("bank-calculated-at")}: {formatTemporal(review.calculated_at)} · {tr("bank-rerun-help")}</p>
+          <p className="text-xs text-muted-foreground">{tr("bank-calculated-at")}: {formatTemporal(review.calculated_at)}<Hint id="bank-rerun-help" /></p>
         </div>
       </section>
       {periodIssues.length > 0 && <section className="grid gap-3 rounded-xl border p-5"><h3 className="font-medium">{tr("bank-period-attention")}</h3>

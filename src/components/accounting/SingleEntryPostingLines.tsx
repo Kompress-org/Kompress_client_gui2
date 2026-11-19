@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LineTarget, type PostingLine, type Workspace } from "@/lib/singleEntryAccounting";
 import { lineCurrency, newLine, selectedChoice } from "@/lib/singleEntryDrafts";
+import { Hint } from "@/components/ui/hint";
 
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
 
@@ -53,8 +54,7 @@ export function SingleEntryPostingLines({ lines, workspace, newObligation, onCha
     }
   }
   return <div className="grid gap-2 md:col-span-2">
-    <h3 className="font-medium">{tr("single-entry-lines")}</h3>
-    <p className="text-sm text-muted-foreground">{tr("single-entry-lines-help")}</p>
+    <h3 className="flex items-center gap-1.5 font-medium">{tr("single-entry-lines")}<Hint id="single-entry-lines-help" /></h3>
     {lines.map((line, index) => {
       const currency = lineCurrency(line, workspace, newObligation);
       const unit = line.target === LineTarget.RegisterItem ? workspace.register_items.find(value => value.id === line.item_id)?.quantity_unit ?? "" : "";

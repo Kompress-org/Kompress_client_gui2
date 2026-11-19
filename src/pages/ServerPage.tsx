@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Hint } from "@/components/ui/hint";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TabsContent } from "@/components/ui/tabs";
@@ -484,7 +485,7 @@ export default function ServerPage() {
       <PageHeader
         icon={<ServerCog className="h-6 w-6 text-primary-text" />}
         title={tr("nav-server")}
-        description={tr("server-page-description")}
+        hint="server-page-description"
       />
 
       {error && (<ErrorAlert>{error}</ErrorAlert>
@@ -707,8 +708,7 @@ export default function ServerPage() {
           <TabsContent value="databases" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">{tr("server-create-database")}</CardTitle>
-                <CardDescription>{tr("server-create-database-help")}</CardDescription>
+                <CardTitle className="flex items-center gap-1.5 text-base">{tr("server-create-database")}<Hint id="server-create-database-help" /></CardTitle>
               </CardHeader>
               <CardContent className="flex flex-wrap gap-2">
                 <Input
@@ -767,8 +767,7 @@ export default function ServerPage() {
           <TabsContent value="sqlx" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">{tr("server-sqlx-migrations")}</CardTitle>
-                <CardDescription>{tr("server-sqlx-help")}</CardDescription>
+                <CardTitle className="flex items-center gap-1.5 text-base">{tr("server-sqlx-migrations")}<Hint id="server-sqlx-help" /></CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
                 {databases.filter((database) => database.database_name !== "postgres").map((database) => (
@@ -801,8 +800,7 @@ export default function ServerPage() {
           <TabsContent value="pgbackrest" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">{tr("server-pgbackrest-settings")}</CardTitle>
-                <CardDescription>{tr("server-pgbackrest-settings-description")}</CardDescription>
+                <CardTitle className="flex items-center gap-1.5 text-base">{tr("server-pgbackrest-settings")}<Hint id="server-pgbackrest-settings-description" /></CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <label className="block space-y-2">
@@ -836,11 +834,11 @@ export default function ServerPage() {
                   </div>
                 </details>
                 {health?.pgbackrest_enabled ? (
-                  <div className="space-y-2">
+                  <div className="flex items-center gap-1.5">
                     <Button variant="outline" disabled={loading || busy || restoreBusy} onClick={() => void disablePgBackRest()}>
                       {tr("server-pgbackrest-disable")}
                     </Button>
-                    <p className="text-xs text-muted-foreground">{tr("server-pgbackrest-disable-help")}</p>
+                    <Hint id="server-pgbackrest-disable-help" />
                   </div>
                 ) : (
                   <Button disabled={!pgbackrestSettings || loading || busy || restoreBusy}
@@ -855,8 +853,8 @@ export default function ServerPage() {
                 <CardTitle className="flex items-center gap-2 text-base">
                   <DatabaseBackup className="h-4 w-4" />
                   {tr("server-pgbackrest-operations")}
+                  <Hint id="server-pgbackrest-description" />
                 </CardTitle>
-                <CardDescription>{tr("server-pgbackrest-description")}</CardDescription>
                 {health && !health.pgbackrest_enabled && (
                   <CardDescription>{tr("server-pgbackrest-disabled-description")}</CardDescription>
                 )}
@@ -911,24 +909,23 @@ export default function ServerPage() {
           <TabsContent value="dumps" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">{tr("server-storage-diagnostics")}</CardTitle>
-                <CardDescription>{tr("server-storage-description")}</CardDescription>
+                <CardTitle className="flex items-center gap-1.5 text-base">{tr("server-storage-diagnostics")}<Hint id="server-storage-description" /></CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="layout-fields grid gap-3">
                   <div className="space-y-2 rounded-md border p-3">
                     <div className="flex items-center justify-between gap-3">
-                      <div className="text-sm font-medium">{tr("server-dump-storage-ready")}</div>
+                      <div className="flex items-center gap-1.5 text-sm font-medium">{tr("server-dump-storage-ready")}{health && dumpStorageReady && <Hint id="server-dump-storage-ready-help" />}</div>
                       <ReadyBadge ready={health ? dumpStorageReady : undefined} />
                     </div>
                     <code className="block break-all text-xs">{health?.dump_directory || "—"}</code>
-                    <div className={uiText.hint}>
-                      {health ? tr(dumpStorageReady ? "server-dump-storage-ready-help" : "server-dump-storage-not-ready-help") : tr("msg-loading")}
-                    </div>
+                    {(!health || !dumpStorageReady) && <div className={uiText.hint}>
+                      {tr(health ? "server-dump-storage-not-ready-help" : "msg-loading")}
+                    </div>}
                   </div>
                   <div className="space-y-2 rounded-md border p-3">
                     <div className="flex items-center justify-between gap-3">
-                      <div className="text-sm font-medium">{tr("server-database-management-ready")}</div>
+                      <div className="flex items-center gap-1.5 text-sm font-medium">{tr("server-database-management-ready")}{health && databaseManagementReady && <Hint id="server-database-management-ready-help" />}</div>
                       <ReadyBadge ready={health ? databaseManagementReady : undefined} />
                     </div>
                     <div className="text-xs">
@@ -936,15 +933,9 @@ export default function ServerPage() {
                       {" · "}
                       {health?.database_user || "—"}
                     </div>
-                    <div className={uiText.hint}>
-                      {health
-                        ? tr(
-                          databaseManagementReady
-                            ? "server-database-management-ready-help"
-                            : "server-database-management-not-ready-help"
-                        )
-                        : tr("msg-loading")}
-                    </div>
+                    {(!health || !databaseManagementReady) && <div className={uiText.hint}>
+                      {tr(health ? "server-database-management-not-ready-help" : "msg-loading")}
+                    </div>}
                   </div>
                 </div>
                 <Collapsible open={storageDetailsOpen} onOpenChange={setStorageDetailsOpen}>
@@ -990,13 +981,9 @@ export default function ServerPage() {
                       </div>
                       <div className="space-y-3 rounded-md border p-3">
                         <div>
-                          <div className="text-sm font-medium">{tr("server-postgres-data-directory")}</div>
-                          {health?.postgres_data_directory ? (
+                          <div className="flex items-center gap-1.5 text-sm font-medium">{tr("server-postgres-data-directory")}<Hint id="server-postgres-location-help" />{health?.postgres_data_directory ? null : <Hint id="server-postgres-location-restricted" />}</div>
+                          {health?.postgres_data_directory && (
                             <code className="break-all text-xs">{health.postgres_data_directory}</code>
-                          ) : (
-                            <div className={uiText.hint}>
-                              {tr("server-postgres-location-restricted")}
-                            </div>
                           )}
                         </div>
                         <div className="layout-fields grid gap-1 text-xs text-muted-foreground">
@@ -1035,9 +1022,6 @@ export default function ServerPage() {
                             <AccessBadge allowed={health?.database_user_can_create_database} />
                           </span>
                         </div>
-                        <div className={uiText.hint}>
-                          {tr("server-postgres-location-help")}
-                        </div>
                       </div>
                     </div>
                   </CollapsibleContent>
@@ -1049,8 +1033,8 @@ export default function ServerPage() {
                 <CardTitle className="flex items-center gap-2 text-base">
                   <FileArchive className="h-4 w-4" />
                   {tr("server-dump-operations")}
+                  <Hint id="server-dump-description" />
                 </CardTitle>
-                <CardDescription>{tr("server-dump-description")}</CardDescription>
               </CardHeader>
               <CardContent>
                 <Button
@@ -1064,8 +1048,10 @@ export default function ServerPage() {
             {operation && operation.kind === BackupOperationKind.Dump && <OperationCard operation={operation} />}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">{tr("server-restore-dump")}</CardTitle>
-                <CardDescription>{tr("server-restore-description")}</CardDescription>
+                <CardTitle className="flex items-center gap-1.5 text-base">
+                  {tr("server-restore-dump")}
+                  <Hint id="server-restore-description" />
+                </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <Select
@@ -1114,11 +1100,11 @@ export default function ServerPage() {
                   </Button>
                 )
                 : (
-                  <div className="space-y-1 rounded-md border bg-muted p-3 text-sm text-muted-foreground">
-                    <p>{tr("server-remote-dump-instructions")}</p>
+                  <div className="flex items-center gap-1.5 rounded-md border bg-muted p-3 text-sm text-muted-foreground">
                     <code className="block break-all text-xs text-foreground">
                       {health.dump_directory || "PG_DUMP_DIR"}
                     </code>
+                    <Hint id="server-remote-dump-instructions" />
                   </div>
                 ))}
                 {selectedDump && (

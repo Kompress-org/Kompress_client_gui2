@@ -9,6 +9,7 @@ import { amountOf } from "@/lib/money";
 import { CarryForwardStreams } from "@/components/accounting/CarryForwardStreams";
 import { FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -42,9 +43,9 @@ export function OpeningBalanceReview({ carryManual, profile, period, previous, o
   const balanced = !opening || isBalanced(amountOf(opening.opening_total));
   const hasPrevious = !!period.previous_period_id && period.previous_period_id !== "0";
   return <div className="space-y-4">
-    <div><h2 className="text-lg font-semibold">{t("accounting-opening-balances")}</h2><p className={uiText.help}>{t("accounting-opening-review-help")}</p></div>
+    <div><h2 className="flex items-center gap-1.5 text-lg font-semibold">{t("accounting-opening-balances")}<Hint id="accounting-opening-review-help" />{!hasPrevious && <Hint id="accounting-root-no-opening" />}</h2></div>
     {hasPrevious ? <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted p-3 text-sm"><span>{previous ? periodLabel(previous) : t("accounting-source-unavailable")}</span><span aria-hidden="true">→</span><span>{periodLabel(period)}</span></div>
-      : <FeedbackAlert tone="info">{t("accounting-root-no-opening")}</FeedbackAlert>}
+      : null}
     {previous?.status === PERIOD_OPEN && <FeedbackAlert tone="info">{t("accounting-opening-provisional-help")}</FeedbackAlert>}
     {opening && <dl className={`sticky top-0 z-20 flex flex-wrap items-center gap-x-8 gap-y-1 rounded-lg border p-3 text-sm ${balanced ? "bg-muted" : "border-destructive-text bg-destructive-surface text-destructive-surface-foreground"}`}>
       <div><dt className={uiText.help}>{t("accounting-opening")}</dt><dd className={`${uiTable.numericCell} font-mono font-semibold`}>{amountOf(opening.opening_total)} {opening.currency}</dd></div>

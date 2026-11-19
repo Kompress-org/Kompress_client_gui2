@@ -5,6 +5,7 @@ import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/lib/temporal
 import type { ViewPeriod } from "@/lib/reporting/contracts";
 import { validViewPeriod } from "@/lib/reporting/viewPeriod";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -17,9 +18,8 @@ export function ReportViewPeriod({ value, disabled, onChange }: { value: ViewPer
   const [draft, setDraft] = useState<ViewPeriod>({ start: "", end: "" });
   return <div className="flex flex-wrap items-center gap-2">
     <Popover open={open} onOpenChange={(next) => { if (next) setDraft(value ? { ...value } : { start: "", end: "" }); setOpen(next); }}>
-      <PopoverTrigger asChild><Button type="button" variant="outline" disabled={disabled}><CalendarDays aria-hidden="true" />{t("reports-view-period")}</Button></PopoverTrigger>
+      <PopoverTrigger asChild><Button type="button" variant="outline" disabled={disabled}><CalendarDays aria-hidden="true" />{t("reports-view-period")}<Hint id="reports-view-period-help" /></Button></PopoverTrigger>
       <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] space-y-3" aria-label={t("reports-view-period")}>
-        <p className="text-sm text-muted-foreground">{t("reports-view-period-help")}</p>
         <div className="space-y-1.5"><Label htmlFor={`${id}-from`}>{t("reports-period-from")}</Label>
           <DatePicker id={`${id}-from`} label={t("reports-period-from")} value={draft.start} disabled={disabled} onValueChange={(start) => setDraft((current) => ({ ...current, start }))} />
         </div>

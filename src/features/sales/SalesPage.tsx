@@ -11,6 +11,7 @@ import { PageLayout } from "@/components/layout/PageLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 import { type Setup, DocumentKind, businessSetupIssues, businessSetupWarnings } from "./contracts";
 
 export default function SalesPage() {
@@ -35,12 +36,11 @@ function SalesScope({ profile }: { profile: string }) {
     if (useWorkspace.getState().openRecordBuffer(profile, name)) navigate("/record?view=grid");
   }
   return <PageLayout>
-    <PageHeader title={tr("sales-title")} description={tr("sales-description")} />
+    <PageHeader title={<>{tr("sales-title")}{setup?.enabled && !blocked && <Hint id="sales-workflow-help" />}</>} hint="sales-description" />
     {profile && <ModuleNotice state={modules} module="sales" />}
     {!profile && <p>{tr("modules-choose-profile")}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {setup?.enabled && !blocked && <>
-      <p className="text-sm text-muted-foreground">{tr("sales-workflow-help")}</p>
       <div className="space-y-3">{setup.bindings.map(binding => {
         const table = setup.tables.find(table => table.id === binding.table_id);
         return <div key={binding.table_id} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
@@ -52,10 +52,8 @@ function SalesScope({ profile }: { profile: string }) {
       })}</div>
       {!setup.bindings.length && <p>{tr("sales-empty")}</p>}
       {!!setup.configuration_tables.length && <div className="space-y-3 rounded-md border p-4">
-        <p className="text-sm text-muted-foreground">{tr("sales-setup-help")}</p>
-        <p className="text-sm text-muted-foreground">{tr("sales-business-setup-help")}</p>
         <div className="flex flex-wrap gap-2">
-          {setup.configuration_tables.map(name => <Button key={name} variant="outline" onClick={() => void open(name)}>{tr(name === "sales_rules" ? "sales-open-workflows" : "sales-open-line-links")}</Button>)}
+          {setup.configuration_tables.map(name => <Button key={name} variant="outline" onClick={() => void open(name)}>{tr(name === "sales_rules" ? "sales-open-workflows" : "sales-open-line-links")}{(name === "sales_rules" || setup.configuration_tables.length === 1) && <><Hint id="sales-setup-help" /><Hint id="sales-business-setup-help" /></>}</Button>)}
           <Button variant="outline" onClick={() => void load()}>{tr("sales-refresh-setup")}</Button>
         </div>
       </div>}

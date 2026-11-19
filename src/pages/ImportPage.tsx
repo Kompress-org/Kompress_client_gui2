@@ -28,6 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { MessageDialog } from "@/components/layout/MessageDialog";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { Hint } from "@/components/ui/hint";
 
 type Scope = { name: string; label: string; tables: string[] };
 type MappingState = Record<string, number | null>;
@@ -444,7 +445,7 @@ export default function ImportPage() {
       <PageHeader
         icon={<FileInput className="h-6 w-6 text-primary-text" />}
         title={tr("import-title")}
-        description={tr("import-lead")}
+        hint="import-lead"
       />
       {error && (
         <ErrorAlert descriptionClassName="whitespace-pre-wrap [overflow-wrap:anywhere]">
@@ -462,8 +463,7 @@ export default function ImportPage() {
       {progress?.status === "running" && (
         <Card>
           <CardHeader>
-            <CardTitle>{tr("import-progress-heading", { table: progress.tableName })}</CardTitle>
-            <CardDescription>{tr("import-progress-hint")}</CardDescription>
+            <CardTitle className="flex items-center gap-1.5">{tr("import-progress-heading", { table: progress.tableName })}<Hint id="import-progress-hint" /></CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-sm font-medium">
@@ -572,7 +572,7 @@ export default function ImportPage() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label>{tr("import-date-format")}</Label>
+              <Label className="flex items-center gap-1.5">{tr("import-date-format")}<Hint id="import-date-format-hint" /></Label>
               <Select
                 value={dateFormat}
                 onValueChange={changeDateFormat}
@@ -586,10 +586,9 @@ export default function ImportPage() {
                   ))}
                 </SelectContent>
               </Select>
-              <p className={uiText.hint}>{tr("import-date-format-hint")}</p>
             </div>
             <Disclosure open={csvOpen} onOpenChange={setCsvOpen} className="space-y-2 col-span-full">
-              <DisclosureTrigger className="cursor-pointer text-sm font-medium">{tr("import-csv-data")}</DisclosureTrigger><DisclosureContent>
+              <DisclosureTrigger className="cursor-pointer text-sm font-medium">{tr("import-csv-data")}<Hint id="import-csv-format-hint" /></DisclosureTrigger><DisclosureContent>
               <div className="mt-2 space-y-2">
                 <Textarea
                   id="csv-data"
@@ -598,7 +597,6 @@ export default function ImportPage() {
                   onChange={(event) => changeCsvData(event.target.value)}
                   className="font-mono text-xs"
                 />
-                <p className={uiText.hint}>{tr("import-csv-format-hint")}</p>
               </div>
             </DisclosureContent></Disclosure>
           </div>
@@ -614,9 +612,7 @@ export default function ImportPage() {
           {inspection && (
             <section className="space-y-4 border-t pt-5">
               <div>
-                <h2 className="text-lg font-semibold">{tr("import-mapping-heading", { table })}</h2>
-                <p className={uiText.help}>{tr("import-mapping-hint")}</p>
-                <p className={uiText.help}>{tr("import-default-value-hint")}</p>
+                <h2 className="flex items-center gap-1.5 text-lg font-semibold">{tr("import-mapping-heading", { table })}<Hint id="import-mapping-hint" /><Hint id="import-default-value-hint" /></h2>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Badge variant="secondary">{configuredColumns} {tr("import-summary-mapped-short")}</Badge>
@@ -897,6 +893,10 @@ export default function ImportPage() {
                   <dd className="font-semibold">{preview.sourceRows}</dd>
                 </div>
                 <div>
+                  <dt className="text-muted-foreground">{tr("import-target-tables")} · {tr("tables-row-count")}</dt>
+                  <dd className="font-semibold">{preview.existingRows}</dd>
+                </div>
+                <div>
                   <dt className="text-muted-foreground">{tr("import-summary-columns-used")}</dt>
                   <dd>{preview.columns.join(", ")}</dd>
                 </div>
@@ -914,12 +914,11 @@ export default function ImportPage() {
                     {tr("import-summary-missing-required", { columns: preview.missingRequired.join(", ") })}
                   </ErrorAlert>
               )}
-              <p className={uiText.hint}>{tr("import-preview-order-hint", { rows: preview.existingRows })}</p>
               <div className="max-h-[420px] overflow-auto rounded-lg border">
                 <Table>
                   <TableHeader className="sticky top-0 z-10 bg-card">
                     <TableRow>
-                      <TableHead className="whitespace-nowrap text-right font-mono text-xs text-muted-foreground tabular-nums">{tr("import-preview-import-row")}</TableHead>
+                      <TableHead className="whitespace-nowrap text-right font-mono text-xs text-muted-foreground tabular-nums"><span className="inline-flex items-center gap-1.5">{tr("import-preview-import-row")}<Hint id="import-preview-order-hint" args={{ rows: preview.existingRows }} /></span></TableHead>
                       {preview.columns.map((column) => (
                         <TableHead key={column} className="whitespace-nowrap font-mono text-xs">
                           {column}
@@ -960,8 +959,7 @@ export default function ImportPage() {
                 </Table>
               </div>
               <Disclosure open={preparedCsvOpen} onOpenChange={setPreparedCsvOpen} className="rounded-lg border p-3">
-                <DisclosureTrigger className="cursor-pointer font-medium">{tr("import-prepared-csv")}</DisclosureTrigger><DisclosureContent>
-                <p className="mt-2 text-xs text-muted-foreground">{tr("import-prepared-csv-hint")}</p>
+                <DisclosureTrigger className="cursor-pointer font-medium">{tr("import-prepared-csv")}<Hint id="import-prepared-csv-hint" /></DisclosureTrigger><DisclosureContent>
                 <pre className="mt-2 max-h-[300px] overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-3 text-xs">
                   {preview.csv}
                 </pre>

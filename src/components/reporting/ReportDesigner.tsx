@@ -8,9 +8,10 @@ import { useTranslation, translateError } from "@/i18n";
 import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { TabsContent } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -208,7 +209,6 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
       </DropdownMenuContent></DropdownMenu>}
       <Button variant="outline" disabled={busy} onClick={cancel}><X aria-hidden="true" />{t(dirty ? "common-discard" : "common-cancel")}</Button>
     </div>
-    {definition && !canSave && <p className={uiText.help}>{t("reports-copy-help")}</p>}
     {!definition && <p className="rounded-lg border border-dashed p-8 text-sm text-muted-foreground">{t("reports-author-empty")}</p>}
     {asset && definition && <>
       {history && <section className="space-y-2 rounded-lg border p-4"><h3 className="font-medium">{t("reports-history")}</h3>{versions.length === 0 && <p className="text-sm">{t("reports-no-versions")}</p>}{versions.map((version) => <div key={version.version} className="flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -226,8 +226,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         }
       }}>
         <DialogContent className="overflow-y-auto sm:max-w-4xl">
-        <DialogHeader><DialogTitle>{t(source.section === SourceSection.Report ? "reports-edit-definition" : "reports-edit-charts")}</DialogTitle>
-        <DialogDescription>{t("reports-source-help")}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle className="flex items-center gap-1.5">{t(source.section === SourceSection.Report ? "reports-edit-definition" : "reports-edit-charts")}<Hint id="reports-source-help" /></DialogTitle></DialogHeader>
         <Textarea disabled={busy} aria-label={t("reports-edit-definition")} aria-invalid={!!source.error} aria-describedby={source.error ? "report-source-error" : undefined} className="min-h-[28rem] font-mono text-sm" spellCheck={false} value={source.text} onChange={(event) => setSource({ ...source, text: event.target.value, error: "" })} />
         {source.error && <p id="report-source-error" role="alert" className="text-sm text-destructive-text">{source.error}</p>}
         <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={applySource}>{t("reports-apply-definition")}</Button><Button variant="outline" disabled={busy} onClick={async () => { if (await confirmUnsavedChanges(sourceDirty)) setSource(null); }}>{t("reports-discard-source")}</Button></div>
@@ -247,7 +246,10 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         <div className="layout-panels grid items-start gap-6">
         <div className="min-w-0 space-y-4">
         <TabsContent key={tab} value={tab}><Card className="py-4"><CardContent className="px-4"><fieldset disabled={busy || archived} className="min-w-0 space-y-4 disabled:opacity-70">
-          <div className="space-y-1"><h2 className="font-semibold">{t(`reports-step-${tab}`)}</h2><p className={uiText.help}>{t(`reports-editor-${tab}-help`)}</p></div>
+          <div className="space-y-1"><h2 className="flex items-center gap-1.5 font-semibold">
+            {t(`reports-step-${tab}`)}
+            <Hint id={tab === EditorTab.Sql ? "reports-editor-sql-help" : tab === EditorTab.Charts ? "reports-editor-charts-help" : tab === EditorTab.Controls ? "reports-editor-controls-help" : "reports-editor-save-help"} />
+          </h2></div>
           {tab === EditorTab.Sql && <>
             {selectedDataset && <DatasetEditor key={query?.key ?? asset.summary.id} profile={profile} dataset={selectedDataset} onChange={updateDataset} onRun={runDataset} running={busy} error={queryErrors[query?.key ?? asset.summary.id]} showViewPeriodSettings={!dashboard} />}
             {dashboard && <EditorSection className="space-y-3" title={<>{t("reports-advanced-queries")}</>}>
@@ -267,12 +269,11 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
           {dashboard && tab === EditorTab.Controls && <DashboardEditor section={EditorTab.Controls} profile={profile} dashboard={dashboard} datasets={querySnapshots(dashboard.queries)} dashboards={assets.filter((a) => a.kind === AssetKind.Dashboard && a.published_version > 0 && !a.archived)} onChange={(Dashboard) => change({ schema_version: 1, content: { Dashboard } })} />}
           {tab === EditorTab.Save && <>
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{t("reports-report-settings")}</h2><span className={uiText.help} role="status">{t(archived ? "reports-archived" : !asset.summary.id ? "reports-temporary" : asset.summary.published_version === 0 ? "reports-status-unpublished" : "reports-status-published", { version: asset.summary.published_version })}{publishedFingerprint !== null && fingerprint !== publishedFingerprint ? ` · ${t("reports-status-changes")}` : ""}{dirty ? ` · ${t("reports-unsaved")}` : ""}</span></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-1.5 font-semibold">{t("reports-report-settings")}<Hint id="reports-draft-help" /></h2><span className={uiText.help} role="status">{t(archived ? "reports-archived" : !asset.summary.id ? "reports-temporary" : asset.summary.published_version === 0 ? "reports-status-unpublished" : "reports-status-published", { version: asset.summary.published_version })}{publishedFingerprint !== null && fingerprint !== publishedFingerprint ? ` · ${t("reports-status-changes")}` : ""}{dirty ? ` · ${t("reports-unsaved")}` : ""}</span></div>
         <fieldset disabled={busy || archived || source !== null} className="space-y-3">
           <TextField label={t("reports-name")} value={dashboard?.title ?? ("Dataset" in definition.content ? definition.content.Dataset.title : "")} onChange={(title) => change(dashboard ? { ...definition, content: { Dashboard: { ...dashboard, title, panels: dashboard.panels.map((panel) => panel.title === dashboard.title ? { ...panel, title } : panel) } } } : "Dataset" in definition.content ? { ...definition, content: { Dataset: { ...definition.content.Dataset, title } } } : definition)} />
           <TextField label={t("reports-description")} value={dashboard?.description ?? ("Dataset" in definition.content ? definition.content.Dataset.description : "")} onChange={(description) => change(dashboard ? { ...definition, content: { Dashboard: { ...dashboard, description } } } : "Dataset" in definition.content ? { ...definition, content: { Dataset: { ...definition.content.Dataset, description } } } : definition)} />
         </fieldset>
-        <p className={uiText.hint}>{t("reports-draft-help")}</p>
       </div>
 
           </>}
@@ -280,11 +281,10 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         {tab !== EditorTab.Save && <Button className="w-full" variant="outline" disabled={busy} onClick={() => setTab(editorTabs[editorTabs.indexOf(tab) + 1] ?? EditorTab.Save)}>{t("reports-next-step", { step: t(`reports-step-${editorTabs[editorTabs.indexOf(tab) + 1] ?? EditorTab.Save}`) })}</Button>}
         </div>
         <section className="min-w-0 space-y-4 xl:sticky xl:top-4" aria-label={t("reports-preview")}>
-          <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">{t("reports-preview")}</h2><p className={uiText.hint}>{t("reports-live-preview-help")}</p></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="flex items-center gap-1.5 font-semibold">{t("reports-preview")}<Hint id="reports-live-preview-help" />{preview && <Hint id="reports-preview-help" />}</h2></div>
             <Button variant="outline" disabled={busy || archived} onClick={() => void perform(async () => { const result = previewCurrent(); if (result) { setPreview(result); setPreviewRefresh((value) => value + 1); } })}>{t("reports-preview-filters")}</Button>
           </div>
           {preview ? <>
-            <p className={uiText.hint}>{t("reports-preview-help")}</p>
             {"Dataset" in preview.definition.content ? <DatasetPreview key={`${preview.summary.id}:${preview.summary.draft_revision}:${previewRefresh}`} asset={preview} onFiltersChange={rememberPreviewFilters} onViewPeriodChange={rememberPreviewPeriod} />
               : <DashboardViewer key={`${preview.summary.id}:${preview.summary.draft_revision}`} asset={preview} refresh={previewRefresh} preview onSelectionChange={rememberPreviewSelection} onViewPeriodChange={rememberPreviewPeriod} onRefresh={() => setPreviewRefresh((value) => value + 1)} onOpen={() => setNotice(t("reports-preview-navigation"))} />}
           </> : (tab === EditorTab.Sql || !dashboard
@@ -315,16 +315,16 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
             const path = await save({ defaultPath: "report.csv", filters: [{ name: "CSV", extensions: ["csv"] }] });
             if (path && alive.current) await writeTextFile(path, "\uFEFF" + resultCsv(result, result.columns.map((column) => column.name)));
           })}>{t("reports-export-data")}</Button>
-          <Button variant="outline" disabled={busy || archived || source !== null || !canSave} onClick={() => void perform(async () => { if (await saveCurrent()) setNotice(t("reports-draft-saved")); })}>{t(asset.summary.id ? "reports-save-changes" : "reports-save-report")}</Button>
-          {asset.summary.id && <Button variant="outline" disabled={busy || source !== null} onClick={() => void perform(async () => {
+          <Button variant="outline" disabled={busy || archived || source !== null || !canSave} onClick={() => void perform(async () => { if (await saveCurrent()) setNotice(t("reports-draft-saved")); })}>{t(asset.summary.id ? "reports-save-changes" : "reports-save-report")}</Button>{!busy && !source && <Hint id="reports-storage-help" />}
+          {asset.summary.id && <><Button variant="outline" disabled={busy || source !== null} onClick={() => void perform(async () => {
             const next = await api.saveReportDraft({ profile_name: profile, asset_id: "" }, 0, definition);
             if (alive.current) { adopt(next); await reload(); setNotice(t("reports-draft-saved")); }
-          })}>{t("reports-save-as-new")}</Button>}
+          })}>{t("reports-save-as-new")}</Button>{!canSave && <Hint id="reports-copy-help" className="self-center" />}</>}
           {canPublish && <Button disabled={busy || archived || source !== null || dirty || !asset.summary.id} onClick={() => void perform(async () => {
             const next = await api.publishReport(reference, asset.summary.draft_revision);
             if (alive.current) { adopt(next); setNotice(t("reports-published")); await reload(); if (dashboard) onPublished?.(next.summary.id); }
           })}>{t("reports-publish")}</Button>}
-          <span className={uiText.hint}>{t(busy ? "reports-author-working" : source ? "reports-author-apply-before-save" : "reports-storage-help")}</span>
+          {(busy || source) && <span className={uiText.hint}>{t(busy ? "reports-author-working" : "reports-author-apply-before-save")}</span>}
         </div>
       </div>
     </>}

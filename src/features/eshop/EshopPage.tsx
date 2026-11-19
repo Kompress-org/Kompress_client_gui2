@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Hint } from "@/components/ui/hint";
 import { formatLocalDateTime } from "@/lib/temporal";
 import { Resolution, type Conflict, type Resource, type SyncResult, type Workspace } from "./api";
 
@@ -78,7 +79,7 @@ function EshopScope({ profile }: { profile: string }) {
     } catch (error) { setError(translateError(error)); }
   }
   return <PageLayout>
-    <PageHeader title={tr("eshop-title")} description={tr("eshop-description")} />
+    <PageHeader title={<>{tr("eshop-title")}{workspace?.enabled && !blocked && workspace.credential_configured && manage && <Hint id="eshop-mapping-help" />}</>} hint="eshop-description" />
     {profile && <ModuleNotice state={modules} module="eshop" />}
     {!profile && <p>{tr("modules-choose-profile")}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
@@ -95,14 +96,13 @@ function EshopScope({ profile }: { profile: string }) {
       </fieldset>}
       {workspace.credential_configured && <>
         <div className="flex flex-wrap gap-3">
-          <Button disabled={busy} onClick={() => void run(synchronize)}>{tr("eshop-sync")}</Button>
+          <div className="flex items-center gap-1.5"><Button disabled={busy} onClick={() => void run(synchronize)}>{tr("eshop-sync")}</Button><Hint id="eshop-offline-help" /></div>
           <Button variant="outline" disabled={busy} onClick={() => void load()}>{tr("msg-refresh")}</Button>
           <a className="underline self-center" href={workspace.endpoint} target="_blank" rel="noreferrer">{tr("eshop-open")}</a>
           {manage && workspace.bindings.length < workspace.resources.length && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
             accept(await api.eshopCreateTables(profile));
           })}>{tr("eshop-starter")}</Button>}
         </div>
-        <p className="text-sm text-muted-foreground">{tr("eshop-offline-help")}</p>
         {(workspace.pending > 0 || workspace.next_retry_at) && <FeedbackAlert tone="warning">
           {tr("eshop-pending", { count: workspace.pending })}
           {workspace.next_retry_at && ` ${tr("eshop-next-retry", { time: formatLocalDateTime(workspace.next_retry_at) })}`}
@@ -116,7 +116,7 @@ function EshopScope({ profile }: { profile: string }) {
             </div>;
           })}
         </div>}
-        <div className="space-y-2">{manage && <p className="text-sm text-muted-foreground">{tr("eshop-mapping-help")}</p>}
+        <div className="space-y-2">
           {workspace.resources.map(resource => {
             const binding = workspace.bindings.find(b => b.resource === resource.name);
             const table = workspace.tables.find(t => t.id === binding?.table_id);
@@ -163,7 +163,7 @@ function EshopScope({ profile }: { profile: string }) {
               if (alive.current) setImage(uploaded.filename);
             });
           }} />
-          {image && <><p>{tr("eshop-image-help")}</p><Input readOnly value={image} onFocus={event => event.target.select()} /></>}
+          {image && <div className="flex items-center gap-1.5"><Input aria-label={tr("gui-filename")} readOnly value={image} onFocus={event => event.target.select()} /><Hint id="eshop-image-help" /></div>}
         </fieldset>
       </>}
     </>}

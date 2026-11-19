@@ -5,6 +5,7 @@ import { api } from "@/api/tauri";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
@@ -16,7 +17,7 @@ function CompanyAttribution({ sources }: { sources: CompanySource[] }) {
   return <>{sources.map((source) => <span key={source}>
     {source === CompanySource.SlovakRpo ? <>{uiMessage("ui-message-830ed8e29e6b")} <a className="underline" href="https://rpo.minv.sk/" target="_blank" rel="noreferrer">rpo.minv.sk</a></>
       : source === CompanySource.CzechAres ? <>{uiMessage("ui-message-8f63d35f56fa")} <a className="underline" href="https://ares.gov.cz/" target="_blank" rel="noreferrer">ares.gov.cz</a></>
-      : source === CompanySource.Manual ? tr("companies-manual") : <>GLEIF · <a className="underline" href="https://www.gleif.org/" target="_blank" rel="noreferrer">gleif.org</a> · CC0 · {tr("companies-lei-coverage")}</>}
+      : source === CompanySource.Manual ? tr("companies-manual") : <>GLEIF<Hint id="companies-lei-coverage" /> · <a className="underline" href="https://www.gleif.org/" target="_blank" rel="noreferrer">gleif.org</a> · CC0</>}
     {" "}
   </span>)}</>;
 }

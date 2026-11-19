@@ -7,6 +7,7 @@ import { advanceGeneration } from "@/features/connection_management/context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Hint } from "@/components/ui/hint";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { translateError } from "@/i18n";
 import { sshAuth, type RegisteredKey } from "./api";
@@ -31,9 +32,8 @@ export function SshKeysPanel() {
   }
   async function refresh() { setKeys(await sshAuth.list()); setLoaded(true); }
   return <Card>
-    <CardHeader><CardTitle>{uiMessage("ui-message-947defa08ef0")}</CardTitle></CardHeader>
+    <CardHeader><CardTitle className="flex items-center gap-1.5">{uiMessage("ui-message-947defa08ef0")}<Hint id="ui-message-dc252c4395ab" /></CardTitle></CardHeader>
     <CardContent className="space-y-4">
-      <p>{uiMessage("ui-message-dc252c4395ab")}</p>
       {error && <p role="alert" className="text-destructive-text">{error}</p>}
       {message && <p role="status">{message}</p>}
       <Label htmlFor="ssh-current-password">{uiMessage("ui-message-e478801c31ae")}</Label>

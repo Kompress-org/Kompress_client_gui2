@@ -3,7 +3,8 @@ import { translate as uiMessage } from "@/i18n";
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint } from "@/components/ui/hint";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -65,8 +66,7 @@ export function SensitiveActionVerification({ onChanged }: { onChanged?: (settin
 
   return <Card>
     <CardHeader>
-      <CardTitle>{uiMessage("ui-message-cc783a211e2a")}</CardTitle>
-      <CardDescription>{uiMessage("ui-message-11cde915c598")}</CardDescription>
+      <CardTitle className="flex items-center gap-1.5">{uiMessage("ui-message-cc783a211e2a")}<Hint id="ui-message-11cde915c598" /></CardTitle>
     </CardHeader>
     <CardContent className="space-y-4">
       {error && <ErrorAlert>{error}</ErrorAlert>}

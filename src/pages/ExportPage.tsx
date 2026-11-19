@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
@@ -16,8 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FileOutput, Download, Eye, ShieldCheck } from "lucide-react";
-import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { Hint } from "@/components/ui/hint";
 
 export default function ExportPage() {
   const ws = useWorkspace();
@@ -80,7 +80,7 @@ export default function ExportPage() {
       <PageHeader
         icon={<FileOutput className="h-6 w-6 text-primary-text" />}
         title={tr("export-title")}
-        description={tr("gui-preview-and-safely-export-the-table-to-a-csv-file-non-o")}
+        hint="gui-preview-and-safely-export-the-table-to-a-csv-file-non-o"
       />
       {error && (
         <ErrorAlert descriptionClassName="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
@@ -95,10 +95,7 @@ export default function ExportPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>{tr("builder-preview-th-source")}</CardTitle>
-          <CardDescription>
-            {tr("gui-profile-and-table-comma-separated-for-multi-table-expor")}
-          </CardDescription>
+          <CardTitle className="flex items-center gap-1.5">{tr("builder-preview-th-source")}<Hint id="gui-profile-and-table-comma-separated-for-multi-table-expor" /></CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="layout-fields grid gap-2">
@@ -122,16 +119,13 @@ export default function ExportPage() {
               />
             </div>
             <div className="space-y-1">
-              <Label>{tr("gui-table-s")}</Label>
+              <Label className="flex items-center gap-1.5">{tr("gui-table-s")}<Hint id="gui-comma-separated-for-multi-table-export-table-header-row" /></Label>
               <Input
                 value={tableName}
                 onChange={(e) => setTableName(e.target.value)}
                 placeholder={tr("gui-e-g-invoices-or-a-b")}
                 className="font-mono text-xs"
               />
-              <p className={uiText.hint}>
-                {tr("gui-comma-separated-for-multi-table-export-table-header-row")}
-              </p>
             </div>
           </div>
           <Label className="flex items-center gap-2 text-sm">
@@ -241,10 +235,8 @@ export default function ExportPage() {
           <CardTitle className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4" />
             {tr("gui-destination")}
+            <Hint id="gui-non-overwriting-safe-export-create-new-guard-and-portab" />
           </CardTitle>
-          <CardDescription>
-            {tr("gui-non-overwriting-safe-export-create-new-guard-and-portab")}
-          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="space-y-1">
@@ -262,7 +254,7 @@ export default function ExportPage() {
             </div>
           </div>
           <div className="space-y-1">
-            <Label>{tr("gui-filename")}</Label>
+            <Label className="flex items-center gap-1.5">{tr("gui-filename")}<Hint id="gui-portable-filename-only-no-path-separators-server-stream" /></Label>
             <div className="flex flex-wrap gap-2">
               <Input
                 value={filename}
@@ -275,9 +267,6 @@ export default function ExportPage() {
                 {tr("nav-export")}
               </Button>
             </div>
-            <p className={uiText.hint}>
-              {tr("gui-portable-filename-only-no-path-separators-server-stream")}
-            </p>
           </div>
         </CardContent>
       </Card>

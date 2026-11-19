@@ -3,6 +3,7 @@ import { translate as uiMessage } from "@/i18n";
 import { useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -32,7 +33,6 @@ export function AgentSelector({ value, onChange, disabled = false, id }: {
     finally { pending.current = false; setBusy(false); }
   }
   return <div className="space-y-2">
-    <p className="text-sm text-muted-foreground">{uiMessage("ui-message-43bda8f52653")}</p>
     {result && <div id={`${id}-agent-status`} role="status" className="flex items-start gap-2 text-sm">
       <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success-text" />
       <div className="min-w-0 space-y-1">
@@ -43,14 +43,14 @@ export function AgentSelector({ value, onChange, disabled = false, id }: {
     <details className="rounded border p-3">
       <summary className="cursor-pointer text-sm">{uiMessage("ui-message-4e1396dc5b30")}</summary>
       <div className="space-y-2 pt-3">
-        <Label htmlFor={`${id}-socket`}>{uiMessage("ui-message-d335e1cc1a56")}</Label>
+        <div className="flex items-center gap-1.5"><Label htmlFor={`${id}-socket`}>{uiMessage("ui-message-d335e1cc1a56")}</Label><Hint id="ui-message-18a62d790ecf" /></div>
         <Input id={`${id}-socket`} value={value.agent.socket ?? ""} disabled={disabled || busy}
           placeholder={result?.socket ?? uiMessage("ui-message-3dc51e8c94da")} aria-describedby={`${id}-socket-help`}
           onChange={(e) => { setLoaded(null); setError(""); onChange({ fingerprint: "", agent: { socket: e.target.value || null } }); }} />
-        <p id={`${id}-socket-help`} className="text-sm text-muted-foreground">{uiMessage("ui-message-18a62d790ecf")}</p>
+        <p id={`${id}-socket-help`} className="sr-only">{uiMessage("ui-message-18a62d790ecf")}</p>
       </div>
     </details>
-    <Button type="button" variant="outline" disabled={disabled || busy} onClick={() => void load()}>{busy ? uiMessage("ui-message-c902f01addd5") : uiMessage("ui-message-5049238293f8")}</Button>
+    <div className="flex items-center gap-1.5"><Button type="button" variant="outline" disabled={disabled || busy} onClick={() => void load()}>{busy ? uiMessage("ui-message-c902f01addd5") : uiMessage("ui-message-5049238293f8")}</Button><Hint id="ui-message-43bda8f52653" /></div>
     <Label htmlFor={`${id}-key`}>{uiMessage("ui-message-911699c76d4a")}</Label>
     <Select value={value.fingerprint} onValueChange={(fingerprint) => onChange({ ...value, fingerprint })} disabled={disabled || busy || !keys.length}>
       <SelectTrigger id={`${id}-key`} className="w-full min-w-0 [&_[data-slot=select-value]]:truncate" title={value.fingerprint || uiMessage("ui-message-68bb8fb8bfd3")}><SelectValue placeholder={uiMessage("ui-message-68bb8fb8bfd3")} /></SelectTrigger>

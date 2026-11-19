@@ -3,8 +3,9 @@ import { translate as uiMessage } from "@/i18n";
 import { useEffect, useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Hint } from "@/components/ui/hint";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,10 +45,9 @@ function RequirementGroup({ id, index, group, disabled, onChange, onRemove }: {
   useUiLanguage();
   return <div className="space-y-3 rounded border p-3">
     <div className="flex items-center justify-between gap-2">
-      <p className="text-sm font-medium">{index > 0 ? uiMessage("security-alternative", { number: index + 1 }) : uiMessage("ui-message-ca5de6f1ce2a")}</p>
+      <p className="flex items-center gap-1.5 text-sm font-medium">{index > 0 ? uiMessage("security-alternative", { number: index + 1 }) : uiMessage("ui-message-ca5de6f1ce2a")}<Hint id="ui-message-39af172a327b" /></p>
       <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onRemove}>{uiMessage("bank-remove")}</Button>
     </div>
-    <p className="text-sm text-muted-foreground">{uiMessage("ui-message-39af172a327b")}</p>
     <div className="grid gap-2 sm:grid-cols-3">
       {allMethods.map(method => {
         const checkboxId = `${id}-group-${index}-${method}`;
@@ -69,8 +69,8 @@ function RequirementGroup({ id, index, group, disabled, onChange, onRemove }: {
   </div>;
 }
 
-function PolicyEditor({ id, title, description, value, sensitive, disabled, onChange }: {
-  id: string; title: string; description: string; value: AuthenticationPolicy | null;
+function PolicyEditor({ id, title, value, sensitive, disabled, onChange }: {
+  id: string; title: string; value: AuthenticationPolicy | null;
   sensitive: boolean; disabled: boolean; onChange: (policy: AuthenticationPolicy) => void;
 }) {
   useUiLanguage();
@@ -79,12 +79,11 @@ function PolicyEditor({ id, title, description, value, sensitive, disabled, onCh
 
   return <Card>
     <CardHeader>
-      <CardTitle>{title}</CardTitle>
-      <CardDescription>{description}</CardDescription>
+      <CardTitle className="flex items-center gap-1.5">{title}<Hint id={sensitive ? "ui-message-e3ce26e5894d" : "ui-message-d762b5e116f9"} /><Hint id="ui-message-503321ee3c0f" />{!sensitive && groups.length > 0 && <Hint id="ui-message-cf11ce6248fd" />}</CardTitle>
     </CardHeader>
     <CardContent className="space-y-4">
       {groups.length === 0
-        ? <div className="rounded border border-dashed p-3"><p className="font-medium">{uiMessage("ui-message-e9decc76b599")}</p><p className="text-sm text-muted-foreground">{uiMessage("ui-message-4c6d80cb293b")}</p></div>
+        ? <div className="rounded border border-dashed p-3"><p className="font-medium">{uiMessage("ui-message-e9decc76b599")}</p></div>
         : groups.map((group, index) => <RequirementGroup
           key={index}
           id={id}
@@ -105,8 +104,6 @@ function PolicyEditor({ id, title, description, value, sensitive, disabled, onCh
         </Button>
         {groups.length > 0 && <Button type="button" variant="ghost" disabled={disabled} onClick={() => onChange(emptyPolicy())}>{uiMessage("ui-message-3ba78d791780")}</Button>}
       </div>
-      <p className="text-sm text-muted-foreground">{uiMessage("ui-message-503321ee3c0f")}</p>
-      {!sensitive && groups.length > 0 && <p className="text-sm">{uiMessage("ui-message-cf11ce6248fd")}</p>}
       {invalidPolicy(value, sensitive) && <p role="alert" className="text-sm text-destructive-text">{uiMessage("ui-message-bb9fed8e0443")}</p>}
     </CardContent>
   </Card>;
@@ -199,8 +196,7 @@ export default function SignInRequirementsSection() {
 
   return <Card data-testid="server-security-policy">
     <CardHeader>
-      <CardTitle>{uiMessage("perm-sign-in-requirements")}</CardTitle>
-      <CardDescription>{uiMessage("ui-message-d12a61535259")}</CardDescription>
+      <CardTitle className="flex items-center gap-1.5">{uiMessage("perm-sign-in-requirements")}<Hint id="ui-message-d12a61535259" /></CardTitle>
     </CardHeader>
     <CardContent className="space-y-4">
       {error && <ErrorAlert>{error}</ErrorAlert>}
@@ -219,7 +215,6 @@ export default function SignInRequirementsSection() {
         <PolicyEditor
           id={`${id}-login`}
           title={uiMessage("ui-message-109356d2cabc")}
-          description={uiMessage("ui-message-d762b5e116f9")}
           value={draft.login_policy}
           sensitive={false}
           disabled={busy || !canEdit}
@@ -228,7 +223,6 @@ export default function SignInRequirementsSection() {
         <PolicyEditor
           id={`${id}-sensitive`}
           title={uiMessage("ui-message-cc783a211e2a")}
-          description={uiMessage("ui-message-e3ce26e5894d")}
           value={draft.sensitive_policy}
           sensitive
           disabled={busy || !canEdit}
@@ -236,8 +230,7 @@ export default function SignInRequirementsSection() {
         />
         <Card>
           <CardHeader>
-            <CardTitle>{uiMessage("ui-message-287728823d3d")}</CardTitle>
-            <CardDescription>{uiMessage("ui-message-df5ef0b57e5f")}</CardDescription>
+            <CardTitle className="flex items-center gap-1.5">{uiMessage("ui-message-287728823d3d")}<Hint id="ui-message-df5ef0b57e5f" /></CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <div className="flex items-center gap-2 sm:col-span-2">

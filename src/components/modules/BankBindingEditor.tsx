@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { BANK_BINDINGS_TABLE, Bank, Flow, SourceKind, bankNames,
@@ -8,10 +8,11 @@ import { assessSearchHit } from "@/lib/forms/searchHit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
+import { Hint } from "@/components/ui/hint";
 
 const selectClass = "h-9 w-full rounded-md border bg-background px-3 text-sm";
 export function BankSelect({ label, value, options, onChange, optional = false, disabled = false }: {
-  label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void; optional?: boolean; disabled?: boolean;
+  label: ReactNode; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void; optional?: boolean; disabled?: boolean;
 }) {
   return <label className="grid gap-1 text-sm">{label}<select disabled={disabled} className={selectClass} value={value} onChange={(event) => onChange(event.target.value)}>
     <option value="">{tr(optional ? "bank-none" : "bank-select")}</option>
@@ -75,16 +76,14 @@ export function BankBindingEditor({ profile, initial, tables, busy, onSave, onCa
         <BankSelect label="IBAN" value={draft.iban_column_id} options={columns(draft.account_table_id)} onChange={(iban_column_id) => update({ iban_column_id })} />
         <BankSelect label={tr("bank-currency")} value={draft.currency_column_id} options={columns(draft.account_table_id)} onChange={(currency_column_id) => update({ currency_column_id })} />
         <label className="grid gap-1 text-sm">{tr("bank-ledger-start")}<Input type="date" required value={draft.ledger_start_date} onChange={(event) => update({ ledger_start_date: event.target.value })} /></label>
-        <label className="grid gap-1 text-sm">{tr("bank-ledger-opening")}<Input required inputMode="decimal" value={openingBalance} onChange={(event) => setOpeningBalance(event.target.value)} /></label>
+        <label className="grid gap-1 text-sm"><span className="flex items-center gap-1.5">{tr("bank-ledger-opening")}<Hint id="bank-opening-help" /></span><Input required inputMode="decimal" value={openingBalance} onChange={(event) => setOpeningBalance(event.target.value)} /></label>
       </div>
-      <p className="text-sm text-muted-foreground">{tr("bank-opening-help")}</p>
-      <p className="text-sm text-muted-foreground">{tr("bank-invoice-amount-help")}</p>
       {draft.sources.map((source, index) => <div key={index} className="grid gap-3 rounded-md border p-3">
         <div className="flex items-center justify-between"><strong>{tr(`bank-kind-${source.kind}`)}</strong><Button type="button" variant="outline" onClick={() => update({ sources: draft.sources.filter((_, i) => i !== index) })}>{tr("bank-remove")}</Button></div>
         <div className="grid gap-3 md:grid-cols-3">
           <BankSelect label={tr("bank-table")} value={source.table_id} options={tableOptions} onChange={(table_id) => updateSource(index, { table_id, amount_column_id: "", date_column_id: "", reference_column_id: "", counterparty_column_id: "", account_column_id: "", currency_column_id: "", credit_column_id: "" })} />
           {([['amount_column_id', 'bank-amount'], ['credit_column_id', 'bank-credit-column'], ['date_column_id', 'bank-booking-date'], ['reference_column_id', 'bank-reference'], ['counterparty_column_id', 'bank-counterparty'], ['account_column_id', 'bank-account-link'], ['currency_column_id', 'bank-currency']] as const).filter(([key]) => key !== "credit_column_id" || source.flow === Flow.DebitCredit).map(([key, label]) =>
-            <BankSelect key={key} label={tr(label)} value={source[key]} options={columns(source.table_id)} optional={key !== "amount_column_id" && key !== "date_column_id"} onChange={(value) => updateSource(index, { [key]: value })} />)}
+            <BankSelect key={key} label={source.kind === SourceKind.Invoice && key === "amount_column_id" ? <span className="flex items-center gap-1.5">{tr(label)}<Hint id="bank-invoice-amount-help" /></span> : tr(label)} value={source[key]} options={columns(source.table_id)} optional={key !== "amount_column_id" && key !== "date_column_id"} onChange={(value) => updateSource(index, { [key]: value })} />)}
           <BankSelect label={tr("bank-direction")} value={String(source.flow)} options={[1, 2, 3, 4].map((flow) => ({ value: String(flow), label: tr(`bank-flow-${flow}`) }))} onChange={(value) => updateSource(index, { flow: Number(value) as SourceBinding["flow"], credit_column_id: value === "4" ? source.credit_column_id : "" })} />
         </div>
       </div>)}
