@@ -107,7 +107,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           <span className="font-medium">{journal.name} · {t(journal.closed ? "accounting-closed" : "accounting-open")}</span>
           <span>{t("accounting-debit")}: {journal.totalDebit} {journal.currency} · {t("accounting-credit")}: {journal.totalCredit} {journal.currency}</span>
-          {!isBalanced(journal.balance) && <span className="text-destructive">{t("accounting-journal-difference", { amount: journal.balance, currency: journal.currency })}</span>}
+          {!isBalanced(journal.balance) && <span className="text-destructive-text">{t("accounting-journal-difference", { amount: journal.balance, currency: journal.currency })}</span>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {journalSources(journal.lines).map((source) => <Button key={`${source.table}:${source.id}`} variant="outline" size="sm" disabled={!permitsTable(auth.permissions, profile, source.table, "read")} onClick={() => openSource(source)}>{source.table} · {source.id}</Button>)}
@@ -126,7 +126,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
       disabled={disabled}
       onConfirm={() => void perform()}
     >
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
     </ConfirmDialog>
   </section>;
 }

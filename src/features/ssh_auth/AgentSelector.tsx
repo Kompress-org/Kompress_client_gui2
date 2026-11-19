@@ -56,6 +56,6 @@ export function AgentSelector({ value, onChange, disabled = false, id }: {
       <SelectTrigger id={`${id}-key`} className="w-full min-w-0 [&_[data-slot=select-value]]:truncate" title={value.fingerprint || uiMessage("ui-message-68bb8fb8bfd3")}><SelectValue placeholder={uiMessage("ui-message-68bb8fb8bfd3")} /></SelectTrigger>
       <SelectContent className="max-w-[calc(100vw-2rem)]">{keys.map((key) => <SelectItem key={key.fingerprint} value={key.fingerprint}><span className="break-all">{key.fingerprint}</span></SelectItem>)}</SelectContent>
     </Select>
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
   </div>;
 }

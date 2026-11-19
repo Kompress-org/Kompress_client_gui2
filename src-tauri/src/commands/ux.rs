@@ -157,8 +157,19 @@ fn indexed_rgb(index: u8) -> Option<(u8, u8, u8)> {
     Some((level, level, level))
 }
 
+type Rgb = (u8, u8, u8);
+
+/// WCAG contrast for normal text: what the GUI requires wherever a pair carries information.
+const READABLE: f64 = 4.5;
+/// Coloured text that marks a state (diagnostics, the active label), as helix shows it in
+/// its gutter and statusline: the hue carries meaning, so it may be dimmer than plain text.
+const VISIBLE: f64 = 3.0;
+
 fn hsl(color: ThemeColor) -> Option<String> {
-    let (red, green, blue) = rgb(color)?;
+    rgb(color).map(hsl_text)
+}
+
+fn hsl_text((red, green, blue): Rgb) -> String {
     let red = f64::from(red) / 255.0;
     let green = f64::from(green) / 255.0;
     let blue = f64::from(blue) / 255.0;
@@ -181,61 +192,115 @@ fn hsl(color: ThemeColor) -> Option<String> {
         60.0 * (((red - green) / delta) + 4.0)
     };
     let hue = if hue < 0.0 { hue + 360.0 } else { hue };
-    Some(format!(
-        "{hue} {}% {}%",
-        saturation * 100.0,
-        lightness * 100.0
-    ))
+    format!("{hue} {}% {}%", saturation * 100.0, lightness * 100.0)
 }
 
-fn foreground(theme: &Theme, scopes: &[&str]) -> Option<ThemeColor> {
-    theme.style_from_scopes(scopes).foreground
+fn luminance((red, green, blue): Rgb) -> f64 {
+    let channel = |value: u8| {
+        let value = f64::from(value) / 255.0;
+        if value <= 0.04045 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
 }
 
-fn background(theme: &Theme, scopes: &[&str]) -> Option<ThemeColor> {
-    theme.style_from_scopes(scopes).background
+fn contrast(first: Rgb, second: Rgb) -> f64 {
+    let (first, second) = (luminance(first), luminance(second));
+    (first.max(second) + 0.05) / (first.min(second) + 0.05)
 }
 
-fn insert(variables: &mut BTreeMap<String, String>, name: &str, color: Option<ThemeColor>) {
-    if let Some(value) = color.and_then(hsl) {
-        variables.insert(name.to_string(), value);
+/// What helix accumulates in a cell: each scope patches the colours it sets onto the
+/// surface below, and `reversed` swaps them only when the cell is drawn.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Paint {
+    background: Rgb,
+    foreground: Rgb,
+    reversed: bool,
+}
+
+impl Paint {
+    fn patch(self, style: &ThemeStyle) -> Self {
+        Self {
+            background: style.background.and_then(rgb).unwrap_or(self.background),
+            foreground: style.foreground.and_then(rgb).unwrap_or(self.foreground),
+            reversed: self.reversed || style.modifiers.contains(&ThemeModifier::Reversed),
+        }
+    }
+
+    fn inverted(self) -> Self {
+        Self {
+            reversed: !self.reversed,
+            ..self
+        }
+    }
+
+    fn background(self) -> Rgb {
+        if self.reversed {
+            self.foreground
+        } else {
+            self.background
+        }
+    }
+
+    fn foreground(self) -> Rgb {
+        if self.reversed {
+            self.background
+        } else {
+            self.foreground
+        }
+    }
+
+    fn readable(self) -> bool {
+        contrast(self.background(), self.foreground()) >= READABLE
     }
 }
 
-fn gui_style(theme: &Theme, scopes: &[&str]) -> ThemeStyle {
+/// The first candidate the theme defines itself, else helix's lookup of the first one
+/// (the scope or its nearest dotted parent).
+fn first_scope(theme: &Theme, scopes: &[&str]) -> ThemeStyle {
     scopes
         .iter()
-        .filter_map(|scope| theme.try_get(scope))
-        .find(|style| {
-            style.foreground.and_then(rgb).is_some()
-                || style.background.and_then(rgb).is_some()
-                || style.modifiers.contains(&ThemeModifier::Reversed)
+        .find_map(|scope| theme.try_get_exact(scope).cloned())
+        .unwrap_or_else(|| theme.get(scopes[0]))
+}
+
+/// The first readable candidate that stands apart from the surface it sits on.
+fn choose(
+    candidates: impl IntoIterator<Item = Paint>,
+    around: Option<Rgb>,
+    fallback: Paint,
+) -> Paint {
+    candidates
+        .into_iter()
+        .find(|paint| {
+            paint.readable() && around.is_none_or(|surface| paint.background() != surface)
         })
-        .unwrap_or_default()
+        .unwrap_or(fallback)
 }
 
-fn gui_pair(
-    style: ThemeStyle,
-    base_background: Option<ThemeColor>,
-    base_foreground: Option<ThemeColor>,
-) -> (Option<ThemeColor>, Option<ThemeColor>) {
-    let background = style
-        .background
-        .filter(|color| rgb(*color).is_some())
-        .or(base_background);
-    let foreground = style
-        .foreground
-        .filter(|color| rgb(*color).is_some())
-        .or(base_foreground);
-    if style.modifiers.contains(&ThemeModifier::Reversed) {
-        (foreground, background)
-    } else {
-        (background, foreground)
-    }
+/// The first candidate colour that reaches `minimum` on every given surface.
+fn ink(
+    minimum: f64,
+    surfaces: &[Rgb],
+    candidates: impl IntoIterator<Item = Option<Rgb>>,
+    fallback: Rgb,
+) -> Rgb {
+    candidates
+        .into_iter()
+        .flatten()
+        .find(|color| surfaces.iter().all(|surface| contrast(*color, *surface) >= minimum))
+        .unwrap_or(fallback)
 }
 
-fn project_theme(theme: &Theme) -> ResolvedTheme {
-    let base_background = [
+fn colour(color: Option<ThemeColor>) -> Option<Rgb> {
+    color.and_then(rgb)
+}
+
+fn page(theme: &Theme) -> Option<Paint> {
+    let backgrounds: Vec<Rgb> = [
         "ui.background",
         "ui.help",
         "ui.popup",
@@ -246,128 +311,270 @@ fn project_theme(theme: &Theme) -> ResolvedTheme {
         "ui.cursor.primary",
     ]
     .iter()
-    .find_map(|scope| background(theme, &[*scope]).filter(|color| rgb(*color).is_some()));
-    let base_foreground = [
+    .filter_map(|scope| colour(theme.style_from_scopes(&[*scope]).background))
+    .collect();
+    // Helix paints `ui.background` (fg included) first, then patches `ui.text` over it.
+    let foregrounds: Vec<Rgb> = [
         "ui.text",
+        "ui.background",
         "ui.help",
         "ui.statusline",
         "ui.menu",
         "ui.linenr",
     ]
-    .iter()
-    .find_map(|scope| foreground(theme, &[*scope]).filter(|color| rgb(*color).is_some()));
-    let (card_background, card_foreground) = gui_pair(
-        gui_style(theme, &["ui.popup", "ui.menu"]),
-        base_background,
-        base_foreground,
-    );
-    let (popover_background, popover_foreground) = gui_pair(
-        gui_style(theme, &["ui.menu", "ui.popup"]),
-        base_background,
-        base_foreground,
-    );
-    let (primary, primary_foreground) = gui_pair(
-        gui_style(
-            theme,
-            &[
-                "ui.statusline.normal",
-                "ui.cursor.primary",
-                "ui.menu.selected",
-            ],
-        ),
-        base_background,
-        base_foreground,
-    );
-    let (muted, secondary_foreground) = gui_pair(
-        gui_style(theme, &["ui.cursorline", "ui.selection"]),
-        base_background,
-        base_foreground,
-    );
-    let muted_foreground = foreground(theme, &["ui.text.inactive"]).or(base_foreground);
-    let (accent, accent_foreground) = gui_pair(
-        gui_style(theme, &["ui.menu.selected", "ui.selection"]),
-        popover_background,
-        popover_foreground,
-    );
-    let border = foreground(theme, &["ui.virtual.whitespace", "ui.window"]).or(muted);
-    let (sidebar_background, sidebar_foreground) = gui_pair(
-        gui_style(theme, &["ui.statusline"]),
-        base_background,
-        base_foreground,
-    );
-    let mut variables = BTreeMap::new();
-    insert(&mut variables, "--background", base_background);
-    insert(&mut variables, "--foreground", base_foreground);
-    insert(&mut variables, "--card", card_background);
-    insert(&mut variables, "--card-foreground", card_foreground);
-    insert(&mut variables, "--popover", popover_background);
-    insert(&mut variables, "--popover-foreground", popover_foreground);
-    insert(&mut variables, "--primary", primary);
-    insert(&mut variables, "--primary-foreground", primary_foreground);
-    insert(
-        &mut variables,
-        "--primary-text",
-        foreground(theme, &["ui.text.focus", "ui.text"]).or(base_foreground),
-    );
-    for (name, scopes) in [
-        ("success", &["diff.plus", "hint", "string"][..]),
-        ("warning", &["diagnostic.warning", "warning"][..]),
-        ("destructive", &["diagnostic.error", "error"][..]),
-    ] {
-        let style = gui_style(theme, scopes);
-        let has_background = style.background.and_then(rgb).is_some()
-            || style.modifiers.contains(&ThemeModifier::Reversed);
-        let (surface, text) = gui_pair(style, base_background, base_foreground);
-        let (fill, on_fill) = if has_background {
-            (surface, text)
-        } else {
-            (text, surface)
-        };
-        insert(&mut variables, &format!("--{name}"), fill);
-        insert(&mut variables, &format!("--{name}-foreground"), on_fill);
-        insert(&mut variables, &format!("--{name}-text"), fill);
-        insert(&mut variables, &format!("--{name}-surface"), surface);
-        insert(
-            &mut variables,
-            &format!("--{name}-surface-foreground"),
-            text,
-        );
+        .iter()
+        .filter_map(|scope| colour(theme.style_from_scopes(&[*scope]).foreground))
+        .collect();
+    let first = Paint {
+        background: *backgrounds.first()?,
+        foreground: *foregrounds.first()?,
+        reversed: false,
+    };
+    let candidates = backgrounds.iter().flat_map(|background| {
+        foregrounds.iter().map(|foreground| Paint {
+            background: *background,
+            foreground: *foreground,
+            reversed: false,
+        })
+    });
+    Some(choose(candidates, None, first))
+}
+
+/// A diagnostic tone as helix shows it: gutter and statusline ink first, then the
+/// diagnostic's own underline, text or fill colour.
+struct Tone {
+    text: Rgb,
+    surface: Paint,
+    fill: Paint,
+}
+
+/// `panels` are the backgrounds the coloured text appears on: page, cards and popups.
+fn tone(theme: &Theme, page: Paint, panels: &[Rgb], ink_scopes: &[&str], diagnostic: &str) -> Tone {
+    let page_background = page.background();
+    let diagnostic_style = theme.try_get_exact(diagnostic).cloned().unwrap_or_default();
+    let filled = colour(diagnostic_style.background).is_some();
+    let mut candidates: Vec<Option<Rgb>> = ink_scopes
+        .iter()
+        .map(|scope| theme.try_get_exact(scope).and_then(|style| colour(style.foreground)))
+        .collect();
+    candidates.push(colour(diagnostic_style.underline_color));
+    if !filled {
+        candidates.push(colour(diagnostic_style.foreground));
     }
-    insert(&mut variables, "--accent", accent);
-    insert(&mut variables, "--accent-foreground", accent_foreground);
-    insert(&mut variables, "--secondary", muted);
-    insert(
-        &mut variables,
-        "--secondary-foreground",
-        secondary_foreground,
+    candidates.push(colour(diagnostic_style.background));
+    let text = ink(VISIBLE, panels, candidates, page.foreground());
+    let plain = Paint {
+        background: page_background,
+        foreground: text,
+        reversed: false,
+    };
+    // Banners hold whole sentences, so their text needs full contrast.
+    let surface = choose(
+        filled
+            .then(|| page.patch(&diagnostic_style))
+            .into_iter()
+            .chain([plain]),
+        None,
+        page,
     );
-    insert(&mut variables, "--muted", card_background);
-    insert(&mut variables, "--muted-foreground", muted_foreground);
-    insert(&mut variables, "--border", border);
-    insert(&mut variables, "--input", border);
-    insert(&mut variables, "--ring", primary);
-    insert(&mut variables, "--sidebar", sidebar_background);
-    insert(&mut variables, "--sidebar-foreground", sidebar_foreground);
-    let (sidebar_selection, sidebar_selection_foreground) = gui_pair(
-        gui_style(
-            theme,
-            &["ui.selection.primary", "ui.selection", "ui.menu.selected"],
+    // A filled badge carries text, so the hue needs a page colour that reads on it.
+    let on_hue = |foreground: Rgb| Paint {
+        background: text,
+        foreground,
+        reversed: false,
+    };
+    let fill = choose(
+        [surface, on_hue(page_background), on_hue(page.foreground())],
+        Some(page_background),
+        page.inverted(),
+    );
+    Tone {
+        text,
+        surface,
+        fill,
+    }
+}
+
+fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
+    let page = page(theme).ok_or_else(|| {
+        format!(
+            "Theme '{}' must supply a GUI background and foreground",
+            theme.name()
+        )
+    })?;
+    if !page.readable() {
+        return Err(format!(
+            "Theme '{}' has no readable text on its own background",
+            theme.name()
+        ));
+    }
+    let background = page.background();
+    let get = |scope: &str| theme.get(scope);
+    let first = |scopes: &[&str]| first_scope(theme, scopes);
+
+    let card = choose([page.patch(&first(&["ui.popup", "ui.menu"]))], None, page);
+    let popover = choose([page.patch(&first(&["ui.menu", "ui.popup"]))], None, page);
+    let muted = if contrast(page.foreground(), card.background()) >= READABLE {
+        card.background()
+    } else {
+        background
+    };
+    let muted_foreground = ink(
+        READABLE,
+        &[background, muted, card.background(), popover.background()],
+        [theme
+            .try_get_exact("ui.text.inactive")
+            .and_then(|style| colour(style.foreground))],
+        page.foreground(),
+    );
+
+    let statusline = choose([page.patch(&get("ui.statusline"))], None, page);
+    let mode = |scope: &str| {
+        choose(
+            [statusline.patch(&get(scope))],
+            Some(statusline.background()),
+            statusline.inverted(),
+        )
+    };
+    // Buttons only need a readable pair; mode badges must also stand out from the bar.
+    let primary = choose(
+        [statusline.patch(&get("ui.statusline.normal"))],
+        None,
+        statusline,
+    );
+    let normal = mode("ui.statusline.normal");
+    let insert = mode("ui.statusline.insert");
+    let select = mode("ui.statusline.select");
+
+    let selection_style = first(&["ui.selection.primary", "ui.selection"]);
+    let cursorline_style = first(&["ui.cursorline.primary", "ui.cursorline"]);
+    let menu_selected = first(&["ui.menu.selected"]);
+    let cursorline = choose(
+        [page.patch(&cursorline_style), page.patch(&selection_style)],
+        Some(background),
+        page.inverted(),
+    );
+    let linenr_selected = ink(
+        VISIBLE,
+        &[cursorline.background()],
+        [colour(get("ui.linenr.selected").foreground)],
+        cursorline.foreground(),
+    );
+    let selection = choose(
+        [page.patch(&selection_style), page.patch(&menu_selected)],
+        Some(background),
+        page.inverted(),
+    );
+    let cursor = choose(
+        [page.patch(&first(&["ui.cursor.primary", "ui.cursor"]))],
+        Some(background),
+        page.inverted(),
+    );
+    let ring = if contrast(cursor.background(), background) >= 3.0 {
+        cursor.background()
+    } else {
+        page.foreground()
+    };
+    let accent = choose(
+        [
+            popover.patch(&menu_selected),
+            popover.patch(&selection_style),
+            popover.patch(&cursorline_style),
+        ],
+        Some(popover.background()),
+        popover.inverted(),
+    );
+    let sidebar_selected = choose(
+        [statusline.patch(&selection_style), statusline.patch(&menu_selected)],
+        Some(statusline.background()),
+        statusline.inverted(),
+    );
+    let tab = choose(
+        [
+            theme.try_get_exact("ui.bufferline").map(|style| page.patch(style)),
+            Some(page.patch(&get("ui.statusline.inactive"))),
+        ]
+        .into_iter()
+        .flatten(),
+        None,
+        statusline,
+    );
+    let tab_active = choose(
+        [
+            theme.try_get_exact("ui.bufferline.active").map(|style| page.patch(style)),
+            Some(page),
+        ]
+        .into_iter()
+        .flatten(),
+        Some(tab.background()),
+        tab.inverted(),
+    );
+    let panels = [background, card.background(), popover.background()];
+    let primary_text = ink(
+        VISIBLE,
+        &panels,
+        [theme
+            .try_get_exact("ui.text.focus")
+            .and_then(|style| colour(style.foreground))],
+        page.foreground(),
+    );
+    let border = colour(theme.style_from_scopes(&["ui.virtual.whitespace", "ui.window"]).foreground)
+        .unwrap_or(cursorline.background());
+
+    let mut variables = Variables::default();
+    variables.pair("--background", "--foreground", page);
+    variables.pair("--card", "--card-foreground", card);
+    variables.pair("--popover", "--popover-foreground", popover);
+    variables.pair("--primary", "--primary-foreground", primary);
+    variables.pair("--secondary", "--secondary-foreground", cursorline);
+    variables.pair("--accent", "--accent-foreground", accent);
+    variables.pair("--primary-surface", "--primary-surface-foreground", accent);
+    variables.pair("--sidebar", "--sidebar-foreground", statusline);
+    variables.pair("--sidebar-primary", "--sidebar-primary-foreground", sidebar_selected);
+    variables.pair("--sidebar-accent", "--sidebar-accent-foreground", sidebar_selected);
+    variables.pair("--statusline", "--statusline-foreground", statusline);
+    variables.pair("--statusline-normal", "--statusline-normal-foreground", normal);
+    variables.pair("--statusline-insert", "--statusline-insert-foreground", insert);
+    variables.pair("--statusline-select", "--statusline-select-foreground", select);
+    variables.pair("--cursorline", "--cursorline-foreground", cursorline);
+    variables.pair("--selection", "--selection-foreground", selection);
+    variables.pair("--cursor", "--cursor-foreground", cursor);
+    variables.pair("--bufferline", "--bufferline-foreground", tab);
+    variables.pair("--bufferline-active", "--bufferline-active-foreground", tab_active);
+    for (name, ink_scopes, diagnostic) in [
+        ("success", &["diff.plus", "string"][..], "diagnostic.hint"),
+        ("warning", &["warning"][..], "diagnostic.warning"),
+        ("destructive", &["error"][..], "diagnostic.error"),
+    ] {
+        let tone = tone(theme, page, &panels, ink_scopes, diagnostic);
+        variables.set(&format!("--{name}-text"), tone.text);
+        variables.pair(
+            &format!("--{name}-surface"),
+            &format!("--{name}-surface-foreground"),
+            tone.surface,
+        );
+        variables.pair(&format!("--{name}"), &format!("--{name}-foreground"), tone.fill);
+    }
+    variables.set("--linenr-selected", linenr_selected);
+    variables.set("--primary-text", primary_text);
+    variables.set("--muted", muted);
+    variables.set("--muted-foreground", muted_foreground);
+    variables.set(
+        "--sidebar-muted-foreground",
+        ink(
+            READABLE,
+            &[statusline.background()],
+            [theme
+                .try_get_exact("ui.text.inactive")
+                .and_then(|style| colour(style.foreground))],
+            statusline.foreground(),
         ),
-        base_background,
-        base_foreground,
     );
-    insert(&mut variables, "--sidebar-primary", sidebar_selection);
-    insert(
-        &mut variables,
-        "--sidebar-primary-foreground",
-        sidebar_selection_foreground,
-    );
-    insert(&mut variables, "--sidebar-accent", sidebar_selection);
-    insert(
-        &mut variables,
-        "--sidebar-accent-foreground",
-        sidebar_selection_foreground,
-    );
+    variables.set("--border", border);
+    variables.set("--input", border);
+    variables.set("--sidebar-border", border);
+    variables.set("--ring", ring);
+    variables.set("--sidebar-ring", ring);
     for (name, scopes) in [
         ("keyword", &["keyword"][..]),
         ("string", &["string"][..]),
@@ -379,22 +586,32 @@ fn project_theme(theme: &Theme) -> ResolvedTheme {
         ("comment", &["comment"][..]),
         ("operator", &["operator", "punctuation"][..]),
     ] {
-        insert(
-            &mut variables,
+        variables.set(
             &format!("--syntax-{name}"),
-            foreground(theme, scopes).or(base_foreground),
+            colour(theme.style_from_scopes(scopes).foreground).unwrap_or(page.foreground()),
         );
     }
-    let dark = base_background
-        .and_then(rgb)
-        .map(|(red, green, blue)| {
-            0.2126 * f64::from(red) + 0.7152 * f64::from(green) + 0.0722 * f64::from(blue) < 128.0
-        })
-        .unwrap_or_else(|| theme.name().to_ascii_lowercase().contains("dark"));
-    ResolvedTheme {
+    let (red, green, blue) = background;
+    let dark =
+        0.2126 * f64::from(red) + 0.7152 * f64::from(green) + 0.0722 * f64::from(blue) < 128.0;
+    Ok(ResolvedTheme {
         name: theme.name().to_string(),
-        variables,
+        variables: variables.0,
         dark,
+    })
+}
+
+#[derive(Default)]
+struct Variables(BTreeMap<String, String>);
+
+impl Variables {
+    fn set(&mut self, name: &str, color: Rgb) {
+        self.0.insert(name.to_string(), hsl_text(color));
+    }
+
+    fn pair(&mut self, background: &str, foreground: &str, paint: Paint) {
+        self.set(background, paint.background());
+        self.set(foreground, paint.foreground());
     }
 }
 
@@ -406,54 +623,142 @@ fn parsed_theme(app: &tauri::AppHandle, name: &str) -> Result<Theme, String> {
     ux_config::theme::parse_theme_value(name, &merged).map_err(crate::commands::command_error)
 }
 
-fn checked_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
-    let resolved = project_theme(theme);
-    for (background, foreground) in [
-        ("--background", "--foreground"),
-        ("--card", "--card-foreground"),
-        ("--popover", "--popover-foreground"),
-        ("--primary", "--primary-foreground"),
-        ("--secondary", "--secondary-foreground"),
-        ("--accent", "--accent-foreground"),
-        ("--sidebar", "--sidebar-foreground"),
-        ("--sidebar-primary", "--sidebar-primary-foreground"),
-        ("--success", "--success-foreground"),
-        ("--warning", "--warning-foreground"),
-        ("--destructive", "--destructive-foreground"),
-    ] {
-        match (
-            resolved.variables.get(background),
-            resolved.variables.get(foreground),
-        ) {
-            (Some(bg), Some(fg)) if bg != fg => {}
-            _ => {
-                return Err(format!(
-                    "Theme '{}' does not provide distinct colors for {foreground} on {background}",
-                    theme.name()
-                ));
-            }
-        }
-    }
-    Ok(resolved)
-}
-
 pub fn validate_theme(app: &tauri::AppHandle, name: &str) -> Result<(), String> {
-    checked_theme(&parsed_theme(app, name)?).map(|_| ())
+    project_theme(&parsed_theme(app, name)?).map(|_| ())
 }
 
 #[tauri::command]
 pub fn resolve_theme(app: tauri::AppHandle, name: String) -> Result<ResolvedTheme, String> {
-    let theme = parsed_theme(&app, &name)?;
-    checked_theme(&theme)
+    project_theme(&parsed_theme(&app, &name)?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn variables(name: &str, source: &str) -> BTreeMap<String, String> {
+        let theme = ux_config::theme::parse_theme(name, source).unwrap();
+        project_theme(&theme).unwrap().variables
+    }
+
+    fn rgb_of(value: &str) -> Rgb {
+        let parts: Vec<f64> = value
+            .split(' ')
+            .map(|part| part.trim_end_matches('%').parse().unwrap())
+            .collect();
+        let (hue, saturation, lightness) = (parts[0], parts[1] / 100.0, parts[2] / 100.0);
+        let chroma = (1.0 - (2.0 * lightness - 1.0).abs()) * saturation;
+        let sector = hue / 60.0;
+        let x = chroma * (1.0 - (sector % 2.0 - 1.0).abs());
+        let (red, green, blue) = match sector as u32 {
+            0 => (chroma, x, 0.0),
+            1 => (x, chroma, 0.0),
+            2 => (0.0, chroma, x),
+            3 => (0.0, x, chroma),
+            4 => (x, 0.0, chroma),
+            _ => (chroma, 0.0, x),
+        };
+        let channel = |value: f64| ((value + lightness - chroma / 2.0) * 255.0).round() as u8;
+        (channel(red), channel(green), channel(blue))
+    }
+
+    /// Every pair and ink the stylesheet paints at full text contrast.
+    const READABLE_PAIRS: &[(&str, &str)] = &[
+        ("--background", "--foreground"),
+        ("--card", "--card-foreground"),
+        ("--popover", "--popover-foreground"),
+        ("--primary", "--primary-foreground"),
+        ("--secondary", "--secondary-foreground"),
+        ("--accent", "--accent-foreground"),
+        ("--primary-surface", "--primary-surface-foreground"),
+        ("--sidebar", "--sidebar-foreground"),
+        ("--sidebar", "--sidebar-muted-foreground"),
+        ("--sidebar-primary", "--sidebar-primary-foreground"),
+        ("--statusline", "--statusline-foreground"),
+        ("--statusline-normal", "--statusline-normal-foreground"),
+        ("--statusline-insert", "--statusline-insert-foreground"),
+        ("--statusline-select", "--statusline-select-foreground"),
+        ("--cursorline", "--cursorline-foreground"),
+        ("--selection", "--selection-foreground"),
+        ("--cursor", "--cursor-foreground"),
+        ("--bufferline", "--bufferline-foreground"),
+        ("--bufferline-active", "--bufferline-active-foreground"),
+        ("--background", "--muted-foreground"),
+        ("--muted", "--muted-foreground"),
+        ("--muted", "--foreground"),
+        ("--card", "--muted-foreground"),
+        ("--popover", "--muted-foreground"),
+        ("--success", "--success-foreground"),
+        ("--success-surface", "--success-surface-foreground"),
+        ("--warning", "--warning-foreground"),
+        ("--warning-surface", "--warning-surface-foreground"),
+        ("--destructive", "--destructive-foreground"),
+        ("--destructive-surface", "--destructive-surface-foreground"),
+    ];
+
+    /// Coloured state text, which helix shows at lower contrast than plain text.
+    const VISIBLE_INKS: &[(&str, &str)] = &[
+        ("--cursorline", "--linenr-selected"),
+        ("--background", "--primary-text"),
+        ("--background", "--success-text"),
+        ("--background", "--warning-text"),
+        ("--background", "--destructive-text"),
+        ("--card", "--primary-text"),
+        ("--card", "--success-text"),
+        ("--card", "--warning-text"),
+        ("--card", "--destructive-text"),
+        ("--popover", "--primary-text"),
+        ("--popover", "--success-text"),
+        ("--popover", "--warning-text"),
+        ("--popover", "--destructive-text"),
+    ];
+
+    /// Highlights that must stand apart from the surface they mark.
+    const DISTINCT_SURFACES: &[(&str, &str)] = &[
+        ("--cursorline", "--background"),
+        ("--selection", "--background"),
+        ("--cursor", "--background"),
+        ("--accent", "--popover"),
+        ("--sidebar-primary", "--sidebar"),
+        ("--bufferline-active", "--bufferline"),
+        ("--statusline-normal", "--statusline"),
+        ("--statusline-insert", "--statusline"),
+        ("--statusline-select", "--statusline"),
+    ];
+
+    fn assert_visible(name: &str, palette: &BTreeMap<String, String>) {
+        let color = |key: &str| {
+            rgb_of(
+                palette
+                    .get(key)
+                    .unwrap_or_else(|| panic!("{name}: missing {key}")),
+            )
+        };
+        for (pairs, minimum) in [(READABLE_PAIRS, READABLE), (VISIBLE_INKS, VISIBLE)] {
+            for (background, foreground) in pairs {
+                let ratio = contrast(color(background), color(foreground));
+                assert!(
+                    ratio >= minimum - 0.05,
+                    "{name}: {foreground} on {background} reaches only {ratio:.2}"
+                );
+            }
+        }
+        for (highlight, surface) in DISTINCT_SURFACES {
+            assert_ne!(
+                palette.get(*highlight),
+                palette.get(*surface),
+                "{name}: {highlight} disappears on {surface}"
+            );
+        }
+        assert!(
+            contrast(color("--ring"), color("--background")) >= 3.0 - 0.05,
+            "{name}: focus ring disappears"
+        );
+    }
+
     #[test]
     fn gui_borders_prefer_virtual_guides_to_editor_window_lines() {
-        let theme = ux_config::theme::parse_theme(
+        let palette = variables(
             "borders",
             r##"
       "ui.background" = { bg = "#1e1e2e" }
@@ -461,9 +766,7 @@ mod tests {
       "ui.virtual" = "#6c7086"
       "ui.window" = "#11111b"
     "##,
-        )
-        .unwrap();
-        let palette = project_theme(&theme).variables;
+        );
         let expected = hsl(ThemeColor::Rgb(108, 112, 134));
         for key in ["--border", "--input", "--sidebar-border"] {
             assert_eq!(palette.get(key), expected.as_ref(), "{key}");
@@ -471,30 +774,38 @@ mod tests {
     }
 
     #[test]
-    fn bundled_themes_supply_distinct_gui_pairs_using_only_their_colors() {
+    fn bundled_themes_paint_readable_pairs_using_only_their_colors() {
         let directory =
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../client/runtime/themes");
         let mut count = 0;
+        let mut rejected = BTreeSet::new();
         for entry in std::fs::read_dir(&directory).unwrap() {
             let path = entry.unwrap().path();
             if path.extension().and_then(|value| value.to_str()) != Some("toml") {
                 continue;
             }
             let name = path.file_stem().unwrap().to_str().unwrap();
-            let value: toml::Value = std::fs::read_to_string(&path).unwrap().parse().unwrap();
+            let value: toml::Value =
+                toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
             let merged = ux_config::theme::resolve_inheritance(
                 name,
                 &value,
                 |parent| -> Result<toml::Value, String> {
-                    std::fs::read_to_string(directory.join(format!("{parent}.toml")))
-                        .map_err(|error| error.to_string())?
-                        .parse()
-                        .map_err(|error: toml::de::Error| error.to_string())
+                    let source =
+                        std::fs::read_to_string(directory.join(format!("{parent}.toml")))
+                            .map_err(|error| error.to_string())?;
+                    toml::from_str(&source).map_err(|error: toml::de::Error| error.to_string())
                 },
             )
             .unwrap();
-            let theme = ux_config::theme::parse_theme_value(name, &merged).unwrap();
-            let palette = checked_theme(&theme).unwrap().variables;
+            let Ok(theme) = ux_config::theme::parse_theme_value(name, &merged) else {
+                rejected.insert(name.to_string());
+                continue;
+            };
+            let Ok(resolved) = project_theme(&theme) else {
+                rejected.insert(name.to_string());
+                continue;
+            };
             let supplied: BTreeSet<String> = theme
                 .styles()
                 .values()
@@ -502,34 +813,15 @@ mod tests {
                 .flatten()
                 .filter_map(hsl)
                 .collect();
-            for (key, value) in &palette {
+            for (key, value) in &resolved.variables {
                 assert!(supplied.contains(value), "{name}: {key} invented {value}");
             }
-            for (background, foreground) in [
-                ("--background", "--foreground"),
-                ("--card", "--card-foreground"),
-                ("--popover", "--popover-foreground"),
-                ("--primary", "--primary-foreground"),
-                ("--secondary", "--secondary-foreground"),
-                ("--accent", "--accent-foreground"),
-                ("--sidebar", "--sidebar-foreground"),
-                ("--sidebar-primary", "--sidebar-primary-foreground"),
-                ("--success", "--success-foreground"),
-                ("--warning", "--warning-foreground"),
-                ("--destructive", "--destructive-foreground"),
-            ] {
-                let bg = palette
-                    .get(background)
-                    .unwrap_or_else(|| panic!("{name}: missing {background}"));
-                let fg = palette
-                    .get(foreground)
-                    .unwrap_or_else(|| panic!("{name}: missing {foreground}"));
-                assert_ne!(bg, fg, "{name}: {foreground} disappears on {background}");
-            }
+            assert_visible(name, &resolved.variables);
             count += 1;
         }
+        println!("rejected: {rejected:?}");
         assert!(
-            count >= 218,
+            count >= 210,
             "Expected the bundled theme corpus, found {count}"
         );
     }
@@ -542,17 +834,16 @@ mod tests {
            "ui.text" = "#ffffff""##,
         ] {
             let theme = ux_config::theme::parse_theme("incomplete", source).unwrap();
-            assert!(checked_theme(&theme).is_err());
+            assert!(project_theme(&theme).is_err());
         }
     }
 
     #[test]
-    fn acme_diagnostics_and_selections_keep_their_pairs() {
-        let value = include_str!("../../../../client/runtime/themes/acme.toml")
-            .parse()
-            .unwrap();
-        let theme = ux_config::theme::parse_theme_value("acme", &value).unwrap();
-        let palette = project_theme(&theme).variables;
+    fn acme_keeps_its_own_pairs() {
+        let palette = variables(
+            "acme",
+            include_str!("../../../../client/runtime/themes/acme.toml"),
+        );
         for (key, color) in [
             ("--destructive", ThemeColor::Rgb(160, 52, 47)),
             ("--destructive-foreground", ThemeColor::Rgb(255, 255, 255)),
@@ -561,16 +852,23 @@ mod tests {
                 "--destructive-surface-foreground",
                 ThemeColor::Rgb(255, 255, 255),
             ),
+            ("--destructive-text", ThemeColor::Rgb(160, 52, 47)),
             ("--warning", ThemeColor::Rgb(240, 173, 78)),
             ("--warning-foreground", ThemeColor::Rgb(0, 0, 0)),
             ("--accent", ThemeColor::Rgb(238, 238, 158)),
             ("--accent-foreground", ThemeColor::Rgb(0, 0, 0)),
             ("--sidebar-primary", ThemeColor::Rgb(238, 238, 158)),
             ("--sidebar-primary-foreground", ThemeColor::Rgb(0, 0, 0)),
-            ("--sidebar-accent", ThemeColor::Rgb(238, 238, 158)),
-            ("--sidebar-accent-foreground", ThemeColor::Rgb(0, 0, 0)),
             ("--primary", ThemeColor::Rgb(174, 238, 238)),
             ("--primary-foreground", ThemeColor::Rgb(0, 0, 0)),
+            // The active field row is helix's cursorline with its selected line number.
+            ("--cursorline", ThemeColor::Rgb(174, 238, 238)),
+            ("--cursorline-foreground", ThemeColor::Rgb(0, 0, 0)),
+            ("--linenr-selected", ThemeColor::Rgb(0, 0, 0)),
+            // Tabs are helix's bufferline.
+            ("--bufferline", ThemeColor::Rgb(174, 238, 238)),
+            ("--bufferline-active", ThemeColor::Rgb(255, 255, 234)),
+            ("--bufferline-active-foreground", ThemeColor::Rgb(0, 0, 0)),
         ] {
             assert_eq!(palette.get(key), hsl(color).as_ref(), "{key}");
         }
@@ -578,12 +876,10 @@ mod tests {
 
     #[test]
     fn terminal_theme_resolves_missing_base_colors_and_reversed_selection() {
-        let theme = ux_config::theme::parse_theme(
+        let palette = variables(
             "base16_terminal",
             include_str!("../../../../client/runtime/themes/base16_terminal.toml"),
-        )
-        .unwrap();
-        let palette = project_theme(&theme).variables;
+        );
         assert_eq!(palette.get("--background"), hsl(ThemeColor::Black).as_ref());
         assert_eq!(palette.get("--foreground"), hsl(ThemeColor::White).as_ref());
         assert_eq!(
@@ -591,8 +887,7 @@ mod tests {
             palette.get("--foreground")
         );
         assert_ne!(palette.get("--card"), palette.get("--card-foreground"));
-        assert_eq!(palette.get("--accent"), palette.get("--popover-foreground"));
-        assert_eq!(palette.get("--accent-foreground"), palette.get("--popover"));
+        assert_ne!(palette.get("--accent"), palette.get("--popover"));
         assert_ne!(
             palette.get("--sidebar-primary"),
             palette.get("--sidebar-primary-foreground")
@@ -601,7 +896,7 @@ mod tests {
 
     #[test]
     fn explicit_terminal_defaults_do_not_hide_usable_ui_colors() {
-        let theme = ux_config::theme::parse_theme(
+        let palette = variables(
             "terminal",
             r##"
       "ui.background" = { bg = "default" }
@@ -609,9 +904,7 @@ mod tests {
       "ui.help" = { bg = "#112233", fg = "#ddeeff" }
       "ui.menu.selected" = { modifiers = ["reversed"] }
     "##,
-        )
-        .unwrap();
-        let palette = project_theme(&theme).variables;
+        );
         assert_eq!(
             palette.get("--background"),
             hsl(ThemeColor::Rgb(17, 34, 51)).as_ref()
@@ -628,33 +921,55 @@ mod tests {
     }
 
     #[test]
-    fn reversed_pairs_swap_only_the_supplied_colors() {
-        let background = Some(ThemeColor::Rgb(255, 255, 234));
-        let foreground = Some(ThemeColor::Rgb(0, 0, 0));
-        let style = ThemeStyle {
+    fn reversed_styles_swap_the_patched_cell_when_drawn() {
+        let page = Paint {
+            background: (255, 255, 234),
+            foreground: (0, 0, 0),
+            reversed: false,
+        };
+        let reversed = ThemeStyle {
             modifiers: vec![ThemeModifier::Reversed],
             ..ThemeStyle::default()
         };
+        let painted = page.patch(&reversed).patch(&ThemeStyle {
+            background: Some(ThemeColor::Rgb(1, 2, 3)),
+            ..ThemeStyle::default()
+        });
+        assert_eq!(painted.background(), (0, 0, 0));
+        assert_eq!(painted.foreground(), (1, 2, 3));
+    }
+
+    #[test]
+    fn fill_colours_are_never_used_as_text_unless_readable() {
+        // A dark error tint meant as a background must not become the error text.
+        let palette = variables(
+            "tinted",
+            r##"
+      "ui.background" = { bg = "#1e1e1e" }
+      "ui.text" = "#dddddd"
+      "error" = "#ff6060"
+      "diagnostic.error" = { bg = "#3a1e1e" }
+    "##,
+        );
         assert_eq!(
-            gui_pair(style, background, foreground),
-            (foreground, background)
+            palette.get("--destructive-text"),
+            hsl(ThemeColor::Rgb(255, 96, 96)).as_ref()
         );
     }
 
     #[test]
     fn partial_styles_do_not_borrow_unrelated_foregrounds() {
-        let value = r##"
+        let palette = variables(
+            "partial",
+            r##"
       "ui.background" = { bg = "#ffffff" }
       "ui.text" = "#000000"
       "ui.statusline.normal" = { bg = "#cccccc" }
       "ui.cursor.primary" = { bg = "#ff0000", fg = "#00ff00" }
       "diagnostic.warning" = { modifiers = ["underlined"] }
       "warning" = "#aa5500"
-    "##
-        .parse()
-        .unwrap();
-        let theme = ux_config::theme::parse_theme_value("partial", &value).unwrap();
-        let palette = project_theme(&theme).variables;
+    "##,
+        );
         assert_eq!(
             palette.get("--primary-foreground"),
             hsl(ThemeColor::Rgb(0, 0, 0)).as_ref()

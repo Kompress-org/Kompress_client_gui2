@@ -34,7 +34,7 @@ export function SshKeysPanel() {
     <CardHeader><CardTitle>{uiMessage("ui-message-947defa08ef0")}</CardTitle></CardHeader>
     <CardContent className="space-y-4">
       <p>{uiMessage("ui-message-dc252c4395ab")}</p>
-      {error && <p role="alert" className="text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-destructive-text">{error}</p>}
       {message && <p role="status">{message}</p>}
       <Label htmlFor="ssh-current-password">{uiMessage("ui-message-e478801c31ae")}</Label>
       <Input id="ssh-current-password" type="password" autoComplete="current-password" value={password} disabled={busy} onChange={(e) => setPassword(e.target.value)} />

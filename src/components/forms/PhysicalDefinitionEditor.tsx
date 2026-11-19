@@ -82,7 +82,7 @@ export function PhysicalDefinitionEditor({ ledgerLinks, ledgerTargetTables, ledg
           </div>
         ))}
         {rows.length === 0 && <p className={uiText.help}>{tr("physical-no-columns")}</p>}
-        {removed.length > 0 && <div className="space-y-2 rounded-md border border-destructive/40 p-3">
+        {removed.length > 0 && <div className="space-y-2 rounded-md border border-destructive-text p-3">
           <p className="text-sm font-medium">{tr("physical-removal-title")}</p>
           {removed.map((entry) => <div key={entry.key} className="flex items-center justify-between gap-2 text-sm">
             <span className="break-words">{entry.column.name}</span>

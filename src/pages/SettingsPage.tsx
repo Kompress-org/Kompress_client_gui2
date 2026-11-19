@@ -552,7 +552,7 @@ export default function SettingsPage() {
                         size="xs"
                         key={id}
                         onClick={() => previewTheme(id)}
-                        className={`h-auto justify-start px-2 py-1.5 font-mono ${saved.theme === id ? "border-primary" : ""} ${draft.theme === id ? "bg-accent ring-1 ring-primary" : ""}`}
+                        className={`h-auto justify-start px-2 py-1.5 font-mono ${saved.theme === id ? "border-ring" : ""} ${draft.theme === id ? "bg-accent ring-1 ring-ring" : ""}`}
                         title={tr("theme-preview", { theme: id })}
                       >
                         {id}

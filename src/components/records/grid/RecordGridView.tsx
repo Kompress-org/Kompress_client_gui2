@@ -131,7 +131,7 @@ function readGridDraft(serverId: string, user: string, profile: string, table: s
 }
 
 const lightGridTheme = themeQuartz.withParams({
-  accentColor: "var(--primary)",
+  accentColor: "var(--ring)",
   backgroundColor: "var(--background)",
   borderColor: "var(--border)",
   browserColorScheme: "light",
@@ -141,15 +141,18 @@ const lightGridTheme = themeQuartz.withParams({
   foregroundColor: "var(--foreground)",
   headerBackgroundColor: "var(--muted)",
   headerFontSize: "1rem",
-  headerTextColor: "var(--secondary-foreground)",
+  headerCellHoverBackgroundColor: "var(--muted)",
+  headerTextColor: "var(--foreground)",
   oddRowBackgroundColor: "var(--background)",
   rowBorder: { color: "var(--border)" },
-  selectedRowBackgroundColor: "var(--primary-surface)",
+  rangeSelectionBorderColor: "var(--ring)",
+  rowHoverColor: "transparent",
+  selectedRowBackgroundColor: "var(--selection)",
   wrapperBorderRadius: 0,
 });
 
 const darkGridTheme = themeQuartz.withParams({
-  accentColor: "var(--primary)",
+  accentColor: "var(--ring)",
   backgroundColor: "var(--background)",
   borderColor: "var(--border)",
   browserColorScheme: "dark",
@@ -159,10 +162,13 @@ const darkGridTheme = themeQuartz.withParams({
   foregroundColor: "var(--foreground)",
   headerBackgroundColor: "var(--muted)",
   headerFontSize: "1rem",
-  headerTextColor: "var(--secondary-foreground)",
+  headerCellHoverBackgroundColor: "var(--muted)",
+  headerTextColor: "var(--foreground)",
   oddRowBackgroundColor: "var(--background)",
   rowBorder: { color: "var(--border)" },
-  selectedRowBackgroundColor: "var(--primary-surface)",
+  rangeSelectionBorderColor: "var(--ring)",
+  rowHoverColor: "transparent",
+  selectedRowBackgroundColor: "var(--selection)",
   wrapperBorderRadius: 0,
 });
 

@@ -237,7 +237,7 @@ export function SecurityPolicyPanel() {
           </Badge>
         </div>
         {invalid && <ErrorAlert>{uiMessage("ui-message-c7acd1139708")}</ErrorAlert>}
-        {!invalid && unsatisfiable && <div className="rounded border border-warning/30 bg-warning-surface p-3 text-sm text-warning-surface-foreground">
+        {!invalid && unsatisfiable && <div className="rounded border border-warning-text bg-warning-surface p-3 text-sm text-warning-surface-foreground">
            {uiMessage("ui-message-37f147f3cfab")} </div>}
 
         <PersonalPolicyEditor

@@ -18,7 +18,7 @@ h1 > svg {
   align-items: flex-start;
   gap: 0.75rem;
   padding: 1rem 2.5rem 1rem 1rem;
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--overlay) 10%, transparent);
+  box-shadow: none;
 }
 
 .toaster[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-content] {
@@ -99,9 +99,8 @@ h1 > svg {
 }
 
 :root {
-  --overlay: var(--foreground);
-  --warning-text: var(--warning);
-  --success-text: var(--success);
+  --warning-text: var(--foreground);
+  --success-text: var(--foreground);
   --radius: 0.625rem;
   --background: hsl(0 0% 100%);
   --foreground: hsl(240 10% 3.9%);
@@ -137,6 +136,26 @@ h1 > svg {
   --success-foreground: var(--background);
   --warning: var(--primary);
   --warning-foreground: var(--background);
+  --destructive-text: var(--foreground);
+  --statusline: var(--sidebar);
+  --statusline-foreground: var(--sidebar-foreground);
+  --statusline-normal: var(--primary);
+  --statusline-normal-foreground: var(--primary-foreground);
+  --statusline-insert: var(--primary);
+  --statusline-insert-foreground: var(--primary-foreground);
+  --statusline-select: var(--primary);
+  --statusline-select-foreground: var(--primary-foreground);
+  --cursorline: var(--muted);
+  --cursorline-foreground: var(--foreground);
+  --linenr-selected: var(--cursorline-foreground);
+  --selection: var(--primary);
+  --selection-foreground: var(--primary-foreground);
+  --cursor: var(--primary);
+  --cursor-foreground: var(--primary-foreground);
+  --bufferline: var(--muted);
+  --bufferline-foreground: var(--foreground);
+  --bufferline-active: var(--background);
+  --bufferline-active-foreground: var(--foreground);
 }
 
 .dark {
@@ -204,6 +223,26 @@ h1 > svg {
   --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive-surface: var(--destructive-surface);
   --color-destructive-surface-foreground: var(--destructive-surface-foreground);
+  --color-destructive-text: var(--destructive-text);
+  --color-statusline: var(--statusline);
+  --color-statusline-foreground: var(--statusline-foreground);
+  --color-statusline-normal: var(--statusline-normal);
+  --color-statusline-normal-foreground: var(--statusline-normal-foreground);
+  --color-statusline-insert: var(--statusline-insert);
+  --color-statusline-insert-foreground: var(--statusline-insert-foreground);
+  --color-statusline-select: var(--statusline-select);
+  --color-statusline-select-foreground: var(--statusline-select-foreground);
+  --color-cursorline: var(--cursorline);
+  --color-cursorline-foreground: var(--cursorline-foreground);
+  --color-linenr-selected: var(--linenr-selected);
+  --color-selection: var(--selection);
+  --color-selection-foreground: var(--selection-foreground);
+  --color-cursor: var(--cursor);
+  --color-cursor-foreground: var(--cursor-foreground);
+  --color-bufferline: var(--bufferline);
+  --color-bufferline-foreground: var(--bufferline-foreground);
+  --color-bufferline-active: var(--bufferline-active);
+  --color-bufferline-active-foreground: var(--bufferline-active-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -220,7 +259,6 @@ h1 > svg {
   --color-success-foreground: var(--success-foreground);
   --color-success-surface: var(--success-surface);
   --color-success-surface-foreground: var(--success-surface-foreground);
-  --color-overlay: var(--overlay);
   --color-warning-text: var(--warning-text);
   --color-success-text: var(--success-text);
   --color-warning: var(--warning);
@@ -231,7 +269,7 @@ h1 > svg {
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
     -webkit-user-select: text;
     user-select: text;
   }
@@ -282,10 +320,9 @@ html {
 /* Record grid states sit outside Tailwind's class discovery because AG Grid
    applies them dynamically through its column and row APIs. */
 .record-grid-row-number {
-  color: var(--secondary-foreground);
+  color: var(--muted-foreground);
   justify-content: flex-end;
   font-variant-numeric: tabular-nums;
-  background: var(--secondary);
 }
 
 .record-grid-id {
@@ -296,8 +333,8 @@ html {
 }
 
 .record-grid-cell-computed {
-  color: var(--secondary-foreground);
-  background: var(--secondary);
+  color: var(--foreground);
+  background: var(--muted);
 }
 
 .record-grid-cell-dirty {
@@ -308,16 +345,17 @@ html {
 
 .record-grid-cell-invalid,
 .record-grid-row-error .ag-cell {
-  box-shadow: inset 0 -2px 0 var(--destructive);
+  box-shadow: inset 0 -2px 0 var(--destructive-text);
 }
 
+/* The row open in the form is helix's cursorline. */
 .record-grid-row-opened .ag-cell {
-  background: var(--primary-surface);
-  color: var(--primary-surface-foreground);
+  background: var(--cursorline);
+  color: var(--cursorline-foreground);
 }
 
 .record-grid-row-opened .ag-cell:first-child {
-  box-shadow: inset 3px 0 0 var(--primary);
+  box-shadow: inset 3px 0 0 var(--linenr-selected);
 }
 
 .record-grid-row-dirty .ag-cell:first-child {
@@ -340,7 +378,6 @@ html {
   position: absolute;
   inset: 0;
   z-index: 39;
-  background: color-mix(in srgb, var(--overlay) 35%, transparent);
 }
 
 .record-search-panel:not([hidden]) {
@@ -474,25 +511,39 @@ html {
   width: 100%;
 }
 
+/* The active field is helix's cursorline; its label is the selected line number. */
 .record-field-row[data-active="true"] .record-field-label,
 .record-field-row[data-active="true"] .record-field-value {
-  background: var(--muted);
+  --foreground: var(--cursorline-foreground);
+  --muted-foreground: var(--cursorline-foreground);
+  --primary-text: var(--cursorline-foreground);
+  --success-text: var(--cursorline-foreground);
+  --warning-text: var(--cursorline-foreground);
+  --destructive-text: var(--cursorline-foreground);
+  background: var(--cursorline);
+  color: var(--cursorline-foreground);
 }
 
 .record-field-row[data-active="true"] .record-field-label {
-  color: var(--primary);
+  color: var(--linenr-selected);
 }
 
 .record-field-row[data-line-selected="true"] .record-field-label,
 .record-field-row[data-line-selected="true"] .record-field-value,
 .record-canvas-selection {
-  background: color-mix(in srgb, var(--primary) 22%, var(--background));
-  color: var(--foreground);
+  --foreground: var(--selection-foreground);
+  --muted-foreground: var(--selection-foreground);
+  --primary-text: var(--selection-foreground);
+  --success-text: var(--selection-foreground);
+  --warning-text: var(--selection-foreground);
+  --destructive-text: var(--selection-foreground);
+  background: var(--selection);
+  color: var(--selection-foreground);
 }
 
 .record-canvas-caret {
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: var(--cursor);
+  color: var(--cursor-foreground);
   white-space: pre;
 }
 
@@ -501,14 +552,14 @@ html {
 }
 
 .record-shell[data-mode="edit"] .record-field-row[data-active="true"] .record-field-value {
-  box-shadow: inset 0 -1px 0 var(--primary);
+  box-shadow: inset 0 -2px 0 var(--cursorline-foreground);
 }
 
 .record-field-diagnostic {
   grid-column: 1 / -1;
   min-width: 0;
   padding-inline: 0.5rem;
-  color: var(--destructive);
+  color: var(--destructive-text);
   overflow-wrap: anywhere;
 }
 
@@ -519,7 +570,7 @@ html {
 .record-field-text,
 .record-field-value input[data-slot="input"] {
   color: var(--foreground);
-  caret-color: var(--primary);
+  caret-color: var(--foreground);
 }
 
 .record-field-value input[data-slot="input"] {
@@ -623,7 +674,7 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
   left: 0;
   width: 30%;
   height: 2px;
-  background: var(--primary);
+  background: var(--ring);
   opacity: 0;
   animation: record-bar-busy 1.2s 0.2s ease-in-out infinite;
   pointer-events: none;
@@ -635,33 +686,24 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
   100% { left: 0; opacity: 1; }
 }
 
-.record-bar[data-mode="edit"] {
-  background: var(--primary-surface);
-  color: var(--primary-surface-foreground);
-}
-
-.record-bar[data-mode="unsaved"] {
-  background: var(--warning-surface);
-  color: var(--warning-surface-foreground);
-}
-
+/* The bar stays on the page; its badge carries the mode like helix's statusline. */
 .record-bar[data-mode="confirm"] {
-  background: color-mix(in srgb, var(--destructive) 25%, var(--background));
+  box-shadow: inset 0 2px 0 var(--destructive-text);
 }
 
 .record-bar-badge {
   margin-right: 0.5rem;
   border-radius: 0.1875rem;
-  background: var(--muted);
-  color: var(--muted-foreground);
+  background: var(--statusline-normal);
+  color: var(--statusline-normal-foreground);
   padding: 0.0625rem 0.4375rem;
   font-family: var(--font-mono);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .record-bar[data-mode="edit"] .record-bar-badge {
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: var(--statusline-insert);
+  color: var(--statusline-insert-foreground);
 }
 
 .record-bar[data-mode="unsaved"] .record-bar-badge {
@@ -678,7 +720,7 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
   white-space: nowrap;
 }
 
-.record-bar[data-mode="read"] .record-bar-status {
+.record-bar-status {
   color: var(--muted-foreground);
 }
 
@@ -691,7 +733,7 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
 }
 
 .record-bar .record-bar-status[data-tone="error"] {
-  color: var(--destructive);
+  color: var(--destructive-text);
 }
 
 .record-bar-notices {
@@ -713,7 +755,8 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
 }
 
 .record-command:hover:not(:disabled) {
-  background: color-mix(in srgb, currentColor 12%, transparent);
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
 
 .record-command:disabled {
@@ -728,19 +771,25 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
 }
 
 .record-command[data-primary]:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--primary) 88%, var(--foreground));
+  background: var(--primary);
+  color: var(--primary-foreground);
+  text-decoration: underline;
 }
 
-.record-command[data-danger] {
+.record-command[data-danger],
+.record-command[data-danger]:hover:not(:disabled) {
   background: var(--destructive);
-  color: var(--primary-foreground);
+  color: var(--destructive-foreground);
   font-weight: 500;
+}
+
+.record-command[data-danger]:hover:not(:disabled) {
+  text-decoration: underline;
 }
 
 .record-command kbd {
   margin-left: 0.3125rem;
   font-family: var(--font-mono);
-  opacity: 0.7;
 }
 
 @container (min-width: 60rem) {
@@ -802,7 +851,6 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
   max-height: calc(100dvh - 24px) !important;
   border: 1px solid var(--border);
   border-radius: 0.75rem;
-  box-shadow: 0 24px 80px color-mix(in srgb, var(--overlay) 28%, transparent);
   overflow: hidden;
 }
 
@@ -821,8 +869,8 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
 }
 
 ::selection {
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: var(--selection);
+  color: var(--selection-foreground);
 }
 
 :where(aside) {
@@ -831,12 +879,12 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
 }
 
 .ag-row-selected .ag-cell:first-child {
-  box-shadow: inset 3px 0 0 var(--primary);
+  box-shadow: inset 3px 0 0 var(--selection-foreground);
 }
 
 .ag-row-selected .ag-cell.record-grid-cell-invalid:first-child,
 .ag-row-selected.record-grid-row-error .ag-cell:first-child {
-  box-shadow: inset 3px 0 0 var(--primary), inset 0 -2px 0 var(--destructive);
+  box-shadow: inset 3px 0 0 var(--selection-foreground), inset 0 -2px 0 var(--selection-foreground);
 }
 
 .ag-row-hover:not(.ag-row-selected):not(:focus-within) {
@@ -844,33 +892,81 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
   outline-offset: -1px;
 }
 
-.ag-row-selected .ag-cell {
-  color: var(--primary-surface-foreground);
+/* Selected rows are helix's selection: every cell, computed and dirty ones too. */
+.ag-row-selected .ag-cell,
+.ag-row-selected .ag-cell:is(.record-grid-cell-computed, .record-grid-cell-dirty, .record-grid-row-number) {
+  --foreground: var(--selection-foreground);
+  --muted-foreground: var(--selection-foreground);
+  --primary-text: var(--selection-foreground);
+  --success-text: var(--selection-foreground);
+  --warning-text: var(--selection-foreground);
+  --destructive-text: var(--selection-foreground);
+  background: var(--selection);
+  color: var(--selection-foreground);
 }
 
 :where(.bg-primary-surface) {
   --muted-foreground: var(--primary-surface-foreground);
   --primary-text: var(--primary-surface-foreground);
+  --success-text: var(--primary-surface-foreground);
+  --warning-text: var(--primary-surface-foreground);
+  --destructive-text: var(--primary-surface-foreground);
 }
 
 :where(.bg-success-surface) {
   --muted-foreground: var(--success-surface-foreground);
   --primary-text: var(--success-surface-foreground);
+  --success-text: var(--success-surface-foreground);
+  --warning-text: var(--success-surface-foreground);
+  --destructive-text: var(--success-surface-foreground);
 }
 
 :where(.bg-warning-surface) {
   --muted-foreground: var(--warning-surface-foreground);
   --primary-text: var(--warning-surface-foreground);
+  --success-text: var(--warning-surface-foreground);
+  --warning-text: var(--warning-surface-foreground);
+  --destructive-text: var(--warning-surface-foreground);
 }
 
 :where(.bg-destructive-surface) {
   --muted-foreground: var(--destructive-surface-foreground);
   --primary-text: var(--destructive-surface-foreground);
+  --success-text: var(--destructive-surface-foreground);
+  --warning-text: var(--destructive-surface-foreground);
+  --destructive-text: var(--destructive-surface-foreground);
+}
+
+:where(.bg-cursorline) {
+  --muted-foreground: var(--cursorline-foreground);
+  --primary-text: var(--cursorline-foreground);
+  --success-text: var(--cursorline-foreground);
+  --warning-text: var(--cursorline-foreground);
+  --destructive-text: var(--cursorline-foreground);
+}
+
+:where(.bg-selection) {
+  --muted-foreground: var(--selection-foreground);
+  --primary-text: var(--selection-foreground);
+  --success-text: var(--selection-foreground);
+  --warning-text: var(--selection-foreground);
+  --destructive-text: var(--selection-foreground);
+}
+
+:where(.bg-statusline) {
+  --muted-foreground: var(--statusline-foreground);
+  --primary-text: var(--statusline-foreground);
+  --success-text: var(--statusline-foreground);
+  --warning-text: var(--statusline-foreground);
+  --destructive-text: var(--statusline-foreground);
 }
 
 :where(.bg-secondary) {
   --muted-foreground: var(--secondary-foreground);
   --primary-text: var(--secondary-foreground);
+  --success-text: var(--secondary-foreground);
+  --warning-text: var(--secondary-foreground);
+  --destructive-text: var(--secondary-foreground);
 }
 
 :where(.bg-accent),
@@ -879,6 +975,9 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
 :where([data-slot="toggle"])[data-state="on"] {
   --muted-foreground: var(--accent-foreground);
   --primary-text: var(--accent-foreground);
+  --success-text: var(--accent-foreground);
+  --warning-text: var(--accent-foreground);
+  --destructive-text: var(--accent-foreground);
 }
 
 .toaster[data-sonner-toaster] [data-sonner-toast][data-styled="true"],

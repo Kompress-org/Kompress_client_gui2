@@ -191,7 +191,7 @@ function CompanySyncVerdict({ status }: { status: CompanySyncStatus }) {
         })}
       </div>
       {(status.state === "failed" || status.state === "unavailable") && status.error && (
-        <div className="mt-1 break-words text-xs text-destructive">{status.error}</div>
+        <div className="mt-1 break-words text-xs text-destructive-text">{status.error}</div>
       )}
     </>
   );

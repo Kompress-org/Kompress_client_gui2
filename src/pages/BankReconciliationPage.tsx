@@ -197,7 +197,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
       <details><summary className="cursor-pointer text-sm">{tr("bank-support")}</summary><p className="my-2 text-sm">{tr("bank-support-help")}</p>
         <ul className="text-sm">{workspace?.support.map((support) => <li key={support.bank}>{bankNames[support.bank]} · camt.053 · {tr(support.state === 2 ? "bank-confirmed-support" : "bank-unverified")}</li>)}</ul></details>
     </section>}
-    <section className="grid gap-3 rounded-xl border-2 border-dashed bg-muted/20 p-6">
+    <section className="grid gap-3 rounded-xl border-2 border-dashed bg-muted p-6">
       <div className="flex items-center gap-3"><Upload aria-hidden className="h-6 w-6 text-muted-foreground" /><div><h2 className="font-semibold">{tr("bank-upload")}</h2>
         <p className="text-sm text-muted-foreground">{tr("bank-upload-recognise")}</p></div></div>
       <Input ref={uploadInput} aria-label={tr("bank-upload")} type="file" accept=".xml,application/xml,text/xml" disabled={busy || !workspace?.bindings.length || !permission("bank_imports", "import") || !canAnalyse}
@@ -235,8 +235,8 @@ function BankWorkspaceView({ profile }: { profile: string }) {
       {!preview.existing_import_id && <Button className="justify-self-start" disabled={busy || !canCommitPreview(preview, duplicates)} onClick={() => void commit()}>{tr("bank-import-analyse")}</Button>}
     </section>}
     {review && <>
-      <section aria-live="polite" className={`flex items-start gap-4 rounded-xl border p-5 ${review.state === ReviewState.Complete ? "border-green-600/30 bg-green-600/5" : "bg-muted/30"}`}>
-        {review.state === ReviewState.Complete ? <CheckCircle2 aria-hidden className="mt-1 h-7 w-7 shrink-0 text-green-600" /> : <CircleAlert aria-hidden className="mt-1 h-7 w-7 shrink-0 text-amber-600" />}
+      <section aria-live="polite" className={`flex items-start gap-4 rounded-xl border p-5 ${review.state === ReviewState.Complete ? "border-success-text bg-success-surface text-success-surface-foreground" : "bg-muted"}`}>
+        {review.state === ReviewState.Complete ? <CheckCircle2 aria-hidden className="mt-1 h-7 w-7 shrink-0 text-success-text" /> : <CircleAlert aria-hidden className="mt-1 h-7 w-7 shrink-0 text-warning-text" />}
         <div className="grid gap-2"><h2 className="text-xl font-semibold">{tr(review.state === ReviewState.Complete ? "bank-all-good" : review.state === ReviewState.Setup ? "bank-finish-setup" : review.total_count || periodIssues.length ? "bank-attention-title" : "bank-upload-first")}</h2>
           {review.through_date && <p>{tr(review.state === ReviewState.Complete ? "bank-reconciled-through" : "bank-through-date")}: {formatTemporal(review.through_date)}</p>}
           <p className="text-sm">{review.resolved_count} / {review.total_count} {tr("bank-resolved-transactions")}{review.automatically_resolved > 0 && ` · ${review.automatically_resolved} ${tr("bank-automatic-count")}`}</p>

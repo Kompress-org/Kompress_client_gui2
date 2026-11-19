@@ -9,7 +9,7 @@ export function themeSwatches(variables: ThemeVars): ThemeSwatches {
   return { bg: palette["--background"], fg: palette["--foreground"], primary: palette["--primary"], muted: palette["--muted"] };
 }
 
-const mappingVersion = 2;
+const mappingVersion = 3;
 let appliedProperties = new Set<string>();
 let windowTheme = Promise.resolve();
 

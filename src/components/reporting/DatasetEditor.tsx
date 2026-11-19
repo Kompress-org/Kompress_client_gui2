@@ -58,7 +58,7 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
   return <div className="space-y-4">
     {onRun && <div className="space-y-2">
       <ChoiceField label={t("reports-source-table")} value={selectedTable} onChange={([name]) => void selectSourceTable(name)}><ChoiceOption value="">{t("reports-choose-source")}</ChoiceOption>{catalog.map((table) => <ChoiceOption key={table.name} value={table.name}>{table.name}</ChoiceOption>)}</ChoiceField>
-      {catalogError && <p role="alert" className="text-sm text-destructive">{catalogError}</p>}
+      {catalogError && <p role="alert" className="text-sm text-destructive-text">{catalogError}</p>}
       <p className={uiText.hint}>{t("reports-table-source-help")}</p>
     </div>}
     {guided && table && <EditorSection defaultOpen title={t("reports-columns-totals")} className="rounded-lg border p-3">
@@ -108,14 +108,14 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
       <EditorSection defaultOpen className="space-y-2 self-start rounded-lg border p-3" title={<>{t("reports-catalog")}</>}>
         <p className={uiText.hint}>{t("reports-defined-values-help")}</p>
         <Input aria-label={t("reports-search-fields")} placeholder={t("reports-search-fields")} value={search} onChange={(event) => setSearch(event.target.value)} />
-        {catalogError && <p className="text-xs text-destructive">{catalogError}</p>}
+        {catalogError && <p className="text-xs text-destructive-text">{catalogError}</p>}
         <div className="max-h-72 space-y-2 overflow-auto">{catalog.filter((table) => `${table.name} ${table.columns.map((column) => column.name).join(" ")}`.toLowerCase().includes(search.toLowerCase())).map((table) => <EditorSection key={table.name} title={<>{table.name}</>}><Button variant="ghost" size="sm" onClick={() => insert(table.name)}>{t("reports-insert-table")}</Button>
           {table.columns.map((column) => <Button key={column.name} type="button" variant="ghost" size="sm" className="h-auto w-full justify-start whitespace-normal text-left" onClick={() => insert(column.name)}>{column.name} <span className="text-muted-foreground">{[column.field_type, column.currency].filter(Boolean).join(" · ")}</span></Button>)}
         </EditorSection>)}</div>
       </EditorSection>
     </div>
     </EditorSection>
-    {error && <p role="alert" className="whitespace-pre-wrap text-sm text-destructive">{error}</p>}
+    {error && <p role="alert" className="whitespace-pre-wrap text-sm text-destructive-text">{error}</p>}
     {showViewPeriodSettings && <ViewPeriodSettings profile={profile} dataset={dataset} onChange={update} />}
     {onRun && <Button className="w-full" disabled={running} onClick={() => onRun(dataset)}>{t(running ? "reports-loading-data" : "reports-load-preview")}</Button>}
     <EditorSection className="space-y-4 border-t pt-3" title={<>{t("reports-advanced")}</>}>

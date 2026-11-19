@@ -21,8 +21,6 @@ type Props = {
   disabled?: boolean;
 };
 
-const fieldColor = "color-mix(in srgb, var(--primary) 65%, var(--foreground))";
-const linkColor = "color-mix(in srgb, var(--syntax-string, var(--chart-2, var(--primary))) 65%, var(--foreground))";
 const outlineEffect = StateEffect.define<TextTemplateOutline>();
 const decorations = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -61,18 +59,18 @@ const theme = EditorView.theme({
   ".cm-content": { fontFamily: "var(--font-mono, monospace)", padding: "12px 0", caretColor: "var(--foreground)", minHeight: "18rem" },
   ".cm-scroller": { overflow: "auto" },
   ".cm-gutters": { backgroundColor: "var(--muted)", color: "var(--muted-foreground)", border: "none" },
-  ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--muted) 40%, transparent)" },
+  ".cm-activeLine": { backgroundColor: "var(--cursorline)" },
   "&.cm-focused": { outline: "none" },
-  ".cm-content ::selection": { backgroundColor: "var(--primary)", color: "var(--primary-foreground)" },
-  ".cm-cursor": { borderLeftColor: "var(--foreground)" },
+  ".cm-content ::selection": { backgroundColor: "var(--selection)", color: "var(--selection-foreground)" },
+  ".cm-cursor": { borderLeftColor: "var(--ring)" },
   ".cm-tooltip": { backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "1px solid var(--border)" },
-  ".cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--primary-surface)", color: "var(--foreground)", boxShadow: "inset 3px 0 0 var(--primary)", fontWeight: "600" },
-  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "var(--accent)", outline: "1px solid var(--primary)" },
-  ".cm-tt-field": { color: fieldColor },
-  ".cm-tt-link": { color: linkColor },
+  ".cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--accent)", color: "var(--accent-foreground)", fontWeight: "600" },
+  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "var(--selection)" },
+  ".cm-tt-field": { color: "var(--syntax-function)" },
+  ".cm-tt-link": { color: "var(--syntax-string)" },
   ".cm-tt-section": { color: "var(--muted-foreground)", fontWeight: "600" },
   ".cm-tt-list": { boxShadow: "inset 2px 0 0 var(--border)" },
-  ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy var(--destructive, red)", textUnderlineOffset: "3px" },
+  ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy var(--destructive-text)", textUnderlineOffset: "3px" },
   ".cm-tooltip-lint": { display: "none" },
 });
 

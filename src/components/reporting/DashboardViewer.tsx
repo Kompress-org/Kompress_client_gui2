@@ -258,7 +258,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
         {dashboard.filters.length > 0 && <Button type="button" variant="ghost" disabled={busy} onClick={resetFilters}>{t("reports-reset-filters")}</Button>}
       </Toolbar>
       <Toolbar id="report-more-filters" className={moreFilters ? "border-t pt-4" : "hidden"}>{secondary.map(renderFilter)}</Toolbar>
-      {pending && <p role="status" className="text-sm font-medium text-amber-700 dark:text-amber-400">{t("reports-unapplied")}</p>}
+      {pending && <p role="status" className="text-sm font-medium text-warning-text">{t("reports-unapplied")}</p>}
     </CardContent></Card>}
     <div className="space-y-2 text-sm" aria-live="polite">
       <div className="flex flex-wrap items-center justify-between gap-3">

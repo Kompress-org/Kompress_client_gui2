@@ -51,6 +51,6 @@ export function ReportFilterInput({ parameter, values, choices = parameter.choic
       inputMode={parameter.control === FilterControl.Number ? "decimal" : undefined}
       placeholder={parameter.control === FilterControl.Timestamp ? "2026-09-16T12:00:00+02:00" : undefined}
       onChange={(event) => commit(event.target.value)} />}
-    {(inputError || error) && <p id={`${id}-error`} className="text-xs text-destructive" role="alert">{inputError || error}</p>}
+    {(inputError || error) && <p id={`${id}-error`} className="text-xs text-destructive-text" role="alert">{inputError || error}</p>}
   </ToolbarField>;
 }

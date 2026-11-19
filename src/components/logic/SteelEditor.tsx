@@ -41,7 +41,7 @@ const appHighlightStyle = HighlightStyle.define([
   { tag: tags.typeName, color: "var(--syntax-type, var(--primary))" },
   { tag: tags.comment, color: "var(--syntax-comment, var(--muted-foreground))", fontStyle: "italic" },
   { tag: [tags.operator, tags.punctuation], color: "var(--syntax-operator, var(--foreground))" },
-  { tag: tags.invalid, color: "var(--destructive-surface-foreground)", textDecoration: "underline" },
+  { tag: tags.invalid, color: "var(--destructive-text)", textDecoration: "underline" },
 ]);
 
 const theme = EditorView.theme({
@@ -49,19 +49,19 @@ const theme = EditorView.theme({
   ".cm-content": { fontFamily: "var(--font-mono, monospace)", padding: "12px 0", caretColor: "var(--foreground)" },
   ".cm-scroller": { overflow: "auto" },
   ".cm-gutters": { backgroundColor: "var(--muted)", color: "var(--muted-foreground)", border: "none" },
-  ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--muted) 40%, transparent)" },
+  ".cm-activeLine": { backgroundColor: "var(--cursorline)" },
   "&.cm-focused": { outline: "none" },
   ".cm-panels": { backgroundColor: "var(--muted)", color: "var(--foreground)" },
-  ".cm-searchMatch": { backgroundColor: "var(--accent)", outline: "1px solid var(--primary)" },
-  ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "var(--primary)", color: "var(--primary-foreground)", outline: "2px solid var(--primary)", fontWeight: "700" },
+  ".cm-searchMatch": { backgroundColor: "var(--selection)", color: "var(--selection-foreground)" },
+  ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "var(--cursor)", color: "var(--cursor-foreground)", fontWeight: "700" },
   ".cm-searchMatch.cm-searchMatch-selected *": { color: "inherit !important" },
   "&.cm-focused .cm-matchingBracket": { backgroundColor: "var(--accent)", color: "var(--accent-foreground)", outline: "1px solid var(--ring)" },
-  "&.cm-focused .cm-nonmatchingBracket": { color: "var(--destructive-surface-foreground)" },
-  ".cm-content ::selection": { backgroundColor: "var(--primary)", color: "var(--primary-foreground)" },
-  ".cm-cursor": { borderLeftColor: "var(--foreground)" },
+  "&.cm-focused .cm-nonmatchingBracket": { color: "var(--destructive-text)" },
+  ".cm-content ::selection": { backgroundColor: "var(--selection)", color: "var(--selection-foreground)" },
+  ".cm-cursor": { borderLeftColor: "var(--ring)" },
   ".cm-tooltip": { backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "1px solid var(--border)" },
-  ".cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--primary-surface)", color: "var(--foreground)", boxShadow: "inset 3px 0 0 var(--primary)", fontWeight: "600" },
-  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "var(--accent)", outline: "1px solid var(--primary)" },
+  ".cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--accent)", color: "var(--accent-foreground)", fontWeight: "600" },
+  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "var(--selection)" },
 });
 
 export function SteelEditor(props: SteelEditorProps) {
@@ -215,12 +215,12 @@ export function SteelEditor(props: SteelEditorProps) {
           </Button>
         </div>
       </div>
-      <div ref={host} className="min-w-0 overflow-hidden rounded-md border bg-background focus-within:ring-2 focus-within:ring-ring/50" />
+      <div ref={host} className="min-w-0 overflow-hidden rounded-md border bg-background focus-within:ring-2 focus-within:ring-ring" />
       <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
         {tr(lspStatus)}
         {lspStatus === "steel-lsp-unavailable" && <Button type="button" variant="ghost" size="sm" onClick={() => setRetry((current) => current + 1)}>{tr("steel-lsp-retry")}</Button>}
       </div>
-      {error && <p className="text-xs text-destructive" role="alert">{error}</p>}
+      {error && <p className="text-xs text-destructive-text" role="alert">{error}</p>}
     </div>
   );
 }

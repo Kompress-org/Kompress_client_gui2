@@ -236,11 +236,11 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
             <CardDescription className="break-words">{t("login-description")}</CardDescription>
           </CardHeader>
           <CardContent className="grid min-w-0 items-start gap-6 px-6 md:grid-cols-2">
-            <section aria-labelledby="login-connection-heading" className="min-w-0 space-y-4 rounded-lg border bg-muted/50 p-4">
+            <section aria-labelledby="login-connection-heading" className="min-w-0 space-y-4 rounded-lg border bg-muted p-4">
               <div className="space-y-2">
                 <h2 id="login-connection-heading" className="text-sm font-semibold">{conn.active?.name ?? (connectionBusy ? uiMessage("ui-message-0283708306f6") : uiMessage("ui-message-89d099e88aef"))}</h2>
                 {connectionLabel && <div id="login-connection-status" role="status" aria-live="polite" aria-atomic="true">
-                  <Badge variant="outline" className={`h-auto min-h-7 max-w-full gap-1.5 whitespace-normal ${connectionReady ? "border-success/30 text-success-text" : ""}`}>
+                  <Badge variant="outline" className={`h-auto min-h-7 max-w-full gap-1.5 whitespace-normal ${connectionReady ? "border-success-text text-success-text" : ""}`}>
                     {!connectionBusy && (connectionReady ? <Check aria-hidden="true" className="size-3.5 shrink-0" />
                       : <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />)}
                     {connectionLabel}
@@ -287,7 +287,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
                     aria-describedby={identifierError ? "login-identifier-error" : undefined}
                     autoFocus
                   />
-                  {identifierError && <p id="login-identifier-error" role="alert" className="text-sm text-destructive">{t("login-error-identifier-required")}</p>}
+                  {identifierError && <p id="login-identifier-error" role="alert" className="text-sm text-destructive-text">{t("login-error-identifier-required")}</p>}
                 </div>
                 <Tabs value={loginMethod} onValueChange={(value) => { if (value === "password" || value === "ssh") setLoginMethod(value); }} className="min-w-0 gap-4">
                   <TabsList className="w-full">

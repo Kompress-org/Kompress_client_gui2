@@ -291,7 +291,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
                     {!asset.archived && <DropdownMenuItem onSelect={() => { setTemporary(null); setParams({ tool: "design", edit: asset.id }); }}>{t("reports-edit-report")}</DropdownMenuItem>}
                     <DropdownMenuItem onSelect={() => exportReport(asset)}>{t("reports-export-definition")}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => archiveReport(asset)}>{t(asset.archived ? "reports-restore" : "reports-archive")}</DropdownMenuItem>
-                    <DropdownMenuItem className="text-destructive" onSelect={() => { setError(""); setDeleteConfirmation(""); setDeleteTarget(asset); }}>{t("reports-delete")}</DropdownMenuItem>
+                    <DropdownMenuItem className="text-destructive-text" onSelect={() => { setError(""); setDeleteConfirmation(""); setDeleteTarget(asset); }}>{t("reports-delete")}</DropdownMenuItem>
                   </DropdownMenuContent></DropdownMenu>}
                 </div>
               </CardContent>

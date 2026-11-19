@@ -608,7 +608,7 @@ export default function AdminPage() {
                             className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
                             title={rows?.error ?? tr("admin-table-counts-title", { rows: rows?.count ?? "…", links: linkedTargets(t.links).length, scripts: stats?.scripts ?? "–", columns: stats?.columns ?? "–" })}
                           >
-                            <span className={rows?.error ? "text-destructive" : ""}>{rows ? rows.error ? tr("msg-error") : compactCount(rows.count ?? 0) : "…"}</span>
+                            <span className={rows?.error ? "text-destructive-text" : ""}>{rows ? rows.error ? tr("msg-error") : compactCount(rows.count ?? 0) : "…"}</span>
                             /{linkedTargets(t.links).length}/{stats?.scripts ?? "–"}/{stats?.columns ?? "–"}
                           </span>
                         </SelectionRow>

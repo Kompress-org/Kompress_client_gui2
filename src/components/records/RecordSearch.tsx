@@ -485,7 +485,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
             />
           </div>
           {tableError && (
-            <p className="flex flex-wrap items-center gap-2 whitespace-pre-wrap text-xs text-destructive [overflow-wrap:anywhere]" role="alert">
+            <p className="flex flex-wrap items-center gap-2 whitespace-pre-wrap text-xs text-destructive-text [overflow-wrap:anywhere]" role="alert">
               {tableError}
               <Button type="button" variant="outline" size="sm" disabled={tableLoading || !catalogProfile} onClick={() => void loadTableResults()}>
                 {tr("record-search-retry-tables")}
@@ -647,9 +647,9 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
             </div>
           )}
           {!profile && <p className="text-xs text-warning-text">{tr("gui-choose-a-workspace-on-home-first")}</p>}
-          {error && <p className="whitespace-pre-wrap text-xs text-destructive [overflow-wrap:anywhere]" role="alert">{error}</p>}
+          {error && <p className="whitespace-pre-wrap text-xs text-destructive-text [overflow-wrap:anywhere]" role="alert">{error}</p>}
           {catalogError && (
-            <p className="flex flex-wrap items-center gap-2 text-xs text-destructive" role="alert">
+            <p className="flex flex-wrap items-center gap-2 text-xs text-destructive-text" role="alert">
               {catalogError}
               <Button type="button" variant="outline" size="sm" onClick={() => setCatalogRetry((current) => current + 1)}>
                 {tr("record-search-retry-tables")}

@@ -247,7 +247,7 @@ export default function RatesPage() {
         <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
       )}
 
-      <Card className={healthClass === "healthy" ? "border-success/30" : "border-warning/30"}>
+      <Card className={healthClass === "healthy" ? "border-success-text" : "border-warning-text"}>
         <CardHeader>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <CardTitle className="min-w-0 break-words">{tr("msg-provider-health")}{headline}</CardTitle>
@@ -304,7 +304,7 @@ export default function RatesPage() {
                   </div>
                   <div className="break-all text-xs text-muted-foreground">{b.endpoint}</div>
                   {b.error && (
-                    <div className="text-xs text-destructive whitespace-pre-wrap">
+                    <div className="text-xs text-destructive-text whitespace-pre-wrap">
                       {translateError(b.error)}
                     </div>
                   )}

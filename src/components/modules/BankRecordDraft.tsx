@@ -63,7 +63,7 @@ export function BankRecordDraft({ profile, binding, source, table, entry, amount
     finally { if (alive.current) setBusy(false); onBusy(false); }
   }
 
-  return <div className="grid gap-3 rounded-lg border bg-muted/20 p-4" data-dirty={dirty ? "true" : undefined}>
+  return <div className="grid gap-3 rounded-lg border bg-muted p-4" data-dirty={dirty ? "true" : undefined}>
     <p className="font-medium">{tr("bank-create-record")} · {table.name}</p>
     <p className="text-sm text-muted-foreground">{tr("bank-create-help")}</p>
     {error && <ErrorAlert>{error}</ErrorAlert>}

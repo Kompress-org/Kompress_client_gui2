@@ -352,7 +352,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
               {data.previous && <p className="text-sm">{t("accounting-previous")}: {periodLabel(data.previous)} · {t(data.previous.status === PERIOD_CLOSED ? "accounting-closed" : "accounting-open")}</p>}
               {data.previousError && <ErrorAlert>{data.previousError}</ErrorAlert>}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><p className="text-sm">{blockers.length > 0 ? t("accounting-open-blockers", { count: blockers.length }) : t("accounting-no-open-journals")}</p><Button variant="outline" onClick={() => view("journal", "", true)}>{t("accounting-view-journals")}</Button></div>
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><p className="text-sm">{t("accounting-review-opening-help")}</p><Button variant="outline" onClick={() => view("opening")}>{t("accounting-opening-balances")}</Button><p className="w-full whitespace-pre-wrap text-sm text-destructive">{data.balancesError || data.openingError}</p></div>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><p className="text-sm">{t("accounting-review-opening-help")}</p><Button variant="outline" onClick={() => view("opening")}>{t("accounting-opening-balances")}</Button><p className="w-full whitespace-pre-wrap text-sm text-destructive-text">{data.balancesError || data.openingError}</p></div>
               {selectedPeriod.status === PERIOD_OPEN ? <div className="space-y-2"><p className={uiText.help}>{t("accounting-close-step-confirm-help")}</p>{closeReason && <p className="whitespace-pre-wrap text-sm">{closeReason}</p>}{canManage && <Button disabled={busy || !!error || !!closeReason} onClick={() => setConfirmAction({ kind: "close", period: selectedPeriod })}>{t("accounting-review-close")}</Button>}</div>
                 : <div className="space-y-2"><p className="text-sm">{t("accounting-period-closed")}</p>{canManage && <Button variant="outline" disabled={busy || !canReopenPeriod(periods, selectedPeriod, approval.approved)} onClick={() => setConfirmAction({ kind: "reopen", period: selectedPeriod })}>{t("accounting-reopen")}</Button>}{!canReopenPeriod(periods, selectedPeriod, approval.approved) && <p className={uiText.help}>{t(approval.approved ? "accounting-approved" : "accounting-reopen-latest-first")}</p>}</div>}
               {!canManage && <p className={uiText.help}>{t("accounting-manage-permission")}</p>}
@@ -371,7 +371,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
             </DialogDescription>
           </DialogHeader>
           {error && (
-            <p role="alert" className="text-sm text-destructive">{error}</p>
+            <p role="alert" className="text-sm text-destructive-text">{error}</p>
           )}
           <div className="grid gap-4 py-2">
             <div className="grid gap-2">
@@ -495,7 +495,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
           )}
           {confirmAction?.kind === "reopen" && <p className="text-sm">{t("accounting-fx-reopen-explanation")}</p>}
           {error && (
-            <p role="alert" className="text-sm text-destructive">{error}</p>
+            <p role="alert" className="text-sm text-destructive-text">{error}</p>
           )}
       </ConfirmDialog>
   </PageLayout>;

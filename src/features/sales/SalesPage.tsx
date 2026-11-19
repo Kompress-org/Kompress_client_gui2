@@ -46,7 +46,7 @@ function SalesScope({ profile }: { profile: string }) {
         return <div key={binding.table_id} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
           <span>{tr(binding.kind === DocumentKind.Quote ? "sales-quotes" : "sales-orders")}</span>
           <Button variant="link" onClick={() => table && void open(table.name)}>{table?.name}</Button>
-          {table && businessSetupIssues(binding, table).map(issue => <span key={issue} className="text-sm text-destructive">{tr(issue)}</span>)}
+          {table && businessSetupIssues(binding, table).map(issue => <span key={issue} className="text-sm text-destructive-text">{tr(issue)}</span>)}
           {table && businessSetupWarnings(binding, table).map(warning => <FeedbackAlert key={warning} tone="warning">{tr(warning)}</FeedbackAlert>)}
         </div>;
       })}</div>

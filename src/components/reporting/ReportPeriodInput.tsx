@@ -46,9 +46,9 @@ export function ReportPeriodInput({ period, filters, periods, loading, error, di
         {ordered.map((period) => <ChoiceOption key={period.id} value={period.id}>{dateLabel(period.period_start)} – {dateLabel(period.period_end)} · {t(period.status === PERIOD_CLOSED ? "reports-period-closed" : "reports-period-open")}</ChoiceOption>)}
       </ChoiceField>
       {arrow(1, index >= 0 && index < ordered.length - 1, () => bind(selection.AccountingPeriodFilter, DataType.Integer, ordered[index + 1].id))}
-    </div>{error && <p className="text-sm text-destructive" role="alert">{error}</p>}{!loading && !error && !ordered.length && <p className={uiText.help}>{t("reports-no-periods")}</p>}</div>;
+    </div>{error && <p className="text-sm text-destructive-text" role="alert">{error}</p>}{!loading && !error && !ordered.length && <p className={uiText.help}>{t("reports-no-periods")}</p>}</div>;
   }
-  if ("AsOfFilter" in selection) return <label className="space-y-1.5 text-sm font-medium"><span>{t("reports-as-of")}</span><Input type="date" value={bindingText(filters, selection.AsOfFilter)} disabled={disabled} onChange={(event) => bind(selection.AsOfFilter, DataType.Date, event.target.value)} />{inputError && <span role="alert" className="text-destructive">{inputError}</span>}</label>;
+  if ("AsOfFilter" in selection) return <label className="space-y-1.5 text-sm font-medium"><span>{t("reports-as-of")}</span><Input type="date" value={bindingText(filters, selection.AsOfFilter)} disabled={disabled} onChange={(event) => bind(selection.AsOfFilter, DataType.Date, event.target.value)} />{inputError && <span role="alert" className="text-destructive-text">{inputError}</span>}</label>;
   const config = selection.DateRange;
   const start = bindingText(filters, config.start_filter);
   const rawEnd = bindingText(filters, config.end_filter);
@@ -85,7 +85,7 @@ export function ReportPeriodInput({ period, filters, periods, loading, error, di
       </>}
       {arrow(1, !!next, () => next && attempt(() => onChange(next)))}
     </div>
-    {start && end && start > end && <p className="text-sm text-destructive" role="alert">{t("reports-period-invalid")}</p>}
-    {inputError && <p className="text-sm text-destructive" role="alert">{inputError}</p>}
+    {start && end && start > end && <p className="text-sm text-destructive-text" role="alert">{t("reports-period-invalid")}</p>}
+    {inputError && <p className="text-sm text-destructive-text" role="alert">{inputError}</p>}
   </fieldset>;
 }

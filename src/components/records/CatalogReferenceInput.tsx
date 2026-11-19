@@ -32,7 +32,7 @@ export function CatalogReferenceInput({ value, choices, onChange, label, loading
             onSelect={() => { onChange(choice.value); setOpen(false); }}>{choice.label}</CommandItem>)}
         </CommandList>
       </Command>
-      {error && <p role="alert" className="px-3 py-2 text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="px-3 py-2 text-sm text-destructive-text">{error}</p>}
       <Button type="button" variant="ghost" disabled={loading} onClick={onRefresh}>{tr("msg-refresh")}</Button>
     </PopoverContent>
   </Popover>;

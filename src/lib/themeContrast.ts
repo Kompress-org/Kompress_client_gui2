@@ -60,17 +60,35 @@ export function themePalette(source: Palette): Palette {
   alias("--sidebar-accent-foreground", "--accent-foreground");
   alias("--sidebar-border", "--border");
   alias("--sidebar-ring", "--ring");
+  alias("--statusline", "--sidebar");
+  alias("--statusline-foreground", "--sidebar-foreground");
+  for (const mode of ["normal", "insert", "select"]) {
+    alias(`--statusline-${mode}`, "--primary");
+    alias(`--statusline-${mode}-foreground`, "--primary-foreground");
+  }
+  alias("--cursorline", "--secondary");
+  alias("--cursorline-foreground", "--secondary-foreground");
+  alias("--linenr-selected", "--cursorline-foreground");
+  alias("--selection", "--accent");
+  alias("--selection-foreground", "--accent-foreground");
+  alias("--cursor", "--primary");
+  alias("--cursor-foreground", "--primary-foreground");
+  alias("--bufferline", "--statusline");
+  alias("--bufferline-foreground", "--statusline-foreground");
+  alias("--bufferline-active", "--background");
+  alias("--bufferline-active-foreground", "--foreground");
   for (const name of ["success", "warning", "destructive"]) {
     alias(`--${name}`, "--primary");
     alias(`--${name}-foreground`, "--primary-foreground");
-    alias(`--${name}-text`, `--${name}`);
+    alias(`--${name}-text`, "--foreground");
     alias(`--${name}-surface`, "--background");
-    alias(`--${name}-surface-foreground`, `--${name}`);
+    alias(`--${name}-surface-foreground`, "--foreground");
   }
   for (const name of ["keyword", "string", "number", "constant", "function", "variable", "type", "comment", "operator"]) {
     alias(`--syntax-${name}`, name === "comment" ? "--muted-foreground" : "--foreground");
   }
-  ["--primary", "--warning", "--syntax-string", "--syntax-keyword", "--destructive", "--foreground"].forEach((key, index) => {
+  // Chart series use helix syntax colours: themes make them visible on the background.
+  ["--syntax-keyword", "--syntax-string", "--syntax-function", "--syntax-type", "--syntax-constant", "--destructive-text"].forEach((key, index) => {
     alias(`--chart-${index + 1}`, key);
   });
   return palette;

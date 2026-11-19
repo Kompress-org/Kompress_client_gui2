@@ -196,7 +196,7 @@ export function RecordLinkInput({
             </CommandItem>
           ))}
           {suggestions.length === 0 && (
-            <div className={`px-3 py-5 text-center text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}>
+            <div className={`px-3 py-5 text-center text-xs ${error ? "text-destructive-text" : "text-muted-foreground"}`}>
               {busy ? tr("msg-searching") : error || tr("msg-no-results-2")}
             </div>
           )}

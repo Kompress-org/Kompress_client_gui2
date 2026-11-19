@@ -66,11 +66,11 @@ export function BankTransactionReview({ profile, item, binding, tables, issues, 
       <strong className="text-lg tabular-nums">{item.entry.amount.amount} {item.entry.amount.currency}</strong>
     </div>
     {item.entry.description && <p className="text-sm">{item.entry.description}</p>}
-    {conflict && <p className="text-sm text-destructive">{tr("bank-changed-records")}</p>}
+    {conflict && <p className="text-sm text-destructive-text">{tr("bank-changed-records")}</p>}
     {issues.map((issue, index) => <p key={index} className="text-sm text-muted-foreground">{translateSystemMessage(issue.message)}</p>)}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <fieldset disabled={busy || searching} className="grid gap-4">
-      {item.groups.map((group) => <div key={group.kind} className="grid gap-2 rounded-lg bg-muted/30 p-3">
+      {item.groups.map((group) => <div key={group.kind} className="grid gap-2 rounded-lg bg-muted p-3">
         <div className="flex items-center justify-between"><span className="font-medium">{tr(`bank-kind-${group.kind}`)}</span><span className="text-sm">{tr(item.matches.some((match) => match.kind === group.kind && match.state === MatchState.Confirmed && match.purpose === MatchPurpose.NoInvoice) ? "bank-no-invoice" : `bank-state-${group.state}`)}</span></div>
         {group.state !== EntryState.Matched && group.state !== EntryState.Conflict && <>
           {group.proposed_purpose === MatchPurpose.LinkedInvoice ? <p className="text-sm text-muted-foreground">{tr("bank-linked-invoice-help")}</p> : <>

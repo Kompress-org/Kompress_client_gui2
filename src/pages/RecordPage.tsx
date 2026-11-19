@@ -2501,7 +2501,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       {tableHasLedger && ledgerFullscreen && (
         <button
           type="button"
-          className="fixed inset-0 z-50 bg-overlay/35"
+          className="fixed inset-0 z-50"
           aria-label={tr("record-ledger-exit-fullscreen")}
           onClick={() => setLedgerFullscreen(false)}
         />
@@ -2598,7 +2598,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                           <Tooltip delayDuration={0}>
                             <TooltipTrigger asChild>
                               <span className="inline-flex h-5 w-5 shrink-0 cursor-help items-center justify-center rounded hover:bg-muted">
-                                {f.diagnosticLevel === "warning" ? <TriangleAlert className="h-3.5 w-3.5 text-warning-text" /> : <CircleAlert className="h-3.5 w-3.5 text-destructive" />}
+                                {f.diagnosticLevel === "warning" ? <TriangleAlert className="h-3.5 w-3.5 text-warning-text" /> : <CircleAlert className="h-3.5 w-3.5 text-destructive-text" />}
                               </span>
                             </TooltipTrigger>
                             <TooltipContent
@@ -2947,7 +2947,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       {newerLinkedValues(form).map((link) => (
         <section
           key={link.linkColumn}
-          className="rounded-lg border border-warning/30 bg-warning-surface text-warning-surface-foreground p-3 space-y-2"
+          className="rounded-lg border border-warning-text bg-warning-surface text-warning-surface-foreground p-3 space-y-2"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-medium">{tr("record-link-newer", { link: link.linkColumn })}</h2>

@@ -466,7 +466,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
               </DisclosureContent></Disclosure>
             )}
             {templateCatalogueError && (
-              <p className="text-xs text-destructive">{templateCatalogueError}</p>
+              <p className="text-xs text-destructive-text">{templateCatalogueError}</p>
             )}
           </section>
           ) : (<>

@@ -158,7 +158,7 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
           </section>
         </div>
         <section className="space-y-3 rounded-lg border p-3" aria-label={t("year-closing-preview")}>
-          <p className={`text-xl font-semibold ${data.balanced === null ? "" : data.balanced ? "text-success-text" : "text-destructive"}`}>{t("year-closing-would-end", { account: data.settings?.closing_account ?? "…" })} <MoneyText value={data.closing_account_balance} /></p>
+          <p className={`text-xl font-semibold ${data.balanced === null ? "" : data.balanced ? "text-success-text" : "text-destructive-text"}`}>{t("year-closing-would-end", { account: data.settings?.closing_account ?? "…" })} <MoneyText value={data.closing_account_balance} /></p>
           {data.not_covered_count > 0 && <FeedbackAlert tone="warning">⚠ {t("year-closing-uncovered-summary", { count: data.not_covered_count })} <MoneyText value={data.not_covered_total} /></FeedbackAlert>}
           {selectionRows(data.accounts.filter((row) => row.status === CarryStatus.NotCovered || row.status === CarryStatus.Conflict))}
           {data.partial_roots.map((root) => <FeedbackAlert tone="warning" key={root.root}>⚠ <AccountNumber value={root.root} /> · {t("year-closing-partial")}<div>{t("year-closing-closed")}: <MoneyText value={root.closed} /> · {t("year-closing-kept")}: <MoneyText value={root.kept} /></div></FeedbackAlert>)}

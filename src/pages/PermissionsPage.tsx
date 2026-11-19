@@ -153,7 +153,7 @@ function GrantRowView({ row, parent, draft, busy, onStage, onCell }: {
               aria-pressed={state[action]}
               disabled={busy}
               onClick={() => onStage(row, action === "export" ? { export: !state.export } : { import: !state.import })}
-              className={`rounded-full border px-2 py-0.5 disabled:cursor-default ${state[action] ? "border-primary bg-primary-surface text-primary-surface-foreground" : "bg-card"}`}
+              className={`rounded-full border px-2 py-0.5 disabled:cursor-default ${state[action] ? "border-ring bg-primary-surface text-primary-surface-foreground" : "bg-card"}`}
             >
               {permissionActionLabel(action)}
             </button>
@@ -166,9 +166,9 @@ function GrantRowView({ row, parent, draft, busy, onStage, onCell }: {
 }
 
 function Cell({ cell, onToggle }: { cell: GrantCell; onToggle: () => void }) {
-  const bg = !cell.allowed ? "bg-muted text-muted-foreground opacity-60"
+  const bg = !cell.allowed ? "bg-muted text-muted-foreground"
     : cell.direct ? "bg-primary text-primary-foreground"
-    : cell.inherited ? "bg-primary-surface text-primary-surface-foreground border border-primary"
+    : cell.inherited ? "bg-primary-surface text-primary-surface-foreground border border-ring"
     : "bg-card border";
   return (
     <Toggle
@@ -677,9 +677,9 @@ export default function PermissionsPage() {
               <div
                 aria-live="polite"
                 className={`flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm ${
-                  permissionExplanation.state === "direct" ? "border-success/40 bg-success-surface text-success-surface-foreground"
-                    : permissionExplanation.state === "inherited" ? "border-primary/40 bg-primary-surface text-primary-surface-foreground"
-                    : permissionExplanation.state === "denied" ? "border-destructive/40 bg-destructive-surface text-destructive-surface-foreground"
+                  permissionExplanation.state === "direct" ? "border-success-text bg-success-surface text-success-surface-foreground"
+                    : permissionExplanation.state === "inherited" ? "border-ring bg-primary-surface text-primary-surface-foreground"
+                    : permissionExplanation.state === "denied" ? "border-destructive-text bg-destructive-surface text-destructive-surface-foreground"
                     : "bg-muted text-muted-foreground"
                 }`}
               >
@@ -824,7 +824,7 @@ export default function PermissionsPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="ml-auto text-destructive"
+                        className="ml-auto text-destructive-text"
                         disabled={!selectedRole.removable || busy}
                         title={selectedRole.reason || undefined}
                         onClick={() => removeRole(selectedRole.name)}
@@ -856,7 +856,7 @@ export default function PermissionsPage() {
                       const total = LEVELS.reduce((sum, level) => sum + group.counts[level], 0);
                       return (
                         <details key={group.title} open className="group overflow-hidden rounded-md border">
-                          <summary className="flex cursor-pointer select-text items-center gap-2 bg-muted/50 px-3 py-2 font-medium">
+                          <summary className="flex cursor-pointer select-text items-center gap-2 bg-muted px-3 py-2 font-medium">
                             <span className="inline-block text-xs text-muted-foreground transition-transform group-open:rotate-90">▸</span>
                             {grantGroupTitle(group)}
                             {total > 0 && (

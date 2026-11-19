@@ -159,7 +159,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
         ghost.removeAttribute("data-carry-field");
         ghost.setAttribute("aria-hidden", "true");
         ghost.inert = true;
-        ghost.classList.add("bg-background", "shadow-xl", "ring-2", "ring-primary");
+        ghost.classList.add("bg-background", "shadow-xl", "ring-2", "ring-ring");
         Object.assign(ghost.style, { position: "fixed", left: "0", top: "0", width: `${Math.min(bounds.width, 360)}px`, pointerEvents: "none", zIndex: "9999", margin: "0" });
         document.body.appendChild(ghost);
         suppressSourceClick.current = true;
@@ -317,7 +317,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
             </div>
             <div className="max-h-[55dvh] overflow-y-auto p-1">
               {carrySourceFields(source).filter((field) => field.displayName.toLocaleLowerCase().includes(sourceQuery.toLocaleLowerCase())).map((field) => (
-                <button type="button" data-carry-field key={field.dataKey} aria-pressed={highlightedSource === field.dataKey} disabled={saving || loading} onPointerDown={(event) => beginMappingDrag(event, field.dataKey)} className={`flex w-full min-w-0 items-center gap-3 select-text rounded px-3 py-1.5 text-left text-sm transition-colors duration-100 hover:bg-muted ${draggedField === field.dataKey ? "opacity-50" : ""} ${highlightedSource === field.dataKey ? "bg-primary-surface text-primary-surface-foreground ring-2 ring-inset ring-primary" : connectedSources.has(field.dataKey) ? "bg-warning-surface text-warning-surface-foreground ring-1 ring-inset ring-warning/40" : ""}`} onClick={() => {
+                <button type="button" data-carry-field key={field.dataKey} aria-pressed={highlightedSource === field.dataKey} disabled={saving || loading} onPointerDown={(event) => beginMappingDrag(event, field.dataKey)} className={`flex w-full min-w-0 items-center gap-3 select-text rounded px-3 py-1.5 text-left text-sm transition-colors duration-100 hover:bg-muted ${draggedField === field.dataKey ? "opacity-50" : ""} ${highlightedSource === field.dataKey ? "bg-primary-surface text-primary-surface-foreground ring-2 ring-inset ring-primary" : connectedSources.has(field.dataKey) ? "bg-warning-surface text-warning-surface-foreground ring-1 ring-inset ring-warning" : ""}`} onClick={() => {
                   if (suppressSourceClick.current) { suppressSourceClick.current = false; return; }
                   setMappingSource(true);
                   setSourceField(field.dataKey);
@@ -345,7 +345,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                 // Where the value comes from, unless it is this same field of this same table.
                 const sourceName = mapping?.source && (destination?.kind !== "self" || mapping.source !== field.dataKey)
                   ? source.fields.find((item) => item.dataKey === mapping.source)?.displayName ?? mapping.source : "";
-                return <div key={field.dataKey} data-carry-drop={writable && !saving && !loading ? field.dataKey : undefined} className={`flex min-w-0 items-center gap-2 rounded border-b pr-3 transition-colors duration-100 last:border-b-0 ${!draggedField && highlightedTarget !== field.dataKey && !saving && !loading && (writable || mapping) ? "hover:bg-muted" : ""} ${dropField === field.dataKey ? "bg-primary-surface text-primary-surface-foreground ring-2 ring-inset ring-primary" : highlightedTarget === field.dataKey ? "bg-primary-surface text-primary-surface-foreground ring-2 ring-inset ring-primary" : mapping?.source ? "bg-warning-surface text-warning-surface-foreground ring-1 ring-inset ring-warning/40" : ""}`}>
+                return <div key={field.dataKey} data-carry-drop={writable && !saving && !loading ? field.dataKey : undefined} className={`flex min-w-0 items-center gap-2 rounded border-b pr-3 transition-colors duration-100 last:border-b-0 ${!draggedField && highlightedTarget !== field.dataKey && !saving && !loading && (writable || mapping) ? "hover:bg-muted" : ""} ${dropField === field.dataKey ? "bg-primary-surface text-primary-surface-foreground ring-2 ring-inset ring-primary" : highlightedTarget === field.dataKey ? "bg-primary-surface text-primary-surface-foreground ring-2 ring-inset ring-primary" : mapping?.source ? "bg-warning-surface text-warning-surface-foreground ring-1 ring-inset ring-warning" : ""}`}>
                   <button type="button" data-carry-field aria-pressed={highlightedTarget === field.dataKey} disabled={saving || loading || (!writable && !mapping)} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-1.5 text-left text-sm disabled:opacity-50" onClick={() => {
                     setTargetField(field.dataKey);
                     setMappingSource(false);

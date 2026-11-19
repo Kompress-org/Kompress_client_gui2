@@ -348,7 +348,7 @@ export default function LogicPage() {
               {scripts.map((item, index) => (
                 <div
                   key={item.id || `${item.targetColumn}-${index}`}
-                  className={`space-y-2 rounded-lg border bg-card p-3 ${editingScriptId === item.id && item.id ? "ring-2 ring-primary/30" : ""}`}
+                  className={`space-y-2 rounded-lg border bg-card p-3 ${editingScriptId === item.id && item.id ? "ring-2 ring-ring" : ""}`}
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="outline" className="font-mono text-xs">{item.targetColumn}</Badge>
@@ -480,7 +480,7 @@ export default function LogicPage() {
                 {tr("gui-local-diagnostics-catch-editor-level-mistakes-and-can-b")}
               </p>
               {localIssue && script.trim() && (
-                <p className="text-xs text-destructive" role="status">
+                <p className="text-xs text-destructive-text" role="status">
                   {tr("msg-submit-blocked-locally")}
                   {localIssue}
                 </p>

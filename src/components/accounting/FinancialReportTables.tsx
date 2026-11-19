@@ -26,7 +26,7 @@ export function FinancialReportTables({ report, view, onViewChange, query, onQue
   const { t } = useTranslation();
   const amount = (value: Money | null) => `${amountOf(value)} ${report.source.currency}`;
   const numeric = `${uiTable.numericCell} font-mono`;
-  const summaryBar = (items: [string, Money | null][], warning: boolean, note?: string) => <dl className={`sticky top-0 z-20 flex flex-wrap gap-x-8 gap-y-1 rounded-lg border p-3 text-sm ${warning ? "border-destructive/40 bg-destructive-surface" : "bg-muted"}`}>
+  const summaryBar = (items: [string, Money | null][], warning: boolean, note?: string) => <dl className={`sticky top-0 z-20 flex flex-wrap gap-x-8 gap-y-1 rounded-lg border p-3 text-sm ${warning ? "border-destructive-text bg-destructive-surface" : "bg-muted"}`}>
     {items.map(([label, value]) => <div key={label}><dt className={uiText.help} title={label === "financial-untransferred" ? t("financial-untransferred-help") : undefined}>{t(label)}</dt><dd className={`${numeric} font-semibold`}>{amount(value)}</dd></div>)}
     {note && <div className={`${uiText.help} w-full`}>{note}</div>}
   </dl>;

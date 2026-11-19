@@ -127,7 +127,7 @@ function SecurityNotice() {
 
   return (
     <PageLayout>
-      <div className="rounded-lg border border-warning/30 bg-warning-surface text-warning-surface-foreground p-4 text-sm">
+      <div className="rounded-lg border border-warning-text bg-warning-surface text-warning-surface-foreground p-4 text-sm">
         <div className="font-semibold">
           {auth.enrollmentCodes.length > 0 ? uiMessage("ui-message-2d868e445ee8") : uiMessage("ui-message-f3a817530eff")}
         </div>
@@ -165,7 +165,7 @@ function Require({ allowWhileSecurityPending = false, check, fallback = "/home",
   if (!check(auth.permissions)) {
     return (
       <PageLayout>
-        <div className="rounded-lg border border-warning/30 bg-warning-surface text-warning-surface-foreground p-4 text-sm">
+        <div className="rounded-lg border border-warning-text bg-warning-surface text-warning-surface-foreground p-4 text-sm">
           <div className="font-semibold">{t("app-access-denied")}</div>
           <div className="text-muted-foreground">{t("app-access-denied-help")}</div>
           <div className="pt-2 text-xs font-mono text-muted-foreground">
@@ -489,7 +489,7 @@ export default function App() {
         }}
         className="sm:max-w-xl"
         title={applicationError?.title || t("msg-error")}
-        titleClassName="text-destructive"
+        titleClassName="text-destructive-text"
         description={applicationError?.message}
         descriptionClassName="max-h-[min(60vh,32rem)] overflow-y-auto whitespace-pre-wrap break-words text-foreground"
         footer={<Button type="button" onClick={() => setApplicationError(null)}>{t("common-dismiss")}</Button>}

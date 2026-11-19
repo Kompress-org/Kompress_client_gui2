@@ -151,7 +151,7 @@ export function AccountNumberInput({
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
         {problem}
-        {error && <p className="px-3 py-2 text-xs text-destructive">{error}</p>}
+        {error && <p className="px-3 py-2 text-xs text-destructive-text">{error}</p>}
         <Command ref={menuRef} shouldFilter={false} value={current === null ? "none" : String(current)}>
           <CommandList className="max-h-64">
           {suggestions.map((suggestion, index) => (
@@ -168,7 +168,7 @@ export function AccountNumberInput({
             </CommandItem>
           ))}
           {suggestions.length === 0 && (
-            <div className={`px-3 py-4 text-center text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}>
+            <div className={`px-3 py-4 text-center text-xs ${error ? "text-destructive-text" : "text-muted-foreground"}`}>
               {busy ? tr("msg-searching") : error || tr("msg-no-results-2")}
             </div>
           )}

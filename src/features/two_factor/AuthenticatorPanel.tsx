@@ -53,7 +53,7 @@ export function AuthenticatorPanel() {
           <DialogDescription>
              {uiMessage("ui-message-eb206bd6e417")} </DialogDescription>
         </DialogHeader>
-        <p className="text-sm font-medium text-destructive">
+        <p className="text-sm font-medium text-destructive-text">
            {uiMessage("ui-message-57651de0abda")} </p>
         <pre className="select-text overflow-x-auto rounded border p-3 text-sm">{codes.join("\n")}</pre>
         <DialogFooter>

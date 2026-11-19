@@ -26,7 +26,7 @@ export function ReportViewPeriod({ value, disabled, onChange }: { value: ViewPer
         <div className="space-y-1.5"><Label htmlFor={`${id}-to`}>{t("reports-period-to")}</Label>
           <DatePicker id={`${id}-to`} label={t("reports-period-to")} value={draft.end} disabled={disabled} min={draft.start || undefined} onValueChange={(end) => setDraft((current) => ({ ...current, end }))} />
         </div>
-        {draft.start && draft.end && !validViewPeriod(draft) && <p role="alert" className="text-sm text-destructive">{t("reports-period-invalid")}</p>}
+        {draft.start && draft.end && !validViewPeriod(draft) && <p role="alert" className="text-sm text-destructive-text">{t("reports-period-invalid")}</p>}
         <div className="flex flex-wrap gap-2">
           <Button type="button" disabled={disabled || !validViewPeriod(draft)} onClick={() => { onChange({ ...draft }); setOpen(false); }}>{t("reports-apply-view-period")}</Button>
           <Button type="button" variant="ghost" onClick={() => setOpen(false)}>{t("common-cancel")}</Button>

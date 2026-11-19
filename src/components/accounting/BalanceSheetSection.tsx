@@ -72,7 +72,7 @@ export function BalanceSheetSection({ label, rows, total, currency, query, extra
         {lines.map((line) => {
           if (line.kind === "more") return <TableRow key={`more:${line.parent}`}><TableCell colSpan={2} style={indent(line.depth)}><Button variant="link" className="h-auto p-0" onClick={() => setLimits((current) => ({ ...current, [line.parent]: (current[line.parent] ?? PAGE) + PAGE }))}>{t("financial-show-more", { count: line.remaining })}</Button></TableCell></TableRow>;
           const { node } = line, open = needle ? true : toggled[node.path] ?? defaultOpen;
-          return <TableRow key={node.path} className={node.children.length ? "bg-muted/50" : undefined}>
+          return <TableRow key={node.path} className={node.children.length ? "bg-muted" : undefined}>
             <TableCell style={indent(line.depth)}>
               {node.children.length
                 ? <button type="button" className="flex items-center gap-1 font-medium" aria-expanded={open} onClick={() => setToggled((current) => ({ ...current, [node.path]: !open }))}>{open ? <ChevronDown aria-hidden className="size-4" /> : <ChevronRight aria-hidden className="size-4" />}{node.label}<span className={`${uiText.help} font-normal`}>· {t("financial-accounts-count", { count: node.accounts })}</span></button>

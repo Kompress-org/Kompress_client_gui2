@@ -34,7 +34,7 @@ export function ViewPeriodSettings({ profile, dataset, onChange }: { profile: st
           {dataset.view_date.column_name && !dateTable?.columns.some((column) => column.name === dataset.view_date?.column_name && column.field_type.toLowerCase() === "date") && <ChoiceOption value={dataset.view_date.column_name} disabled>{dataset.view_date.column_name}</ChoiceOption>}
           {dateTable?.columns.filter((column) => column.field_type.toLowerCase() === "date").map((column) => <ChoiceOption key={column.name} value={column.name}>{column.name}</ChoiceOption>)}
         </ChoiceField>
-        {catalogError && <p role="alert" className="text-sm text-destructive">{catalogError}</p>}
+        {catalogError && <p role="alert" className="text-sm text-destructive-text">{catalogError}</p>}
       </>}
     </section>
   );

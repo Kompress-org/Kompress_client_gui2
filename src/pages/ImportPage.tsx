@@ -406,7 +406,7 @@ export default function ImportPage() {
     <>
             <p className="font-medium">{tr("import-failure-no-rows-message")}</p>
             <pre className="overflow-x-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-xs">
-              <span className="text-destructive">{failureLabels[0].padEnd(failureLabelWidth)}{failureProblem?.title ?? ""}</span>
+              <span className="text-destructive-text">{failureLabels[0].padEnd(failureLabelWidth)}{failureProblem?.title ?? ""}</span>
               {failureFile && `\n  ${failureLabels[1].padEnd(failureLabelWidth - 2)}${failureFile}`}
               {failureProblem?.database && `\n  ${failureLabels[2].padEnd(failureLabelWidth - 2)}${failureProblem.database}`}
               {failureProblem?.databaseSource && `\n  ${failureLabels[6].padEnd(failureLabelWidth - 2)}${failureProblem.databaseSource}`}
@@ -426,7 +426,7 @@ export default function ImportPage() {
                 <p className="font-medium">{tr("import-failed-row-data")}</p>
                 <dl className="mt-1 grid gap-x-4 gap-y-1 sm:grid-cols-[max-content_minmax(0,1fr)]">
                   {progress.failedData.map((field) => (
-                    <div key={field.column} className={`grid min-w-0 grid-cols-subgrid sm:col-span-2${field.column === failureProblem?.column ? " bg-destructive/10 text-destructive" : ""}`}>
+                    <div key={field.column} className={`grid min-w-0 grid-cols-subgrid sm:col-span-2${field.column === failureProblem?.column ? " bg-destructive-surface text-destructive-surface-foreground" : ""}`}>
                       <dt className="font-mono text-xs">{field.column}</dt>
                       <dd className="break-all font-mono text-xs">
                         {field.value || tr("invoice-review-empty")}
@@ -453,7 +453,7 @@ export default function ImportPage() {
       )}
       {importFailure && (
         <ErrorAlert
-          className="border-destructive/40 bg-destructive/10 text-foreground *:data-[slot=alert-description]:text-foreground [&>svg]:text-destructive"
+          className="border-destructive-text bg-destructive-surface text-destructive-surface-foreground *:data-[slot=alert-description]:text-foreground [&>svg]:text-destructive-text"
           descriptionClassName="space-y-3"
         >
           {importFailure}
@@ -667,8 +667,8 @@ export default function ImportPage() {
                           onClick={(event) => chooseSource(source.position, event)}
                           onDragStart={(event) => beginSourceDrag(source.position, event)}
                           className={`${mappingStyles.sourceRow} ${selected
-                            ? "border-primary bg-primary-surface text-primary-surface-foreground"
-                            : target ? "border-success/60 bg-success-surface text-success-surface-foreground" : "hover:bg-muted"}`}
+                            ? "border-ring bg-primary-surface text-primary-surface-foreground"
+                            : target ? "border-success-text bg-success-surface text-success-surface-foreground" : "hover:bg-muted"}`}
                         >
                           {selected && (
                             <span className="flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground">
@@ -707,7 +707,7 @@ export default function ImportPage() {
                           onClick={() => assignSources(orderedSelectedSources, index)}
                           onDragOver={allowSourceDrop}
                           onDrop={(event) => dropSources(event, index)}
-                          className={`grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_2rem] items-center gap-x-2 gap-y-1 rounded-md border px-2 py-1 ${chosen ? "border-primary/50" : ""}`}
+                          className={`grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_2rem] items-center gap-x-2 gap-y-1 rounded-md border px-2 py-1 ${chosen ? "border-ring" : ""}`}
                         >
                           <Button
                             type="button"
@@ -985,7 +985,7 @@ export default function ImportPage() {
         onOpenChange={(open) => { if (!open) setErrorDialog(null); }}
         className="sm:max-w-xl"
         title={tr("msg-error")}
-        titleClassName="text-destructive"
+        titleClassName="text-destructive-text"
       >
         <div className="max-h-[min(60vh,32rem)] space-y-3 overflow-y-auto text-sm">
           {errorDialog === "page"

@@ -64,7 +64,7 @@ export function TrialBalanceSection({ rows, totals, currency, query, unbalanced,
         {lines.map((line) => {
           if (line.kind === "more") return <TableRow key={`more:${line.parent}`}><TableCell colSpan={7} style={indent(line.depth)}><Button variant="link" className="h-auto p-0" onClick={() => setLimits((current) => ({ ...current, [line.parent]: (current[line.parent] ?? PAGE) + PAGE }))}>{t("financial-show-more", { count: line.remaining })}</Button></TableCell></TableRow>;
           const { node } = line, open = needle ? true : toggled[node.path] ?? defaultOpen;
-          return <TableRow key={node.path} className={node.children.length ? "bg-muted/50 font-medium" : undefined}>
+          return <TableRow key={node.path} className={node.children.length ? "bg-muted font-medium" : undefined}>
             <TableCell className="whitespace-nowrap" style={indent(line.depth)}>
               <span className="flex items-center gap-1">
                 {node.children.length > 0 && <button type="button" aria-label={node.label} aria-expanded={open} onClick={() => setToggled((current) => ({ ...current, [node.path]: !open }))}>{open ? <ChevronDown aria-hidden className="size-4" /> : <ChevronRight aria-hidden className="size-4" />}</button>}
@@ -77,7 +77,7 @@ export function TrialBalanceSection({ rows, totals, currency, query, unbalanced,
         })}
         {!error && !lines.length && <TableRow><TableCell colSpan={7} className="text-center"><Placeholder>{t(needle ? "financial-no-matches" : "financial-no-activity")}</Placeholder></TableCell></TableRow>}
       </TableBody>
-      <TableFooter className="sticky bottom-0 z-10 bg-muted"><TableRow><TableCell className="font-semibold"><span className="flex items-center gap-1">{t("financial-all-accounts")}{!unbalanced.opening && !unbalanced.period && !unbalanced.closing && <CheckCircle2 aria-label={t("financial-trial-balanced")} className="size-4 text-success-text" />}</span></TableCell>{fields.map((field) => <TableCell key={field} className={`${numeric} font-semibold ${unbalanced[field.split("_")[0] as keyof typeof unbalanced] ? "text-destructive" : ""}`} title={unbalanced[field.split("_")[0] as keyof typeof unbalanced] ? t("financial-unbalanced-short") : undefined}>{money(totals[field])}</TableCell>)}</TableRow></TableFooter>
+      <TableFooter className="sticky bottom-0 z-10 bg-muted"><TableRow><TableCell className="font-semibold"><span className="flex items-center gap-1">{t("financial-all-accounts")}{!unbalanced.opening && !unbalanced.period && !unbalanced.closing && <CheckCircle2 aria-label={t("financial-trial-balanced")} className="size-4 text-success-text" />}</span></TableCell>{fields.map((field) => <TableCell key={field} className={`${numeric} font-semibold ${unbalanced[field.split("_")[0] as keyof typeof unbalanced] ? "text-destructive-text" : ""}`} title={unbalanced[field.split("_")[0] as keyof typeof unbalanced] ? t("financial-unbalanced-short") : undefined}>{money(totals[field])}</TableCell>)}</TableRow></TableFooter>
     </Table></div>
   </div>;
 }

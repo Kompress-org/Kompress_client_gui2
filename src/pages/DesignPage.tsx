@@ -1122,7 +1122,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     preview.removeAttribute("data-reorder-column");
     preview.setAttribute("aria-hidden", "true");
     preview.inert = true;
-    preview.classList.add("bg-background", "shadow-xl", "ring-2", "ring-primary");
+    preview.classList.add("bg-background", "shadow-xl", "ring-2", "ring-ring");
     Object.assign(preview.style, {
       position: "fixed",
       left: "0",
@@ -1659,7 +1659,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       )}
                     </div>
                     {isLinkedValueType(newType) && (
-                      <div className="rounded-lg border border-primary/30 bg-primary-surface text-primary-surface-foreground px-4 py-3">
+                      <div className="rounded-lg border border-ring bg-primary-surface text-primary-surface-foreground px-4 py-3">
                         <p className="text-sm font-medium">{tr("builder-from-summary")}</p>
                         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                           {newProjectionSummary}
@@ -1881,7 +1881,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             icon: <Trash2 />,
             hidden: !profileSettings && !canDeleteTable,
             disabled: !profileSettings && !canManageTables,
-            className: "px-2.5 text-destructive data-[state=active]:text-primary-foreground",
+            className: "px-2.5 text-destructive-text data-[state=active]:text-primary-foreground",
           },
         ]}
       >
@@ -2786,9 +2786,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
         <TabsContent value="danger" className="space-y-4">
           {table && (
-            <Card className="border-destructive/50">
+            <Card className="border-destructive-text">
               <CardHeader className="pb-4">
-                <CardTitle className="flex items-center gap-2 text-base text-destructive">
+                <CardTitle className="flex items-center gap-2 text-base text-destructive-text">
                   <Trash2 className="h-4 w-4" />
                   {tr("gui-danger-zone")}
                 </CardTitle>
@@ -2859,9 +2859,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             </Card>
           )}
           {profileSettings && profile && profile !== "global" && (
-            <Card className="border-destructive/50">
+            <Card className="border-destructive-text">
               <CardHeader className="pb-4">
-                <CardTitle className="flex items-center gap-2 text-base text-destructive">
+                <CardTitle className="flex items-center gap-2 text-base text-destructive-text">
                   <Trash2 className="h-4 w-4" />
                   {tr("delete-profile-title")}
                 </CardTitle>
@@ -2989,7 +2989,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         )}
       >
         {copySuccess?.warnings && (
-            <Alert className="border-warning/50 bg-warning-surface text-warning-surface-foreground">
+            <Alert className="border-warning-text bg-warning-surface text-warning-surface-foreground">
               <ShieldAlert className="h-4 w-4 text-warning-surface-foreground" />
               <AlertDescription>
                 <span className="mb-1 block font-medium text-warning-surface-foreground">

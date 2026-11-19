@@ -84,9 +84,9 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
                   {status === "saving" ? (
                     <LoaderCircle className="h-3 w-3 animate-spin" aria-label={tr("record-buffer-saving")} />
                   ) : status === "error" ? (
-                    <CircleAlert className="h-3 w-3 text-destructive" aria-label={tr("record-buffer-save-failed")} />
+                    <CircleAlert className="h-3 w-3" aria-label={tr("record-buffer-save-failed")} />
                   ) : status === "dirty" ? (
-                    <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-label={tr("record-buffer-unsaved")} />
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" aria-label={tr("record-buffer-unsaved")} />
                   ) : (
                     <Table2 className="h-4 w-4" aria-hidden="true" />
                   )}

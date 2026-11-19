@@ -151,7 +151,7 @@ export default function TablesPage() {
   function renderRowCount(profile: string, name: string) {
     const result = rowCounts[JSON.stringify([profile, name])];
     if (!result) return <span className="text-muted-foreground">{tr("msg-loading")}</span>;
-    if (result.error) return <span className="text-destructive" title={result.error}>{tr("msg-error")}</span>;
+    if (result.error) return <span className="text-destructive-text" title={result.error}>{tr("msg-error")}</span>;
     return result.count;
   }
 

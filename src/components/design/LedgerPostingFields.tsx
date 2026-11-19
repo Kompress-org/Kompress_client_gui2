@@ -159,7 +159,7 @@ export function LedgerPushTargets({ column, onChange, links, targetTables, onAdd
   const reason = pushBlocked(sourceType, dates);
   return <div className="order-last basis-full space-y-2 pl-2">
     <p className="text-sm text-muted-foreground">{tr("builder-push")}</p>
-    {reason && <p className="text-sm text-destructive">{reason}</p>}
+    {reason && <p className="text-sm text-destructive-text">{reason}</p>}
     {postings.map((current, index) => <div key={postingKey(current)} className="flex flex-wrap items-center gap-2">
       <Select value={postingKey(current)} disabled={disabled} onValueChange={(key) => replace(index, posting(key, current.date_column))}>
         <SelectTrigger className="w-auto min-w-48"><SelectValue /></SelectTrigger>

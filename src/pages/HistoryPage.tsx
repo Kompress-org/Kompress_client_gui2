@@ -243,7 +243,7 @@ export default function HistoryPage() {
                               </Badge>
                             )
                           : (
-                              <span className="text-xs font-medium text-destructive">
+                              <span className="text-xs font-medium text-destructive-text">
                                 {tr("gui-unavailable-invalid-id-or-version")}
                               </span>
                             )}

@@ -46,7 +46,7 @@ export function OpeningBalanceReview({ carryManual, profile, period, previous, o
     {hasPrevious ? <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted p-3 text-sm"><span>{previous ? periodLabel(previous) : t("accounting-source-unavailable")}</span><span aria-hidden="true">→</span><span>{periodLabel(period)}</span></div>
       : <FeedbackAlert tone="info">{t("accounting-root-no-opening")}</FeedbackAlert>}
     {previous?.status === PERIOD_OPEN && <FeedbackAlert tone="info">{t("accounting-opening-provisional-help")}</FeedbackAlert>}
-    {opening && <dl className={`sticky top-0 z-20 flex flex-wrap items-center gap-x-8 gap-y-1 rounded-lg border p-3 text-sm ${balanced ? "bg-muted" : "border-destructive/40 bg-destructive-surface"}`}>
+    {opening && <dl className={`sticky top-0 z-20 flex flex-wrap items-center gap-x-8 gap-y-1 rounded-lg border p-3 text-sm ${balanced ? "bg-muted" : "border-destructive-text bg-destructive-surface text-destructive-surface-foreground"}`}>
       <div><dt className={uiText.help}>{t("accounting-opening")}</dt><dd className={`${uiTable.numericCell} font-mono font-semibold`}>{amountOf(opening.opening_total)} {opening.currency}</dd></div>
       {hasPrevious && <div><dt className={uiText.help}>{t("accounting-status")}</dt><dd><Badge variant="outline">{t(previous?.status === PERIOD_OPEN ? "accounting-provisional" : "accounting-final")}</Badge></dd></div>}
       {opening.issues.length > 0 && <div><dt className={uiText.help}>{t("accounting-opening-issues")}</dt><dd className="font-semibold">{opening.issues.length}</dd></div>}

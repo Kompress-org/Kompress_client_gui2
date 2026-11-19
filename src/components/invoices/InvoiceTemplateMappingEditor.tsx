@@ -185,7 +185,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
   }
 
   return (
-    <Card className="border-primary/40">
+    <Card className="border-ring">
       <CardHeader>
         <div className="flex flex-wrap items-center gap-2">
           <CardTitle>{props.heading}</CardTitle>
@@ -235,7 +235,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                             if (!props.busy && draggedSource) selectFieldSource(binding.fieldPath, draggedSource.table, draggedSource.column);
                             setDraggedSource(null);
                           }}
-                          className={`${mappingStyles.destinationRow} ${mapped || binding.moduleRole ? "border-primary/50" : ""}`}
+                          className={`${mappingStyles.destinationRow} ${mapped || binding.moduleRole ? "border-ring" : ""}`}
                         >
                           <Button
                             type="button"
@@ -323,7 +323,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                       event.dataTransfer.setData("application/x-komp-ac-invoice-column", JSON.stringify(source));
                     }}
                     onDragEnd={() => setDraggedSource(null)}
-                    className={`${mappingStyles.sourceRow} ${selected ? "border-primary bg-primary-surface text-primary-surface-foreground" : used ? "border-success/60 bg-success-surface text-success-surface-foreground" : "hover:bg-muted"}`}
+                    className={`${mappingStyles.sourceRow} ${selected ? "border-ring bg-primary-surface text-primary-surface-foreground" : used ? "border-success-text bg-success-surface text-success-surface-foreground" : "hover:bg-muted"}`}
                   >
                     <code className="min-w-0 flex-1 truncate text-xs" title={column.name}>{column.name}</code>
                     <small className="max-w-[35%] truncate text-muted-foreground">{column.fieldType}</small>

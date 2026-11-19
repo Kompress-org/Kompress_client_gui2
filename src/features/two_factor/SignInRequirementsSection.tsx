@@ -107,7 +107,7 @@ function PolicyEditor({ id, title, description, value, sensitive, disabled, onCh
       </div>
       <p className="text-sm text-muted-foreground">{uiMessage("ui-message-503321ee3c0f")}</p>
       {!sensitive && groups.length > 0 && <p className="text-sm">{uiMessage("ui-message-cf11ce6248fd")}</p>}
-      {invalidPolicy(value, sensitive) && <p role="alert" className="text-sm text-destructive">{uiMessage("ui-message-bb9fed8e0443")}</p>}
+      {invalidPolicy(value, sensitive) && <p role="alert" className="text-sm text-destructive-text">{uiMessage("ui-message-bb9fed8e0443")}</p>}
     </CardContent>
   </Card>;
 }
@@ -213,7 +213,7 @@ export default function SignInRequirementsSection() {
           <p><span className="font-medium">{uiMessage("ui-message-6bac07780c00")}</span> {availableMethods.length > 0 ? availableMethods.map(method => methodLabel(method)).join(", ") : uiMessage("reports-none")}</p>
           <p><span className="font-medium">{uiMessage("ui-message-17c97d5fd575")}</span> {changed ? uiMessage("security-unsaved") : uiMessage("record-state-saved")}</p>
         </div>
-        {unsatisfiable && <div className="rounded border border-warning/30 bg-warning-surface p-3 text-sm text-warning-surface-foreground">
+        {unsatisfiable && <div className="rounded border border-warning-text bg-warning-surface p-3 text-sm text-warning-surface-foreground">
            {uiMessage("ui-message-8ee71a14a099")} </div>}
         {!canEdit && <p className="text-sm">{uiMessage("ui-message-6f39ae0faa72")}</p>}
         <PolicyEditor

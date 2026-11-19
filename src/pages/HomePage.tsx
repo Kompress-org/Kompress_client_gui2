@@ -209,7 +209,7 @@ export default function HomePage() {
                         {target.id}
                       </p>
                       <p
-                        className={unavailable ? tr("msg-text-xs-text-destructive") : tr("msg-text-xs-text-muted-foreground")}
+                        className={unavailable ? "text-xs text-destructive-text" : "text-xs text-muted-foreground"}
                         title={unavailable || undefined}
                       >
                         {unavailable

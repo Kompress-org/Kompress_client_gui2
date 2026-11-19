@@ -123,7 +123,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
         <p className={uiText.hint}>{search.trim() ? tr("logic-search-hint") : tr("logic-create-hint")}</p>
       </div>}
       {visible.map((group) => <section key={JSON.stringify([group.profile, group.table])} className="min-w-0 overflow-hidden rounded-lg border">
-        <header className="flex items-center gap-2 border-b bg-muted/50 px-3 py-2">
+        <header className="flex items-center gap-2 border-b bg-muted px-3 py-2">
           <Table2 className="h-4 w-4 shrink-0 text-muted-foreground" />
           <span className="truncate text-sm font-semibold">{group.table}</span>
           {group.profile !== profile && <span className={uiText.hint}>{group.profile}</span>}
@@ -133,7 +133,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
           {group.scripts.map((item) => <Collapsible key={item.id || item.targetColumn} className="min-w-0">
             <div className="flex items-center gap-1 pr-2">
               <CollapsibleTrigger asChild>
-                <button type="button" className="group flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <button type="button" className="group flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" />
                   <span className="shrink-0 font-mono text-sm">{item.targetColumn}</span>
                   {item.targetColumnType && <Badge variant="outline" className="shrink-0 font-normal">{item.targetColumnType}</Badge>}
@@ -144,7 +144,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
                 <Pencil className="h-3.5 w-3.5" />{tr("gui-edit")}
               </Button>
             </div>
-            <CollapsibleContent className="min-w-0 space-y-2 border-t bg-muted/20 px-3 py-3 pl-9">
+            <CollapsibleContent className="min-w-0 space-y-2 border-t bg-muted px-3 py-3 pl-9">
               <ScriptDetails item={item} />
             </CollapsibleContent>
           </Collapsible>)}

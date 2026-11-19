@@ -205,7 +205,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
         {check && <div className="grid gap-2">
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
-          {check.issues.map((issue, index) => <p key={index} className={issue.severity === Severity.Error ? "text-sm text-destructive" : "text-sm text-amber-600"}>
+          {check.issues.map((issue, index) => <p key={index} className={issue.severity === Severity.Error ? "text-sm text-destructive-text" : "text-sm text-warning-text"}>
             {issue.path}: {issue.message}</p>)}
           {check.issues.length === 0 && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
           <pre className="max-h-80 overflow-auto rounded-md border bg-muted p-2 text-xs">{check.xml}</pre>
@@ -219,7 +219,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
         {deliveries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-deliveries")}</p>}
         {deliveries.map(delivery => <div key={delivery.id} className="flex flex-wrap gap-3 rounded-md border p-2 text-sm">
           <span>{formatLocalDateTime(delivery.created_at)}</span><span>#{delivery.record_id}</span>
-          <span className={delivery.status === DeliveryStatus.Accepted ? "" : "text-destructive"}>{tr(delivery.status === DeliveryStatus.Accepted ? "einvoicing-accepted" : delivery.status === DeliveryStatus.Rejected ? "einvoicing-rejected" : delivery.status === DeliveryStatus.Unconfirmed ? "einvoicing-unconfirmed" : "einvoicing-failed")} {delivery.http_status || ""}</span>
+          <span className={delivery.status === DeliveryStatus.Accepted ? "" : "text-destructive-text"}>{tr(delivery.status === DeliveryStatus.Accepted ? "einvoicing-accepted" : delivery.status === DeliveryStatus.Rejected ? "einvoicing-rejected" : delivery.status === DeliveryStatus.Unconfirmed ? "einvoicing-unconfirmed" : "einvoicing-failed")} {delivery.http_status || ""}</span>
           {delivery.provider_document_id && <span>{delivery.provider_document_id}</span>}
           <span className="truncate text-muted-foreground">{delivery.response}</span>
         </div>)}
@@ -232,9 +232,9 @@ function EinvoicingScope({ profile }: { profile: string }) {
         {received.map(document => <button key={document.id} type="button" className="flex flex-wrap gap-3 rounded-md border p-2 text-left text-sm hover:bg-muted" onClick={() => run(() => openReceived(document.id))}>
           <span>{formatLocalDateTime(document.received_at)}</span><span className="font-medium">{document.document_id}</span><span>{document.sender_participant_id}</span>
           {document.record_id != null && <span>#{document.record_id}</span>}
-          {document.import_error && <span className="text-amber-600">{tr("einvoicing-import-error", { error: document.import_error })}</span>}
-          {document.problem_count > 0 && <span className="text-amber-600">{tr("einvoicing-import-problems", { count: document.problem_count })}</span>}
-          {!document.settled && <span className="text-amber-600">{tr("einvoicing-unsettled")}</span>}
+          {document.import_error && <span className="text-warning-text">{tr("einvoicing-import-error", { error: document.import_error })}</span>}
+          {document.problem_count > 0 && <span className="text-warning-text">{tr("einvoicing-import-problems", { count: document.problem_count })}</span>}
+          {!document.settled && <span className="text-warning-text">{tr("einvoicing-unsettled")}</span>}
         </button>)}
         {olderBefore > 0 && <Button size="sm" variant="outline" className="justify-self-start" disabled={busy} onClick={() => run(loadOlderReceived)}>{tr("gui-load-more")}</Button>}
         {openedXml && <pre className="max-h-80 overflow-auto rounded-md border bg-muted p-2 text-xs">{openedXml}</pre>}

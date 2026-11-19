@@ -32,7 +32,7 @@ export function FeedbackAlert({
   return (
     <Alert
       variant={tone === "error" ? "destructive" : "default"}
-      className={cn(tone === "warning" && "border-warning/50 bg-warning-surface text-warning-surface-foreground", className)}
+      className={cn(tone === "warning" && "border-warning-text bg-warning-surface text-warning-surface-foreground", className)}
     >
       {icon && <Icon aria-hidden />}
       <AlertDescription className={cn("min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]", tone === "warning" && "text-warning-surface-foreground", descriptionClassName)}>

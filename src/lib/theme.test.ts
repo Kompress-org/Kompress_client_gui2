@@ -135,19 +135,30 @@ test("shared controls bind text to their own surface and selection", () => {
   const read = (name: string) => readFileSync(new URL(`../components/ui/${name}.tsx`, import.meta.url), "utf8");
   assert.match(read("button"), /bg-background text-foreground/);
   assert.match(read("button"), /link: "text-primary-text /);
-  assert.match(read("dialog"), /bg-background text-foreground/);
-  assert.match(read("table"), /hover:bg-accent hover:text-accent-foreground/);
-  assert.match(read("tabs"), /data-\[state=active\]:bg-accent.*data-\[state=active\]:text-accent-foreground/);
+  assert.match(read("dialog"), /bg-popover text-popover-foreground/);
+  assert.match(read("sheet"), /bg-popover text-popover-foreground/);
+  assert.match(read("table"), /hover:bg-cursorline hover:text-cursorline-foreground/);
+  assert.match(read("table"), /data-\[state=selected\]:bg-selection data-\[state=selected\]:text-selection-foreground/);
+  assert.match(read("tabs"), /bg-bufferline text-bufferline-foreground/);
+  assert.match(read("tabs"), /data-\[state=active\]:bg-bufferline-active.*data-\[state=active\]:text-bufferline-active-foreground/);
   const css = readFileSync(new URL("../index.css", import.meta.url), "utf8");
   for (const role of ["primary", "success", "warning", "destructive"]) {
     assert.ok(css.includes(`--muted-foreground: var(--${role}-surface-foreground)`), `${role} surface must scope secondary text`);
   }
-  for (const line of css.split("\n")) {
-    if (line.includes("color-mix(")) assert.match(line, /(?:box-shadow|--tw-shadow-color):/, line);
-  }
 });
 
-test("theme surfaces cannot blend colors through opacity utilities", () => {
+test("the record page paints helix's own pairs", () => {
+  const css = readFileSync(new URL("../index.css", import.meta.url), "utf8");
+  const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf("}", css.indexOf(`${selector} {`)));
+  assert.match(rule('.record-field-row[data-active="true"] .record-field-value'), /background: var\(--cursorline\);\s*color: var\(--cursorline-foreground\)/);
+  assert.match(rule('.record-field-row[data-active="true"] .record-field-label'), /color: var\(--linenr-selected\)/);
+  assert.match(rule(".record-canvas-caret"), /background: var\(--cursor\);\s*color: var\(--cursor-foreground\)/);
+  assert.match(rule(".record-command[data-danger]:hover:not(:disabled)"), /color: var\(--destructive-foreground\)/);
+});
+
+test("theme colours are used raw: no opacity, mixes, palette colours or fills as text", () => {
+  const css = readFileSync(new URL("../index.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /color-mix\(/);
   const root = new URL("../", import.meta.url);
   const inspect = (directory: URL) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -155,7 +166,11 @@ test("theme surfaces cannot blend colors through opacity utilities", () => {
       if (entry.isDirectory()) inspect(url);
       else if (entry.name.endsWith(".tsx")) {
         const source = readFileSync(url, "utf8");
-        assert.doesNotMatch(source, /\bbg-(?:background|card|popover|muted|secondary|accent|primary|success|warning|destructive)(?:-surface)?\/\d+/, url.pathname);
+        assert.doesNotMatch(source, /\b(?:bg|text|border|ring|outline|fill|stroke|divide|placeholder|caret|decoration)-[a-z][a-z0-9-]*\/\d+/, url.pathname);
+        assert.doesNotMatch(source, /\b(?:bg|text|border)-(?:white|black|(?:red|rose|orange|amber|yellow|lime|green|emerald|sky|blue|cyan|violet|purple|fuchsia|gray|zinc|slate|neutral)-\d+)\b/, url.pathname);
+        // Fill colours are backgrounds; coloured text uses the matching -text ink.
+        assert.doesNotMatch(source, /\b(?:text|border)-(?:primary|success|warning|destructive)(?![\w-])/, url.pathname);
+        assert.doesNotMatch(source, /color-mix\(/, url.pathname);
       }
     }
   };
