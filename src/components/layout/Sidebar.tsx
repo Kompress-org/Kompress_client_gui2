@@ -40,7 +40,10 @@ import { useTranslation } from "@/i18n";
 const primary: NavItem[] = [
   { to: "/home", labelKey: "nav-home", icon: House },
   { to: "/tables", labelKey: "nav-tables", icon: Table2 },
-  { to: "/record", labelKey: "nav-record", icon: Database, settingsTo: "/settings?tab=record" },
+  {
+    to: "/record", labelKey: "nav-record", icon: Database,
+    settingsTo: ({ table, profile }) => table && profile ? `/table-settings/data-entry?${new URLSearchParams({ profile, table })}` : null,
+  },
 ];
 
 const tools: NavItem[] = [
@@ -80,7 +83,7 @@ function NavRow({ item, onNavigate }: { item: NavItem; onNavigate: () => void })
   const Icon = item.icon;
   const { t } = useTranslation();
   const label = t(item.labelKey);
-  const settingsTo = item.settingsTo;
+  const settingsTo = item.settingsTo?.({ table: ws.selectedTable, profile: ws.selectedProfileForTable });
 
   return (
     <SidebarMenuItem className="flex items-center gap-0.5">
@@ -106,16 +109,16 @@ function NavRow({ item, onNavigate }: { item: NavItem; onNavigate: () => void })
           <span>{label}</span>
         </NavLink>
       </SidebarMenuButton>
-      {settingsTo && (
+      {item.settingsTo && (
         <Button
           variant="ghost"
           size="icon-sm"
           className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-          disabled={disabled}
+          disabled={disabled || !settingsTo}
           aria-label={t("nav-item-settings", { item: label })}
           title={t("nav-item-settings", { item: label })}
           onClick={async () => {
-            if (await confirmDiscardUnsavedChanges()) {
+            if (settingsTo && await confirmDiscardUnsavedChanges()) {
               nav(settingsTo);
               onNavigate();
             }

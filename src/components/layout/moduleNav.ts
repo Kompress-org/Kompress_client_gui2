@@ -17,7 +17,7 @@ export type NavItem = {
   admin?: boolean;
   superadmin?: boolean;
   match?: string[];
-  settingsTo?: string;
+  settingsTo?: (selection: { table: string; profile: string }) => string | null;
   needPerm?: (perms: { object: string; action: string }[]) => boolean;
 };
 
