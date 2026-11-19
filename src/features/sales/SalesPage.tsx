@@ -36,7 +36,7 @@ function SalesScope({ profile }: { profile: string }) {
     if (useWorkspace.getState().openRecordBuffer(profile, name)) navigate("/record?view=grid");
   }
   return <PageLayout>
-    <PageHeader title={<>{tr("sales-title")}{setup?.enabled && !blocked && <Hint id="sales-workflow-help" />}</>} hint="sales-description" />
+    <PageHeader title={tr("sales-title")} hint={["sales-description", setup?.enabled && !blocked && "sales-workflow-help"]} />
     {profile && <ModuleNotice state={modules} module="sales" />}
     {!profile && <p>{tr("modules-choose-profile")}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
@@ -53,7 +53,7 @@ function SalesScope({ profile }: { profile: string }) {
       {!setup.bindings.length && <p>{tr("sales-empty")}</p>}
       {!!setup.configuration_tables.length && <div className="space-y-3 rounded-md border p-4">
         <div className="flex flex-wrap gap-2">
-          {setup.configuration_tables.map(name => <Button key={name} variant="outline" onClick={() => void open(name)}>{tr(name === "sales_rules" ? "sales-open-workflows" : "sales-open-line-links")}{(name === "sales_rules" || setup.configuration_tables.length === 1) && <><Hint id="sales-setup-help" /><Hint id="sales-business-setup-help" /></>}</Button>)}
+          {setup.configuration_tables.map(name => <Button key={name} variant="outline" onClick={() => void open(name)}>{tr(name === "sales_rules" ? "sales-open-workflows" : "sales-open-line-links")}{(name === "sales_rules" || setup.configuration_tables.length === 1) && <Hint id={["sales-setup-help", "sales-business-setup-help"]} />}</Button>)}
           <Button variant="outline" onClick={() => void load()}>{tr("sales-refresh-setup")}</Button>
         </div>
       </div>}

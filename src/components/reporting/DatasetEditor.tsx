@@ -60,7 +60,7 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
       <ChoiceField label={<>{t("reports-source-table")} <Hint id="reports-table-source-help" /></>} value={selectedTable} onChange={([name]) => void selectSourceTable(name)}><ChoiceOption value="">{t("reports-choose-source")}</ChoiceOption>{catalog.map((table) => <ChoiceOption key={table.name} value={table.name}>{table.name}</ChoiceOption>)}</ChoiceField>
       {catalogError && <p role="alert" className="text-sm text-destructive-text">{catalogError}</p>}
     </div>}
-    {guided && table && <EditorSection defaultOpen title={<>{t("reports-columns-totals")}<Hint id="reports-columns-totals-help" /><Hint id="reports-defined-values-help" /></>} className="rounded-lg border p-3">
+    {guided && table && <EditorSection defaultOpen title={<>{t("reports-columns-totals")}<Hint id={["reports-columns-totals-help", "reports-defined-values-help"]} /></>} className="rounded-lg border p-3">
       {!guided.groups.length && !guided.totals.length && <ChoiceField multiple label={t("reports-result-columns")} value={guided.columns} onChange={(columns) => changeGuided({ columns })}>
         {table.columns.map((column) => <ChoiceOption key={column.name} value={column.name}>{columnLabel(column)}</ChoiceOption>)}
       </ChoiceField>}

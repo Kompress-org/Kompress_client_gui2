@@ -18,6 +18,8 @@ type SectionSwitcherProps<T extends string> = {
   label: string;
   className?: string;
   listClassName?: string;
+  /** Sits after the tabs, e.g. the chip listing hidden sections. */
+  trailing?: ReactNode;
   children: ReactNode;
 };
 
@@ -28,6 +30,7 @@ export function SectionSwitcher<T extends string>({
   label,
   className,
   listClassName,
+  trailing,
   children,
 }: SectionSwitcherProps<T>) {
   const switchTo = (nextValue: string) => {
@@ -38,26 +41,28 @@ export function SectionSwitcher<T extends string>({
 
   const visibleSections = sections.filter((section) => !section.hidden);
 
+  const list = visibleSections.length > 1 && (
+    <TabsList
+      aria-label={label}
+      className={cn("flex w-fit min-w-0 max-w-full flex-wrap justify-start gap-1 group-data-[orientation=horizontal]/tabs:h-auto group-data-[orientation=horizontal]/tabs:min-h-9", listClassName)}
+    >
+      {visibleSections.map((section) => (
+        <TabsTrigger
+          key={section.value}
+          value={section.value}
+          disabled={section.disabled}
+          className={cn("h-auto min-h-7 whitespace-nowrap", section.className)}
+        >
+          {section.icon}
+          {section.label}
+        </TabsTrigger>
+      ))}
+    </TabsList>
+  );
+
   return (
     <Tabs value={value} onValueChange={switchTo} className={cn("min-w-0", className)}>
-      {visibleSections.length > 1 && (
-        <TabsList
-          aria-label={label}
-          className={cn("flex w-fit min-w-0 max-w-full flex-wrap justify-start gap-1 group-data-[orientation=horizontal]/tabs:h-auto group-data-[orientation=horizontal]/tabs:min-h-9", listClassName)}
-        >
-          {visibleSections.map((section) => (
-            <TabsTrigger
-              key={section.value}
-              value={section.value}
-              disabled={section.disabled}
-              className={cn("h-auto min-h-7 whitespace-nowrap", section.className)}
-            >
-              {section.icon}
-              {section.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      )}
+      {trailing ? <div className="flex min-w-0 flex-wrap items-center gap-1">{list}{trailing}</div> : list}
       {children}
     </Tabs>
   );

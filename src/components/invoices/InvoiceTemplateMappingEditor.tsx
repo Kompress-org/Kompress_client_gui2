@@ -203,7 +203,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
         </div>
         <div className="layout-panels grid min-w-0 gap-3">
           <section className={mappingStyles.panel}>
-            <h3 className="flex h-10 items-center gap-1.5 font-semibold">{tr("invoice-mapping-template-field")}<Hint id="invoice-mapping-drag-help" /><Hint id="invoice-mapping-empty-help" /></h3>
+            <h3 className="flex h-10 items-center gap-1.5 font-semibold">{tr("invoice-mapping-template-field")}<Hint id={["invoice-mapping-drag-help", "invoice-mapping-empty-help"]} /></h3>
             <div className="space-y-1">
               {draft.tables.map((table) => {
                 const allFields = draft.bindings.filter((binding) => binding.scope === table.scope);

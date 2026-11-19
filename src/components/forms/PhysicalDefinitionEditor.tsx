@@ -40,7 +40,7 @@ export function PhysicalDefinitionEditor({ ledgerLinks, ledgerTargetTables, ledg
   return (
     <Card data-dirty={dirty ? "true" : undefined}>
       <CardHeader>
-        <CardTitle className="flex items-center gap-1.5">{tr("physical-order-title")}<Hint id="physical-order-hint" /><Hint id="physical-companions-hint" /></CardTitle>
+        <CardTitle className="flex items-center gap-1.5">{tr("physical-order-title")}<Hint id={["physical-order-hint", "physical-companions-hint"]} /></CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         {rows.map((row, index) => (

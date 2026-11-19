@@ -113,7 +113,7 @@ function PolicyForm({ profile, editable }: { profile: string; editable: boolean 
 
   return <Card data-dirty={dirty}>
     <CardHeader>
-      <CardTitle className="flex items-center gap-1.5">{tr("transfer-policy-title")}<Hint id="transfer-policy-description" /><Hint id="transfer-policy-scope" /></CardTitle>
+      <CardTitle className="flex items-center gap-1.5">{tr("transfer-policy-title")}<Hint id={["transfer-policy-description", "transfer-policy-scope"]} /></CardTitle>
     </CardHeader>
     <CardContent className="space-y-4">
       {!editable && <p className="text-sm">{tr("transfer-policy-superadmin")}</p>}

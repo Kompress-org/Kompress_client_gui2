@@ -4,9 +4,12 @@ import { Tooltip as TooltipPrimitive } from "radix-ui";
 import { useTranslation, type TranslationArgs } from "@/i18n";
 import { cn } from "@/lib/utils";
 
+/** One message, or several shown together in one circle; false entries are skipped. */
+export type HintId = string | readonly (string | false | null | undefined)[];
+
 type HintProps = {
-  /** A message from `komp-app/locales/<lang>/hints.ftl`. */
-  id: string;
+  /** Message(s) from `komp-app/locales/<lang>/hints.ftl`. */
+  id: HintId;
   args?: TranslationArgs;
   className?: string;
 };
@@ -19,7 +22,9 @@ function stopHost(event: SyntheticEvent) {
 /** The only place explanations appear: an info circle that shows its hint on hover. */
 export function Hint({ id, args, className }: HintProps) {
   const { t } = useTranslation();
-  const text = t(id, args);
+  const ids = typeof id === "string" ? [id] : id.filter((one): one is string => !!one);
+  if (!ids.length) return null;
+  const text = ids.map(one => t(one, args)).join("\n\n");
   return (
     <TooltipPrimitive.Root delayDuration={0}>
       <TooltipPrimitive.Trigger asChild>

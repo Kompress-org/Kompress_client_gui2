@@ -464,8 +464,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   return (
     <PageLayout data-dirty={!!blueprintSource && (columns.length > 0 || !!tableName)}>
       <PageHeader
-        title={<>{tr("builder-create-table")}{blueprintSource && <Hint id="blueprint-create-scope" />}</>}
-        hint="builder-create-description"
+        title={tr("builder-create-table")}
+        hint={["builder-create-description", !!blueprintSource && "blueprint-create-scope"]}
       />
       {blueprintSource && <div>
         <Button variant="outline" disabled={busy} onClick={returnToBlueprint}>{tr("blueprint-return")}</Button>

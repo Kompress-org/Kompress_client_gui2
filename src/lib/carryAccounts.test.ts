@@ -14,11 +14,10 @@ function configuration(selected: string[]) {
 }
 
 test("year closing gates on the selected carry mode and accepts YearCarry contracts", () => {
-  assert.equal(carryAccountsMode(null), null);
-  assert.equal(carryAccountsMode(configuration([])), null);
-  assert.equal(carryAccountsMode(configuration(["carry_manual"])), null);
-  assert.equal(carryAccountsMode(configuration(["carry_basic"])), "basic");
-  assert.equal(carryAccountsMode(configuration(["carry_exact"])), "exact");
+  assert.equal(carryAccountsMode([]), null);
+  assert.equal(carryAccountsMode(["carry_manual"]), null);
+  assert.equal(carryAccountsMode(["carry_basic"]), "basic");
+  assert.equal(carryAccountsMode(["carry_exact"]), "exact");
   assert.throws(() => configuration(["carry_basic", "carry_exact"]));
   assert.deepEqual(selectModule(configuration(["carry_basic"]), ["carry_basic"], "carry_exact", true), ["carry_exact"]);
 });

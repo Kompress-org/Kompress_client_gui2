@@ -193,8 +193,8 @@ export function moduleAllowsFieldType(configuration: ModuleConfiguration | null,
     && module.field_types.find((type) => type.name === normalized)!.required_modules.every((id) => configuration.effective_modules.includes(id)));
 }
 
-export function carryAccountsMode(configuration: ModuleConfiguration | null): "basic" | "exact" | null {
-  if (configuration?.selected_modules.includes("carry_basic")) return "basic";
-  if (configuration?.selected_modules.includes("carry_exact")) return "exact";
+export function carryAccountsMode(enabledModules: readonly string[]): "basic" | "exact" | null {
+  if (enabledModules.includes("carry_basic")) return "basic";
+  if (enabledModules.includes("carry_exact")) return "exact";
   return null;
 }

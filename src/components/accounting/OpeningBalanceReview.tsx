@@ -43,7 +43,7 @@ export function OpeningBalanceReview({ carryManual, profile, period, previous, o
   const balanced = !opening || isBalanced(amountOf(opening.opening_total));
   const hasPrevious = !!period.previous_period_id && period.previous_period_id !== "0";
   return <div className="space-y-4">
-    <div><h2 className="flex items-center gap-1.5 text-lg font-semibold">{t("accounting-opening-balances")}<Hint id="accounting-opening-review-help" />{!hasPrevious && <Hint id="accounting-root-no-opening" />}</h2></div>
+    <div><h2 className="flex items-center gap-1.5 text-lg font-semibold">{t("accounting-opening-balances")}<Hint id={["accounting-opening-review-help", !hasPrevious && "accounting-root-no-opening"]} /></h2></div>
     {hasPrevious ? <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted p-3 text-sm"><span>{previous ? periodLabel(previous) : t("accounting-source-unavailable")}</span><span aria-hidden="true">→</span><span>{periodLabel(period)}</span></div>
       : null}
     {previous?.status === PERIOD_OPEN && <FeedbackAlert tone="info">{t("accounting-opening-provisional-help")}</FeedbackAlert>}

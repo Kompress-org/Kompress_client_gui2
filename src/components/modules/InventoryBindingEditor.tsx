@@ -80,7 +80,7 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
     finally { saving.current = false; if (alive.current) setBusy(false); }
   }
   return <form className="space-y-3 rounded-lg border p-4" data-dirty={dirty ? "true" : undefined} onSubmit={event => { event.preventDefault(); void save(); }}>
-    <h3 className="flex items-center gap-1.5 font-semibold">{tr("inventory-document-workflow")}<Hint id="inventory-document-workflow-help" />{draft.effect === Effect.Opening && <Hint id="inventory-opening-document-help" />}</h3>
+    <h3 className="flex items-center gap-1.5 font-semibold">{tr("inventory-document-workflow")}<Hint id={["inventory-document-workflow-help", draft.effect === Effect.Opening && "inventory-opening-document-help"]} /></h3>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <fieldset disabled={busy} className="grid gap-3 md:grid-cols-2">
       <label className="grid gap-1 text-sm">{tr("inventory-workflow-name")}<Input required maxLength={200} value={draft.name} onChange={event => update({ name: event.target.value })} /></label>

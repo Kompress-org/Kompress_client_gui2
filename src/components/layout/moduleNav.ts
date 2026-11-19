@@ -38,6 +38,7 @@ const moduleNav: ModuleNavItem[] = [
   { module: EXCHANGE_RATES_MODULE, section: "management", to: "/exchange-rates", labelKey: "nav-rates", icon: ArrowLeftRight, needPerm: canReadExchangeRates },
 ];
 
-export function moduleNavItems(section: ModuleNavItem["section"], enabledModules: readonly string[]): NavItem[] {
-  return moduleNav.filter((item) => item.section === section && enabledModules.includes(item.module));
+/** Every module's entry for a section, enabled or not. */
+export function allModuleNavItems(section: ModuleNavItem["section"]): ModuleNavItem[] {
+  return moduleNav.filter((item) => item.section === section);
 }

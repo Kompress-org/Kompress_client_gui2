@@ -79,7 +79,7 @@ function PolicyEditor({ id, title, value, sensitive, disabled, onChange }: {
 
   return <Card>
     <CardHeader>
-      <CardTitle className="flex items-center gap-1.5">{title}<Hint id={sensitive ? "ui-message-e3ce26e5894d" : "ui-message-d762b5e116f9"} /><Hint id="ui-message-503321ee3c0f" />{!sensitive && groups.length > 0 && <Hint id="ui-message-cf11ce6248fd" />}</CardTitle>
+      <CardTitle className="flex items-center gap-1.5">{title}<Hint id={[sensitive ? "ui-message-e3ce26e5894d" : "ui-message-d762b5e116f9", "ui-message-503321ee3c0f", !sensitive && groups.length > 0 && "ui-message-cf11ce6248fd"]} /></CardTitle>
     </CardHeader>
     <CardContent className="space-y-4">
       {groups.length === 0

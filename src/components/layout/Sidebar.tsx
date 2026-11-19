@@ -3,9 +3,11 @@ import { NavLink, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { initials } from "@/lib/utils";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { ActiveConnection } from "@/features/connection_management/ActiveConnection";
-import { api } from "@/api/tauri";
-import { useEnabledModules } from "@/hooks/useModuleConfiguration";
-import { moduleNavItems, type NavItem } from "@/components/layout/moduleNav";
+import { api, type Availability, type NavFacts } from "@/api/tauri";
+import { useEnabledModules, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { allModuleNavItems, type NavItem } from "@/components/layout/moduleNav";
+import { HiddenChip, type HiddenEntry } from "@/components/layout/HiddenChip";
+import { moduleScope } from "@/lib/modules";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -22,7 +24,7 @@ import {
   ShieldCheck, SlidersHorizontal, TableProperties, Workflow, ListChecks, ChartNoAxesCombined, ServerCog, CircleAlert,
   Settings, LogOut, ChevronDown, ChevronsUpDown, LayoutDashboard,
 } from "lucide-react";
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
   canManage,
   canOpenPermissions,
@@ -126,10 +128,11 @@ function NavRow({ item, onNavigate }: { item: NavItem; onNavigate: () => void })
   );
 }
 
-function NavSection({ label, storageKey, items, onNavigate }: {
+function NavSection({ label, storageKey, items, hidden = [], onNavigate }: {
   label: string;
   storageKey: string;
   items: NavItem[];
+  hidden?: HiddenEntry[];
   onNavigate: () => void;
 }) {
   const [open, setOpen] = useState(() => {
@@ -141,7 +144,7 @@ function NavSection({ label, storageKey, items, onNavigate }: {
     }
   });
 
-  if (items.length === 0) return null;
+  if (items.length === 0 && !hidden.some((entry) => entry.availability.state !== "ready")) return null;
 
   return (
     <Collapsible
@@ -164,6 +167,7 @@ function NavSection({ label, storageKey, items, onNavigate }: {
             <SidebarMenu className="gap-0.5">
               {items.map((item) => <NavRow key={item.to} item={item} onNavigate={onNavigate} />)}
             </SidebarMenu>
+            <HiddenChip entries={hidden} />
           </SidebarGroupContent>
         </CollapsibleContent>
       </SidebarGroup>
@@ -183,16 +187,42 @@ export function Sidebar() {
   const customEshopAvailable = useCustomEshopAvailability();
   const enabledModules = useEnabledModules(ws.selectedProfile);
   const visibleTools = useMemo(() => tools, []);
-  const visibleAccountant = useMemo(
-    () => [...moduleNavItems("data", enabledModules), ...accountantTools].filter((i) => (i.to !== "/eshop" || customEshopAvailable)
-      && (!i.needPerm || i.needPerm(auth.permissions))),
-    [auth.permissions, customEshopAvailable, enabledModules],
-  );
-  const visibleAdmin = useMemo(
-    () => [...admin, ...moduleNavItems("management", enabledModules)].filter((i) => (!i.superadmin || auth.role === "superadmin")
-      && (!i.needPerm || (i.to === "/permissions" && auth.role === "superadmin") || i.needPerm(auth.permissions))),
-    [auth.permissions, auth.role, enabledModules],
-  );
+  // Only profile managers learn which modules the server offers; others see no module they cannot be offered.
+  const offeredModules = useModuleConfiguration(moduleScope(ws.selectedProfile)).configuration?.available_modules;
+  const canManageProfile = canManage(auth.permissions, STRUCT_PROFILE);
+  const candidates = useMemo(() => {
+    const permitted = (item: NavItem) => !item.needPerm || (item.to === "/permissions" && auth.role === "superadmin") || item.needPerm(auth.permissions);
+    const entry = (section: "data" | "management", item: NavItem, moduleEnabled: boolean | null) => ({ section, item, facts: { permitted: permitted(item), moduleEnabled } satisfies NavFacts });
+    const modules = (section: "data" | "management") => allModuleNavItems(section)
+      .filter((item) => enabledModules.includes(item.module) || !!offeredModules?.includes(item.module))
+      .map((item) => entry(section, item, enabledModules.includes(item.module)));
+    return [
+      ...modules("data"),
+      ...accountantTools.map((item) => entry("data", item, null)),
+      ...admin.filter((item) => !item.superadmin || auth.role === "superadmin").map((item) => entry("management", item, null)),
+      ...modules("management"),
+    ].filter((candidate) => candidate.item.to !== "/eshop" || customEshopAvailable);
+  }, [auth.permissions, auth.role, customEshopAvailable, enabledModules, offeredModules]);
+  // Keyed by route, so entries keep their place while a changed fact is being decided.
+  const [availability, setAvailability] = useState<ReadonlyMap<string, Availability>>(new Map());
+  useEffect(() => {
+    let cancelled = false;
+    void api.navAvailability(candidates.map((candidate) => candidate.facts), canManageProfile)
+      .then((result) => { if (!cancelled) setAvailability(new Map(candidates.map((candidate, index) => [candidate.item.to, result[index]]))); });
+    return () => { cancelled = true; };
+  }, [candidates, canManageProfile]);
+  const navSection = (section: "data" | "management") => {
+    const rows = candidates.flatMap((candidate) => {
+      const decided = availability.get(candidate.item.to);
+      return candidate.section === section && decided ? [{ ...candidate, availability: decided }] : [];
+    });
+    return {
+      items: rows.filter((row) => row.availability.state === "ready").map((row) => row.item),
+      hidden: rows.map((row) => ({ label: t(row.item.labelKey), availability: row.availability })),
+    };
+  };
+  const dataSection = navSection("data");
+  const managementSection = navSection("management");
 
   return (
     <SidebarRoot variant="sidebar">
@@ -205,9 +235,9 @@ export function Sidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
         <NavSection label={t("nav-workspace")} storageKey="ui:sidebarMoreOpen" items={visibleTools} onNavigate={onClose} />
-        <NavSection label={t("nav-data-reports")} storageKey="ui:sidebarDataOpen" items={visibleAccountant} onNavigate={onClose} />
+        <NavSection label={t("nav-data-reports")} storageKey="ui:sidebarDataOpen" items={dataSection.items} hidden={dataSection.hidden} onNavigate={onClose} />
         <NavSection label={t("nav-diagnostics")} storageKey="ui:sidebarDiagnosticsOpen" items={diagnostics} onNavigate={onClose} />
-        <NavSection label={t("nav-management")} storageKey="ui:sidebarManagementOpen" items={visibleAdmin} onNavigate={onClose} />
+        <NavSection label={t("nav-management")} storageKey="ui:sidebarManagementOpen" items={managementSection.items} hidden={managementSection.hidden} onNavigate={onClose} />
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>

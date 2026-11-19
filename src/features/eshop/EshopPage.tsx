@@ -79,7 +79,7 @@ function EshopScope({ profile }: { profile: string }) {
     } catch (error) { setError(translateError(error)); }
   }
   return <PageLayout>
-    <PageHeader title={<>{tr("eshop-title")}{workspace?.enabled && !blocked && workspace.credential_configured && manage && <Hint id="eshop-mapping-help" />}</>} hint="eshop-description" />
+    <PageHeader title={tr("eshop-title")} hint={["eshop-description", workspace?.enabled && !blocked && workspace.credential_configured && manage && "eshop-mapping-help"]} />
     {profile && <ModuleNotice state={modules} module="eshop" />}
     {!profile && <p>{tr("modules-choose-profile")}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}

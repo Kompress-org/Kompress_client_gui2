@@ -1,5 +1,6 @@
 pub mod accounting;
 pub mod analytics;
+pub mod availability;
 pub mod auth;
 pub mod backup;
 pub mod buffers;

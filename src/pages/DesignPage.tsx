@@ -2510,8 +2510,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <CardTitle className="flex items-center gap-2 text-base">
                 <Download className="h-4 w-4 text-primary-text" />
                 {tr("blueprint-export-title")}
-                <Hint id="blueprint-export-description" />
-                <Hint id="blueprint-no-data-hint" />
+                <Hint id={["blueprint-export-description", "blueprint-no-data-hint"]} />
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -2531,8 +2530,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <CardTitle className="flex items-center gap-2 text-base">
                 <Upload className="h-4 w-4 text-primary-text" />
                 {tr("blueprint-import-title")}
-                <Hint id="blueprint-review-description" />
-                {blueprintSource && !blueprintImportSuccess && <Hint id={reviewedBlueprintPlan ? "blueprint-plan-no-rows" : "blueprint-plan-review-hint"} />}
+                <Hint id={["blueprint-review-description", !!blueprintSource && !blueprintImportSuccess && (reviewedBlueprintPlan ? "blueprint-plan-no-rows" : "blueprint-plan-review-hint")]} />
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -2607,8 +2605,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <CardTitle className="flex items-center gap-2 text-base">
                 <Copy className="h-4 w-4 text-primary-text" />
                 {tr("profile-duplicate-title")}
-                <Hint id="copy-tables-description" />
-                <Hint id="copy-no-rows-hint" />
+                <Hint id={["copy-tables-description", "copy-no-rows-hint"]} />
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">

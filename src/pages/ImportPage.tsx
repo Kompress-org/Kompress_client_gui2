@@ -612,7 +612,7 @@ export default function ImportPage() {
           {inspection && (
             <section className="space-y-4 border-t pt-5">
               <div>
-                <h2 className="flex items-center gap-1.5 text-lg font-semibold">{tr("import-mapping-heading", { table })}<Hint id="import-mapping-hint" /><Hint id="import-default-value-hint" /></h2>
+                <h2 className="flex items-center gap-1.5 text-lg font-semibold">{tr("import-mapping-heading", { table })}<Hint id={["import-mapping-hint", "import-default-value-hint"]} /></h2>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Badge variant="secondary">{configuredColumns} {tr("import-summary-mapped-short")}</Badge>

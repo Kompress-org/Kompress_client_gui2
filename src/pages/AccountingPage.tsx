@@ -9,7 +9,7 @@ import { shiftCalendarDay } from "@/lib/temporalCalendar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
-import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { useEnabledModules, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { ACCOUNTING_MODULE, moduleScope } from "@/lib/modules";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { ConversionEvidence } from "@/components/modules/ConversionEvidence";
@@ -24,7 +24,9 @@ import { translateError, useTranslation } from "@/i18n";
 import { CARRY_FORWARD_CONDITIONS, CARRY_FORWARD_LINES, CARRY_FORWARD_TABLES, canClosePeriod, canReopenPeriod, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, type AccountingPeriod, type CarryForward, type JournalSummary, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval } from "@/lib/accounting";
 import { loadAccountingPredecessors, accountingLocation, accountingPeriodEnd, accountingRangeLabel, accountingTables, accountingView, periodLabel, profilePeriod, type AccountingRecordContext, type AccountingSourceRecord, type AccountingTable, type AccountingView } from "@/lib/accountingWorkspace";
 import { openAccountingRecords } from "@/lib/accountingNavigation";
-import { canManageAccounting, canReadJournal, canReadSingleEntry, permitsTable } from "@/lib/authz";
+import { canManage as canManageArea, canManageAccounting, canReadJournal, canReadSingleEntry, permitsTable, STRUCT_PROFILE } from "@/lib/authz";
+import { HiddenChip } from "@/components/layout/HiddenChip";
+import type { AccountingSectionId, Availability } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
@@ -126,12 +128,26 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   const [accountQuery, setAccountQuery] = useState("");
   const modules = useModuleConfiguration(moduleScope(profile));
   const moduleBlocked = moduleUnavailable(modules, ACCOUNTING_MODULE);
-  const carryMode = !modules.loading && !modules.error ? carryAccountsMode(modules.configuration) : null;
+  // The profile tree is readable by every accounting user; the module configuration only by profile managers.
+  const carryMode = carryAccountsMode(useEnabledModules(profile));
   const carryManual = !moduleUnavailable(modules, "carry_manual");
   const canManage = canManageAccounting(auth.permissions);
   const periodState = profilePeriod(periods);
   const selectedPeriod = periodState.kind === "configured" ? periodState.period : undefined;
   const selectedPeriodId = selectedPeriod?.id ?? "";
+  const canManageProfile = canManageArea(auth.permissions, STRUCT_PROFILE);
+  const availabilityFacts = { hasPeriod: !!selectedPeriod, yearClosingEnabled: !!carryMode, canManageAccounting: canManage, canManageProfile };
+  const availabilityKey = JSON.stringify(availabilityFacts);
+  const [availability, setAvailability] = useState<{ key: string; sections: { section: AccountingSectionId; availability: Availability }[] }>({ key: "", sections: [] });
+  useEffect(() => {
+    let cancelled = false;
+    void api.accountingAvailability(availabilityFacts)
+      .then((sections) => { if (!cancelled) setAvailability({ key: availabilityKey, sections }); })
+      .catch((cause) => { if (!cancelled) setError(translateError(cause)); });
+    return () => { cancelled = true; };
+  }, [availabilityKey]);
+  // Never decide from an answer given for other facts.
+  const sections = availability.key === availabilityKey ? availability.sections : [];
   const loadSequence = useRef(0);
   const [configureOpen, setConfigureOpen] = useState(false);
   const [periodType, setPeriodType] = useState(String(PERIOD_YEAR));
@@ -283,6 +299,12 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   const allPeriodsClosed = periods.length > 0 && periods.every((period) => period.status === PERIOD_CLOSED);
   const searchAccount = (account: string) => account.toLocaleLowerCase().includes(accountQuery.trim().toLocaleLowerCase());
   const confirmation = confirmationCopy(confirmAction, profile, t);
+  const readySections = sections.filter((entry) => entry.availability.state === "ready").map((entry) => ({ value: SECTION_VIEW[entry.section], label: t(SECTION_LABEL[entry.section]) }));
+  const hiddenSections = sections.map((entry) => ({ label: t(SECTION_LABEL[entry.section]), availability: entry.availability }));
+  const shownTab = readySections.some((section) => section.value === activeTab) ? activeTab : readySections[0]?.value ?? activeTab;
+  useEffect(() => {
+    if (shownTab !== activeTab) navigate(accountingLocation(profile, selectedPeriodId, shownTab, ""), { replace: true });
+  }, [shownTab, activeTab]);
 
   return <PageLayout>
     <PageHeaderRow>
@@ -295,22 +317,17 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {notice && <FeedbackAlert tone="success" icon={false} descriptionClassName="flex items-center justify-between gap-2">{notice}<Button variant="ghost" size="xs" onClick={() => setNotice("")}>{t("common-dismiss")}</Button></FeedbackAlert>}
     {moduleBlocked ? <ModuleNotice state={modules} module={ACCOUNTING_MODULE} /> : loading ? <LoadingStatus className="p-8" label={t("accounting-loading")} /> : !profileLoaded ? <RefreshButton label={t("common-refresh")} loading={loading} onRefresh={() => setRevision((value) => value + 1)} /> : periodState.kind === "conflict" ? <ErrorAlert>{t("accounting-period-conflict")}</ErrorAlert> : <>
+      {!selectedPeriod ? <div className="space-y-3"><NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} /><HiddenChip entries={hiddenSections} /></div> : <>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted p-4">
-        {selectedPeriod ? <ProfileAccountingPeriod period={selectedPeriod} approved={approval.approved} /> : <span className="font-medium">{t("accounting-no-periods")}</span>}
+        <ProfileAccountingPeriod period={selectedPeriod} approved={approval.approved} />
         {posting && <Button variant="outline" onClick={() => openRecords(posting.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: activeTab })}>{t("accounting-open-postings-records")}</Button>}
       </div>
       <SectionSwitcher
-        value={activeTab}
+        value={shownTab}
         onSwitch={(value) => view(accountingView(value))}
         label={t("accounting-title")}
-        sections={[
-          { value: "balances", label: t("accounting-balances") },
-          { value: "reports", label: t("financial-title") },
-          { value: "journal", label: t("accounting-journal-title") },
-          { value: "opening", label: t("accounting-opening-balances") },
-          ...(carryMode ? [{ value: "closing", label: t("year-closing-title") }] : []),
-          { value: "periods", label: t("accounting-periods-closing") },
-        ]}
+        sections={readySections}
+        trailing={<HiddenChip entries={hiddenSections} />}
       >
         <TabsContent value="balances" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="flex items-center gap-1.5 text-lg font-semibold">{t("accounting-balances")}<Hint id="accounting-balances-help" /></h2></div>{catalog && <Button variant="outline" onClick={() => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "balances" })}>{t("accounting-open-catalog-records")}</Button>}</div>
@@ -345,9 +362,9 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
             : <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} />}
         </TabsContent>}
         <TabsContent value="periods" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="flex items-center gap-1.5 text-lg font-semibold">{t("accounting-periods-closing")}<Hint id="accounting-period-management-help" />{selectedPeriod && <Hint id="accounting-dates-protection" />}</h2></div>{canManage && !approval.approved && (!selectedPeriod || (selectedPeriod.status === PERIOD_OPEN && journals.length === 0)) && <Button variant="outline" disabled={busy} onClick={() => void openConfigure()}>{t(selectedPeriod ? "accounting-edit-profile-dates" : "accounting-create-period")}</Button>}</div>
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="flex items-center gap-1.5 text-lg font-semibold">{t("accounting-periods-closing")}<Hint id={["accounting-period-management-help", !!selectedPeriod && "accounting-dates-protection"]} /></h2></div>{canManage && !approval.approved && (!selectedPeriod || (selectedPeriod.status === PERIOD_OPEN && journals.length === 0)) && <Button variant="outline" disabled={busy} onClick={() => void openConfigure()}>{t(selectedPeriod ? "accounting-edit-profile-dates" : "accounting-create-period")}</Button>}</div>
           {!selectedPeriod && <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} />}
-          {selectedPeriod && <Card><CardHeader><CardTitle className="flex items-center gap-1.5">{selectedPeriod.profile_name}<Hint id="accounting-close-workflow-help" />{!reportLoading && selectedPeriod.status === PERIOD_OPEN && <Hint id="accounting-close-step-confirm-help" />}</CardTitle></CardHeader><CardContent className="space-y-4">
+          {selectedPeriod && <Card><CardHeader><CardTitle className="flex items-center gap-1.5">{selectedPeriod.profile_name}<Hint id={["accounting-close-workflow-help", !reportLoading && selectedPeriod.status === PERIOD_OPEN && "accounting-close-step-confirm-help"]} /></CardTitle></CardHeader><CardContent className="space-y-4">
             {reportLoading ? <LoadingStatus label={t("accounting-loading")} /> : <>
               {data.previous && <p className="text-sm">{t("accounting-previous")}: {periodLabel(data.previous)} · {t(data.previous.status === PERIOD_CLOSED ? "accounting-closed" : "accounting-open")}</p>}
               {data.previousError && <ErrorAlert>{data.previousError}</ErrorAlert>}
@@ -361,6 +378,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
           <Card><CardHeader><CardTitle className="flex items-center gap-1.5">{t("accounting-approval")}{!approval.approved && <Hint id="accounting-approval-help" />}</CardTitle></CardHeader><CardContent className="space-y-3">{approval.approved && <p className="text-sm">{t("accounting-approved-detail", { user: approval.approved_by_user_id || "—", date: formatDateTime(approval.approved_at, language) })}</p>}{!approval.approved && !allPeriodsClosed && <p className={uiText.help}>{t("accounting-approve-disabled")}</p>}{canManage && !approval.approved && <Button variant="outline" disabled={busy || !allPeriodsClosed || !!error} onClick={() => setConfirmAction({ kind: "approve" })}>{t("accounting-approve")}</Button>}</CardContent></Card>
         </TabsContent>
       </SectionSwitcher>
+      </>}
     </>}
       <Dialog open={configureOpen} onOpenChange={(open) => !busy && setConfigureOpen(open)}>
         <DialogContent>
@@ -496,6 +514,9 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
       </ConfirmDialog>
   </PageLayout>;
 }
+
+const SECTION_VIEW: Record<AccountingSectionId, AccountingView> = { balances: "balances", reports: "reports", journal: "journal", opening: "opening", year_closing: "closing", periods: "periods" };
+const SECTION_LABEL: Record<AccountingSectionId, string> = { balances: "accounting-balances", reports: "financial-title", journal: "accounting-journal-title", opening: "accounting-opening-balances", year_closing: "year-closing-title", periods: "accounting-periods-closing" };
 
 function NoPeriod({ canManage, onConfigure, t }: { canManage: boolean; onConfigure: () => void; t: (key: string) => string }) {
   return <div className="space-y-3 rounded-lg border border-dashed p-6"><p className="flex items-center gap-1.5 font-medium">{t("accounting-get-started")}<Hint id="accounting-setup-help" /></p>{canManage ? <Button onClick={onConfigure}>{t("accounting-create-period")}</Button> : <p className="text-sm">{t("accounting-setup-permission")}</p>}</div>;

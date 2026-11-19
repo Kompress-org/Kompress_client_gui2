@@ -5193,3 +5193,12 @@ td-delete-blocker-module = an enabled module uses the table: { $message }
 td-delete-plan-invalid = The server returned an invalid deletion plan. Reload and try again.
 
 column-required-by = needed by { $columns }
+
+availability-hidden = Hidden: { $count }
+availability-hidden-title = Not available yet
+availability-accounting-dates-you = Set the accounting dates first.
+availability-year-closing-you = Enable year closing in Profile settings.
+availability-year-closing-admin = Ask a profile administrator to enable year closing.
+availability-module-you = Enable its module in Profile settings.
+availability-module-admin = Ask a profile administrator to enable its module.
+availability-access = Ask an administrator for access.

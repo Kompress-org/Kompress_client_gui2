@@ -147,8 +147,7 @@ export default function HistoryPage() {
           <CardTitle className="text-base flex items-center gap-2">
             <Search className="h-4 w-4" />
             {tr("gui-search-archived-rows")}
-            <Hint id="gui-same-search-engine-as-search-scoped-to-archived-version" />
-            <Hint id="gui-archived-rows-are-immutable-opening-a-version-shows-tha" />
+            <Hint id={["gui-same-search-engine-as-search-scoped-to-archived-version", "gui-archived-rows-are-immutable-opening-a-version-shows-tha"]} />
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">

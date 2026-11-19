@@ -98,7 +98,7 @@ export function CashRoundingSettings({ profile, table, revision, disabled = fals
 
   return <Card data-dirty={dirty ? "true" : undefined} aria-busy={busy}>
     <CardHeader>
-      <CardTitle className="flex items-center gap-1.5">{tr("cash-rounding-title")}<Hint id="cash-rounding-description" />{setup?.table.accounting && <Hint id="cash-rounding-posting-hint" />}</CardTitle>
+      <CardTitle className="flex items-center gap-1.5">{tr("cash-rounding-title")}<Hint id={["cash-rounding-description", !!setup?.table.accounting && "cash-rounding-posting-hint"]} /></CardTitle>
     </CardHeader>
     <CardContent className="space-y-4">
       {!setup && busy && <p className="text-sm text-muted-foreground">{tr("gui-loading")}</p>}

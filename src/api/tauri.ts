@@ -296,9 +296,21 @@ export type ConversionDefinition = { column: string; target_currency: string; da
 export type LedgerPostingDefinition = { link_column: string; target_column: string; date_column: string };
 export type RowCurrencyDefinition = { column: string; fill: number; source_link_column: string; source_column: string };
 
+export type Actor = "you" | "accounting_administrator" | "profile_administrator" | "administrator";
+export type SetupStep = "accounting_dates" | "year_closing_module" | "enable_module";
+export type Availability =
+  | { state: "ready" }
+  | { state: "needs_setup"; step: SetupStep; by: Actor }
+  | { state: "no_access"; ask: Actor };
+export type AccountingSectionId = "balances" | "reports" | "journal" | "opening" | "year_closing" | "periods";
+export type AccountingFacts = { hasPeriod: boolean; yearClosingEnabled: boolean; canManageAccounting: boolean; canManageProfile: boolean };
+export type NavFacts = { permitted: boolean; moduleEnabled: boolean | null };
+
 export const api = {
   customEshopEnabled: () => invoke<boolean>("custom_eshop_enabled"),
   uiGuideEnabled: () => invoke<boolean>("ui_guide_enabled"),
+  accountingAvailability: (facts: AccountingFacts) => invoke<{ section: AccountingSectionId; availability: Availability }[]>("accounting_availability", { facts }),
+  navAvailability: (entries: NavFacts[], canManageProfile: boolean) => invoke<Availability[]>("nav_availability", { entries, canManageProfile }),
   uiGuidePublish: (path: string, profile: string, table: string, surface: GuideSurface) => invoke<void>("ui_guide_publish", { path, profile, table, surface }),
   ...salesApi(invoke),
   ...eshopApi(invoke),

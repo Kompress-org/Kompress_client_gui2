@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Hint } from "@/components/ui/hint";
+import { Hint, type HintId } from "@/components/ui/hint";
 import type { TranslationArgs } from "@/i18n";
 import { uiText } from "@/lib/uiText";
 import { cn } from "@/lib/utils";
@@ -8,7 +8,7 @@ type PageHeaderProps = {
   title: ReactNode;
   description?: ReactNode;
   /** A message from `hints.ftl`, shown from an info circle next to the title. */
-  hint?: string;
+  hint?: HintId;
   hintArgs?: TranslationArgs;
   descriptionClassName?: string;
   icon?: ReactNode;

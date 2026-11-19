@@ -981,7 +981,7 @@ export default function ServerPage() {
                       </div>
                       <div className="space-y-3 rounded-md border p-3">
                         <div>
-                          <div className="flex items-center gap-1.5 text-sm font-medium">{tr("server-postgres-data-directory")}<Hint id="server-postgres-location-help" />{health?.postgres_data_directory ? null : <Hint id="server-postgres-location-restricted" />}</div>
+                          <div className="flex items-center gap-1.5 text-sm font-medium">{tr("server-postgres-data-directory")}<Hint id={["server-postgres-location-help", !health?.postgres_data_directory && "server-postgres-location-restricted"]} /></div>
                           {health?.postgres_data_directory && (
                             <code className="break-all text-xs">{health.postgres_data_directory}</code>
                           )}

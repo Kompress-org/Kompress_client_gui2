@@ -4898,3 +4898,12 @@ td-delete-blocker-module = egy engedélyezett modul használja a táblát: { $me
 td-delete-plan-invalid = A kiszolgáló érvénytelen törlési tervet adott vissza. Töltse újra az oldalt, és próbálja újra.
 
 column-required-by = szükséges ehhez: { $columns }
+
+availability-hidden = Rejtett: { $count }
+availability-hidden-title = Még nem érhető el
+availability-accounting-dates-you = Először állítsa be a könyvelési dátumokat.
+availability-year-closing-you = Kapcsolja be az évzárást a Profilbeállításokban.
+availability-year-closing-admin = Kérje meg a profil rendszergazdáját, hogy kapcsolja be az évzárást.
+availability-module-you = Kapcsolja be a modulját a Profilbeállításokban.
+availability-module-admin = Kérje meg a profil rendszergazdáját, hogy kapcsolja be a modulját.
+availability-access = Kérjen hozzáférést egy rendszergazdától.

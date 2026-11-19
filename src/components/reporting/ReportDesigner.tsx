@@ -281,7 +281,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         {tab !== EditorTab.Save && <Button className="w-full" variant="outline" disabled={busy} onClick={() => setTab(editorTabs[editorTabs.indexOf(tab) + 1] ?? EditorTab.Save)}>{t("reports-next-step", { step: t(`reports-step-${editorTabs[editorTabs.indexOf(tab) + 1] ?? EditorTab.Save}`) })}</Button>}
         </div>
         <section className="min-w-0 space-y-4 xl:sticky xl:top-4" aria-label={t("reports-preview")}>
-          <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="flex items-center gap-1.5 font-semibold">{t("reports-preview")}<Hint id="reports-live-preview-help" />{preview && <Hint id="reports-preview-help" />}</h2></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="flex items-center gap-1.5 font-semibold">{t("reports-preview")}<Hint id={["reports-live-preview-help", !!preview && "reports-preview-help"]} /></h2></div>
             <Button variant="outline" disabled={busy || archived} onClick={() => void perform(async () => { const result = previewCurrent(); if (result) { setPreview(result); setPreviewRefresh((value) => value + 1); } })}>{t("reports-preview-filters")}</Button>
           </div>
           {preview ? <>

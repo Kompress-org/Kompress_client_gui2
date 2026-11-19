@@ -5213,3 +5213,12 @@ td-delete-blocker-module = zapnutý modul používa tabuľku: { $message }
 td-delete-plan-invalid = Server vrátil neplatný plán vymazania. Načítajte stránku znova a skúste to opäť.
 
 column-required-by = potrebné pre { $columns }
+
+availability-hidden = Skryté: { $count }
+availability-hidden-title = Zatiaľ nedostupné
+availability-accounting-dates-you = Najprv nastavte účtovné dátumy.
+availability-year-closing-you = Zapnite ročnú uzávierku v Nastaveniach profilu.
+availability-year-closing-admin = Požiadajte správcu profilu, aby zapol ročnú uzávierku.
+availability-module-you = Zapnite jeho modul v Nastaveniach profilu.
+availability-module-admin = Požiadajte správcu profilu, aby zapol jeho modul.
+availability-access = Požiadajte správcu o prístup.
