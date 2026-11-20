@@ -132,12 +132,13 @@ export function LedgerPushTargets({ column, onChange, links, targetTables, onAdd
   links: ProjectionLink[];
   targetTables: LedgerTargetTable[];
   /** Adds a link column to `table` and returns its name. */
-  onAddLink: (table: string) => string;
+  onAddLink?: (table: string) => string;
   dates: string[];
   disabled: boolean;
 }) {
   const sourceType = String(column.field_type ?? "").trim().toLowerCase();
-  const options = ledgerPushOptions({ canPost: true, sourceType, currency: String(column.currency ?? "").trim().toUpperCase(), links, targetTables });
+  const options = ledgerPushOptions({ canPost: true, sourceType, currency: String(column.currency ?? "").trim().toUpperCase(), links, targetTables })
+    .filter((option) => option.link !== null || !!onAddLink);
   const value = column.ledger_postings ?? [];
   const needsDate = sourceType === "text";
   const offered = (posting: LedgerPostingDefinition) => options.some((option) => option.key === postingKey(posting))
@@ -149,7 +150,9 @@ export function LedgerPushTargets({ column, onChange, links, targetTables, onAdd
 
   const posting = (key: string, date_column = needsDate ? dates[0] ?? "" : ""): LedgerPostingDefinition | null => {
     const option = options.find((candidate) => candidate.key === key);
-    return option ? { link_column: option.link ?? onAddLink(option.table), target_column: option.target, date_column } : null;
+    if (!option) return null;
+    const linkColumn = option.link ?? onAddLink?.(option.table);
+    return linkColumn === undefined ? null : { link_column: linkColumn, target_column: option.target, date_column };
   };
   const unused = options.filter((option) => !postings.some((existing) => postingKey(existing) === option.key));
   const replace = (index: number, next: LedgerPostingDefinition | null) => {

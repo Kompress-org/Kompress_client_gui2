@@ -1,6 +1,6 @@
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/lib/linkMode";
 import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
-import type { ConversionDefinition, TableDeletionPlan } from "@/api/tauri";
+import type { ConversionDefinition, LedgerPostingDefinition, TableDeletionPlan } from "@/api/tauri";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/components/design/LedgerPostingFields";
 import { actionIn } from "@/lib/keybindings";
 import { PageLayout } from "@/components/layout/PageLayout";
@@ -65,6 +65,8 @@ type DetailColumn = {
   currency: string;
   per_row_currency: boolean;
   quantity_ledger: boolean;
+  boolean_ledger: boolean;
+  ledger_postings: LedgerPostingDefinition[];
   rounded: boolean;
   generated: boolean;
   read_only: boolean;
@@ -160,6 +162,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
   const [columns, setColumns] = useState<DetailColumn[]>([]);
+  const [ledgerEditor, setLedgerEditor] = useState<{ columnId: string; postings: LedgerPostingDefinition[] } | null>(null);
   const [columnTypes, setColumnTypes] = useState<string[]>([]);
   const [columnTypeMeta, setColumnTypeMeta] = useState<Record<string, any>>({});
   const [columnTypeGroups, setColumnTypeGroups] = useState<Record<string, string[]>>({});
@@ -172,6 +175,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [history, setHistory] = useState<any[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [hasData, setHasData] = useState(false);
+  const [tablesWithRows, setTablesWithRows] = useState<Set<string>>(new Set());
   const [isSystemTable, setIsSystemTable] = useState(false);
   const [featureTable, setFeatureTable] = useState<{ key: string; catalog_features?: number[] } | null>(null);
   const [isGlobalTable, setIsGlobalTable] = useState(false);
@@ -311,6 +315,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     ? physicalRows.filter((row) => row.kind === "new").map((row) => row.column) : staged;
   const formRequiredDates = [...formExistingColumns, ...formPendingColumns]
     .filter((column) => column.field_type === "date" && column.required).map((column) => column.name);
+  const existingRequiredDates = columns.filter((column) => column.field_type === "date" && column.required).map((column) => column.name);
+  const existingLedgerLinks = existingProjectionLinks.filter((link) => columns.some((column) => column.name === link.name));
   const presentationColumns = useMemo(() => {
     const columnsById = new Map(columns.map((column) => [column.column_id, column]));
     return stagedColumnOrder.map((columnId) => columnsById.get(columnId)).filter((column): column is DetailColumn => !!column);
@@ -441,8 +447,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   async function load() {
     const request = ++loadRequest.current;
     setFeatureTable(null);
+    setLedgerEditor(null);
     if (!profile) {
       setExistingProjectionLinks([]);
+      setTablesWithRows(new Set());
       setProjectionSourceTables([]);
       setCurrencySourceTables([]);
       setCopyAvailableTables([]);
@@ -504,6 +512,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setProjectionSourceTables(projectionSourceTablesFromDetails(details, targets));
       setCurrencySourceTables(currencySourceTablesFromDetails(details, targets));
       setLedgerTargetTables(ledgerTargetTablesFromDetails(details, targets));
+      setTablesWithRows(new Set<string>((details.tables ?? [])
+        .filter((candidate: any) => candidate.has_data ?? candidate.hasData)
+        .map((candidate: any) => String(candidate.name))));
       if (!table) {
         setColumns([]);
         setStagedAliases({});
@@ -551,6 +562,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           currency: structureColumn ? structureColumn.currency ?? "" : col.currency ?? "",
           per_row_currency: !!structureColumn?.currency_column || !!col.row_currency,
           quantity_ledger: !!(col.quantity_ledger ?? col.quantityLedger ?? b.quantity_ledger),
+          boolean_ledger: !!(col.boolean_ledger ?? col.booleanLedger),
+          ledger_postings: col.ledger_postings ?? [],
           rounded: !!(col.rounded ?? b.rounded),
           generated: !!(col.generated ?? b.generated),
           read_only: !!(structureColumn?.read_only ?? col.read_only ?? col.readOnly ?? b.read_only ?? b.readOnly),
@@ -1092,6 +1105,47 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError(translateError(e));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function saveColumnLedgerPostings(column: DetailColumn) {
+    if (busy || !canReplaceDefinition || ledgerEditor?.columnId !== column.column_id) return;
+    const draft = ledgerEditor.postings;
+    const affectedTables = new Set<string>(hasData ? [table] : []);
+    for (const posting of [...column.ledger_postings, ...draft]) {
+      const target = existingLedgerLinks.find((link) => link.name === posting.link_column)?.target;
+      if (target && tablesWithRows.has(target)) affectedTables.add(target);
+    }
+    const request = loadRequest.current;
+    setBusy(true);
+    try {
+      if (affectedTables.size > 0) {
+        const confirmed = await confirm({
+          title: tr("design-ledger-postings"),
+          description: tr("design-ledger-postings-repost-confirm", { tables: [...affectedTables].join(", "), table }),
+          destructive: true,
+        });
+        if (!confirmed || request !== loadRequest.current) return;
+      }
+      setError("");
+      const res = await api.setColumnLedgerPostings({
+        profile_name: profile,
+        table_name: table,
+        column_id: Number(column.column_id),
+        ledger_postings: draft,
+        expected_row_version: rowVersion,
+      });
+      if (request !== loadRequest.current) return;
+      setColumns((current) => current.map((candidate) => candidate.column_id === column.column_id
+        ? { ...candidate, ledger_postings: draft }
+        : candidate));
+      setLedgerEditor(null);
+      setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
+      setOk(tr("design-ledger-postings-saved", { column: column.name, count: Number(res.reposted_rows ?? res.repostedRows ?? 0) }));
+    } catch (e: any) {
+      if (request === loadRequest.current) setError(translateError(e));
+    } finally {
+      if (request === loadRequest.current) setBusy(false);
     }
   }
 
@@ -2058,6 +2112,15 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 <CardContent className="space-y-2">
                   {columns.map((col) => {
                     const flags = flagsFor(col);
+                    const canPost = !isGlobalTable && POSTABLE_TYPES.has(col.field_type.trim().toLowerCase())
+                      && !col.quantity_ledger && !col.boolean_ledger && !col.linked_value;
+                    const draft = ledgerEditor?.columnId === col.column_id ? ledgerEditor.postings : null;
+                    const postingsChanged = draft !== null && (draft.length !== col.ledger_postings.length
+                      || draft.some((posting, index) => {
+                        const saved = col.ledger_postings[index];
+                        return posting.link_column !== saved.link_column || posting.target_column !== saved.target_column
+                          || posting.date_column !== saved.date_column;
+                      }));
                     return (
                       <div
                         key={col.column_id}
@@ -2092,6 +2155,23 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                           {" "}
                           {tr("common-remove")}
                         </Label>
+                        {canPost && <Button type="button" size="sm" variant="outline" disabled={busy} aria-expanded={draft !== null}
+                          onClick={() => setLedgerEditor(draft === null ? { columnId: col.column_id, postings: col.ledger_postings } : null)}>
+                          {tr("design-ledger-postings")}
+                        </Button>}
+                        {canPost && draft !== null && <div className="basis-full space-y-2 border-t pt-2">
+                          <LedgerPushTargets column={{ ...col, ledger_postings: draft }} links={existingLedgerLinks} targetTables={ledgerTargetTables}
+                            dates={existingRequiredDates} disabled={busy}
+                            onChange={(postings) => setLedgerEditor({ columnId: col.column_id, postings })} />
+                          <div className="flex justify-end gap-2">
+                            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setLedgerEditor(null)}>
+                              {tr("common-cancel")}
+                            </Button>
+                            <Button type="button" size="sm" disabled={busy || !postingsChanged} onClick={() => saveColumnLedgerPostings(col)}>
+                              {tr("common-save")}
+                            </Button>
+                          </div>
+                        </div>}
                       </div>
                     );
                   })}

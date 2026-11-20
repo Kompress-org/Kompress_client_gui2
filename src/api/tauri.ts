@@ -587,6 +587,7 @@ export const api = {
   setRowDisplayColumns: (payload: any) => invoke<any>("set_row_display_columns", { payload }),
   setTableIndexes: (payload: any) => invoke<any>("set_table_indexes", { payload }),
   setColumnRequired: (payload: any) => invoke<any>("set_column_required", { payload }),
+  setColumnLedgerPostings: (payload: any) => invoke<any>("set_column_ledger_postings", { payload }),
   setColumnUnique: (payload: any) => invoke<any>("set_column_unique", { payload }),
   setColumnOptionAliases: (payload: any) => invoke<any>("set_column_option_aliases", { payload }),
   setColumnFormVisibility: (payload: any) => invoke<any>("set_column_form_visibility", { payload }),
