@@ -52,6 +52,8 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
   const [source, setSource] = useState<FormStateShape | null>(null);
   const [target, setTarget] = useState<FormStateShape | null>(null);
   const [destinationKey, setDestinationKey] = useState(THIS_DESTINATION);
+  const [viewTable, setViewTable] = useState(table);
+  const switchTo = useRef<{ destinationKey: string; scope: CarryScope } | null>(null);
   const [working, setWorking] = useState<CarryTransfer[]>([]);
   const [carry, setCarry] = useState<CarryRulesResponse | null>(null);
   const [scope, setScope] = useState<CarryScope>("me");
@@ -97,23 +99,28 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     setCarry(null);
     setError("");
     void (async () => {
-      const remembered = rememberedCarryForm(auth.serverId, auth.userId, profile, table);
+      const remembered = rememberedCarryForm(auth.serverId, auth.userId, profile, viewTable);
       const { form: current, carry } = remembered
-        ? { form: remembered, carry: await api.getCarryRules(profile, table) }
-        : await loadCarryForm(profile, table, auth.timezone);
+        ? { form: remembered, carry: await api.getCarryRules(profile, viewTable) }
+        : await loadCarryForm(profile, viewTable, auth.timezone);
       if (cancelled) return;
       current.carry = { effective: carry.effective, defaults_changed: carry.defaults_changed };
-      const initialScope = carry.can_edit_defaults ? "everyone" : "me";
+      const switched = switchTo.current;
+      switchTo.current = null;
+      const initialScope = switched && (switched.scope === "me" || carry.can_edit_defaults)
+        ? switched.scope : carry.can_edit_defaults ? "everyone" : "me";
+      const initialDestination = switched && carryDestinations(current).some((item) => item.key === switched.destinationKey)
+        ? switched.destinationKey : THIS_DESTINATION;
       setCarry(carry);
       setScope(initialScope);
       setWorking(transfersFor(carry, initialScope));
       setSource(current);
-      setDestinationKey(THIS_DESTINATION);
+      setDestinationKey(initialDestination);
       setRecordId(current.id);
     })().catch((cause) => { if (!cancelled) setError(translateError(cause)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; sourceRequest.current += 1; };
-  }, [profile, table, auth.serverId, auth.userId, auth.role, auth.timezone, reload]);
+  }, [profile, viewTable, auth.serverId, auth.userId, auth.role, auth.timezone, reload]);
 
   useEffect(() => {
     setChanges([]);
@@ -240,7 +247,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     setLoading(true);
     setError("");
     try {
-      const { form: next } = await loadCarryForm(profile, table, auth.timezone, recordId.trim());
+      const { form: next } = await loadCarryForm(profile, viewTable, auth.timezone, recordId.trim());
       if (sourceRequest.current !== request) return;
       setSource(next);
       if (!carryDestinations(next).some((item) => item.key === destinationKey)) setDestinationKey(THIS_DESTINATION);
@@ -304,17 +311,29 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     try {
       const ownerProfile = source.ownerProfile;
       const result = update
-        ? await api.saveCarryRules(ownerProfile, table, update.scope, update.transfers, carry.row_version)
-        : { carry: await api.resetMyCarryRules(ownerProfile, table), written_row_version: null };
+        ? await api.saveCarryRules(ownerProfile, viewTable, update.scope, update.transfers, carry.row_version)
+        : { carry: await api.resetMyCarryRules(ownerProfile, viewTable), written_row_version: null };
       const { effective, defaults_changed } = result.carry;
-      useCarryRulesUpdate.setState({ latest: { serverId: auth.serverId, userId: auth.userId, profile: ownerProfile, table, carry: { effective, defaults_changed } } });
+      useCarryRulesUpdate.setState({ latest: { serverId: auth.serverId, userId: auth.userId, profile: ownerProfile, table: viewTable, carry: { effective, defaults_changed } } });
       if (sourceRequest.current !== request) return;
       setCarry(result.carry);
       setWorking(transfersFor(result.carry, scope));
       clearSelection();
-      onSaved(result.written_row_version, carry.row_version);
+      onSaved(viewTable === table ? result.written_row_version : null, carry.row_version);
     } catch (cause) { if (sourceRequest.current === request) setError(translateError(cause)); }
     finally { if (sourceRequest.current === request) setSaving(false); }
+  }
+
+  const opposite: { table: string; destination: CarryDestination } | null = !destination || destination.destination.kind === "this" ? null
+    : destination.destination.kind === "parent"
+      ? { table: destination.table, destination: { kind: "child", table: viewTable, link_column: destination.destination.link_column } }
+      : { table: destination.table, destination: { kind: "parent", link_column: destination.destination.link_column } };
+
+  async function switchTable(next: string, nextDestination: CarryDestination | null) {
+    if (next === viewTable || !await discardDraft(next)) return;
+    switchTo.current = { destinationKey: nextDestination ? carryDestinationKey(nextDestination) : THIS_DESTINATION, scope };
+    clearSelection();
+    setViewTable(next);
   }
 
   async function restoreDefaults(label: string) {
@@ -408,6 +427,8 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
               {group.items.map((item) => <SelectItem key={item.key} value={item.key}>{destinationLabel(item)}</SelectItem>)}
             </SelectGroup>)}</SelectContent>
           </Select>
+          {opposite && <Button variant="outline" size="sm" disabled={loading || saving} onClick={() => void switchTable(opposite.table, opposite.destination)}>{tr("carry-opposite-direction", { from: opposite.table, to: viewTable })}</Button>}
+          {viewTable !== table && <Button variant="outline" size="sm" disabled={loading || saving} onClick={() => void switchTable(table, null)}>{tr("carry-back-to", { table })}</Button>}
         </div>
         <div className="ml-auto flex items-center gap-2">
           <Label htmlFor="carry-record" className="shrink-0">{tr("carry-source-record")}</Label>
