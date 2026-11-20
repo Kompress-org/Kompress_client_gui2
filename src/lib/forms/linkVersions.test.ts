@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { FormStateShape } from "./state.ts";
-import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "./linkVersions.ts";
+import { acceptLinkVersionData, applyLinkedSourceLinks, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "./linkVersions.ts";
 
 function form(): FormStateShape {
   return {
@@ -107,4 +107,23 @@ test("COPIED refresh follows the server status", () => {
   assert.deepEqual(newerLinkedValues(state), []);
   state.resolvedLinks!["primary.link"].status = 1;
   assert.equal(newerLinkedValues(state).length, 1);
+});
+
+test("a linked value that is itself a link shows the row display value its source link resolves to", () => {
+  const state = {
+    fields: [
+      { dataKey: "order", isLink: true, linkMode: 0, linkDisplayColumns: ["number"] },
+      { dataKey: "customer", isLink: true, linkMode: 0, linkDisplayColumns: ["name"], linkedValue: { linkColumn: "order", sourceColumn: "customer" } },
+    ],
+    values: ["7", ""],
+    linkDisplayMap: {},
+    resolvedLinks: {},
+  } as unknown as FormStateShape;
+  const order = { data: { number: "Z-1", customer: "1" }, resolved_links: {
+    customer: { id: "1", status: 0, saved: { version: "0", data: { name: "ccoop" }, row_display_values: ["ccoop"] } },
+  } };
+  applyLinkedSourceValues(state, "order", order.data);
+  applyLinkedSourceLinks(state, "order", recordResolvedLinks(order));
+  assert.equal(state.values[1], "1");
+  assert.equal(state.linkDisplayMap[1], "ccoop");
 });

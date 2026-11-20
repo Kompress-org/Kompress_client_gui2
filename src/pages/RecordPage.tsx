@@ -71,7 +71,7 @@ import { hasMoneyConversion, conversionInputLocked, clearRateModeInputs, rateMod
 import { DRAFT_SNAPSHOT_VERSION, isNewRecordDraftId, listNewRecordDraftSnapshots, newRecordDraftId, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot, type DraftSnapshotIdentity } from "@/lib/forms/draftSnapshot";
 import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
-import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "@/lib/forms/linkVersions";
+import { acceptLinkVersionData, applyLinkedSourceLinks, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "@/lib/forms/linkVersions";
 import { linkSelectedValue } from "@/lib/forms/linkSuggestions";
 import { RecordCommandBar, type RecordBarConfirm, type RecordCommand } from "@/components/records/RecordCommandBar";
 import type { CommandLineAction } from "@/lib/commandLine";
@@ -516,6 +516,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           ?? configuredColumns.map((column) => String(data[column] ?? ""));
         applyLinkHydration(next, p.fieldIndex, parts.length ? parts : [p.id]);
         applyLinkedSourceValues(next, next.fields[p.fieldIndex].dataKey, data);
+        applyLinkedSourceLinks(next, next.fields[p.fieldIndex].dataKey, recordResolvedLinks(res));
       } catch {
         // leave as bare id — same as TUI fallback
       }
@@ -675,7 +676,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         await hydrateLinks(next);
         if (loadGeneration !== loadGenerationRef.current) return;
         clearCommittedRowLedger();
-        setEditing(recordAccess.canInsert);
+        setEditing(false);
       } else if (!next.id) {
         beginNewRow(next);
         setEditing(false);

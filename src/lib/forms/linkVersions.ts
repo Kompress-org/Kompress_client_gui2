@@ -28,6 +28,22 @@ export function applyLinkedSourceValues(state: FormStateShape, linkColumn: strin
   });
 }
 
+/** A linked value that is itself a link shows the row its source link points to, as resolved in the source record. */
+export function applyLinkedSourceLinks(state: FormStateShape, linkColumn: string, sourceLinks: Record<string, ResolvedLink>): void {
+  const dataKeys = state.fields.map((field) => field.dataKey);
+  state.fields.forEach((field, index) => {
+    const source = field.linkedValue;
+    if (!field.isLink || source?.linkColumn !== linkColumn) return;
+    const link = sourceLinks[source.sourceColumn];
+    if (!link?.saved || String(link.id) !== state.values[index]) return;
+    const parts = link.saved.row_display_values ?? [];
+    state.linkDisplayMap[index] = linkSelectedValue(parts) || state.values[index];
+    for (const [displayIndex, value] of linkProjectionUpdates(dataKeys, field.dataKey, parts)) {
+      state.values[displayIndex] = value;
+    }
+  });
+}
+
 export function hydrateSavedLinks(state: FormStateShape): void {
   state.fields.forEach((field, index) => {
     if (!field.isLink) return;
