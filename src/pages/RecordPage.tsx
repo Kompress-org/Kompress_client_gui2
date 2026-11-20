@@ -672,6 +672,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         if (carry) next.activeFilter = carry.filter;
         beginNewRow(next);
         if (carry) applyCarryMappings(next, carry.mappings, carry.sources);
+        await hydrateLinks(next);
+        if (loadGeneration !== loadGenerationRef.current) return;
         clearCommittedRowLedger();
         setEditing(recordAccess.canInsert);
       } else if (!next.id) {
