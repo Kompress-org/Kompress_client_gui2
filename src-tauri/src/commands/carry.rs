@@ -1,17 +1,33 @@
 use crate::commands::command_error;
 use crate::grpc::GrpcClient;
 use crate::state::{AppState, lock_state};
-use common::carry::{self, CarryRuleKind, CarryTransfer};
+use common::carry::{self, CarryDestination, CarryRule, CarryRuleKind, CarryRules, CarryTransfer};
 use common::field_type::FieldType;
-use common::proto::komp_ac::carry_rules::SetCarryRulesRequest;
-use serde::Serialize;
+use common::proto::komp_ac::carry_rules::{ResetMyCarryRulesRequest, SetCarryRulesRequest, SetMyCarryRulesRequest};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use tauri::State;
 
 #[derive(Serialize)]
-pub struct CarryRules {
-    transfers: Vec<CarryTransfer>,
+pub struct CarryRulesResponse {
+    rules: CarryRules,
+    effective: Vec<CarryTransfer>,
+    defaults_changed: bool,
     row_version: i64,
+    can_edit_defaults: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CarryScope {
+    Everyone,
+    Me,
+}
+
+#[derive(Serialize)]
+pub struct SavedCarryRules {
+    carry: CarryRulesResponse,
+    written_row_version: Option<i64>,
 }
 
 fn client(state: &AppState) -> Result<GrpcClient, String> {
@@ -25,7 +41,8 @@ async fn read_rules(
     client: &mut GrpcClient,
     profile: String,
     table: &str,
-) -> Result<CarryRules, String> {
+    can_edit_defaults: bool,
+) -> Result<CarryRulesResponse, String> {
     let details = client
         .get_profile_details(profile)
         .await
@@ -35,15 +52,21 @@ async fn read_rules(
         .into_iter()
         .find(|detail| detail.name == table)
         .ok_or("table not found")?;
-    let transfers = detail
-        .carry_rules
-        .into_iter()
-        .map(CarryTransfer::try_from)
-        .collect::<Result<_, _>>()?;
-    Ok(CarryRules {
-        transfers,
+    let rules = CarryRules::try_from(detail.carry_rules.unwrap_or_default())?;
+    Ok(CarryRulesResponse {
+        effective: rules.effective().to_vec(),
+        defaults_changed: rules.defaults_changed(),
+        rules,
         row_version: detail.row_version,
+        can_edit_defaults,
     })
+}
+
+async fn caller(state: &AppState) -> Result<(GrpcClient, bool), String> {
+    let manager = state.connections.lock().await;
+    let session = manager.session.as_ref().ok_or("Sign in first")?;
+    let view = session.view().map_err(command_error)?;
+    Ok((client(state)?, view.role == "superadmin"))
 }
 
 #[tauri::command]
@@ -51,9 +74,9 @@ pub async fn get_carry_rules(
     state: State<'_, AppState>,
     profile: String,
     table: String,
-) -> Result<CarryRules, String> {
-    let mut client = client(&state)?;
-    read_rules(&mut client, profile, &table).await
+) -> Result<CarryRulesResponse, String> {
+    let (mut client, can_edit_defaults) = caller(&state).await?;
+    read_rules(&mut client, profile, &table, can_edit_defaults).await
 }
 
 #[tauri::command]
@@ -61,29 +84,108 @@ pub async fn save_carry_rules(
     state: State<'_, AppState>,
     profile: String,
     table: String,
+    scope: CarryScope,
     mut transfers: Vec<CarryTransfer>,
     expected_row_version: i64,
-) -> Result<CarryRules, String> {
+) -> Result<SavedCarryRules, String> {
     carry::sort(&mut transfers);
     carry::validate(&transfers)?;
-    let mut client = client(&state)?;
-    let saved = client
-        .set_carry_rules(SetCarryRulesRequest {
+    let (mut client, can_edit_defaults) = caller(&state).await?;
+    let transfers = transfers.iter().map(Into::into).collect();
+    let written_row_version = match scope {
+        CarryScope::Everyone => {
+            let saved = client
+                .set_carry_rules(SetCarryRulesRequest {
+                    profile_name: profile.clone(),
+                    table_name: table.clone(),
+                    transfers,
+                    expected_row_version,
+                })
+                .await
+                .map_err(command_error)?;
+            Some(saved.row_version)
+        }
+        CarryScope::Me => {
+            client
+                .set_my_carry_rules(SetMyCarryRulesRequest {
+                    profile_name: profile.clone(),
+                    table_name: table.clone(),
+                    transfers,
+                    expected_row_version,
+                })
+                .await
+                .map_err(command_error)?;
+            None
+        }
+    };
+    let carry = read_rules(&mut client, profile, &table, can_edit_defaults).await?;
+    Ok(SavedCarryRules { carry, written_row_version })
+}
+
+#[tauri::command]
+pub async fn reset_my_carry_rules(
+    state: State<'_, AppState>,
+    profile: String,
+    table: String,
+) -> Result<CarryRulesResponse, String> {
+    let (mut client, can_edit_defaults) = caller(&state).await?;
+    client
+        .reset_my_carry_rules(ResetMyCarryRulesRequest {
             profile_name: profile.clone(),
             table_name: table.clone(),
-            transfers: transfers.iter().map(Into::into).collect(),
-            expected_row_version,
         })
         .await
         .map_err(command_error)?;
-    // Keep the revision of the write if the follow-up read fails or sees another edit.
-    match read_rules(&mut client, profile, &table).await {
-        Ok(fresh) if fresh.row_version == saved.row_version => Ok(fresh),
-        _ => Ok(CarryRules {
-            transfers,
-            row_version: saved.row_version,
-        }),
+    read_rules(&mut client, profile, &table, can_edit_defaults).await
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct CarryDefaultChange {
+    destination: CarryDestination,
+    field: String,
+    #[serde(flatten)]
+    change: RuleChange,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum RuleChange {
+    Added { rule: CarryRule },
+    Removed { rule: CarryRule },
+    Changed { from: CarryRule, to: CarryRule },
+}
+
+#[tauri::command]
+pub fn carry_default_changes(rules: CarryRules) -> Vec<CarryDefaultChange> {
+    let Some(mine) = rules.mine else {
+        return Vec::new();
+    };
+    let mut fields = BTreeMap::<_, (Option<&CarryRule>, Option<&CarryRule>)>::new();
+    for transfer in &mine.seen_defaults {
+        for (field, rule) in &transfer.fields {
+            fields.entry((&transfer.destination, field)).or_default().0 = Some(rule);
+        }
     }
+    for transfer in &rules.defaults {
+        for (field, rule) in &transfer.fields {
+            fields.entry((&transfer.destination, field)).or_default().1 = Some(rule);
+        }
+    }
+    fields
+        .into_iter()
+        .filter_map(|((destination, field), (before, after))| {
+            let change = match (before, after) {
+                (None, Some(rule)) => RuleChange::Added { rule: rule.clone() },
+                (Some(rule), None) => RuleChange::Removed { rule: rule.clone() },
+                (Some(from), Some(to)) if from != to => RuleChange::Changed {
+                    from: from.clone(),
+                    to: to.clone(),
+                },
+                _ => return None,
+            };
+            Some(CarryDefaultChange { destination: destination.clone(), field: field.clone(), change })
+        })
+        .collect()
 }
 
 /// The rules each field may take, keyed like `field_types`: a field type
@@ -108,6 +210,50 @@ pub fn carry_rule_options(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use common::carry::MyCarryRules;
+
+    fn transfer(destination: CarryDestination, fields: &[(&str, CarryRule)]) -> CarryTransfer {
+        CarryTransfer {
+            destination,
+            fields: fields.iter().map(|(field, rule)| (field.to_string(), rule.clone())).collect(),
+        }
+    }
+
+    #[test]
+    fn default_changes_compare_by_destination_and_field() {
+        let child = CarryDestination::Child { table: "Lines".into(), link_column: "Order".into() };
+        let parent = CarryDestination::Parent { link_column: "Customer".into() };
+        let before = CarryRule::Copy { source: "Date".into() };
+        let after = CarryRule::Copy { source: "Due".into() };
+        let changes = carry_default_changes(CarryRules {
+            defaults: vec![
+                transfer(CarryDestination::This, &[("Date", after.clone()), ("Note", CarryRule::Sticky)]),
+                transfer(child.clone(), &[("Name", CarryRule::Clear)]),
+            ],
+            mine: Some(MyCarryRules {
+                transfers: Vec::new(),
+                seen_defaults: vec![
+                    transfer(CarryDestination::This, &[("Date", before.clone()), ("Note", CarryRule::Sticky)]),
+                    transfer(parent.clone(), &[("Name", CarryRule::Clear)]),
+                ],
+            }),
+        });
+        assert_eq!(changes, vec![
+            CarryDefaultChange { destination: CarryDestination::This, field: "Date".into(), change: RuleChange::Changed { from: before, to: after } },
+            CarryDefaultChange { destination: child, field: "Name".into(), change: RuleChange::Added { rule: CarryRule::Clear } },
+            CarryDefaultChange { destination: parent, field: "Name".into(), change: RuleChange::Removed { rule: CarryRule::Clear } },
+        ]);
+    }
+
+    #[test]
+    fn default_changes_require_a_personal_set_and_a_changed_rule() {
+        let defaults = vec![transfer(CarryDestination::This, &[("Date", CarryRule::Today)])];
+        assert!(carry_default_changes(CarryRules { defaults: defaults.clone(), mine: None }).is_empty());
+        assert!(carry_default_changes(CarryRules {
+            defaults: defaults.clone(),
+            mine: Some(MyCarryRules { transfers: Vec::new(), seen_defaults: defaults }),
+        }).is_empty());
+    }
 
     #[test]
     fn options_are_keyed_by_field_and_match_the_declared_type() {

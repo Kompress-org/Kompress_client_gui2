@@ -2,10 +2,11 @@ import { actionIn } from "@/lib/keybindings";
 import { formatFieldValue } from "@/lib/temporal";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { translate as tr, translateError } from "@/i18n";
-import { api } from "@/api/tauri";
-import { useAuth } from "@/stores/app";
+import { api, type CarryRulesResponse } from "@/api/tauri";
+import { useAuth, useCarryRulesUpdate } from "@/stores/app";
 import { GripVertical, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -13,7 +14,7 @@ import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { applyCarryMappings, beginNewRow, isCarryWritable, type FormStateShape } from "@/lib/forms/state";
-import { carryDestinationKey, carryDestinations, carryFieldsFor, carryRulesFingerprint, carrySourceFields, carrySourceValues, type CarryDestination, type CarryFields, type CarryRule, type CarryRuleKind, type CarryTransfer } from "@/lib/forms/carryMappings";
+import { carryDestinationKey, carryDestinations, carryFieldsFor, carryRulesFingerprint, carrySourceFields, carrySourceValues, type CarryDefaultChange, type CarryDestination, type CarryFields, type CarryRule, type CarryRuleKind, type CarryScope, type CarryTransfer } from "@/lib/forms/carryMappings";
 import { cloneCarryForm, loadCarryForm, rememberedCarryForm } from "@/lib/forms/carryForm";
 import { registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
@@ -29,7 +30,7 @@ function sourceOf(mapping: CarryRule | undefined): string | undefined {
 function previewForm(source: FormStateShape, target: FormStateShape, destination: CarryDestination, mappings: CarryFields): FormStateShape {
   const next = cloneCarryForm(target);
   if (destination.kind === "this") {
-    next.carryTransfers = [];
+    next.carry.effective = [];
     next.activeFilter = source.activeFilter;
   } else if (destination.kind === "child") {
     next.activeFilter = { freeQuery: "", lockedValues: { [destination.link_column]: source.id } };
@@ -41,15 +42,20 @@ function previewForm(source: FormStateShape, target: FormStateShape, destination
   return next;
 }
 
-export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: string; table: string; onSaved: (rowVersion: number, expectedRowVersion: number) => void; onCancel: () => void }) {
+function transfersFor(carry: CarryRulesResponse, scope: CarryScope): CarryTransfer[] {
+  return scope === "everyone" ? carry.rules.defaults : carry.effective;
+}
+
+export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: string; table: string; onSaved: (writtenRowVersion: number | null, expectedRowVersion: number) => void; onCancel: () => void }) {
   const auth = useAuth();
   const confirm = useConfirm();
   const [source, setSource] = useState<FormStateShape | null>(null);
   const [target, setTarget] = useState<FormStateShape | null>(null);
   const [destinationKey, setDestinationKey] = useState(THIS_DESTINATION);
   const [working, setWorking] = useState<CarryTransfer[]>([]);
-  const [saved, setSaved] = useState<CarryTransfer[]>([]);
-  const [rowVersion, setRowVersion] = useState<number | null>(null);
+  const [carry, setCarry] = useState<CarryRulesResponse | null>(null);
+  const [scope, setScope] = useState<CarryScope>("me");
+  const [changes, setChanges] = useState<CarryDefaultChange[]>([]);
   const [sourceField, setSourceField] = useState("");
   const [targetField, setTargetField] = useState("");
   const [rule, setRule] = useState<CarryRuleKind>("copy");
@@ -69,7 +75,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
   const [dropField, setDropField] = useState("");
   const sourceRequest = useRef(0);
   const targetRequest = useRef(0);
-  const dirty = carryRulesFingerprint(working) !== carryRulesFingerprint(saved);
+  const dirty = carry !== null && carryRulesFingerprint(working) !== carryRulesFingerprint(transfersFor(carry, scope));
   const destinations = useMemo(() => source ? carryDestinations(source) : [], [source]);
   const destination = destinations.find((item) => item.key === destinationKey);
   const mappings: CarryFields = destination ? carryFieldsFor(working, destination.destination) : {};
@@ -86,8 +92,9 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setSaving(false);
     setSource(null);
-    setRowVersion(null);
+    setCarry(null);
     setError("");
     void (async () => {
       const remembered = rememberedCarryForm(auth.serverId, auth.userId, profile, table);
@@ -95,17 +102,28 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
         ? { form: remembered, carry: await api.getCarryRules(profile, table) }
         : await loadCarryForm(profile, table, auth.timezone);
       if (cancelled) return;
-      current.carryTransfers = carry.transfers;
-      setSaved(carry.transfers);
-      setRowVersion(carry.row_version);
-      setWorking(structuredClone(carry.transfers));
+      current.carry = { effective: carry.effective, defaults_changed: carry.defaults_changed };
+      const initialScope = carry.can_edit_defaults ? "everyone" : "me";
+      setCarry(carry);
+      setScope(initialScope);
+      setWorking(transfersFor(carry, initialScope));
       setSource(current);
       setDestinationKey(THIS_DESTINATION);
       setRecordId(current.id);
     })().catch((cause) => { if (!cancelled) setError(translateError(cause)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; sourceRequest.current += 1; };
-  }, [profile, table, auth.serverId, auth.userId, auth.timezone, reload]);
+  }, [profile, table, auth.serverId, auth.userId, auth.role, auth.timezone, reload]);
+
+  useEffect(() => {
+    setChanges([]);
+    if (!carry?.defaults_changed) return;
+    let cancelled = false;
+    api.carryDefaultChanges(carry.rules)
+      .then((changes) => { if (!cancelled) setChanges(changes); })
+      .catch((cause) => { if (!cancelled) setError(translateError(cause)); });
+    return () => { cancelled = true; };
+  }, [carry]);
 
   useEffect(() => {
     const request = ++targetRequest.current;
@@ -120,7 +138,10 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     void (async () => {
       const remembered = rememberedCarryForm(auth.serverId, auth.userId, profile, destination.table);
       const next = remembered ?? (await loadCarryForm(profile, destination.table, auth.timezone)).form;
-      if (remembered) next.carryTransfers = (await api.getCarryRules(profile, destination.table)).transfers;
+      if (remembered) {
+        const carry = await api.getCarryRules(profile, destination.table);
+        next.carry = { effective: carry.effective, defaults_changed: carry.defaults_changed };
+      }
       if (targetRequest.current === request) setTarget(next);
     })().catch((cause) => { if (targetRequest.current === request) setError(translateError(cause)); });
     return () => { targetRequest.current += 1; };
@@ -137,7 +158,9 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     return () => { cancelled = true; };
   }, [target]);
 
-  useEffect(() => registerUnsavedDiscardHandler(() => setWorking(structuredClone(saved))), [saved]);
+  useEffect(() => registerUnsavedDiscardHandler(() => {
+    if (carry) setWorking(transfersFor(carry, scope));
+  }), [carry, scope]);
   useEffect(() => {
     if (!dirty) return;
     const prevent = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
@@ -254,21 +277,54 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     } catch (cause) { setError(translateError(cause)); }
   }
 
-  async function save() {
-    if (!source || !target || rowVersion === null || preview.error || saving || loading) return;
+  async function discardDraft(title: string) {
+    return !dirty || await confirm({ title, description: tr("carry-discard"), destructive: true });
+  }
+
+  function clearSelection() {
+    setMappingSource(false);
+    setSourceField("");
+    setTargetField("");
+    setRule("copy");
+  }
+
+  async function changeScope(next: CarryScope) {
+    if (!carry || next === scope || !await discardDraft(next === "everyone" ? tr("carry-scope-everyone") : tr("carry-scope-me"))) return;
+    setScope(next);
+    setWorking(transfersFor(carry, next));
+    clearSelection();
+    setError("");
+  }
+
+  async function updateRules(update: { scope: CarryScope; transfers: CarryTransfer[] } | null) {
+    if (!source || !carry || saving || loading) return;
     const request = sourceRequest.current;
     setSaving(true);
     setError("");
     try {
       const ownerProfile = source.ownerProfile;
-      const result = await api.saveCarryRules(ownerProfile, table, working, rowVersion);
-      setSaved(result.transfers);
-      setRowVersion(result.row_version);
-      setWorking(structuredClone(result.transfers));
-      window.dispatchEvent(new CustomEvent("carry-rules-saved", { detail: { profile: ownerProfile, table, transfers: result.transfers } }));
-      if (sourceRequest.current === request) onSaved(result.row_version, rowVersion);
-    } catch (cause) { setError(translateError(cause)); }
-    finally { setSaving(false); }
+      const result = update
+        ? await api.saveCarryRules(ownerProfile, table, update.scope, update.transfers, carry.row_version)
+        : { carry: await api.resetMyCarryRules(ownerProfile, table), written_row_version: null };
+      const { effective, defaults_changed } = result.carry;
+      useCarryRulesUpdate.setState({ latest: { serverId: auth.serverId, userId: auth.userId, profile: ownerProfile, table, carry: { effective, defaults_changed } } });
+      if (sourceRequest.current !== request) return;
+      setCarry(result.carry);
+      setWorking(transfersFor(result.carry, scope));
+      clearSelection();
+      onSaved(result.written_row_version, carry.row_version);
+    } catch (cause) { if (sourceRequest.current === request) setError(translateError(cause)); }
+    finally { if (sourceRequest.current === request) setSaving(false); }
+  }
+
+  async function restoreDefaults(label: string) {
+    if (await discardDraft(label)) await updateRules(null);
+  }
+
+  async function keepMine() {
+    if (carry?.rules.mine && await discardDraft(tr("carry-keep-mine"))) {
+      await updateRules({ scope: "me", transfers: carry.rules.mine.transfers });
+    }
   }
 
   function navigateFields(event: KeyboardEvent<HTMLElement>) {
@@ -284,6 +340,17 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
 
   const destinationLabel = (item: NonNullable<typeof destination>) => item.destination.kind === "this"
     ? tr("carry-same-table") : tr(item.destination.kind === "child" ? "carry-child-table" : "carry-link-table", { table: item.table, field: item.destination.link_column });
+  const changeDestinationLabel = (destination: CarryDestination) => {
+    const item = destinations.find(({ key }) => key === carryDestinationKey(destination));
+    if (item) return destinationLabel(item);
+    if (destination.kind === "this") return tr("carry-same-table");
+    return destination.kind === "child"
+      ? tr("carry-child-table", { table: destination.table, field: destination.link_column })
+      : tr("carry-parent-link", { field: destination.link_column });
+  };
+  const changeRuleLabel = (rule: CarryRule | null) => rule
+    ? "source" in rule ? tr("carry-rule-with-source", { rule: tr(RULE_KEYS[rule.rule]), source: rule.source }) : tr(RULE_KEYS[rule.rule])
+    : tr("carry-no-rule");
   const targetPreview = preview.form ?? target;
   const ruleExample = (value: CarryRuleKind) => tr(`carry-example-${value}`);
   const sourceRows = source ? carrySourceFields(source).map((field) => field.dataKey) : [];
@@ -300,6 +367,32 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
 
   return (
     <div ref={editorRef} className="space-y-3" data-dirty={dirty ? "true" : undefined}>
+      {carry && <div className="flex flex-wrap items-center gap-2">
+        {carry.can_edit_defaults && <div role="group" aria-label={tr("settings-carry-rules")} className="flex gap-1">
+          <Button size="sm" variant={scope === "everyone" ? "default" : "outline"} aria-pressed={scope === "everyone"} disabled={saving || loading} onClick={() => void changeScope("everyone")}>{tr("carry-scope-everyone")}</Button>
+          <Button size="sm" variant={scope === "me" ? "default" : "outline"} aria-pressed={scope === "me"} disabled={saving || loading} onClick={() => void changeScope("me")}>{tr("carry-scope-me")}</Button>
+        </div>}
+        {carry.rules.mine && <>
+          <span className="text-sm font-medium">{tr("carry-personal-active")}</span>
+          <Button size="sm" variant="outline" disabled={saving || loading} onClick={() => void restoreDefaults(tr("carry-restore-defaults"))}>{tr("carry-restore-defaults")}</Button>
+        </>}
+      </div>}
+      {carry?.defaults_changed && <section className="space-y-2 rounded border p-3">
+        <h3 className="flex items-center gap-2 text-sm font-medium">{tr("carry-default-changes")}<Hint id="carry-default-changes-hint" /></h3>
+        <ul className="space-y-1 text-sm">
+          {changes.map((change) => (
+            <li key={JSON.stringify([carryDestinationKey(change.destination), change.field])} className="break-words">
+              <span className="font-medium">{changeDestinationLabel(change.destination)} · {change.field}</span>
+              {" · "}{changeRuleLabel(change.kind === "added" ? null : change.kind === "changed" ? change.from : change.rule)}
+              {" → "}{changeRuleLabel(change.kind === "removed" ? null : change.kind === "changed" ? change.to : change.rule)}
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" disabled={saving || loading} onClick={() => void restoreDefaults(tr("carry-use-defaults"))}>{tr("carry-use-defaults")}</Button>
+          <Button size="sm" variant="outline" disabled={saving || loading} onClick={() => void keepMine()}>{tr("carry-keep-mine")}</Button>
+        </div>
+      </section>}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex min-w-0 items-center gap-2">
           <Label htmlFor="carry-destination" className="shrink-0">{tr("carry-destination")}</Label>
@@ -316,7 +409,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
       </div>
       {(error || preview.error) && <ErrorAlert>{error || preview.error}</ErrorAlert>}
       {(loading || (source && !target && !error)) ? <Skeleton className="h-64 w-full" /> : !source || !targetPreview ? (
-        <Button variant="outline" onClick={() => {
+        <Button variant="outline" disabled={saving} onClick={() => {
           void (async () => {
             if (!dirty || await confirm({
               title: tr("common-retry"),
@@ -402,7 +495,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button className="ml-auto" size="sm" onClick={() => void save()} disabled={loading || saving || rowVersion === null || !target || !dirty || !!preview.error}>{tr("carry-save-rules")}</Button>
+        <Button className="ml-auto" size="sm" onClick={() => void updateRules({ scope, transfers: working })} disabled={loading || saving || !carry || !target || (!dirty && (scope === "everyone" || !!carry.rules.mine)) || !!preview.error}>{tr("carry-save-rules")}</Button>
         <Button variant="outline" size="sm" disabled={saving} onClick={() => {
           void (async () => {
             if (dirty && !await confirm({
@@ -410,11 +503,8 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
               description: tr("carry-discard"),
               destructive: true,
             })) return;
-          setWorking(structuredClone(saved));
-          setMappingSource(false);
-          setSourceField("");
-          setTargetField("");
-          setRule("copy");
+          if (carry) setWorking(transfersFor(carry, scope));
+          clearSelection();
           setError("");
           onCancel();
           })();

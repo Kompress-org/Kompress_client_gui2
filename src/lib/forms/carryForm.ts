@@ -33,7 +33,7 @@ export async function loadCarryForm(profile: string, table: string, timezone?: s
   const fields = buildRecordFieldDefinitions(structure.columns ?? structure.table_structure?.columns ?? [], details, table, formScriptsFromResponse(scripts));
   const state = createEmptyFormState(profile, table, fields, { userTimezone: timezone });
   state.ownerProfile = setup.ownerProfile ?? profile;
-  state.carryTransfers = carry.transfers;
+  state.carry = { effective: carry.effective, defaults_changed: carry.defaults_changed };
   const row = loaded.row ?? loaded.data ?? loaded;
   const data = row?.data ?? row ?? {};
   state.id = normalizeRecordId(data.id ?? row?.id ?? loaded.last_id ?? loaded.lastId) ?? "";

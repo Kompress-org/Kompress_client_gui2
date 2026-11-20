@@ -3126,6 +3126,16 @@ carry-rule = Rule
 carry-save-rules = Save rules
 carry-unsaved = Unsaved changes
 carry-discard = Discard unsaved carry rules?
+carry-scope-everyone = For everyone
+carry-scope-me = Just for me
+carry-personal-active = Personal rules in use
+carry-restore-defaults = Restore defaults
+carry-default-changes = Default rule changes
+carry-review-defaults = Review carry rules
+carry-use-defaults = Use defaults
+carry-keep-mine = Keep mine
+carry-parent-link = Linked table ({ $field })
+carry-rule-with-source = { $rule } ({ $source })
 
 steel-editor-expand = Expand editor
 steel-editor-collapse = Shrink editor

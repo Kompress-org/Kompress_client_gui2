@@ -18,6 +18,17 @@ export type CarryRule =
 export type CarryRuleKind = CarryRule["rule"];
 export type CarryFields = Record<string, CarryRule>;
 export type CarryTransfer = { destination: CarryDestination; fields: CarryFields };
+export type CarryRules = {
+  defaults: CarryTransfer[];
+  mine: { transfers: CarryTransfer[]; seen_defaults: CarryTransfer[] } | null;
+};
+export type CarryScope = "everyone" | "me";
+export type EffectiveCarryRules = { effective: CarryTransfer[]; defaults_changed: boolean };
+export type CarryDefaultChange = { destination: CarryDestination; field: string } & (
+  | { kind: "added"; rule: CarryRule }
+  | { kind: "removed"; rule: CarryRule }
+  | { kind: "changed"; from: CarryRule; to: CarryRule }
+);
 
 export function carryDestinationKey(destination: CarryDestination): string {
   switch (destination.kind) {

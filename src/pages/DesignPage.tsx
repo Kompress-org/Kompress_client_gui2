@@ -20,7 +20,7 @@ import { SingleEntryWorkflowEditor } from "@/components/modules/SingleEntryWorkf
 import { ModuleSettings } from "@/components/modules/ModuleSettings";
 import { EXCHANGE_RATES_MODULE, moduleAllowsFieldType, moduleScope } from "@/lib/modules";
 import { invalidateModuleConfiguration, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
-import { canManage, STRUCT_TABLE } from "@/lib/authz";
+import { canManage, permitsTable, STRUCT_TABLE } from "@/lib/authz";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -274,7 +274,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     && !column.generated_from && !column.linked_value && !column.quantity_ledger
     && !!(columnTypeMeta[column.field_type.trim().toLowerCase()]?.allows_unique
       ?? columnTypeMeta[column.field_type.trim().toLowerCase()]?.allowsUnique)));
-  const canSetDataEntry = canManageTables && supports(CatalogFeature.WriteRows);
+  const canSetDataEntry = supports(CatalogFeature.WriteRows)
+    && (canManageTables || permitsTable(auth.permissions, profile, table, "read"));
   const hasColumnSettings = canAddColumns || canReplaceDefinition || canRequireColumns;
   const hasPresentationSettings = canPresentColumns || canSetFormVisibility || canAliasOptions || canSetRowDisplay;
   const hasSettings = hasColumnSettings || hasPresentationSettings || canSetIndexes || canDeleteTable || canSetDataEntry
@@ -790,7 +791,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   async function changeTab(value: string) {
-    if (!profileSettings && !canManageTables) return;
+    if (!profileSettings && !canManageTables && !(value === "data-entry" && canSetDataEntry)) return;
     if (["data-entry", "modules", "profile", "single-entry"].includes(tab) && !await confirmDiscardUnsavedChanges()) return;
     if (tab === "physical" && value !== tab) {
       if (!await confirmDiscardUnsavedChanges(physicalDirty)) return;
@@ -1903,7 +1904,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   profile={profile}
                   table={table}
                   onSaved={(revision, expectedRevision) => {
-                    setRowVersion((current) => current === expectedRevision ? revision : current);
+                    if (revision !== null) setRowVersion((current) => current === expectedRevision ? revision : current);
                     setOk(tr("msg-saved"));
                   }}
                   onCancel={() => setOk("")}

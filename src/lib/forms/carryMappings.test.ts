@@ -16,7 +16,7 @@ function form() {
 
 test("same-table cross-field increment is stable when a new entry is restarted", () => {
   const state = form();
-  state.carryTransfers = [{ destination: { kind: "this" }, fields: { description: { rule: "increment", source: "number" } } }];
+  state.carry.effective = [{ destination: { kind: "this" }, fields: { description: { rule: "increment", source: "number" } } }];
   beginNewRow(state);
   assert.equal(state.values[1], "INV-010");
   assert.equal(state.hasUnsavedChanges, true);
@@ -76,10 +76,10 @@ test("child destinations require a saved parent and source projections are rejec
 
 test("removing a mapping restores the untouched new-entry default", () => {
   const state = form();
-  state.carryTransfers = [{ destination: { kind: "this" }, fields: { description: { rule: "copy", source: "number" } } }];
+  state.carry.effective = [{ destination: { kind: "this" }, fields: { description: { rule: "copy", source: "number" } } }];
   beginNewRow(state);
   assert.equal(state.values[1], "INV-009");
-  state.carryTransfers = [];
+  state.carry.effective = [];
   beginNewRow(state);
   assert.equal(state.values[1], "");
 });
@@ -87,10 +87,10 @@ test("removing a mapping restores the untouched new-entry default", () => {
 test("editable quantity fields accept mappings over their new-row zero default", () => {
   const state = form();
   state.quantityLedgerFields.add(2);
-  state.carryTransfers = [{ destination: { kind: "this" }, fields: { amount: { rule: "copy", source: "amount" } } }];
+  state.carry.effective = [{ destination: { kind: "this" }, fields: { amount: { rule: "copy", source: "amount" } } }];
   beginNewRow(state);
   assert.equal(state.values[2], "12");
-  state.carryTransfers = [];
+  state.carry.effective = [];
   beginNewRow(state);
   assert.equal(state.values[2], "0");
 });

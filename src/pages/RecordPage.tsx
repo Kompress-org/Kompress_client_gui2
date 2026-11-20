@@ -23,7 +23,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type SearchField } from "@/api/tauri";
 import { recordFormApi, type RecordFormResponse, type RecordFormSync } from "@/api/recordForm";
 import { useCustomEshopAvailability } from "@/features/eshop/useCustomEshopAvailability";
-import { recordBuffersSettled, useAuth, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/stores/app";
+import { recordBuffersSettled, useAuth, useCarryRulesUpdate, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/stores/app";
 import { LinkPicker } from "@/components/picker/LinkPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,7 +56,7 @@ import {
 import { type FormTableScript, formScriptsFromResponse, clearDependentScriptFields } from "@/lib/forms/scripts";
 import { useComputedScripts } from "@/lib/forms/useComputedScripts";
 import { SCRIPT_RECOMPUTE_DELAY } from "@/lib/forms/computedScripts";
-import { carryFieldsFor, carrySourceValues, type CarryTransfer } from "@/lib/forms/carryMappings";
+import { carryFieldsFor, carrySourceValues } from "@/lib/forms/carryMappings";
 import { rememberCarryForm } from "@/lib/forms/carryForm";
 import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/lib/forms/validation";
 import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
@@ -225,15 +225,11 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const [form, setForm] = useState<FormStateShape | null>(null);
   const [pricingLinks, setPricingLinks] = useState<{ key: string; values: Record<string, { id: string; version: string }> }>({ key: "", values: {} });
   const pricingCatalog = usePricingCatalog(profile, !!form?.fields.some((field) => field.catalogReference));
-  useEffect(() => {
-    const update = (event: Event) => {
-      const detail = (event as CustomEvent<{ profile: string; table: string; transfers: CarryTransfer[] }>).detail;
-      setForm((current) => current && current.ownerProfile === detail.profile && current.tableName === detail.table
-        ? { ...current, carryTransfers: detail.transfers } : current);
-    };
-    window.addEventListener("carry-rules-saved", update);
-    return () => window.removeEventListener("carry-rules-saved", update);
-  }, []);
+  useEffect(() => useCarryRulesUpdate.subscribe(({ latest }) => {
+    if (!latest || latest.serverId !== auth.serverId || latest.userId !== auth.userId) return;
+    setForm((current) => current && current.ownerProfile === latest.profile && current.tableName === latest.table
+      ? { ...current, carry: latest.carry } : current);
+  }), [auth.serverId, auth.userId]);
   useEffect(() => {
     if (form && isActive) rememberCarryForm(auth.serverId, auth.userId, form);
   }, [auth.serverId, auth.userId, form, isActive]);
@@ -619,8 +615,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         next.isGlobal = true;
         next.ownerProfile = tableDetail.profile_name ?? tableDetail.profileName ?? profile;
       }
-      // carry is configured on Tables → Settings only — just load; no inline editing here
-      next.carryTransfers = (await api.getCarryRules(profile, table)).transfers;
+      const { effective, defaults_changed } = await api.getCarryRules(profile, table);
+      next.carry = { effective, defaults_changed };
       if (loadGeneration !== loadGenerationRef.current) return;
 
       for (let i = 0; i < defs.length; i++) {
@@ -2220,7 +2216,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     }
     if (field?.childReference && form.id) {
       const child = field.childReference;
-      const mappings = carryFieldsFor(form.carryTransfers, { kind: "child", table: child.table, link_column: child.column });
+      const mappings = carryFieldsFor(form.carry.effective, { kind: "child", table: child.table, link_column: child.column });
       try {
         ws.openRecordBuffer(profile, child.table, true, {
           mappings, sources: carrySourceValues(form, mappings),
@@ -2239,7 +2235,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       requestExactRecord(p, t, target.recordId);
     } else if (target.kind === "newRow") {
       const [p, t] = target.path.split("/");
-      const mappings = carryFieldsFor(form.carryTransfers, { kind: "parent", link_column: field.dataKey });
+      const mappings = carryFieldsFor(form.carry.effective, { kind: "parent", link_column: field.dataKey });
       try {
         ws.openRecordBuffer(p, t, true, { mappings, sources: carrySourceValues(form, mappings), filter: null });
       } catch (cause) { setError(translateError(cause)); }
@@ -2361,11 +2357,21 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     );
   }
 
+  const carrySettings = form?.carry.defaults_changed && (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+      <span className="text-xs font-medium">{tr("carry-default-changes")}</span>
+      <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => {
+        void leaveRecord(`/table-settings/data-entry?${new URLSearchParams({ profile, table })}`);
+      }}>{tr("carry-review-defaults")}</Button>
+    </div>
+  );
+
   if (viewMode === "grid") {
     return (
       <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"}>
         <div className="record-topline">
           <h1 className="min-w-0 truncate text-sm font-semibold">{table}</h1>
+          {carrySettings}
         </div>
         <div className="record-grid-pane">
           {accountingTools}
@@ -2396,6 +2402,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       <div className="record-shell" data-mode="read">
         <div className="record-grid-pane space-y-4 p-4">
           {accountingTools}
+          {carrySettings}
           <div className="text-sm text-muted-foreground">{busy ? tr("msg-loading-form") : tr("msg-no-record-loaded")}</div>
           {error && (
             <ErrorAlert descriptionClassName="whitespace-pre-wrap break-words text-xs">{error}</ErrorAlert>
@@ -2470,6 +2477,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       <div className="record-topline">
         {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && <Button variant="ghost" size="sm" className="h-7" onClick={() => leaveRecord(-1)}><ArrowLeft />{tr("reports-back-report", { report: reportReturn.title })}</Button>}
         <h1 className="min-w-0 truncate text-sm font-semibold">{titleText}</h1>
+        {carrySettings}
         {recordFilter && (
           <span className="record-filter-chip">
             <span className="min-w-0 truncate">{tr("record-filter-only", { query: recordFilterSummary(recordFilter) })}</span>

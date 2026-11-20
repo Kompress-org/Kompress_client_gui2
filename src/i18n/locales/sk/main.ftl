@@ -3145,6 +3145,16 @@ carry-rule = Pravidlo
 carry-save-rules = Uložiť pravidlá
 carry-unsaved = Neuložené zmeny
 carry-discard = Zahodiť neuložené pravidlá prenosu?
+carry-scope-everyone = Pre všetkých
+carry-scope-me = Len pre mňa
+carry-personal-active = Používané osobné pravidlá
+carry-restore-defaults = Obnoviť predvolené pravidlá
+carry-default-changes = Zmeny predvolených pravidiel
+carry-review-defaults = Skontrolovať pravidlá prenosu
+carry-use-defaults = Použiť predvolené pravidlá
+carry-keep-mine = Ponechať moje pravidlá
+carry-parent-link = Prepojená tabuľka ({ $field })
+carry-rule-with-source = { $rule } ({ $source })
 
 steel-editor-expand = Zväčšiť editor
 steel-editor-collapse = Zmenšiť editor

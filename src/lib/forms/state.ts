@@ -10,7 +10,7 @@ import { hasCompanyDraft } from "./companies.ts";
 import { todayDateString } from "./behaviour.ts";
 import { diagnosticsFor, semanticKindFor, type Diagnostic } from "./semantics.ts";
 import { normalizeRecordId } from "./openExactRecord.ts";
-import { carryFieldsFor, carryMappingValue, carryRulesFingerprint, type CarryFields, type CarryTransfer } from "./carryMappings.ts";
+import { carryFieldsFor, carryMappingValue, carryRulesFingerprint, type CarryFields, type EffectiveCarryRules } from "./carryMappings.ts";
 import { carrySourceFromSavedRow } from "./carrySource.ts";
 import { linkProjectionUpdates, linkSelectedValue } from "./linkSuggestions.ts";
 import type { ResolvedLink } from "./linkVersions.ts";
@@ -73,7 +73,7 @@ export type FormStateShape = {
   values: string[]; // parallel to fields
   baselineValues: string[];
   hasUnsavedChanges: boolean;
-  carryTransfers?: CarryTransfer[];
+  carry: EffectiveCarryRules;
   stickyValues: Record<string, string>; // last typed per dataKey
   lastRowValues: Record<string, string>; // last saved row left
   linkDisplayMap: Record<number, string>; // fieldIndex -> joined Row display column values
@@ -92,7 +92,7 @@ export function createEmptyFormState(
   profileName: string,
   tableName: string,
   fields: FieldDefinition[],
-  opts?: Partial<Pick<FormStateShape, "isGlobal" | "userTimezone" | "carryTransfers">>,
+  opts?: Partial<Pick<FormStateShape, "isGlobal" | "userTimezone" | "carry">>,
 ): FormStateShape {
   const values = fields.map((field) => field.dataType === "exchange_rate_mode" ? "none" : "");
   return {
@@ -109,7 +109,7 @@ export function createEmptyFormState(
     values: [...values],
     baselineValues: [...values],
     hasUnsavedChanges: false,
-    carryTransfers: [],
+    carry: { effective: [], defaults_changed: false },
     stickyValues: {},
     lastRowValues: {},
     linkDisplayMap: {},
@@ -232,7 +232,7 @@ export function beginNewRow(state: FormStateShape): void {
   rememberRowLeft(state);
   resetToEmpty(state);
   applyFilterLockedValues(state);
-  const mappings = Object.fromEntries(Object.entries(carryFieldsFor(state.carryTransfers, { kind: "this" })).filter(([key]) =>
+  const mappings = Object.fromEntries(Object.entries(carryFieldsFor(state.carry.effective, { kind: "this" })).filter(([key]) =>
     isCarryWritable(state, state.fields.findIndex((field) => field.dataKey === key))
   ));
   applyCarryMappings(state, mappings, state.lastRowValues);
@@ -346,12 +346,12 @@ export function newRowFingerprint(state: FormStateShape): string {
     Object.keys(m).sort().map((k) => `${k}=${m[k]}`).join("|");
   const parts = [
     String(state.id),
-    carryRulesFingerprint(state.carryTransfers ?? []),
+    carryRulesFingerprint(state.carry.effective),
     sorted(state.stickyValues),
     sorted(state.lastRowValues),
     state.activeFilter ? sorted(state.activeFilter.lockedValues) : "",
     // include today only if any rule reads it
-    Object.values(carryFieldsFor(state.carryTransfers, { kind: "this" })).some((mapping) => mapping.rule === "today") ? todayDateString(state.userTimezone) : "",
+    Object.values(carryFieldsFor(state.carry.effective, { kind: "this" })).some((mapping) => mapping.rule === "today") ? todayDateString(state.userTimezone) : "",
   ];
   return parts.join("::");
 }

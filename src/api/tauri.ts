@@ -16,7 +16,7 @@ import type { SaveOperation } from "@/lib/forms/saveOperation";
 import type { ReferenceContext, ReferenceCompletion } from "@/lib/forms/steelReferences";
 import type * as Reports from "@/lib/reporting/contracts";
 import { parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, type FinancialReportRequest } from "@/lib/financialReports";
-import type { CarryRuleKind, CarryTransfer } from "@/lib/forms/carryMappings";
+import type { CarryDefaultChange, CarryRuleKind, CarryRules, CarryScope, CarryTransfer, EffectiveCarryRules } from "@/lib/forms/carryMappings";
 import type { TableCreationDraft } from "@/lib/blueprintDraft";
 import { parseModuleConfiguration, type ModuleScope, type ModuleDataAccessUpdate } from "@/lib/modules";
 import { parsePostingTemplateApplied, parsePostingTemplateDescription, parsePostingTemplatePreview, type PostingTemplateRequest } from "@/lib/postingTemplates";
@@ -305,7 +305,8 @@ export type AccountingSectionId = "balances" | "reports" | "journal" | "opening"
 export type AccountingFacts = { hasPeriod: boolean; yearClosingEnabled: boolean; canManageAccounting: boolean; canManageProfile: boolean };
 export type NavFacts = { permitted: boolean; moduleEnabled: boolean | null };
 
-type CarryRules = { transfers: CarryTransfer[]; row_version: number };
+export type CarryRulesResponse = EffectiveCarryRules & { rules: CarryRules; row_version: number; can_edit_defaults: boolean };
+type SavedCarryRules = { carry: CarryRulesResponse; written_row_version: number | null };
 
 export const api = {
   customEshopEnabled: () => invoke<boolean>("custom_eshop_enabled"),
@@ -540,8 +541,10 @@ export const api = {
   },
   listThemes: () => invoke<string[]>("list_themes"),
   resolveTheme: (name: string) => invoke<ResolvedTheme>("resolve_theme", { name }),
-  getCarryRules: (profile: string, table: string) => invoke<CarryRules>("get_carry_rules", { profile, table }),
-  saveCarryRules: (profile: string, table: string, transfers: CarryTransfer[], expectedRowVersion: number) => invoke<CarryRules>("save_carry_rules", { profile, table, transfers, expectedRowVersion }),
+  getCarryRules: (profile: string, table: string) => invoke<CarryRulesResponse>("get_carry_rules", { profile, table }),
+  saveCarryRules: (profile: string, table: string, scope: CarryScope, transfers: CarryTransfer[], expectedRowVersion: number) => invoke<SavedCarryRules>("save_carry_rules", { profile, table, scope, transfers, expectedRowVersion }),
+  resetMyCarryRules: (profile: string, table: string) => invoke<CarryRulesResponse>("reset_my_carry_rules", { profile, table }),
+  carryDefaultChanges: (rules: CarryRules) => invoke<CarryDefaultChange[]>("carry_default_changes", { rules }),
   carryRuleOptions: (fieldTypes: Record<string, string>) => invoke<Record<string, CarryRuleKind[]>>("carry_rule_options", { fieldTypes }),
   getRecordNavigation: (tablePath: string) => invoke<{ global: "id" | "position"; table_override: "id" | "position" | null; effective: "id" | "position" }>("get_record_navigation", { tablePath }),
   setRecordNavigation: (tablePath: string, mode: "inherit" | "id" | "position") => invoke<{ global: "id" | "position"; table_override: "id" | "position" | null; effective: "id" | "position" }>("set_record_navigation", { tablePath, mode }),

@@ -1,7 +1,7 @@
 import type { AccountingRecordContext } from "@/lib/accountingWorkspace";
 import { buffersApi, type BuffersSnapshot, type RecordBufferView } from "@/api/buffers";
 import { showErrorDialog } from "@/lib/errorDialog";
-import type { CarryFields } from "@/lib/forms/carryMappings";
+import type { CarryFields, EffectiveCarryRules } from "@/lib/forms/carryMappings";
 import type { FormFilter } from "@/lib/forms/state";
 import { create } from "zustand";
 import type { Connection } from "@/features/connection_management/api";
@@ -87,6 +87,16 @@ export const useAuth = create<AuthState>((set) => ({
   setStatus: (statusMessage) => set({ statusMessage }),
   clear: () => set({ authenticated: false, requiresSecuritySetup: false, enrollmentCodes: [], serverId: "", userId: "", username: "", role: "", timezone: "", phoneCountry: "", permissions: [] }),
 }));
+
+type CarryRulesUpdate = {
+  serverId: string;
+  userId: string;
+  profile: string;
+  table: string;
+  carry: EffectiveCarryRules;
+};
+
+export const useCarryRulesUpdate = create<{ latest: CarryRulesUpdate | null }>(() => ({ latest: null }));
 
 type WorkspaceState = {
   profiles: string[];
