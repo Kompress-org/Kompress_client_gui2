@@ -2112,8 +2112,16 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 <CardContent className="space-y-2">
                   {columns.map((col) => {
                     const flags = flagsFor(col);
-                    const canPost = !isGlobalTable && POSTABLE_TYPES.has(col.field_type.trim().toLowerCase())
-                      && !col.quantity_ledger && !col.boolean_ledger && !col.linked_value;
+                    const sourceType = col.field_type.trim().toLowerCase();
+                    // The editor opens on a column that posts, or that has a linked ledger it could post into.
+                    const canPost = !isGlobalTable && POSTABLE_TYPES.has(sourceType)
+                      && !col.quantity_ledger && !col.boolean_ledger && !col.linked_value
+                      && (col.ledger_postings.length > 0 || ledgerPushOptions({ canPost: true, sourceType, currency: col.currency.trim().toUpperCase(),
+                        links: existingLedgerLinks, targetTables: ledgerTargetTables }).some((option) => option.link !== null));
+                    const postsTo = col.ledger_postings.map((posting) => {
+                      const target = existingLedgerLinks.find((link) => link.name === posting.link_column)?.target ?? posting.link_column;
+                      return `${target} → ${posting.target_column}${posting.date_column ? ` (${posting.date_column})` : ""}`;
+                    });
                     const draft = ledgerEditor?.columnId === col.column_id ? ledgerEditor.postings : null;
                     const postingsChanged = draft !== null && (draft.length !== col.ledger_postings.length
                       || draft.some((posting, index) => {
@@ -2141,6 +2149,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                             <Badge variant="secondary">{tr("column-flag-required")}</Badge>
                           )}
                           {col.required_by.length > 0 && <Badge variant="secondary">{tr("column-required-by", { columns: col.required_by.join(", ") })}</Badge>}
+                          {postsTo.map((ledger) => (
+                            <Badge key={ledger} variant="secondary" className="text-xs">{tr("design-ledger-posts-to", { ledger })}</Badge>
+                          ))}
                         </span>
                         <Label className="flex items-center gap-2 text-xs shrink-0">
                           <Checkbox

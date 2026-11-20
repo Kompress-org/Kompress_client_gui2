@@ -477,6 +477,7 @@ gui-existing-columns = Existing columns
 design-ledger-postings = Ledger postings
 design-ledger-postings-repost-confirm = { $tables } already have rows. Every row of { $table } will be posted again under the new postings, and the ledger columns they post to will change.
 design-ledger-postings-saved = Ledger postings of { $column } saved. Rows posted again: { $count }.
+design-ledger-posts-to = Posts to { $ledger }
 gui-this-table-contains-rows-additions-are-append-only = This table contains records. Add new columns at the end.
 gui-renaming-a-column-and-reordering-columns-are-separate-w = Renaming a column and reordering columns are separate writes, so one cannot corrupt the other.
 gui-presentation-drag-column = Drag to reorder column

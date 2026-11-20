@@ -476,6 +476,7 @@ gui-existing-columns = Existujúce stĺpce
 design-ledger-postings = Zápisy do kníh
 design-ledger-postings-repost-confirm = { $tables } už obsahujú záznamy. Každý záznam tabuľky { $table } sa znova zapíše podľa nových pravidiel a zmenia sa stĺpce kníh, do ktorých sa zapisuje.
 design-ledger-postings-saved = Zápisy stĺpca { $column } do kníh boli uložené. Znova zapísané záznamy: { $count }.
+design-ledger-posts-to = Zapisuje do { $ledger }
 gui-this-table-contains-rows-additions-are-append-only = Tabuľka obsahuje záznamy. Nové stĺpce pridajte na koniec.
 gui-renaming-a-column-and-reordering-columns-are-separate-w = Premenovanie stĺpca a zmena poradia sú samostatné zápisy, takže sa navzájom nemôžu poškodiť.
 gui-presentation-drag-column = Potiahnutím zmeňte poradie stĺpca

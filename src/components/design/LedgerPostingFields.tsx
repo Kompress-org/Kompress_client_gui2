@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { translate as tr } from "@/i18n";
 import type { LedgerPostingDefinition } from "@/api/tauri";
 import type { LedgerTarget, LedgerTargetTable, ProjectionLink } from "@/lib/linkProjections";
@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 /** Column types whose value can post into a ledger. */
 export const POSTABLE_TYPES = new Set(["int", "bigint", "numeric", "money", "boolean", "text"]);
@@ -164,11 +166,8 @@ export function LedgerPushTargets({ column, onChange, links, targetTables, onAdd
     <p className="text-sm text-muted-foreground">{tr("builder-push")}</p>
     {reason && <p className="text-sm text-destructive-text">{reason}</p>}
     {postings.map((current, index) => <div key={postingKey(current)} className="flex flex-wrap items-center gap-2">
-      <Select value={postingKey(current)} disabled={disabled} onValueChange={(key) => replace(index, posting(key, current.date_column))}>
-        <SelectTrigger className="w-auto min-w-48"><SelectValue /></SelectTrigger>
-        <SelectContent>{options.filter((option) => option.key === postingKey(current) || unused.includes(option))
-          .map((option) => <SelectItem key={option.key} value={option.key}>{option.label}</SelectItem>)}</SelectContent>
-      </Select>
+      <LedgerPicker value={postingKey(current)} disabled={disabled} onPick={(key) => replace(index, posting(key, current.date_column))}
+        options={options.filter((option) => option.key === postingKey(current) || unused.includes(option))} />
       {needsDate && <>
         <span className="text-sm text-muted-foreground">{tr("builder-posting-date")}</span>
         <Select value={current.date_column} disabled={disabled} onValueChange={(date_column) => replace(index, { ...current, date_column })}>
@@ -179,11 +178,35 @@ export function LedgerPushTargets({ column, onChange, links, targetTables, onAdd
       <Button type="button" size="icon" variant="ghost" disabled={disabled} aria-label={tr("common-remove")} title={tr("common-remove")}
         onClick={() => onChange(postings.filter((_, position) => position !== index))}><X /></Button>
     </div>)}
-    {unused.length > 0 && <Select key={postings.length} value="" disabled={disabled} onValueChange={add}>
-      <SelectTrigger className="w-auto min-w-48"><SelectValue placeholder={tr("builder-posting-target")} /></SelectTrigger>
-      <SelectContent>{unused.map((option) => <SelectItem key={option.key} value={option.key}>{option.label}</SelectItem>)}</SelectContent>
-    </Select>}
+    {unused.length > 0 && <LedgerPicker value="" options={unused} disabled={disabled} onPick={add} />}
   </div>;
+}
+
+/** Picks one ledger; the list filters as the user types. */
+function LedgerPicker({ value, options, disabled, onPick }: {
+  value: string;
+  options: LedgerPushOption[];
+  disabled: boolean;
+  onPick: (key: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const selected = options.find((option) => option.key === value);
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger asChild><Button type="button" variant="outline" className="w-auto min-w-48 justify-start" disabled={disabled}
+      role="combobox" aria-expanded={open}>
+      {selected?.label ?? tr("builder-posting-target")}
+    </Button></PopoverTrigger>
+    <PopoverContent className="w-[min(36rem,calc(100vw-2rem))] p-0" align="start">
+      <Command defaultValue={selected ? value : undefined}>
+        <CommandInput listMode="picker" placeholder={tr("builder-posting-target")} />
+        <CommandList>
+          <CommandEmpty>{tr("record-filter-no-matches")}</CommandEmpty>
+          {options.map((option) => <CommandItem key={option.key} value={option.key} keywords={[option.label]}
+            onSelect={() => { onPick(option.key); setOpen(false); }}>{option.label}</CommandItem>)}
+        </CommandList>
+      </Command>
+    </PopoverContent>
+  </Popover>;
 }
 
 /** Name of the first staged column that pushes to a ledger but has none chosen. */

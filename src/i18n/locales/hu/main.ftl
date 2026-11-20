@@ -440,6 +440,7 @@ gui-existing-columns = Meglévő oszlopok
 design-ledger-postings = Naplóbejegyzések
 design-ledger-postings-repost-confirm = { $tables } már tartalmaz rekordokat. A(z) { $table } tábla minden rekordja újra bekerül a naplóba az új szabályok szerint, és megváltoznak azok a naplóoszlopok, amelyekbe a rekordok kerülnek.
 design-ledger-postings-saved = A(z) { $column } oszlop naplóbejegyzései mentve. Újra naplózott rekordok: { $count }.
+design-ledger-posts-to = Naplóba ír: { $ledger }
 gui-this-table-contains-rows-additions-are-append-only = A tábla rekordokat tartalmaz. Az új oszlopokat a tábla végéhez adja hozzá.
 gui-renaming-a-column-and-reordering-columns-are-separate-w = Az oszlop átnevezése és a sorrend módosítása külön írási művelet, így nem ronthatják el egymást.
 gui-presentation-drag-column = Húzza az oszlopot a kívánt helyre
