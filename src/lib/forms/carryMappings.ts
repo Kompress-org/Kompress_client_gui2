@@ -52,7 +52,7 @@ export function carryDestinations(source: FormStateShape): CarryDestinationOptio
   };
   add({ kind: "this" }, source.tableName);
   for (const field of source.fields) {
-    if (field.childReference && source.id) {
+    if (field.childReference) {
       const { table, column } = field.childReference;
       if (column) add({ kind: "child", table, link_column: column }, table);
     } else if (field.linkTargetTable) {

@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { applyCarryMappings, beginNewRow, isCarryWritable, type FormStateShape } from "@/lib/forms/state";
 import { carryDestinationKey, carryDestinations, carryFieldsFor, carryRulesFingerprint, carrySourceFields, carrySourceValues, type CarryDefaultChange, type CarryDestination, type CarryFields, type CarryRule, type CarryRuleKind, type CarryScope, type CarryTransfer } from "@/lib/forms/carryMappings";
@@ -340,6 +340,11 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
 
   const destinationLabel = (item: NonNullable<typeof destination>) => item.destination.kind === "this"
     ? tr("carry-same-table") : tr(item.destination.kind === "child" ? "carry-child-table" : "carry-link-table", { table: item.table, field: item.destination.link_column });
+  const destinationGroups = [
+    { label: null, items: destinations.filter((item) => item.destination.kind === "this") },
+    { label: tr("carry-destination-parents"), items: destinations.filter((item) => item.destination.kind === "parent") },
+    { label: tr("carry-destination-children"), items: destinations.filter((item) => item.destination.kind === "child") },
+  ].filter((group) => group.items.length > 0);
   const changeDestinationLabel = (destination: CarryDestination) => {
     const item = destinations.find(({ key }) => key === carryDestinationKey(destination));
     if (item) return destinationLabel(item);
@@ -398,7 +403,10 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
           <Label htmlFor="carry-destination" className="shrink-0">{tr("carry-destination")}</Label>
           <Select value={destinationKey} onValueChange={setDestinationKey} disabled={loading || saving}>
             <SelectTrigger id="carry-destination" className="h-8 w-72 max-w-full"><SelectValue /></SelectTrigger>
-            <SelectContent>{destinations.map((item) => <SelectItem key={item.key} value={item.key}>{destinationLabel(item)}</SelectItem>)}</SelectContent>
+            <SelectContent>{destinationGroups.map((group) => <SelectGroup key={group.label ?? THIS_DESTINATION}>
+              {group.label && <SelectLabel>{group.label}</SelectLabel>}
+              {group.items.map((item) => <SelectItem key={item.key} value={item.key}>{destinationLabel(item)}</SelectItem>)}
+            </SelectGroup>)}</SelectContent>
           </Select>
         </div>
         <div className="ml-auto flex items-center gap-2">

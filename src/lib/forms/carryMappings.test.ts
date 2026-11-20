@@ -59,7 +59,7 @@ test("sticky and clear need no source and rules never become last-typed values",
   assert.deepEqual(state.stickyValues, { description: "Last typed" });
 });
 
-test("child destinations require a saved parent and source projections are rejected", () => {
+test("child destinations are listed without a saved parent and source projections are rejected", () => {
   const state = form();
   state.fields[3].childReference = { table: "items", column: "order_id" };
   state.childReferenceFields.add(3);
@@ -71,7 +71,7 @@ test("child destinations require a saved parent and source projections are rejec
   ]);
   assert.throws(() => carrySourceValues(state, { description: { rule: "copy", source: "parent_id" } }), /Invalid carry source/);
   state.id = "";
-  assert.equal(carryDestinations(state).some((item) => item.destination.kind === "child"), false);
+  assert.equal(carryDestinations(state).some((item) => item.destination.kind === "child"), true);
 });
 
 test("removing a mapping restores the untouched new-entry default", () => {

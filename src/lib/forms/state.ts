@@ -260,7 +260,7 @@ export function applyCarryMappings(state: FormStateShape, mappings: CarryFields,
   const updates: Array<[number, string]> = [];
   for (const [key, mapping] of Object.entries(mappings).sort(([left], [right]) => left.localeCompare(right))) {
     const index = state.fields.findIndex((field) => field.dataKey === key);
-    if (!isCarryWritable(state, index)) throw new Error(uiMessage("ui-final-5c9aaba2e08c"));
+    if (!isCarryWritable(state, index)) throw new Error(uiMessage("ui-final-5c9aaba2e08c", { v0: state.fields[index]?.displayName ?? key }));
     const field = state.fields[index];
     if ((mapping.rule === "copy" || mapping.rule === "increment") && !mapping.source) throw new Error(`Carry rule for ${key} needs a source field`);
     const value = carryMappingValue(mapping, field, sources, state.stickyValues, state.userTimezone);
