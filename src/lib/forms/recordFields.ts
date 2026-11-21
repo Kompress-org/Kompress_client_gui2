@@ -115,13 +115,13 @@ export function buildRecordFieldDefinitions(
     }
   }
 
-  for (const { table, column } of tableDetail?.child_references ?? []) {
+  for (const { table, column, profile } of tableDetail?.child_references ?? []) {
     definitions.push({
       originalDisplayName: table,
       displayName: `${table}${tr("record-field-children-suffix")}`,
       dataKey: `__child_${table}_${column}`,
       dataType: "count",
-      childReference: { table, column },
+      childReference: { table, column, profile },
       isLink: false,
       isComputed: true,
     });

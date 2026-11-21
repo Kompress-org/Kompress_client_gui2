@@ -373,7 +373,8 @@ export const api = {
   getTableCatalog: (profileName?: string) => invoke<any>("get_table_catalog", { profileName }),
   getTableStructure: (profileName: string, tableName: string) => invoke<any>("get_table_structure", { profileName, tableName }),
   followCurrencySource: (profileName: string, tableName: string, currencyColumn: string, linkValue: string, isAccountNumber: boolean, storedLink: string, storedCurrency: string, paired: string, fill: "Unspecified" | "Manual" | "DefaultFromSource" | "LockedToSource", currentCurrency: string, amountsHeld: boolean) => invoke<FollowedCurrency>("follow_currency_source", { profileName, tableName, currencyColumn, linkValue, isAccountNumber, storedLink, storedCurrency, paired, fill, currentCurrency, amountsHeld }),
-  getProfileDetails: (profileName: string) => invoke<any>("get_profile_details", { profileName }),
+  /** `childProfile` is where child tables are found; it defaults to `profileName`. */
+  getProfileDetails: (profileName: string, childProfile?: string) => invoke<any>("get_profile_details", { profileName, childProfile }),
 
   getLastRecord: (profileName: string, tableName: string, navigationMode: "id" | "position") => invoke<any>("get_last_record", { profileName, tableName, navigationMode }),
   getRecord: (profileName: string, tableName: string, id: RecordId) => invoke<any>("get_record", { profileName, tableName, id: wireRecordId(id) }),

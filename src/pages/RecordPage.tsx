@@ -513,7 +513,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     };
     apply();
     if (id) {
-      void api.countChildRecords(form.profileName, references.map((reference) => [reference.table, reference.column, id]))
+      void api.countChildRecords(references[0].profile, references.map((reference) => [reference.table, reference.column, id]))
         .then(apply, () => apply(references.map(() => ({ error: tr("ui-message-c582f93f4ef0") }))));
     }
     return () => { cancelled = true; };
@@ -575,7 +575,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       const [loaded, structure, details, scriptsRes, validationRes] = await Promise.all([
         loadSelectedRecord(),
         api.getTableStructure(profile, table).catch(() => ({ columns: [] }) as any),
-        api.getProfileDetails(profile).catch(() => null as any),
+        api.getProfileDetails(profile, ws.selectedProfile || profile).catch(() => null as any),
         api.getTableScripts(profile, table).catch(() => ({ scripts: [] }) as any),
         api.getTableValidation(profile, table).catch(() => ({ fields: [] }) as any),
       ]);
@@ -2115,7 +2115,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   }
 
   function emptyFilterField(field: FormStateShape["fields"][number]): SearchField {
-    if (field.childReference) return { kind: "child", ...field.childReference, value: "" };
+    if (field.childReference) return { kind: "child", table: field.childReference.table, column: field.childReference.column, value: "" };
     if (field.isLink) return { kind: "linked", column: field.dataKey, value: "" };
     return { kind: "column", column: field.dataKey, value: "", exact: false };
   }
@@ -2297,7 +2297,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       const child = field.childReference;
       const mappings = carryFieldsFor(form.carry.effective, { kind: "child", table: child.table, link_column: child.column });
       try {
-        ws.openRecordBuffer(profile, child.table, true, {
+        ws.openRecordBuffer(child.profile, child.table, true, {
           mappings, sources: carrySourceValues(form, mappings),
           filter: { freeQuery: "", lockedValues: { [child.column]: form.id } },
         });

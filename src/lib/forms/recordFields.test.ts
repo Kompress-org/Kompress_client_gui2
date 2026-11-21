@@ -5,7 +5,7 @@ import { loadSource } from "../../test/loadSource.ts";
 const { buildRecordFieldDefinitions } = loadSource("lib/forms/recordFields") as typeof import("./recordFields.ts");
 
 test("each child link gets a distinct read-only count field", () => {
-  const children = [{ table: "Child", column: "first" }, { table: "Child", column: "second" }];
+  const children = [{ table: "Child", column: "first", profile: "billing" }, { table: "Child", column: "second", profile: "billing" }];
   const fields = buildRecordFieldDefinitions([], { tables: [{ name: "Parent", child_references: children }] }, "Parent");
   assert.deepEqual(fields.map((field) => ({
     dataKey: field.dataKey,

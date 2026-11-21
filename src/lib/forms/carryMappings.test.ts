@@ -61,7 +61,7 @@ test("sticky and clear need no source and rules never become last-typed values",
 
 test("child destinations are listed without a saved parent and source projections are rejected", () => {
   const state = form();
-  state.fields[3].childReference = { table: "items", column: "order_id" };
+  state.fields[3].childReference = { table: "items", column: "order_id", profile: "billing" };
   state.childReferenceFields.add(3);
   state.fields[0].linkTargetTable = "customers";
   assert.deepEqual(carryDestinations(state).map((item) => item.destination), [

@@ -36,7 +36,7 @@ export type FieldDefinition = {
   linkTargetTable?: string;
   linkDisplayColumns?: string[];
   linkDisplayTypes?: string[];
-  childReference?: { table: string; column: string };
+  childReference?: { table: string; column: string; profile: string };
   linkedValue?: { linkColumn: string; sourceColumn: string };
   /** The currency a fixed money column is in. No column holds it; it is only shown. */
   fixedCurrency?: string;

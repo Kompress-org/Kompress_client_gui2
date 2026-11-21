@@ -118,8 +118,8 @@ mod tests {
     #[test]
     fn two_child_links_create_two_references_in_catalog_order() {
         assert_eq!(child_references_for_parent("billing", false), serde_json::json!([
-            { "table": "Child", "column": "first" },
-            { "table": "Child", "column": "second" },
+            { "table": "Child", "column": "first", "profile": "billing" },
+            { "table": "Child", "column": "second", "profile": "billing" },
         ]));
     }
 
@@ -131,8 +131,8 @@ mod tests {
     #[test]
     fn global_parent_has_child_references() {
         assert_eq!(child_references_for_parent("other", true), serde_json::json!([
-            { "table": "Child", "column": "first" },
-            { "table": "Child", "column": "second" },
+            { "table": "Child", "column": "first", "profile": "billing" },
+            { "table": "Child", "column": "second", "profile": "billing" },
         ]));
     }
 
@@ -340,6 +340,7 @@ mod money_layout_tests {
 pub async fn get_profile_details(
     state: State<'_, AppState>,
     profile_name: String,
+    child_profile: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -356,22 +357,27 @@ pub async fn get_profile_details(
     for table in &resp.tables {
         parse_managed_table_kind(table.table_kind)?;
     }
+    // A global table's children live in the workspace profile, not in global.
+    let child_profile = child_profile.unwrap_or_else(|| profile_name.clone());
     let catalog = client
-        .get_table_catalog(catalog_profile_name(Some(profile_name.clone())))
+        .get_table_catalog(catalog_profile_name(Some(child_profile.clone())))
         .await
         .map_err(crate::commands::command_error)?;
     for table in &catalog.tables {
         parse_managed_table_kind(table.table_kind)?;
     }
     let mut details = serde_json::to_value(&resp).map_err(crate::commands::command_error)?;
-    add_child_references(&profile_name, &resp.tables, &catalog.tables, &mut details)?;
+    add_child_references(&child_profile, &resp.tables, &catalog.tables, &mut details)?;
     add_linked_value_sources(&resp.tables, &mut details)?;
     add_column_kinds(&resp.tables, &mut details)?;
     Ok(details)
 }
 
+/// Each table's children in `child_profile`'s catalog, named with the profile
+/// they are counted and opened in. Only a global table or one `child_profile`
+/// owns has them.
 fn add_child_references(
-    requested_profile: &str,
+    child_profile: &str,
     tables: &[TableDetail],
     catalog: &[profile_tree_response::Table],
     details: &mut serde_json::Value,
@@ -381,13 +387,14 @@ fn add_child_references(
     };
     for (table, table_value) in tables.iter().zip(table_values) {
         let mut children = Vec::new();
-        if table.global || table.profile_name == requested_profile {
+        if table.global || table.profile_name == child_profile {
             for candidate in catalog {
                 for dependency in &candidate.depends_on {
                     if dependency.table_name == table.name {
                         children.push(serde_json::json!({
                             "table": candidate.name,
                             "column": dependency.column_name,
+                            "profile": child_profile,
                         }));
                     }
                 }
