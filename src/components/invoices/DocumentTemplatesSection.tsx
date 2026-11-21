@@ -250,6 +250,8 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
       if (!versionId || !/^\d+$/.test(versionId) || versionId === "0") throw new Error(tr("print-invoice-template-version-missing"));
       const response: any = await api.applyInvoiceTemplateTable(profile, templateMapping.templateName, versionId, mapping.tables, mapping.fieldBindings);
       if (!response.success) throw new Error(tr("msg-the-template-was-refused"));
+      session?.invalidateAll();
+      useWorkspace.getState().bumpSchemaRevision();
       const root = (response.tables ?? []).find((generated: any) => !(generated.collection_path ?? generated.collectionPath));
       const rootTable = root?.table_name ?? root?.tableName ?? templateMapping.inputTableName;
       setTemplateSetupSuccess({ name: templateMapping.templateName, table: rootTable });

@@ -41,7 +41,7 @@ export default function HomePage() {
     const isCurrent = () => session.isCurrent() && request === profileRequest.current;
     setFailure(undefined);
     try {
-      const tree = await session.profileTree.fetch({ force: true });
+      const tree = await session.profileTree.fetch({ force });
       if (!isCurrent() || session.profileTree.get() !== tree) return;
       const availableProfiles = reconcileWorkspaceProfile(tree);
       const recentProfiles = Array.from(new Set(

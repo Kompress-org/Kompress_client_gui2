@@ -64,7 +64,8 @@ const useModuleRevision = create<{ revision: number; invalidate: () => void }>((
 }));
 
 export function invalidateModuleConfiguration() {
-  workspaceCache.getSession()?.profileTree.invalidate();
+  workspaceCache.getSession()?.invalidateAll();
+  useWorkspace.getState().bumpSchemaRevision();
   useModuleRevision.getState().invalidate();
 }
 
