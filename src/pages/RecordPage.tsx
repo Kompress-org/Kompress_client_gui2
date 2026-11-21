@@ -64,7 +64,8 @@ import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, nav
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
 import { adjacentEditableField, firstEditableField } from "@/lib/forms/keyboard";
 import { normalizeRecordFilterQuery } from "@/lib/forms/recordFilter";
-import { confirmDiscardUnsavedChanges, discardRecordBuffer } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/lib/unsaved";
+import { recordTabCanClose } from "@/lib/forms/recordTabStatus";
 import { requestConfirm } from "@/lib/confirmService";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
 import { RecordConversionDialog } from "@/components/modules/RecordConversionDialog";
@@ -427,9 +428,13 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     };
   }
 
+  const shownKeptRowRef = useRef<RowKey | null>(null);
+  const discardedRef = useRef(false);
+
   /** Leaving a row with edits: Tauri keeps them for the row's tab, as the TUI does. */
   function keepDraft(target: FormStateShape): boolean {
     if (!target.hasUnsavedChanges) return false;
+    shownKeptRowRef.current = null;
     const position = recordFilterRef.current || !exactPositionKnown ? 0 : target.currentPosition;
     ws.keepRecordRow(buffer.key, { row: rowOf(target), position, draft: rowDraft(target) });
     return true;
@@ -459,10 +464,18 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     setJournalError("");
   }
 
+  useEffect(() => registerRecordBufferDiscardHandler(buffer.key, () => {
+    discardedRef.current = true;
+    shownKeptRowRef.current = null;
+  }), [buffer.key]);
+  useEffect(() => {
+    if (dirty) discardedRef.current = false;
+  }, [dirty]);
+
   // Leaving the page keeps the row on screen too; coming back brings it back.
   useEffect(() => () => {
     const current = formRef.current;
-    if (current) keepDraftRef.current(current);
+    if (!discardedRef.current && current) keepDraftRef.current(current);
   }, []);
 
   useEffect(() => {
@@ -816,12 +829,26 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     void loadRecord(request.kind === "record" ? request.target : undefined);
   }
 
+  // Saving, discarding or leaving a restored kept row clean drops its hidden tab placeholder.
+  useEffect(() => {
+    const held = shownKeptRowRef.current;
+    if (!held) return;
+    if (!form || viewMode !== "form" || viewingArchived || !dirty || !sameRow(rowOf(form), held)) {
+      shownKeptRowRef.current = null;
+      ws.forgetShownRow(buffer.key);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form, dirty, viewMode, viewingArchived, buffer.key]);
+
   // Arriving on a row whose edits were kept brings them back, as in the TUI.
   useEffect(() => {
     if (busy || !form || viewingArchived || viewMode !== "form") return;
     const row = rowOf(form);
     const kept = buffer.kept.find((edits) => sameRow(edits.row, row));
-    if (kept && restoreDraft(kept)) ws.releaseRecordRow(buffer.key, row);
+    if (kept && restoreDraft(kept)) {
+      shownKeptRowRef.current = row;
+      ws.releaseRecordRow(buffer.key, row);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy, form, buffer.kept, viewingArchived, viewMode]);
 
@@ -2245,8 +2272,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   function buildCommands(): RecordCommand[] {
     const hasUnsaved = viewMode === "grid" ? gridDirty : dirty;
     const unsavedBlock = hasUnsaved ? tr("msg-unsaved-changes-save-or-discard-first") : undefined;
-    const findTables: RecordCommand = { id: "findTables", label: tr("record-search-tables"), keys: keysFor("picker_toggle"), blocked: unsavedBlock, run: onFindTables };
-    const find: RecordCommand = { id: "find", label: tr("record-command-find"), keys: keysFor("picker_toggle_current"), inBar: !editing && !hasUnsaved, blocked: unsavedBlock, run: onFind };
+    const findBlocked = viewMode === "grid" ? unsavedBlock : (dirty && !form?.hasUnsavedChanges ? unsavedBlock : undefined);
+    const findTables: RecordCommand = { id: "findTables", label: tr("record-search-tables"), keys: keysFor("picker_toggle"), run: onFindTables };
+    const find: RecordCommand = { id: "find", label: tr("record-command-find"), keys: keysFor("picker_toggle_current"), inBar: !editing && !hasUnsaved, blocked: findBlocked, run: onFind };
     if (viewMode === "grid") {
       return [find, findTables, { id: "view", label: tr("record-view-form"), keys: keysFor("toggle_grid_view"), inBar: true,
         run: () => gridSelectedIdRef.current && !gridDirty ? openGridRecord(gridSelectedIdRef.current) : void setRecordView("form") }];
@@ -2306,8 +2334,18 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       case "archive_entry": runCommand("archive"); return;
       case "print": void leaveRecord("/print"); return;
       case "keybindings": void leaveRecord("/diagnostics/keybindings"); return;
+      case "next_buffer": ws.switchRecordBuffer(true); return;
+      case "previous_buffer": ws.switchRecordBuffer(false); return;
+      case "close_buffer":
+        void (async () => {
+          const current = useWorkspace.getState().recordBuffers.find((candidate) => candidate.key === buffer.key);
+          if (!current || !recordTabCanClose(current) || !await confirmUnsavedChanges(current.dirty || current.kept.length > 0)) return;
+          discardRecordBuffer(current.key);
+          ws.closeRecordBuffer(current.key);
+        })();
+        return;
       case "jump_to_row":
-        if (viewMode === "grid" ? gridDirty : dirty) {
+        if (viewMode === "grid" ? gridDirty : (dirty && !form?.hasUnsavedChanges)) {
           setStatusHint(tr("msg-unsaved-changes-save-or-discard-first"));
           return;
         }
@@ -2316,9 +2354,15 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           // While filtered, `:n` moves to the n-th match.
           const number = Number(action.id);
           if (number > form.totalCount) setStatusHint(tr("record-filter-only-matches", { count: form.totalCount }));
-          else void loadFilteredRecord(recordFilter, number - 1);
+          else {
+            if (form.hasUnsavedChanges) { keepDraft(form); clearDraft(); }
+            void loadFilteredRecord(recordFilter, number - 1);
+          }
         }
-        else void loadRecord(action.id);
+        else {
+          if (form?.hasUnsavedChanges) { keepDraft(form); clearDraft(); }
+          void loadRecord(action.id);
+        }
         return;
     }
   }

@@ -50,13 +50,25 @@ export function useKeymapModes(modes: KeymapMode[], active: boolean, options?: {
 
 function candidates(prefix: Step[] = pending) {
   const handlers = Object.assign({}, ...registrations) as Record<string, () => void>;
+  const matches: Array<{ action: string; sequence: Step[]; handler: () => void }> = [];
   for (const mode of activeModes()) {
-    const matches = (configured.modes[mode] ?? []).flatMap(({ action, sequences }) => typeof handlers[action] === "function"
+    const modeMatches = (configured.modes[mode] ?? []).flatMap(({ action, sequences }) => typeof handlers[action] === "function"
       ? sequences.filter((sequence) => sequence.length > 0 && startsWith(sequence, prefix)).map((sequence) => ({ action, sequence, handler: handlers[action] }))
       : []);
-    if (matches.length > 0) return matches;
+    if (modeMatches.length === 0) continue;
+    if (matches.length === 0) {
+      matches.push(...modeMatches);
+      if (modeMatches.some((match) => match.sequence.length === prefix.length)) return matches;
+      continue;
+    }
+    // A higher-priority mode already matched this prefix, so lower modes only add non-conflicting continuations.
+    for (const match of modeMatches) {
+      if (match.sequence.length <= prefix.length) continue;
+      if (matches.some((existing) => startsWith(existing.sequence, match.sequence) || startsWith(match.sequence, existing.sequence))) continue;
+      matches.push(match);
+    }
   }
-  return [];
+  return matches;
 }
 
 function equal(a: Step, b: Step): boolean {

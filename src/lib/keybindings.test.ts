@@ -320,6 +320,32 @@ test("keysFor prefers the active mode and pop restores the default hints", () =>
   assert.equal(engine.keysFor("go"), "g");
 });
 
+test("higher modes shadow exact keys while keeping lower-mode prefix continuations visible", () => {
+  const fired: string[] = [];
+  engine.configureKeybindings({ preset: "helix", show_key_hints: true, conflicts: [], unavailable: [], issues: [], modes: {
+    nor: [{ action: "go_to_definition", source: "user", sequences: [[step("g"), step("d")]] }],
+    global: [
+      { action: "next_buffer", source: "preset", sequences: [[step("g"), step("n")]] },
+      { action: "previous_buffer", source: "preset", sequences: [[step("g"), step("p")]] },
+    ],
+  } });
+  const stop = engine.registerActions({
+    go_to_definition: () => fired.push("def"),
+    next_buffer: () => fired.push("next"),
+    previous_buffer: () => fired.push("prev"),
+  });
+  const states: import("./keybindings.ts").PendingKeybindings[] = [];
+  const unsubscribe = engine.subscribePending((state) => states.push(state));
+  const pop = engine.pushModes(["nor", "global"]);
+  try {
+    assert.equal(press("g"), true);
+    assert.deepEqual(states.at(-1)?.continuations.map((item) => item.action), ["go_to_definition", "next_buffer", "previous_buffer"]);
+    assert.equal(engine.claimsKey(event("n")), true);
+    assert.equal(press("n"), true);
+    assert.deepEqual(fired, ["next"]);
+  } finally { pop(); unsubscribe(); stop(); }
+});
+
 test("actionIn reads a press in the first mode that binds it", () => {
   engine.configureKeybindings({ preset: "helix", show_key_hints: true, unavailable: [], issues: [], conflicts: [], modes: {
     ins: [{ action: "next_field", source: "user", sequences: [[step("tab")]] }],

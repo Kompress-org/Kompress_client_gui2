@@ -12,11 +12,14 @@ pub enum CommandLineAction {
     ArchiveEntry,
     Print,
     Keybindings,
+    NextBuffer,
+    PreviousBuffer,
+    CloseBuffer,
     JumpToRow { id: String },
 }
 
 /// The commands the GUI command line knows, with their default aliases.
-const COMMANDS: [(&str, CommandLineAction, &[&str]); 7] = [
+const COMMANDS: [(&str, CommandLineAction, &[&str]); 10] = [
     ("save", CommandLineAction::Save, &["w", "write"]),
     ("save_and_next_entry", CommandLineAction::SaveAndNextEntry, &[]),
     (
@@ -28,6 +31,13 @@ const COMMANDS: [(&str, CommandLineAction, &[&str]); 7] = [
     ("archive_entry", CommandLineAction::ArchiveEntry, &["archive"]),
     ("print", CommandLineAction::Print, &[]),
     ("keybindings", CommandLineAction::Keybindings, &[]),
+    ("next_buffer", CommandLineAction::NextBuffer, &["bn", "bnext", "buffer-next"]),
+    (
+        "previous_buffer",
+        CommandLineAction::PreviousBuffer,
+        &["bp", "bprev", "buffer-previous"],
+    ),
+    ("close_buffer", CommandLineAction::CloseBuffer, &["bc", "bclose", "buffer-close"]),
 ];
 
 /// Old `[commands]` keys whose command now has another name.
@@ -191,6 +201,18 @@ mod tests {
             ("archive_entry", CommandLineAction::ArchiveEntry),
             ("print", CommandLineAction::Print),
             ("keybindings", CommandLineAction::Keybindings),
+            ("bn", CommandLineAction::NextBuffer),
+            ("bnext", CommandLineAction::NextBuffer),
+            ("buffer-next", CommandLineAction::NextBuffer),
+            ("next_buffer", CommandLineAction::NextBuffer),
+            ("bp", CommandLineAction::PreviousBuffer),
+            ("bprev", CommandLineAction::PreviousBuffer),
+            ("buffer-previous", CommandLineAction::PreviousBuffer),
+            ("previous_buffer", CommandLineAction::PreviousBuffer),
+            ("bc", CommandLineAction::CloseBuffer),
+            ("bclose", CommandLineAction::CloseBuffer),
+            ("buffer-close", CommandLineAction::CloseBuffer),
+            ("close_buffer", CommandLineAction::CloseBuffer),
         ] {
             assert_eq!(registry.resolve(input), Some(expected), "{input}");
         }

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tui_pages::{BufferState, FocusWrap};
+use tui_pages::BufferState;
 
 use crate::commands::record::SaveOperation;
 use crate::state::lock_state;
@@ -81,12 +81,33 @@ pub struct KeptEdits {
 }
 
 /// Kept rows belong to the table, as in the TUI; closing its buffer (after the
-/// user confirmed) throws them away.
+/// user confirmed) throws them away. `opened` is the row's place in the tab
+/// order. While the row is on screen its edits are back in the form (`None`)
+/// and it holds that place, so leaving it again puts its tab back there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct KeptTableRow {
     profile: String,
     table: String,
-    edits: KeptEdits,
+    row: RowKey,
+    opened: u64,
+    edits: Option<KeptEdits>,
+}
+
+/// One tab, in the order the tabs were opened, as helix lists its buffers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Tab {
+    Buffer { key: u64 },
+    Kept { key: u64, row: RowKey },
+}
+
+/// A place in the tab order: a buffer's tab (`row` is `None`) or a kept row's.
+/// `listed` is false for a kept row on screen, which has no tab of its own.
+struct Place {
+    opened: u64,
+    key: u64,
+    row: Option<RowKey>,
+    listed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -101,6 +122,7 @@ pub struct BufferView {
 #[serde(rename_all = "camelCase")]
 pub struct BuffersSnapshot {
     buffers: Vec<BufferView>,
+    tabs: Vec<Tab>,
     active: Option<u64>,
 }
 
@@ -113,10 +135,16 @@ pub struct BufferSwitch {
 }
 
 #[derive(Debug)]
+/// Buffer keys and kept rows' places come from one counter, `next_key`, so
+/// together they give the order the tabs were opened in.
 struct Workspace {
     buffers: BufferState<GuiView>,
     next_key: u64,
     kept: Vec<KeptTableRow>,
+    /// The place switching starts from: the tab last landed on.
+    at: Option<u64>,
+    /// Buffer keys, most recently visited last, for closing as helix does.
+    visited: Vec<u64>,
 }
 
 impl Default for Workspace {
@@ -125,14 +153,10 @@ impl Default for Workspace {
             buffers: BufferState::new(GuiView::Start),
             next_key: 1,
             kept: Vec::new(),
+            at: None,
+            visited: Vec::new(),
         }
     }
-}
-
-/// One stop of buffer switching: a buffer, or one of its kept rows.
-enum SwitchTarget {
-    Buffer(usize),
-    Kept(usize, RowKey),
 }
 
 impl Workspace {
@@ -142,6 +166,18 @@ impl Workspace {
             GuiView::Start => None,
         };
         BuffersSnapshot {
+            tabs: self
+                .places()
+                .into_iter()
+                .filter(|place| place.listed)
+                .map(|place| match place.row {
+                    None => Tab::Buffer { key: place.key },
+                    Some(row) => Tab::Kept {
+                        key: place.key,
+                        row,
+                    },
+                })
+                .collect(),
             buffers: self
                 .buffers
                 .history
@@ -160,31 +196,133 @@ impl Workspace {
         }
     }
 
-    /// The table's kept rows in position order, as the TUI lists them.
+    /// The table's kept rows in the order they were opened.
     fn kept_for(&self, record: &RecordView) -> Vec<KeptEdits> {
-        let mut kept: Vec<KeptEdits> = self
-            .kept
-            .iter()
-            .filter(|kept| kept.profile == record.profile && kept.table == record.table)
-            .map(|kept| kept.edits.clone())
-            .collect();
-        kept.sort_by_key(|edits| edits.position);
-        kept
+        self.places_of(record)
+            .filter_map(|kept| kept.edits.clone())
+            .collect()
     }
 
+    fn places_of<'a>(&'a self, record: &'a RecordView) -> impl Iterator<Item = &'a KeptTableRow> {
+        self.kept
+            .iter()
+            .filter(|kept| kept.profile == record.profile && kept.table == record.table)
+    }
+
+    /// Every buffer and kept row in the order they were opened.
+    fn places(&self) -> Vec<Place> {
+        let mut places = Vec::new();
+        for view in &self.buffers.history {
+            let GuiView::Record(record) = view else { continue };
+            places.push(Place {
+                opened: record.key,
+                key: record.key,
+                row: None,
+                listed: true,
+            });
+            places.extend(self.places_of(record).map(|kept| Place {
+                opened: kept.opened,
+                key: record.key,
+                row: Some(kept.row.clone()),
+                listed: kept.edits.is_some(),
+            }));
+        }
+        places.sort_by_key(|place| place.opened);
+        places
+    }
+
+    fn record(&self, key: u64) -> Option<&RecordView> {
+        self.buffers.history.iter().find_map(|view| match view {
+            GuiView::Record(record) if record.key == key => Some(record),
+            _ => None,
+        })
+    }
+
+    fn active_key(&self) -> Option<u64> {
+        match self.buffers.get_active_view() {
+            Some(GuiView::Record(record)) => Some(record.key),
+            _ => None,
+        }
+    }
+
+    fn table_key(&self, profile: &str, table: &str) -> Option<u64> {
+        self.buffers.history.iter().find_map(|view| match view {
+            GuiView::Record(record) if record.profile == profile && record.table == table => {
+                Some(record.key)
+            }
+            _ => None,
+        })
+    }
+
+    fn visit(&mut self) {
+        if let Some(key) = self.active_key() {
+            self.visited.retain(|visited| *visited != key);
+            self.visited.push(key);
+        }
+    }
+
+    /// Leaving a row with edits: a row kept before gets its tab back in its
+    /// old place, a new one goes last, like a newly opened helix buffer.
     fn keep(&mut self, profile: &str, table: &str, edits: KeptEdits) {
-        self.release(profile, table, &edits.row);
+        let same_table = |kept: &KeptTableRow| kept.profile == profile && kept.table == table;
+        let at_shown_kept = self.at.is_some_and(|at| {
+            self.kept
+                .iter()
+                .any(|kept| same_table(kept) && kept.edits.is_none() && kept.opened == at)
+        });
+        // The table shows one row: a row it showed before is no longer on screen.
+        self.kept
+            .retain(|kept| !same_table(kept) || kept.edits.is_some() || kept.row == edits.row);
+        if at_shown_kept {
+            self.at = self.table_key(profile, table);
+        }
+        if let Some(kept) = self
+            .kept
+            .iter_mut()
+            .find(|kept| same_table(kept) && kept.row == edits.row)
+        {
+            kept.edits = Some(edits);
+            return;
+        }
         self.kept.push(KeptTableRow {
             profile: profile.to_owned(),
             table: table.to_owned(),
-            edits,
+            row: edits.row.clone(),
+            opened: self.next_key,
+            edits: Some(edits),
         });
+        self.next_key += 1;
     }
 
+    /// The row is on screen again with its edits: its tab gives way to its
+    /// table's tab but holds its place until saved, discarded or left clean.
     fn release(&mut self, profile: &str, table: &str, row: &RowKey) {
-        self.kept.retain(|kept| {
-            kept.profile != profile || kept.table != table || kept.edits.row != *row
+        let same_table = |kept: &KeptTableRow| kept.profile == profile && kept.table == table;
+        self.kept
+            .retain(|kept| !same_table(kept) || kept.edits.is_some() || kept.row == *row);
+        if let Some(kept) = self
+            .kept
+            .iter_mut()
+            .find(|kept| same_table(kept) && kept.row == *row)
+        {
+            kept.edits = None;
+        }
+    }
+
+    /// The restored kept row was saved, discarded or left clean: drop its
+    /// hidden placeholder and return switching to the table's own tab if needed.
+    fn forget_shown(&mut self, profile: &str, table: &str) {
+        let same_table = |kept: &KeptTableRow| kept.profile == profile && kept.table == table;
+        let at_shown_kept = self.at.is_some_and(|at| {
+            self.kept
+                .iter()
+                .any(|kept| same_table(kept) && kept.edits.is_none() && kept.opened == at)
         });
+        self.kept
+            .retain(|kept| !same_table(kept) || kept.edits.is_some());
+        if at_shown_kept {
+            self.at = self.table_key(profile, table);
+        }
     }
 
     fn position(&self, key: u64) -> Option<usize> {
@@ -210,6 +348,8 @@ impl Workspace {
         }
         if let Some(index) = self.buffers.history.iter().position(shows) {
             self.activate_index(index);
+            self.at = self.active_key();
+            self.visit();
             return;
         }
         let view = GuiView::Record(RecordView {
@@ -223,88 +363,97 @@ impl Workspace {
         } else {
             self.buffers.update_history(view);
         }
+        self.at = self.active_key();
+        self.visit();
     }
 
-    fn activate(&mut self, key: u64) -> Result<(), String> {
+    fn activate(&mut self, key: u64, row: Option<&RowKey>) -> Result<(), String> {
         let index = self
             .position(key)
             .ok_or_else(|| format!("No record buffer {key}"))?;
         self.activate_index(index);
+        self.at = row
+            .and_then(|row| {
+                self.record(key).and_then(|record| {
+                    self.places_of(record)
+                        .find(|kept| kept.row == *row)
+                        .map(|kept| kept.opened)
+                })
+            })
+            .or(Some(key));
+        self.visit();
         Ok(())
     }
 
-    /// Next or previous buffer or kept row, skipping buffers that are not
-    /// `visible`. Like the TUI, each buffer is followed by its table's kept rows.
+    /// The next or previous tab from the one last landed on, wrapping, as
+    /// helix's `gn`/`gp` go through its buffers. Buffers that are not `visible`
+    /// are skipped. Landing on a kept row returns it for its buffer to show.
     fn switch(
         &mut self,
         forward: bool,
         visible: impl Fn(&RecordView) -> bool,
     ) -> Option<RowKey> {
-        let mut targets = Vec::new();
-        for (index, view) in self.buffers.history.iter().enumerate() {
-            let GuiView::Record(record) = view else { continue };
-            if !visible(record) {
-                continue;
-            }
-            targets.push(SwitchTarget::Buffer(index));
-            targets.extend(
-                self.kept_for(record)
-                    .into_iter()
-                    .map(|edits| SwitchTarget::Kept(index, edits.row)),
-            );
-        }
-        let active = self.buffers.active_index;
-        let Some(current) = targets
-            .iter()
-            .position(|target| matches!(target, SwitchTarget::Buffer(index) if *index == active))
-        else {
-            self.switch_buffers(forward, visible);
-            return None;
-        };
-        let next = if forward {
-            (current + 1) % targets.len()
-        } else {
-            (current + targets.len() - 1) % targets.len()
-        };
-        match targets.swap_remove(next) {
-            SwitchTarget::Buffer(index) => {
-                self.activate_index(index);
-                None
-            }
-            SwitchTarget::Kept(index, row) => {
-                self.activate_index(index);
-                Some(row)
-            }
-        }
+        let places = self.places();
+        let active = self.active_key()?;
+        let at = self
+            .at
+            .filter(|at| places.iter().any(|place| place.opened == *at))
+            .unwrap_or(active);
+        let current = places.iter().position(|place| place.opened == at)?;
+        let len = places.len();
+        let next = (1..len)
+            .map(|step| if forward { (current + step) % len } else { (current + len - step) % len })
+            .find(|index| {
+                let place = &places[*index];
+                place.listed
+                    && !(place.key == active && place.row.is_none())
+                    && self.record(place.key).is_some_and(&visible)
+            })?;
+        let place = &places[next];
+        let (key, opened, row) = (place.key, place.opened, place.row.clone());
+        let index = self.position(key)?;
+        self.activate_index(index);
+        self.at = Some(opened);
+        self.visit();
+        row
     }
 
-    /// From a buffer that is not shown: the next shown buffer.
-    fn switch_buffers(&mut self, forward: bool, visible: impl Fn(&RecordView) -> bool) {
-        let start = self.buffers.active_index;
-        for _ in 0..self.buffers.history.len() {
-            if !self.buffers.switch_buffer(forward, FocusWrap::Wrap) {
-                return;
-            }
-            if matches!(self.buffers.get_active_view(), Some(GuiView::Record(record)) if visible(record)) {
-                return;
-            }
-        }
-        self.activate_index(start);
-    }
-
-    /// Closes any buffer and drops its table's kept rows; the active one stays
-    /// active unless it is the one closed.
-    fn close(&mut self, key: u64) -> Result<(), String> {
-        let active = self.snapshot().active.filter(|active| *active != key);
-        self.activate(key)?;
-        if let Some(GuiView::Record(record)) = self.buffers.get_active_view() {
+    /// Closes any buffer and drops its table's kept rows. The active one stays
+    /// active unless it is the one closed; then, as in helix, the visible buffer
+    /// visited last before it takes over.
+    fn close(
+        &mut self,
+        key: u64,
+        visible: impl Fn(&RecordView) -> bool,
+    ) -> Result<(), String> {
+        let index = self
+            .position(key)
+            .ok_or_else(|| format!("No record buffer {key}"))?;
+        self.visited.retain(|visited| *visited != key);
+        let next = self
+            .active_key()
+            .filter(|active| *active != key)
+            .or_else(|| {
+                self.visited
+                    .iter()
+                    .rev()
+                    .copied()
+                    .find(|visited| self.record(*visited).is_some_and(&visible))
+            })
+            .or_else(|| self.visited.last().copied());
+        if let Some(GuiView::Record(record)) = self.buffers.history.get(index) {
             let (profile, table) = (record.profile.clone(), record.table.clone());
             self.kept.retain(|kept| kept.profile != profile || kept.table != table);
         }
+        self.activate_index(index);
         self.buffers.close_active_buffer(GuiView::Start);
-        if let Some(index) = active.and_then(|active| self.position(active)) {
+        if let Some(index) = next.and_then(|next| self.position(next)) {
             self.activate_index(index);
         }
+        if self.at.is_none_or(|at| self.places().iter().all(|place| place.opened != at)) {
+            self.at = self.active_key();
+        }
+        self.visit();
         Ok(())
     }
 }
@@ -354,8 +503,9 @@ pub fn buffers_open_table(
 pub fn buffers_activate(
     buffers: tauri::State<'_, RecordBuffers>,
     key: u64,
+    row: Option<RowKey>,
 ) -> Result<BuffersSnapshot, String> {
-    with_workspace(&buffers, |workspace| workspace.activate(key))
+    with_workspace(&buffers, |workspace| workspace.activate(key, row.as_ref()))
 }
 
 /// `profiles` are the profiles whose buffers are shown; the others are skipped.
@@ -403,6 +553,20 @@ pub fn buffers_release_row(
     })
 }
 
+#[tauri::command]
+pub fn buffers_forget_shown(
+    buffers: tauri::State<'_, RecordBuffers>,
+    profile: String,
+    table: String,
+) -> Result<BuffersSnapshot, String> {
+    let profile = required(profile, "profile")?;
+    let table = required(table, "table")?;
+    with_workspace(&buffers, |workspace| {
+        workspace.forget_shown(&profile, &table);
+        Ok(())
+    })
+}
+
 /// Throwing away the whole workspace's unsaved work drops every kept row.
 #[tauri::command]
 pub fn buffers_drop_kept(
@@ -410,6 +574,7 @@ pub fn buffers_drop_kept(
 ) -> Result<BuffersSnapshot, String> {
     with_workspace(&buffers, |workspace| {
         workspace.kept.clear();
+        workspace.at = workspace.active_key();
         Ok(())
     })
 }
@@ -418,8 +583,15 @@ pub fn buffers_drop_kept(
 pub fn buffers_close(
     buffers: tauri::State<'_, RecordBuffers>,
     key: u64,
+    profiles: Option<Vec<String>>,
 ) -> Result<BuffersSnapshot, String> {
-    with_workspace(&buffers, |workspace| workspace.close(key))
+    with_workspace(&buffers, |workspace| {
+        workspace.close(key, |record| {
+            profiles
+                .as_ref()
+                .is_none_or(|profiles| profiles.contains(&record.profile))
+        })
+    })
 }
 
 #[tauri::command]
@@ -430,6 +602,8 @@ pub fn buffers_clear(
     with_workspace(&buffers, |workspace| {
         workspace.buffers = BufferState::new(GuiView::Start);
         workspace.kept.clear();
+        workspace.at = None;
+        workspace.visited.clear();
         Ok(())
     })
 }
@@ -479,11 +653,12 @@ mod tests {
         workspace.open_table("p", "a");
         workspace.open_table("p", "b");
         workspace.open_table("p", "c");
-        workspace.close(1).unwrap();
+        let all = |_: &RecordView| true;
+        workspace.close(1, all).unwrap();
         assert_eq!(keys(&workspace), (vec![2, 3], Some(3)));
-        workspace.close(3).unwrap();
+        workspace.close(3, all).unwrap();
         assert_eq!(keys(&workspace), (vec![2], Some(2)));
-        workspace.close(2).unwrap();
+        workspace.close(2, all).unwrap();
         assert_eq!(keys(&workspace), (vec![], None));
         workspace.open_table("p", "d");
         assert_eq!(keys(&workspace), (vec![4], Some(4)));
@@ -498,26 +673,90 @@ mod tests {
     }
 
     #[test]
-    fn switching_stops_on_kept_rows_after_their_buffer() {
+    fn closing_the_active_buffer_returns_to_the_visible_one_visited_before() {
         let mut workspace = Workspace::default();
         workspace.open_table("p", "a");
         workspace.open_table("p", "b");
-        workspace.activate(1).unwrap();
+        workspace.open_table("q", "hidden");
+        workspace.open_table("p", "c");
+        workspace.activate(1, None).unwrap();
+        let shown = |record: &RecordView| record.profile == "p";
+        workspace.close(1, shown).unwrap();
+        assert_eq!(keys(&workspace), (vec![2, 3, 4], Some(4)));
+        workspace.close(4, shown).unwrap();
+        assert_eq!(keys(&workspace), (vec![2, 3], Some(2)));
+    }
+
+    #[test]
+    fn tabs_keep_their_opening_order_and_switching_goes_on_from_the_last_one() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "a");
+        workspace.open_table("p", "b");
+        workspace.activate(1, None).unwrap();
         workspace.keep("p", "a", kept(9, 9));
         workspace.keep("p", "a", KeptEdits { row: RowKey::New, position: 11, draft: RowDraft::default() });
+        workspace.open_table("p", "c");
+        workspace.activate(1, None).unwrap();
         workspace.keep("p", "a", kept(5, 5));
+        let row = |id| Tab::Kept { key: 1, row: RowKey::Record { id } };
+        let new = Tab::Kept { key: 1, row: RowKey::New };
+        let buffer = |key| Tab::Buffer { key };
+        assert_eq!(workspace.snapshot().tabs, vec![buffer(1), buffer(2), row(9), new.clone(), buffer(5), row(5)]);
         let shown = |_: &RecordView| true;
-        assert_eq!(workspace.switch(true, shown), Some(RowKey::Record { id: 5 }));
-        assert_eq!(workspace.snapshot().active, Some(1));
-        // Showing the row releases it; the buffer is the current stop again.
-        workspace.release("p", "a", &RowKey::Record { id: 5 });
+        assert_eq!(workspace.switch(true, shown), None);
+        assert_eq!(workspace.snapshot().active, Some(2));
         assert_eq!(workspace.switch(true, shown), Some(RowKey::Record { id: 9 }));
+        assert_eq!(workspace.snapshot().active, Some(1));
+        // Showing the row hides its tab; switching goes on from its place.
         workspace.release("p", "a", &RowKey::Record { id: 9 });
+        assert_eq!(workspace.switch(true, shown), Some(RowKey::New));
+        // Leaving row 9 with edits again puts its tab back where it was.
+        workspace.keep("p", "a", kept(9, 9));
+        workspace.release("p", "a", &RowKey::New);
+        assert_eq!(workspace.snapshot().tabs, vec![buffer(1), buffer(2), row(9), buffer(5), row(5)]);
+        assert_eq!(workspace.switch(false, shown), Some(RowKey::Record { id: 9 }));
         assert_eq!(workspace.switch(false, shown), None);
         assert_eq!(workspace.snapshot().active, Some(2));
+    }
+
+    #[test]
+    fn switching_from_a_kept_row_skips_its_own_active_buffer_and_forgetting_resets_place() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "a");
+        workspace.keep("p", "a", kept(9, 9));
+        workspace.open_table("p", "b");
+        workspace.open_table("p", "c");
+        let shown = |_: &RecordView| true;
+        // Landing on a:9 right after a(1), then pressing previous must skip a(1) and wrap to c(4).
+        workspace.activate(3, None).unwrap();
+        assert_eq!(workspace.switch(false, shown), Some(RowKey::Record { id: 9 }));
+        workspace.release("p", "a", &RowKey::Record { id: 9 });
+        assert_eq!(workspace.switch(false, shown), None);
+        assert_eq!(workspace.snapshot().active, Some(4));
+
+        // Saving or discarding a restored kept row forgets its hidden placeholder and returns to a(1).
+        workspace.activate(1, Some(&RowKey::Record { id: 9 })).unwrap();
+        workspace.release("p", "a", &RowKey::Record { id: 9 });
+        workspace.forget_shown("p", "a");
         assert_eq!(workspace.switch(true, shown), None);
-        assert_eq!(workspace.snapshot().active, Some(1));
-        assert_eq!(workspace.switch(true, shown), Some(RowKey::New));
+        assert_eq!(workspace.snapshot().active, Some(3));
+    }
+
+    #[test]
+    fn keeping_dirty_row_during_same_table_switch_preserves_target_place() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "a");
+        workspace.keep("p", "a", kept(9, 9));
+        workspace.open_table("p", "b");
+        workspace.activate(1, None).unwrap();
+        let shown = |_: &RecordView| true;
+        // Switch from a(1) onto a:9(2); React then keeps row 10 before release(9) runs.
+        assert_eq!(workspace.switch(true, shown), Some(RowKey::Record { id: 9 }));
+        workspace.keep("p", "a", kept(10, 10));
+        assert_eq!(workspace.at, Some(2));
+        workspace.release("p", "a", &RowKey::Record { id: 9 });
+        assert_eq!(workspace.switch(true, shown), None);
+        assert_eq!(workspace.snapshot().active, Some(3));
     }
 
     #[test]
@@ -532,7 +771,8 @@ mod tests {
         workspace.release("p", "a", &RowKey::Record { id: 5 });
         assert_eq!(workspace.snapshot().buffers[0].kept, vec![]);
         workspace.keep("p", "a", kept(5, 5));
-        workspace.close(1).unwrap();
+        assert_eq!(workspace.snapshot().tabs[2], Tab::Kept { key: 1, row: RowKey::Record { id: 5 } });
+        workspace.close(1, |_| true).unwrap();
         workspace.open_table("p", "a");
         assert_eq!(workspace.snapshot().buffers[1].kept, vec![]);
         assert_eq!(workspace.snapshot().buffers[0].kept, vec![kept(7, 7)]);

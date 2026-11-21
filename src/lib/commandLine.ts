@@ -10,6 +10,9 @@ export type CommandLineAction =
   | { kind: "archive_entry" }
   | { kind: "print" }
   | { kind: "keybindings" }
+  | { kind: "next_buffer" }
+  | { kind: "previous_buffer" }
+  | { kind: "close_buffer" }
   | { kind: "jump_to_row"; id: string };
 
 export function resolveCommandLine(input: string): Promise<CommandLineAction | null> {
@@ -27,6 +30,9 @@ export function commandLineLabel(action: CommandLineAction): string {
     case "archive_entry": return tr("gui-archive");
     case "print": return tr("msg-print");
     case "keybindings": return tr("nav-keybindings");
+    case "next_buffer": return tr("keybindings-action-next-buffer");
+    case "previous_buffer": return tr("keybindings-action-previous-buffer");
+    case "close_buffer": return tr("keybindings-action-close-buffer");
     case "jump_to_row": return tr("documents-open-row");
   }
 }
