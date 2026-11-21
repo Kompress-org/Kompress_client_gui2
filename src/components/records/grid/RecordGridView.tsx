@@ -34,6 +34,7 @@ import { CurrencySourceNotice } from "@/components/records/CurrencySourceNotice"
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/lib/forms/moneyLayout";
 import { parseRecordCommandError } from "@/lib/forms/recordCommandError";
 import { useCurrencyCodes } from "@/hooks/useCurrencyCodes";
+import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { hasMoneyConversion, conversionInputLocked, clearRateModeInputs, rateModeValues, rateModeLabel } from "@/lib/currencyConversion";
 import { RecordConversionDialog } from "@/components/modules/RecordConversionDialog";
 import { allowedFieldValues } from "@/lib/forms/fieldChoices";
@@ -229,6 +230,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const recordDataRevision = useWorkspace((state) => state.recordDataRevision);
   const bumpRecordDataRevision = useWorkspace((state) => state.bumpRecordDataRevision);
   const lastSeenDataRevisionRef = useRef(recordDataRevision);
+  const schemaRevision = useWorkspace((state) => state.schemaRevision);
+  const lastSeenSchemaRevisionRef = useRef(schemaRevision);
+  const session = useWorkspaceSession();
   const loadGenerationRef = useRef(0);
   // The search the rows were loaded with; the text box may hold an unsubmitted one.
   const loadedQueryRef = useRef("");
@@ -364,6 +368,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const loadRows = useCallback(async (textQuery = query, refreshMetadata = false, { silent = false }: { silent?: boolean } = {}) => {
     const loadGeneration = ++loadGenerationRef.current;
     const revisionAtStart = useWorkspace.getState().recordDataRevision;
+    const schemaRevisionAtStart = useWorkspace.getState().schemaRevision;
+    let metadataFetched = false;
     if (!silent) {
       currencyGeneration.current += 1;
       setCurrencyNotice(null);
@@ -377,13 +383,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       const loadMetadata = async () => {
         const cached = metadataRef.current;
         if (cached?.profile === profile && cached.table === table) return cached;
+        metadataFetched = true;
         let complete = true;
         const handed = initialMetadataRef.current;
         initialMetadataRef.current = undefined;
         const { structure, details, scripts, rawValidations } = !refreshMetadata && handed?.profile === profile && handed.table === table ? handed : await (async () => {
           const [structure, details, scriptsResponse, validationResponse] = await Promise.all([
             api.getTableStructure(profile, table),
-            api.getProfileDetails(profile).catch(() => { complete = false; return null; }),
+            (session ? session.profileDetails(profile).fetch({ force: refreshMetadata }) : api.getProfileDetails(profile)).catch(() => { complete = false; return null; }),
             api.getTableScripts(profile, table).catch(() => { complete = false; return { scripts: [] }; }),
             api.getTableValidation(profile, table).catch(() => { complete = false; return { fields: [] }; }),
           ]);
@@ -435,6 +442,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       setSelectedKey((key) => silent && nextRows.some((row) => row.__key === key) ? key : "");
       loadedQueryRef.current = textQuery;
       lastSeenDataRevisionRef.current = Math.max(lastSeenDataRevisionRef.current, revisionAtStart);
+      if (metadataFetched && metadata.complete) lastSeenSchemaRevisionRef.current = Math.max(lastSeenSchemaRevisionRef.current, schemaRevisionAtStart);
       if (!silent) onSaveStateChange(false, "");
     } catch (loadError: any) {
       // A failed silent reload leaves the rows as they were.
@@ -442,7 +450,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     } finally {
       if (loadGeneration === loadGenerationRef.current && !silent) setLoading(false);
     }
-  }, [profile, table, query, onSaveStateChange]);
+  }, [profile, table, query, onSaveStateChange, session]);
 
   // Rows saved in any buffer show here without Refresh, unless a row is being edited.
   useEffect(() => {
@@ -452,6 +460,15 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     // loadRows changes with the search text, which must not reload by itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive, recordDataRevision, dirtyKeys, saving, loading]);
+
+  // New columns, scripts and validations show here without Refresh, once no row has edits.
+  useEffect(() => {
+    if (!isActive || schemaRevision === lastSeenSchemaRevisionRef.current) return;
+    if (!gridCanRefresh({ dirtyRows: dirtyKeys.size, editingCells: gridRef.current?.api?.getEditingCells()?.length ?? 0, saving, loading })) return;
+    lastSeenSchemaRevisionRef.current = schemaRevision;
+    void loadRows(loadedQueryRef.current, true, { silent: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive, schemaRevision, dirtyKeys, saving, loading]);
 
   useEffect(() => {
     void loadRows("", false);
@@ -809,6 +826,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       const created = pending.filter((row) => row.__new === "true" && saved.has(row.__key)).length;
       if (created > 0) setTotalCount((count) => count + created);
       // Other buffers reload what the grid saved; the grid already shows it.
+      session?.invalidateCounts();
       bumpRecordDataRevision();
       lastSeenDataRevisionRef.current = useWorkspace.getState().recordDataRevision;
     }

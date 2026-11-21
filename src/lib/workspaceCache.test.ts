@@ -253,3 +253,34 @@ test("profile details share requests by owner and child scope and revalidate on 
   assert.equal(details.get(), undefined);
   assert.equal(other.get(), undefined);
 });
+
+test("count invalidation refetches counts and leaves other metadata cached", async () => {
+  let treeCalls = 0;
+  let catalogCalls = 0;
+  let detailCalls = 0;
+  let countCalls = 0;
+  const cache = createWorkspaceCache({
+    getProfileTree: async () => { treeCalls += 1; return {}; },
+    getTableCatalog: async () => { catalogCalls += 1; return []; },
+    getProfileDetails: async () => { detailCalls += 1; return {}; },
+    listColumnTypes: async () => ({}),
+    getRecordCount: async () => ++countCalls,
+  });
+  cache.resetWorkspaceCacheIfScopeChanged("alice");
+  const session = cache.getSession();
+  assert.ok(session);
+
+  const orders = session.recordCount("sales", "orders");
+  const invoices = session.recordCount("office", "invoices");
+  await Promise.all([session.profileTree.fetch(), session.tableCatalog("sales").fetch(), session.profileDetails("sales").fetch(), orders.fetch(), invoices.fetch()]);
+  assert.equal(countCalls, 2);
+
+  session.invalidateCounts();
+  assert.equal(orders.get(), 1);
+  assert.equal(await orders.fetch(), 3);
+  assert.equal(await invoices.fetch(), 4);
+  await Promise.all([session.profileTree.fetch(), session.tableCatalog("sales").fetch(), session.profileDetails("sales").fetch()]);
+  assert.equal(treeCalls, 1);
+  assert.equal(catalogCalls, 1);
+  assert.equal(detailCalls, 1);
+});

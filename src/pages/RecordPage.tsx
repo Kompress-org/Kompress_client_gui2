@@ -96,6 +96,7 @@ import { PostingTemplateDialog } from "@/components/accounting/PostingTemplateDi
 import { CurrencySourceNotice } from "@/components/records/CurrencySourceNotice";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/lib/forms/moneyLayout";
 import { useCurrencyCodes } from "@/hooks/useCurrencyCodes";
+import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { parseRecordCommandError } from "@/lib/forms/recordCommandError";
 import { PERIOD_OPEN } from "@/lib/accounting";
 import { accountingTables, postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/lib/accountingWorkspace";
@@ -223,6 +224,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   useKeybindingSettings();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const ws = useWorkspace();
+  const session = useWorkspaceSession();
   const auth = useAuth();
   const nav = useNavigate();
   const location = useLocation();
@@ -351,6 +353,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const lastSeenDataRevisionRef = useRef(recordDataRevision);
   const childCountRevisionRef = useRef(recordDataRevision);
   const adjacentPrefetchRef = useRef(new AdjacentPrefetch<any>());
+  // Columns, scripts or validations changed in some page since this buffer last loaded its metadata.
+  const schemaRevision = ws.schemaRevision;
+  const lastSeenSchemaRevisionRef = useRef(schemaRevision);
   const [childCountRefresh, setChildCountRefresh] = useState(0);
   const journalRequestRef = useRef(0);
   const pendingNewRowRef = useRef("");
@@ -399,6 +404,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   /** Other buffers reload what this one saved; this one already shows it. */
   function announceRecordWrite() {
     adjacentPrefetchRef.current.clear();
+    session?.invalidateCounts();
     ws.bumpRecordDataRevision();
     lastSeenDataRevisionRef.current = useWorkspace.getState().recordDataRevision;
   }
@@ -583,11 +589,12 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     recomputeUnsavedChanges(next);
   }
 
-  async function loadTableMetadata(key: string): Promise<RecordMetadata> {
+  async function loadTableMetadata(key: string, force: boolean): Promise<RecordMetadata> {
     let complete = true;
+    const childProfile = ws.selectedProfile || profile;
     const [structure, details, scriptsRes, validationRes, carryRules] = await Promise.all([
       api.getTableStructure(profile, table).catch(() => { complete = false; return { columns: [] } as any; }),
-      api.getProfileDetails(profile, ws.selectedProfile || profile).catch(() => { complete = false; return null as any; }),
+      (session ? session.profileDetails(profile, childProfile).fetch({ force }) : api.getProfileDetails(profile, childProfile)).catch(() => { complete = false; return null as any; }),
       api.getTableScripts(profile, table).catch(() => { complete = false; return { scripts: [] } as any; }),
       api.getTableValidation(profile, table).catch(() => { complete = false; return { fields: [] } as any; }),
       api.getCarryRules(profile, table),
@@ -628,6 +635,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     const requestedVersion = target?.version;
     const loadGeneration = ++loadGenerationRef.current;
     const revisionAtStart = useWorkspace.getState().recordDataRevision;
+    const schemaRevisionAtStart = useWorkspace.getState().schemaRevision;
     const metadataKey = JSON.stringify([profile, table, ws.selectedProfile]);
     const cachedMetadata = !options.reloadMetadata && metadataRef.current?.key === metadataKey ? metadataRef.current : null;
     if (!silent) {
@@ -661,10 +669,15 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       };
       const [loaded, metadata] = await Promise.all([
         loadSelectedRecord(),
-        cachedMetadata ?? loadTableMetadata(metadataKey),
+        cachedMetadata ?? loadTableMetadata(metadataKey, !!options.reloadMetadata),
       ]);
       if (loadGeneration !== loadGenerationRef.current) return;
-      if (!cachedMetadata) metadataRef.current = metadata.complete ? metadata : null;
+      if (!cachedMetadata) {
+        // Metadata read before a schema change is not kept for the next row.
+        const upToDate = metadata.complete && schemaRevisionAtStart === useWorkspace.getState().schemaRevision;
+        metadataRef.current = upToDate ? metadata : null;
+        if (upToDate) lastSeenSchemaRevisionRef.current = Math.max(lastSeenSchemaRevisionRef.current, schemaRevisionAtStart);
+      }
       const { structure, details, scripts, rawValidations } = metadata;
       setAccountingTable(metadata.accountingTable);
       setTableScripts(scripts);
@@ -1055,6 +1068,29 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     else void refreshNavigationTotal();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive, recordDataRevision, refreshDecision]);
+
+  // New columns, scripts and validations show here without Refresh. A row with edits
+  // keeps the layout it was opened with until it is saved or discarded.
+  useEffect(() => {
+    if (!isActive || schemaRevision === lastSeenSchemaRevisionRef.current) return;
+    metadataRef.current = null;
+    adjacentPrefetchRef.current.clear();
+    const current = formRef.current;
+    if (!current) {
+      lastSeenSchemaRevisionRef.current = schemaRevision;
+      return;
+    }
+    if (refreshDecision !== "reload") return;
+    lastSeenSchemaRevisionRef.current = schemaRevision;
+    if (current.id) void loadRecord(exactRecordTarget(profile, table, current.id) ?? current.id, true, { reloadMetadata: true, silent: true });
+    else {
+      // A blank new row stays a blank new row.
+      pendingNewRowRef.current = `${profile}/${table}`;
+      pendingCarryRef.current = undefined;
+      void loadRecord(undefined, true, { reloadMetadata: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive, schemaRevision, refreshDecision]);
 
   // Resting on a saved row fetches the rows before and after it, so Previous and Next show at once.
   const adjacentScope = { profile, table, navigationMode, dataRevision: recordDataRevision };

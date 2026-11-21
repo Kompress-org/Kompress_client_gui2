@@ -176,6 +176,9 @@ function createWorkspaceSession(api: WorkspaceMetadataApi, isCurrent: () => bool
       tableCatalog(profile).invalidate();
       details.invalidate((key) => (JSON.parse(key) as string[]).includes(profile));
     },
+    invalidateCounts() {
+      counts.invalidate("");
+    },
     invalidateAll() {
       for (const cache of resources) cache.invalidate("");
     },

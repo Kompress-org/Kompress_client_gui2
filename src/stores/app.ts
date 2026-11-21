@@ -115,6 +115,8 @@ type WorkspaceState = {
   recordBufferUsername: string;
   recordDataRevision: number;
   bumpRecordDataRevision: () => void;
+  schemaRevision: number;
+  bumpSchemaRevision: () => void;
   setProfiles: (p: string[]) => void;
   setSelectedProfile: (p: string) => void;
   setTables: (t: any[]) => void;
@@ -284,6 +286,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   recordBufferUsername: "",
   recordDataRevision: 0,
   bumpRecordDataRevision: () => set((state) => ({ recordDataRevision: state.recordDataRevision + 1 })),
+  schemaRevision: 0,
+  bumpSchemaRevision: () => set((state) => ({ schemaRevision: state.schemaRevision + 1 })),
   setProfiles: (profiles) => set({ profiles }),
   setSelectedProfile: (selectedProfile) => {
     wsPersist(WS_PROFILE_KEY, selectedProfile);
