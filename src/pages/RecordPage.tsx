@@ -212,6 +212,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const [gridDirty, setGridDirty] = useState(false);
   const gridSelectedIdRef = useRef("");
   const rememberGridSelection = useCallback((id: string) => { gridSelectedIdRef.current = id; }, []);
+  const gridHeldRowRef = useRef<RowKey | null>(null);
+  const rememberGridHeldRow = useCallback((row: RowKey | null) => { gridHeldRowRef.current = row; }, []);
   const handledSearchOpen = useRef(0);
   useEffect(() => {
     if (!isActive || openedRecord?.key !== buffer.key || handledSearchOpen.current === openedRecord.sequence) return;
@@ -386,6 +388,15 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
 
   async function setRecordView(nextView: RecordViewMode) {
     if (nextView === viewMode) return;
+    const held = gridHeldRowRef.current;
+    if (viewMode === "grid" && gridDirty && held) {
+      // As in the TUI, the grid's edited row goes on in the form: the grid keeps its edits as it closes, and arriving brings them back.
+      setViewMode("form");
+      nav("/record?view=form", { replace: true });
+      if (held.kind === "new") pendingNewRowRef.current = `${profile}/${table}`;
+      void loadRecord(held.kind === "record" ? held.id : undefined);
+      return;
+    }
     const hasUnsaved = viewMode === "grid" ? gridDirty : dirty;
     if (!await confirmDiscardUnsavedChanges(hasUnsaved)) return;
     if (hasUnsaved) discardRecordBuffer(buffer.key);
@@ -807,12 +818,12 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
 
   // Arriving on a row whose edits were kept brings them back, as in the TUI.
   useEffect(() => {
-    if (busy || !form || viewingArchived) return;
+    if (busy || !form || viewingArchived || viewMode !== "form") return;
     const row = rowOf(form);
     const kept = buffer.kept.find((edits) => sameRow(edits.row, row));
     if (kept && restoreDraft(kept)) ws.releaseRecordRow(buffer.key, row);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busy, form, buffer.kept, viewingArchived]);
+  }, [busy, form, buffer.kept, viewingArchived, viewMode]);
 
   // A table bound to the eshop first receives the shop's changes, so editing
   // starts from current data. Saving is still guarded by the shop's version.
@@ -2352,6 +2363,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
             bufferKey={buffer.key}
             isActive={isActive}
             onSelectedRecordChange={rememberGridSelection}
+            onHeldRowChange={rememberGridHeldRow}
+            kept={buffer.kept}
             onOpenForm={openGridRecord}
           />
           </Suspense>
