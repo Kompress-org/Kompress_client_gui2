@@ -252,7 +252,7 @@ export function TextTemplateEditor(props: Props) {
             const field = segment.field;
             if (!field) return segment.text;
             const link = preview.tags.find((tag) => tag.from === field.from)?.link;
-            return <span key={index} className={`cursor-pointer ${field.missing ? "rounded bg-muted px-1 text-sm text-muted-foreground" : ""}`} style={field.missing ? undefined : { color: link ? linkColor : fieldColor }} title={link ? tr("text-template-from-link", link) : tr("text-template-field", { path: field.path })} onClick={() => {
+            return <span key={index} className={`cursor-pointer ${field.missing ? "rounded bg-muted px-1 text-sm text-muted-foreground" : ""}`} style={field.missing ? undefined : { color: link ? "var(--syntax-string)" : "var(--syntax-function)" }} title={link ? tr("text-template-from-link", link) : tr("text-template-field", { path: field.path })} onClick={() => {
               const view = viewRef.current;
               if (!view || view.state.doc.toString() !== preview.source) return;
               view.dispatch({ selection: { anchor: field.from, head: field.to }, effects: EditorView.scrollIntoView(field.from) });

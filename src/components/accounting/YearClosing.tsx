@@ -60,6 +60,7 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
     return () => { ++sequence.current; };
   }, [period.id, eligible]);
   const settings = data?.records[SETTINGS][0];
+  const carrySettings = data?.settings;
   const frozen = data?.source?.status === PERIOD_CLOSED;
   const editable = canEdit && !frozen && period.status !== PERIOD_CLOSED;
   const disabled = busy || !editable;
@@ -166,13 +167,13 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
           {otherIssues.length > 0 && <ul className="space-y-1 text-sm">{otherIssues.map((issue, index) => <li key={index}>{t(issueKeys[issue.kind])} {issue.account || issue.root} <MoneyText value={issue.amount} /></li>)}</ul>}
         </section>
       </div>
-      {data.settings && <section className="space-y-2 rounded-lg border p-3">
-        <h3 className="font-semibold">{frozen ? t("year-closing-transfers", { closing: data.settings.closing_account, opening: data.settings.opening_account }) : t("year-closing-if-closed-now")}</h3>
+      {carrySettings && <section className="space-y-2 rounded-lg border p-3">
+        <h3 className="font-semibold">{frozen ? t("year-closing-transfers", { closing: carrySettings.closing_account, opening: carrySettings.opening_account }) : t("year-closing-if-closed-now")}</h3>
         <table className="w-full text-sm"><thead><tr>
           <th className="text-left">{t("year-closing-old-account")}</th>
-          <th className="text-right">{t("year-closing-to-closing", { account: data.settings.closing_account })}</th>
+          <th className="text-right">{t("year-closing-to-closing", { account: carrySettings.closing_account })}</th>
           <th className="text-left">{t("year-closing-new-account")}</th>
-          <th className="text-right">{t("year-closing-to-opening", { account: data.settings.opening_account })}</th>
+          <th className="text-right">{t("year-closing-to-opening", { account: carrySettings.opening_account })}</th>
           <th className="text-left">{t("year-closing-journals")}</th>
         </tr></thead>
           <tbody>{data.visible_rows.map((total) => <Fragment key={total.root}>
@@ -184,7 +185,7 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
               <td />
             </tr>)}
             <tr className="border-b font-semibold">
-              <td>{total.direct ? t("year-closing-direct-total", { closing: data.settings.closing_account, opening: data.settings.opening_account }) : t("year-closing-root-total", { root: total.root })}</td>
+              <td>{total.direct ? t("year-closing-direct-total", { closing: carrySettings.closing_account, opening: carrySettings.opening_account }) : t("year-closing-root-total", { root: total.root })}</td>
               <td className={uiTable.numericCell}><MoneyText value={total.amount} /></td>
               <td />
               <td className={uiTable.numericCell}><MoneyText value={total.opening_amount} /></td>

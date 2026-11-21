@@ -193,6 +193,7 @@ export type ReindexResponse = { row_count: number; affected_tables: number };
 export type GeneratedColumnAlias = { generated_name: string; alias: string };
 import type { LinkMode } from "@/lib/linkMode";
 export type LinkedValueDefinition = { link_column: string; source_column: string; mode: LinkMode };
+export type ChildReferenceDefinition = { profile_name: string; table_name: string; link_column: string };
 export type TableColumnDefinition = {
   name: string;
   field_type?: string;
@@ -373,8 +374,7 @@ export const api = {
   getTableCatalog: (profileName?: string) => invoke<any>("get_table_catalog", { profileName }),
   getTableStructure: (profileName: string, tableName: string) => invoke<any>("get_table_structure", { profileName, tableName }),
   followCurrencySource: (profileName: string, tableName: string, currencyColumn: string, linkValue: string, isAccountNumber: boolean, storedLink: string, storedCurrency: string, paired: string, fill: "Unspecified" | "Manual" | "DefaultFromSource" | "LockedToSource", currentCurrency: string, amountsHeld: boolean) => invoke<FollowedCurrency>("follow_currency_source", { profileName, tableName, currencyColumn, linkValue, isAccountNumber, storedLink, storedCurrency, paired, fill, currentCurrency, amountsHeld }),
-  /** `childProfile` is where child tables are found; it defaults to `profileName`. */
-  getProfileDetails: (profileName: string, childProfile?: string) => invoke<any>("get_profile_details", { profileName, childProfile }),
+  getProfileDetails: (profileName: string) => invoke<any>("get_profile_details", { profileName }),
 
   getLastRecord: (profileName: string, tableName: string, navigationMode: "id" | "position") => invoke<any>("get_last_record", { profileName, tableName, navigationMode }),
   getRecord: (profileName: string, tableName: string, id: RecordId) => invoke<any>("get_record", { profileName, tableName, id: wireRecordId(id) }),

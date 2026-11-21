@@ -2,7 +2,7 @@ import { listAction } from "@/lib/keybindings";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
-import { api, type SearchField, type SearchHit } from "@/api/tauri";
+import { api, type ChildReferenceDefinition, type SearchField, type SearchHit } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,9 +22,8 @@ export type SearchOpenKind = "table" | "record";
 type TableResult = { name: string; profile: string; error: string; linksTo: string[] };
 type TableDetail = {
   name: string;
-  columns?: { name: string; field_type?: string }[];
+  columns?: { name: string; field_type?: string; child_reference?: ChildReferenceDefinition | null }[];
   row_display_columns?: string[];
-  child_references?: { table: string; column: string }[];
 };
 // Newest rows shown for the selected table, so a table is recognised by what it holds.
 const TABLE_SAMPLE_ROWS = 8;
@@ -228,10 +227,11 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   // Like the TUI's lists, a non-empty list always has a row selected, and that row is the one Enter opens.
   const tableCurrent = visibleTables.length > 0 ? Math.min(tableHighlight ?? 0, visibleTables.length - 1) : null;
   const selectedTable = tableCurrent === null ? null : visibleTables[tableCurrent];
-  const selectedTableDetail = selectedTable ? tableDetails[selectedTable.profile]?.find((table) => table.name === selectedTable.name) : undefined;
-
   // Column names and types come with the profile's details, fetched once per profile.
-  const selectedTableProfile = open && mode === "tables" ? selectedTable?.profile ?? "" : "";
+  const selectedTableProfile = open && mode === "tables"
+    ? selectedTable?.profile === "global" ? catalogProfile || "global" : selectedTable?.profile ?? ""
+    : "";
+  const selectedTableDetail = selectedTable ? tableDetails[selectedTableProfile]?.find((table) => table.name === selectedTable.name) : undefined;
   useEffect(() => {
     if (!selectedTableProfile || tableDetails[selectedTableProfile]) return;
     let cancelled = false;
@@ -263,11 +263,11 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   const sampleRows = selectedTableKey ? tableSamples[selectedTableKey] : undefined;
   // Every column of the table; before its details arrive, the keys the rows carry.
   const sampleColumns = selectedTableDetail?.columns?.length
-    ? selectedTableDetail.columns.map((column) => ({ name: column.name, fieldType: column.field_type ?? "text" }))
+    ? selectedTableDetail.columns.filter((column) => !column.child_reference).map((column) => ({ name: column.name, fieldType: column.field_type ?? "text" }))
     : [...new Set((sampleRows ?? []).flatMap((hit) => Object.keys(hitContent(hit))))].map((name) => ({ name, fieldType: "text" }));
   // Rows come newest first and a row's position is its number in the table, so the newest one's position is the row count.
   const tableRowCount = sampleRows?.length ? Number(sampleRows[0].position) || null : sampleRows ? 0 : null;
-  const linkedFrom = [...new Set((selectedTableDetail?.child_references ?? []).map((reference) => reference.table))];
+  const linkedFrom = [...new Set((selectedTableDetail?.columns ?? []).flatMap((column) => column.child_reference ? [column.child_reference.table_name] : []))];
 
   // A linked table is one step away: picking it puts its name in the filter, which selects it.
   function showTable(name: string) {
@@ -312,7 +312,8 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     if (!openRef.current || mode !== "data") return;
     const append = action === "more";
     const nextOffset = append ? resultsRef.current.length : 0;
-    const submitted = action === "search" ? { profile, query: [scopedFilter?.query, q.trim()].filter(Boolean).join(" "), table: tableFilter, fields } : submittedSearch;
+    const searchProfile = profile === "global" && fields.some((field) => field.kind === "child") ? catalogProfile || profile : profile;
+    const submitted = action === "search" ? { profile: searchProfile, query: [scopedFilter?.query, q.trim()].filter(Boolean).join(" "), table: tableFilter, fields } : submittedSearch;
     cancelDataRequests();
     if (!submitted) return;
     // Without a workspace, the line under the input says so.
@@ -545,7 +546,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                       </div>
                     ))}
                 </dl>
-                {sampleRows === undefined || (!selectedTableDetail && !tableDetails[selectedTable.profile]) ? (
+                {sampleRows === undefined || (!selectedTableDetail && !tableDetails[selectedTableProfile]) ? (
                   <p className="text-muted-foreground">{tr("common-loading")}</p>
                 ) : sampleRows === null ? null : (
                   // The table's columns as the header and its newest rows under them, so its shape and contents read at once.

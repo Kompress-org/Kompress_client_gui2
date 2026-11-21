@@ -1,6 +1,6 @@
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/lib/linkMode";
 import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
-import type { ConversionDefinition, LedgerPostingDefinition, TableDeletionPlan } from "@/api/tauri";
+import type { ChildReferenceDefinition, ConversionDefinition, LedgerPostingDefinition, TableDeletionPlan } from "@/api/tauri";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/components/design/LedgerPostingFields";
 import { actionIn } from "@/lib/keybindings";
 import { PageLayout } from "@/components/layout/PageLayout";
@@ -72,6 +72,8 @@ type DetailColumn = {
   read_only: boolean;
   generated_from: string;
   linked_value?: { link_column: string; source_column: string; mode: LinkMode };
+  child_reference?: ChildReferenceDefinition;
+  profile_scoped: boolean;
   renameable: boolean;
   required: boolean;
   required_by: string[];
@@ -136,6 +138,7 @@ function flagsFor(col: DetailColumn): string[] {
   if (col.quantity_ledger) flags.push(tr("column-flag-quantity-ledger"));
   if (col.unique) flags.push(tr("column-flag-unique"));
   if (col.read_only) flags.push(tr("column-flag-read-only"));
+  if (col.child_reference) flags.push(tr("column-flag-child-reference"));
   if (col.linked_value) flags.push(tr("builder-from-type"), tr(linkedValueModeLabelKey(col.linked_value.mode)), tr("column-flag-generated-from", { source: `${col.linked_value.link_column} → ${col.linked_value.source_column}` }));
   else if (col.generated_from) flags.push(tr("column-flag-generated-from", { source: col.generated_from }));
   else if (col.generated) flags.push(tr("column-flag-generated"));
@@ -154,6 +157,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const canManageTables = canManage(auth.permissions, STRUCT_TABLE);
   const ws = useWorkspace();
   const profile = profileSettings ? ws.selectedProfile : ws.selectedProfileForTable || ws.selectedProfile;
+  const presentationProfile = profile === "global" ? ws.selectedProfile || profile : profile;
   const table = profileSettings ? "" : ws.selectedTable;
   const loadRequest = useRef(0);
 
@@ -262,7 +266,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const normalizedDeleteProfileConfirmation = normalizeDeleteConfirmation(deleteProfileConfirmation);
   const normalizedDeleteProfileTarget = normalizeDeleteConfirmation(profile);
 
-  const featuresLoaded = featureTable?.key === JSON.stringify([profile, table]);
+  const featuresLoaded = featureTable?.key === JSON.stringify([presentationProfile, table]);
   const supports = (feature: CatalogFeature) => featuresLoaded && supportsCatalogFeature(featureTable!, feature);
   const canAddColumns = supports(CatalogFeature.AddColumns);
   const canReplaceDefinition = supports(CatalogFeature.ReplaceDefinition);
@@ -274,10 +278,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const canSetRowDisplay = supports(CatalogFeature.RowDisplayColumns);
   const canSetIndexes = supports(CatalogFeature.Indexes);
   const canDeleteTable = supports(CatalogFeature.DeleteTable);
-  const uniqueCandidates = columns.filter((column) => column.unique || (!column.system && !column.generated
+  const uniqueCandidates = columns.filter((column) => !column.child_reference && (column.unique || (!column.system && !column.generated
     && !column.generated_from && !column.linked_value && !column.quantity_ledger
     && !!(columnTypeMeta[column.field_type.trim().toLowerCase()]?.allows_unique
-      ?? columnTypeMeta[column.field_type.trim().toLowerCase()]?.allowsUnique)));
+      ?? columnTypeMeta[column.field_type.trim().toLowerCase()]?.allowsUnique))));
   const canSetDataEntry = supports(CatalogFeature.WriteRows)
     && (canManageTables || permitsTable(auth.permissions, profile, table, "read"));
   const hasColumnSettings = canAddColumns || canReplaceDefinition || canRequireColumns;
@@ -307,10 +311,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }, [profile, table, visibleTab, canDeleteTable, deletionPlanKey]);
 
   const editingPhysicalDefinition = visibleTab === "physical" && canReplaceDefinition && !hasData;
-  const physicalOriginal = useMemo(() => initialPhysicalEntries(columns), [columns]);
+  const physicalOriginal = useMemo(() => initialPhysicalEntries(columns.filter((column) => !column.child_reference)), [columns]);
   const physicalRetainedIds = new Set(physicalRows.filter((row) => row.kind === "existing").map((row) => row.column.column_id));
   const formExistingColumns = editingPhysicalDefinition
-    ? columns.filter((column) => physicalRetainedIds.has(physicalRoot(column, columns).column_id)) : columns;
+    ? columns.filter((column) => !column.child_reference && physicalRetainedIds.has(physicalRoot(column, columns).column_id))
+    : columns.filter((column) => !column.child_reference);
   const formPendingColumns = editingPhysicalDefinition
     ? physicalRows.filter((row) => row.kind === "new").map((row) => row.column) : staged;
   const formRequiredDates = [...formExistingColumns, ...formPendingColumns]
@@ -327,7 +332,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       || columns.some((column) => column.renameable && (stagedAliases[column.column_id] ?? column.name) !== column.name);
   }, [columns, presentationColumns, stagedAliases]);
   const rowDisplayCandidates = useMemo(
-    () => columns.filter((column) => !column.system && !column.hidden_from_forms),
+    () => columns.filter((column) => !column.system && !column.hidden_from_forms && !column.child_reference),
     [columns],
   );
   const rowDisplayDirty = useMemo(
@@ -461,7 +466,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setError("");
     try {
       const [details, types, catalog] = await Promise.all([
-        api.getProfileDetails(profile),
+        api.getProfileDetails(presentationProfile),
         api.listColumnTypes(),
         api.getTableCatalog(profile),
       ]);
@@ -548,11 +553,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       const loadedIndexes: string[] = detail.indexes ?? [];
       const rowDisplayColumnNames = new Set<string>(loadedRowDisplayColumns);
       const rawCols: any[] = detail.columns ?? [];
-      const structure: any = await api.getTableStructure(profile, table).catch(() => null);
+      const structure: any = await api.getTableStructure(presentationProfile, table).catch(() => null);
+      if (request !== loadRequest.current) return;
+      const localTables = new Set((details.tables ?? []).filter((candidate: any) => !candidate.global).map((candidate: any) => candidate.name));
       const cols: DetailColumn[] = rawCols.map((col: any, idx: number) => {
         const b = behaviors[col.name] ?? {};
         const structureColumn = (structure?.columns ?? []).find((candidate: any) => candidate.name === col.name);
         const optionValueAliases: any[] = b.option_value_aliases ?? b.optionValueAliases ?? [];
+        const childReference: ChildReferenceDefinition | undefined = col.child_reference ?? undefined;
         return {
           column_id: String(b.column_id ?? b.columnId ?? col.column_id ?? col.columnId ?? idx + 1),
           name: col.name,
@@ -569,13 +577,15 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           read_only: !!(structureColumn?.read_only ?? col.read_only ?? col.readOnly ?? b.read_only ?? b.readOnly),
           generated_from: String(b.generated_from ?? b.generatedFrom ?? col.generated_from ?? ""),
           linked_value: col.linked_value ?? undefined,
+          child_reference: childReference,
+          profile_scoped: !!detail.global && !!childReference && localTables.has(childReference.table_name),
           system: !!b.system,
           renameable: !!b.renameable,
           required: !!col.required,
           required_by: b.required_by ?? [],
           unique: !!col.unique,
           position: idx,
-          removable: !b.system && (!!col.linked_value || (!b.read_only && !b.readOnly && !b.generated)),
+          removable: !childReference && !b.system && (!!col.linked_value || (!b.read_only && !b.readOnly && !b.generated)),
           selected_for_removal: false,
           hidden_from_forms: !!(b.hidden_from_forms ?? b.hiddenFromForms),
           row_display: rowDisplayColumnNames.has(col.name),
@@ -586,7 +596,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         };
       });
       setColumns(cols);
-      setPhysicalRows(initialPhysicalEntries(cols));
+      setPhysicalRows(initialPhysicalEntries(cols.filter((column) => !column.child_reference)));
       setPhysicalDirty(false);
       setStagedAliases(Object.fromEntries(cols.map((column) => [column.column_id, column.name])));
       setStagedColumnOrder(cols.map((column) => column.column_id));
@@ -600,7 +610,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         col.column_id,
         Object.fromEntries(col.option_value_aliases.map((option) => [option.value, option.alias])),
       ])));
-      setFeatureTable({ key: JSON.stringify([profile, table]), catalog_features: detail.catalog_features });
+      setFeatureTable({ key: JSON.stringify([presentationProfile, table]), catalog_features: detail.catalog_features });
     } catch (e: any) {
       if (request !== loadRequest.current) return;
       setError(translateError(e));
@@ -661,7 +671,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile, table]);
+  }, [profile, presentationProfile, table]);
 
   function stageColumn() {
     if (!canAddColumn) return;
@@ -937,11 +947,16 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setStagedColumnOrder((current) => {
       const idx = current.indexOf(id);
       const target = idx + delta;
-      if (idx < 0 || target < 0 || target >= current.length) return current;
+      if (idx < 0 || target < 0 || target >= current.length || !samePresentationScope(id, current[target])) return current;
       const ordered = [...current];
       [ordered[idx], ordered[target]] = [ordered[target], ordered[idx]];
       return ordered;
     });
+  }
+
+  function samePresentationScope(from: string, to: string) {
+    return columns.find((column) => column.column_id === from)?.profile_scoped
+      === columns.find((column) => column.column_id === to)?.profile_scoped;
   }
 
   function resetPresentation() {
@@ -962,7 +977,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setError("");
     try {
       const res: any = await api.setColumnPresentation({
-        profile_name: profile,
+        profile_name: presentationProfile,
         table_name: table,
         columns: presentationColumns.map((column) => ({
           column_id: Number(column.column_id),
@@ -1049,7 +1064,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   async function saveColumnUnique(column: DetailColumn) {
-    if (!canSetIndexes) return;
+    if (!canSetIndexes || column.child_reference) return;
     const unique = stagedUnique[column.column_id] ?? column.unique;
     if (unique === column.unique) return;
     setBusy(true);
@@ -1079,7 +1094,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   async function saveColumnRequired(column: DetailColumn) {
-    if (!canRequireColumns) return;
+    if (!canRequireColumns || column.child_reference) return;
     const required = stagedRequired[column.column_id] ?? column.required;
     if (required === column.required) return;
     setBusy(true);
@@ -1109,7 +1124,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   async function saveColumnLedgerPostings(column: DetailColumn) {
-    if (busy || !canReplaceDefinition || ledgerEditor?.columnId !== column.column_id) return;
+    if (busy || !canReplaceDefinition || column.child_reference || ledgerEditor?.columnId !== column.column_id) return;
     const draft = ledgerEditor.postings;
     const affectedTables = new Set<string>(hasData ? [table] : []);
     for (const posting of [...column.ledger_postings, ...draft]) {
@@ -1167,6 +1182,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     event: ReactPointerEvent<HTMLButtonElement>,
     columnId: string,
     updateOrder: (reorder: (current: string[]) => string[]) => void = setStagedColumnOrder,
+    canDropOn?: (id: string) => boolean,
   ) {
     if (event.button !== 0 || busy) return;
     event.preventDefault();
@@ -1199,7 +1215,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       const hovered = document.elementFromPoint(pointer.clientX, pointer.clientY)?.closest<HTMLElement>("[data-reorder-column]");
       const id = hovered?.dataset.reorderColumn;
       const rect = hovered?.getBoundingClientRect();
-      target = id && rect && id !== columnId ? { id, after: pointer.clientY > rect.top + rect.height / 2 } : null;
+      target = id && rect && id !== columnId && (!canDropOn || canDropOn(id)) ? { id, after: pointer.clientY > rect.top + rect.height / 2 } : null;
       setColumnDropTarget(target);
     };
     const cleanup = () => {
@@ -1241,7 +1257,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   async function saveOptionAliases(col: DetailColumn) {
-    if (!canAliasOptions) return;
+    if (!canAliasOptions || col.child_reference) return;
     const aliases = col.option_value_aliases.map((option) => ({
       value: option.value,
       alias: (stagedOptionAliases[col.column_id]?.[option.value] ?? option.alias).trim(),
@@ -1286,7 +1302,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setError("");
     try {
       const res: any = await api.setColumnFormVisibility({
-        profile_name: profile,
+        profile_name: presentationProfile,
         table_name: table,
         column_id: Number(col.column_id),
         hidden_from_forms: hiddenFromForms,
@@ -1935,7 +1951,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       >
 
         {!profileSettings && canConfigureSingleEntry && <TabsContent value="single-entry">
-          {!busy && singleEntryTable && <SingleEntryWorkflowEditor key={`${profile}/${table}/${singleEntryTable.id}`} profile={profile} tableId={singleEntryTable.id} columns={columns} />}
+          {!busy && singleEntryTable && <SingleEntryWorkflowEditor key={`${profile}/${table}/${singleEntryTable.id}`} profile={profile} tableId={singleEntryTable.id} columns={formExistingColumns} />}
         </TabsContent>}
 
         {profileSettings && <TabsContent value="modules">
@@ -2047,7 +2063,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         >
                           <Checkbox
                             checked={automatic || stagedTableIndexes.includes(column.name)}
-                            disabled={busy || !canSetIndexes || automatic || !!column.linked_value}
+                            disabled={busy || !canSetIndexes || automatic || !!column.linked_value || !!column.child_reference}
                             onCheckedChange={() => toggleTableIndex(column.name)}
                           />
                           <code
@@ -2114,7 +2130,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     const flags = flagsFor(col);
                     const sourceType = col.field_type.trim().toLowerCase();
                     // The editor opens on a column that posts, or that has a linked ledger it could post into.
-                    const canPost = !isGlobalTable && POSTABLE_TYPES.has(sourceType)
+                    const canPost = !isGlobalTable && !col.child_reference && POSTABLE_TYPES.has(sourceType)
                       && !col.quantity_ledger && !col.boolean_ledger && !col.linked_value
                       && (col.ledger_postings.length > 0 || ledgerPushOptions({ canPost: true, sourceType, currency: col.currency.trim().toUpperCase(),
                         links: existingLedgerLinks, targetTables: ledgerTargetTables }).some((option) => option.link !== null));
@@ -2139,7 +2155,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                           {col.name}
                         </span>
                         <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:flex-1">
-                          {col.field_type}
+                          {col.child_reference ? `${col.child_reference.table_name} → ${col.child_reference.link_column}` : col.field_type}
                           {col.sql_type ? tr("dynamic-sql-type", { sql_type: col.sql_type }) : ""}
                         </span>
                         <span className="flex max-w-full flex-wrap gap-1 md:max-w-[260px]">
@@ -2230,7 +2246,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 </CardHeader>
                 <CardContent className="space-y-2">
                   {columns.filter((column) => !column.system).map((column) => {
-                    const locked = !column.linked_value && (column.generated || !!column.generated_from);
+                    const locked = !!column.child_reference || !column.linked_value && (column.generated || !!column.generated_from);
                     const required = stagedRequired[column.column_id] ?? column.required;
                     const changed = required !== column.required;
                     const cannotEnableWhileHidden = !column.required && column.hidden_from_forms;
@@ -2436,7 +2452,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     disabled={busy || !canPresentColumns}
                     title={tr("gui-presentation-drag-column")}
                     aria-label={tr("gui-presentation-drag-column")}
-                    onPointerDown={(event) => beginColumnDrag(event, col.column_id)}
+                    onPointerDown={(event) => beginColumnDrag(event, col.column_id, setStagedColumnOrder, (id) => samePresentationScope(col.column_id, id))}
                   >
                     <GripVertical />
                   </Button>
@@ -2444,7 +2460,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     {col.name}
                   </span>
                   <div className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">
-                    {col.linked_value ? `${tr("builder-from-type")} · ${tr(linkedValueModeLabelKey(col.linked_value.mode))}` : `${col.field_type}${col.field_type.startsWith("link(") ? ` · ${tr(linkModeLabelKey(col.link_mode))}` : ""}`}
+                    {col.child_reference ? `${tr("column-flag-child-reference")} · ${col.child_reference.table_name} → ${col.child_reference.link_column}`
+                      : col.linked_value ? `${tr("builder-from-type")} · ${tr(linkedValueModeLabelKey(col.linked_value.mode))}` : `${col.field_type}${col.field_type.startsWith("link(") ? ` · ${tr(linkModeLabelKey(col.link_mode))}` : ""}`}
                   </div>
                   <Input
                     value={stagedAliases[col.column_id] ?? col.name}
@@ -2467,7 +2484,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     <Button
                       size="icon"
                       variant="ghost"
-                      disabled={busy || idx === 0}
+                      disabled={busy || idx === 0 || presentationColumns[idx - 1].profile_scoped !== col.profile_scoped}
                       onClick={() => moveColumn(col.column_id, -1)}
                     >
                       <ArrowUp />
@@ -2475,13 +2492,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     <Button
                       size="icon"
                       variant="ghost"
-                      disabled={busy || idx === presentationColumns.length - 1}
+                      disabled={busy || idx === presentationColumns.length - 1 || presentationColumns[idx + 1].profile_scoped !== col.profile_scoped}
                       onClick={() => moveColumn(col.column_id, 1)}
                     >
                       <ArrowDown />
                     </Button>
                   </div>
-                  {canAliasOptions && col.option_value_aliases.length > 0 && (
+                  {canAliasOptions && !col.child_reference && col.option_value_aliases.length > 0 && (
                     <div className="w-full space-y-2 border-t pt-3">
                       <div>
                         <p className="flex items-center gap-1.5 text-sm font-medium">{tr("option-value-aliases")}<Hint id="option-value-aliases-description" /></p>

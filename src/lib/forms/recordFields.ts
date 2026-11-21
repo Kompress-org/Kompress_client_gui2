@@ -21,9 +21,9 @@ export function buildRecordFieldDefinitions(
 ): FieldDefinition[] {
   const tableDetail = (profileDetails?.tables ?? []).find((table: any) => table.name === tableName);
   const columnBehaviors: Record<string, any> = tableDetail?.column_behaviors ?? tableDetail?.columnBehaviors ?? {};
-  const currentTypes: Record<string, string> = {};
+  const detailColumns = new Map<string, any>();
   for (const column of tableDetail?.columns ?? []) {
-    if (column.name) currentTypes[column.name] = column.field_type ?? column.fieldType ?? "";
+    if (column.name) detailColumns.set(column.name, column);
   }
 
   const projections = new Map<string, { linkColumn: string; sourceColumn: string }>();
@@ -40,7 +40,26 @@ export function buildRecordFieldDefinitions(
     const hiddenFromForms = behavior?.hidden_from_forms ?? behavior?.hiddenFromForms ?? false;
     if (hiddenFromForms) continue;
     if (SYSTEM_COLUMNS.has(column.name)) continue;
-    const logicalType = currentTypes[column.name] ?? column.field_type ?? "";
+    const tableDetailColumn = detailColumns.get(column.name);
+    const logicalType = tableDetailColumn?.field_type ?? tableDetailColumn?.fieldType ?? column.field_type ?? column.fieldType ?? "";
+    const childRef = column.child_reference ?? column.childReference ?? tableDetailColumn?.child_reference ?? tableDetailColumn?.childReference;
+    if (childRef) {
+      definitions.push({
+        originalDisplayName: column.name,
+        displayName: `${column.name}${tr("record-field-children-suffix")}`,
+        dataKey: column.name,
+        fieldType: logicalType || "child_reference",
+        dataType: "count",
+        childReference: {
+          table: childRef.table_name ?? childRef.tableName,
+          column: childRef.link_column ?? childRef.linkColumn,
+          profile: childRef.profile_name ?? childRef.profileName,
+        },
+        isLink: false,
+        isComputed: true,
+      });
+      continue;
+    }
     const generatedFrom = behavior?.generated_from ?? behavior?.generatedFrom
       ?? column.generated_from ?? column.generatedFrom;
     // Tauri parses the column type. An account number is never a link: the
@@ -89,7 +108,8 @@ export function buildRecordFieldDefinitions(
   }
 
   for (const definition of definitions) {
-    const declaration = tableDetail?.columns?.find((column: any) => column.name === definition.dataKey);
+    if (definition.childReference) continue;
+    const declaration = detailColumns.get(definition.dataKey);
     const dateColumn = declaration?.conversion?.date_column;
     const amountColumn = columns.find((column: any) => column.name === definition.dataKey);
     const currencyColumn = amountColumn?.currency_column;
@@ -113,18 +133,6 @@ export function buildRecordFieldDefinitions(
         isComputed: true,
       });
     }
-  }
-
-  for (const { table, column, profile } of tableDetail?.child_references ?? []) {
-    definitions.push({
-      originalDisplayName: table,
-      displayName: `${table}${tr("record-field-children-suffix")}`,
-      dataKey: `__child_${table}_${column}`,
-      dataType: "count",
-      childReference: { table, column, profile },
-      isLink: false,
-      isComputed: true,
-    });
   }
 
   for (const companion of definitions.filter((field) => field.companySource)) {

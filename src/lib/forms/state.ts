@@ -351,17 +351,8 @@ export type GoToDefinition =
   | { kind: "childRow"; path: string; foreignKey: string; parentId: number };
 
 export function resolveGoToDefinition(state: FormStateShape, fieldIndex: number): GoToDefinition | null {
-  // child reference
-  if (state.childReferenceFields.has(fieldIndex)) {
-    if (!state.id) return null;
-    // child table name is encoded in the field's dataKey or displayName; caller should map via
-    // state.fields[fieldIndex].dataKey convention "__child_<table>" — fall back to dataKey
-    const childTable = state.fields[fieldIndex].dataKey.replace(/^__child_/, "") || state.fields[fieldIndex].dataKey;
-    // foreign key is not stored in this shape; caller passes it when constructing child fields
-    return null; // needs child meta — handled in RecordPage where child table map is known
-  }
   const field = state.fields[fieldIndex];
-  if (!field?.isLink || !field.linkTargetTable) return null;
+  if (!field || field.childReference || !field.isLink || !field.linkTargetTable) return null;
   const path = `${state.profileName}/${field.linkTargetTable}`;
   const raw = (state.values[fieldIndex] ?? "").trim();
   if (raw === "") return { kind: "newRow", path };

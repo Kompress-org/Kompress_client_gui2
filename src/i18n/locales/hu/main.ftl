@@ -158,6 +158,7 @@ column-flag-unique = egyedi
 column-flag-quantity-ledger = mennyiségi nyilvántartás
 column-flag-half-up = féltől felfelé
 column-flag-read-only = csak olvasható
+column-flag-child-reference = alárendelt rekordok hivatkozása
 column-flag-generated = generált
 column-flag-generated-from = generálás forrása: { $source }
 column-linked-value-source = { $table }.{ $column }, { $link } kapcsolaton át

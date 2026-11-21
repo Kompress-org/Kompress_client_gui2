@@ -20,8 +20,8 @@ test("bindings retain exact column identities and reject ambiguous roles", () =>
 test("setup guidance follows column identities and required/script metadata", () => {
   const binding = { table_id: "1", state_column_id: "2", customer_column_id: "3", total_column_id: "4", kind: DocumentKind.Quote, line_link_column_ids: [] };
   const table: Table = { id: "1", name: "offers", columns: [
-    { id: "3", name: "Renamed customer", field_type: "link(clients)", linked_table_id: "10", required: true, calculated: false, currency: "" },
-    { id: "4", name: "Agreed amount", field_type: "MONEY", linked_table_id: "", required: false, calculated: true, currency: "EUR" },
+    { id: "3", name: "Renamed customer", field_type: "link(clients)", linked_table_id: "10", required: true, required_by: [], calculated: false, currency: "" },
+    { id: "4", name: "Agreed amount", field_type: "MONEY", linked_table_id: "", required: false, required_by: [], calculated: true, currency: "EUR" },
   ] };
   assert.deepEqual(businessSetupIssues(binding, table), []);
   assert.deepEqual(businessSetupWarnings(binding, table), []);

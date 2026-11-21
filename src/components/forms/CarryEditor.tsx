@@ -158,7 +158,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     setRuleOptions({});
     if (!target) return;
     let cancelled = false;
-    const fieldTypes = Object.fromEntries(target.fields.flatMap((field) => field.fieldType ? [[field.dataKey, field.fieldType]] : []));
+    const fieldTypes = Object.fromEntries(target.fields.flatMap((field) => field.fieldType && !field.childReference ? [[field.dataKey, field.fieldType]] : []));
     api.carryRuleOptions(fieldTypes)
       .then((options) => { if (!cancelled) setRuleOptions(options); })
       .catch((cause) => { if (!cancelled) setError(translateError(cause)); });
