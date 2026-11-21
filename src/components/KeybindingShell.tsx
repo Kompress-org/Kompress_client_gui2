@@ -28,7 +28,7 @@ export function KeybindingShell() {
   useEffect(() => {
     const close = async () => {
       if (pathname !== "/record") {
-        if (await confirmDiscardUnsavedChanges(document.querySelector("[data-dirty='true']") !== null)) nav(-1);
+        if (await confirmDiscardUnsavedChanges()) nav(-1);
         return;
       }
       const ws = useWorkspace.getState();

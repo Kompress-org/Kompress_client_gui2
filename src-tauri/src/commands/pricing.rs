@@ -209,13 +209,12 @@ pub async fn create_pricing_tables(
         },
     )
     .map_err(command_error)?;
-    response_json(
-        pricing
-            .create_pricing_tables(request)
-            .await
-            .map_err(command_error)?
-            .into_inner(),
-    )
+    let response = pricing
+        .create_pricing_tables(request)
+        .await
+        .map_err(command_error)?;
+    state.table_structures.clear();
+    response_json(response.into_inner())
 }
 
 #[tauri::command]
@@ -229,7 +228,7 @@ pub async fn preview_pricing(
     conversions: Vec<ConversionInput>,
 ) -> Result<serde_json::Value, String> {
     let mut client = client(&state)?;
-    let row = super::record::prepare_record(&mut client, profile_name, table_name, data).await?;
+    let row = super::record::prepare_record(&state, &mut client, profile_name, table_name, data).await?;
     let conversions = conversions
         .into_iter()
         .map(|input| {

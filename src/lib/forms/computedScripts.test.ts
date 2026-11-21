@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
-import { applyScriptPreview, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, resetScriptOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, scriptPreviewInput } from "./computedScripts.ts";
+import { applyScriptPreview, hasVisibleScriptOverride, initializeScriptOverrides, keepCleanAfterPreview, markScriptOverride, resetScriptOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, scriptPreviewInput } from "./computedScripts.ts";
 
 import { loadSource } from "../../test/loadSource.ts";
 import { ScriptEnforcement } from "../scriptEnforcement.ts";
@@ -278,4 +278,29 @@ test("stored historical override keeps its recorded expected value while reset r
   resetScriptOverride(afterDrift, 1);
   assert.equal(afterDrift.values[1], "12.00");
   assert.deepEqual(afterDrift.scriptOverrides, {});
+});
+
+test("a newer calculation on a row without edits keeps it without edits", () => {
+  const clean = { ...form(), values: ["1", "2", "7", ""], hasUnsavedChanges: false };
+  const input = scriptPreviewInput(clean, scripts, "editor")!;
+  const next = applyScriptPreview(clean, scripts, "editor", input, { total: "5" });
+  keepCleanAfterPreview(clean, next);
+  assert.equal(next.values[1], "5");
+  assert.deepEqual(next.baselineValues, ["1", "5", "7", ""]);
+  assert.deepEqual(clean.baselineValues, ["1", "2", "7", ""]);
+});
+
+test("a calculation on an edited row leaves its baseline alone", () => {
+  const edited = form("4");
+  const input = scriptPreviewInput(edited, scripts, "editor")!;
+  const next = applyScriptPreview(edited, scripts, "editor", input, { total: "5" });
+  keepCleanAfterPreview(edited, next);
+  assert.equal(next.baselineValues, edited.baselineValues);
+});
+
+test("a clean row adopts only read-only calculated fields", () => {
+  const clean = { ...form(), values: ["1", "2", "7", ""], hasUnsavedChanges: false };
+  const next = { ...clean, values: ["3", "5", "7", ""] };
+  keepCleanAfterPreview(clean, next);
+  assert.deepEqual(next.baselineValues, ["1", "5", "7", ""]);
 });

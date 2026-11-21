@@ -3,7 +3,7 @@ import { formatFieldValue } from "@/lib/temporal";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { api, type CarryRulesResponse } from "@/api/tauri";
-import { useAuth, useCarryRulesUpdate } from "@/stores/app";
+import { useAuth, useCarryRulesUpdate, useWorkspace } from "@/stores/app";
 import { GripVertical, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/ui/hint";
@@ -315,6 +315,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
         : { carry: await api.resetMyCarryRules(ownerProfile, viewTable), written_row_version: null };
       const { effective, defaults_changed } = result.carry;
       useCarryRulesUpdate.setState({ latest: { serverId: auth.serverId, userId: auth.userId, profile: ownerProfile, table: viewTable, carry: { effective, defaults_changed } } });
+      useWorkspace.getState().bumpSchemaRevision();
       if (sourceRequest.current !== request) return;
       setCarry(result.carry);
       setWorking(transfersFor(result.carry, scope));

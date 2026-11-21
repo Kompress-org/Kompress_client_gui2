@@ -1,8 +1,9 @@
 import { listAction } from "@/lib/keybindings";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
+import { useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useId, useRef, useState } from "react";
-import { api, type ChildReferenceDefinition, type SearchField, type SearchHit } from "@/api/tauri";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { api, type SearchField, type SearchHit } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,17 +15,13 @@ import { assessSearchHit, responseMatchesSearchHit, type SearchHitAssessment } f
 import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
 import { tableProfile, profileMetadataError } from "@/lib/forms/tableTarget";
 import { formatFieldValue } from "@/lib/temporal";
+import { workspaceTableName } from "@/lib/workspaceCache";
 
 const PAGE_SIZE = 50;
 export type SearchMode = "tables" | "data";
 type SearchAction = "search" | "retry" | "more";
 export type SearchOpenKind = "table" | "record";
 type TableResult = { name: string; profile: string; error: string; linksTo: string[] };
-type TableDetail = {
-  name: string;
-  columns?: { name: string; field_type?: string; child_reference?: ChildReferenceDefinition | null }[];
-  row_display_columns?: string[];
-};
 // Newest rows shown for the selected table, so a table is recognised by what it holds.
 const TABLE_SAMPLE_ROWS = 8;
 export type SearchQuery = { profile: string; query: string; table: string; fields: SearchField[] };
@@ -73,23 +70,30 @@ type RecordSearchProps = {
 
 export function RecordSearch({ profile, catalogProfile, initialTable, requestedMode, open, onRecordOpened, narrowTable, onNarrow, activeFilter }: RecordSearchProps) {
   const ws = useWorkspace();
-  const [mode, setMode] = useState<SearchMode>(initialTable ? "data" : "tables");
+  const session = useWorkspaceSession();
+  const modeRequest = open ? requestedMode : null;
+  const [previousModeRequest, setPreviousModeRequest] = useState(modeRequest);
+  const [mode, setMode] = useState<SearchMode>(modeRequest ?? (initialTable ? "data" : "tables"));
+  if (previousModeRequest !== modeRequest) {
+    setPreviousModeRequest(modeRequest);
+    if (modeRequest) setMode(modeRequest);
+  }
   const [tableQuery, setTableQuery] = useState("");
-  const [tableResults, setTableResults] = useState<TableResult[]>([]);
-  const [tableLoading, setTableLoading] = useState(false);
   const [tableError, setTableError] = useState("");
   const [tableHighlight, setTableHighlight] = useState<number | null>(null);
-  const [tableDetails, setTableDetails] = useState<Record<string, TableDetail[]>>({});
   const [tableSamples, setTableSamples] = useState<Record<string, SearchHit[] | null>>({});
   const [q, setQ] = useState("");
   const [tableFilter, setTableFilter] = useState<string>(initialTable || "__all__");
-  const [tables, setTables] = useState<string[]>([]);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [submittedSearch, setSubmittedSearch] = useState<SearchQuery | null>(null);
   const [validatingKey, setValidatingKey] = useState<string | null>(null);
-  const [catalogError, setCatalogError] = useState("");
-  const [catalogLoading, setCatalogLoading] = useState(false);
-  const [catalogRetry, setCatalogRetry] = useState(0);
+  const activeCatalogProfile = mode === "tables" ? catalogProfile : profile;
+  const catalog = useMemo(() => activeCatalogProfile ? session?.tableCatalog(activeCatalogProfile) : undefined, [session, activeCatalogProfile]);
+  const catalogTables = useWorkspaceResource(catalog);
+  const [catalogFailure, setCatalogFailure] = useState<{ catalog: typeof catalog; error: string }>();
+  const catalogError = catalogFailure?.catalog === catalog ? catalogFailure?.error : undefined;
+  const catalogLoading = !!catalog && catalogTables === undefined && !catalogError;
+  const tableLoading = mode === "tables" && catalogLoading;
   const [hasMore, setHasMore] = useState(false);
   const [totalHint, setTotalHint] = useState("");
   const [loading, setLoading] = useState(false);
@@ -98,7 +102,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   const resultsId = useId();
   const searchSequence = useRef(0);
   const validationSequence = useRef(0);
-  const tableSequence = useRef(0);
+  const catalogSequence = useRef(0);
   const scopeChosen = useRef(false);
   const openRef = useRef(open);
   openRef.current = open;
@@ -108,7 +112,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
 
   const inputRef = useRef<HTMLInputElement>(null);
   const tableInputRef = useRef<HTMLInputElement>(null);
-  const recordFormatting = useRecordFormatting(profile);
+  const recordFormatting = useRecordFormatting(open && mode === "data" ? profile : "");
 
   const scopedFilter = tableFilter === narrowTable ? activeFilter : null;
   const fields = scopedFilter?.fields ?? [];
@@ -135,13 +139,12 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     return () => {
       searchSequence.current += 1;
       validationSequence.current += 1;
-      tableSequence.current += 1;
     };
   }, [open, mode]);
 
   useEffect(() => {
     cancelDataRequests();
-    setTableLoading(false);
+    setTableError("");
   }, [open, mode]);
 
   useEffect(() => {
@@ -168,55 +171,36 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     document.getElementById(`${resultsId}-result-${current}`)?.scrollIntoView({ block: "nearest" });
   }, [open, mode, current, resultsId]);
 
-  useEffect(() => {
-    if (!open || mode !== "data" || !profile) return;
-    let cancelled = false;
-    setCatalogLoading(true);
-    setCatalogError("");
-    api.getTableCatalog(profile).then((res: any) => {
-      if (cancelled) return;
-      const list: string[] = (res.tables ?? []).map((t: any) => t.name ?? t.table_name).filter(Boolean);
-      setTables([...new Set(list)].sort());
-    }).catch((cause) => {
-      if (!cancelled) setCatalogError(translateError(cause));
-    }).finally(() => {
-      if (!cancelled) setCatalogLoading(false);
-    });
-    return () => { cancelled = true; };
-  }, [open, mode, profile, catalogRetry]);
-
-  async function loadTableResults() {
-    const requestId = ++tableSequence.current;
-    if (!catalogProfile) { setTableError(tr("msg-choose-a-workspace-first-home-workspace")); return; }
-    setTableLoading(true);
-    setTableHighlight(null);
-    setTableError("");
+  const loadCatalog = useCallback(async (force = false) => {
+    if (!catalog) return;
+    const requestId = ++catalogSequence.current;
+    setCatalogFailure(undefined);
     try {
-      const response: any = await api.getTableCatalog(catalogProfile);
-      if (requestId !== tableSequence.current || !openRef.current) return;
-      const catalog: any[] = response.tables ?? response ?? [];
-      const targets: TableResult[] = catalog.map((table) => {
-        const name = String(table.name ?? table.table_name ?? table.id ?? "");
-        const resolution = tableProfile(table, catalogProfile);
-        return {
-          name,
-          profile: resolution.profile,
-          error: resolution.conflict || resolution.malformed ? profileMetadataError(name, resolution) : "",
-          linksTo: [...new Set((table.depends_on ?? table.dependsOn ?? []).map((dependency: any) => String(dependency.table_name ?? dependency.tableName ?? "")).filter(Boolean))] as string[],
-        };
-      }).filter((table) => table.name).sort((a, b) => a.name.localeCompare(b.name));
-      setTableResults(targets);
+      await catalog.fetch({ force });
     } catch (cause) {
-      if (requestId === tableSequence.current && openRef.current) setTableError(translateError(cause));
-    } finally {
-      if (requestId === tableSequence.current) setTableLoading(false);
+      if (requestId === catalogSequence.current && openRef.current && (force || catalog.get() === undefined)) {
+        setCatalogFailure({ catalog, error: translateError(cause) });
+      }
     }
-  }
+  }, [catalog]);
 
   useEffect(() => {
-    if (open && mode === "tables") void loadTableResults();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, mode, catalogProfile]);
+    if (open) void loadCatalog();
+    return () => { catalogSequence.current += 1; };
+  }, [open, mode, loadCatalog]);
+
+  const tables = useMemo(() => mode === "data" ? [...new Set((catalogTables ?? []).map(workspaceTableName).filter(Boolean))].sort() : [], [mode, catalogTables]);
+  const tableResults = useMemo(() => (mode === "tables" ? catalogTables ?? [] : []).map((table): TableResult => {
+    const name = workspaceTableName(table);
+    const resolution = tableProfile(table, catalogProfile);
+    return {
+      name,
+      profile: resolution.profile,
+      error: resolution.conflict || resolution.malformed ? profileMetadataError(name, resolution) : "",
+      linksTo: [...new Set((table.depends_on ?? table.dependsOn ?? []).map((dependency) => typeof dependency === "string" ? dependency : dependency.table_name ?? dependency.tableName ?? "").filter(Boolean))],
+    };
+  }).filter((table) => table.name).sort((a, b) => a.name.localeCompare(b.name)), [mode, catalogTables, catalogProfile]);
+  const tableMessage = tableError || catalogError || (!catalogProfile ? tr("msg-choose-a-workspace-first-home-workspace") : "");
 
   const typedTable = tableQuery.trim().toLocaleLowerCase();
   // The table named exactly as typed comes first, then names starting with it, then the rest that contain it.
@@ -231,18 +215,20 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   const selectedTableProfile = open && mode === "tables"
     ? selectedTable?.profile === "global" ? catalogProfile || "global" : selectedTable?.profile ?? ""
     : "";
-  const selectedTableDetail = selectedTable ? tableDetails[selectedTableProfile]?.find((table) => table.name === selectedTable.name) : undefined;
+  const detailResource = useMemo(() => selectedTableProfile ? session?.profileDetails(selectedTableProfile) : undefined, [session, selectedTableProfile]);
+  const details = useWorkspaceResource(detailResource);
+  const [failedDetails, setFailedDetails] = useState<typeof detailResource>();
+  const detailsLoading = !!detailResource && details === undefined && failedDetails !== detailResource;
+  const selectedTableDetail = details?.tables?.find((table) => table.name === selectedTable?.name);
   useEffect(() => {
-    if (!selectedTableProfile || tableDetails[selectedTableProfile]) return;
+    if (!detailResource) return;
     let cancelled = false;
-    api.getProfileDetails(selectedTableProfile).then((details: any) => {
-      if (!cancelled) setTableDetails((current) => ({ ...current, [selectedTableProfile]: details.tables ?? [] }));
-    }).catch(() => {
+    void detailResource.fetch().catch(() => {
       // Without details the pane still shows what the catalog knows.
-      if (!cancelled) setTableDetails((current) => ({ ...current, [selectedTableProfile]: [] }));
+      if (!cancelled) setFailedDetails(detailResource);
     });
     return () => { cancelled = true; };
-  }, [selectedTableProfile, tableDetails]);
+  }, [detailResource]);
 
   const selectedTableKey = selectedTableProfile && selectedTable ? JSON.stringify([selectedTable.profile, selectedTable.name]) : "";
   useEffect(() => {
@@ -292,14 +278,8 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   function changeMode(next: SearchMode) {
     if (next === mode) return;
     cancelDataRequests();
-    tableSequence.current += 1;
     setMode(next);
   }
-
-  useEffect(() => {
-    if (open && requestedMode) changeMode(requestedMode);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, requestedMode]);
 
   function openTable(table: TableResult) {
     if (!openRef.current || tableLoading) return;
@@ -485,10 +465,10 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
               aria-activedescendant={tableCurrent === null ? undefined : `${resultsId}-table-${tableCurrent}`}
             />
           </div>
-          {tableError && (
+          {tableMessage && (
             <p className="flex flex-wrap items-center gap-2 whitespace-pre-wrap text-xs text-destructive-text [overflow-wrap:anywhere]" role="alert">
-              {tableError}
-              <Button type="button" variant="outline" size="sm" disabled={tableLoading || !catalogProfile} onClick={() => void loadTableResults()}>
+              {tableMessage}
+              <Button type="button" variant="outline" size="sm" disabled={tableLoading || !catalog} onClick={() => { setTableError(""); void loadCatalog(true); }}>
                 {tr("record-search-retry-tables")}
               </Button>
             </p>
@@ -546,9 +526,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                       </div>
                     ))}
                 </dl>
-                {sampleRows === undefined || (!selectedTableDetail && !tableDetails[selectedTableProfile]) ? (
-                  <p className="text-muted-foreground">{tr("common-loading")}</p>
-                ) : sampleRows === null ? null : (
+                {(selectedTableDetail || (sampleRows && !detailsLoading)) && (
                   // The table's columns as the header and its newest rows under them, so its shape and contents read at once.
                   <div className="min-w-0 overflow-x-auto">
                     <table className="w-full">
@@ -560,7 +538,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                         </tr>
                       </thead>
                       <tbody>
-                        {sampleRows.map((hit, index) => {
+                        {sampleRows?.map((hit, index) => {
                           const content = hitContent(hit);
                           return (
                             <tr key={`${String(hit.id)}:${index}`} className="cursor-pointer border-t hover:bg-accent hover:text-accent-foreground" onClick={() => openSampleRow(selectedTable, hit)}>
@@ -573,9 +551,10 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                         })}
                       </tbody>
                     </table>
-                    {sampleRows.length === 0 && <p className="pt-1 text-muted-foreground">{tr("gui-no-rows-in-this-table")}</p>}
+                    {sampleRows?.length === 0 && <p className="pt-1 text-muted-foreground">{tr("gui-no-rows-in-this-table")}</p>}
                   </div>
                 )}
+                {!selectedTableDetail && (sampleRows === undefined || detailsLoading) && <p className="text-muted-foreground">{tr("common-loading")}</p>}
               </div>
             )}
           </div>
@@ -652,7 +631,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
           {catalogError && (
             <p className="flex flex-wrap items-center gap-2 text-xs text-destructive-text" role="alert">
               {catalogError}
-              <Button type="button" variant="outline" size="sm" onClick={() => setCatalogRetry((current) => current + 1)}>
+              <Button type="button" variant="outline" size="sm" onClick={() => void loadCatalog(true)}>
                 {tr("record-search-retry-tables")}
               </Button>
             </p>

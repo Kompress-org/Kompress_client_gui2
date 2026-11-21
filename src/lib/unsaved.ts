@@ -61,7 +61,7 @@ export async function confirmUnsavedChanges(dirty: boolean): Promise<boolean> {
 
 /** Edits on the page on screen that leaving it would lose. Record buffers keep theirs. */
 function pageHasUnsavedChanges(): boolean {
-  return document.querySelector("[data-dirty='true']") !== null;
+  return document.querySelector("[data-dirty='true']:not([data-record-page='true'] *)") !== null;
 }
 
 function waitForSavingBuffers(): boolean {

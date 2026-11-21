@@ -12,7 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
-import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { useModuleConfiguration, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, moduleAllowsFieldType, moduleScope } from "@/lib/modules";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -71,6 +71,7 @@ export default function BuilderPage() {
 
 function TableBuilder({ initialSource, tableIndex }: { initialSource?: BlueprintSource; tableIndex?: number }) {
   const ws = useWorkspace();
+  const session = useWorkspaceSession();
   const navigate = useNavigate();
   const [blueprintSource, setBlueprintSource] = useState(initialSource);
   const [blueprintError, setBlueprintError] = useState("");
@@ -127,7 +128,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
 
   useEffect(() => {
     loadBuilder();
-  }, []);
+  }, [session]);
 
   useEffect(() => {
     if (ws.selectedProfile && !profile && !global && !newProfile) {
@@ -151,12 +152,13 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     setProjectionSourceTables([]);
     setLedgerTargetTables([]);
     setCurrencySourceTables([]);
+    if (!session) return;
     const detailsProfile = targetProfile || sharedProfileName;
     Promise.all([
-      api.getTableCatalog(targetProfile),
-      detailsProfile ? api.getProfileDetails(detailsProfile).catch(() => null) : Promise.resolve(null),
-    ]).then(([catalog, details]: any[]) => {
-      if (cancelled) return;
+      session.tableCatalog(targetProfile).fetch(),
+      detailsProfile ? session.profileDetails(detailsProfile).fetch().catch(() => null) : Promise.resolve(null),
+    ]).then(([catalog, details]) => {
+      if (cancelled || !session.isCurrent()) return;
       const availableTargets = linkTargetsFromCatalog(catalog);
       setLinkTargets(availableTargets);
       setProjectionSourceTables(projectionSourceTablesFromDetails(details, availableTargets));
@@ -165,7 +167,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       setPendingLinkTarget((current) => availableTargets.includes(current) ? current : "");
     }).catch(() => {});
     return () => { cancelled = true; };
-  }, [profile, global, newProfile, sharedProfileName, ws.selectedProfile]);
+  }, [profile, global, newProfile, sharedProfileName, ws.selectedProfile, ws.schemaRevision, session]);
 
   useEffect(() => {
     if (!newProfile || !ratesEnabled) { setRateSources([]); return; }
@@ -185,13 +187,16 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   }, [modules.configuration, pendingType, pendingGroupType]);
 
   async function loadBuilder() {
+    if (!session) return;
     setBusy(true);
     try {
       const [typesRes, tree] = await Promise.all([
-        api.listColumnTypes(),
-        api.getProfileTree(),
+        session.columnTypes.fetch(),
+        session.profileTree.fetch(),
       ]);
-      const colTypes: any[] = typesRes.column_types ?? typesRes.columnTypes ?? [];
+      if (!session.isCurrent()) return;
+      const registry = typesRes as typeof typesRes & { column_types?: unknown[]; columnTypes?: unknown[] };
+      const colTypes = registry.column_types ?? registry.columnTypes ?? [];
       const meta: Record<string, any> = {};
       const groups: Record<string, string[]> = {};
       const offered = new Set<string>();
@@ -226,6 +231,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       if (!initialSource && !profile && profs[0]) setProfile(profs[0]);
       if (initialSource && tableIndex !== undefined) {
         const draft = await api.blueprintTableDraft(initialSource.filePath, tableIndex);
+        if (!session.isCurrent()) return;
         const target = initialSource.target || ws.selectedProfile || profs[0] || "";
         setTableName(draft.tableName);
         setGlobal(draft.global);
@@ -243,10 +249,11 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         setForeignCurrencies([...new Set<string>((settings.foreign_currency_defaults ?? []).map((entry: any) => String(entry.currency)))]);
       }
     } catch (e: any) {
+      if (!session.isCurrent()) return;
       const message = translateError(e);
       if (initialSource) setBlueprintError(message);
       else showErrorDialog(message);
-    } finally { setBusy(false); }
+    } finally { if (session.isCurrent()) setBusy(false); }
   }
 
   async function returnToBlueprint() {
@@ -413,6 +420,9 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         generated_aliases: aliases,
       });
       if (res.success) {
+        if (session && !session.isCurrent()) return;
+        session?.invalidateAll();
+        useWorkspace.getState().bumpSchemaRevision();
         const name = tableName.trim();
         if (blueprintSource && tableIndex !== undefined) {
           setBlueprintSource({ ...blueprintSource, target: global ? blueprintSource.target : effProfile,

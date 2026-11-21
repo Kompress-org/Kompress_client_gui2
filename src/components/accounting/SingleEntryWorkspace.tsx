@@ -2,6 +2,7 @@ import { amountOf } from "@/lib/money";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
+import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { useTranslation, translateError } from "@/i18n";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { permitsTable } from "@/lib/authz";
@@ -23,75 +24,107 @@ import { Hint } from "@/components/ui/hint";
 const empty: book.Workspace = { accounting_currency: "", settings: null, comparatives: null, periods: [], cash_accounts: [], postings: [], obligations: [], register_items: [], inventory_counts: [], categories: [], classes: [], revaluation_rules: [], form_lines: [] };
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
 type Section = "journal" | "obligations" | "accounts" | "categories" | "classes" | "form" | "registers" | "books" | "statements";
+
+function workspacePeriod(workspace: book.Workspace, periodId: string) {
+  return periodId ? workspace.periods.find(period => period.id === periodId) : workspace.periods.at(-1);
+}
+
+async function loadPreview(profile: string, periodId: string) {
+  const request = { profile_name: profile, period_id: periodId };
+  const [statements, summary, checklist] = await Promise.all([api.singleEntryGetStatements(request), api.singleEntryGetBookSummary(request), api.singleEntryGetClosingChecklist(request)]);
+  return { periodId, statements, summary, checklist };
+}
+
 function Grid({ headings, rows }: { headings: string[]; rows: { key: string; cells: ReactNode[] }[] }) {
   return <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{headings.map((heading, i) => <th className="border-b p-2" key={i}>{heading}</th>)}</tr></thead><tbody>{rows.map(row => <tr key={row.key}>{row.cells.map((cell, i) => <td className="border-b p-2 align-top" key={i}>{cell}</td>)}</tr>)}</tbody></table></div>;
 }
 export function SingleEntryWorkspace({ profile, profiles }: { profile: string; profiles: string[] }) {
   const { t } = useTranslation();
   const auth = useAuth();
+  const session = useWorkspaceSession();
   const navigate = useNavigate();
   const confirm = useConfirm();
-  const [workspace, setWorkspace] = useState<book.Workspace>(empty);
+  const [loaded, setLoaded] = useState<{ session: typeof session; profile: string; periodId: string; workspace: book.Workspace; tables: { id: string; name: string }[] }>();
   const [periodId, setPeriodId] = useState("");
   const [section, setSection] = useState<Section>("journal");
   const [editor, setEditor] = useState<BookEditor | null>(null);
   const [comparatives, setComparatives] = useState(false);
-  const [statements, setStatements] = useState<book.Statements | null>(null);
-  const [summary, setSummary] = useState<book.BookSummary | null>(null);
-  const [checklist, setChecklist] = useState<book.ClosingChecklist | null>(null);
+  const [previewData, setPreviewData] = useState<Awaited<ReturnType<typeof loadPreview>>>();
   const [counting, setCounting] = useState(false);
   const [reopen, setReopen] = useState(false);
   const [reason, setReason] = useState("");
-  const [tables, setTables] = useState<{ id: string; name: string }[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(true);
+  const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const saving = useRef(false);
   const alive = useRef(true);
   const sequence = useRef(0);
-  const period = workspace.periods.find(period => period.id === periodId) ?? (!periodId ? workspace.periods.at(-1) : undefined);
+  const loadedProfile = loaded && loaded.session === session && loaded.profile === profile ? loaded : undefined;
+  const current = loadedProfile?.periodId === periodId ? loadedProfile : undefined;
+  const workspace = current?.workspace ?? empty;
+  const tables = current?.tables ?? [];
+  const loading = !session || (pending && !current);
+  const busy = pending || actionBusy;
+  const period = workspacePeriod(workspace, periodId);
+  const currentPreview = previewData?.periodId === period?.id ? previewData : undefined;
+  const statements = currentPreview?.statements;
+  const summary = currentPreview?.summary;
+  const checklist = currentPreview?.checklist;
   const open = period?.state === book.PeriodState.Open;
   const may = (table: string, action: string) => permitsTable(auth.permissions, profile, `single_entry_${table}`, action);
   const canPost = may("postings", "insert");
-  const changed = () => { setStatements(null); setSummary(null); setChecklist(null); setRevision(value => value + 1); };
+  const changed = () => { setPending(true); setRevision(value => value + 1); };
   useEffect(() => { alive.current = true; return () => { alive.current = false; sequence.current++; }; }, []);
   useEffect(() => registerUnsavedDiscardHandler(() => { setReopen(false); setReason(""); }), []);
   useEffect(() => {
+    if (!session) return;
     const request = ++sequence.current;
-    setLoading(true); setError(""); setStatements(null); setSummary(null); setChecklist(null);
-    void Promise.all([api.singleEntryGetWorkspace({ profile_name: profile, period_id: periodId }), api.getTableCatalog(profile)]).then(([workspace, catalog]) => {
-      if (request !== sequence.current) return;
-      setWorkspace(workspace);
-      setTables((catalog.tables ?? []).map((table: { id: string | number; name: string }) => ({ id: String(table.id), name: table.name })));
-    }).catch(cause => { if (request === sequence.current) setError(translateError(cause)); })
-      .finally(() => { if (request === sequence.current) setLoading(false); });
+    const isCurrent = () => request === sequence.current && session.isCurrent();
+    setPending(true); setError("");
+    if (!current) setPreviewData(undefined);
+    void Promise.all([api.singleEntryGetWorkspace({ profile_name: profile, period_id: periodId }), session.tableCatalog(profile).fetch()]).then(async ([workspace, catalog]) => {
+      if (!isCurrent()) return;
+      setLoaded({ session, profile, periodId, workspace, tables: catalog.flatMap(table => table.id != null && table.name ? [{ id: String(table.id), name: table.name }] : []) });
+      const nextPeriod = workspacePeriod(workspace, periodId);
+      if (current && previewData && nextPeriod && previewData.periodId === nextPeriod.id) {
+        const nextPreview = await loadPreview(profile, nextPeriod.id);
+        if (isCurrent()) setPreviewData(nextPreview);
+      } else {
+        setPreviewData(undefined);
+      }
+    }).catch(cause => {
+      if (isCurrent()) { setPreviewData(undefined); setError(translateError(cause)); }
+    }).finally(() => { if (isCurrent()) setPending(false); });
     return () => { sequence.current++; };
-  }, [profile, periodId, revision]);
+  }, [session, profile, periodId, revision]);
   async function save(operation: () => Promise<unknown>) {
-    if (saving.current) return;
-    saving.current = true; setBusy(true); setError("");
+    if (!session?.isCurrent() || saving.current || pending) return;
+    saving.current = true; setActionBusy(true); setError("");
     try {
       await operation();
+      if (!session.isCurrent()) return;
+      useWorkspace.getState().bumpRecordDataRevision();
       if (!alive.current) return;
       if (editor?.kind === "period") setPeriodId("");
       setEditor(null); setComparatives(false); setCounting(false); setReopen(false); setReason(""); changed();
-    } catch (cause) { if (alive.current) setError(translateError(cause)); }
-    finally { saving.current = false; if (alive.current) setBusy(false); }
+    } catch (cause) { if (alive.current && session.isCurrent()) setError(translateError(cause)); }
+    finally { saving.current = false; if (alive.current) setActionBusy(false); }
   }
   async function edit(value: BookEditor) {
     if (!await confirmDiscardUnsavedChanges()) return;
     setComparatives(false); setCounting(false); setReopen(false); setEditor(value); setError("");
   }
   async function preview() {
-    if (!period || saving.current || !await confirmDiscardUnsavedChanges()) return;
-    saving.current = true; setBusy(true); setError("");
+    if (!session?.isCurrent() || !period || saving.current) return;
+    const request = sequence.current;
+    if (!await confirmDiscardUnsavedChanges() || !session.isCurrent() || request !== sequence.current || saving.current) return;
+    saving.current = true; setActionBusy(true); setError("");
     try {
-      const request = { profile_name: profile, period_id: period.id };
-      const [result, books, checks] = await Promise.all([api.singleEntryGetStatements(request), api.singleEntryGetBookSummary(request), api.singleEntryGetClosingChecklist(request)]);
-      if (alive.current) { setStatements(result); setSummary(books); setChecklist(checks); setSection(section === "books" ? "books" : "statements"); }
-    } catch (cause) { if (alive.current) setError(translateError(cause)); }
-    finally { saving.current = false; if (alive.current) setBusy(false); }
+      const nextPreview = await loadPreview(profile, period.id);
+      if (request === sequence.current && session.isCurrent()) { setPreviewData(nextPreview); setSection(section === "books" ? "books" : "statements"); }
+    } catch (cause) { if (request === sequence.current && session.isCurrent()) setError(translateError(cause)); }
+    finally { saving.current = false; if (alive.current) setActionBusy(false); }
   }
   function source(value: book.SourceRecord | null) {
     if (!value) return "—";
@@ -172,7 +205,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
     <PageHeader title={t("single-entry-title")} hint="single-entry-workspace-help" />
     <fieldset disabled={busy || loading} className="flex flex-wrap items-end gap-3">
       <label className="grid gap-1 text-sm">{t("single-entry-profile")}<select className={selectClass} value={profile} onChange={event => { const value = event.target.value; void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) navigate(`/accounting?profile=${encodeURIComponent(value)}`); }); }}>{profiles.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-      <label className="grid gap-1 text-sm">{t("single-entry-period")}<select className={selectClass} value={period?.id ?? ""} onChange={event => { const value = event.target.value; void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) { setEditor(null); setComparatives(false); setPeriodId(value); } }); }}><option value="" disabled>{t("single-entry-select")}</option>{workspace.periods.map(value => <option key={value.id} value={value.id}>{formatTemporal(value.starts_on)} – {formatTemporal(value.ends_on)} · {t(`single-entry-period-state-${value.state}`)}</option>)}</select></label>
+      <label className="grid gap-1 text-sm">{t("single-entry-period")}<select className={selectClass} value={period?.id ?? periodId} onChange={event => { const value = event.target.value; void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) { setEditor(null); setComparatives(false); setPeriodId(value); } }); }}><option value="" disabled>{t("single-entry-select")}</option>{loadedProfile?.workspace.periods.map(value => <option key={value.id} value={value.id}>{formatTemporal(value.starts_on)} – {formatTemporal(value.ends_on)} · {t(`single-entry-period-state-${value.state}`)}</option>)}</select></label>
       <Button variant="outline" onClick={() => { void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) { setEditor(null); setComparatives(false); changed(); } }); }}>{t("single-entry-refresh")}</Button>
       {may("periods", "insert") && <Button variant="outline" onClick={() => void edit({ kind: "period" })}>{t("single-entry-editor-period")}</Button>}
       <Button variant="outline" disabled={!period} onClick={() => void preview()}>{t("single-entry-preview")}</Button>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
+import { useWorkspace } from "@/stores/app";
 import { formatTemporal } from "@/lib/temporal";
 import { useTranslation, translateError } from "@/i18n";
 import { Button } from "@/components/ui/button";
@@ -87,6 +88,7 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
     saving.current = true; setBusy(true); setError(""); setNotice("");
     try {
       const result = await api.singleEntrySaveTableWorkflow({ profile_name: profile, workflow: draft });
+      useWorkspace.getState().bumpSchemaRevision();
       if (alive.current) { setDraft(result); setSaved(result); setNotice(t("msg-saved")); }
     } catch (cause) { if (alive.current) setError(translateError(cause)); }
     finally { saving.current = false; if (alive.current) setBusy(false); }

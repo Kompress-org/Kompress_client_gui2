@@ -251,6 +251,7 @@ pub async fn run_server_database_migrations(
         .await
         .map_err(crate::commands::command_error)?
         .into_inner();
+    state.table_structures.clear();
     Ok(database_json(database))
 }
 
@@ -390,5 +391,6 @@ pub async fn restore_server_database(
         .await
         .map_err(crate::commands::command_error)?
         .into_inner();
+    state.table_structures.clear();
     Ok(database_json(database))
 }

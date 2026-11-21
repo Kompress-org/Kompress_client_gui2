@@ -34,41 +34,52 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
   const { t } = useTranslation();
   const auth = useAuth();
   const navigate = useNavigate();
-  const [periodState, setPeriodState] = useState<ProfilePeriodState | null>(null);
-  const [approval, setApproval] = useState<ProfileApproval>();
-  const [journal, setJournal] = useState<JournalPreview | null>(null);
+  const [profileData, setProfileData] = useState<{ profile: string; periodState: ProfilePeriodState; approval: ProfileApproval } | null>(null);
+  const [journalResult, setJournalResult] = useState<{ key: string; journal: JournalPreview | null; error: string } | null>(null);
   const [loading, setLoading] = useState(false);
-  const [journalLoading, setJournalLoading] = useState(false);
   const [error, setError] = useState("");
-  const [journalError, setJournalError] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [action, setAction] = useState<Action | null>(null);
+  const hasRole = !!role;
+  const currentProfileData = hasRole && profileData?.profile === profile ? profileData : null;
+  const periodState = currentProfileData?.periodState ?? null;
+  const approval = currentProfileData?.approval;
   const period = periodState?.kind === "configured" ? periodState.period : undefined;
   const periodId = period?.id ?? "";
+  const journalKey = journalId ? JSON.stringify([profile, journalId]) : "";
+  const currentJournal = journalResult?.key === journalKey ? journalResult : null;
+  const journal = currentJournal?.journal ?? null;
+  const journalLoading = !!journalKey && !currentJournal;
+  const journalError = currentJournal?.error ?? "";
 
-  useEffect(() => { setAction(null); }, [periodId, journalId]);
+  useEffect(() => { setAction(null); }, [profile, periodId, journalId]);
+  useEffect(() => { onProfilePeriod(periodState); }, [profile, table, periodState, onProfilePeriod]);
   useEffect(() => {
+    if (!hasRole) { setProfileData(null); setLoading(false); setError(""); return; }
     let cancelled = false;
-    if (!role) { onProfilePeriod(null); return; }
-    setPeriodState(null); onProfilePeriod(null);
+    setProfileData((current) => current?.profile === profile ? current : null);
     setLoading(true); setError("");
     void (async () => {
       const [response, nextApproval] = await Promise.all([api.listAccountingPeriods(profile), api.getProfileApproval(profile)]);
       if (cancelled) return;
-      const nextState = profilePeriod(response.periods ?? []);
-      setPeriodState(nextState); onProfilePeriod(nextState); setApproval(nextApproval);
+      setProfileData({ profile, periodState: profilePeriod(response.periods ?? []), approval: nextApproval });
     })().catch((cause) => { if (!cancelled) setError(translateError(cause)); }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [profile, table, role, refresh, refreshKey, rowRevision, onProfilePeriod]);
+  }, [profile, hasRole, refresh, refreshKey]);
 
   useEffect(() => {
+    if (!journalId) { setJournalResult(null); return; }
     let cancelled = false;
-    setJournal(null); setJournalError(""); setJournalLoading(!!journalId);
-    if (journalId) void api.getJournal(profile, journalId).then((response) => { if (!cancelled) setJournal(normalizeJournalResponse(response)); })
-      .catch((cause) => { if (!cancelled) setJournalError(translateError(cause)); })
-      .finally(() => { if (!cancelled) setJournalLoading(false); });
+    setJournalResult((current) => current?.key === journalKey ? current : null);
+    void api.getJournal(profile, journalId).then((response) => {
+      if (!cancelled) setJournalResult({ key: journalKey, journal: normalizeJournalResponse(response), error: "" });
+    }).catch((cause) => {
+      if (!cancelled) setJournalResult((current) => ({
+        key: journalKey, journal: current?.key === journalKey ? current.journal : null, error: translateError(cause),
+      }));
+    });
     return () => { cancelled = true; };
-  }, [profile, journalId, rowRevision, refresh, refreshKey]);
+  }, [profile, journalId, journalKey, rowRevision, refresh, refreshKey]);
 
   async function perform() {
     if (!action || disabled) return;

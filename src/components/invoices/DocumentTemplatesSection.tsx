@@ -3,7 +3,7 @@ import { api, DEFAULT_TEXT_PDF_LAYOUT, type TextPdfLayout, type InvoiceTemplateF
 import { useWorkspace } from "@/stores/app";
 import { translate as tr, translateError } from "@/i18n";
 import { moduleAllowsFieldType, moduleScope } from "@/lib/modules";
-import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { useModuleConfiguration, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { linkTargetsFromCatalog } from "@/lib/linkProjections";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -46,6 +46,7 @@ export type DocumentTemplatesMode = "published" | "new" | "import";
 export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode }) {
   const ws = useWorkspace();
   const profile = ws.selectedProfile;
+  const session = useWorkspaceSession();
   const modules = useModuleConfiguration(moduleScope(profile));
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
@@ -249,6 +250,8 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
       if (!versionId || !/^\d+$/.test(versionId) || versionId === "0") throw new Error(tr("print-invoice-template-version-missing"));
       const response: any = await api.applyInvoiceTemplateTable(profile, templateMapping.templateName, versionId, mapping.tables, mapping.fieldBindings);
       if (!response.success) throw new Error(tr("msg-the-template-was-refused"));
+      session?.invalidateAll();
+      useWorkspace.getState().bumpSchemaRevision();
       const root = (response.tables ?? []).find((generated: any) => !(generated.collection_path ?? generated.collectionPath));
       const rootTable = root?.table_name ?? root?.tableName ?? templateMapping.inputTableName;
       setTemplateSetupSuccess({ name: templateMapping.templateName, table: rootTable });
@@ -272,11 +275,12 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
   }
 
   useEffect(() => {
+    if (!profile || !session) return;
     let cancelled = false;
-    if (!profile) return;
+    const isCurrent = () => !cancelled && session.isCurrent();
     setBusy(true); setError("");
-    void Promise.all([api.getProfileDetails(profile), api.listColumnTypes(), api.getTableCatalog(profile)]).then(([details, types, catalog]) => {
-      if (cancelled) return;
+    void Promise.all([session.profileDetails(profile).fetch(), api.listColumnTypes(), session.tableCatalog(profile).fetch()]).then(([details, types, catalog]) => {
+      if (!isCurrent()) return;
       const typeList: any[] = types.column_types ?? types.columnTypes ?? types ?? [];
       const typeMeta: Record<string, any> = {};
       const typeGroups: Record<string, string[]> = {};
@@ -312,12 +316,12 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
           .map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text") })),
       })));
     }).catch((cause: any) => {
-      if (!cancelled) setError(translateError(cause));
+      if (isCurrent()) setError(translateError(cause));
     }).finally(() => {
-      if (!cancelled) setBusy(false);
+      if (isCurrent()) setBusy(false);
     });
     return () => { cancelled = true; };
-  }, [profile]);
+  }, [session, profile]);
 
   useEffect(() => {
     void loadInvoiceCatalogue();

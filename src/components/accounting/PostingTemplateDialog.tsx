@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
-import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { useModuleConfiguration, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
+import { workspaceTableName } from "@/lib/workspaceCache";
 import { moduleScope, POSTING_TEMPLATES_MODULE } from "@/lib/modules";
 import { todayDateString } from "@/lib/forms/behaviour";
 import { amountOf } from "@/lib/money";
@@ -35,6 +36,7 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
   onApplied: (insertedId: string | undefined) => Promise<void>;
 }) {
   const auth = useAuth();
+  const session = useWorkspaceSession();
   const modules = useModuleConfiguration(moduleScope(profile));
   const [open, setOpen] = useState(false);
   const [templates, setTemplates] = useState<PostingTemplateSummary[] | null>(null);
@@ -54,41 +56,43 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
   const previewSequence = useRef(0);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !session?.isCurrent()) return;
     let cancelled = false;
+    const isCurrent = () => !cancelled && session.isCurrent();
     setTemplates(null); setError(""); setLoading(true);
     void (async () => {
-      const catalog = await api.getTableCatalog(profile);
-      const target = (catalog.tables ?? []).find((candidate: { name: string }) => candidate.name === table);
-      if (!target) return [];
+      const catalog = await session.tableCatalog(profile).fetch();
+      const target = catalog.find((candidate) => workspaceTableName(candidate) === table);
+      if (!isCurrent() || !target) return [];
       const response = await api.searchTableByColumn(profile, POSTING_TEMPLATES_TABLE, "target_table_id", String(target.id), 200);
       return postingTemplatesFromHits(response.hits ?? []);
-    })().then((next) => { if (!cancelled) setTemplates(next); })
-      .catch((cause) => { if (!cancelled) setError(translateError(cause)); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+    })().then((next) => { if (isCurrent()) setTemplates(next); })
+      .catch((cause) => { if (isCurrent()) setError(translateError(cause)); })
+      .finally(() => { if (isCurrent()) setLoading(false); });
     return () => { cancelled = true; };
-  }, [open, profile, table]);
+  }, [open, profile, table, session]);
 
   useEffect(() => {
-    if (!open || !templateId) return;
+    if (!open || !templateId || !session?.isCurrent()) return;
     let cancelled = false;
+    const isCurrent = () => !cancelled && session.isCurrent();
     setForm(null); setValues({}); setDisplays({}); setPreview(null); setPreviewError(""); setError(""); setLoading(true);
     void Promise.all([
       api.describePostingTemplate(profile, templateId),
       api.getTableStructure(profile, table),
-      api.getProfileDetails(profile),
+      session.profileDetails(profile).fetch(),
     ]).then(([description, structure, details]) => {
-      if (cancelled) return;
+      if (!isCurrent()) return;
       const fields = buildRecordFieldDefinitions(structure.columns ?? [], details, table);
       const links = Object.fromEntries(description.inputs.flatMap((input) => {
         const field = input.kind === "record" ? fields.find((candidate) => candidate.dataKey === input.targetColumnName) : undefined;
         return field?.isLink && field.linkTargetTable ? [[input.key, field]] : [];
       }));
       setForm({ description, links });
-    }).catch((cause) => { if (!cancelled) setError(translateError(cause)); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+    }).catch((cause) => { if (isCurrent()) setError(translateError(cause)); })
+      .finally(() => { if (isCurrent()) setLoading(false); });
     return () => { cancelled = true; };
-  }, [open, profile, table, templateId]);
+  }, [open, profile, table, templateId, session]);
 
   const request = postingTemplateRequest(documentNumber, date, values);
   const missing = !form || !request.document || !request.date

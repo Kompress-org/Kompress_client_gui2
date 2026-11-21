@@ -142,10 +142,10 @@ pub async fn get_table_structure(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let resp = client
-        .get_table_structure(profile_name, table_name.clone())
-        .await
-        .map_err(crate::commands::command_error)?;
+    // Always from the server: opening or refreshing a table renews what its saves use.
+    let resp = state
+        .fetch_table_structure(&mut client, &profile_name, &table_name)
+        .await?;
     table_structure_json(&table_name, &resp)
 }
 

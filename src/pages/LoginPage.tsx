@@ -150,9 +150,6 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
         const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
         auth.setPermissions(perms);
       } catch {}
-      const names = res.requires_security_setup ? [] : await api.listProfiles().catch(() => [] as string[]);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      try { useWorkspace.getState().setProfiles(names as any); } catch {}
       auth.setAuthenticated(true);
       nav(returnTo, { replace: true });
   }

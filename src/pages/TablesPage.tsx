@@ -2,10 +2,10 @@ import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Toolbar, ToolbarField, ToolbarGroup } from "@/components/layout/Toolbar";
 import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
+import { reconcileWorkspaceProfile, useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,7 @@ import { Switch } from "@/components/ui/switch";
 import { Table2, Database, SearchX, Eye, ExternalLink, Settings2 } from "lucide-react";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { tableProfile, profileMetadataError } from "@/lib/forms/tableTarget";
+import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession, type WorkspaceTable } from "@/lib/workspaceCache";
 import { uiText } from "@/lib/uiText";
 import { uiTable } from "@/lib/uiTable";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -34,25 +35,36 @@ function initialShowSystem(): boolean {
 }
 
 // Editable system tables stay in the list; only locked ones hide behind the toggle.
-function isLockedTable(table: any): boolean {
+function isLockedTable(table: WorkspaceTable): boolean {
   return parseManagedTableKind(table.table_kind ?? table.tableKind) === ManagedTableKind.SystemLocked;
+}
+
+function RowCount({ session, profile, name, error }: { session: WorkspaceSession | null; profile: string; name: string; error?: string }) {
+  const resource = useMemo(() => session?.recordCount(profile, name), [session, profile, name]);
+  const count = useWorkspaceResource(resource);
+  if (count !== undefined) return count;
+  if (error) return <span className="text-destructive-text" title={error}>{tr("msg-error")}</span>;
+  return <span className="text-muted-foreground">{tr("msg-loading")}</span>;
 }
 
 export default function TablesPage() {
   const ws = useWorkspace();
   const nav = useNavigate();
-  const [loading, setLoading] = useState(false);
+  const profile = ws.selectedProfile;
+  const session = useWorkspaceSession();
+  const tree = useWorkspaceResource(session?.profileTree);
+  const sharedProfile = workspaceSharedProfile(tree);
+  const catalog = useMemo(() => profile ? session?.tableCatalog(profile) : undefined, [session, profile]);
+  const tables = useWorkspaceResource(catalog);
   const [error, setError] = useState("");
-  const [sharedProfile, setSharedProfile] = useState("");
+  const [catalogFailure, setCatalogFailure] = useState<{ catalog: typeof catalog; error: string }>();
   const [q, setQ] = useState("");
-  const [rowCounts, setRowCounts] = useState<Record<string, { count?: number; error?: string }>>({});
   const catalogRequest = useRef(0);
-  const loadedProfile = useRef("");
-  const selectedProfileRef = useRef(ws.selectedProfile);
-  selectedProfileRef.current = ws.selectedProfile;
   const [showSystem, setShowSystem] = useState(initialShowSystem);
-  const showSystemRef = useRef(showSystem);
-  showSystemRef.current = showSystem;
+  const visible = useMemo(() => (tables ?? []).filter((table) => showSystem || !isLockedTable(table)), [tables, showSystem]);
+  const [countRefresh, setCountRefresh] = useState(0);
+  const countRequests = useMemo(() => new Map<string, Promise<number>>(), [catalog, countRefresh]);
+  const [countFailures, setCountFailures] = useState<{ requests: typeof countRequests; errors: Record<string, string> }>();
 
   function updateShowSystem(next: boolean) {
     setShowSystem(next);
@@ -62,134 +74,111 @@ export default function TablesPage() {
   }
 
   useEffect(() => {
-    void api.getProfileTree().then((tree: any) => {
-      const profiles = (tree.profiles ?? []).map((profile: any) => String(profile.name)).filter(Boolean);
-      const shared = String(tree.shared_profile_name ?? tree.sharedProfileName ?? "");
-      setSharedProfile(shared);
-      ws.setProfiles(profiles);
-      const scopes = [...new Set([shared, ...profiles].filter(Boolean))];
-      if (!scopes.includes(useWorkspace.getState().selectedProfile)) {
-        ws.setSelectedProfile(profiles[0] ?? shared);
-      }
-    }).catch((cause) => setError(translateError(cause)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!session) return;
+    let active = true;
+    void session.profileTree.fetch({ force: true }).then((tree) => {
+      if (active && session.isCurrent() && session.profileTree.get() === tree) reconcileWorkspaceProfile(tree);
+    }).catch((cause) => {
+      if (active && session.isCurrent() && !session.profileTree.get()) setError(translateError(cause));
+    });
+    return () => { active = false; };
+  }, [session]);
 
-  async function load() {
+  const load = useCallback(async (manual = false) => {
+    if (!catalog || !session) return;
     const request = ++catalogRequest.current;
-    const profile = ws.selectedProfile;
-    // A refresh keeps the current rows on screen until the new ones arrive.
-    if (!profile || profile !== loadedProfile.current) {
-      ws.setTables([]);
-      setRowCounts({});
-    }
-    loadedProfile.current = profile;
-    if (!profile) {
-      setLoading(false);
-      setError("");
-      return;
-    }
-    const isCurrent = () => request === catalogRequest.current && selectedProfileRef.current === profile;
-    setLoading(true);
+    const isCurrent = () => request === catalogRequest.current && session.isCurrent() && useWorkspace.getState().selectedProfile === profile;
     setError("");
+    setCatalogFailure(undefined);
+    if (manual) setCountRefresh((revision) => revision + 1);
     try {
-      const res = await api.getTableCatalog(profile);
-      if (!isCurrent()) return;
-      const tables = res.tables ?? res ?? [];
-      ws.setTables(tables);
-      const visible = showSystemRef.current ? tables : tables.filter((t: any) => !isLockedTable(t));
-      void loadRowCounts(visible, profile, isCurrent);
-    } catch (e: any) {
-      if (!isCurrent()) return;
-      ws.setTables([]);
-      setError(translateError(e));
-    } finally {
-      if (isCurrent()) setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    load();
-    return () => { catalogRequest.current++; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ws.selectedProfile]);
-
-  useEffect(() => {
-    if (!showSystem) return;
-    const request = catalogRequest.current;
-    const profile = selectedProfileRef.current;
-    if (!profile) return;
-    const lockedTables = (ws.tables as any[]).filter(isLockedTable);
-    if (lockedTables.length === 0) return;
-    void loadRowCounts(lockedTables, profile, () => catalogRequest.current === request);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showSystem]);
-
-  async function loadRowCounts(tables: any[], selectedProfile: string, isCurrent: () => boolean) {
-    let next = 0;
-    async function worker() {
-      while (isCurrent() && next < tables.length) {
-        const table = tables[next++];
-        const name = table.name ?? table.table_name ?? table.id;
-        const resolution = tableProfile(table, selectedProfile);
-        const key = JSON.stringify([resolution.profile, name]);
-        let result: { count?: number; error?: string };
-        try {
-          if (resolution.conflict || resolution.malformed) {
-            throw new Error(profileMetadataError(name, resolution));
-          }
-          result = { count: await api.getRecordCount(resolution.profile, name) };
-        } catch (cause) {
-          result = { error: translateError(cause) };
-        }
-        if (isCurrent()) setRowCounts((counts) => ({ ...counts, [key]: result }));
+      await catalog.fetch({ force: true });
+    } catch (cause) {
+      if (isCurrent() && (manual || catalog.get() === undefined)) {
+        setCatalogFailure({ catalog, error: translateError(cause) });
       }
     }
-    await Promise.all(Array.from({ length: Math.min(4, tables.length) }, () => worker()));
+  }, [catalog, session, profile]);
+
+  useEffect(() => {
+    void load();
+    return () => { catalogRequest.current += 1; };
+  }, [load]);
+
+  useEffect(() => {
+    if (!session || !profile) return;
+    let active = true;
+    const isCurrent = () => active && session.isCurrent() && useWorkspace.getState().selectedProfile === profile;
+    let next = 0;
+    const worker = async () => {
+      while (isCurrent() && next < visible.length) {
+        const table = visible[next++];
+        const name = workspaceTableName(table);
+        const resolution = tableProfile(table, profile);
+        if (!name || resolution.conflict || resolution.malformed) continue;
+        const key = JSON.stringify([resolution.profile, name]);
+        const resource = session.recordCount(resolution.profile, name);
+        const pending = countRequests.get(key) ?? resource.fetch({ force: true });
+        countRequests.set(key, pending);
+        try {
+          await pending;
+        } catch (cause) {
+          if (isCurrent() && resource.get() === undefined) {
+            const error = translateError(cause);
+            setCountFailures((current) => ({ requests: countRequests,
+              errors: { ...(current?.requests === countRequests ? current.errors : {}), [key]: error } }));
+          }
+        }
+      }
+    };
+    for (let i = 0; i < Math.min(4, visible.length); i++) void worker();
+    return () => { active = false; };
+  }, [session, profile, visible, countRequests]);
+
+  function renderRowCount(resolution: ReturnType<typeof tableProfile>, name: string) {
+    if (resolution.conflict || resolution.malformed) {
+      return <span className="text-destructive-text" title={profileMetadataError(name, resolution)}>{tr("msg-error")}</span>;
+    }
+    const key = JSON.stringify([resolution.profile, name]);
+    const error = countFailures?.requests === countRequests ? countFailures.errors[key] : undefined;
+    return <RowCount session={session} profile={resolution.profile} name={name} error={error} />;
   }
 
-  function renderRowCount(profile: string, name: string) {
-    const result = rowCounts[JSON.stringify([profile, name])];
-    if (!result) return <span className="text-muted-foreground">{tr("msg-loading")}</span>;
-    if (result.error) return <span className="text-destructive-text" title={result.error}>{tr("msg-error")}</span>;
-    return result.count;
-  }
-
-  async function openInspection(table: any, tab = "inspect") {
-    const name = table.name ?? table.table_name ?? table.id;
+  async function openInspection(table: WorkspaceTable, tab = "inspect") {
+    const name = workspaceTableName(table);
     const resolution = tableProfile(table, ws.selectedProfile);
     if (resolution.conflict || resolution.malformed) {
       setError(profileMetadataError(name, resolution));
       return;
     }
-    if (!await confirmDiscardUnsavedChanges()) return;
+    if (!await confirmDiscardUnsavedChanges() || !session?.isCurrent()) return;
     ws.setSelectedTable(name, resolution.profile);
     const params = new URLSearchParams({ table: name, profile: resolution.profile });
     nav(`${tab === "settings" ? "/table-settings/data-entry" : "/admin"}?${params}`);
   }
 
-  async function openRecord(table: any) {
-    const name = table.name ?? table.table_name ?? table.id;
+  async function openRecord(table: WorkspaceTable) {
+    const name = workspaceTableName(table);
     const profileResolution = tableProfile(table, ws.selectedProfile);
     if (profileResolution.conflict || profileResolution.malformed) {
       setError(profileMetadataError(name, profileResolution));
       return;
     }
     const profile = profileResolution.profile;
-    if (!await confirmDiscardUnsavedChanges()) return;
+    if (!await confirmDiscardUnsavedChanges() || !session?.isCurrent()) return;
     ws.setSelectedTable(name, profile);
     ws.openRecordBuffer(profile, name);
     nav("/record");
   }
 
-  const visible = (ws.tables as any[]).filter((t) => showSystem || !isLockedTable(t));
-  const hiddenSystemCount = (ws.tables as any[]).length - visible.length;
+  const hiddenSystemCount = (tables?.length ?? 0) - visible.length;
   const filtered = visible.filter((t) => {
-    const name = (t.name ?? t.table_name ?? "").toLowerCase();
+    const name = workspaceTableName(t).toLowerCase();
     return !q || name.includes(q.toLowerCase());
   });
 
-  const firstLoad = loading && ws.tables.length === 0;
+  const catalogError = catalogFailure?.catalog === catalog ? catalogFailure?.error : undefined;
+  const firstLoad = !!catalog && tables === undefined && !catalogError;
   const emptyProfiles = !ws.selectedProfile;
   const selectedProfileLabel = ws.selectedProfile === sharedProfile ? tr("admin-global-label") : ws.selectedProfile || "—";
 
@@ -211,7 +200,7 @@ export default function TablesPage() {
           }
         />
         <div className="ml-0 flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
-          <RefreshButton label={tr("gui-refresh")} loading={loading} disabled={emptyProfiles} onRefresh={load} />
+          <RefreshButton label={tr("gui-refresh")} loading={firstLoad} disabled={emptyProfiles} onRefresh={() => load(true)} />
         </div>
       </PageHeaderRow>
 
@@ -236,8 +225,8 @@ export default function TablesPage() {
         </Card>
       )}
 
-      {error && (
-        <ErrorAlert descriptionClassName="break-words whitespace-pre-wrap">{error}</ErrorAlert>
+      {(catalogError || error) && (
+        <ErrorAlert descriptionClassName="break-words whitespace-pre-wrap">{catalogError || error}</ErrorAlert>
       )}
 
       {!emptyProfiles && (
@@ -321,9 +310,10 @@ export default function TablesPage() {
             ) : (
               <>
                 <div className="space-y-2 md:hidden">
-                  {filtered.map((t: any, i: number) => {
-                    const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
-                    const profile = tableProfile(t, ws.selectedProfile).profile;
+                  {filtered.map((t, i) => {
+                    const name = workspaceTableName(t) || `table-${i}`;
+                    const resolution = tableProfile(t, ws.selectedProfile);
+                    const profile = resolution.profile;
                     const tableKind = parseManagedTableKind(t.table_kind ?? t.tableKind);
                     const isLocked = tableKind === ManagedTableKind.SystemLocked;
                     const isGlobal = !!t.global;
@@ -351,7 +341,7 @@ export default function TablesPage() {
                             )}
                           </div>
                           <p className="mt-1 break-all text-xs text-muted-foreground">{profile}</p>
-                          <p className="mt-1 text-xs tabular-nums">{tr("tables-row-count")}: {renderRowCount(profile, name)}</p>
+                          <p className="mt-1 text-xs tabular-nums">{tr("tables-row-count")}: {renderRowCount(resolution, name)}</p>
                         </div>
                         <div
                           className="layout-cards mt-3 grid gap-1.5"
@@ -392,9 +382,10 @@ export default function TablesPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {filtered.map((t: any, i: number) => {
-                        const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
-                        const profile = tableProfile(t, ws.selectedProfile).profile;
+                      {filtered.map((t, i) => {
+                        const name = workspaceTableName(t) || `table-${i}`;
+                        const resolution = tableProfile(t, ws.selectedProfile);
+                        const profile = resolution.profile;
                         const tableKind = parseManagedTableKind(t.table_kind ?? t.tableKind);
                         const isLocked = tableKind === ManagedTableKind.SystemLocked;
                         const isGlobal = !!t.global;
@@ -425,7 +416,7 @@ export default function TablesPage() {
                               {profile}
                             </TableCell>
                             <TableCell className={uiTable.numericCell}>
-                              {renderRowCount(profile, name)}
+                              {renderRowCount(resolution, name)}
                             </TableCell>
                             <TableCell className="text-right">
                               <div className="flex justify-end gap-1.5">

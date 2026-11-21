@@ -165,37 +165,56 @@ fn take_link_selections(
 }
 
 pub(super) async fn prepare_record(
+    state: &AppState,
     client: &mut crate::grpc::GrpcClient,
     profile_name: String,
     table_name: String,
     data: serde_json::Value,
 ) -> Result<common::proto::komp_ac::tables_data::PostTableDataRequest, String> {
-    prepare_record_data(client, profile_name, table_name, data).await.map(|(row, _)| row)
+    prepare_record_data(state, client, profile_name, table_name, data).await.map(|(row, _)| row)
 }
 
 pub(super) async fn prepare_record_for_write(
+    state: &AppState,
     client: &mut crate::grpc::GrpcClient,
     profile_name: String,
     table_name: String,
     data: serde_json::Value,
     row_id: Option<i64>,
 ) -> Result<common::proto::komp_ac::tables_data::PostTableDataRequest, String> {
-    let (mut row, schema) = prepare_record_data(client, profile_name, table_name, data).await?;
+    let (mut row, schema) = prepare_record_data(state, client, profile_name, table_name, data).await?;
     komp_app::scripts::populate_script_values(client, &mut row, row_id, &schema)
         .await.map_err(crate::commands::command_error)?;
     Ok(row)
 }
 
+/// The row against the structure its table was opened with. When that does
+/// not fit, the structure may have changed since, so it is asked for again once.
 async fn prepare_record_data(
+    state: &AppState,
     client: &mut crate::grpc::GrpcClient,
     profile_name: String,
     table_name: String,
-    mut data: serde_json::Value,
+    data: serde_json::Value,
 ) -> Result<(common::proto::komp_ac::tables_data::PostTableDataRequest, common::proto::komp_ac::table_structure::TableStructureResponse), String> {
-    let schema = client
-        .get_table_structure(profile_name.clone(), table_name.clone())
-        .await
-        .map_err(crate::commands::command_error)?;
+    let scope = state.session_scope(client)?;
+    if let Some(schema) = state.table_structures.get(&scope, &profile_name, &table_name) {
+        if let Ok(row) = record_request(profile_name.clone(), table_name.clone(), data.clone(), &schema) {
+            return Ok((row, schema));
+        }
+        state.table_structures.evict(&profile_name, &table_name);
+    }
+    let schema = state.fetch_table_structure(client, &profile_name, &table_name).await?;
+    let row = record_request(profile_name, table_name, data, &schema)?;
+    Ok((row, schema))
+}
+
+fn record_request(
+    profile_name: String,
+    table_name: String,
+    mut data: serde_json::Value,
+    schema: &common::proto::komp_ac::table_structure::TableStructureResponse,
+) -> Result<common::proto::komp_ac::tables_data::PostTableDataRequest, String> {
     let selections = take_link_selections(&mut data)?;
     let mut raw = json_to_string_map(data)?;
     for column in &schema.columns {
@@ -219,7 +238,7 @@ async fn prepare_record_data(
             *value = super::accounting::normalize_account_number(value.clone())?;
         }
     }
-    let mut map = komp_app::value::convert_and_validate_data(&raw, &schema)
+    let mut map = komp_app::value::convert_and_validate_data(&raw, schema)
         .map_err(crate::commands::command_error)?;
     for (name, (id, version)) in selections {
         let column = schema.columns.iter().find(|column| column.name == name)
@@ -232,11 +251,39 @@ async fn prepare_record_data(
         }
         map.insert(name, komp_app::value::accepted_link_value(id, version)?);
     }
-    Ok((common::proto::komp_ac::tables_data::PostTableDataRequest {
+    Ok(common::proto::komp_ac::tables_data::PostTableDataRequest {
         profile_name,
         table_name,
         data: map,
-    }, schema))
+    })
+}
+
+/// A save the server refuses may have been made against a structure changed
+/// since it was remembered, so the next save asks for the structure again.
+pub(super) fn forget_refused_structure(
+    state: &AppState,
+    profile_name: &str,
+    table_name: &str,
+    error: &anyhow::Error,
+) {
+    let refused = error
+        .chain()
+        .filter_map(|cause| cause.downcast_ref::<tonic::Status>())
+        .any(|status| matches!(status.code(), tonic::Code::InvalidArgument | tonic::Code::FailedPrecondition));
+    if refused {
+        state.table_structures.evict(profile_name, table_name);
+    }
+}
+
+fn refused_save_error(
+    state: &AppState,
+    profile_name: &str,
+    table_name: &str,
+    status: tonic::Status,
+) -> String {
+    let error = status.into();
+    forget_refused_structure(state, profile_name, table_name, &error);
+    record_command_error(error)
 }
 
 #[tauri::command]
@@ -508,7 +555,7 @@ pub async fn create_record(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let row = prepare_record_for_write(&mut client, profile_name, table_name, data, None).await?;
+    let row = prepare_record_for_write(&state, &mut client, profile_name.clone(), table_name.clone(), data, None).await?;
     let operation = match operation {
         Some(operation) => crate::grpc::PostOperation {
             idempotency_key: operation.id.parse().map_err(crate::commands::command_error)?,
@@ -537,7 +584,7 @@ pub async fn create_record(
         pricing
             .post_priced_record(request)
             .await
-            .map_err(|error| record_command_error(error.into()))?
+            .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?
             .into_inner()
     } else {
         let mut tables =
@@ -553,7 +600,7 @@ pub async fn create_record(
         tables
             .post_table_data(request)
             .await
-            .map_err(|error| record_command_error(error.into()))?
+            .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?
             .into_inner()
     };
     json_with_string_field(resp, "inserted_id")
@@ -579,11 +626,11 @@ pub async fn update_record(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let row = prepare_record_for_write(&mut client, profile_name.clone(), table_name.clone(), data, Some(id)).await?;
+    let row = prepare_record_for_write(&state, &mut client, profile_name.clone(), table_name.clone(), data, Some(id)).await?;
     let map = row.data;
     let row = common::proto::komp_ac::tables_data::PutTableDataRequest {
-        profile_name,
-        table_name,
+        profile_name: profile_name.clone(),
+        table_name: table_name.clone(),
         id,
         data: map,
         expected_revision,
@@ -605,7 +652,7 @@ pub async fn update_record(
         pricing
             .put_priced_record(request)
             .await
-            .map_err(|error| record_command_error(error.into()))?
+            .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?
             .into_inner()
     } else {
         let mut tables =
@@ -624,7 +671,7 @@ pub async fn update_record(
             tables
                 .put_table_data_confirmed(request)
                 .await
-                .map_err(|error| record_command_error(error.into()))?
+                .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?
                 .into_inner()
         } else {
             let request =
@@ -633,7 +680,7 @@ pub async fn update_record(
             tables
                 .put_table_data(request)
                 .await
-                .map_err(|error| record_command_error(error.into()))?
+                .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?
                 .into_inner()
         }
     };

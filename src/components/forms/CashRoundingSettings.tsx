@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
+import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
+import { useWorkspace } from "@/stores/app";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { loadCashRounding, paidColumns, roundingData, sameRounding, saveCashRounding,
@@ -21,6 +23,7 @@ export function CashRoundingSettings({ profile, table, revision, disabled = fals
   profile: string; table: string; revision: number; disabled?: boolean;
 }) {
   useTranslation();
+  const session = useWorkspaceSession();
   const [setup, setSetup] = useState<CashRoundingSetup | null>(null);
   const [draft, setDraft] = useState<CashRoundingDraft | null>(null);
   const [busy, setBusy] = useState(false);
@@ -69,6 +72,8 @@ export function CashRoundingSettings({ profile, table, revision, disabled = fals
     try {
       await saveCashRounding(api, profile, setup, draft);
       written = true;
+      session?.invalidateProfile(profile);
+      useWorkspace.getState().bumpSchemaRevision();
       if (generation !== request.current) return;
       const next = await loadCashRounding(api, profile, table);
       if (generation !== request.current) return;

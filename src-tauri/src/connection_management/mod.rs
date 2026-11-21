@@ -55,6 +55,7 @@ fn is_connection_interruption(error: &anyhow::Error) -> bool {
     })
 }
 pub async fn clear(state: &AppState, manager: &mut Manager) -> Result<(), String> {
+    state.table_structures.clear();
     manager.verified = None;
     if let Some(pending) = manager.pending_login.take() {
         let _ = pending.cancel().await;
@@ -351,6 +352,7 @@ pub(crate) fn activate(
     *grpc_state = Some(grpc);
     *auth_token = Some(session.handle.clone());
     *auth_server_id = Some(session.server.to_string());
+    state.table_structures.clear();
     manager.session = Some(session);
     Ok(result)
 }

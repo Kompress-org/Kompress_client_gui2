@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
+import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { formScriptsFromResponse } from "@/lib/forms/scripts";
 import type { FieldDefinition } from "@/lib/forms/state";
@@ -15,6 +16,7 @@ export function BankRecordDraft({ profile, binding, source, table, entry, amount
   profile: string; binding: BankBinding; source: SourceBinding; table: BankTable; entry: BankEntry; amount: string;
   onSaved: () => Promise<void>; onCancel: () => void; onBusy: (busy: boolean) => void;
 }) {
+  const session = useWorkspaceSession();
   const [fields, setFields] = useState<FieldDefinition[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
   const [displays, setDisplays] = useState<Record<string, string>>({});
@@ -27,9 +29,15 @@ export function BankRecordDraft({ profile, binding, source, table, entry, amount
   const operation = useRef<{ data: string; id: string; createdAt: string } | null>(null);
   useEffect(() => {
     alive.current = true;
-    Promise.all([api.getTableStructure(profile, table.name), api.getProfileDetails(profile), api.getTableScripts(profile, table.name)])
+    return () => { alive.current = false; };
+  }, []);
+  useEffect(() => {
+    if (!session?.isCurrent()) return;
+    let cancelled = false;
+    const isCurrent = () => !cancelled && session.isCurrent();
+    Promise.all([api.getTableStructure(profile, table.name), session.profileDetails(profile).fetch(), api.getTableScripts(profile, table.name)])
       .then(([structure, details, scripts]) => {
-        if (!alive.current) return;
+        if (!isCurrent()) return;
         const definitions = buildRecordFieldDefinitions(structure.columns ?? [], details, table.name, formScriptsFromResponse(scripts)).filter((field) => !field.isComputed);
         const data: Record<string, string> = {};
         const put = (id: string, value: string) => { const column = table.columns.find((column) => column.id === id); if (column && definitions.some((field) => field.dataKey === column.name && !field.isAccountNumber)) data[column.name] = value; };
@@ -43,10 +51,10 @@ export function BankRecordDraft({ profile, binding, source, table, entry, amount
         const account = table.columns.find((column) => column.id === source.account_column_id);
         if (account?.linked_table_id === binding.account_table_id) put(account.id, binding.account_row_id);
         setFields(definitions); setValues(data);
-      }).catch((error) => { if (alive.current) setError(translateError(error)); })
-      .finally(() => { if (alive.current) setLoading(false); });
-    return () => { alive.current = false; };
-  }, [profile, table.id, entry.id, source, binding, amount]);
+      }).catch((error) => { if (isCurrent()) setError(translateError(error)); })
+      .finally(() => { if (isCurrent()) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [profile, table.id, entry.id, source, binding, amount, session]);
 
   async function save() {
     if (busy || saved || loading) return;
