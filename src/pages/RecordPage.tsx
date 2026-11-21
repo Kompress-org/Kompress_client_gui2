@@ -91,6 +91,7 @@ import { LedgerLineTable, LedgerTotals, type LedgerLine } from "@/components/acc
 import { RefreshIcon } from "@/components/layout/RefreshButton";
 import { saveOperation } from "@/lib/forms/saveOperation";
 import { recordRefreshDecision } from "@/lib/forms/recordRefresh";
+import { ADJACENT_PREFETCH_DELAY, AdjacentPrefetch, type AdjacentAnchor } from "@/lib/forms/adjacentPrefetch";
 import { PostingTemplateDialog } from "@/components/accounting/PostingTemplateDialog";
 import { CurrencySourceNotice } from "@/components/records/CurrencySourceNotice";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/lib/forms/moneyLayout";
@@ -349,6 +350,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const recordDataRevision = ws.recordDataRevision;
   const lastSeenDataRevisionRef = useRef(recordDataRevision);
   const childCountRevisionRef = useRef(recordDataRevision);
+  const adjacentPrefetchRef = useRef(new AdjacentPrefetch<any>());
   const [childCountRefresh, setChildCountRefresh] = useState(0);
   const journalRequestRef = useRef(0);
   const pendingNewRowRef = useRef("");
@@ -396,6 +398,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
 
   /** Other buffers reload what this one saved; this one already shows it. */
   function announceRecordWrite() {
+    adjacentPrefetchRef.current.clear();
     ws.bumpRecordDataRevision();
     lastSeenDataRevisionRef.current = useWorkspace.getState().recordDataRevision;
   }
@@ -927,8 +930,13 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     }
   }
 
+  // A hidden buffer never takes the user away from the page they are on.
   useEffect(() => {
-    if (!table) { nav("/tables"); return; }
+    if (!table && isActive) nav("/tables");
+  }, [table, isActive, nav]);
+
+  useEffect(() => {
+    if (!table) return;
     const path = `${profile}/${table}`;
     let cancelled = false;
     setNavigationConfigPath("");
@@ -945,7 +953,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         setNavigationConfigPath(path);
       });
     return () => { cancelled = true; };
-  }, [table, profile, nav]);
+  }, [table, profile]);
 
   useEffect(() => {
     if (!table || navigationConfigPath !== `${profile}/${table}`) return;
@@ -1047,6 +1055,26 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     else void refreshNavigationTotal();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive, recordDataRevision, refreshDecision]);
+
+  // Resting on a saved row fetches the rows before and after it, so Previous and Next show at once.
+  const adjacentScope = { profile, table, navigationMode, dataRevision: recordDataRevision };
+  const prefetchAdjacent = isActive && viewMode === "form" && !!form?.id && !editing && !busy && !viewingArchived && !recordFilter
+    && !(navigationMode === "position" && !exactPositionKnown);
+  useEffect(() => {
+    const shown = formRef.current;
+    if (!prefetchAdjacent || !shown?.id) return;
+    const { id, currentPosition, totalCount } = shown;
+    const scope = adjacentScope;
+    const timer = window.setTimeout(() => {
+      for (const dir of [-1, 1] as const) {
+        if (dir < 0 ? currentPosition <= 1 : currentPosition >= totalCount) continue;
+        adjacentPrefetchRef.current.prefetch(scope, { id, position: currentPosition }, dir,
+          () => api.getAdjacentRecord(profile, table, id, dir, navigationMode, currentPosition));
+      }
+    }, ADJACENT_PREFETCH_DELAY);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefetchAdjacent, form?.id, form?.currentPosition, form?.totalCount, profile, table, navigationMode, recordDataRevision]);
 
   // A table bound to the eshop first receives the shop's changes, so editing
   // starts from current data. Saving is still guarded by the shop's version.
@@ -1378,6 +1406,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   function refreshRecord() {
     const current = formRef.current;
     if (!current) return;
+    adjacentPrefetchRef.current.clear();
     setAccountingRefresh((value) => value + 1);
     if (recordFilter && current.id && current.currentPosition > 0) void loadFilteredRecord(recordFilter, current.currentPosition - 1);
     else if (current.id) void loadRecord(current.id, true, { reloadMetadata: true });
@@ -2192,10 +2221,16 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       }
       return;
     }
-    setBusy(true);
+    // A neighbour fetched ahead shows at once; one still on its way is awaited, never asked for twice.
+    const anchor: AdjacentAnchor = { id: form.id, position: form.currentPosition };
+    const ready = adjacentPrefetchRef.current.ready(adjacentScope, anchor, dir);
+    const pending = ready ? undefined : adjacentPrefetchRef.current.pending(adjacentScope, anchor, dir);
+    const loadGeneration = ++loadGenerationRef.current;
+    if (!ready) setBusy(true);
     setError("");
     try {
-      const r: any = await api.getAdjacentRecord(profile, table, form.id, dir, navigationMode, form.currentPosition);
+      const r: any = ready ?? await pending ?? await api.getAdjacentRecord(profile, table, form.id, dir, navigationMode, form.currentPosition);
+      if (loadGeneration !== loadGenerationRef.current) return;
       const data: Record<string, string> = r.row?.data ?? r.data ?? {};
       if (!data || Object.keys(data).length === 0) {
         if (dir > 0 && !recordAccess.canInsert) {
@@ -2253,6 +2288,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       initializeScriptOverrides(next, tableScriptsRef.current, r);
       syncBaseline(next);
       await hydrateLinks(next);
+      if (loadGeneration !== loadGenerationRef.current) return;
       recomputeUnsavedChanges(next);
       setForm(next);
       setViewingArchived(false);
@@ -2261,9 +2297,10 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       setActive(0);
       setEditing(false);
     } catch (e: any) {
-      setError(translateError(e));
+      if (loadGeneration === loadGenerationRef.current) setError(translateError(e));
     } finally {
-      setBusy(false);
+      // Busy is only this step's when it waited for the server and no newer load took over.
+      if (!ready && loadGeneration === loadGenerationRef.current) setBusy(false);
     }
   }
 
@@ -3387,7 +3424,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
 
 type NarrowRequest = { key: string; filter: ActiveRecordFilter; sequence: number };
 
-export default function RecordPage() {
+/** The page stays mounted while the user is elsewhere; `routeActive` is false then and nothing on it reacts to keys. */
+export default function RecordPage({ routeActive = true }: { routeActive?: boolean }) {
   const ws = useWorkspace();
   const [searchParams, setSearchParams] = useSearchParams();
   const [openedRecord, setOpenedRecord] = useState<{ key: string; sequence: number } | null>(null);
@@ -3396,7 +3434,7 @@ export default function RecordPage() {
   const handleFilterChange = useCallback((key: string, filter: ActiveRecordFilter | null) => {
     setBufferFilters((current) => current[key] === filter ? current : { ...current, [key]: filter });
   }, []);
-  const searchOpen = searchParams.get("search") === "1";
+  const searchOpen = routeActive && searchParams.get("search") === "1";
   useKeymapModes(["form_search", "picker", "global"], searchOpen, { text: true });
   const searchModeParam = searchParams.get("search_mode");
   const requestedSearchMode: SearchMode | null = searchModeParam === "tables" || searchModeParam === "data" ? searchModeParam : null;
@@ -3434,10 +3472,10 @@ export default function RecordPage() {
 
   const noBuffers = buffers.length === 0;
   useEffect(() => {
-    if (!noBuffers) return;
+    if (!routeActive || !noBuffers) return;
     return registerActions({ picker_toggle: () => setSearchOpen(!searchOpen, "tables") });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [noBuffers, searchOpen]);
+  }, [routeActive, noBuffers, searchOpen]);
 
   function handleNarrow(filter: ActiveRecordFilter) {
     if (!activeBuffer) return;
@@ -3466,7 +3504,7 @@ export default function RecordPage() {
         <RecordSearch key={JSON.stringify([catalogProfile, profile])} profile={profile} catalogProfile={catalogProfile} initialTable={activeBuffer?.table ?? ""} requestedMode={requestedSearchMode} open={searchOpen} onRecordOpened={handleRecordOpened}
           narrowTable={activeBuffer?.profile === profile ? activeBuffer.table : ""} onNarrow={handleNarrow} activeFilter={activeBuffer ? bufferFilters[activeBuffer.key] ?? null : null} />
       </div>
-      <RecordTabs renderEditor={(buffer, isActive) => (
+      <RecordTabs routeActive={routeActive} renderEditor={(buffer, isActive) => (
         <RecordEditor buffer={buffer} isActive={isActive} searchOpen={searchOpen} openedRecord={openedRecord} narrowRequest={narrowRequest}
           onFilterChange={handleFilterChange} onFind={() => setSearchOpen(!searchOpen, "data")} onFindTables={() => setSearchOpen(!searchOpen, "tables")} />
       )} />

@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type RecordTabsProps = {
+  /** False while the record page is kept hidden behind another page. */
+  routeActive?: boolean;
   renderEditor: (buffer: RecordBuffer, isActive: boolean) => ReactNode;
 };
 
@@ -27,7 +29,7 @@ function keptLabel(buffer: RecordBuffer, kept: KeptEdits): string {
   return `${buffer.table}:${place}`;
 }
 
-export function RecordTabs({ renderEditor }: RecordTabsProps) {
+export function RecordTabs({ routeActive = true, renderEditor }: RecordTabsProps) {
   const ws = useWorkspace();
   const nav = useNavigate();
   const initialized = useRef(false);
@@ -35,11 +37,11 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
   const activeBuffer = buffers.find((buffer) => buffer.key === ws.activeRecordBufferKey) ?? buffers[0];
 
   useEffect(() => {
-    if (activeBuffer && activeBuffer.key !== ws.activeRecordBufferKey) ws.activateRecordBuffer(activeBuffer.key);
-  }, [activeBuffer, ws.activeRecordBufferKey, ws.activateRecordBuffer]);
+    if (routeActive && activeBuffer && activeBuffer.key !== ws.activeRecordBufferKey) ws.activateRecordBuffer(activeBuffer.key);
+  }, [routeActive, activeBuffer, ws.activeRecordBufferKey, ws.activateRecordBuffer]);
 
   useEffect(() => {
-    if (initialized.current) return;
+    if (!routeActive || initialized.current) return;
     initialized.current = true;
     if (ws.recordBuffers.length === 0 && ws.selectedTable) {
       const profile = ws.selectedProfileForTable || ws.selectedProfile;
@@ -50,7 +52,7 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
         ws.openRecordBuffer(profile, ws.selectedTable);
       }
     }
-  }, [ws]);
+  }, [routeActive, ws]);
 
   async function closeBuffer(buffer: RecordBuffer) {
     if (!recordTabCanClose(buffer)) return;
@@ -151,7 +153,7 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
       {ws.recordBuffers.map((buffer) => {
         const active = buffer.key === activeBuffer?.key;
         return (
-          <TabsContent key={buffer.key} value={buffer.key} forceMount hidden={!active} className="flex min-h-0 flex-col data-[state=inactive]:hidden">{renderEditor(buffer, active)}</TabsContent>
+          <TabsContent key={buffer.key} value={buffer.key} forceMount hidden={!active} className="flex min-h-0 flex-col data-[state=inactive]:hidden">{renderEditor(buffer, routeActive && active)}</TabsContent>
         );
       })}
     </Tabs>

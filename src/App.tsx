@@ -220,6 +220,13 @@ export default function App() {
   const [topBarHidden, setTopBarHidden] = useState(false);
   const onRecordPage = loc.pathname === "/record";
   const fillsViewport = onRecordPage;
+  // Open record buffers keep their page mounted behind other pages once visited, avoiding eager loads on sign-in.
+  const hasRecordBuffers = useWorkspace((state) => state.recordBuffers.length > 0);
+  const [recordPageVisited, setRecordPageVisited] = useState(onRecordPage);
+  useEffect(() => {
+    if (!auth.authenticated) setRecordPageVisited(false);
+    else if (onRecordPage) setRecordPageVisited(true);
+  }, [auth.authenticated, onRecordPage]);
   const [applicationError, setApplicationError] = useState<ApplicationError | null>(null);
   const { t } = useTranslation();
   const authRecoveryInFlight = useRef(false);
@@ -462,6 +469,19 @@ export default function App() {
 
   if (auth.authenticated && isAuthRoute) return <Navigate to="/home" replace />;
 
+  const recordPageMounted = auth.authenticated && !auth.requiresSecuritySetup && auth.enrollmentCodes.length === 0
+    && (onRecordPage || (recordPageVisited && hasRecordBuffers));
+  const recordPageShown = recordPageMounted && onRecordPage;
+  const breadcrumbBar = topBarHidden && (
+    <div className={`flex min-w-0 shrink-0 items-center gap-2 pr-10 ${fillsViewport ? "py-3 pl-4" : "mb-4"}`}>
+      <SidebarTrigger className="-ml-1 shrink-0" />
+      <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+      <div className="min-w-0 flex-1 overflow-hidden">
+        <AdminBreadcrumbs />
+      </div>
+    </div>
+  );
+
   if (!auth.authenticated) {
     return (
       <ConfirmDialogProvider>
@@ -537,22 +557,26 @@ export default function App() {
               <FeedbackAlert tone="warning">{t("connection-reconnecting")}</FeedbackAlert>
             </div>
           )}
+          {recordPageMounted && (
+            // Its own viewport: inside the shared one, the record page would remount whenever that viewport changes layout.
+            <div data-record-page="true" hidden={!recordPageShown} aria-hidden={!recordPageShown || undefined} className={recordPageShown ? "contents" : "hidden"}>
+              <PageViewport flush>
+                {recordPageShown && breadcrumbBar}
+                <Suspense fallback={<PageLayout><LoadingStatus label={t("app-loading")} /></PageLayout>}>
+                  <RecordPage routeActive={recordPageShown} />
+                </Suspense>
+              </PageViewport>
+            </div>
+          )}
+          {!recordPageShown && (
           <PageViewport flush={fillsViewport}>
-              {topBarHidden && (
-                <div className={`flex min-w-0 shrink-0 items-center gap-2 pr-10 ${fillsViewport ? "py-3 pl-4" : "mb-4"}`}>
-                  <SidebarTrigger className="-ml-1 shrink-0" />
-                  <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
-                  <div className="min-w-0 flex-1 overflow-hidden">
-                    <AdminBreadcrumbs />
-                  </div>
-                </div>
-              )}
+              {breadcrumbBar}
               <Suspense fallback={<PageLayout><LoadingStatus label={t("app-loading")} /></PageLayout>}>
               <Routes>
                 <Route path="/home" element={<Protected allowWhileSecurityPending><HomePage /></Protected>} />
                 <Route path="/tables" element={<Protected><TablesPage /></Protected>} />
                 <Route path="/table-settings/data-entry" element={<Protected><DataEntrySettingsPage /></Protected>} />
-                <Route path="/record" element={<Protected><RecordPage /></Protected>} />
+                <Route path="/record" element={<Protected>{null}</Protected>} />
                 <Route path="/diagnostics/keybindings" element={<Protected allowWhileSecurityPending><KeybindingDiagnosticsPage /></Protected>} />
                 <Route path="/settings" element={<Protected allowWhileSecurityPending><SettingsPage /></Protected>} />
                 <Route path="/import" element={<Require check={(p) => canTransferAnything(p, "import")}><ImportPage /></Require>} />
@@ -584,6 +608,7 @@ export default function App() {
               </Routes>
               </Suspense>
           </PageViewport>
+          )}
         </div>
       </SidebarProvider>
       </TooltipProvider>
