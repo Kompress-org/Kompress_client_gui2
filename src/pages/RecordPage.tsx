@@ -2329,6 +2329,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     switch (action.kind) {
       case "save": runCommand("save"); return;
       case "save_and_next_entry": runCommand("saveNext"); return;
+      case "revert": runCommand("discard"); return;
       case "revert_and_previous_entry": runCommand("discardPrevious"); return;
       case "delete_entry": runCommand("delete"); return;
       case "archive_entry": runCommand("archive"); return;

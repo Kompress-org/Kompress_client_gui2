@@ -60,11 +60,14 @@ confirm_no = ["n"]
 
 # Command-line aliases (the words typed after `:`), not keybindings.
 [commands]
-save = ["w"]
+save = ["w", "write"]
 delete_entry = ["delete"]
 revert = ["r"]
 archive_entry = ["archive"]
 print = ["print"]
+next_buffer = ["bn", "bnext", "buffer-next"]
+previous_buffer = ["bp", "bprev", "buffer-previous"]
+close_buffer = ["bc", "bclose", "buffer-close"]
 
 # Words a date field turns into a date, typed instead of the date itself.
 [date_words]

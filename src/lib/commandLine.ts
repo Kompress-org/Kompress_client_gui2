@@ -5,6 +5,7 @@ import { translate as tr } from "@/i18n";
 export type CommandLineAction =
   | { kind: "save" }
   | { kind: "save_and_next_entry" }
+  | { kind: "revert" }
   | { kind: "revert_and_previous_entry" }
   | { kind: "delete_entry" }
   | { kind: "archive_entry" }
@@ -25,6 +26,7 @@ export function commandLineLabel(action: CommandLineAction): string {
   switch (action.kind) {
     case "save": return tr("common-save");
     case "save_and_next_entry": return tr("gui-save-next");
+    case "revert": return tr("keybindings-action-revert");
     case "revert_and_previous_entry": return tr("keybindings-action-revert-and-previous-entry");
     case "delete_entry": return tr("td-tab-delete");
     case "archive_entry": return tr("gui-archive");

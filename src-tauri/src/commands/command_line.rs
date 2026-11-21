@@ -7,6 +7,7 @@ use toml_edit::DocumentMut;
 pub enum CommandLineAction {
     Save,
     SaveAndNextEntry,
+    Revert,
     RevertAndPreviousEntry,
     DeleteEntry,
     ArchiveEntry,
@@ -18,26 +19,22 @@ pub enum CommandLineAction {
     JumpToRow { id: String },
 }
 
-/// The commands the GUI command line knows, with their default aliases.
-const COMMANDS: [(&str, CommandLineAction, &[&str]); 10] = [
-    ("save", CommandLineAction::Save, &["w", "write"]),
-    ("save_and_next_entry", CommandLineAction::SaveAndNextEntry, &[]),
+/// The commands the GUI command line knows; default aliases come from `default_config.toml`.
+const COMMANDS: [(&str, CommandLineAction); 11] = [
+    ("save", CommandLineAction::Save),
+    ("save_and_next_entry", CommandLineAction::SaveAndNextEntry),
+    ("revert", CommandLineAction::Revert),
     (
         "revert_and_previous_entry",
         CommandLineAction::RevertAndPreviousEntry,
-        &[],
     ),
-    ("delete_entry", CommandLineAction::DeleteEntry, &["delete"]),
-    ("archive_entry", CommandLineAction::ArchiveEntry, &["archive"]),
-    ("print", CommandLineAction::Print, &[]),
-    ("keybindings", CommandLineAction::Keybindings, &[]),
-    ("next_buffer", CommandLineAction::NextBuffer, &["bn", "bnext", "buffer-next"]),
-    (
-        "previous_buffer",
-        CommandLineAction::PreviousBuffer,
-        &["bp", "bprev", "buffer-previous"],
-    ),
-    ("close_buffer", CommandLineAction::CloseBuffer, &["bc", "bclose", "buffer-close"]),
+    ("delete_entry", CommandLineAction::DeleteEntry),
+    ("archive_entry", CommandLineAction::ArchiveEntry),
+    ("print", CommandLineAction::Print),
+    ("keybindings", CommandLineAction::Keybindings),
+    ("next_buffer", CommandLineAction::NextBuffer),
+    ("previous_buffer", CommandLineAction::PreviousBuffer),
+    ("close_buffer", CommandLineAction::CloseBuffer),
 ];
 
 /// Old `[commands]` keys whose command now has another name.
@@ -75,20 +72,13 @@ pub struct CommandsReport {
     pub issues: Vec<CommandIssue>,
 }
 
-/// Builds the command list from the defaults and the config's `[commands]`.
-/// Bad lines are reported and skipped; they never disable the rest.
-pub(super) fn commands_report(doc: &DocumentMut) -> CommandsReport {
-    let mut commands: Vec<CommandEntry> = COMMANDS
-        .iter()
-        .map(|(name, action, defaults)| CommandEntry {
-            name: *name,
-            action: action.clone(),
-            aliases: defaults.iter().map(|alias| alias.to_string()).collect(),
-        })
-        .collect();
-    let mut issues = Vec::new();
+fn apply_commands(
+    commands: &mut [CommandEntry],
+    doc: &DocumentMut,
+    issues: &mut Vec<CommandIssue>,
+) {
     let Some(section) = doc.get("commands") else {
-        return CommandsReport { commands, issues };
+        return;
     };
     let Some(section) = section.as_table_like() else {
         issues.push(CommandIssue {
@@ -97,7 +87,7 @@ pub(super) fn commands_report(doc: &DocumentMut) -> CommandsReport {
             kind: CommandIssueKind::NotATable,
             rename_to: None,
         });
-        return CommandsReport { commands, issues };
+        return;
     };
     for (key, value) in section.iter() {
         let issue = |kind| CommandIssue {
@@ -120,20 +110,45 @@ pub(super) fn commands_report(doc: &DocumentMut) -> CommandsReport {
             issues.push(issue(CommandIssueKind::ExpectedArray));
             continue;
         };
+        let mut chosen = Vec::new();
         for value in values {
             let kind = match value.as_str() {
                 None => CommandIssueKind::ExpectedString,
                 Some(alias) if alias.trim().is_empty() => CommandIssueKind::EmptyAlias,
                 Some(alias) => {
-                    if !entry.aliases.iter().any(|known| known == alias) {
-                        entry.aliases.push(alias.to_string());
+                    if !chosen.iter().any(|known| known == alias) {
+                        chosen.push(alias.to_string());
                     }
                     continue;
                 }
             };
             issues.push(issue(kind));
         }
+        if values.is_empty() || !chosen.is_empty() {
+            entry.aliases = chosen;
+        }
     }
+}
+
+/// Builds the command list from `default_config.toml`, then layers the user's `[commands]`.
+/// Bad lines are reported and skipped; they never disable the rest.
+pub(super) fn commands_report(doc: &DocumentMut) -> CommandsReport {
+    let mut commands: Vec<CommandEntry> = COMMANDS
+        .iter()
+        .map(|(name, action)| CommandEntry {
+            name: *name,
+            action: action.clone(),
+            aliases: Vec::new(),
+        })
+        .collect();
+    let defaults: DocumentMut = super::settings::DEFAULT_CONFIG
+        .parse()
+        .expect("valid bundled default config.toml");
+    let mut default_issues = Vec::new();
+    apply_commands(&mut commands, &defaults, &mut default_issues);
+    debug_assert!(default_issues.is_empty(), "bundled default [commands] issues: {default_issues:?}");
+    let mut issues = Vec::new();
+    apply_commands(&mut commands, doc, &mut issues);
     CommandsReport { commands, issues }
 }
 
@@ -191,6 +206,8 @@ mod tests {
             ("write", CommandLineAction::Save),
             ("save", CommandLineAction::Save),
             ("save_and_next_entry", CommandLineAction::SaveAndNextEntry),
+            ("r", CommandLineAction::Revert),
+            ("revert", CommandLineAction::Revert),
             (
                 "revert_and_previous_entry",
                 CommandLineAction::RevertAndPreviousEntry,
@@ -221,11 +238,15 @@ mod tests {
     }
 
     #[test]
-    fn user_alias_adds_to_defaults_and_precedes_row_jump() {
-        let registry = registry("[commands]\nsave = ['persist', '123']");
-        for input in ["persist", "w", "write", "save", "123"] {
+    fn user_alias_overrides_defaults_and_precedes_row_jump() {
+        let registry = registry("[commands]\nsave = ['persist', '123']\nclose_buffer = []");
+        for input in ["persist", "save", "123"] {
             assert_eq!(registry.resolve(input), Some(CommandLineAction::Save));
         }
+        assert_eq!(registry.resolve("w"), None);
+        assert_eq!(registry.resolve("write"), None);
+        assert_eq!(registry.resolve("bc"), None);
+        assert_eq!(registry.resolve("close_buffer"), Some(CommandLineAction::CloseBuffer));
     }
 
     #[test]
@@ -273,7 +294,7 @@ mod tests {
         );
         let registry = CommandLineRegistry::from_document(&doc);
         assert_eq!(registry.resolve("persist"), Some(CommandLineAction::Save));
-        assert_eq!(registry.resolve("w"), Some(CommandLineAction::Save));
+        assert_eq!(registry.resolve("w"), None);
         assert_eq!(registry.resolve("print"), Some(CommandLineAction::Print));
         assert_eq!(registry.resolve("q"), None);
     }
@@ -287,8 +308,8 @@ mod tests {
 
     #[test]
     fn report_lists_each_alias_once() {
-        let report = commands_report(&"[commands]\nsave = ['w', 'persist']".parse().unwrap());
-        assert_eq!(report.commands[0].aliases, vec!["w", "write", "persist"]);
+        let report = commands_report(&"[commands]\nsave = ['w', 'persist', 'w']".parse().unwrap());
+        assert_eq!(report.commands[0].aliases, vec!["w", "persist"]);
     }
 
     #[test]
