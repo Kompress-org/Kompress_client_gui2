@@ -236,7 +236,7 @@ export default function AdminPage() {
     }
   }, [session, globalCatalog]);
 
-  const loadDetails = useCallback(async (force = false, isActive = () => true) => {
+  const loadDetails = useCallback(async (force = false, isActive: () => boolean = () => true) => {
     if (!detailResource || !session) return;
     setDetailsFailure((current) => current?.resource === detailResource ? undefined : current);
     try {
@@ -248,7 +248,7 @@ export default function AdminPage() {
     }
   }, [detailResource, session]);
 
-  const loadRowCounts = useCallback(async (force = false, isActive = () => true) => {
+  const loadRowCounts = useCallback(async (force = false, isActive: () => boolean = () => true) => {
     if (!session) return;
     let next = 0;
     const worker = async () => {

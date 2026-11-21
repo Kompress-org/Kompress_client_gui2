@@ -26,7 +26,9 @@ export default function ValidationPage() {
   type ValidationTab = "field" | "rule" | "set";
   const [tab, setTab] = useState<ValidationTab>("field");
   const [builder, setBuilder] = useState<{ session: typeof session; tables: string[]; rules: string[]; sets: string[] }>();
-  const { tables, rules, sets } = builder && builder.session === session ? builder : { tables: [], rules: [], sets: [] };
+  const { tables, rules, sets } = builder && builder.session === session
+    ? builder
+    : { tables: [] as string[], rules: [] as string[], sets: [] as string[] };
   const selectedTable = ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "";
   const [dataKey, setDataKey] = useState("");
   const [applySetName, setApplySetName] = useState("");
