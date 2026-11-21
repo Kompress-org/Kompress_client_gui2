@@ -400,7 +400,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const discardChanges = useCallback(() => {
     currencyGeneration.current += 1;
     setCurrencyNotice(null);
-    gridRef.current?.api.stopEditing(true);
+    gridRef.current?.api?.stopEditing(true);
     setRows([...baselineRef.current.values()].map((row) => ({ ...row })));
     setDirtyKeys(new Set());
     setCellErrors(new Map());
@@ -414,7 +414,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   // Closing the grid hands the edited row to its tab, from where the form brings it back.
   const keepRecordRow = useWorkspace((state) => state.keepRecordRow);
   useLayoutEffect(() => () => {
-    gridRef.current?.api.stopEditing();
+    gridRef.current?.api?.stopEditing();
     const edits = heldEdits();
     if (edits) keepRecordRow(bufferKey, edits);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -427,16 +427,17 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   useEffect(() => {
     if (!openedRecordId || rows.length === 0) return;
     const frame = requestAnimationFrame(() => {
+      const api = gridRef.current?.api;
+      if (!api) return;
       let openedRowIndex: number | null = null;
-      gridRef.current?.api.forEachNode((node) => {
+      api.forEachNode((node) => {
         if (node.data?.__id === openedRecordId) openedRowIndex = node.rowIndex;
       });
       if (openedRowIndex === null) return;
-      gridRef.current?.api.ensureIndexVisible(openedRowIndex, "middle");
+      api.ensureIndexVisible(openedRowIndex, "middle");
       // The cursor starts on the record the form was showing.
-      const api = gridRef.current?.api;
-      const firstColumn = api?.getAllDisplayedColumns()[1];
-      if (isActive && api && firstColumn && !api.getFocusedCell()) api.setFocusedCell(openedRowIndex, firstColumn);
+      const firstColumn = api.getAllDisplayedColumns()[1];
+      if (isActive && firstColumn && !api.getFocusedCell()) api.setFocusedCell(openedRowIndex, firstColumn);
     });
     return () => cancelAnimationFrame(frame);
   }, [openedRecordId, rows, isActive]);
@@ -642,19 +643,21 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     setDirtyKeys((previous) => new Set(previous).add(key));
     setSelectedKey(key);
     requestAnimationFrame(() => {
-      gridRef.current?.api.ensureIndexVisible(0, "top");
+      const api = gridRef.current?.api;
+      if (!api) return;
+      api.ensureIndexVisible(0, "top");
       const firstEditable = editableFields(fields)[0];
       if (!firstEditable) return;
       // The cursor moves along, so Tab continues from the new row instead of from the row selected before.
-      gridRef.current?.api.setFocusedCell(0, firstEditable.dataKey);
-      gridRef.current?.api.startEditingCell({ rowIndex: 0, colKey: firstEditable.dataKey });
+      api.setFocusedCell(0, firstEditable.dataKey);
+      api.startEditingCell({ rowIndex: 0, colKey: firstEditable.dataKey });
     });
   }
 
   async function saveChanges(): Promise<boolean> {
     for (const entry of scriptRunners.current.values()) entry.runner.cancel();
     scriptRunners.current.clear();
-    gridRef.current?.api.stopEditing();
+    gridRef.current?.api?.stopEditing();
     const pending = rowsRef.current.filter((row) => dirtyKeys.has(row.__key));
     if (pending.length === 0) return true;
     let rateChoiceNeeded = false;
