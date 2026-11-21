@@ -186,6 +186,17 @@ export function isFilterLockedField(state: FormStateShape, index: number): boole
   return !!key && !!state.activeFilter?.lockedValues[key];
 }
 
+export function hasUnsavedChangesBeyondFilterLock(state: FormStateShape): boolean {
+  if (!state.hasUnsavedChanges) return false;
+  if (state.id) return true;
+  if (hasCompanyDraft(state.companyQueries)) return true;
+  return state.values.some((v, i) => {
+    if (state.referenceDisplayFields.has(i) || state.childReferenceFields.has(i) || state.fields[i]?.linkedValue) return false;
+    if (isFilterLockedField(state, i) && v === state.activeFilter?.lockedValues[state.fields[i].dataKey]) return false;
+    return v !== (state.baselineValues[i] ?? "");
+  });
+}
+
 export function isCarryWritable(state: FormStateShape, index: number): boolean {
   const f = state.fields[index];
   if (!f || f.isComputed) return false;

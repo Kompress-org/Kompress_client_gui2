@@ -3,7 +3,7 @@ import test from "node:test";
 import { buildRecordFieldDefinitions } from "./recordFields.ts";
 import { CompanionRole, conversionInputLocked } from "../currencyConversion.ts";
 import { carrySourceFromSavedRow } from "./carrySource.ts";
-import { createEmptyFormState, nextRowFromCommitted, resetToEmpty, type FormStateShape } from "./state.ts";
+import { beginNewRow, createEmptyFormState, hasUnsavedChangesBeyondFilterLock, nextRowFromCommitted, resetToEmpty, setFieldValue, type FormStateShape } from "./state.ts";
 import { currencySourcesOf, layOutMoneyFields } from "./moneyLayout.ts";
 
 test("source currency is laid out after its link without a stored currency column", () => {
@@ -97,4 +97,24 @@ test("structure roles preserve aliased conversion relationships and logical mode
   assert.equal(choice.generatedFrom, "Amount");
   const read = (key: string) => key === "Evidence" ? "42" : "";
   for (const field of fields) assert.equal(conversionInputLocked(fields, field, read), true);
+});
+
+test("hasUnsavedChangesBeyondFilterLock ignores auto-filled locked parent FK on a new row", () => {
+  const state = createEmptyFormState("profile", "order_items", [
+    { originalDisplayName: "Order", displayName: "Order", dataKey: "orders_id", dataType: "bigint", isLink: true, isComputed: false },
+    { originalDisplayName: "Note", displayName: "Note", dataKey: "note", dataType: "text", isLink: false, isComputed: false },
+  ]);
+  state.activeFilter = { freeQuery: "", lockedValues: { orders_id: "42" } };
+  beginNewRow(state);
+  assert.equal(state.hasUnsavedChanges, true);
+  assert.equal(hasUnsavedChangesBeyondFilterLock(state), false);
+
+  setFieldValue(state, 1, "typed by user", true);
+  assert.equal(hasUnsavedChangesBeyondFilterLock(state), true);
+
+  setFieldValue(state, 1, "", true);
+  assert.equal(hasUnsavedChangesBeyondFilterLock(state), false);
+
+  state.id = "99";
+  assert.equal(hasUnsavedChangesBeyondFilterLock(state), true);
 });

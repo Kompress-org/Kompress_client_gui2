@@ -7,6 +7,35 @@ export function normalizeRecordFilterQuery(query: string): string {
   return query.trim().replace(/\s+/g, " ");
 }
 
+export type CarryFilterInput = {
+  freeQuery: string;
+  lockedValues: Record<string, string>;
+};
+
+export type ActiveRecordFilterSpec = {
+  query: string;
+  fields: Array<{ kind: "column"; column: string; value: string; exact: boolean; display?: string }>;
+  lockedValues?: Record<string, string>;
+};
+
+export function activeRecordFilterFromCarry(filter: CarryFilterInput | null | undefined): ActiveRecordFilterSpec | null {
+  if (!filter) return null;
+  const query = normalizeRecordFilterQuery(filter.freeQuery);
+  const lockedEntries = Object.entries(filter.lockedValues ?? {}).filter(([, value]) => value !== "");
+  const fields = lockedEntries.map(([column, value]) => ({
+    kind: "column" as const,
+    column,
+    value,
+    exact: true,
+  }));
+  if (!query && fields.length === 0) return null;
+  return {
+    query,
+    fields,
+    ...(lockedEntries.length > 0 ? { lockedValues: Object.fromEntries(lockedEntries) } : {}),
+  };
+}
+
 export function normalizeRecordFilterHits(response: unknown): RecordFilterHit[] {
   const value = response as any;
   const raw: any[] = Array.isArray(value) ? value : value?.hits ?? value?.results ?? [];

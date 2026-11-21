@@ -13,6 +13,7 @@ pub enum CommandLineAction {
     ArchiveEntry,
     Print,
     Keybindings,
+    ToggleFilter,
     NextBuffer,
     PreviousBuffer,
     CloseBuffer,
@@ -20,7 +21,7 @@ pub enum CommandLineAction {
 }
 
 /// The commands the GUI command line knows; default aliases come from `default_config.toml`.
-const COMMANDS: [(&str, CommandLineAction); 11] = [
+const COMMANDS: [(&str, CommandLineAction); 12] = [
     ("save", CommandLineAction::Save),
     ("save_and_next_entry", CommandLineAction::SaveAndNextEntry),
     ("revert", CommandLineAction::Revert),
@@ -32,6 +33,7 @@ const COMMANDS: [(&str, CommandLineAction); 11] = [
     ("archive_entry", CommandLineAction::ArchiveEntry),
     ("print", CommandLineAction::Print),
     ("keybindings", CommandLineAction::Keybindings),
+    ("toggle_filter", CommandLineAction::ToggleFilter),
     ("next_buffer", CommandLineAction::NextBuffer),
     ("previous_buffer", CommandLineAction::PreviousBuffer),
     ("close_buffer", CommandLineAction::CloseBuffer),
@@ -218,6 +220,8 @@ mod tests {
             ("archive_entry", CommandLineAction::ArchiveEntry),
             ("print", CommandLineAction::Print),
             ("keybindings", CommandLineAction::Keybindings),
+            ("filter", CommandLineAction::ToggleFilter),
+            ("toggle_filter", CommandLineAction::ToggleFilter),
             ("bn", CommandLineAction::NextBuffer),
             ("bnext", CommandLineAction::NextBuffer),
             ("buffer-next", CommandLineAction::NextBuffer),

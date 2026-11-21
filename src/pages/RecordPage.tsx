@@ -53,6 +53,7 @@ import {
   applyLinkHydration,
   resolveGoToDefinition,
   isFilterLockedField,
+  hasUnsavedChangesBeyondFilterLock,
 } from "@/lib/forms/state";
 import { type FormTableScript, formScriptsFromResponse, clearDependentScriptFields } from "@/lib/forms/scripts";
 import { useComputedScripts } from "@/lib/forms/useComputedScripts";
@@ -63,7 +64,7 @@ import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, get
 import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
 import { adjacentEditableField, firstEditableField } from "@/lib/forms/keyboard";
-import { normalizeRecordFilterQuery } from "@/lib/forms/recordFilter";
+import { activeRecordFilterFromCarry, normalizeRecordFilterQuery } from "@/lib/forms/recordFilter";
 import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/lib/unsaved";
 import { recordTabCanClose } from "@/lib/forms/recordTabStatus";
 import { requestConfirm } from "@/lib/confirmService";
@@ -138,7 +139,7 @@ function recordCanvasText(value: string, cursor: number | null, from: number, to
 
 type NavigationMode = "id" | "position";
 type RecordViewMode = "form" | "grid";
-type ActiveRecordFilter = { query: string; fields: SearchField[] };
+type ActiveRecordFilter = { query: string; fields: SearchField[]; lockedValues?: Record<string, string> };
 /** One row of filter entry; child tables can have several. */
 type FilterSlot = { id: number; fieldIndex: number; field: SearchField; display: string | null };
 
@@ -342,6 +343,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     row: pricingRow, baseline: pricingBaseline, editing: (editing || !!form?.hasUnsavedChanges) && !viewingArchived, enabled: !!form && viewMode === "form",
     onAmount: (column, amount) => updateField(column, amount) });
   const dirty = !!form?.hasUnsavedChanges || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
+  const filterDirty = form
+    ? (hasUnsavedChangesBeyondFilterLock(form) || pricing.dirty || Object.keys(pendingPricingLinks).length > 0)
+    : dirty;
   const mutationGuard = recordMutationGuard({ viewingArchived });
   const archiveBlockedReason = archiveGuard({ viewingArchived, dirty });
   const recordAccess = tableCapabilities(auth.permissions, profile, table);
@@ -659,23 +663,57 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       }
       // A filter stays on until it is turned off. Reloading the shown match keeps its
       // place; any other row is outside the matches (position 0) until navigation enters them.
-      const filter = recordFilterRef.current;
+      const requestedNewRow = pendingNewRowRef.current === `${profile}/${table}`;
+      const carry = requestedNewRow ? pendingCarryRef.current : undefined;
+      const carriedFilter = requestedNewRow ? activeRecordFilterFromCarry(carry?.filter) : null;
+      const clearCarriedFilter = requestedNewRow && carry !== undefined && carry.filter === null;
+      if (clearCarriedFilter) {
+        recordFilterRef.current = null;
+        setRecordFilter(null);
+      }
+      const filter = clearCarriedFilter ? null : (carriedFilter ?? recordFilterRef.current);
       if (filter && !requestedVersion) {
         setTablePosition({ current: next.currentPosition, total: next.totalCount });
-        next.totalCount = shown?.totalCount ?? 0;
-        next.currentPosition = shown?.id && shown.id === next.id ? shown.currentPosition : 0;
-        next.activeFilter = { freeQuery: filter.query, lockedValues: {} };
+        if (carriedFilter) {
+          let matchedTotal = 0;
+          try {
+            const matched: any = await api.getFilteredRecord(profile, table, carriedFilter.query, carriedFilter.fields, 0);
+            if (loadGeneration !== loadGenerationRef.current) return;
+            matchedTotal = navigationBounds(matched, { current: 1, total: 0 }).total;
+          } catch {
+            if (loadGeneration !== loadGenerationRef.current) return;
+            matchedTotal = 0;
+          }
+          next.totalCount = matchedTotal;
+          next.currentPosition = matchedTotal > 0 ? matchedTotal + 1 : 1;
+        } else {
+          next.totalCount = shown?.totalCount ?? 0;
+          next.currentPosition = shown?.id && shown.id === next.id ? shown.currentPosition : 0;
+        }
+        next.activeFilter = { freeQuery: filter.query, lockedValues: { ...(filter.lockedValues ?? {}) } };
+      } else {
+        setTablePosition(null);
       }
-      const requestedNewRow = pendingNewRowRef.current === `${profile}/${table}`;
       if (requestedNewRow) {
         pendingNewRowRef.current = "";
-        const carry = pendingCarryRef.current;
         pendingCarryRef.current = undefined;
-        if (carry) next.activeFilter = carry.filter;
         beginNewRow(next);
         if (carry) applyCarryMappings(next, carry.mappings, carry.sources);
         await hydrateLinks(next);
         if (loadGeneration !== loadGenerationRef.current) return;
+        if (carriedFilter) {
+          const withDisplay: ActiveRecordFilter = {
+            ...carriedFilter,
+            fields: carriedFilter.fields.map((field) => {
+              if (field.kind !== "column" || field.display) return field;
+              const fieldIndex = next.fields.findIndex((candidate) => candidate.dataKey === field.column);
+              const display = fieldIndex >= 0 ? next.linkDisplayMap[fieldIndex] : undefined;
+              return display ? { ...field, display } : field;
+            }),
+          };
+          recordFilterRef.current = withDisplay;
+          setRecordFilter(withDisplay);
+        }
         clearCommittedRowLedger();
         setEditing(false);
       } else if (!next.id) {
@@ -1851,7 +1889,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         serverOwnedFields: new Set(form.serverOwnedFields), referenceDisplayFields: new Set(form.referenceDisplayFields), childReferenceFields: new Set(form.childReferenceFields),
         id: target, rowRevision: Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0),
         currentPosition: bounds.current, totalCount: bounds.total,
-        activeFilter: { freeQuery: filter.query, lockedValues: {} },
+        activeFilter: { freeQuery: filter.query, lockedValues: { ...(filter.lockedValues ?? {}) } },
         createOperation: undefined,
       };
       next.resolvedLinks = recordResolvedLinks(response);
@@ -2077,7 +2115,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   }
 
   function toggleRecordFilter() {
-    if (recordFilter) { clearRecordFilter(); return; }
+    if (recordFilter || form?.activeFilter) { clearRecordFilter(); return; }
     setEditing(false);
     setError("");
     setStatusHint("");
@@ -2111,10 +2149,22 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   }
 
   function clearRecordFilter() {
-    if (!form || form.hasUnsavedChanges) { setError(tr("msg-unsaved-changes-save-or-discard-before-clearing-the-fil")); return; }
+    if (!form) return;
+    if (hasUnsavedChangesBeyondFilterLock(form) || pricing.dirty || Object.keys(pendingPricingLinks).length > 0) {
+      setError(tr("msg-unsaved-changes-save-or-discard-before-clearing-the-fil"));
+      return;
+    }
+    const stayOnNewRow = !form.id;
     recordFilterRef.current = null;
     setRecordFilter(null);
-    void loadRecord(form.id || undefined);
+    setTablePosition(null);
+    if (stayOnNewRow) {
+      pendingNewRowRef.current = `${profile}/${table}`;
+      pendingCarryRef.current = undefined;
+      void loadRecord(undefined);
+    } else {
+      void loadRecord(form.id);
+    }
   }
 
   async function handleDelete() {
@@ -2300,8 +2350,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       { id: "discardPrevious", label: tr("keybindings-action-revert-and-previous-entry"), keys: editing ? undefined : keysFor("revert_and_previous_entry"), blocked: working ?? archivedBlock, run: () => void discardInline(true) },
       find,
       findTables,
-      { id: "filter", label: recordFilter ? tr("record-filter-off") : tr("record-filter-on"), keys: keysFor("toggle_filter"),
-        blocked: working ?? archivedBlock ?? unsavedBlock, run: toggleRecordFilter },
+      { id: "filter", label: recordFilter || form.activeFilter ? tr("record-filter-off") : tr("record-filter-on"), keys: keysFor("toggle_filter"),
+        blocked: working ?? archivedBlock ?? (filterDirty ? tr("msg-unsaved-changes-save-or-discard-first") : undefined), run: toggleRecordFilter },
       { id: "definition", label: tr("keybindings-action-go-to-definition"), keys: keysFor("go_to_definition"), run: () => { const view = fieldViews[active]; if (view) handleGoToDefinition(view); } },
       { id: "view", label: tr("record-view-grid"), keys: keysFor("toggle_grid_view"), inBar: !editing && !dirty, blocked: working ?? unsavedBlock, run: () => void setRecordView("grid") },
       { id: "previous", label: tr("record-command-previous"), keys: keysFor("previous_entry"), blocked: previousRecordDisabled ? (working ?? archivedBlock ?? tr("record-no-previous-row")) : undefined, run: () => moveKeepingDraft(-1) },
@@ -2335,6 +2385,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       case "archive_entry": runCommand("archive"); return;
       case "print": void leaveRecord("/print"); return;
       case "keybindings": void leaveRecord("/diagnostics/keybindings"); return;
+      case "toggle_filter": runCommand("filter"); return;
       case "next_buffer": ws.switchRecordBuffer(true); return;
       case "previous_buffer": ws.switchRecordBuffer(false); return;
       case "close_buffer":
@@ -2504,7 +2555,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         {recordFilter && (
           <span className="record-filter-chip">
             <span className="min-w-0 truncate">{tr("record-filter-only", { query: recordFilterSummary(recordFilter) })}</span>
-            <button type="button" aria-label={tr("grants-clear")} title={tr("grants-clear")} disabled={busy || dirty} onClick={clearRecordFilter}><X className="size-3" /></button>
+            <button type="button" aria-label={tr("grants-clear")} title={tr("grants-clear")} disabled={busy || filterDirty} onClick={clearRecordFilter}><X className="size-3" /></button>
           </span>
         )}
         <div className="ml-auto flex shrink-0 items-center gap-0.5">

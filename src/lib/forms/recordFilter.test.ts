@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filteredNavigationTarget, normalizeRecordFilterHits, normalizeRecordFilterQuery, normalizeRecordFilterResponse } from "./recordFilter.ts";
+import { activeRecordFilterFromCarry, filteredNavigationTarget, normalizeRecordFilterHits, normalizeRecordFilterQuery, normalizeRecordFilterResponse } from "./recordFilter.ts";
 
 test("normalizes a query without changing its terms", () => {
   assert.equal(normalizeRecordFilterQuery("  overdue   %column status  "), "overdue %column status");
@@ -35,4 +35,19 @@ test("filtered navigation stays inside matches and stops at boundaries", () => {
   assert.equal(filteredNavigationTarget(ids, "outside", -1), "12");
   assert.equal(filteredNavigationTarget(ids, "outside", 1), "4");
   assert.equal(filteredNavigationTarget([], "outside", 1), null);
+});
+
+test("builds a unified record filter from carry locked values and free query", () => {
+  assert.equal(activeRecordFilterFromCarry(null), null);
+  assert.equal(activeRecordFilterFromCarry({ freeQuery: "   ", lockedValues: {} }), null);
+  assert.deepEqual(activeRecordFilterFromCarry({ freeQuery: "", lockedValues: { orders_id: "42" } }), {
+    query: "",
+    fields: [{ kind: "column", column: "orders_id", value: "42", exact: true }],
+    lockedValues: { orders_id: "42" },
+  });
+  assert.deepEqual(activeRecordFilterFromCarry({ freeQuery: "  abc  ", lockedValues: { orders_id: "42", ignored: "" } }), {
+    query: "abc",
+    fields: [{ kind: "column", column: "orders_id", value: "42", exact: true }],
+    lockedValues: { orders_id: "42" },
+  });
 });
