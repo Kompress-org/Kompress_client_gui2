@@ -92,6 +92,7 @@ import { RefreshIcon } from "@/components/layout/RefreshButton";
 import { saveOperation } from "@/lib/forms/saveOperation";
 import { recordRefreshDecision } from "@/lib/forms/recordRefresh";
 import { ADJACENT_PREFETCH_DELAY, AdjacentPrefetch, type AdjacentAnchor } from "@/lib/forms/adjacentPrefetch";
+import { LinkHydrationCache } from "@/lib/forms/linkHydrationCache";
 import { PostingTemplateDialog } from "@/components/accounting/PostingTemplateDialog";
 import { CurrencySourceNotice } from "@/components/records/CurrencySourceNotice";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/lib/forms/moneyLayout";
@@ -353,6 +354,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const lastSeenDataRevisionRef = useRef(recordDataRevision);
   const childCountRevisionRef = useRef(recordDataRevision);
   const adjacentPrefetchRef = useRef(new AdjacentPrefetch<any>());
+  const linkHydrationCacheRef = useRef(new LinkHydrationCache<Awaited<ReturnType<typeof api.getRecord>>>());
+  useEffect(() => { linkHydrationCacheRef.current.clear(); }, [session]);
   // Columns, scripts or validations changed in some page since this buffer last loaded its metadata.
   const schemaRevision = ws.schemaRevision;
   const lastSeenSchemaRevisionRef = useRef(schemaRevision);
@@ -404,6 +407,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   /** Other buffers reload what this one saved; this one already shows it. */
   function announceRecordWrite() {
     adjacentPrefetchRef.current.clear();
+    linkHydrationCacheRef.current.clear();
     session?.invalidateCounts();
     ws.bumpRecordDataRevision();
     lastSeenDataRevisionRef.current = useWorkspace.getState().recordDataRevision;
@@ -569,7 +573,13 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   async function hydrateLinks(next: FormStateShape) {
     hydrateSavedLinks(next);
     const pendings = pendingLinkHydrations(next);
-    const responses = await Promise.all(pendings.map((p) => api.getRecord(profile, p.tableName, p.id).catch(() => null)));
+    const { recordDataRevision, schemaRevision } = useWorkspace.getState();
+    const scopeKey = JSON.stringify([profile, recordDataRevision, schemaRevision]);
+    if (session && !session.isCurrent()) return;
+    const responses = await Promise.all(pendings.map((p) => linkHydrationCacheRef.current.getOrFetch(
+      scopeKey, p.tableName, p.id, () => session && !session.isCurrent() ? Promise.resolve(null) : api.getRecord(profile, p.tableName, p.id),
+    )));
+    if (session && !session.isCurrent()) return;
     pendings.forEach((p, index) => {
       const res: any = responses[index];
       // A failed link stays as its bare id — same as TUI fallback.
@@ -1443,6 +1453,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     const current = formRef.current;
     if (!current) return;
     adjacentPrefetchRef.current.clear();
+    linkHydrationCacheRef.current.clear();
     setAccountingRefresh((value) => value + 1);
     if (recordFilter && current.id && current.currentPosition > 0) void loadFilteredRecord(recordFilter, current.currentPosition - 1);
     else if (current.id) void loadRecord(current.id, true, { reloadMetadata: true });
@@ -2564,7 +2575,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     context={buffer.accountingContext}
     journalId={committedLedger?.recordId === recordId ? committedLedger.journalId : null}
     rowRevision={form?.rowRevision ?? 0}
-    refreshKey={accountingRefresh}
+    refreshKey={accountingRefresh + recordDataRevision}
     disabled={busy || editing || dirty || gridDirty || viewingArchived}
     onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
     onReload={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}

@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
+import { useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
+import { workspaceProfileNames } from "@/lib/workspaceCache";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -41,9 +43,12 @@ function recordDataFromResponse(response: any): Record<string, unknown> | null {
 
 export default function PrintPage() {
   const ws = useWorkspace();
+  const session = useWorkspaceSession();
+  const profileTree = useWorkspaceResource(session?.profileTree);
   const nav = useNavigate();
   const workspaceProfile = ws.selectedProfileForTable || ws.selectedProfile;
   const workspaceTable = ws.selectedTable;
+  // The workspace context is only the initial default; Print keeps its own explicit selection.
   const [profile, setProfile] = useState(workspaceProfile);
   const [table, setTable] = useState(workspaceTable);
   const [availableTables, setAvailableTables] = useState<string[]>([]);
@@ -83,8 +88,8 @@ export default function PrintPage() {
   const selectionRef = useRef(`${profile}\n${table}`);
 
   const availableProfiles = useMemo(
-    () => Array.from(new Set([profile, workspaceProfile, ...ws.profiles].filter(Boolean))).sort(),
-    [profile, workspaceProfile, ws.profiles],
+    () => Array.from(new Set([profile, workspaceProfile, ...(profileTree ? workspaceProfileNames(profileTree) : ws.profiles)].filter(Boolean))).sort(),
+    [profile, workspaceProfile, profileTree, ws.profiles],
   );
 
   const compatibleTemplates = useMemo(
@@ -144,12 +149,8 @@ export default function PrintPage() {
   }
 
   useEffect(() => {
-    if (ws.profiles.length === 0) {
-      void api.listProfiles().then((profiles) => ws.setProfiles(profiles)).catch(() => undefined);
-    }
-    // The workspace context is only the initial default; Print keeps its own explicit selection.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (session?.isCurrent()) void session.profileTree.fetch().catch(() => undefined);
+  }, [session]);
 
   useEffect(() => {
     if (!profile && availableProfiles[0]) setProfile(availableProfiles[0]);
@@ -215,6 +216,7 @@ export default function PrintPage() {
     const normalizedId = recordId.trim();
     if (!profile || !table || !normalizedId) { setError(tr("print-invoice-record-required")); return; }
     if (!await confirmDiscardUnsavedChanges(invoiceJson !== savedInvoiceJson)) return;
+    if (!session?.isCurrent()) return;
     setLoadingRecord(true); setError(""); setSuccess("");
     setGeneratedDocumentId("");
     setWarningsAcknowledged(false);
@@ -222,8 +224,9 @@ export default function PrintPage() {
       if (!selectedTemplate) throw new Error(tr("print-invoice-template-required"));
       const [response, details] = await Promise.all([
         api.getRecord(profile, table, normalizedId),
-        api.getProfileDetails(profile),
+        session.profileDetails(profile).fetch(),
       ]);
+      if (!session.isCurrent()) return;
       const data = recordDataFromResponse(response);
       if (!data) throw new Error(tr("print-invoice-record-malformed"));
       const actualId = String(data.id ?? response?.row?.id ?? normalizedId);
@@ -234,6 +237,7 @@ export default function PrintPage() {
       let linkedRecords = 0;
 
       const loadRaw = (targetTable: string, targetId: string) => {
+        if (!session.isCurrent()) return Promise.resolve(null);
         const key = `${targetTable}:${targetId}`;
         const existing = rawCache.get(key);
         if (existing) return existing;
@@ -302,6 +306,7 @@ export default function PrintPage() {
         const parents = scope.parentCollectionPath ? rowsByScope.get(scope.parentCollectionPath) ?? [] : [root];
         const scopeRows: Array<Record<string, unknown>> = [];
         for (const parent of parents) {
+          if (!session.isCurrent()) return;
           const parentId = String(parent.id ?? "").trim();
           if (!parentId) continue;
           try {
@@ -326,6 +331,7 @@ export default function PrintPage() {
         }
         rowsByScope.set(scope.collectionPath, scopeRows);
       }
+      if (!session.isCurrent()) return;
       const hydratedJson = JSON.stringify(projectInvoiceTemplateData(root, selectedTemplate.fieldBindings), null, 2);
       setInvoiceJson(hydratedJson);
       setSavedInvoiceJson(hydratedJson);
@@ -337,6 +343,7 @@ export default function PrintPage() {
       setLoadedTemplateVersion(selectedTemplate.version);
       setRecordId(actualId);
     } catch (cause: any) {
+      if (!session.isCurrent()) return;
       setLoadedRecordId("");
       setLoadedTemplateName("");
       setLoadedTemplateVersion(null);
