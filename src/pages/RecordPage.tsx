@@ -180,8 +180,8 @@ type RecordMetadata = {
 
 function snapshotFieldKeys(form: FormStateShape): string[] {
   return form.fields.flatMap((field, index) => (
-    field.sourceCurrency || field.isComputed && !field.sourcedCurrency || field.dataKey.startsWith("__") || form.quantityLedgerFields.has(index)
-      || form.serverOwnedFields.has(index) && !field.sourcedCurrency || form.referenceDisplayFields.has(index) || form.childReferenceFields.has(index)
+    field.childReference || field.sourceCurrency || field.isComputed && !field.sourcedCurrency || field.dataKey.startsWith("__") || form.quantityLedgerFields.has(index)
+      || form.serverOwnedFields.has(index) && !field.sourcedCurrency || form.referenceDisplayFields.has(index)
       ? [] : [field.dataKey]
   ));
 }
@@ -192,7 +192,7 @@ function keyedValues(form: FormStateShape, source: readonly string[], keys: read
 }
 
 function valuesFromRow(fields: readonly FieldDefinition[], data: Record<string, unknown>): string[] {
-  return fields.map((field) => field.dataKey.startsWith("__") ? "" : data[field.dataKey] == null ? "" : String(data[field.dataKey]));
+  return fields.map((field) => field.childReference || field.dataKey.startsWith("__") || data[field.dataKey] == null ? "" : String(data[field.dataKey]));
 }
 
 function conflictClassificationLabel(classification: StaleSaveReview["fields"][number]["classification"]): string {
@@ -234,6 +234,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
 
   const table = buffer.table;
   const profile = buffer.profile;
+  const metadataProfile = profile === "global" ? ws.selectedProfile || profile : profile;
   const initialView = searchParams.get("view") === "grid" ? "grid" : "form";
   const [viewMode, setViewMode] = useState<RecordViewMode>(initialView);
   const [gridDirty, setGridDirty] = useState(false);
@@ -601,10 +602,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
 
   async function loadTableMetadata(key: string, force: boolean): Promise<RecordMetadata> {
     let complete = true;
-    const childProfile = ws.selectedProfile || profile;
     const [structure, details, scriptsRes, validationRes, carryRules] = await Promise.all([
-      api.getTableStructure(profile, table).catch(() => { complete = false; return { columns: [] } as any; }),
-      (session ? session.profileDetails(profile, childProfile).fetch({ force }) : api.getProfileDetails(profile, childProfile)).catch(() => { complete = false; return null as any; }),
+      api.getTableStructure(metadataProfile, table).catch(() => { complete = false; return { columns: [] } as any; }),
+      (session ? session.profileDetails(metadataProfile).fetch({ force }) : api.getProfileDetails(metadataProfile)).catch(() => { complete = false; return null as any; }),
       api.getTableScripts(profile, table).catch(() => { complete = false; return { scripts: [] } as any; }),
       api.getTableValidation(profile, table).catch(() => { complete = false; return { fields: [] } as any; }),
       api.getCarryRules(profile, table),
@@ -646,7 +646,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     const loadGeneration = ++loadGenerationRef.current;
     const revisionAtStart = useWorkspace.getState().recordDataRevision;
     const schemaRevisionAtStart = useWorkspace.getState().schemaRevision;
-    const metadataKey = JSON.stringify([profile, table, ws.selectedProfile]);
+    const metadataKey = JSON.stringify([profile, metadataProfile, table]);
     const cachedMetadata = !options.reloadMetadata && metadataRef.current?.key === metadataKey ? metadataRef.current : null;
     if (!silent) {
       setStatusHint("");
@@ -706,6 +706,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       setFieldValidations(validationSet.perField);
 
       const next = createEmptyFormState(profile, table, defs);
+      defs.forEach((def, idx) => {
+        if (def.childReference) next.childReferenceFields.add(idx);
+      });
       // Wire field bookkeeping like UiService::load_table_view — quantity-ledger, child refs, link projections
       try {
         const detailForBookkeeping = (details?.tables ?? []).find((t: any) => t.name === table);
@@ -720,10 +723,6 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           const beh: any = behaviors[def.dataKey];
           if (def.isComputed || def.linkedValue || def.fixedCurrency || beh?.generated_from?.includes(".")) next.serverOwnedFields.add(idx);
         });
-        // child refs are view-only counts; scan defs for __child_ convention if present
-        defs.forEach((def, idx) => {
-          if (def.dataKey.startsWith("__child_")) next.childReferenceFields.add(idx);
-        });
       } catch {}
       const tableDetail = (details?.tables ?? []).find((t: any) => t.name === table);
       setTableHasLedger(metadata.hasLedger || journalIdFromRecordResponse(loaded) !== null);
@@ -735,7 +734,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
 
       for (let i = 0; i < defs.length; i++) {
         const dk = defs[i].dataKey;
-        if (dk.startsWith("__child_")) continue;
+        if (defs[i].childReference) continue;
         // Computed script targets are hydrated from dependency cache server-side; keep placeholder until server recomputes
         next.values[i] = data[dk] != null ? String(data[dk]) : defs[i].dataType === "exchange_rate_mode" ? "none" : "";
       }
@@ -998,7 +997,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     setRecordFilter(null);
     loadRecord(initialTarget);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [table, profile, navigationMode, navigationConfigPath]);
+  }, [table, profile, metadataProfile, navigationMode, navigationConfigPath]);
 
   // Opening a record or a new entry of this table reuses this buffer; unsaved work is kept as a draft.
   useEffect(() => {
@@ -1756,7 +1755,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       if (field.dataType === "exchange_rate_mode") clearRateModeInputs(next.fields, field, value, (key) => {
         const index = next.fields.findIndex((field) => field.dataKey === key);
         setFieldValue(next, index, "", true);
-        delete next.resolvedLinks[key];
+        delete next.resolvedLinks?.[key];
         delete next.linkDisplayMap[index];
       });
       // Clear transitive Steel dependents — mirrors client/src/pages/forms/scripts.rs::clear_dependent_script_fields
@@ -2026,7 +2025,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     try {
       const data: Record<string, unknown> = {};
       form.fields.forEach((f, idx) => {
-        if (f.dataKey.startsWith("__child_")) return;
+        if (f.childReference) return;
         if (form.quantityLedgerFields.has(idx) || (f.isComputed || form.serverOwnedFields.has(idx)) && !f.sourcedCurrency && !f.sourceCurrency) return;
         // Tauri calculates unpinned targets against the submitted row.
         if (!Object.hasOwn(form.scriptOverrides ?? {}, f.dataKey) && tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === f.dataKey)) return;
@@ -2112,7 +2111,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       setError("");
     }
     try {
-      const response: any = await api.getFilteredRecord(profile, table, filter.query, filter.fields, offset);
+      const filterProfile = filter.fields.some((field) => field.kind === "child") ? metadataProfile : profile;
+      const response: any = await api.getFilteredRecord(filterProfile, table, filter.query, filter.fields, offset);
       if (loadGeneration !== loadGenerationRef.current) return;
       const row = response?.row ?? response;
       const data: Record<string, string> = row?.data ?? response?.data ?? row ?? {};
@@ -2135,7 +2135,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       const bounds = navigationBounds(response, { current: offset + 1, total: 0 });
       const next: FormStateShape = {
         ...form,
-        values: form.fields.map((field) => field.dataKey.startsWith("__") ? "" : data[field.dataKey] == null ? "" : String(data[field.dataKey])),
+        values: valuesFromRow(form.fields, data),
         baselineValues: [...form.baselineValues], stickyValues: { ...form.stickyValues }, lastRowValues: { ...form.lastRowValues },
         linkDisplayMap: {}, quantityLedgerFields: new Set(form.quantityLedgerFields),
         serverOwnedFields: new Set(form.serverOwnedFields), referenceDisplayFields: new Set(form.referenceDisplayFields), childReferenceFields: new Set(form.childReferenceFields),
@@ -2375,9 +2375,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       if (!slots || index < 0) return slots;
       const next = [...slots];
       next[index] = { ...slots[index], field, display: display ?? null };
-      // Filling the last slot of a child table opens another one under it; clearing never removes slots.
+      // Filling the last slot for a child link opens another one under it; clearing never removes slots.
       if (field.kind === "child" && field.value.trim()
-        && !next.slice(index + 1).some((entry) => entry.field.kind === "child" && entry.field.table === field.table)) {
+        && !next.slice(index + 1).some((entry) => entry.fieldIndex === slot.fieldIndex)) {
         next.splice(index + 1, 0, { id: Math.max(...next.map((entry) => entry.id)) + 1, fieldIndex: slot.fieldIndex, field: { ...field, value: "" }, display: null });
       }
       return next;
@@ -2391,12 +2391,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     setStatusHint("");
     setFilterActive(0);
     setFilterEditing(false);
-    const normal = form?.fields.flatMap((field, index) => !field.dataKey.startsWith("__")
-      && !form.referenceDisplayFields.has(index) && !form.childReferenceFields.has(index) ? [index] : []) ?? [];
-    const children = form?.fields.flatMap((field, index) => form.childReferenceFields.has(index) && field.childReference ? [index] : []) ?? [];
-    setFilterEntry([...normal, ...children].map((fieldIndex, id) => ({
-      id, fieldIndex, field: emptyFilterField(form!.fields[fieldIndex]), display: null,
-    })));
+    setFilterEntry(form?.fields.flatMap((field, fieldIndex) => field.childReference
+      || (!field.dataKey.startsWith("__") && !form.referenceDisplayFields.has(fieldIndex))
+      ? [{ id: fieldIndex, fieldIndex, field: emptyFilterField(field), display: null }] : []) ?? []);
   }
 
   function cancelFilterEntry() {
@@ -2714,7 +2711,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   if (viewMode === "grid") {
     // The grid starts from the metadata the form already has, when both read the same profile.
     const cached = metadataRef.current;
-    const gridMetadata: RecordGridMetadata | undefined = cached?.key === JSON.stringify([profile, table, ws.selectedProfile]) && (ws.selectedProfile || profile) === profile
+    const gridMetadata: RecordGridMetadata | undefined = cached?.key === JSON.stringify([profile, metadataProfile, table]) && metadataProfile === profile
       ? { profile, table, structure: cached.structure, details: cached.details, scripts: cached.scripts, rawValidations: cached.rawValidations }
       : undefined;
     return (

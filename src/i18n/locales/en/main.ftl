@@ -185,6 +185,7 @@ column-flag-unique = unique
 column-flag-quantity-ledger = quantity ledger
 column-flag-half-up = half-up
 column-flag-read-only = read only
+column-flag-child-reference = child reference
 column-flag-generated = generated
 column-flag-generated-from = generated from { $source }
 column-linked-value-source = { $table }.{ $column } via { $link }

@@ -163,6 +163,11 @@ export default function ValidationPage() {
     if (!key) { setError(tr("msg-enter-a-column")); return; }
     setBusy(true); setError(""); setOk("");
     try {
+      const metadataProfile = profile === "global" ? ws.selectedProfile || profile : profile;
+      const structure = await api.getTableStructure(metadataProfile, table);
+      if (structure.columns?.some((column: any) => column.name === key && column.child_reference)) {
+        throw new Error(tr("msg-choose-a-target-column"));
+      }
       if (applySetName.trim()) {
         const res: any = await api.applySet({ profile_name: profile, table_name: table, data_key: key, set_name: applySetName.trim() });
         if (res.success && session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();

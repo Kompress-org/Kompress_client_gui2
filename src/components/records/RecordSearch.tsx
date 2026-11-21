@@ -211,9 +211,10 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   // Like the TUI's lists, a non-empty list always has a row selected, and that row is the one Enter opens.
   const tableCurrent = visibleTables.length > 0 ? Math.min(tableHighlight ?? 0, visibleTables.length - 1) : null;
   const selectedTable = tableCurrent === null ? null : visibleTables[tableCurrent];
-
   // Column names and types come with the profile's details, fetched once per profile.
-  const selectedTableProfile = open && mode === "tables" ? selectedTable?.profile ?? "" : "";
+  const selectedTableProfile = open && mode === "tables"
+    ? selectedTable?.profile === "global" ? catalogProfile || "global" : selectedTable?.profile ?? ""
+    : "";
   const detailResource = useMemo(() => selectedTableProfile ? session?.profileDetails(selectedTableProfile) : undefined, [session, selectedTableProfile]);
   const details = useWorkspaceResource(detailResource);
   const [failedDetails, setFailedDetails] = useState<typeof detailResource>();
@@ -248,11 +249,11 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   const sampleRows = selectedTableKey ? tableSamples[selectedTableKey] : undefined;
   // Every column of the table; before its details arrive, the keys the rows carry.
   const sampleColumns = selectedTableDetail?.columns?.length
-    ? selectedTableDetail.columns.map((column) => ({ name: column.name, fieldType: column.field_type ?? "text" }))
+    ? selectedTableDetail.columns.filter((column) => !column.child_reference).map((column) => ({ name: column.name, fieldType: column.field_type ?? "text" }))
     : [...new Set((sampleRows ?? []).flatMap((hit) => Object.keys(hitContent(hit))))].map((name) => ({ name, fieldType: "text" }));
   // Rows come newest first and a row's position is its number in the table, so the newest one's position is the row count.
   const tableRowCount = sampleRows?.length ? Number(sampleRows[0].position) || null : sampleRows ? 0 : null;
-  const linkedFrom = [...new Set((selectedTableDetail?.child_references ?? []).map((reference) => reference.table))];
+  const linkedFrom = [...new Set((selectedTableDetail?.columns ?? []).flatMap((column) => column.child_reference ? [column.child_reference.table_name] : []))];
 
   // A linked table is one step away: picking it puts its name in the filter, which selects it.
   function showTable(name: string) {
@@ -291,7 +292,8 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     if (!openRef.current || mode !== "data") return;
     const append = action === "more";
     const nextOffset = append ? resultsRef.current.length : 0;
-    const submitted = action === "search" ? { profile, query: [scopedFilter?.query, q.trim()].filter(Boolean).join(" "), table: tableFilter, fields } : submittedSearch;
+    const searchProfile = profile === "global" && fields.some((field) => field.kind === "child") ? catalogProfile || profile : profile;
+    const submitted = action === "search" ? { profile: searchProfile, query: [scopedFilter?.query, q.trim()].filter(Boolean).join(" "), table: tableFilter, fields } : submittedSearch;
     cancelDataRequests();
     if (!submitted) return;
     // Without a workspace, the line under the input says so.

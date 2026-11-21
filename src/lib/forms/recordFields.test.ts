@@ -4,30 +4,41 @@ import { loadSource } from "../../test/loadSource.ts";
 
 const { buildRecordFieldDefinitions } = loadSource("lib/forms/recordFields") as typeof import("./recordFields.ts");
 
-test("each child link gets a distinct read-only count field", () => {
-  const children = [{ table: "Child", column: "first", profile: "billing" }, { table: "Child", column: "second", profile: "billing" }];
-  const fields = buildRecordFieldDefinitions([], { tables: [{ name: "Parent", child_references: children }] }, "Parent");
-  assert.deepEqual(fields.map((field) => ({
-    dataKey: field.dataKey,
-    childReference: field.childReference,
-    originalDisplayName: field.originalDisplayName,
-    displayName: field.displayName,
-    dataType: field.dataType,
-    isLink: field.isLink,
-    isComputed: field.isComputed,
-  })), children.map((child) => ({
-    dataKey: `__child_${child.table}_${child.column}`,
-    childReference: child,
-    originalDisplayName: "Child",
-    displayName: "Child [ch]",
-    dataType: "count",
-    isLink: false,
-    isComputed: true,
-  })));
+test("child references keep their server order and aliases for distinct links to the same table", () => {
+  const first = { profile_name: "billing", table_name: "Child", link_column: "first" };
+  const second = { profile_name: "billing", table_name: "Child", link_column: "second" };
+  const columns = [
+    { name: "Incoming", field_type: "child_reference", data_type: "BIGINT", child_reference: first },
+    { name: "Description", field_type: "text" },
+    { name: "Outgoing", field_type: "child_reference", data_type: "BIGINT" },
+  ];
+  const details = { tables: [{ name: "Parent", columns: [{ ...columns[2], child_reference: second }] }] };
+  const fields = buildRecordFieldDefinitions(columns, details, "Parent");
+  assert.deepEqual(fields.map((field) => field.dataKey), ["Incoming", "Description", "Outgoing"]);
+  assert.deepEqual(fields.filter((field) => field.childReference), [
+    {
+      dataKey: "Incoming", originalDisplayName: "Incoming", displayName: "Incoming [ch]",
+      fieldType: "child_reference", dataType: "count", isLink: false, isComputed: true,
+      childReference: { table: "Child", column: "first", profile: "billing" },
+    },
+    {
+      dataKey: "Outgoing", originalDisplayName: "Outgoing", displayName: "Outgoing [ch]",
+      fieldType: "child_reference", dataType: "count", isLink: false, isComputed: true,
+      childReference: { table: "Child", column: "second", profile: "billing" },
+    },
+  ]);
 });
 
-test("missing child references produce no child fields", () => {
-  assert.deepEqual(buildRecordFieldDefinitions([], { tables: [{ name: "Parent" }] }, "Parent"), []);
+test("child references hidden from forms are omitted", () => {
+  const columns = [
+    { name: "Hidden", field_type: "child_reference", child_reference: { profile_name: "billing", table_name: "Child", link_column: "first" } },
+    { name: "Visible", fieldType: "child_reference", childReference: { profileName: "billing", tableName: "Child", linkColumn: "second" } },
+  ];
+  const details = { tables: [{ name: "Parent", columns, column_behaviors: { Hidden: { hidden_from_forms: true } } }] };
+  const fields = buildRecordFieldDefinitions(columns, details, "Parent");
+  assert.deepEqual(fields.map((field) => [field.dataKey, field.childReference]), [
+    ["Visible", { table: "Child", column: "second", profile: "billing" }],
+  ]);
 });
 
 test("linked values retain their source and stay read-only", () => {

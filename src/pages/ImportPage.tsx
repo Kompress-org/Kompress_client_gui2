@@ -218,7 +218,11 @@ export default function ImportPage() {
     }).catch((cause) => {
       if (!isCurrent()) return;
       const message = translateError(cause);
-      setProgress((current) => current ? { ...current, status: "failed", problem: { title: message, column: null, received: null, database: null, help: null }, csvRow: null, failedData: [] } : null);
+      setProgress((current) => current ? {
+        ...current, status: "failed",
+        problem: { title: message, column: null, received: null, database: null, help: null, databaseRow: null, databaseSource: null, script: "", scriptInputs: [] },
+        csvRow: null, failedData: [],
+      } : null);
       setErrorDialog("import");
     }).finally(() => { pending = false; }); }, 1000);
     return () => { cancelled = true; window.clearInterval(timer); };

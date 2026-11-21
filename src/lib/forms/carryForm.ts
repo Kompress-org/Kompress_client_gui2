@@ -37,7 +37,7 @@ export async function loadCarryForm(profile: string, table: string, timezone?: s
   const row = loaded.row ?? loaded.data ?? loaded;
   const data = row?.data ?? row ?? {};
   state.id = normalizeRecordId(data.id ?? row?.id ?? loaded.last_id ?? loaded.lastId) ?? "";
-  state.values = fields.map((field) => data[field.dataKey] == null ? "" : String(data[field.dataKey]));
+  state.values = fields.map((field) => field.childReference || data[field.dataKey] == null ? "" : String(data[field.dataKey]));
   fields.forEach((field, index) => {
     if (field.childReference) state.childReferenceFields.add(index);
     if (field.dataKey.startsWith("__link_display_")) state.referenceDisplayFields.add(index);

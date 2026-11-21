@@ -17,7 +17,7 @@ fn all_columns(schema: &TableStructureResponse) -> Vec<String> {
     schema
         .columns
         .iter()
-        .filter(|c| c.name != "created_at")
+        .filter(|c| c.name != "created_at" && c.child_reference.is_none())
         .map(|c| c.name.clone())
         .collect()
 }

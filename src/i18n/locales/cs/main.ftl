@@ -183,6 +183,7 @@ column-flag-unique = jedinečný
 column-flag-quantity-ledger = kvantitativní evidence
 column-flag-half-up = zaokrouhleno nahoru
 column-flag-read-only = pouze pro čtení
+column-flag-child-reference = odkaz na podřízené záznamy
 column-flag-generated = generovaný
 column-flag-generated-from = generováno z { $source }
 column-linked-value-source = { $table }.{ $column } přes { $link }

@@ -25,6 +25,7 @@ function form(amount = "1"): FormStateShape {
     fields, values: [amount, "", "9223372036854775807", "2026-10-15T09:30:00+02:00"], baselineValues: ["1", "2", "7", ""],
     hasUnsavedChanges: true, isGlobal: false, totalCount: 1, currentPosition: 1, activeFilter: null,
     stickyValues: {}, lastRowValues: {}, linkDisplayMap: {},
+    carry: { effective: [], defaults_changed: false },
     quantityLedgerFields: new Set(), serverOwnedFields: new Set(), referenceDisplayFields: new Set(), childReferenceFields: new Set(),
   };
 }

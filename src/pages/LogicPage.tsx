@@ -53,6 +53,7 @@ function columnsFromResponses(structure: any, details: any, table: string): Edit
   for (const source of sources) {
     for (const raw of source) {
       const name = String(raw?.name ?? raw?.column_name ?? raw?.columnName ?? "").trim();
+      if (raw?.child_reference ?? raw?.childReference) continue;
       if (!name || SYSTEM_COLUMNS.has(name) || raw?.system === true || raw?.is_system === true || raw?.isSystem === true) continue;
       // Only a field type: the structure's data_type is the storage type, not one.
       const fieldType = raw?.field_type ?? raw?.fieldType ?? raw?.logical_type ?? raw?.logicalType;
@@ -256,11 +257,15 @@ export default function LogicPage() {
     const isCurrent = () => request === saveRequest.current && selectedTableRef.current === selection && session.isCurrent();
     setBusy(true); setError(""); setOk("");
     try {
-      const resource = session.profileDetails(parts.profile);
+      const metadataProfile = parts.profile === "global" ? ws.selectedProfile || parts.profile : parts.profile;
+      const resource = session.profileDetails(metadataProfile);
       const cached = resource.get();
       const definition = tableDefinition(cached, parts.table) ?? tableDefinition(await resource.fetch({ force: cached !== undefined }), parts.table);
       if (!isCurrent()) return;
       if (!definition) throw new Error(tr("msg-the-selected-table-no-longer-exists"));
+      if (definition.columns?.some((candidate: any) => candidate.name === column && candidate.child_reference)) {
+        throw new Error(tr("msg-choose-a-target-column"));
+      }
       const expanded = await api.expandLogicReferences(source, parts.table);
       if (!isCurrent()) return;
       const expandedIssue = obviousSteelIssue(expanded);

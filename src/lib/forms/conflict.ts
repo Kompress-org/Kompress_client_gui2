@@ -67,6 +67,7 @@ function valueAt(source: ConflictValueSource, index: number, dataKey: string): s
 function isServerRefreshed(input: StaleSaveReviewInput, field: FieldDefinition, index: number): boolean {
   return (
     field.isComputed ||
+    !!field.childReference ||
     input.quantityLedgerFields?.has(index) === true ||
     input.serverOwnedFields?.has(index) === true ||
     input.referenceDisplayFields?.has(index) === true ||

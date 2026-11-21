@@ -115,9 +115,12 @@ type CatalogTables = (WorkspaceTable | string)[];
 type ProfileDetails = {
   tables?: {
     name: string;
-    columns?: { name: string; field_type?: string }[];
+    columns?: {
+      name: string;
+      field_type?: string;
+      child_reference?: { profile_name: string; table_name: string; link_column: string } | null;
+    }[];
     row_display_columns?: string[];
-    child_references?: { table: string; column: string }[];
     scripts?: unknown[];
   }[];
 };
@@ -125,7 +128,7 @@ type ProfileDetails = {
 type WorkspaceMetadataApi = {
   getProfileTree: () => Promise<ProfileTree>;
   getTableCatalog: (profile?: string) => Promise<{ tables: CatalogTables } | CatalogTables>;
-  getProfileDetails: (profile: string, childProfile?: string) => Promise<ProfileDetails>;
+  getProfileDetails: (profile: string) => Promise<ProfileDetails>;
   listColumnTypes: () => Promise<ColumnTypes>;
   getRecordCount: (profile: string, table: string) => Promise<number>;
 };
@@ -169,12 +172,12 @@ function createWorkspaceSession(api: WorkspaceMetadataApi, isCurrent: () => bool
     profileTree,
     columnTypes: resource(types, "columnTypes", api.listColumnTypes, Infinity),
     tableCatalog,
-    profileDetails: (profile: string, childProfile?: string) => resource(details, JSON.stringify([profile, childProfile ?? profile]), () => api.getProfileDetails(profile, childProfile)),
+    profileDetails: (profile: string) => resource(details, JSON.stringify([profile]), () => api.getProfileDetails(profile)),
     recordCount: (profile: string, table: string) => resource(counts, JSON.stringify([profile, table]), () => api.getRecordCount(profile, table), 10_000),
     invalidateProfile(profile: string) {
       profileTree.invalidate();
       tableCatalog(profile).invalidate();
-      details.invalidate((key) => (JSON.parse(key) as string[]).includes(profile));
+      details.invalidate((key) => key === JSON.stringify([profile]));
     },
     invalidateCounts() {
       counts.invalidate("");

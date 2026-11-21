@@ -54,7 +54,7 @@ export function ledgerPushOptions({ canPost, sourceType, currency, links, target
   if (!canPost) return [];
   return targetTables.flatMap((table) => {
     const tableLinks = links.filter((link) => link.target === table.name);
-    return table.columns.filter((column) => fits(sourceType, currency, column)).flatMap((column) => {
+    return table.columns.filter((column) => fits(sourceType, currency, column)).flatMap<LedgerPushOption>((column) => {
       const label = `${table.name} → ${column.name}`;
       if (tableLinks.length === 0) return [{ key: `\u0001${keyOf(table.name, column.name)}`, table: table.name, target: column.name, link: null, label }];
       return tableLinks.map((link) => ({ key: keyOf(link.name, column.name), table: table.name, target: column.name, link: link.name,

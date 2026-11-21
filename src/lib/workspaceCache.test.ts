@@ -185,9 +185,9 @@ test("global and named catalogs have separate keys and loaders", async () => {
   assert.deepEqual(calls, [undefined, "__global__", "__global__"]);
 });
 
-test("profile details share requests by owner and child scope and revalidate on invalidation", async () => {
+test("profile details share requests by profile and revalidate on invalidation", async () => {
   const response = deferred<{ tables: { name: string }[] }>();
-  const detailCalls: [string, string | undefined][] = [];
+  const detailCalls: string[] = [];
   const catalogCalls: (string | undefined)[] = [];
   let treeCalls = 0;
   let typeCalls = 0;
@@ -195,10 +195,10 @@ test("profile details share requests by owner and child scope and revalidate on 
   const cache = createWorkspaceCache({
     getProfileTree: async () => { treeCalls += 1; return {}; },
     getTableCatalog: async (profile) => { catalogCalls.push(profile); return []; },
-    getProfileDetails: async (profile, child) => {
-      detailCalls.push([profile, child]);
+    getProfileDetails: async (profile) => {
+      detailCalls.push(profile);
       if (detailCalls.length === 1) return response.promise;
-      return { tables: [{ name: `${profile}/${child ?? profile}` }] };
+      return { tables: [{ name: `${profile}:${detailCalls.length}` }] };
     },
     listColumnTypes: async () => { typeCalls += 1; return {}; },
     getRecordCount: async () => ++countCalls,
@@ -208,11 +208,9 @@ test("profile details share requests by owner and child scope and revalidate on 
   assert.ok(session);
 
   const details = session.profileDetails("sales");
-  const otherChild = session.profileDetails("sales", "office");
-  const shared = session.profileDetails("shared", "sales");
   const other = session.profileDetails("office");
   const initial = details.fetch();
-  assert.equal(session.profileDetails("sales", "sales").fetch({ force: true }), initial);
+  assert.equal(session.profileDetails("sales").fetch({ force: true }), initial);
   assert.equal(details.get(), undefined);
   const first = { tables: [{ name: "orders" }] };
   response.resolve(first);
@@ -220,9 +218,7 @@ test("profile details share requests by owner and child scope and revalidate on 
   assert.equal(details.get(), first);
   assert.equal(await details.fetch(), first);
   const otherDetails = await other.fetch();
-  assert.deepEqual(await otherChild.fetch(), { tables: [{ name: "sales/office" }] });
-  assert.deepEqual(await shared.fetch(), { tables: [{ name: "shared/sales" }] });
-  assert.deepEqual(detailCalls, [["sales", undefined], ["office", undefined], ["sales", "office"], ["shared", "sales"]]);
+  assert.deepEqual(detailCalls, ["sales", "office"]);
   const salesCatalog = session.tableCatalog("sales");
   const officeCatalog = session.tableCatalog("office");
   await Promise.all([session.profileTree.fetch(), salesCatalog.fetch(), officeCatalog.fetch()]);
@@ -230,11 +226,9 @@ test("profile details share requests by owner and child scope and revalidate on 
   session.invalidateProfile("sales");
   assert.equal(details.get(), first);
   await Promise.all([session.profileTree.fetch(), salesCatalog.fetch(), officeCatalog.fetch()]);
-  assert.deepEqual(await details.fetch(), { tables: [{ name: "sales/sales" }] });
-  await otherChild.fetch();
-  await shared.fetch();
+  assert.deepEqual(await details.fetch(), { tables: [{ name: "sales:3" }] });
   assert.equal(await other.fetch(), otherDetails);
-  assert.deepEqual(detailCalls.slice(4), [["sales", undefined], ["sales", "office"], ["shared", "sales"]]);
+  assert.deepEqual(detailCalls.slice(2), ["sales"]);
   assert.equal(treeCalls, 2);
   assert.deepEqual(catalogCalls, ["sales", "office", "sales"]);
 
@@ -245,7 +239,7 @@ test("profile details share requests by owner and child scope and revalidate on 
   await Promise.all([session.profileTree.fetch(), officeCatalog.fetch(), other.fetch(), session.columnTypes.fetch(), count.fetch()]);
   assert.equal(treeCalls, 3);
   assert.deepEqual(catalogCalls, ["sales", "office", "sales", "office"]);
-  assert.deepEqual(detailCalls.slice(7), [["office", undefined]]);
+  assert.deepEqual(detailCalls.slice(3), ["office"]);
   assert.equal(typeCalls, 2);
   assert.equal(count.get(), 2);
 

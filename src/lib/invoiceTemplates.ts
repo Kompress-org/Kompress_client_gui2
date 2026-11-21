@@ -24,7 +24,7 @@ export type InvoiceTemplateFieldBinding = {
 export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplateSummary[] {
   const root = response && typeof response === "object" ? response as Record<string, unknown> : {};
   const templates = Array.isArray(root.templates) ? root.templates : [];
-  return templates.flatMap((raw) => {
+  return templates.flatMap<InvoiceTemplateSummary>((raw) => {
     const item = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
     const templateName = String(item.template_name ?? item.templateName ?? "").trim();
     const inputTableName = String(item.input_table_name ?? item.inputTableName ?? "").trim();

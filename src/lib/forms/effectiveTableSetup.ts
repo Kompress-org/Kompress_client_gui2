@@ -370,6 +370,7 @@ function conservativeGeneratedFrom(sources: unknown[]): string | null | undefine
 function conservativeReadOnly(sources: unknown[]): boolean | undefined {
   const hasServerOwnedSignal = sources.some((source) => (
     aliasBoolean(source, ["read_only", "readOnly"]) === true
+    || record(read(source, ["child_reference", "childReference"]).value) !== undefined
     || aliasBoolean(source, ["generated"]) === true
     || aliasBoolean(source, ["quantity_ledger", "quantityLedger"]) === true
     || aliasOptionalString(source, ["generated_from", "generatedFrom"]) != null

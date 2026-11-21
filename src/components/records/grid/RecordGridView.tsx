@@ -405,7 +405,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             .filter((column: any) => !!(column.quantity_ledger ?? column.quantityLedger) || !!behaviors[column.name]?.generated_from?.includes("."))
             .map((column: any) => column.name),
         );
-        const nextFields = layOutMoneyFields(buildRecordFieldDefinitions(columns, details, table, scripts).map((field) => protectedFields.has(field.dataKey)
+        const nextFields = layOutMoneyFields(buildRecordFieldDefinitions(columns, details, table, scripts).filter((field) => !field.childReference).map((field) => protectedFields.has(field.dataKey)
           ? { ...field, isComputed: true, displayName: `${field.originalDisplayName} ${tr("gui-auto")}` }
           : field), structure);
         const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;
