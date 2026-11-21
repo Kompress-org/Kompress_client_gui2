@@ -3,7 +3,7 @@
 
 use std::sync::Mutex;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tui_pages::{BufferState, FocusWrap};
 
 use crate::state::lock_state;
@@ -26,17 +26,80 @@ enum GuiView {
     Record(RecordView),
 }
 
+/// A row of a table: a saved record, or the table's new entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum RowKey {
+    Record {
+        #[serde(with = "record_id_text")]
+        id: i64,
+    },
+    New,
+}
+
+/// React keeps record ids as text so large ids stay exact; they are parsed here.
+mod record_id_text {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    pub fn serialize<S: Serializer>(id: &i64, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(id)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i64, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        text.parse::<i64>()
+            .ok()
+            .filter(|id| *id > 0)
+            .ok_or_else(|| D::Error::custom(format!("Not a record id: {text}")))
+    }
+}
+
+/// A row whose unsaved edits were kept when the user moved off it, like the
+/// TUI's form drafts. React keeps the edits; this only says which rows have them.
+/// `position` only labels the tab (`invoices:5`); the row is found by `row`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeptEdits {
+    row: RowKey,
+    position: u64,
+}
+
+/// Kept rows belong to the table, as in the TUI, so they outlive its buffer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct KeptTableRow {
+    profile: String,
+    table: String,
+    edits: KeptEdits,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BufferView {
+    #[serde(flatten)]
+    record: RecordView,
+    kept: Vec<KeptEdits>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuffersSnapshot {
-    buffers: Vec<RecordView>,
+    buffers: Vec<BufferView>,
     active: Option<u64>,
+}
+
+/// `open` is the kept row the switch landed on, for the active buffer to show.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BufferSwitch {
+    snapshot: BuffersSnapshot,
+    open: Option<RowKey>,
 }
 
 #[derive(Debug)]
 struct Workspace {
     buffers: BufferState<GuiView>,
     next_key: u64,
+    kept: Vec<KeptTableRow>,
 }
 
 impl Default for Workspace {
@@ -44,8 +107,15 @@ impl Default for Workspace {
         Self {
             buffers: BufferState::new(GuiView::Start),
             next_key: 1,
+            kept: Vec::new(),
         }
     }
+}
+
+/// One stop of buffer switching: a buffer, or one of its kept rows.
+enum SwitchTarget {
+    Buffer(usize),
+    Kept(usize, RowKey),
 }
 
 impl Workspace {
@@ -55,13 +125,49 @@ impl Workspace {
             GuiView::Start => None,
         };
         BuffersSnapshot {
-            buffers: self.buffers.history.iter().filter_map(record).collect(),
+            buffers: self
+                .buffers
+                .history
+                .iter()
+                .filter_map(record)
+                .map(|record| BufferView {
+                    kept: self.kept_for(&record),
+                    record,
+                })
+                .collect(),
             active: self
                 .buffers
                 .get_active_view()
                 .and_then(record)
                 .map(|record| record.key),
         }
+    }
+
+    /// The table's kept rows in position order, as the TUI lists them.
+    fn kept_for(&self, record: &RecordView) -> Vec<KeptEdits> {
+        let mut kept: Vec<KeptEdits> = self
+            .kept
+            .iter()
+            .filter(|kept| kept.profile == record.profile && kept.table == record.table)
+            .map(|kept| kept.edits.clone())
+            .collect();
+        kept.sort_by_key(|edits| edits.position);
+        kept
+    }
+
+    fn keep(&mut self, profile: &str, table: &str, edits: KeptEdits) {
+        self.release(profile, table, &edits.row);
+        self.kept.push(KeptTableRow {
+            profile: profile.to_owned(),
+            table: table.to_owned(),
+            edits,
+        });
+    }
+
+    fn release(&mut self, profile: &str, table: &str, row: &RowKey) {
+        self.kept.retain(|kept| {
+            kept.profile != profile || kept.table != table || kept.edits.row != *row
+        });
     }
 
     fn position(&self, key: u64) -> Option<usize> {
@@ -110,8 +216,53 @@ impl Workspace {
         Ok(())
     }
 
-    /// Next or previous buffer, skipping buffers that are not `visible`.
-    fn switch(&mut self, forward: bool, visible: impl Fn(&RecordView) -> bool) {
+    /// Next or previous buffer or kept row, skipping buffers that are not
+    /// `visible`. Like the TUI, each buffer is followed by its table's kept rows.
+    fn switch(
+        &mut self,
+        forward: bool,
+        visible: impl Fn(&RecordView) -> bool,
+    ) -> Option<RowKey> {
+        let mut targets = Vec::new();
+        for (index, view) in self.buffers.history.iter().enumerate() {
+            let GuiView::Record(record) = view else { continue };
+            if !visible(record) {
+                continue;
+            }
+            targets.push(SwitchTarget::Buffer(index));
+            targets.extend(
+                self.kept_for(record)
+                    .into_iter()
+                    .map(|edits| SwitchTarget::Kept(index, edits.row)),
+            );
+        }
+        let active = self.buffers.active_index;
+        let Some(current) = targets
+            .iter()
+            .position(|target| matches!(target, SwitchTarget::Buffer(index) if *index == active))
+        else {
+            self.switch_buffers(forward, visible);
+            return None;
+        };
+        let next = if forward {
+            (current + 1) % targets.len()
+        } else {
+            (current + targets.len() - 1) % targets.len()
+        };
+        match targets.swap_remove(next) {
+            SwitchTarget::Buffer(index) => {
+                self.activate_index(index);
+                None
+            }
+            SwitchTarget::Kept(index, row) => {
+                self.activate_index(index);
+                Some(row)
+            }
+        }
+    }
+
+    /// From a buffer that is not shown: the next shown buffer.
+    fn switch_buffers(&mut self, forward: bool, visible: impl Fn(&RecordView) -> bool) {
         let start = self.buffers.active_index;
         for _ in 0..self.buffers.history.len() {
             if !self.buffers.switch_buffer(forward, FocusWrap::Wrap) {
@@ -191,9 +342,41 @@ pub fn buffers_switch(
     buffers: tauri::State<'_, RecordBuffers>,
     forward: bool,
     profiles: Vec<String>,
+) -> Result<BufferSwitch, String> {
+    let mut workspace = lock_state(&buffers.0, "record buffers")?;
+    let open = workspace.switch(forward, |record| profiles.contains(&record.profile));
+    Ok(BufferSwitch {
+        snapshot: workspace.snapshot(),
+        open,
+    })
+}
+
+#[tauri::command]
+pub fn buffers_keep_row(
+    buffers: tauri::State<'_, RecordBuffers>,
+    profile: String,
+    table: String,
+    edits: KeptEdits,
 ) -> Result<BuffersSnapshot, String> {
+    let profile = required(profile, "profile")?;
+    let table = required(table, "table")?;
     with_workspace(&buffers, |workspace| {
-        workspace.switch(forward, |record| profiles.contains(&record.profile));
+        workspace.keep(&profile, &table, edits);
+        Ok(())
+    })
+}
+
+#[tauri::command]
+pub fn buffers_release_row(
+    buffers: tauri::State<'_, RecordBuffers>,
+    profile: String,
+    table: String,
+    row: RowKey,
+) -> Result<BuffersSnapshot, String> {
+    let profile = required(profile, "profile")?;
+    let table = required(table, "table")?;
+    with_workspace(&buffers, |workspace| {
+        workspace.release(&profile, &table, &row);
         Ok(())
     })
 }
@@ -210,9 +393,10 @@ pub fn buffers_close(
 pub fn buffers_clear(
     buffers: tauri::State<'_, RecordBuffers>,
 ) -> Result<BuffersSnapshot, String> {
-    // Keys keep counting, so a new buffer never takes an old one's drafts.
+    // Keys keep counting, so a new buffer never takes an old one's editor state.
     with_workspace(&buffers, |workspace| {
         workspace.buffers = BufferState::new(GuiView::Start);
+        workspace.kept.clear();
         Ok(())
     })
 }
@@ -224,7 +408,7 @@ mod tests {
     fn keys(workspace: &Workspace) -> (Vec<u64>, Option<u64>) {
         let snapshot = workspace.snapshot();
         (
-            snapshot.buffers.iter().map(|record| record.key).collect(),
+            snapshot.buffers.iter().map(|buffer| buffer.record.key).collect(),
             snapshot.active,
         )
     }
@@ -270,5 +454,57 @@ mod tests {
         assert_eq!(keys(&workspace), (vec![], None));
         workspace.open_table("p", "d");
         assert_eq!(keys(&workspace), (vec![4], Some(4)));
+    }
+
+    fn kept(id: i64, position: u64) -> KeptEdits {
+        KeptEdits {
+            row: RowKey::Record { id },
+            position,
+        }
+    }
+
+    #[test]
+    fn switching_stops_on_kept_rows_after_their_buffer() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "a");
+        workspace.open_table("p", "b");
+        workspace.activate(1).unwrap();
+        workspace.keep("p", "a", kept(9, 9));
+        workspace.keep("p", "a", KeptEdits { row: RowKey::New, position: 11 });
+        workspace.keep("p", "a", kept(5, 5));
+        let shown = |_: &RecordView| true;
+        assert_eq!(workspace.switch(true, shown), Some(RowKey::Record { id: 5 }));
+        assert_eq!(workspace.snapshot().active, Some(1));
+        // Showing the row releases it; the buffer is the current stop again.
+        workspace.release("p", "a", &RowKey::Record { id: 5 });
+        assert_eq!(workspace.switch(true, shown), Some(RowKey::Record { id: 9 }));
+        workspace.release("p", "a", &RowKey::Record { id: 9 });
+        assert_eq!(workspace.switch(false, shown), None);
+        assert_eq!(workspace.snapshot().active, Some(2));
+        assert_eq!(workspace.switch(true, shown), None);
+        assert_eq!(workspace.snapshot().active, Some(1));
+        assert_eq!(workspace.switch(true, shown), Some(RowKey::New));
+    }
+
+    #[test]
+    fn kept_rows_belong_to_the_table_and_keeping_again_replaces() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "a");
+        workspace.keep("p", "a", kept(5, 5));
+        workspace.keep("p", "a", kept(5, 4));
+        workspace.close(1).unwrap();
+        workspace.open_table("p", "a");
+        assert_eq!(workspace.snapshot().buffers[0].kept, vec![kept(5, 4)]);
+        workspace.release("p", "a", &RowKey::Record { id: 5 });
+        assert_eq!(workspace.snapshot().buffers[0].kept, vec![]);
+    }
+
+    #[test]
+    fn record_ids_cross_as_text_and_must_be_ids() {
+        let row: RowKey = serde_json::from_str(r#"{"kind":"record","id":"9007199254740993"}"#).unwrap();
+        assert_eq!(row, RowKey::Record { id: 9007199254740993 });
+        assert_eq!(serde_json::to_string(&row).unwrap(), r#"{"kind":"record","id":"9007199254740993"}"#);
+        assert!(serde_json::from_str::<RowKey>(r#"{"kind":"record","id":"abc"}"#).is_err());
+        assert!(serde_json::from_str::<RowKey>(r#"{"kind":"record","id":"0"}"#).is_err());
     }
 }

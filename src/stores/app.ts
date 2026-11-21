@@ -1,5 +1,6 @@
 import type { AccountingRecordContext } from "@/lib/accountingWorkspace";
-import { buffersApi, type BuffersSnapshot, type RecordBufferView } from "@/api/buffers";
+import { buffersApi, type BuffersSnapshot, type KeptEdits, type RecordBufferView } from "@/api/buffers";
+import { sameRow, type RowKey } from "@/lib/forms/rowKey";
 import { showErrorDialog } from "@/lib/errorDialog";
 import type { CarryFields, EffectiveCarryRules } from "@/lib/forms/carryMappings";
 import type { FormFilter } from "@/lib/forms/state";
@@ -119,6 +120,9 @@ type WorkspaceState = {
   openRecordBuffer: (profile: string, table: string, newRecord?: boolean, initialCarry?: InitialCarry, accountingContext?: AccountingRecordContext) => boolean;
   activateRecordBuffer: (key: string) => void;
   switchRecordBuffer: (forward: boolean) => void;
+  keepRecordRow: (key: string, edits: KeptEdits) => void;
+  releaseRecordRow: (key: string, row: RowKey) => void;
+  openKeptRow: (key: string, row: RowKey) => void;
   updateRecordBuffer: (key: string, update: Partial<Pick<RecordBuffer, "id" | "version" | "dirty" | "newRecord" | "saving" | "saveError" | "accountingContext" | "request">>) => void;
   closeRecordBuffer: (key: string) => void;
   clearRecordBuffers: () => void;
@@ -139,7 +143,6 @@ export type RecordBuffer = {
   accountingContext?: AccountingRecordContext;
   request?: RecordBufferRequest;
   key: string;
-  draftId: string;
   profile: string;
   table: string;
   id?: RecordId;
@@ -148,14 +151,23 @@ export type RecordBuffer = {
   newRecord: boolean;
   saving: boolean;
   saveError: string;
+  /** Other rows of the table whose unsaved edits were kept; Tauri owns the list. */
+  kept: KeptEdits[];
 };
 
 let nextRecordBufferRequest = 1;
 
 function recordBuffer(view: RecordBufferView): RecordBuffer {
   const key = String(view.key);
-  return { key, draftId: `record-buffer-${key}`, profile: view.profile, table: view.table,
-    dirty: false, newRecord: false, saving: false, saveError: "" };
+  return { key, profile: view.profile, table: view.table,
+    dirty: false, newRecord: false, saving: false, saveError: "", kept: view.kept };
+}
+
+/** Asks a buffer to show one of its kept rows. */
+function keptRowRequest(buffer: RecordBuffer, row: RowKey): RecordBufferRequest | undefined {
+  if (row.kind === "new") return { sequence: nextRecordBufferRequest++, kind: "new" };
+  const target = exactRecordTarget(buffer.profile, buffer.table, row.id);
+  return target ? { sequence: nextRecordBufferRequest++, kind: "record", target } : undefined;
 }
 
 type BufferPatch = (buffer: RecordBuffer, created: boolean) => Partial<RecordBuffer>;
@@ -166,7 +178,7 @@ function adoptSnapshot(state: WorkspaceState, snapshot: BuffersSnapshot, patch?:
   const activeKey = snapshot.active === null ? "" : String(snapshot.active);
   const recordBuffers = snapshot.buffers.map((view) => {
     const existing = known.get(String(view.key));
-    const buffer = existing ?? recordBuffer(view);
+    const buffer = existing ? { ...existing, kept: view.kept } : recordBuffer(view);
     return patch && buffer.key === activeKey ? { ...buffer, ...patch(buffer, !existing) } : buffer;
   });
   const active = recordBuffers.find((buffer) => buffer.key === activeKey);
@@ -316,7 +328,37 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
   switchRecordBuffer: (forward) => {
     const profile = get().selectedProfile;
-    changeBuffers(() => buffersApi.switch(forward, [profile, "global"]));
+    let open: RowKey | null = null;
+    changeBuffers(async () => {
+      const result = await buffersApi.switch(forward, [profile, "global"]);
+      open = result.open;
+      return result.snapshot;
+    }, (buffer) => {
+      const request = open ? keptRowRequest(buffer, open) : undefined;
+      return request ? { request } : {};
+    });
+  },
+  keepRecordRow: (key, edits) => {
+    const buffer = get().recordBuffers.find((candidate) => candidate.key === key);
+    if (!buffer) return;
+    changeBuffers(() => buffersApi.keepRow(buffer.profile, buffer.table, edits));
+  },
+  releaseRecordRow: (key, row) => {
+    const buffer = get().recordBuffers.find((candidate) => candidate.key === key);
+    if (!buffer || !buffer.kept.some((kept) => sameRow(kept.row, row))) return;
+    set((state) => ({ recordBuffers: state.recordBuffers.map((candidate) => candidate.key === key
+      ? { ...candidate, kept: candidate.kept.filter((kept) => !sameRow(kept.row, row)) } : candidate) }));
+    changeBuffers(() => buffersApi.releaseRow(buffer.profile, buffer.table, row));
+  },
+  openKeptRow: (key, row) => {
+    const buffer = get().recordBuffers.find((candidate) => candidate.key === key);
+    if (!buffer) return;
+    persistRecordBufferSelection(buffer);
+    set({ activeRecordBufferKey: key, selectedTable: buffer.table, selectedProfileForTable: buffer.profile, pendingExactRecord: null });
+    changeBuffers(() => buffersApi.activate(Number(key)), (active) => {
+      const request = keptRowRequest(active, row);
+      return request ? { request } : {};
+    });
   },
   updateRecordBuffer: (key, update) => set((state) => ({
     recordBuffers: state.recordBuffers.map((buffer) => buffer.key === key ? { ...buffer, ...update } : buffer),

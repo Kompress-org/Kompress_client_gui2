@@ -7,6 +7,7 @@ import { translate as tr } from "@/i18n";
 import { confirmUnsavedChanges, discardRecordBuffer } from "@/lib/unsaved";
 import { recordTabCanClose, recordTabStatus } from "@/lib/forms/recordTabStatus";
 import { useWorkspace, type RecordBuffer } from "@/stores/app";
+import type { KeptEdits } from "@/api/buffers";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -16,6 +17,13 @@ type RecordTabsProps = {
 
 function bufferLabel(buffer: RecordBuffer): string {
   return buffer.table;
+}
+
+/** `invoices:5`, like the TUI's tab of a row with kept edits. */
+function keptLabel(buffer: RecordBuffer, kept: KeptEdits): string {
+  const place = kept.position > 0 ? String(kept.position)
+    : kept.row.kind === "record" ? `#${kept.row.id}` : tr("record-grid-new-row");
+  return `${buffer.table}:${place}`;
 }
 
 export function RecordTabs({ renderEditor }: RecordTabsProps) {
@@ -65,12 +73,12 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
     <Tabs value={activeBuffer?.key ?? ""} onValueChange={ws.activateRecordBuffer} className="min-h-0 min-w-0 flex-1 gap-0">
       <div className="shrink-0 border-b px-4 py-1">
         <TabsList aria-label={tr("record-buffers-label")} className="w-fit max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto">
-        {buffers.map((buffer) => {
+        {buffers.flatMap((buffer) => {
           const status = recordTabStatus(buffer);
           const title = buffer.saveError
             ? `${buffer.profile}/${buffer.table}${buffer.id ? ` #${buffer.id}` : ""} · ${tr("record-buffer-save-failed")}: ${buffer.saveError}`
             : `${buffer.profile}/${buffer.table}${buffer.id ? ` #${buffer.id}` : ""}`;
-          return (
+          return [
             <TabsTrigger
               key={buffer.key}
               asChild
@@ -107,8 +115,26 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
                   <X className="size-3" />
                 </Button>
               </div>
-            </TabsTrigger>
-          );
+            </TabsTrigger>,
+            ...buffer.kept.map((kept) => {
+              const label = keptLabel(buffer, kept);
+              return (
+                <button
+                  key={`${buffer.key}:${kept.row.kind === "record" ? kept.row.id : "new"}`}
+                  type="button"
+                  data-status="dirty"
+                  title={`${buffer.profile}/${label} · ${tr("record-buffer-unsaved")}`}
+                  className="inline-flex h-[calc(100%-1px)] min-w-0 max-w-[min(20rem,100%)] flex-none cursor-pointer items-center gap-1 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                  onClick={() => ws.openKeptRow(buffer.key, kept.row)}
+                >
+                  <span className="flex w-4 shrink-0 items-center justify-center">
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" aria-label={tr("record-buffer-unsaved")} />
+                  </span>
+                  <span className="truncate">{label}</span>
+                </button>
+              );
+            }),
+          ];
         })}
         </TabsList>
       </div>

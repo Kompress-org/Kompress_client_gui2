@@ -1,14 +1,15 @@
 import type { SaveOperation } from "./saveOperation.ts";
+import { isRowKey, sameRow, type RowKey } from "./rowKey.ts";
 
-export const NEW_RECORD_DRAFT_ID = "__new_record__";
-export const DRAFT_SNAPSHOT_VERSION = 3;
+export const DRAFT_SNAPSHOT_VERSION = 4;
 
+/** A table keeps one draft per saved record and one for its new entry. */
 export type DraftSnapshotIdentity = {
   serverId: string;
   user: string;
   profile: string;
   table: string;
-  recordId: string;
+  row: RowKey;
 };
 
 export type DraftSnapshot = DraftSnapshotIdentity & {
@@ -24,18 +25,9 @@ export type DraftSnapshot = DraftSnapshotIdentity & {
 };
 
 type SnapshotStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
-type SnapshotListStorage = SnapshotStorage & Pick<Storage, "length" | "key">;
 
 function storageKey(identity: DraftSnapshotIdentity): string {
-  return `record-draft:v${DRAFT_SNAPSHOT_VERSION}:${encodeURIComponent(identity.serverId)}:${encodeURIComponent(identity.user)}:${encodeURIComponent(identity.profile)}:${encodeURIComponent(identity.table)}:${encodeURIComponent(identity.recordId)}`;
-}
-
-export function newRecordDraftId(bufferDraftId: string): string {
-  return `${NEW_RECORD_DRAFT_ID}:${bufferDraftId}`;
-}
-
-export function isNewRecordDraftId(recordId: string): boolean {
-  return recordId === NEW_RECORD_DRAFT_ID || recordId.startsWith(`${NEW_RECORD_DRAFT_ID}:`);
+  return `record-draft:v${DRAFT_SNAPSHOT_VERSION}:${encodeURIComponent(identity.serverId)}:${encodeURIComponent(identity.user)}:${encodeURIComponent(identity.profile)}:${encodeURIComponent(identity.table)}:${identity.row.kind === "new" ? "new" : `record:${identity.row.id}`}`;
 }
 
 function stringRecord(value: unknown, allowedKeys: Set<string>): value is Record<string, string> {
@@ -74,7 +66,7 @@ export function readDraftSnapshot(
       || candidate.user !== identity.user
       || candidate.profile !== identity.profile
       || candidate.table !== identity.table
-      || candidate.recordId !== identity.recordId
+      || !isRowKey(candidate.row) || !sameRow(candidate.row, identity.row)
       || !actual
       || actual.length !== expected.length
       || actual.some((key, index) => key !== expected[index])
@@ -100,28 +92,4 @@ export function removeDraftSnapshot(storage: SnapshotStorage, identity: DraftSna
   } catch {
     // Local recovery is best-effort (private mode and quota policies may throw).
   }
-}
-
-export function listNewRecordDraftSnapshots(
-  storage: SnapshotListStorage,
-  scope: Omit<DraftSnapshotIdentity, "recordId">,
-  expectedFieldKeys: readonly string[],
-): DraftSnapshot[] {
-  const drafts: DraftSnapshot[] = [];
-  try {
-    for (let index = 0; index < storage.length; index++) {
-      const key = storage.key(index);
-      if (!key?.startsWith(`record-draft:v${DRAFT_SNAPSHOT_VERSION}:`)) continue;
-      const raw = storage.getItem(key);
-      if (!raw) continue;
-      const candidate = JSON.parse(raw) as Partial<DraftSnapshot>;
-      if (candidate.serverId !== scope.serverId || candidate.user !== scope.user || candidate.profile !== scope.profile || candidate.table !== scope.table
-        || typeof candidate.recordId !== "string" || !isNewRecordDraftId(candidate.recordId)) continue;
-      const draft = readDraftSnapshot(storage, { ...scope, recordId: candidate.recordId }, expectedFieldKeys);
-      if (draft) drafts.push(draft);
-    }
-  } catch {
-    return [];
-  }
-  return drafts;
 }

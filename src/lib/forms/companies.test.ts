@@ -33,7 +33,7 @@ test("draft recovery preserves an unaccepted lookup separately from the link val
   const items = new Map<string, string>();
   const storage = { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => { items.set(key, value); }, removeItem: (key: string) => { items.delete(key); } };
   const draft: DraftSnapshot = {
-    version: DRAFT_SNAPSHOT_VERSION, serverId: "server", user: "user", profile: "profile", table: "orders", recordId: "1",
+    version: DRAFT_SNAPSHOT_VERSION, serverId: "server", user: "user", profile: "profile", table: "orders", row: { kind: "record", id: "1" },
     fieldKeys: ["company"], values: { company: "" }, baselineValues: { company: "7" }, rowRevision: 1,
     stickyValues: {}, lastRowValues: {}, companyQueries: { company: "00123456" },
   };

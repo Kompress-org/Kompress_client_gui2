@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DRAFT_SNAPSHOT_VERSION, isNewRecordDraftId, listNewRecordDraftSnapshots, newRecordDraftId, readDraftSnapshot, writeDraftSnapshot, type DraftSnapshot } from "./draftSnapshot.ts";
+import { DRAFT_SNAPSHOT_VERSION, readDraftSnapshot, writeDraftSnapshot, type DraftSnapshot } from "./draftSnapshot.ts";
+import type { RowKey } from "./rowKey.ts";
 
 class MemoryStorage {
   items = new Map<string, string>();
@@ -11,8 +12,10 @@ class MemoryStorage {
   removeItem(key: string) { this.items.delete(key); }
 }
 
-function snapshot(recordId = "42"): DraftSnapshot {
-  return { version: DRAFT_SNAPSHOT_VERSION, serverId: "server-a", user: "alice", profile: "p", table: "orders", recordId, fieldKeys: ["name", "link"], values: { name: "draft", link: "7" }, baselineValues: { name: "old", link: "7" }, rowRevision: 3, stickyValues: { name: "draft" }, lastRowValues: { name: "prior" } };
+const record = (id: string): RowKey => ({ kind: "record", id });
+
+function snapshot(row: RowKey = record("42")): DraftSnapshot {
+  return { version: DRAFT_SNAPSHOT_VERSION, serverId: "server-a", user: "alice", profile: "p", table: "orders", row, fieldKeys: ["name", "link"], values: { name: "draft", link: "7" }, baselineValues: { name: "old", link: "7" }, rowRevision: 3, stickyValues: { name: "draft" }, lastRowValues: { name: "prior" } };
 }
 
 test("draft snapshot round-trips", () => {
@@ -33,6 +36,8 @@ test("malformed, wrong-version, and field-shape-mismatched snapshots are rejecte
   assert.equal(readDraftSnapshot(storage, value, value.fieldKeys), null);
   storage.items.set(key, JSON.stringify({ ...value, profile: "wrong" }));
   assert.equal(readDraftSnapshot(storage, value, value.fieldKeys), null);
+  storage.items.set(key, JSON.stringify({ ...value, row: { kind: "record", id: "042" } }));
+  assert.equal(readDraftSnapshot(storage, value, value.fieldKeys), null);
   storage.items.set(key, JSON.stringify({ ...value, values: { name: "missing link" } }));
   assert.equal(readDraftSnapshot(storage, value, value.fieldKeys), null);
   storage.items.set(key, JSON.stringify(value));
@@ -41,36 +46,28 @@ test("malformed, wrong-version, and field-shape-mismatched snapshots are rejecte
 
 test("existing-row snapshots are isolated by identity", () => {
   const storage = new MemoryStorage();
-  writeDraftSnapshot(storage, snapshot("42"));
-  assert.equal(readDraftSnapshot(storage, { serverId: "server-a", user: "alice", profile: "p", table: "orders", recordId: "43" }, ["name", "link"]), null);
-  assert.equal(readDraftSnapshot(storage, { serverId: "server-a", user: "alice", profile: "other", table: "orders", recordId: "42" }, ["name", "link"]), null);
-  assert.equal(readDraftSnapshot(storage, { serverId: "server-a", user: "bob", profile: "p", table: "orders", recordId: "42" }, ["name", "link"]), null);
-  assert.equal(readDraftSnapshot(storage, { serverId: "server-b", user: "alice", profile: "p", table: "orders", recordId: "42" }, ["name", "link"]), null);
+  writeDraftSnapshot(storage, snapshot(record("42")));
+  const scope = { serverId: "server-a", user: "alice", profile: "p", table: "orders" };
+  assert.equal(readDraftSnapshot(storage, { ...scope, row: record("43") }, ["name", "link"]), null);
+  assert.equal(readDraftSnapshot(storage, { ...scope, row: { kind: "new" } }, ["name", "link"]), null);
+  assert.equal(readDraftSnapshot(storage, { ...scope, profile: "other", row: record("42") }, ["name", "link"]), null);
+  assert.equal(readDraftSnapshot(storage, { ...scope, user: "bob", row: record("42") }, ["name", "link"]), null);
+  assert.equal(readDraftSnapshot(storage, { ...scope, serverId: "server-b", row: record("42") }, ["name", "link"]), null);
 });
 
-test("new-row snapshots are isolated by buffer within one user", () => {
+test("a table keeps one new-entry draft, apart from its records", () => {
   const storage = new MemoryStorage();
-  const firstId = newRecordDraftId("buffer-1");
-  const secondId = newRecordDraftId("buffer-2");
-  const value = snapshot(firstId);
+  const value = snapshot({ kind: "new" });
   writeDraftSnapshot(storage, value);
-  assert.equal(isNewRecordDraftId(firstId), true);
-  assert.deepEqual(readDraftSnapshot(storage, { serverId: "server-a", user: "alice", profile: "p", table: "orders", recordId: firstId }, value.fieldKeys), value);
-  assert.equal(readDraftSnapshot(storage, { serverId: "server-a", user: "alice", profile: "p", table: "orders", recordId: secondId }, value.fieldKeys), null);
-  assert.equal(readDraftSnapshot(storage, { serverId: "server-a", user: "alice", profile: "p", table: "orders", recordId: "42" }, value.fieldKeys), null);
+  writeDraftSnapshot(storage, { ...snapshot({ kind: "new" }), values: { name: "second", link: "7" } });
+  const scope = { serverId: "server-a", user: "alice", profile: "p", table: "orders" };
+  assert.equal(readDraftSnapshot(storage, { ...scope, row: { kind: "new" } }, value.fieldKeys)?.values.name, "second");
+  assert.equal(readDraftSnapshot(storage, { ...scope, row: record("42") }, value.fieldKeys), null);
+  assert.equal(readDraftSnapshot(storage, { ...scope, user: "bob", row: { kind: "new" } }, value.fieldKeys), null);
 });
 
 test("unscoped drafts are not restored", () => {
   const storage = new MemoryStorage();
   storage.setItem("record-draft:v1:p:orders:42", JSON.stringify({ ...snapshot(), version: 1, user: undefined }));
-  assert.equal(readDraftSnapshot(storage, { serverId: "server-a", user: "alice", profile: "p", table: "orders", recordId: "42" }, ["name", "link"]), null);
-});
-
-test("all new-row drafts for the same user and table can be recovered after restart", () => {
-  const storage = new MemoryStorage();
-  writeDraftSnapshot(storage, snapshot(newRecordDraftId("buffer-1")));
-  writeDraftSnapshot(storage, snapshot(newRecordDraftId("buffer-2")));
-  writeDraftSnapshot(storage, { ...snapshot(newRecordDraftId("buffer-3")), user: "bob" });
-  const drafts = listNewRecordDraftSnapshots(storage, { serverId: "server-a", user: "alice", profile: "p", table: "orders" }, ["name", "link"]);
-  assert.deepEqual(drafts.map((draft) => draft.recordId).sort(), [newRecordDraftId("buffer-1"), newRecordDraftId("buffer-2")]);
+  assert.equal(readDraftSnapshot(storage, { serverId: "server-a", user: "alice", profile: "p", table: "orders", row: record("42") }, ["name", "link"]), null);
 });

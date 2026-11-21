@@ -22,6 +22,7 @@ import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type SearchField } from "@/api/tauri";
 import { recordFormApi, type RecordFormResponse, type RecordFormSync } from "@/api/recordForm";
+import { sameRow, type RowKey } from "@/lib/forms/rowKey";
 import { useCustomEshopAvailability } from "@/features/eshop/useCustomEshopAvailability";
 import { recordBuffersSettled, useAuth, useCarryRulesUpdate, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/stores/app";
 import { LinkPicker } from "@/components/picker/LinkPicker";
@@ -68,7 +69,7 @@ import { requestConfirm } from "@/lib/confirmService";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
 import { RecordConversionDialog } from "@/components/modules/RecordConversionDialog";
 import { hasMoneyConversion, conversionInputLocked, clearRateModeInputs, rateModeValues, rateModeLabel } from "@/lib/currencyConversion";
-import { DRAFT_SNAPSHOT_VERSION, isNewRecordDraftId, listNewRecordDraftSnapshots, newRecordDraftId, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot, type DraftSnapshotIdentity } from "@/lib/forms/draftSnapshot";
+import { DRAFT_SNAPSHOT_VERSION, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot, type DraftSnapshotIdentity } from "@/lib/forms/draftSnapshot";
 import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { acceptLinkVersionData, applyLinkedSourceLinks, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "@/lib/forms/linkVersions";
@@ -207,7 +208,6 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
 
   const table = buffer.table;
   const profile = buffer.profile;
-  const newDraftRecordId = newRecordDraftId(buffer.draftId);
   const initialView = searchParams.get("view") === "grid" ? "grid" : "form";
   const [viewMode, setViewMode] = useState<RecordViewMode>(initialView);
   const [gridDirty, setGridDirty] = useState(false);
@@ -404,7 +404,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   }
 
   function draftIdentity(target: FormStateShape): DraftSnapshotIdentity {
-    return { serverId: auth.serverId, user: auth.userId, profile: target.profileName, table: target.tableName, recordId: target.id || newDraftRecordId };
+    return { serverId: auth.serverId, user: auth.userId, profile: target.profileName, table: target.tableName, row: rowOf(target) };
   }
 
   function persistDraft(target: FormStateShape): boolean {
@@ -424,19 +424,35 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     });
   }
 
+  function rowOf(target: FormStateShape): RowKey {
+    return target.id ? { kind: "record", id: target.id } : { kind: "new" };
+  }
+
+  function isKeptDraft(draft: DraftSnapshot): boolean {
+    return buffer.kept.some((kept) => sameRow(kept.row, draft.row));
+  }
+
+  /** Leaving a row with edits: keep them for its tab, as the TUI does. */
+  function keepDraft(target: FormStateShape): boolean {
+    if (!persistDraft(target)) return false;
+    const position = recordFilterRef.current || !exactPositionKnown ? 0 : target.currentPosition;
+    ws.keepRecordRow(buffer.key, { row: rowOf(target), position });
+    return true;
+  }
+
   function clearDraft(target: FormStateShape) {
     pricing.reset();
     setPricingLinks({ key: "", values: {} });
     removeDraftSnapshot(localStorage, draftIdentity(target));
-    setRecoverableDrafts((previous) => previous.filter((draft) => draft.recordId !== (target.id || newDraftRecordId)));
+    setRecoverableDrafts((previous) => previous.filter((draft) => !sameRow(draft.row, rowOf(target))));
   }
 
   function refreshRecoverableDrafts(target: FormStateShape) {
     if (!auth.userId) return;
     const keys = snapshotFieldKeys(target);
     const existing = target.id ? readDraftSnapshot(localStorage, draftIdentity(target), keys) : null;
-    const newDrafts = listNewRecordDraftSnapshots(localStorage, { serverId: auth.serverId, user: auth.userId, profile, table }, keys);
-    setRecoverableDrafts([...(existing ? [existing] : []), ...newDrafts]);
+    const newDraft = readDraftSnapshot(localStorage, { serverId: auth.serverId, user: auth.userId, profile, table, row: { kind: "new" } }, keys);
+    setRecoverableDrafts([...(existing ? [existing] : []), ...(newDraft ? [newDraft] : [])]);
   }
 
   function setCommittedRowLedger(response: any, id: string, rowRevision: number) {
@@ -462,12 +478,12 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       persistDraft(form);
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [auth.serverId, auth.userId, buffer.draftId, busy, form]);
+  }, [auth.serverId, auth.userId, busy, form]);
 
   useEffect(() => registerRecordBufferPersistHandler(buffer.key, () => {
     const current = formRef.current;
     if (current) persistDraft(current);
-  }), [auth.serverId, auth.userId, buffer.draftId, buffer.key]);
+  }), [auth.serverId, auth.userId, buffer.key]);
 
   useEffect(() => registerRecordBufferDiscardHandler(buffer.key, () => {
     const current = formRef.current;
@@ -475,7 +491,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       removeDraftSnapshot(localStorage, draftIdentity(current));
       setRecoverableDrafts([]);
     }
-  }), [auth.serverId, auth.userId, buffer.draftId, buffer.key]);
+  }), [auth.serverId, auth.userId, buffer.key]);
 
   useEffect(() => {
     if (!form) return;
@@ -689,17 +705,12 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         setEditing(false);
       }
       const keys = snapshotFieldKeys(next);
-      const identities: DraftSnapshotIdentity[] = auth.userId && next.id
-        ? [{ serverId: auth.serverId, user: auth.userId, profile, table, recordId: next.id }]
-        : [];
-      const existingDrafts = identities.flatMap((identity) => {
-        const draft = readDraftSnapshot(localStorage, identity, keys);
+      const rows: RowKey[] = auth.userId ? [...(next.id ? [{ kind: "record" as const, id: next.id }] : []), { kind: "new" }] : [];
+      const drafts = rows.flatMap((row) => {
+        const draft = readDraftSnapshot(localStorage, { serverId: auth.serverId, user: auth.userId, profile, table, row }, keys);
         return draft ? [draft] : [];
       });
-      const newDrafts = auth.userId
-        ? listNewRecordDraftSnapshots(localStorage, { serverId: auth.serverId, user: auth.userId, profile, table }, keys)
-        : [];
-      setRecoverableDrafts(requestedVersion ? [] : [...existingDrafts, ...newDrafts]);
+      setRecoverableDrafts(requestedVersion ? [] : drafts);
       currencyGeneration.current += 1;
       seenCurrencySources.current = {};
       for (const source of loadedCurrencySources) {
@@ -823,8 +834,14 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     if (buffer.saving) { setError(tr("record-buffer-wait-for-save")); return; }
     if (viewMode === "grid" && gridDirty) { setError(tr("msg-unsaved-changes-save-or-discard-first")); return; }
     const current = formRef.current;
+    // A carried new entry would take the place of the one new entry this table keeps.
+    if (request.kind === "new" && request.initialCarry
+      && (buffer.kept.some((kept) => kept.row.kind === "new") || (current?.hasUnsavedChanges && !current.id))) {
+      setError(tr("msg-unsaved-changes-save-or-discard-first"));
+      return;
+    }
     if (current?.hasUnsavedChanges) {
-      if (!persistDraft(current)) { setError(tr("msg-unsaved-changes-save-or-discard-first")); return; }
+      if (!keepDraft(current)) { setError(tr("msg-unsaved-changes-save-or-discard-first")); return; }
       pricing.reset();
       setPricingLinks({ key: "", values: {} });
     }
@@ -834,13 +851,18 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     void loadRecord(request.kind === "record" ? request.target : undefined);
   }
 
+  // Arriving on a row whose edits were kept brings them back, as in the TUI.
   useEffect(() => {
-    if (!resumeDraftRef.current || busy || !form) return;
+    if (busy || !form || viewingArchived) return;
+    const row = rowOf(form);
+    const kept = buffer.kept.some((edits) => sameRow(edits.row, row));
+    if (!resumeDraftRef.current && !kept) return;
     resumeDraftRef.current = false;
-    const draft = recoverableDrafts.find((candidate) => candidate.recordId === (form.id || newDraftRecordId));
+    if (kept) ws.releaseRecordRow(buffer.key, row);
+    const draft = recoverableDrafts.find((candidate) => sameRow(candidate.row, row));
     if (draft) restoreDraft(draft);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busy, form, recoverableDrafts]);
+  }, [busy, form, recoverableDrafts, buffer.kept, viewingArchived]);
 
   // A table bound to the eshop first receives the shop's changes, so editing
   // starts from current data. Saving is still guarded by the shop's version.
@@ -1524,11 +1546,11 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     if (!current || draft.profile !== profile || draft.table !== table) return;
     currencyGeneration.current += 1;
     seenCurrencySources.current = {};
-    if (isNewRecordDraftId(draft.recordId) ? !recordAccess.canInsert : !recordAccess.canUpdate) {
-      setError(isNewRecordDraftId(draft.recordId) ? tr("record-permission-insert-required") : tr("record-permission-update-required"));
+    if (draft.row.kind === "new" ? !recordAccess.canInsert : !recordAccess.canUpdate) {
+      setError(draft.row.kind === "new" ? tr("record-permission-insert-required") : tr("record-permission-update-required"));
       return;
     }
-    if (draft.serverId !== auth.serverId || draft.user !== auth.userId || (!isNewRecordDraftId(draft.recordId) && current.id !== draft.recordId)) return;
+    if (draft.serverId !== auth.serverId || draft.user !== auth.userId || (draft.row.kind === "record" && current.id !== draft.row.id)) return;
     const next: FormStateShape = {
       ...current, values: [...current.values], baselineValues: [...current.baselineValues],
       stickyValues: { ...draft.stickyValues }, lastRowValues: { ...draft.lastRowValues }, linkDisplayMap: {},
@@ -1536,14 +1558,14 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       serverOwnedFields: new Set(current.serverOwnedFields), referenceDisplayFields: new Set(current.referenceDisplayFields),
       childReferenceFields: new Set(current.childReferenceFields),
     };
-    if (isNewRecordDraftId(draft.recordId)) beginNewRow(next);
+    if (draft.row.kind === "new") beginNewRow(next);
     const keys = new Set(snapshotFieldKeys(next));
     next.fields.forEach((field, index) => {
       if (!keys.has(field.dataKey)) return;
       next.values[index] = draft.values[field.dataKey];
       next.baselineValues[index] = draft.baselineValues[field.dataKey];
     });
-    next.id = isNewRecordDraftId(draft.recordId) ? "" : draft.recordId;
+    next.id = draft.row.kind === "new" ? "" : draft.row.id;
     next.rowRevision = draft.rowRevision;
     for (const source of currencySources) {
       const linkIndex = next.fields.findIndex((field) => field.dataKey === source.link);
@@ -1555,17 +1577,13 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     next.createOperation = draft.createOperation;
     recomputeUnsavedChanges(next);
     setForm(next);
-    if (isNewRecordDraftId(draft.recordId) && draft.recordId !== newDraftRecordId) {
-      writeDraftSnapshot(localStorage, { ...draft, recordId: newDraftRecordId });
-      removeDraftSnapshot(localStorage, draft);
-    }
-    setRecoverableDrafts((previous) => previous.filter((item) => item.recordId !== draft.recordId));
+    setRecoverableDrafts((previous) => previous.filter((item) => !sameRow(item.row, draft.row)));
     void hydrateLinks(next).then(() => setForm((previous) => previous === next ? { ...next, values: [...next.values], linkDisplayMap: { ...next.linkDisplayMap } } : previous));
   }
 
   function discardRecoverableDraft(draft: DraftSnapshot) {
     removeDraftSnapshot(localStorage, draft);
-    setRecoverableDrafts((previous) => previous.filter((item) => item.recordId !== draft.recordId));
+    setRecoverableDrafts((previous) => previous.filter((item) => !sameRow(item.row, draft.row)));
   }
 
   async function discardInline(thenPrevious = false) {
@@ -1882,7 +1900,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   // Like the TUI, leaving a row keeps its edits as a draft to come back to.
   function moveKeepingDraft(dir: -1 | 1) {
     if (form?.hasUnsavedChanges) {
-      if (!persistDraft(form)) { setError(tr("msg-unsaved-changes-save-or-discard-first")); return; }
+      if (!keepDraft(form)) { setError(tr("msg-unsaved-changes-save-or-discard-first")); return; }
       pricing.reset();
       setPricingLinks({ key: "", values: {} });
     }
@@ -2434,7 +2452,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const modeIndex = form.fields.findIndex((field) => field.dataKey === "mode");
   const fxHelp = fxHelpKey(table ?? "", form.fields[active], modeIndex < 0 ? "" : form.values[modeIndex] ?? "");
   const pricingNotice = pricing.setupError || (editing ? pricing.previewError : "");
-  const noticeCount = newerLinkedValues(form).length + (viewingArchived ? 0 : recoverableDrafts.length) + (fxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
+  // Kept rows have their own tabs; the notice lists only drafts left from before.
+  const shownRecoverableDrafts = recoverableDrafts.filter((draft) => !isKeptDraft(draft));
+  const noticeCount = newerLinkedValues(form).length + (viewingArchived ? 0 : shownRecoverableDrafts.length) + (fxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
   const barError = error || computedScriptError;
   const barMode = confirmDelete || confirmArchive ? "confirm" : (filterEntry ? filterEditing : editing) ? "edit" : dirty ? "unsaved" : "read";
   const barStatus = barError ? barError
@@ -2982,13 +3002,13 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           </Table>
         </section>
       ))}
-      {!viewingArchived && recoverableDrafts.map((draft) => (
-        <Alert key={draft.recordId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+      {!viewingArchived && shownRecoverableDrafts.map((draft) => (
+        <Alert key={draft.row.kind === "new" ? "new" : draft.row.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
           <div>
             <AlertTitle className="text-xs">{tr("gui-restore-draft")}</AlertTitle>
             <AlertDescription className="text-xs">
               {tr("msg-a-locally-saved")}
-              {isNewRecordDraftId(draft.recordId) ? tr("record-grid-new-row") : tr("dynamic-row-recordid", { recordId: draft.recordId })}
+              {draft.row.kind === "new" ? tr("record-grid-new-row") : tr("dynamic-row-recordid", { recordId: draft.row.id })}
               {" "}
               {tr("msg-draft-is-available")}
             </AlertDescription>
