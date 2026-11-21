@@ -1,14 +1,16 @@
 import { SelectionRow } from "@/components/layout/SelectionRow";
 import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { canManage, STRUCT_PROFILE } from "@/lib/authz";
+import { canManage, STRUCT_PROFILE, type Permission } from "@/lib/authz";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { ModuleSettings } from "@/components/modules/ModuleSettings";
 import { TabsContent } from "@/components/ui/tabs";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
+import { useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
+import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession } from "@/lib/workspaceCache";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +36,7 @@ import { RefreshButton } from "@/components/layout/RefreshButton";
 type ProfileView = { label: string; scope: string; tableCount: number; global: boolean };
 type TableLink = { table: string; column: string };
 type TableView = { name: string; links: TableLink[]; tableKind: ManagedTableKind; global: boolean; ownerProfile: string };
+const EMPTY_TABLES: TableView[] = [];
 
 const HIDDEN_KINDS_KEY = "admin:hiddenTableKinds";
 const TABLE_KINDS: { kind: ManagedTableKind; labelKey: string; shortKey: string }[] = [
@@ -73,6 +76,23 @@ type TableStats = { scripts: number; columns: number };
 type AdminTab = "general" | "modules";
 type ColumnView = { name: string; dataType: string; linkedValue: { table: string; column: string; link: string } | null; nullable: boolean; primaryKey: boolean; quantityLedger: boolean; system: boolean };
 
+function TableCounts({ session, table, stats, countError }: { session: WorkspaceSession | null; table: TableView; stats?: TableStats; countError?: string }) {
+  const { ownerProfile, name } = table;
+  const resource = useMemo(() => session?.recordCount(ownerProfile, name), [session, ownerProfile, name]);
+  const count = useWorkspaceResource(resource);
+  const error = count === undefined ? countError : undefined;
+  const links = linkedTargets(table.links).length;
+  return (
+    <span
+      className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
+      title={error ?? tr("admin-table-counts-title", { rows: count ?? "…", links, scripts: stats?.scripts ?? "–", columns: stats?.columns ?? "–" })}
+    >
+      <span className={error ? "text-destructive-text" : ""}>{error ? tr("msg-error") : count === undefined ? "…" : compactCount(count)}</span>
+      /{links}/{stats?.scripts ?? "–"}/{stats?.columns ?? "–"}
+    </span>
+  );
+}
+
 function columnsForTable(detail: any): ColumnView[] {
   const columns: ColumnView[] = (detail.columns ?? []).map((column: any) => ({
     name: column.name,
@@ -110,47 +130,170 @@ export default function AdminPage() {
   const [profileCurrency, setProfileCurrency] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
-  const [profiles, setProfiles] = useState<ProfileView[]>([]);
-  const [selectedProfile, setSelectedProfile] = useState<string | null>(null);
-  const [tables, setTables] = useState<TableView[]>([]);
-  const [selectedTable, setSelectedTable] = useState<string | null>(null);
-  const [columns, setColumns] = useState<ColumnView[]>([]);
-  const [tableStats, setTableStats] = useState<Record<string, TableStats>>({});
-  const [rowCounts, setRowCounts] = useState<Record<string, { count?: number; error?: string }>>({});
+  const session = useWorkspaceSession();
+  const tree = useWorkspaceResource(session?.profileTree);
+  const globalCatalog = useMemo(() => session?.tableCatalog(undefined), [session]);
+  const catalog = useWorkspaceResource(globalCatalog);
   const [tableQuery, setTableQuery] = useState("");
   const [profileQuery, setProfileQuery] = useState("");
   const [hiddenKinds, setHiddenKinds] = useState<ManagedTableKind[]>(storedHiddenKinds);
-  const [caps, setCaps] = useState({ canManageTables: false, canManageScripts: false, canManageValidations: false, canImport: false, canExport: false, canExchangeRates: false });
-  const [loading, setLoading] = useState(true);
+  const [authorization, setAuthorization] = useState<{ session: WorkspaceSession; permissions: Permission[] }>();
   const [refreshing, setRefreshing] = useState(false);
-  const [columnsLoading, setColumnsLoading] = useState(false);
-  const [catalogVersion, setCatalogVersion] = useState(0);
-  const [error, setError] = useState("");
-  const tablesByProfile = useRef<Record<string, TableView[]>>({});
-  const columnCache = useRef<Record<string, ColumnView[]>>({});
-  const columnRequest = useRef(0);
-  const rowCountRequest = useRef(0);
-  const initialLoadStarted = useRef(false);
-  const focusTable = useRef("");
+  const [catalogFailure, setCatalogFailure] = useState<{ session: WorkspaceSession; error: string }>();
+  const [countFailures, setCountFailures] = useState<{ session: WorkspaceSession; errors: Record<string, string> }>();
+  const catalogRequest = useRef(0);
   const tableList = useRef<HTMLDivElement>(null);
   const profileList = useRef<HTMLDivElement>(null);
 
   const isAdmin = auth.role === "admin" || auth.role === "superadmin";
+  const permissions = authorization && authorization.session === session ? authorization.permissions : auth.permissions;
+  const has = (object: string, action: string) => isAdmin || permissions.some((perm) => perm.object === object && perm.action === action);
+  const caps = {
+    canManageTables: has("struct:table", "manage"),
+    canManageScripts: has("struct:script", "manage"),
+    canManageValidations: has("struct:validation", "manage"),
+    canImport: has("data:*", "import"),
+    canExport: has("data:*", "export"),
+  };
+  const sharedScope = workspaceSharedProfile(tree);
+  const { profiles, tablesByProfile } = useMemo(() => {
+    const scopes = (tree?.profiles ?? []).map((profile) => ({
+      label: profile.name,
+      scope: profile.name,
+      global: false,
+      tables: (profile.tables ?? []).filter((table) => !table.global),
+    }));
+    if (sharedScope) {
+      const globalTables = new Map((catalog ?? []).filter((table) => table.global).map((table) => [workspaceTableName(table), table]));
+      scopes.unshift({ label: tr("admin-global-label"), scope: sharedScope, global: true, tables: [...globalTables.values()] });
+    }
+    const profiles: ProfileView[] = [];
+    const tablesByProfile: Record<string, TableView[]> = {};
+    for (const { label, scope, global, tables } of scopes) {
+      if (!scope) continue;
+      profiles.push({ label, scope, global, tableCount: tables.length });
+      tablesByProfile[scope] = tables.map((table) => ({
+        name: workspaceTableName(table),
+        links: (table.depends_on ?? table.dependsOn ?? []).map((dependency) => ({
+          table: typeof dependency === "string" ? dependency : dependency.table_name ?? dependency.tableName ?? "",
+          column: typeof dependency === "string" ? "" : dependency.column_name ?? dependency.columnName ?? "",
+        })).filter((link) => link.table),
+        tableKind: parseManagedTableKind(table.table_kind ?? table.tableKind),
+        global: !!table.global,
+        ownerProfile: table.profile_name ?? table.profileName ?? scope,
+      }));
+    }
+    return { profiles, tablesByProfile };
+  }, [tree, catalog, sharedScope]);
+
+  const requestedProfile = searchParams.get("profile") ?? "";
+  const requestedTable = searchParams.get("table") ?? "";
+  const rememberedProfile = ws.selectedProfileForTable || ws.selectedProfile;
+  const selectedProfile = profiles.some((profile) => profile.scope === requestedProfile)
+    ? requestedProfile
+    : profiles.some((profile) => profile.scope === rememberedProfile) ? rememberedProfile : profiles[0]?.scope ?? "";
+  const preferredTable = selectedProfile === requestedProfile && requestedTable
+    ? requestedTable
+    : selectedProfile === rememberedProfile ? ws.selectedTable : "";
+  const tables = tablesByProfile[selectedProfile] ?? EMPTY_TABLES;
+  const selectedTable = (tables.find((table) => table.name === preferredTable) ?? tables[0])?.name;
+  const catalogError = catalogFailure && catalogFailure.session === session ? catalogFailure.error : "";
+  const loading = !!session && !tree && !catalogError;
+  const waitingForGlobal = !!selectedProfile && selectedProfile === sharedScope && catalog === undefined;
+  const tablesLoading = waitingForGlobal && !catalogError;
+
+  const detailScope = selectedTable ? selectedProfile : "";
+  const detailResource = useMemo(() => detailScope ? session?.profileDetails(detailScope) : undefined, [session, detailScope]);
+  const details = useWorkspaceResource(detailResource);
+  const [detailsFailure, setDetailsFailure] = useState<{ resource: typeof detailResource; error: string }>();
+  const detailsError = detailsFailure?.resource === detailResource ? detailsFailure?.error : undefined;
+  const columnsLoading = !!detailResource && details === undefined && !detailsError;
+  const tableDetails = useMemo(() => new Map((details?.tables ?? []).map((table) => {
+    const columns = columnsForTable(table);
+    const stats = { scripts: (table.scripts ?? []).length, columns: columns.filter((column) => !column.system).length };
+    return [table.name, { columns, stats }] as const;
+  })), [details]);
+  const columns = selectedTable ? tableDetails.get(selectedTable)?.columns ?? [] : [];
+  const error = catalogError || detailsError;
+
+  const load = useCallback(async (force = false) => {
+    if (!session || !globalCatalog) return;
+    const request = ++catalogRequest.current;
+    const isCurrent = () => request === catalogRequest.current && session.isCurrent();
+    setCatalogFailure(undefined);
+    const [treeResult, catalogResult] = await Promise.allSettled([
+      session.profileTree.fetch({ force }),
+      globalCatalog.fetch({ force }),
+      force ? api.getAuthorization().then((snapshot) => {
+        if (isCurrent() && Array.isArray(snapshot?.permissions)) setAuthorization({ session, permissions: snapshot.permissions });
+      }).catch(() => {}) : undefined,
+    ]);
+    if (!isCurrent()) return;
+    if (treeResult.status === "rejected" && (force || !session.profileTree.get())) {
+      setCatalogFailure({ session, error: translateError(treeResult.reason) });
+    } else if (catalogResult.status === "rejected" && (force || !globalCatalog.get())) {
+      setCatalogFailure({ session, error: translateError(catalogResult.reason) });
+    }
+  }, [session, globalCatalog]);
+
+  const loadDetails = useCallback(async (force = false, isActive = () => true) => {
+    if (!detailResource || !session) return;
+    setDetailsFailure((current) => current?.resource === detailResource ? undefined : current);
+    try {
+      await detailResource.fetch({ force });
+    } catch (cause) {
+      if (isActive() && session.isCurrent() && (force || detailResource.get() === undefined)) {
+        setDetailsFailure({ resource: detailResource, error: translateError(cause) });
+      }
+    }
+  }, [detailResource, session]);
+
+  const loadRowCounts = useCallback(async (force = false, isActive = () => true) => {
+    if (!session) return;
+    let next = 0;
+    const worker = async () => {
+      while (isActive() && session.isCurrent() && next < tables.length) {
+        const { ownerProfile, name } = tables[next++];
+        const resource = session.recordCount(ownerProfile, name);
+        try {
+          await resource.fetch({ force });
+        } catch (cause) {
+          if (isActive() && session.isCurrent() && resource.get() === undefined) {
+            const key = JSON.stringify([ownerProfile, name]);
+            const error = translateError(cause);
+            setCountFailures((current) => ({ session, errors: { ...(current?.session === session ? current.errors : {}), [key]: error } }));
+          }
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, tables.length) }, () => worker()));
+  }, [session, tables]);
+
+  async function refresh() {
+    setRefreshing(true);
+    try {
+      await Promise.all([load(true), loadDetails(true), loadRowCounts(true)]);
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   async function createProfile() {
-    if (creating || !await confirmDiscardUnsavedChanges()) return;
+    if (creating || !session || !await confirmDiscardUnsavedChanges() || !session.isCurrent()) return;
     setCreating(true);
     setCreateError("");
     try {
       const name = profileName.trim();
       await api.createProfile(name, profileCurrency.trim().toUpperCase() || undefined);
+      if (!session.isCurrent()) return;
+      session.profileTree.invalidate();
       setCreateOpen(false);
       setProfileName("");
       setProfileCurrency("");
       ws.setProfiles([...new Set([...useWorkspace.getState().profiles, name])]);
       ws.setSelectedProfile(name);
       nav(`/admin?profile=${encodeURIComponent(name)}`);
-      await load();
+      await load(true);
     } catch (cause) {
       setCreateError(translateError(cause));
     } finally {
@@ -158,170 +301,39 @@ export default function AdminPage() {
     }
   }
 
-  async function load() {
-    if (catalogVersion === 0) setLoading(true);
-    else setRefreshing(true);
-    setError("");
-    try {
-      const [tree, catalog, authz] = await Promise.all([
-        api.getProfileTree() as any,
-        api.getTableCatalog(undefined) as any,
-        api.getAuthorization().catch(() => null as any),
-      ]);
-
-      const rawProfiles: any[] = tree.profiles ?? [];
-      const shared = tree.shared_profile_name ?? tree.sharedProfileName ?? "";
-      const globalByName = new Map<string, any>();
-      (catalog.tables ?? []).filter((table: any) => !!table.global).forEach((table: any) => globalByName.set(String(table.name), table));
-      const globalTables = Array.from(globalByName.values());
-
-      const profileViews: ProfileView[] = [{
-        label: tr("admin-global-label"),
-        scope: shared,
-        tableCount: globalTables.length,
-        global: true,
-      }, ...rawProfiles.map((p: any) => ({
-        label: p.name,
-        scope: p.name,
-        tableCount: (p.tables ?? []).filter((table: any) => !table.global).length,
-        global: false,
-      }))].filter((profile) => !!profile.scope);
-      setProfiles(profileViews);
-
-      const nextTablesByProfile: Record<string, TableView[]> = {};
-      for (const profile of profileViews) {
-        const rawTables = profile.global
-          ? globalTables
-          : (rawProfiles.find((candidate: any) => candidate.name === profile.scope)?.tables ?? []).filter((table: any) => !table.global);
-        nextTablesByProfile[profile.scope] = rawTables.map((table: any) => ({
-          name: table.name,
-          links: (table.depends_on ?? table.dependsOn ?? []).map((dependency: any) => ({
-            table: typeof dependency === "string" ? dependency : dependency.table_name ?? dependency.tableName ?? "",
-            column: typeof dependency === "string" ? "" : dependency.column_name ?? dependency.columnName ?? "",
-          })).filter((link: TableLink) => link.table),
-          tableKind: parseManagedTableKind(table.table_kind ?? table.tableKind),
-          global: !!table.global,
-          ownerProfile: table.profile_name ?? table.profileName ?? profile.scope,
-        }));
-      }
-      tablesByProfile.current = nextTablesByProfile;
-      columnCache.current = {};
-      setTableStats({});
-      setRowCounts({});
-
-      // Determine caps from authorization if available; fallback to role
-      if (authz?.permissions) {
-        const has = (object: string, action: string) => (authz.permissions as any[]).some((perm: any) => perm.object === object && perm.action === action);
-        // web/admin/admin checks struct:* and data:*/exchange-rates scopes
-        setCaps({
-          canManageTables: has("struct:table", "manage") || isAdmin,
-          canManageScripts: has("struct:script", "manage") || isAdmin,
-          canManageValidations: has("struct:validation", "manage") || isAdmin,
-          canImport: has("data:*", "import") || isAdmin,
-          canExport: has("data:*", "export") || isAdmin,
-          canExchangeRates: has("exchange-rates:*", "read") || isAdmin,
-        });
-      } else {
-        setCaps({ canManageTables: isAdmin, canManageScripts: isAdmin, canManageValidations: isAdmin, canImport: isAdmin, canExport: isAdmin, canExchangeRates: isAdmin });
-      }
-
-      setCatalogVersion((version) => version + 1);
-    } catch (e: any) {
-      setError(translateError(e));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }
-
-  async function selectProfile(scope: string, preferredTable?: string | null) {
-    setSelectedProfile(scope);
-    const scopedTables = tablesByProfile.current[scope] ?? [];
-    setTables(scopedTables);
-    const targetTable = scopedTables.find((table) => table.name === preferredTable) ?? scopedTables[0];
-    ws.setSelectedProfile(scope);
-    if (targetTable) await selectTable(targetTable.name, scope);
-    else {
-      columnRequest.current += 1;
-      setSelectedTable(null);
-      setColumns([]);
-      setColumnsLoading(false);
-      ws.setSelectedTable("", scope);
-    }
-  }
-
-  async function selectTable(tableName: string, profileScope?: string) {
-    const scope = profileScope ?? selectedProfile;
-    if (!scope) return;
-    setSelectedTable(tableName);
-    ws.setSelectedTable(tableName, scope);
-    const cacheKey = `${scope}\u0000${tableName}`;
-    const cached = columnCache.current[cacheKey];
-    if (cached) {
-      columnRequest.current += 1;
-      setColumns(cached);
-      setColumnsLoading(false);
-      return;
-    }
-    const request = ++columnRequest.current;
-    setColumns([]);
-    setColumnsLoading(true);
-    try {
-      const details: any = await api.getProfileDetails(scope);
-      if (request !== columnRequest.current) return;
-      const stats: Record<string, TableStats> = {};
-      for (const tableDetail of details.tables ?? []) {
-        const key = `${scope}\u0000${tableDetail.name}`;
-        columnCache.current[key] = columnsForTable(tableDetail);
-        stats[key] = { scripts: (tableDetail.scripts ?? []).length, columns: columnCache.current[key].filter((column) => !column.system).length };
-      }
-      setTableStats((current) => ({ ...current, ...stats }));
-      const loadedColumns = columnCache.current[cacheKey];
-      if (!loadedColumns) {
-        setColumns([]);
-        return;
-      }
-      setColumns(loadedColumns);
-    } catch (e: any) {
-      if (request !== columnRequest.current) return;
-      setError(translateError(e));
-      setColumns([]);
-    } finally {
-      if (request === columnRequest.current) setColumnsLoading(false);
-    }
-  }
-
   useEffect(() => {
-    if (initialLoadStarted.current) return;
-    initialLoadStarted.current = true;
     void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return () => { catalogRequest.current += 1; };
+  }, [load]);
 
   useEffect(() => {
-    if (catalogVersion === 0 || profiles.length === 0) return;
-    const requestedProfile = searchParams.get("profile") ?? "";
-    const requestedTable = searchParams.get("table") ?? "";
-    const rememberedProfile = ws.selectedProfileForTable || ws.selectedProfile;
-    const nextProfile = profiles.some((profile) => profile.scope === requestedProfile)
-      ? requestedProfile
-      : profiles.some((profile) => profile.scope === rememberedProfile) ? rememberedProfile : profiles[0].scope;
-    const rememberedTable = nextProfile === requestedProfile && requestedTable
-      ? requestedTable
-      : nextProfile === rememberedProfile ? ws.selectedTable : null;
-    focusTable.current = nextProfile === requestedProfile ? requestedTable : "";
-    void selectProfile(nextProfile, rememberedTable);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catalogVersion, searchParams.toString()]);
+    let active = true;
+    void loadDetails(false, () => active);
+    return () => { active = false; };
+  }, [loadDetails]);
 
   useEffect(() => {
-    if (!selectedTable || focusTable.current !== selectedTable) return;
+    let active = true;
+    void loadRowCounts(false, () => active);
+    return () => { active = false; };
+  }, [loadRowCounts]);
+
+  useEffect(() => {
+    if (!selectedProfile || waitingForGlobal) return;
+    const workspace = useWorkspace.getState();
+    if (workspace.selectedProfile !== selectedProfile) workspace.setSelectedProfile(selectedProfile);
+    const table = selectedTable ?? "";
+    if (workspace.selectedProfileForTable !== selectedProfile || workspace.selectedTable !== table) {
+      workspace.setSelectedTable(table, selectedProfile);
+    }
+  }, [selectedProfile, selectedTable, waitingForGlobal]);
+
+  useEffect(() => {
+    if (!requestedTable || requestedTable !== selectedTable || requestedProfile !== selectedProfile) return;
     const row = tableList.current?.querySelector<HTMLElement>(`[data-admin-table="${CSS.escape(selectedTable)}"]`);
-    if (!row) return;
-    focusTable.current = "";
-    row.scrollIntoView({ block: "nearest" });
-    row.focus({ preventScroll: true });
-  }, [selectedTable, tables, loading]);
+    row?.scrollIntoView({ block: "nearest" });
+    row?.focus({ preventScroll: true });
+  }, [requestedProfile, requestedTable, selectedProfile, selectedTable]);
 
   // Bring the selected profile into the profile pane's view, e.g. when opened from a link.
   useEffect(() => {
@@ -330,30 +342,6 @@ export default function AdminPage() {
       ?.querySelector<HTMLElement>(`[data-admin-profile="${CSS.escape(selectedProfile)}"]`)
       ?.scrollIntoView({ block: "nearest" });
   }, [selectedProfile, profiles, loading]);
-
-  useEffect(() => {
-    if (!selectedProfile) return;
-    const request = ++rowCountRequest.current;
-    const pending = (tablesByProfile.current[selectedProfile] ?? [])
-      .filter((table) => !(`${table.ownerProfile}\u0000${table.name}` in rowCounts));
-    let next = 0;
-    async function worker() {
-      while (rowCountRequest.current === request && next < pending.length) {
-        const table = pending[next++];
-        let result: { count?: number; error?: string };
-        try {
-          result = { count: await api.getRecordCount(table.ownerProfile, table.name) };
-        } catch (cause) {
-          result = { error: translateError(cause) };
-        }
-        if (rowCountRequest.current === request) {
-          setRowCounts((counts) => ({ ...counts, [`${table.ownerProfile}\u0000${table.name}`]: result }));
-        }
-      }
-    }
-    void Promise.all(Array.from({ length: Math.min(4, pending.length) }, () => worker()));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedProfile, catalogVersion]);
 
   const userColumns = columns.filter((c) => !c.system);
   const systemColumns = columns.filter((c) => c.system);
@@ -376,12 +364,11 @@ export default function AdminPage() {
     setHiddenKinds(next);
     try { localStorage.setItem(HIDDEN_KINDS_KEY, JSON.stringify(next)); } catch {}
   }
-  const sharedScope = profiles.find((profile) => profile.global)?.scope ?? "";
   // A link names only a table: it means the profile's own table of that name,
   // otherwise the shared one.
   const linkTargetProfile = (scope: string, table: string) =>
-    (tablesByProfile.current[scope] ?? []).some((candidate) => candidate.name === table) ? scope
-      : (tablesByProfile.current[sharedScope] ?? []).some((candidate) => candidate.name === table) ? sharedScope : scope;
+    (tablesByProfile[scope] ?? []).some((candidate) => candidate.name === table) ? scope
+      : (tablesByProfile[sharedScope] ?? []).some((candidate) => candidate.name === table) ? sharedScope : scope;
   const groupLinks = (entries: { profile: string; table: string; column: string }[]) => {
     const grouped = new Map<string, LinkedTable>();
     for (const entry of entries) {
@@ -397,7 +384,7 @@ export default function AdminPage() {
     ? groupLinks(selectedView.links.map((link) => ({ profile: linkTargetProfile(selectedProfile, link.table), table: link.table, column: link.column })))
     : [];
   const usedBy = selectedProfile && selectedView
-    ? groupLinks(Object.entries(tablesByProfile.current).flatMap(([scope, scopeTables]) => scopeTables.flatMap((table) => table.links
+    ? groupLinks(Object.entries(tablesByProfile).flatMap(([scope, scopeTables]) => scopeTables.flatMap((table) => table.links
       .filter((link) => link.table === selectedView.name && linkTargetProfile(scope, link.table) === selectedProfile)
       .map((link) => ({ profile: scope, table: table.name, column: link.column })))))
     : [];
@@ -552,7 +539,9 @@ export default function AdminPage() {
               {selectedProfile && <span className="ml-auto truncate text-xs text-muted-foreground">{tr("admin-table-counts-legend")}</span>}
             </div>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-3">
-              {!selectedProfile ? (
+              {tablesLoading ? (
+                <Skeleton className="min-h-[180px] w-full" />
+              ) : !selectedProfile ? (
                 <Placeholder className="flex min-h-0 flex-1 items-center justify-center py-0">
                   {tr("gui-select-a-profile-to-browse-its-tables")}
                 </Placeholder>
@@ -583,8 +572,8 @@ export default function AdminPage() {
                 <ScrollArea className="min-h-0 flex-1 rounded-md border">
                   <div ref={tableList} className="divide-y">
                     {visibleTables.map((t) => {
-                      const stats = tableStats[`${selectedProfile}\u0000${t.name}`];
-                      const rows = rowCounts[`${t.ownerProfile}\u0000${t.name}`];
+                      const stats = tableDetails.get(t.name)?.stats;
+                      const countError = countFailures && countFailures.session === session ? countFailures.errors[JSON.stringify([t.ownerProfile, t.name])] : undefined;
                       return (
                         <SelectionRow
                           selected={selectedTable === t.name}
@@ -601,13 +590,7 @@ export default function AdminPage() {
                               <span className="min-w-0 truncate">{tr("grants-profile-prefix")} {t.ownerProfile}</span>
                             </Badge>
                           )}
-                          <span
-                            className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
-                            title={rows?.error ?? tr("admin-table-counts-title", { rows: rows?.count ?? "…", links: linkedTargets(t.links).length, scripts: stats?.scripts ?? "–", columns: stats?.columns ?? "–" })}
-                          >
-                            <span className={rows?.error ? "text-destructive-text" : ""}>{rows ? rows.error ? tr("msg-error") : compactCount(rows.count ?? 0) : "…"}</span>
-                            /{linkedTargets(t.links).length}/{stats?.scripts ?? "–"}/{stats?.columns ?? "–"}
-                          </span>
+                          <TableCounts session={session} table={t} stats={stats} countError={countError} />
                         </SelectionRow>
                       );
                     })}
@@ -768,7 +751,7 @@ export default function AdminPage() {
               {tr("profile-create")}
             </Button>
           )}
-          <RefreshButton label={tr("gui-refresh")} loading={refreshing} onRefresh={load} />
+          <RefreshButton label={tr("gui-refresh")} loading={refreshing} onRefresh={refresh} />
         </div>
       )}
 

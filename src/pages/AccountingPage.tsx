@@ -8,7 +8,7 @@ import { shiftCalendarDay } from "@/lib/temporalCalendar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
-import { useEnabledModules, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { useEnabledModules, useModuleConfiguration, useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { ACCOUNTING_MODULE, moduleScope } from "@/lib/modules";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { ConversionEvidence } from "@/components/modules/ConversionEvidence";
@@ -87,18 +87,24 @@ function AccountingEngineWorkspace({ profile, readableProfiles }: { profile: str
   const auth = useAuth();
   const { t } = useTranslation();
   const singleEntryAccess = canReadSingleEntry(auth.permissions, profile);
-  const [engine, setEngine] = useState<"single" | "double" | null>(null);
-  const [error, setError] = useState("");
+  const session = useWorkspaceSession();
+  const resource = useMemo(() => singleEntryAccess ? session?.tableCatalog(profile) : undefined, [session, profile, singleEntryAccess]);
+  const catalog = useWorkspaceResource(resource);
+  const [failure, setFailure] = useState<{ resource: typeof resource; error: string }>();
   useEffect(() => {
-    if (!singleEntryAccess) { setEngine("double"); return; }
+    if (!resource) return;
     let cancelled = false;
-    void api.getTableCatalog(profile).then(catalog => {
-      if (!cancelled) setEngine((catalog.tables ?? []).some((table: { name: string; global: boolean }) => table.name === "se_periods" && !table.global) ? "single" : "double");
-    }).catch(cause => { if (!cancelled) setError(translateError(cause)); });
+    void resource.fetch().catch(cause => {
+      if (!cancelled && !resource.get()) setFailure({ resource, error: translateError(cause) });
+    });
     return () => { cancelled = true; };
-  }, [profile, singleEntryAccess]);
-  if (error) return <PageLayout><ErrorAlert>{error}</ErrorAlert></PageLayout>;
-  if (!engine) return <PageLayout><p>{t("single-entry-loading")}</p></PageLayout>;
+  }, [resource]);
+  if (singleEntryAccess && catalog === undefined) {
+    const error = failure?.resource === resource ? failure?.error : undefined;
+    if (error) return <PageLayout><ErrorAlert>{error}</ErrorAlert></PageLayout>;
+    return <PageLayout><p>{t("single-entry-loading")}</p></PageLayout>;
+  }
+  const engine = catalog?.some((table) => table.name === "se_periods" && !table.global) ? "single" : "double";
   return engine === "single" ? <SingleEntryWorkspace profile={profile} profiles={readableProfiles} /> : <AccountingWorkspace profile={profile} readableProfiles={readableProfiles} />;
 }
 
@@ -106,6 +112,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   const { t, language } = useTranslation();
   const auth = useAuth();
   const ws = useWorkspace();
+  const session = useWorkspaceSession();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const activeTab = accountingView(params.get("view"));
@@ -122,6 +129,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [revision, setRevision] = useState(0);
+  const refreshedRevision = useRef(0);
   const [reportMode, setReportMode] = useState<ReportMode>("book");
   const [accountQuery, setAccountQuery] = useState("");
   const modules = useModuleConfiguration(moduleScope(profile));
@@ -171,11 +179,13 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
 
   useEffect(() => {
     const sequence = ++loadSequence.current;
-    if (moduleBlocked) return;
+    if (moduleBlocked || !session) return;
+    const force = revision !== refreshedRevision.current;
+    refreshedRevision.current = revision;
     setLoading(true);
     setProfileLoaded(false);
     setError("");
-    void Promise.all([api.listAccountingPeriods(profile), api.getProfileApproval(profile), listAllJournals(profile), api.getProfileDetails(profile)]).then(([periodResponse, nextApproval, nextJournals, details]) => {
+    void Promise.all([api.listAccountingPeriods(profile), api.getProfileApproval(profile), listAllJournals(profile), session.profileDetails(profile).fetch({ force })]).then(([periodResponse, nextApproval, nextJournals, details]) => {
       if (sequence !== loadSequence.current) return;
       const nextPeriods = periodResponse.periods ?? [];
       setProfileLoaded(true);
@@ -186,7 +196,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     }).catch((cause) => { if (sequence === loadSequence.current) setError(accountingError(cause)); })
       .finally(() => { if (sequence === loadSequence.current) setLoading(false); });
     return () => { loadSequence.current++; };
-  }, [profile, revision, moduleBlocked, modules.revision]);
+  }, [session, profile, revision, moduleBlocked, modules.revision]);
 
   useEffect(() => {
     let cancelled = false;

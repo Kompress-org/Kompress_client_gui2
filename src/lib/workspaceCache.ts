@@ -85,7 +85,11 @@ export type WorkspaceTable = {
   table_kind?: number;
   tableKind?: number;
   global?: boolean;
+  depends_on?: TableDependency[];
+  dependsOn?: TableDependency[];
 };
+
+type TableDependency = string | { table_name?: string; tableName?: string; column_name?: string; columnName?: string };
 
 export function workspaceTableName(table: WorkspaceTable): string {
   return String(table.name ?? table.table_name ?? table.tableName ?? table.id ?? "");
@@ -108,10 +112,20 @@ export function workspaceSharedProfile(tree: ProfileTree | undefined): string {
 
 type ColumnTypes = { currency_codes?: string[]; currencyCodes?: string[] };
 type CatalogTables = (WorkspaceTable | string)[];
+type ProfileDetails = {
+  tables?: {
+    name: string;
+    columns?: { name: string; field_type?: string }[];
+    row_display_columns?: string[];
+    child_references?: { table: string; column: string }[];
+    scripts?: unknown[];
+  }[];
+};
 
 type WorkspaceMetadataApi = {
   getProfileTree: () => Promise<ProfileTree>;
-  getTableCatalog: (profile: string) => Promise<{ tables: CatalogTables } | CatalogTables>;
+  getTableCatalog: (profile?: string) => Promise<{ tables: CatalogTables } | CatalogTables>;
+  getProfileDetails: (profile: string, childProfile?: string) => Promise<ProfileDetails>;
   listColumnTypes: () => Promise<ColumnTypes>;
   getRecordCount: (profile: string, table: string) => Promise<number>;
 };
@@ -119,6 +133,7 @@ type WorkspaceMetadataApi = {
 function createWorkspaceSession(api: WorkspaceMetadataApi, isCurrent: () => boolean) {
   const trees = new ResourceCache<ProfileTree>();
   const catalogs = new ResourceCache<WorkspaceTable[]>();
+  const details = new ResourceCache<ProfileDetails>();
   const types = new ResourceCache<ColumnTypes>();
   const counts = new ResourceCache<number>();
 
@@ -140,22 +155,32 @@ function createWorkspaceSession(api: WorkspaceMetadataApi, isCurrent: () => bool
     };
   }
 
+  const profileTree = resource(trees, "profileTree", api.getProfileTree);
+  const tableCatalog = (profile?: string) => resource(catalogs, JSON.stringify([profile]), async () => {
+    const catalog = await api.getTableCatalog(profile);
+    const tables = Array.isArray(catalog) ? catalog : catalog?.tables;
+    if (!Array.isArray(tables)) throw new Error("Invalid table catalog");
+    return tables.map((table) => typeof table === "string" ? { name: table } : table);
+  });
+  const resources = [trees, catalogs, details, types, counts];
+
   return {
     isCurrent,
-    profileTree: resource(trees, "profileTree", api.getProfileTree),
+    profileTree,
     columnTypes: resource(types, "columnTypes", api.listColumnTypes, Infinity),
-    tableCatalog: (profile: string) => resource(catalogs, profile, async () => {
-      const catalog = await api.getTableCatalog(profile);
-      const tables = Array.isArray(catalog) ? catalog : catalog?.tables;
-      if (!Array.isArray(tables)) throw new Error("Invalid table catalog");
-      return tables.map((table) => typeof table === "string" ? { name: table } : table);
-    }),
+    tableCatalog,
+    profileDetails: (profile: string, childProfile?: string) => resource(details, JSON.stringify([profile, childProfile ?? profile]), () => api.getProfileDetails(profile, childProfile)),
     recordCount: (profile: string, table: string) => resource(counts, JSON.stringify([profile, table]), () => api.getRecordCount(profile, table), 10_000),
+    invalidateProfile(profile: string) {
+      profileTree.invalidate();
+      tableCatalog(profile).invalidate();
+      details.invalidate((key) => (JSON.parse(key) as string[]).includes(profile));
+    },
+    invalidateAll() {
+      for (const cache of resources) cache.invalidate("");
+    },
     clear() {
-      trees.clear();
-      catalogs.clear();
-      types.clear();
-      counts.clear();
+      for (const cache of resources) cache.clear();
     },
   };
 }
