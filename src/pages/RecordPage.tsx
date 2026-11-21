@@ -980,7 +980,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           : formatFieldValue(value, def.dataType) || "—",
         diagnostic,
         diagnosticLevel,
-        details: tr("record-field-details", { type: def.dataType, link: def.isLink ? ` → ${def.linkTargetTable}` : "", auto: def.isComputed ? tr("record-field-auto-suffix") : "", validated: validation ? tr("record-field-validated-suffix") : "" }),
+        details: tr("record-field-details", { type: def.fieldType || def.dataType, link: def.isLink ? ` → ${def.linkTargetTable}` : "", auto: def.isComputed ? tr("record-field-auto-suffix") : "", validated: validation ? tr("record-field-validated-suffix") : "" }),
         facts,
         modified,
         isBoolean,
