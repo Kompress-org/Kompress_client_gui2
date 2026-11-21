@@ -1,10 +1,62 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { api } from "@/api/tauri";
 import { translateError } from "@/i18n";
 import { canManage, STRUCT_PROFILE } from "@/lib/authz";
 import { enabledModulesInTree, moduleScopeKey, validModuleScope, type ModuleConfiguration, type ModuleScope } from "@/lib/modules";
-import { useAuth, useConnection } from "@/stores/app";
+import { createWorkspaceCache, workspaceProfileNames, workspaceSharedProfile, type ProfileTree, type WorkspaceResource } from "@/lib/workspaceCache";
+import { useAuth, useConnection, useWorkspace } from "@/stores/app";
+
+const workspaceCache = createWorkspaceCache(api);
+let workspaceScope: string | null = null;
+let unsubscribeProfileTree: (() => void) | undefined;
+
+function syncWorkspaceSession() {
+  const { authenticated, serverId, userId } = useAuth.getState();
+  const { endpoint } = useConnection.getState();
+  const scope = authenticated && serverId && userId
+    ? JSON.stringify([serverId, userId, endpoint])
+    : null;
+  if (scope === workspaceScope) return;
+
+  unsubscribeProfileTree?.();
+  if (workspaceScope !== null) useWorkspace.getState().setProfiles([]);
+  workspaceScope = scope;
+  workspaceCache.resetWorkspaceCacheIfScopeChanged(scope);
+  const session = workspaceCache.getSession();
+  unsubscribeProfileTree = session?.profileTree.subscribe(() => {
+    const tree = session.profileTree.get();
+    if (!tree) return;
+    const workspace = useWorkspace.getState();
+    const profiles = workspaceProfileNames(tree);
+    workspace.setProfiles(profiles);
+    if (!workspace.selectedProfile) workspace.setSelectedProfile(profiles[0] ?? workspaceSharedProfile(tree));
+  });
+}
+
+useAuth.subscribe(syncWorkspaceSession);
+useConnection.subscribe(syncWorkspaceSession);
+syncWorkspaceSession();
+
+export function useWorkspaceSession() {
+  return useSyncExternalStore(workspaceCache.subscribe, workspaceCache.getSession);
+}
+
+const subscribeToNothing = () => () => {};
+const getNothing = () => undefined;
+
+export function useWorkspaceResource<T>(resource: WorkspaceResource<T> | undefined): T | undefined {
+  return useSyncExternalStore(resource?.subscribe ?? subscribeToNothing, resource?.get ?? getNothing);
+}
+
+export function reconcileWorkspaceProfile(tree: ProfileTree): Set<string> {
+  const profiles = workspaceProfileNames(tree);
+  const shared = workspaceSharedProfile(tree);
+  const available = new Set([shared, ...profiles].filter(Boolean));
+  const workspace = useWorkspace.getState();
+  if (!available.has(workspace.selectedProfile)) workspace.setSelectedProfile(profiles[0] ?? shared);
+  return available;
+}
 
 const useModuleRevision = create<{ revision: number; invalidate: () => void }>((set) => ({
   revision: 0,
@@ -12,6 +64,7 @@ const useModuleRevision = create<{ revision: number; invalidate: () => void }>((
 }));
 
 export function invalidateModuleConfiguration() {
+  workspaceCache.getSession()?.profileTree.invalidate();
   useModuleRevision.getState().invalidate();
 }
 
@@ -20,22 +73,13 @@ const NO_MODULES: string[] = [];
 // Readable by every role, unlike useModuleConfiguration. Empty until the server
 // has answered, so a module never shows up before it is known to be enabled.
 export function useEnabledModules(profile: string): string[] {
-  const auth = useAuth();
-  const connection = useConnection();
+  const session = useWorkspaceSession();
+  const tree = useWorkspaceResource(session?.profileTree);
   const revision = useModuleRevision((state) => state.revision);
-  const key = JSON.stringify([auth.serverId, auth.username, auth.authenticated, connection.endpoint, connection.status, profile, revision]);
-  const [state, setState] = useState<{ key: string; modules: string[] }>({ key: "", modules: NO_MODULES });
   useEffect(() => {
-    if (!auth.authenticated || !profile) return;
-    let cancelled = false;
-    void api.getProfileTree().then((tree) => {
-      if (!cancelled) setState({ key, modules: enabledModulesInTree(tree, profile) });
-    }).catch(() => {
-      if (!cancelled) setState({ key, modules: NO_MODULES });
-    });
-    return () => { cancelled = true; };
-  }, [key]);
-  return state.key === key ? state.modules : NO_MODULES;
+    if (profile) void session?.profileTree.fetch().catch(() => {});
+  }, [session, profile, revision]);
+  return useMemo(() => tree && profile ? enabledModulesInTree(tree, profile) : NO_MODULES, [tree, profile]);
 }
 
 export function useModuleConfiguration(scope: ModuleScope) {

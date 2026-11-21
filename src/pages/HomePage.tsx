@@ -1,9 +1,10 @@
 import { PageLayout } from "@/components/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
+import { reconcileWorkspaceProfile, useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Hint } from "@/components/ui/hint";
@@ -14,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { exactResponseMatchesTarget } from "@/lib/forms/recentRecords";
 import type { ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession } from "@/lib/workspaceCache";
 import { Database, Table2, ArrowRight, Layers, History } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { RefreshButton } from "@/components/layout/RefreshButton";
@@ -25,60 +27,50 @@ function recentKey(target: ExactRecordTarget): string {
 export default function HomePage() {
   const ws = useWorkspace();
   const nav = useNavigate();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [sharedProfile, setSharedProfile] = useState("");
+  const session = useWorkspaceSession();
+  const tree = useWorkspaceResource(session?.profileTree);
+  const sharedProfile = workspaceSharedProfile(tree);
+  const [failure, setFailure] = useState<{ session: WorkspaceSession; error: string }>();
   const [openingRecent, setOpeningRecent] = useState("");
   const [unavailableRecent, setUnavailableRecent] = useState<Record<string, string>>({});
   const profileRequest = useRef(0);
 
-  async function loadProfiles() {
+  const loadProfiles = useCallback(async (force = false) => {
+    if (!session) return;
     const request = ++profileRequest.current;
-    setLoading(true);
-    setError("");
+    const isCurrent = () => session.isCurrent() && request === profileRequest.current;
+    setFailure(undefined);
     try {
-      const tree: any = await api.getProfileTree();
-      const profiles: string[] = (tree.profiles ?? []).map((profile: any) => String(profile.name)).filter(Boolean);
-      const shared = String(tree.shared_profile_name ?? tree.sharedProfileName ?? "");
-      if (request !== profileRequest.current) return;
-      setSharedProfile(shared);
-      ws.setProfiles(profiles);
-      const scopes = [...new Set([shared, ...profiles].filter(Boolean))];
-      if (!scopes.includes(ws.selectedProfile)) ws.setSelectedProfile(profiles[0] ?? shared);
-
-      const availableProfiles = new Set(scopes);
+      const tree = await session.profileTree.fetch({ force: true });
+      if (!isCurrent() || session.profileTree.get() !== tree) return;
+      const availableProfiles = reconcileWorkspaceProfile(tree);
       const recentProfiles = Array.from(new Set(
         useWorkspace.getState().recentRecords
           .map((target) => target.profile)
           .filter((profile) => availableProfiles.has(profile)),
       ));
-      const catalogs = await Promise.allSettled(recentProfiles.map((profile) => api.getTableCatalog(profile)));
-      if (request !== profileRequest.current) return;
+      const catalogs = await Promise.allSettled(recentProfiles.map((profile) => session.tableCatalog(profile).fetch({ force })));
+      if (!isCurrent() || session.profileTree.get() !== tree) return;
       const availableTablesByProfile = new Map<string, Set<string>>();
       catalogs.forEach((result, index) => {
         if (result.status !== "fulfilled") return;
-        const rawTables = result.value?.tables ?? result.value;
-        if (!Array.isArray(rawTables)) return;
-        const names = rawTables
-          .map((table: any) => typeof table === "string" ? table : table?.name ?? table?.table_name ?? table?.tableName)
-          .filter((name: unknown): name is string => typeof name === "string" && name.length > 0);
+        const names = result.value.map(workspaceTableName).filter(Boolean);
         availableTablesByProfile.set(recentProfiles[index], new Set(names));
       });
       useWorkspace.getState().reconcileRecentRecords(availableProfiles, availableTablesByProfile);
-    } catch (e: any) {
-      if (request !== profileRequest.current) return;
-      setError(translateError(e));
-    } finally {
-      if (request === profileRequest.current) setLoading(false);
+    } catch (cause) {
+      if (isCurrent() && (force || !session.profileTree.get())) setFailure({ session, error: translateError(cause) });
     }
-  }
+  }, [session]);
 
   useEffect(() => {
-    loadProfiles();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    void loadProfiles();
+    return () => { profileRequest.current += 1; };
+  }, [loadProfiles]);
 
-  const profileOptions = [...new Set([sharedProfile, ...ws.profiles].filter(Boolean))];
+  const profileOptions = session ? [...new Set([sharedProfile, ...ws.profiles].filter(Boolean))] : [];
+  const error = failure && failure.session === session ? failure.error : "";
+  const loading = !!session && !tree && profileOptions.length === 0 && !error;
   const empty = !loading && profileOptions.length === 0;
 
   async function openRecent(target: ExactRecordTarget) {
@@ -147,7 +139,7 @@ export default function HomePage() {
                 <p className="flex items-center justify-center gap-1.5 text-sm font-semibold">{tr("gui-no-workspaces-available-yet")}<Hint id="gui-create-a-profile-and-its-first-table-in-design-or-creat" /></p>
               </div>
               <div className="flex flex-wrap justify-center gap-2">
-                <RefreshButton label={tr("gui-refresh")} loading={loading} onRefresh={loadProfiles} />
+                <RefreshButton label={tr("gui-refresh")} loading={loading} onRefresh={() => loadProfiles(true)} />
                 <Button
                   size="sm"
                   onClick={async () => {
@@ -171,7 +163,7 @@ export default function HomePage() {
                   {tr("gui-open-tables")}
                   <ArrowRight />
                 </Button>
-                <RefreshButton label={tr("gui-refresh")} loading={loading} onRefresh={loadProfiles} />
+                <RefreshButton label={tr("gui-refresh")} loading={loading} onRefresh={() => loadProfiles(true)} />
               </div>
             </>
           )}

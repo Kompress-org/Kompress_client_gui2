@@ -1,11 +1,12 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { toast } from "sonner";
-import { api } from "@/api/tauri";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { returnFocusToKeymap } from "@/lib/keybindings";
 import { translateError, useTranslation } from "@/i18n";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { workspaceSharedProfile } from "@/lib/workspaceCache";
 import { useWorkspace } from "@/stores/app";
 
 export function ProfileSelector() {
@@ -14,38 +15,31 @@ export function ProfileSelector() {
   const navigate = useNavigate();
   const profiles = useWorkspace((state) => state.profiles);
   const selectedProfile = useWorkspace((state) => state.selectedProfile);
-  const [sharedProfile, setSharedProfile] = useState("");
-  const request = useRef(0);
+  const session = useWorkspaceSession();
+  const tree = useWorkspaceResource(session?.profileTree);
+  const sharedProfile = workspaceSharedProfile(tree);
 
-  const loadProfiles = useCallback(async () => {
-    const current = ++request.current;
+  const loadProfiles = useCallback(async (force = false) => {
+    if (!session) return;
     try {
-      const tree = await api.getProfileTree();
-      if (current !== request.current) return;
-      const available: string[] = (tree.profiles ?? []).map((profile: { name: string }) => String(profile.name)).filter(Boolean);
-      const shared = String(tree.shared_profile_name ?? tree.sharedProfileName ?? "");
-      setSharedProfile(shared);
-      const workspace = useWorkspace.getState();
-      workspace.setProfiles(available);
-      if (!workspace.selectedProfile) workspace.setSelectedProfile(available[0] ?? shared);
+      await session.profileTree.fetch({ force });
     } catch (cause) {
-      if (current === request.current) toast.error(translateError(cause));
+      if (session.isCurrent() && !session.profileTree.get()) toast.error(translateError(cause));
     }
-  }, []);
+  }, [session]);
 
   useEffect(() => {
     void loadProfiles();
-    return () => { request.current += 1; };
   }, [loadProfiles]);
 
-  const options = [...new Set([sharedProfile, ...profiles, selectedProfile].filter(Boolean))];
+  const options = session ? [...new Set([sharedProfile, ...profiles, selectedProfile].filter(Boolean))] : [];
 
   return (
     <Select
       value={selectedProfile}
-      onOpenChange={(open) => { if (open) void loadProfiles(); }}
+      onOpenChange={(open) => { if (open) void loadProfiles(true); }}
       onValueChange={async (profile) => {
-        if (profile === selectedProfile || !await confirmDiscardUnsavedChanges()) return;
+        if (profile === selectedProfile || !await confirmDiscardUnsavedChanges() || !session?.isCurrent()) return;
         const workspace = useWorkspace.getState();
         workspace.setSelectedProfile(profile);
         workspace.setSelectedTable("", "");
