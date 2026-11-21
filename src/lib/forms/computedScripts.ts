@@ -1,9 +1,76 @@
 import type { FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
 
+import type { ScriptOverrideWarning } from "../../api/tauri";
+import { ScriptEnforcement } from "../scriptEnforcement.ts";
+
+export type ScriptOverrideEntry = {
+  expected?: string;
+  actual?: string;
+  overriddenAt?: string;
+  preserved?: boolean;
+  liveExpected?: string;
+};
+
+export type ScriptOverrideState = Record<string, ScriptOverrideEntry>;
+
+export function hasVisibleScriptOverride(override: ScriptOverrideEntry | undefined): boolean {
+  return Boolean(override && !override.preserved && override.expected !== undefined);
+}
+
+export function scriptOverridesFromResponse(response: { script_overrides?: ScriptOverrideWarning[]; row?: { script_overrides?: ScriptOverrideWarning[] } } | null | undefined): ScriptOverrideState {
+  return Object.fromEntries((response?.row?.script_overrides ?? response?.script_overrides ?? []).map((warning) =>
+    [warning.column, { expected: warning.expected_value, actual: warning.actual_value, overriddenAt: warning.overridden_at }],
+  ));
+}
+
+type OverrideFields = Pick<FormStateShape, "fields" | "values" | "scriptOverrides">;
+
+function matchesCalculation(actual: string, expected: string | undefined, dataType: string): boolean {
+  if (actual === expected) return true;
+  if (expected === undefined || !/^(numeric|decimal|money|int(?:eger|[248])?|smallint|bigint)\b/i.test(dataType)) return false;
+  const decimal = /^([+-]?)(\d+)(?:\.(\d+))?$/;
+  const normalize = (value: string) => {
+    const match = decimal.exec(value);
+    if (!match) return value;
+    const integer = match[2].replace(/^0+(?=\d)/, "");
+    const fraction = (match[3] ?? "").replace(/0+$/, "");
+    return `${match[1] === "-" && (integer !== "0" || fraction) ? "-" : ""}${integer}${fraction ? "." + fraction : ""}`;
+  };
+  return normalize(actual) === normalize(expected);
+}
+
+export function markScriptOverride(form: OverrideFields, index: number, scripts: readonly FormTableScript[]): void {
+  const column = form.fields[index]?.dataKey;
+  if (!scripts.some((script) => script.targetColumn === column && script.enforcement === ScriptEnforcement.Overridable)) return;
+  const previous = form.scriptOverrides?.[column];
+  const expected = previous?.liveExpected ?? previous?.expected;
+  form.scriptOverrides = { ...form.scriptOverrides, [column]: expected === undefined ? {} : { expected, liveExpected: previous?.liveExpected } };
+  if (matchesCalculation(form.values[index], expected, form.fields[index].dataType)) resetScriptOverride(form, index);
+}
+
+export function resetScriptOverride(form: OverrideFields, index: number): void {
+  const column = form.fields[index].dataKey;
+  const override = form.scriptOverrides?.[column];
+  if (!override) return;
+  form.scriptOverrides = { ...form.scriptOverrides };
+  delete form.scriptOverrides[column];
+  form.values[index] = override.liveExpected ?? override.expected ?? "";
+}
+
+export function initializeScriptOverrides(form: OverrideFields, scripts: readonly FormTableScript[], response?: Parameters<typeof scriptOverridesFromResponse>[0]): void {
+  form.scriptOverrides = scriptOverridesFromResponse(response);
+  for (const script of scripts) {
+    if (script.enforcement !== ScriptEnforcement.Overridable || Object.hasOwn(form.scriptOverrides, script.targetColumn)) continue;
+    if (form.fields.some((field) => field.dataKey === script.targetColumn)) {
+      form.scriptOverrides[script.targetColumn] = { preserved: true };
+    }
+  }
+}
+
 export const SCRIPT_RECOMPUTE_DELAY = 500;
 
-type ScriptForm = Pick<FormStateShape, "profileName" | "tableName" | "id" | "rowRevision" | "fields" | "values">;
+type ScriptForm = Pick<FormStateShape, "profileName" | "tableName" | "id" | "rowRevision" | "fields" | "values" | "scriptOverrides">;
 
 export type ScriptPreviewInput = {
   key: string;
@@ -13,6 +80,7 @@ export type ScriptPreviewInput = {
   rowId: string | null;
   rowData: Record<string, string>;
   targets: readonly string[];
+  overridden: readonly string[];
 };
 
 export function scriptPreviewInput(form: ScriptForm, scripts: readonly FormTableScript[], scope: string): ScriptPreviewInput | null {
@@ -23,9 +91,10 @@ export function scriptPreviewInput(form: ScriptForm, scripts: readonly FormTable
   const rowData = Object.fromEntries(form.fields.flatMap((field, index) =>
     field.dataKey.startsWith("__") ? [] : [[field.dataKey, form.values[index] ?? ""]],
   ));
-  const sources = Object.entries(rowData).filter(([key]) => !targetSet.has(key));
+  const overridden = targets.filter((key) => Object.hasOwn(form.scriptOverrides ?? {}, key));
+  const sources = Object.entries(rowData).filter(([key]) => !targetSet.has(key) || overridden.includes(key));
   const identity = [scope, form.profileName, form.tableName, form.id, form.rowRevision, active];
-  const key = JSON.stringify([identity, sources]);
+  const key = JSON.stringify([identity, sources, overridden]);
   const dependencies = active.flatMap((script) => script.dependencies);
   const hydrationInputs = dependencies.some((dependency) => dependency.kind.kind === "relatedAggregate")
     ? sources
@@ -39,6 +108,7 @@ export function scriptPreviewInput(form: ScriptForm, scripts: readonly FormTable
     rowId: form.id || null,
     rowData,
     targets,
+    overridden,
   };
 }
 
@@ -60,13 +130,33 @@ export function applyScriptPreview(
 ): FormStateShape {
   if (scriptPreviewInput(form, scripts, scope)?.key !== input.key) return form;
   scriptPreviewValues(input, updates);
-  const values = form.fields.map((field, index) => Object.hasOwn(updates, field.dataKey) ? updates[field.dataKey] : form.values[index]);
-  return values.some((value, index) => value !== form.values[index]) ? { ...form, values } : form;
+  const next = { ...form, values: [...form.values] };
+  applyScriptUpdates(next, updates);
+  return next.values.some((value, index) => value !== form.values[index])
+    || JSON.stringify(next.scriptOverrides ?? {}) !== JSON.stringify(form.scriptOverrides ?? {}) ? next : form;
+}
+
+export function applyScriptUpdates(form: OverrideFields, updates: Record<string, string>): void {
+  form.scriptOverrides = { ...form.scriptOverrides };
+  form.fields.forEach((field, index) => {
+    const key = field.dataKey;
+    if (!Object.hasOwn(updates, key)) return;
+    const override = Object.hasOwn(form.scriptOverrides!, key) ? form.scriptOverrides![key] : undefined;
+    if (!override) form.values[index] = updates[key];
+    else if (override.preserved) form.scriptOverrides![key] = { ...override, liveExpected: updates[key] };
+    else if (override.overriddenAt && override.actual === form.values[index]) {
+      form.scriptOverrides![key] = { ...override, liveExpected: updates[key] };
+    } else if (matchesCalculation(form.values[index], updates[key], field.dataType)) {
+      delete form.scriptOverrides![key];
+    } else {
+      form.scriptOverrides![key] = { ...override, expected: updates[key], liveExpected: updates[key] };
+    }
+  });
 }
 
 export type ScriptPreviewBridge = {
   prepare(input: ScriptPreviewInput): Promise<string>;
-  calculate(snapshot: string, rowData: Record<string, string>): Promise<Record<string, string>>;
+  calculate(snapshot: string, rowData: Record<string, string>, overridden: readonly string[]): Promise<Record<string, string>>;
 };
 
 type Schedule = (callback: () => void, delay: number) => () => void;
@@ -105,7 +195,7 @@ export class ComputedScriptRunner {
           if (version !== this.version) return;
           this.cached = { key: input.hydrationKey, snapshot };
         }
-        const values = await this.bridge.calculate(snapshot, input.rowData);
+        const values = await this.bridge.calculate(snapshot, input.rowData, input.overridden);
         if (version === this.version) onValues(scriptPreviewValues(input, values));
       } catch (error) {
         if (version === this.version) onError(error);

@@ -1,3 +1,4 @@
+import type { ScriptOverrideState } from "./computedScripts";
 import type { LinkMode } from "../linkMode.ts";
 import type { CompanionRole } from "../currencyConversion";
 import { translate as uiMessage } from "../../i18n";
@@ -60,6 +61,7 @@ export type PendingLinkHydration = {
 };
 
 export type FormStateShape = {
+  scriptOverrides?: ScriptOverrideState;
   id: string;
   rowRevision: number;
   profileName: string;
@@ -243,6 +245,7 @@ function rememberRowLeft(state: FormStateShape): void {
 export function resetToEmpty(state: FormStateShape): void {
   state.id = "";
   state.rowRevision = 0;
+  state.scriptOverrides = undefined;
   state.values = state.fields.map((field, i) => {
     if (field.dataType === "exchange_rate_mode") return "none";
     if (state.quantityLedgerFields.has(i)) return "0";

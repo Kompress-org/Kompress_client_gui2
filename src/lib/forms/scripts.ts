@@ -4,7 +4,7 @@
 
 import type { FormStateShape } from "./state";
 import {
-  AggregateOperation, LedgerEffectOperation, ScriptDependencyKind,
+  AggregateOperation, LedgerEffectOperation, ScriptDependencyKind, ScriptEnforcement, parseScriptEnforcement,
   parseAggregateOperation, parseLedgerEffectOperation, parseScriptDependencyKind,
 } from "../protocolEnums.ts";
 
@@ -28,6 +28,7 @@ export type FormTableScript = {
   description: string;
   dependencies: FormScriptDependency[];
   clientEvaluable: boolean;
+  enforcement: ScriptEnforcement;
 };
 
 // Mirrors From<StoredTableScript> client_evaluable check.
@@ -74,16 +75,25 @@ export function formScriptsFromResponse(scripts: unknown): FormTableScript[] {
       description: value.description ?? "",
       dependencies: deps,
       clientEvaluable,
+      enforcement: parseScriptEnforcement(value.enforcement),
     };
   });
 }
 
+export function isOverridableScript(script: FormTableScript): boolean {
+  return script.enforcement === ScriptEnforcement.Overridable;
+}
+
+export function isStrictScript(script: FormTableScript): boolean {
+  return script.enforcement === ScriptEnforcement.Strict;
+}
+
 function scriptDependsOnField(script: FormTableScript, currentTable: string, changedFieldKey: string): boolean {
   return script.dependencies.some((dep) => {
-    if (dep.kind.kind === "columnAccess" && dep.targetTable === currentTable) {
+    if (dep.kind.kind === "columnAccess" && !dep.linkColumn && dep.targetTable === currentTable) {
       return dep.kind.column === changedFieldKey;
     }
-    if ((dep.kind.kind === "columnAccess" && dep.targetTable !== currentTable) || dep.kind.kind === "quantityEffect") {
+    if (dep.kind.kind === "columnAccess" || dep.kind.kind === "quantityEffect") {
       return dep.linkColumn === changedFieldKey;
     }
     return false;
@@ -92,7 +102,7 @@ function scriptDependsOnField(script: FormTableScript, currentTable: string, cha
 
 // Mirrors `clear_dependent_script_fields` — transitively clears computed targets
 // when a dependency changes, without marking them dirty.
-export function clearDependentScriptFields(state: Pick<FormStateShape, "fields" | "values" | "tableName">, changedFieldIndex: number, scripts: FormTableScript[]): void {
+export function clearDependentScriptFields(state: Pick<FormStateShape, "fields" | "values" | "tableName" | "scriptOverrides">, changedFieldIndex: number, scripts: FormTableScript[]): void {
   if (scripts.length === 0) return;
   const changedField = state.fields[changedFieldIndex];
   if (!changedField) return;
@@ -107,7 +117,7 @@ export function clearDependentScriptFields(state: Pick<FormStateShape, "fields" 
   const currentTable = state.tableName;
   const queue: string[] = [changedField.dataKey];
   const visited = new Set<string>();
-  const cleared = new Set<number>();
+  const cleared = new Set<number>([changedFieldIndex]);
   while (queue.length > 0) {
     const changedKey = queue.shift()!;
     if (visited.has(changedKey)) continue;
@@ -119,6 +129,10 @@ export function clearDependentScriptFields(state: Pick<FormStateShape, "fields" 
       cleared.add(targetIndex);
       // clear without marking unsaved — same as Rust's set_field_value_with_mode(..., false)
       state.values[targetIndex] = "";
+      if (state.scriptOverrides?.[script.targetColumn]) {
+        state.scriptOverrides = { ...state.scriptOverrides };
+        delete state.scriptOverrides[script.targetColumn];
+      }
       queue.push(script.targetColumn);
     }
   }

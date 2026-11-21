@@ -1,9 +1,11 @@
+import type { ScriptOverrideState } from "@/lib/forms/computedScripts";
 import { invoke } from "@tauri-apps/api/core";
 import type { RowKey } from "@/lib/forms/rowKey";
 import type { SaveOperation } from "@/lib/forms/saveOperation";
 
 /** The unsaved edits of one row, by column name. */
 export type RowDraft = {
+  scriptOverrides?: ScriptOverrideState;
   values: Record<string, string>;
   baselineValues: Record<string, string>;
   rowRevision: number;

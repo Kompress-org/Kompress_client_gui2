@@ -7,7 +7,7 @@ import { applyScriptPreview, ComputedScriptRunner, scriptPreviewInput, type Scri
 
 export const recordScriptPreviewBridge: ScriptPreviewBridge = {
   prepare: (input) => api.prepareRecordScriptPreview(input.profileName, input.tableName, input.rowId, input.rowData),
-  calculate: (snapshot, rowData) => api.calculateRecordScriptPreview(snapshot, rowData),
+  calculate: (snapshot, rowData, overridden) => api.calculateRecordScriptPreview(snapshot, rowData, overridden),
 };
 
 export function useComputedScripts(

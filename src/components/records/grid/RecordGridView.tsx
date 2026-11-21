@@ -41,7 +41,7 @@ import { catalogReferenceChoices } from "@/lib/forms/catalogReferences";
 import { usePricingCatalog } from "@/hooks/usePricingCatalog";
 import { RefreshButton } from "@/components/layout/RefreshButton";
 import { clearDependentScriptFields, formScriptsFromResponse, type FormTableScript } from "@/lib/forms/scripts";
-import { ComputedScriptRunner, scriptPreviewInput } from "@/lib/forms/computedScripts";
+import { applyScriptUpdates, ComputedScriptRunner, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, scriptPreviewInput, type ScriptOverrideState } from "@/lib/forms/computedScripts";
 import { recordScriptPreviewBridge } from "@/lib/forms/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/lib/forms/semantics";
 import { ensureRustChecks } from "@/lib/forms/fieldChecks";
@@ -165,6 +165,10 @@ function rowFromHit(hit: any, fields: readonly FieldDefinition[]): GridRow {
   return row;
 }
 
+function gridScriptOverrides(row: GridRow): ScriptOverrideState {
+  return row.__scriptOverrides ? JSON.parse(row.__scriptOverrides) : {};
+}
+
 function rowKeyOf(row: GridRow): RowKey {
   return row.__new === "true" ? { kind: "new" } : { kind: "record", id: row.__id };
 }
@@ -251,6 +255,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     profileName: profile, tableName: table, id: row.__new === "true" ? "" : row.__id,
     rowRevision: Number(row.__rowRevision) || 0, fields,
     values: fields.map((field) => row[field.dataKey] ?? ""),
+    scriptOverrides: gridScriptOverrides(row),
   });
 
   useEffect(() => {
@@ -273,9 +278,16 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         if (fieldsRef.current !== fields || !current || scriptPreviewInput(scriptForm(current), tableScripts, scriptScope)?.key !== input.key) return;
         setRows((before) => before.map((candidate) => {
           if (candidate.__key !== row.__key || scriptPreviewInput(scriptForm(candidate), tableScripts, scriptScope)?.key !== input.key) return candidate;
-          return Object.entries(updates).some(([key, value]) => candidate[key] !== value) ? { ...candidate, ...updates } : candidate;
+          const snapshot = scriptForm(candidate);
+          applyScriptUpdates(snapshot, updates);
+          return { ...candidate, ...Object.fromEntries(fields.map((field, index) => [field.dataKey, snapshot.values[index]])),
+            __scriptOverrides: JSON.stringify(snapshot.scriptOverrides) };
+
         }));
-        if (!rowChanged({ ...current, ...updates }, baselineRef.current.get(row.__key))) {
+        const snapshot = scriptForm(current);
+        applyScriptUpdates(snapshot, updates);
+        const calculated = Object.fromEntries(fields.map((field, index) => [field.dataKey, snapshot.values[index]]));
+        if (!rowChanged({ ...current, ...calculated }, baselineRef.current.get(row.__key))) {
           setDirtyKeys((before) => { const next = new Set(before); next.delete(row.__key); return next; });
         }
       }, (cause) => setScriptErrors((before) => new Map(before).set(row.__key, translateError(cause))));
@@ -313,6 +325,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         rowRevision: Number(row.__rowRevision) || 0,
         stickyValues: {}, lastRowValues: {}, companyQueries: {},
         createOperation: createOperations.current.get(row.__key),
+        scriptOverrides: gridScriptOverrides(row),
       },
     };
   }
@@ -368,7 +381,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         api.searchTable(profile, table, textQuery.trim(), GRID_LIMIT),
       ]);
       const { fields: nextFields, validations: nextValidations } = metadata;
-      const serverRows = (searchResponse?.hits ?? []).map((hit: any) => rowFromHit(hit, nextFields));
+      const serverRows = (searchResponse?.hits ?? []).map((hit: any) => {
+        const row = rowFromHit(hit, nextFields);
+        const snapshot = { fields: nextFields, values: nextFields.map((field) => row[field.dataKey]), scriptOverrides: {} };
+        initializeScriptOverrides(snapshot, metadata.scripts, hit);
+        row.__scriptOverrides = JSON.stringify(snapshot.scriptOverrides);
+        return row;
+      });
       const nextRows = [...serverRows];
       const nextBaselines = new Map(serverRows.map((row) => [row.__key, { ...row }]));
       metadataRef.current = metadata.complete ? metadata : null;
@@ -510,7 +529,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         },
         tooltipValueGetter: (params) => {
           if (!params.data) return "";
+          const override = gridScriptOverrides(params.data)[field.dataKey];
           return cellErrors.get(`${params.data.__key}:${field.dataKey}`)
+            ?? (hasVisibleScriptOverride(override) ? tr("record-script-override-detail", { expected: override!.expected!, actual: override!.actual ?? params.data[field.dataKey] }) : undefined)
             ?? (isKept(params.data) ? tr("msg-unsaved-changes-save-or-discard-first") : undefined)
             ?? (validationIndex >= 0 && validations[validationIndex]?.locked ? tr("record-grid-locked") : "");
         },
@@ -541,7 +562,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       event.api.refreshCells({ rowNodes: [event.node], force: true });
     }
     const snapshot = scriptForm(row);
+    markScriptOverride(snapshot, fieldIndex, tableScripts);
     clearDependentScriptFields(snapshot, fieldIndex, tableScripts);
+    row.__scriptOverrides = JSON.stringify(snapshot.scriptOverrides);
     for (const script of tableScripts) {
       const index = fields.findIndex((field) => field.dataKey === script.targetColumn);
       if (index >= 0) row[script.targetColumn] = snapshot.values[index];
@@ -686,12 +709,18 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         failed.set(row.__key, validationError);
         continue;
       }
-      const payload = Object.fromEntries(fields.flatMap((field, index) => (
-        (!field.isComputed || field.sourcedCurrency || field.sourceCurrency) && !field.dataKey.startsWith("__") && (!validations[index]?.locked || field.sourcedCurrency || field.sourceCurrency)
-          && (field.sourceCurrency || !conversionInputLocked(fields, field, (key) => row[key] ?? "") || row[field.dataKey] !== baselineRef.current.get(row.__key)?.[field.dataKey])
+      const rowOverrides = gridScriptOverrides(row);
+      const baselineRow = baselineRef.current.get(row.__key);
+      const payload = Object.fromEntries(fields.flatMap((field, index) => {
+        const override = rowOverrides[field.dataKey];
+        const untouchedPreserved = row.__new !== "true" && Boolean(override?.preserved) && row[field.dataKey] === baselineRow?.[field.dataKey];
+        return (!field.isComputed || field.sourcedCurrency || field.sourceCurrency) && !field.dataKey.startsWith("__") && (!validations[index]?.locked || field.sourcedCurrency || field.sourceCurrency)
+          && !untouchedPreserved
+          && (Object.hasOwn(rowOverrides, field.dataKey) || !tableScripts.some((script) => script.clientEvaluable && script.targetColumn === field.dataKey))
+          && (field.sourceCurrency || !conversionInputLocked(fields, field, (key) => row[key] ?? "") || row[field.dataKey] !== baselineRow?.[field.dataKey])
           ? [[field.dataKey, row[field.dataKey] ?? ""]]
-          : []
-      )));
+          : [];
+      }));
       try {
         const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
         if (createOperation) createOperations.current.set(row.__key, createOperation);
@@ -700,10 +729,17 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           : await api.updateRecord(profile, table, row.__id, payload, Number(row.__rowRevision) || 0);
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
         let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
+        const initOverrides = (source: any) => {
+          const snapshot = { fields, values: fields.map((field) => committed[field.dataKey] ?? ""), scriptOverrides: {} };
+          initializeScriptOverrides(snapshot, tableScripts, source);
+          committed.__scriptOverrides = JSON.stringify(snapshot.scriptOverrides);
+        };
+        initOverrides(response);
         try {
           const refreshed: any = await api.getRecord(profile, table, id);
           const data: Record<string, unknown> = refreshed?.row?.data ?? refreshed?.data ?? refreshed?.row ?? refreshed ?? {};
           committed = { ...committed, ...Object.fromEntries(fields.map((field) => [field.dataKey, data[field.dataKey] == null ? committed[field.dataKey] : String(data[field.dataKey])])) };
+          initOverrides(refreshed);
           const links = recordResolvedLinks(refreshed);
           for (const field of fields.filter((candidate) => candidate.isLink)) {
             const link = links[field.dataKey];

@@ -1,3 +1,13 @@
+import type { ScriptEnforcement } from "../lib/protocolEnums";
+export { ScriptEnforcement, parseScriptEnforcement } from "../lib/protocolEnums";
+
+export type ScriptOverrideWarning = {
+  column: string;
+  expected_value: string;
+  actual_value: string;
+  overridden_at: string;
+};
+
 import type { CarryAccounts } from "@/lib/carryAccounts";
 import { applyKeybindingSettings } from "@/lib/keybindingSettings";
 import type { GuideSurface } from "@/lib/keybindings";
@@ -386,8 +396,8 @@ export const api = {
   getRecordAtPosition: (profileName: string, tableName: string, position: number) => invoke<any>("get_record_at_position", { profileName, tableName, position }),
   prepareRecordScriptPreview: (profileName: string, tableName: string, rowId: string | null, rowData: Record<string, string>) =>
     invoke<string>("prepare_record_script_preview", { profileName, tableName, rowId, rowData }),
-  calculateRecordScriptPreview: (snapshot: string, rowData: Record<string, string>) =>
-    invoke<Record<string, string>>("calculate_record_script_preview", { snapshot, rowData }),
+  calculateRecordScriptPreview: (snapshot: string, rowData: Record<string, string>, overridden: readonly string[]) =>
+    invoke<Record<string, string>>("calculate_record_script_preview", { snapshot, rowData, overridden }),
   createRecord: (profileName: string, tableName: string, data: Record<string, any>, pricingChoices: PricingChoice[] | null = null, operation: SaveOperation | null = null) => invoke<any>("create_record", { profileName, tableName, data, pricingChoices, operation }),
   updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null) =>
     invoke<any>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision, expectedAffectedProfiles, pricingChoices }),
@@ -597,7 +607,7 @@ export const api = {
   getTableScripts: (profileName: string, tableName: string) => invoke<any>("get_table_scripts", { profileName, tableName }),
   completeLogicReferences: (source: string, cursor: number, context: ReferenceContext) => invoke<ReferenceCompletion | null>("complete_logic_references", { source, cursor, context }),
   expandLogicReferences: (script: string, currentTable: string) => invoke<string>("expand_logic_references", { script, currentTable }),
-  postTableScript: (payload: any) => invoke<any>("post_table_script", { payload }),
+  postTableScript: (payload: { table_definition_id: number; target_column: string; script: string; description: string; enforcement?: ScriptEnforcement }) => invoke<any>("post_table_script", { payload }),
   getTableValidation: (profileName: string, tableName: string) => invoke<any>("get_table_validation", { profileName, tableName }),
   updateFieldValidation: (profileName: string, tableName: string, dataKey: string, validation: any) => invoke<any>("update_field_validation", { profileName, tableName, dataKey, validation }),
   upsertRule: (payload: any) => invoke<any>("upsert_rule", { payload }),

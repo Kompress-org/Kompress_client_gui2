@@ -5213,3 +5213,10 @@ availability-year-closing-admin = Ask a profile administrator to enable year clo
 availability-module-you = Enable its module in Profile settings.
 availability-module-admin = Ask a profile administrator to enable its module.
 availability-access = Ask an administrator for access.
+
+logic-script-enforcement = Enforcement
+logic-script-strict = Strict
+logic-script-overridable = Overridable
+record-script-override = Overridden
+record-script-override-detail = Expected { $expected }, actual { $actual }
+record-script-reset = Reset to calculated

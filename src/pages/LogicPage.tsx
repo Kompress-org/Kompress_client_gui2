@@ -1,6 +1,6 @@
 import { translateSystemMessage } from "@/i18n";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
-import { CatalogFeature, supportsCatalogFeature } from "@/lib/protocolEnums";
+import { CatalogFeature, supportsCatalogFeature, ScriptEnforcement, parseScriptEnforcement } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -88,7 +88,7 @@ export default function LogicPage() {
   const scope = JSON.stringify([auth.serverId, auth.userId]);
   const saved = useLogicDrafts((state) => state.scopes[scope]);
   const selectedTable = ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "";
-  const { targetColumn, script, description, editingScriptId } = saved?.drafts[selectedTable] ?? logicDraft(scope, selectedTable);
+  const { targetColumn, script, description, enforcement, editingScriptId } = saved?.drafts[selectedTable] ?? logicDraft(scope, selectedTable);
   function setField<K extends keyof LogicDraft>(key: K, value: SetStateAction<LogicDraft[K]>) {
     useLogicDrafts.getState().updateDraft(scope, selectedTable, (draft) => ({
       ...draft, [key]: typeof value === "function" ? value(draft[key]) : value,
@@ -232,12 +232,12 @@ export default function LogicPage() {
   }
 
   function loadScriptIntoEditor(item: FormTableScript) {
-    setTargetColumn(item.targetColumn); setScript(item.script); setDescription(item.description); setEditingScriptId(item.id || null); setError(""); setOk("");
+    setTargetColumn(item.targetColumn); setScript(item.script); setDescription(item.description); setField("enforcement", item.enforcement); setEditingScriptId(item.id || null); setError(""); setOk("");
     document.getElementById("steel-editor")?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
   function clearEditor() {
-    setScript(""); setDescription(""); setEditingScriptId(null); setError(""); setOk("");
+    setScript(""); setDescription(""); setField("enforcement", ScriptEnforcement.Strict); setEditingScriptId(null); setError(""); setOk("");
     setTargetColumn((current) => columns.some((column) => column.name === current) ? current : (columns[0]?.name ?? ""));
   }
 
@@ -266,6 +266,7 @@ export default function LogicPage() {
         target_column: column,
         script: expanded,
         description: description.trim(),
+        enforcement,
       });
       if (request !== saveRequest.current || selectedTableRef.current !== selection) return;
       setOk(response?.warnings ? tr("ui-logic-saved-as-script-value1-warnings", { value1: response.id ?? response.script_id ?? "?", warnings: translateSystemMessage(response.warnings) }) : tr("ui-logic-saved-as-script-value1", { value1: response?.id ?? response?.script_id ?? "?" }));
@@ -462,6 +463,17 @@ export default function LogicPage() {
                   .
                 </p>
               )}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="script-enforcement">{tr("logic-script-enforcement")}</Label>
+              <Select value={String(enforcement)} onValueChange={(value) => setField("enforcement", parseScriptEnforcement(Number(value)))}>
+                <SelectTrigger id="script-enforcement"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={String(ScriptEnforcement.Strict)}>{tr("logic-script-strict")}</SelectItem>
+                  <SelectItem value={String(ScriptEnforcement.Overridable)}>{tr("logic-script-overridable")}</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-2 [&>div>div:first-child>label+div]:order-2" ref={bindSteelEditorToolbar}>

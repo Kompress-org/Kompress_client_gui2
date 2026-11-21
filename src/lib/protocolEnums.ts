@@ -190,3 +190,5 @@ export function documentDataChangeKindLabel(value: DocumentDataChangeKind): stri
     case DocumentDataChangeKind.UserAdjustment: return "user_adjustment";
   }
 }
+
+export { ScriptEnforcement, parseScriptEnforcement } from "./scriptEnforcement";

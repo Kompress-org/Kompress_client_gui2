@@ -1,3 +1,4 @@
+import { isStrictScript } from "./scripts";
 import type { LinkMode } from "../linkMode.ts";
 import { parseCompanionRole } from "../currencyConversion";
 import { parseCompanyDirectory } from "./companies.ts";
@@ -31,7 +32,7 @@ export function buildRecordFieldDefinitions(
     if (linked) projections.set(column.name, { linkColumn: linked.link_column, sourceColumn: linked.source_column });
   }
 
-  const computedTargets = new Set(scripts.filter((script) => script.clientEvaluable).map((script) => script.targetColumn));
+  const computedTargets = new Set(scripts.filter((script) => script.clientEvaluable && isStrictScript(script)).map((script) => script.targetColumn));
   const definitions: FieldDefinition[] = [];
 
   for (const column of columns) {

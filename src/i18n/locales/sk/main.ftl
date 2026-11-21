@@ -5233,3 +5233,10 @@ availability-year-closing-admin = Požiadajte správcu profilu, aby zapol ročn�
 availability-module-you = Zapnite jeho modul v Nastaveniach profilu.
 availability-module-admin = Požiadajte správcu profilu, aby zapol jeho modul.
 availability-access = Požiadajte správcu o prístup.
+
+logic-script-enforcement = Režim vynútenia
+logic-script-strict = Prísny
+logic-script-overridable = S možnosťou prepísania
+record-script-override = Prepísané
+record-script-override-detail = Očakávaná hodnota { $expected }, skutočná hodnota { $actual }
+record-script-reset = Obnoviť vypočítanú hodnotu

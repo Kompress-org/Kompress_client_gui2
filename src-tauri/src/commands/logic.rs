@@ -160,7 +160,7 @@ pub async fn get_table_scripts(
 #[tauri::command]
 pub async fn post_table_script(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
+    mut payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -170,8 +170,13 @@ pub async fn post_table_script(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
+    use common::proto::komp_ac::table_script::ScriptEnforcement;
+    if let Some(fields) = payload.as_object_mut() {
+        fields.entry("enforcement").or_insert_with(|| (ScriptEnforcement::Strict as i32).into());
+    }
     let req: common::proto::komp_ac::table_script::PostTableScriptRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    ScriptEnforcement::try_from(req.enforcement).map_err(crate::commands::command_error)?;
     let resp = client
         .post_table_script(req)
         .await

@@ -6470,6 +6470,8 @@ dependencies = [
 [[package]]
 name = "steel-decimal"
 version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e23aadbafd3b6ee3eab4569d1ba174457bd1241f11b3d7b2bb3f472199149a7f"
 dependencies = [
  "parking_lot 0.13.0",
  "rust_decimal",

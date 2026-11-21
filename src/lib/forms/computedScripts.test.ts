@@ -2,11 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
-import { applyScriptPreview, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, scriptPreviewInput } from "./computedScripts.ts";
+import { applyScriptPreview, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, resetScriptOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, scriptPreviewInput } from "./computedScripts.ts";
+
+import { loadSource } from "../../test/loadSource.ts";
+import { ScriptEnforcement } from "../scriptEnforcement.ts";
+
+const { clearDependentScriptFields } = loadSource("lib/forms/scripts") as typeof import("./scripts.ts");
 
 const scripts: FormTableScript[] = [{
   id: 1, targetColumn: "total", targetColumnType: "INT", script: "(+ @amount 1)", description: "",
-  clientEvaluable: true,
+  clientEvaluable: true, enforcement: 0,
   dependencies: [{ targetTable: "invoice", linkColumn: "", nameInScript: "invoice", kind: { kind: "columnAccess", column: "amount" } }],
 }];
 
@@ -176,4 +181,100 @@ test("column aliases matching object properties remain unchanged", () => {
   original.fields[0] = { ...original.fields[0], dataKey: "toString" };
   const input = scriptPreviewInput(original, scripts, "editor")!;
   assert.equal(applyScriptPreview(original, scripts, "editor", input, { total: "2" }).values[0], "1");
+});
+
+const overridableScripts: FormTableScript[] = [{
+  ...scripts[0],
+  enforcement: ScriptEnforcement.Overridable,
+  dependencies: [{ targetTable: "cards", linkColumn: "customer", nameInScript: "card", kind: { kind: "columnAccess", column: "price" } }],
+}];
+
+test("an unrelated edit preserves an override and passes it into the downstream preview", () => {
+  const current = form();
+  current.values[1] = "9.00";
+  markScriptOverride(current, 1, overridableScripts);
+  current.values[0] = "3";
+  clearDependentScriptFields(current, 0, overridableScripts);
+  const input = scriptPreviewInput(current, overridableScripts, "editor")!;
+  assert.deepEqual(input.overridden, ["total"]);
+  assert.equal(input.rowData.total, "9.00");
+  const calculated = applyScriptPreview(current, overridableScripts, "editor", input, { total: "2.00" });
+  assert.equal(calculated.values[1], "9.00");
+  assert.equal(calculated.scriptOverrides?.total.expected, "2.00");
+});
+
+test("changing the linked dependency clears the override and allows a fresh calculation", () => {
+  const current = form();
+  current.values[1] = "9.00";
+  markScriptOverride(current, 1, overridableScripts);
+  current.values[2] = "8";
+  clearDependentScriptFields(current, 2, overridableScripts);
+  const input = scriptPreviewInput(current, overridableScripts, "editor")!;
+  assert.deepEqual(input.overridden, []);
+  assert.equal(applyScriptPreview(current, overridableScripts, "editor", input, { total: "4.00" }).values[1], "4.00");
+});
+
+test("reset immediately restores the expected value from a stored warning", () => {
+  const current = form();
+  current.values[1] = "9.00";
+  initializeScriptOverrides(current, overridableScripts, {
+    script_overrides: [{ column: "total", expected_value: "2.00", actual_value: "9.00", overridden_at: "2026-11-21T00:00:00Z" }],
+  });
+  resetScriptOverride(current, 1);
+  assert.equal(current.values[1], "2.00");
+  assert.deepEqual(current.scriptOverrides, {});
+});
+
+test("downstream preview consumes the override while calculating its own target", async () => {
+  const current = form("3");
+  current.fields = [...current.fields, { ...current.fields[1], dataKey: "line_value" }];
+  current.values = [...current.values, ""];
+  current.values[1] = "9";
+  markScriptOverride(current, 1, overridableScripts);
+  const chainedScripts = [...overridableScripts, { ...scripts[0], targetColumn: "line_value" }];
+  const input = scriptPreviewInput(current, chainedScripts, "editor")!;
+  const runner = new ComputedScriptRunner({
+    prepare: async () => "snapshot",
+    calculate: async (_, row, pinned) => {
+      assert.deepEqual(pinned, ["total"]);
+      return { total: "2", line_value: String(Number(row.total) * Number(row.amount)) };
+    },
+  });
+  const updates = await new Promise<Record<string, string>>((resolve, reject) => {
+    runner.schedule(input, resolve, reject, 0);
+  });
+  const next = applyScriptPreview(current, chainedScripts, "editor", input, updates);
+  assert.equal(next.values[1], "9");
+  assert.equal(next.values[4], "27");
+});
+
+test("loaded non-overridden fields stay preserved without showing a false warning when source drifts", () => {
+  const current = form();
+  current.values[1] = "10.00";
+  initializeScriptOverrides(current, overridableScripts, { script_overrides: [] });
+  assert.equal(hasVisibleScriptOverride(current.scriptOverrides?.total), false);
+  const input = scriptPreviewInput(current, overridableScripts, "editor")!;
+  const afterDrift = applyScriptPreview(current, overridableScripts, "editor", input, { total: "12.00" });
+  assert.equal(afterDrift.values[1], "10.00");
+  assert.equal(hasVisibleScriptOverride(afterDrift.scriptOverrides?.total), false);
+  // Editing the field transitions it into an active override against the live calculation.
+  afterDrift.values[1] = "9.00";
+  markScriptOverride(afterDrift, 1, overridableScripts);
+  assert.equal(hasVisibleScriptOverride(afterDrift.scriptOverrides?.total), true);
+  assert.equal(afterDrift.scriptOverrides?.total.expected, "12.00");
+});
+
+test("stored historical override keeps its recorded expected value while reset restores live calculation", () => {
+  const current = form();
+  current.values[1] = "9.00";
+  initializeScriptOverrides(current, overridableScripts, {
+    script_overrides: [{ column: "total", expected_value: "10.00", actual_value: "9.00", overridden_at: "2026-11-21T00:00:00Z" }],
+  });
+  const input = scriptPreviewInput(current, overridableScripts, "editor")!;
+  const afterDrift = applyScriptPreview(current, overridableScripts, "editor", input, { total: "12.00" });
+  assert.equal(afterDrift.scriptOverrides?.total.expected, "10.00");
+  assert.equal(hasVisibleScriptOverride(afterDrift.scriptOverrides?.total), true);
+  resetScriptOverride(afterDrift, 1);
+  assert.equal(afterDrift.values[1], "12.00");
+  assert.deepEqual(afterDrift.scriptOverrides, {});
 });

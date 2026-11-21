@@ -4918,3 +4918,10 @@ availability-year-closing-admin = Kérje meg a profil rendszergazdáját, hogy k
 availability-module-you = Kapcsolja be a modulját a Profilbeállításokban.
 availability-module-admin = Kérje meg a profil rendszergazdáját, hogy kapcsolja be a modulját.
 availability-access = Kérjen hozzáférést egy rendszergazdától.
+
+logic-script-enforcement = Érvényesítés
+logic-script-strict = Szigorú
+logic-script-overridable = Felülírható
+record-script-override = Felülírva
+record-script-override-detail = Várt érték: { $expected }, tényleges érték: { $actual }
+record-script-reset = Számított érték visszaállítása

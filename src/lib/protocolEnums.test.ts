@@ -21,7 +21,7 @@ test("domain enum boundaries reject unspecified, unknown, and textual values", (
 });
 
 function script(dependency: Record<string, unknown>) {
-  return { scripts: [{ id: 1, dependencies: [{ target_table: "lines", column: "amount", ...dependency }] }] };
+  return { scripts: [{ id: 1, enforcement: 0, dependencies: [{ target_table: "lines", column: "amount", ...dependency }] }] };
 }
 
 test("script dependencies decode distinct protobuf operation variants", () => {
