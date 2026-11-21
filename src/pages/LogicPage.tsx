@@ -275,6 +275,7 @@ export default function LogicPage() {
       if (!session.isCurrent()) return;
       session.invalidateProfile(parts.profile);
       useWorkspace.getState().bumpRecordDataRevision();
+      useWorkspace.getState().bumpSchemaRevision();
       if (!isCurrent()) return;
       setOk(response?.warnings ? tr("ui-logic-saved-as-script-value1-warnings", { value1: response.id ?? response.script_id ?? "?", warnings: translateSystemMessage(response.warnings) }) : tr("ui-logic-saved-as-script-value1", { value1: response?.id ?? response?.script_id ?? "?" }));
       setEditingScriptId(response?.id ?? response?.script_id ?? editingScriptId);

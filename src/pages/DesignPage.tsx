@@ -19,7 +19,7 @@ import { BlueprintImportPlan } from "@/components/forms/BlueprintImportPlan";
 import { SingleEntryWorkflowEditor } from "@/components/modules/SingleEntryWorkflowEditor";
 import { ModuleSettings } from "@/components/modules/ModuleSettings";
 import { EXCHANGE_RATES_MODULE, moduleAllowsFieldType, moduleScope } from "@/lib/modules";
-import { invalidateModuleConfiguration, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { invalidateModuleConfiguration, useModuleConfiguration, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { canManage, permitsTable, STRUCT_TABLE } from "@/lib/authz";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -153,6 +153,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const endpoint = useConnection((state) => state.endpoint);
   const canManageTables = canManage(auth.permissions, STRUCT_TABLE);
   const ws = useWorkspace();
+  const session = useWorkspaceSession();
   const profile = profileSettings ? ws.selectedProfile : ws.selectedProfileForTable || ws.selectedProfile;
   const table = profileSettings ? "" : ws.selectedTable;
   const loadRequest = useRef(0);
@@ -423,29 +424,44 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }, [columns]);
   useEffect(() => { if (blueprintSource) void api.logBlueprintImportStage("preview-rendered"); }, [blueprintSource]);
   useEffect(() => {
-    if (!blueprintSource) return;
+    if (!blueprintSource || !session) return;
     let cancelled = false;
     setBlueprintCatalog(null);
     setBlueprintCatalogLoading(true);
-    void api.getProfileTree().then((tree: any) => {
+    void session.profileTree.fetch().then((tree) => {
       if (cancelled) return null;
-      const exists = (tree.profiles ?? []).some((candidate: any) => candidate.name === blueprintTarget);
-      return api.getTableCatalog(exists ? blueprintTarget : undefined);
-    }).then((catalog: any) => {
-      if (cancelled || !catalog) return;
-      setBlueprintCatalog({ target: blueprintTarget, tables: (catalog.tables ?? []).map((table: any) => ({
+      const exists = (tree.profiles ?? []).some((candidate) => candidate.name === blueprintTarget);
+      return session.tableCatalog(exists ? blueprintTarget : undefined).fetch();
+    }).then((catalog) => {
+      if (cancelled || !session.isCurrent() || !catalog) return;
+      setBlueprintCatalog({ target: blueprintTarget, tables: catalog.map((table) => ({
         name: String(table.name), global: !!table.global, profile: String(table.profile_name ?? table.profileName ?? ""),
       })) });
     }).catch((error) => {
-      if (!cancelled) setBlueprintImportError(translateError(error));
+      if (!cancelled && session.isCurrent()) setBlueprintImportError(translateError(error));
     }).finally(() => {
       if (!cancelled) setBlueprintCatalogLoading(false);
     });
     return () => { cancelled = true; };
-  }, [blueprintSource, blueprintTarget]);
+  }, [blueprintSource, blueprintTarget, session]);
+
+  function schemaChanged() {
+    if (session && !session.isCurrent()) return;
+    session?.invalidateAll();
+    useWorkspace.getState().bumpSchemaRevision();
+  }
+
+  async function refreshProfiles() {
+    if (!session) return;
+    const tree = await session.profileTree.fetch({ force: true });
+    if (session.profileTree.get() !== tree) return;
+    return (tree.profiles ?? []).map((p) => p.name).filter(Boolean);
+  }
 
   async function load() {
     const request = ++loadRequest.current;
+    if (!session?.isCurrent()) return;
+    const isCurrent = () => request === loadRequest.current && session.isCurrent();
     setFeatureTable(null);
     setLedgerEditor(null);
     if (!profile) {
@@ -461,12 +477,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setError("");
     try {
       const [details, types, catalog] = await Promise.all([
-        api.getProfileDetails(profile),
-        api.listColumnTypes(),
-        api.getTableCatalog(profile),
+        session.profileDetails(profile).fetch(),
+        session.columnTypes.fetch(),
+        session.tableCatalog(profile).fetch(),
       ]);
-      if (request !== loadRequest.current) return;
-      const typeList: any[] = types.column_types ?? types.columnTypes ?? types ?? [];
+      if (!isCurrent()) return;
+      const registry = types as typeof types & { column_types?: unknown[]; columnTypes?: unknown[] };
+      const typeList = registry.column_types ?? registry.columnTypes ?? (Array.isArray(types) ? types : []);
       const typeMeta: Record<string, any> = {};
       const typeGroups: Record<string, string[]> = {};
       const offeredTypes = new Set<string>();
@@ -500,12 +517,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         .map((candidate: any) => String(candidate.name)))).sort();
       const copyableNames = new Set(copyableTables);
       setCopyAvailableTables(copyableTables);
-      setCopyDependencies(Object.fromEntries((catalog.tables ?? [])
-        .filter((candidate: any) => copyableNames.has(String(candidate.name)))
-        .map((candidate: any) => [String(candidate.name), Array.from(new Set<string>((candidate.depends_on ?? candidate.dependsOn ?? [])
-          .map((dependency: any) => String(typeof dependency === "string" ? dependency : dependency.table_name ?? dependency.tableName ?? ""))
+      setCopyDependencies(Object.fromEntries(catalog
+        .filter((candidate) => copyableNames.has(String(candidate.name)))
+        .map((candidate) => [String(candidate.name), Array.from(new Set<string>((candidate.depends_on ?? candidate.dependsOn ?? [])
+          .map((dependency) => String(typeof dependency === "string" ? dependency : dependency.table_name ?? dependency.tableName ?? ""))
           .filter(Boolean)))])));
-      const detail = table ? (details.tables ?? []).find((t: any) => t.name === table) : null;
+      const detail: any = table ? (details.tables ?? []).find((t) => t.name === table) : null;
       const targets = linkTargetsFromCatalog(catalog, table, !!detail?.global);
       setLinkTargets(targets);
       setExistingProjectionLinks(table ? projectionLinksForTableFromCatalog(catalog, table) : []);
@@ -536,7 +553,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         setError(tr("dynamic-table-table-was-not-found-in-profile", { table: table, profile: profile }));
         return;
       }
-      setSingleEntryTable((catalog.tables ?? []).some((candidate: { name: string; global: boolean }) => candidate.name === "se_periods" && !candidate.global)
+      setSingleEntryTable(catalog.some((candidate) => candidate.name === "se_periods" && !candidate.global)
         ? { profile, table, id: String(detail.id) } : null);
       setRowVersion(detail.row_version ?? detail.rowVersion ?? detail.row_version ?? detail.rowVersion ?? 0);
       setHasData(!!(detail.has_data ?? detail.hasData));
@@ -549,6 +566,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       const rowDisplayColumnNames = new Set<string>(loadedRowDisplayColumns);
       const rawCols: any[] = detail.columns ?? [];
       const structure: any = await api.getTableStructure(profile, table).catch(() => null);
+      if (!isCurrent()) return;
       const cols: DetailColumn[] = rawCols.map((col: any, idx: number) => {
         const b = behaviors[col.name] ?? {};
         const structureColumn = (structure?.columns ?? []).find((candidate: any) => candidate.name === col.name);
@@ -602,19 +620,19 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       ])));
       setFeatureTable({ key: JSON.stringify([profile, table]), catalog_features: detail.catalog_features });
     } catch (e: any) {
-      if (request !== loadRequest.current) return;
+      if (!isCurrent()) return;
       setError(translateError(e));
     } finally {
-      if (request === loadRequest.current) setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   }
 
   useEffect(() => {
-    if (ws.profiles.length === 0) {
-      void api.listProfiles().then((profiles) => ws.setProfiles(profiles)).catch(() => undefined);
+    if (useWorkspace.getState().profiles.length === 0) {
+      void refreshProfiles().catch(() => undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [session]);
 
   useEffect(() => {
     if (!profile && availableProfiles[0]) ws.setSelectedProfile(availableProfiles[0]);
@@ -635,20 +653,20 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   useEffect(() => {
     let cancelled = false;
     setCopyTargetTables([]);
-    if (!copyDestination || copyDestination === NEW_COPY_PROFILE) {
+    if (!session || !copyDestination || copyDestination === NEW_COPY_PROFILE) {
       setCopyTargetLoading(false);
       return;
     }
     setCopyTargetLoading(true);
-    void api.getProfileDetails(copyDestination).then((details: any) => {
-      if (!cancelled) setCopyTargetTables((details.tables ?? []).map((candidate: any) => String(candidate.name)));
+    void session.profileDetails(copyDestination).fetch().then((details) => {
+      if (!cancelled && session.isCurrent()) setCopyTargetTables((details.tables ?? []).map((candidate) => String(candidate.name)));
     }).catch((cause: any) => {
-      if (!cancelled) setCopyError(translateError(cause));
+      if (!cancelled && session.isCurrent()) setCopyError(translateError(cause));
     }).finally(() => {
       if (!cancelled) setCopyTargetLoading(false);
     });
     return () => { cancelled = true; };
-  }, [copyDestination]);
+  }, [copyDestination, session]);
 
   useEffect(() => {
     if (!isGlobalTable) return;
@@ -661,7 +679,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile, table]);
+  }, [profile, table, session]);
 
   function stageColumn() {
     if (!canAddColumn) return;
@@ -868,6 +886,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       if (removals.length > 0 || isRename) {
         const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
         if (res.success) {
+          schemaChanged();
           if (operation === "add") setStaged([]);
           setOk(res.sql || tr("ui-structural-changes-applied"));
           if (isRename && effectiveNewName) ws.setSelectedTable(effectiveNewName, profile);
@@ -876,6 +895,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       } else {
         const res: any = await api.addTableColumns({ profile_name: profile, table_name: table, columns: addColumns, indexes, generated_aliases: [] });
         if (res.success) {
+          schemaChanged();
           setStaged([]);
           setOk(res.sql || tr("ui-columns-added"));
           load();
@@ -922,6 +942,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         setError(response.message ? translateError(response.message) : tr("ui-the-structural-change-was-refused"));
         return;
       }
+      schemaChanged();
       setPhysicalDirty(false);
       setOk(tr("physical-saved"));
       await load();
@@ -971,6 +992,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         expected_row_version: rowVersion,
       });
       if (res.success) {
+        schemaChanged();
         setOk(tr("msg-saved"));
         await load();
       } else setError(res.message ? translateError(res.message) : tr("gui-presentation-save-refused"));
@@ -1003,6 +1025,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         expected_row_version: rowVersion,
       });
       if (res.success) {
+        schemaChanged();
         const savedColumns: string[] = res.row_display_columns ?? res.rowDisplayColumns ?? stagedRowDisplayColumns;
         setRowDisplayColumns(savedColumns);
         setStagedRowDisplayColumns(savedColumns);
@@ -1035,6 +1058,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         expected_row_version: rowVersion,
       });
       if (res.success) {
+        schemaChanged();
         const savedIndexes: string[] = res.indexes ?? stagedTableIndexes;
         setTableIndexes(savedIndexes);
         setStagedTableIndexes(savedIndexes);
@@ -1063,6 +1087,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         expected_row_version: rowVersion,
       });
       if (res.success) {
+        schemaChanged();
         const savedUnique = !!res.unique;
         setColumns((current) => current.map((candidate) => candidate.column_id === column.column_id
           ? { ...candidate, unique: savedUnique }
@@ -1093,6 +1118,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         expected_row_version: rowVersion,
       });
       if (res.success) {
+        schemaChanged();
         const savedRequired = !!res.required;
         setColumns((current) => current.map((candidate) => candidate.column_id === column.column_id
           ? { ...candidate, required: savedRequired }
@@ -1135,6 +1161,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         ledger_postings: draft,
         expected_row_version: rowVersion,
       });
+      schemaChanged();
       if (request !== loadRequest.current) return;
       setColumns((current) => current.map((candidate) => candidate.column_id === column.column_id
         ? { ...candidate, ledger_postings: draft }
@@ -1261,6 +1288,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         expected_row_version: rowVersion,
       });
       if (res.success) {
+        schemaChanged();
         setOk(tr("option-aliases-saved"));
         await load();
       } else {
@@ -1293,6 +1321,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         expected_row_version: rowVersion,
       });
       if (res.success) {
+        schemaChanged();
         setOk(tr("msg-saved"));
         await load();
       } else {
@@ -1332,6 +1361,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     try {
       const res = await api.deleteTable(profile, table, reviewedRevision);
       if (res.success) {
+        schemaChanged();
         setOk(tr("dynamic-table-table-deleted", { table: table }));
         ws.setSelectedTable("", "");
       } else {
@@ -1358,6 +1388,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     try {
       const res: any = await api.deleteProfile(profile);
       if (res.success) {
+        schemaChanged();
         const deletedProfile = profile;
         loadRequest.current += 1;
         const remainingProfiles = ws.profiles.filter((candidate) => candidate !== deletedProfile);
@@ -1369,8 +1400,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         setError("");
         setOk("");
         setDeletedProfileSuccess(deletedProfile);
-        void api.listProfiles().then((profiles) => {
-          ws.setProfiles(profiles);
+        void refreshProfiles().then((profiles) => {
+          if (!profiles || !session?.isCurrent()) return;
           const selectedProfile = useWorkspace.getState().selectedProfile;
           if (!selectedProfile || !profiles.includes(selectedProfile)) {
             ws.setSelectedProfile(profiles[0] ?? "");
@@ -1417,6 +1448,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     try {
       const res: any = await api.copyProfile({ source_profile_name: profile, target_profile_name: copyTarget, table_names: copySelectedTables });
       if (res.success) {
+        schemaChanged();
         const copiedCount = Number(res.tables_copied ?? res.tablesCopied ?? copySelectedTables.length);
         const copiedScripts = Number(res.scripts_copied ?? res.scriptsCopied ?? 0);
         const responseMessage = String(res.message ?? "");
@@ -1429,7 +1461,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         setCopyTargetTables([]);
         setCopyTargetLoading(false);
         setCopyError("");
-        void api.listProfiles().then((profiles) => ws.setProfiles(profiles)).catch(() => undefined);
+        void refreshProfiles().catch(() => undefined);
       } else {
         setCopyError(res.message ? translateError(res.message) : tr("ui-the-copy-was-refused"));
       }
@@ -1495,11 +1527,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       }
       const response = await api.importProfileBlueprint({ ...payload, expected_plan_sha256: blueprintPlan.hash });
       if (!response.success) throw new Error(response.message || tr("blueprint-conflicts"));
+      schemaChanged();
       invalidateModuleConfiguration();
       setBlueprintImportSuccess(true);
       setBlueprintImportSuccessOpen(true);
       setBlueprintSource({ ...blueprintSource, target });
-      void api.listProfiles().then((profiles) => ws.setProfiles(profiles)).catch(() => undefined);
+      void refreshProfiles().catch(() => undefined);
     } catch (error: any) {
       setBlueprintPlan(null);
       setBlueprintImportError(blueprintErrorMessage(error));
@@ -1939,7 +1972,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         </TabsContent>}
 
         {profileSettings && <TabsContent value="modules">
-          <ModuleSettings scope={moduleScope(profile)} onSaved={() => void load()} />
+          <ModuleSettings scope={moduleScope(profile)} onSaved={() => { schemaChanged(); void load(); }} />
         </TabsContent>}
 
         {!profileSettings && (
@@ -1958,6 +1991,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   profile={profile}
                   table={table}
                   onSaved={(revision, expectedRevision) => {
+                    schemaChanged();
                     if (revision !== null) setRowVersion((current) => current === expectedRevision ? revision : current);
                     setOk(tr("msg-saved"));
                   }}

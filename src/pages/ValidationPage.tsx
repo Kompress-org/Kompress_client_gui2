@@ -165,12 +165,14 @@ export default function ValidationPage() {
     try {
       if (applySetName.trim()) {
         const res: any = await api.applySet({ profile_name: profile, table_name: table, data_key: key, set_name: applySetName.trim() });
+        if (res.success && session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
         if (!builderIsActive()) return;
         if (res.success) setOk(tr("ui-validation-saved"));
         else setError(res.message ? translateError(res.message) : tr("ui-the-validation-was-refused"));
       } else {
         const validation = buildValidationPayload();
         const res: any = await api.updateFieldValidation(profile, table, key, validation);
+        if (res.success && session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
         if (!builderIsActive()) return;
         if (res.success) setOk(tr("ui-validation-saved"));
         else setError(res.message ? translateError(res.message) : tr("ui-the-validation-was-refused"));
@@ -187,6 +189,7 @@ export default function ValidationPage() {
     setBusy(true); setError(""); setOk("");
     try {
       const res: any = await api.upsertRule({ profile_name: "", rule: { name, description: description.trim() || undefined, validation } });
+      if (res.success && session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
       if (!builderIsActive()) return;
       if (res.success) { setOk(tr("ui-reusable-rule-saved")); await loadBuilder(); }
       else setError(res.message ? translateError(res.message) : tr("ui-save-failed"));
@@ -208,6 +211,7 @@ export default function ValidationPage() {
           rule_items: ruleNames.map((ruleName, position) => ({ position, name: ruleName, source: { globalRuleName: ruleName } })),
         },
       });
+      if (res.success && session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
       if (!builderIsActive()) return;
       if (res.success) { setOk(tr("ui-validation-set-saved")); await loadBuilder(); }
       else setError(res.message ? translateError(res.message) : tr("ui-save-failed"));

@@ -297,10 +297,6 @@ export default function App() {
     if (!isCurrentGeneration(generation)) return;
     const permissions: { object: string; action: string }[] = Array.isArray(snapshot?.permissions) ? snapshot.permissions : [];
     auth.setPermissions(permissions);
-    // Warm workspace profile so "#" reload doesn't flicker to no-profile
-    const profiles = session.requires_security_setup ? [] : await api.listProfiles().catch(() => resuming ? workspace.profiles : [] as string[]);
-    if (!isCurrentGeneration(generation)) return;
-    workspace.setProfiles(profiles);
     auth.setAuthenticated(true);
   };
 
