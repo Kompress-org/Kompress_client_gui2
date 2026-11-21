@@ -3,7 +3,7 @@ import test from "node:test";
 import { buildRecordFieldDefinitions } from "./recordFields.ts";
 import { CompanionRole, conversionInputLocked } from "../currencyConversion.ts";
 import { carrySourceFromSavedRow } from "./carrySource.ts";
-import { beginNewRow, createEmptyFormState, hasUnsavedChangesBeyondFilterLock, nextRowFromCommitted, resetToEmpty, setFieldValue, type FormStateShape } from "./state.ts";
+import { applyCarryMappings, beginNewRow, createEmptyFormState, hasUnsavedChangesBeyondFilterLock, hasUserEdits, markAutofilled, nextRowFromCommitted, resetToEmpty, setFieldValue, type FormStateShape } from "./state.ts";
 import { currencySourcesOf, layOutMoneyFields } from "./moneyLayout.ts";
 
 test("source currency is laid out after its link without a stored currency column", () => {
@@ -117,4 +117,30 @@ test("hasUnsavedChangesBeyondFilterLock ignores auto-filled locked parent FK on 
 
   state.id = "99";
   assert.equal(hasUnsavedChangesBeyondFilterLock(state), true);
+});
+
+test("a new row the app filled has no user edits until the user changes it", () => {
+  const state = createEmptyFormState("profile", "order_items", [
+    { originalDisplayName: "Order", displayName: "Order", dataKey: "orders_id", dataType: "bigint", isLink: true, isComputed: false },
+    { originalDisplayName: "Note", displayName: "Note", dataKey: "note", dataType: "text", isLink: false, isComputed: false },
+  ]);
+  beginNewRow(state);
+  applyCarryMappings(state, { orders_id: { rule: "copy", source: "id" } }, { id: "42" });
+  markAutofilled(state);
+  assert.equal(state.values[0], "42");
+  assert.equal(state.hasUnsavedChanges, true);
+  assert.equal(hasUserEdits(state), false);
+
+  setFieldValue(state, 1, "typed by user", true);
+  assert.equal(hasUserEdits(state), true);
+
+  setFieldValue(state, 1, "", true);
+  assert.equal(hasUserEdits(state), false);
+
+  setFieldValue(state, 0, "7", true);
+  assert.equal(hasUserEdits(state), true);
+
+  state.id = "99";
+  setFieldValue(state, 0, "42", true);
+  assert.equal(hasUserEdits(state), true);
 });

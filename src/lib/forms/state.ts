@@ -73,6 +73,7 @@ export type FormStateShape = {
   values: string[]; // parallel to fields
   baselineValues: string[];
   hasUnsavedChanges: boolean;
+  autofilledValues?: string[]; // a new row as the app filled it, before the user edits it
   carry: EffectiveCarryRules;
   stickyValues: Record<string, string>; // last typed per dataKey
   lastRowValues: Record<string, string>; // last saved row left
@@ -133,6 +134,22 @@ export function recomputeUnsavedChanges(state: FormStateShape): void {
   state.hasUnsavedChanges = hasCompanyDraft(state.companyQueries) || state.values.some((v, i) => {
     if (state.referenceDisplayFields.has(i) || state.childReferenceFields.has(i) || state.fields[i]?.linkedValue) return false;
     return v !== (state.baselineValues[i] ?? "");
+  });
+}
+
+/** Remembers the new row as the app filled it (filter locks, carry), so leaving it untouched keeps nothing. */
+export function markAutofilled(state: FormStateShape): void {
+  state.autofilledValues = [...state.values];
+}
+
+/** Unsaved changes the user made: a new row still exactly as the app filled it has none. */
+export function hasUserEdits(state: FormStateShape): boolean {
+  if (!state.hasUnsavedChanges) return false;
+  const autofilled = state.autofilledValues;
+  if (state.id || !autofilled || hasCompanyDraft(state.companyQueries)) return true;
+  return state.values.some((v, i) => {
+    if (state.referenceDisplayFields.has(i) || state.childReferenceFields.has(i) || state.fields[i]?.linkedValue) return false;
+    return v !== (autofilled[i] ?? "");
   });
 }
 
@@ -247,6 +264,7 @@ export function beginNewRow(state: FormStateShape): void {
     isCarryWritable(state, state.fields.findIndex((field) => field.dataKey === key))
   ));
   applyCarryMappings(state, mappings, state.lastRowValues);
+  markAutofilled(state);
 }
 
 export function nextRowFromCommitted(committed: FormStateShape): FormStateShape {

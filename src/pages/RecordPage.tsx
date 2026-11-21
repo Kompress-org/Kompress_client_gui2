@@ -49,6 +49,8 @@ import {
   setFieldValue,
   beginNewRow,
   applyCarryMappings,
+  hasUserEdits,
+  markAutofilled,
   pendingLinkHydrations,
   applyLinkHydration,
   resolveGoToDefinition,
@@ -438,7 +440,13 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   /** Leaving a row with edits: Tauri keeps them for the row's tab, as the TUI does. */
   function keepDraft(target: FormStateShape): boolean {
     if (!target.hasUnsavedChanges) return false;
+    const shown = shownKeptRowRef.current;
     shownKeptRowRef.current = null;
+    // Only what the app filled into a new row (gd carry, filter locks): nothing to keep.
+    if (!hasUserEdits(target)) {
+      if (shown) ws.forgetShownRow(buffer.key);
+      return true;
+    }
     const position = recordFilterRef.current || !exactPositionKnown ? 0 : target.currentPosition;
     ws.keepRecordRow(buffer.key, { row: rowOf(target), position, draft: rowDraft(target) });
     return true;
@@ -698,7 +706,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         pendingNewRowRef.current = "";
         pendingCarryRef.current = undefined;
         beginNewRow(next);
-        if (carry) applyCarryMappings(next, carry.mappings, carry.sources);
+        if (carry) { applyCarryMappings(next, carry.mappings, carry.sources); markAutofilled(next); }
         await hydrateLinks(next);
         if (loadGeneration !== loadGenerationRef.current) return;
         if (carriedFilter) {
@@ -852,7 +860,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     const current = formRef.current;
     // A carried new entry would take the place of the one new entry this table keeps.
     if (request.kind === "new" && request.initialCarry
-      && (buffer.kept.some((kept) => kept.row.kind === "new") || (current?.hasUnsavedChanges && !current.id))) {
+      && (buffer.kept.some((kept) => kept.row.kind === "new") || (current && hasUserEdits(current) && !current.id))) {
       setError(tr("msg-unsaved-changes-save-or-discard-first"));
       return;
     }

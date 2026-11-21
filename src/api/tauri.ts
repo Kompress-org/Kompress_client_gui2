@@ -292,7 +292,7 @@ const wireRecordId = (id: RecordId) => String(id);
 
 export type FollowedCurrency = { currency: string; paired: string; clear_amounts: boolean; notice: string | null };
 export type ConversionDefinition = { column: string; target_currency: string; date_column: string };
-export type LedgerPostingDefinition = { link_column: string; target_column: string; date_column: string };
+export type LedgerPostingDefinition = { link_column: string; target_column: string; date_column: string; direction?: number };
 export type RowCurrencyDefinition = { column: string; fill: number; source_link_column: string; source_column: string };
 
 export type Actor = "you" | "accounting_administrator" | "profile_administrator" | "administrator";

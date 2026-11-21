@@ -2120,14 +2120,15 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         links: existingLedgerLinks, targetTables: ledgerTargetTables }).some((option) => option.link !== null));
                     const postsTo = col.ledger_postings.map((posting) => {
                       const target = existingLedgerLinks.find((link) => link.name === posting.link_column)?.target ?? posting.link_column;
-                      return `${target} → ${posting.target_column}${posting.date_column ? ` (${posting.date_column})` : ""}`;
+                      const sign = posting.direction === 1 ? "− " : "";
+                      return `${sign}${target} → ${posting.target_column}${posting.date_column ? ` (${posting.date_column})` : ""}`;
                     });
                     const draft = ledgerEditor?.columnId === col.column_id ? ledgerEditor.postings : null;
                     const postingsChanged = draft !== null && (draft.length !== col.ledger_postings.length
                       || draft.some((posting, index) => {
                         const saved = col.ledger_postings[index];
                         return posting.link_column !== saved.link_column || posting.target_column !== saved.target_column
-                          || posting.date_column !== saved.date_column;
+                          || posting.date_column !== saved.date_column || (posting.direction ?? 0) !== (saved.direction ?? 0);
                       }));
                     return (
                       <div

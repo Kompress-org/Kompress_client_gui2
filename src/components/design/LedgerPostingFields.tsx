@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 export const POSTABLE_TYPES = new Set(["int", "bigint", "numeric", "money", "boolean", "text"]);
 
 const INTEGER_TYPES = new Set(["int", "bigint"]);
+const QUANTITY_TYPES = new Set(["int", "bigint", "numeric", "money"]);
 
 /** Whether a column of `source` type can post into `target`. Only narrows the
  * choices offered; the server decides what it accepts. */
@@ -143,6 +144,7 @@ export function LedgerPushTargets({ column, onChange, links, targetTables, onAdd
     .filter((option) => option.link !== null || !!onAddLink);
   const value = column.ledger_postings ?? [];
   const needsDate = sourceType === "text";
+  const isQuantity = QUANTITY_TYPES.has(sourceType);
   const offered = (posting: LedgerPostingDefinition) => options.some((option) => option.key === postingKey(posting))
     && (needsDate ? dates.includes(posting.date_column) : !posting.date_column);
   const postings = value.filter(offered);
@@ -150,11 +152,17 @@ export function LedgerPushTargets({ column, onChange, links, targetTables, onAdd
   // Drop choices no longer offered (a link or date column was removed).
   useEffect(() => { if (postings.length !== value.length) onChange(postings); }, [postings, value, onChange]);
 
-  const posting = (key: string, date_column = needsDate ? dates[0] ?? "" : ""): LedgerPostingDefinition | null => {
+  const posting = (
+    key: string,
+    date_column = needsDate ? dates[0] ?? "" : "",
+    direction = 0,
+  ): LedgerPostingDefinition | null => {
     const option = options.find((candidate) => candidate.key === key);
     if (!option) return null;
     const linkColumn = option.link ?? onAddLink?.(option.table);
-    return linkColumn === undefined ? null : { link_column: linkColumn, target_column: option.target, date_column };
+    return linkColumn === undefined
+      ? null
+      : { link_column: linkColumn, target_column: option.target, date_column, direction: isQuantity ? direction : 0 };
   };
   const unused = options.filter((option) => !postings.some((existing) => postingKey(existing) === option.key));
   const replace = (index: number, next: LedgerPostingDefinition | null) => {
@@ -166,8 +174,17 @@ export function LedgerPushTargets({ column, onChange, links, targetTables, onAdd
     <p className="text-sm text-muted-foreground">{tr("builder-push")}</p>
     {reason && <p className="text-sm text-destructive-text">{reason}</p>}
     {postings.map((current, index) => <div key={postingKey(current)} className="flex flex-wrap items-center gap-2">
-      <LedgerPicker value={postingKey(current)} disabled={disabled} onPick={(key) => replace(index, posting(key, current.date_column))}
+      <LedgerPicker value={postingKey(current)} disabled={disabled}
+        onPick={(key) => replace(index, posting(key, current.date_column, current.direction ?? 0))}
         options={options.filter((option) => option.key === postingKey(current) || unused.includes(option))} />
+      {isQuantity && <Select value={String(current.direction ?? 0)} disabled={disabled}
+        onValueChange={(next) => replace(index, { ...current, direction: next === "1" ? 1 : 0 })}>
+        <SelectTrigger className="w-auto min-w-28"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="0">{tr("builder-posting-add")}</SelectItem>
+          <SelectItem value="1">{tr("builder-posting-subtract")}</SelectItem>
+        </SelectContent>
+      </Select>}
       {needsDate && <>
         <span className="text-sm text-muted-foreground">{tr("builder-posting-date")}</span>
         <Select value={current.date_column} disabled={disabled} onValueChange={(date_column) => replace(index, { ...current, date_column })}>
