@@ -18,7 +18,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, temporalInputType, formatTemporal } from "@/lib/temporal";
 import { translate as tr, translateError, translateAccountingDescription } from "@/i18n";
-import { lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type SearchField } from "@/api/tauri";
@@ -2611,7 +2611,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         <section className="record-fields-pane">
           <div className="record-fields-scroll">
             {filterEntry ? (
-              <div className="record-fields" data-wide={filterEntry.length > 24 || undefined}>
+              <div className="record-fields" data-wide={filterEntry.length > 24 || undefined}
+                style={{ "--record-rows": Math.ceil(filterEntry.length / 2) } as CSSProperties}>
                 {filterEntry.map((slot, index) => {
                   const field = form!.fields[slot.fieldIndex];
                   return (
@@ -2648,7 +2649,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                 {busy ? tr("common-loading") : tr("msg-no-fields")}
               </Placeholder>
             ) : (
-              <div ref={recordFieldsRef} className="record-fields" data-wide={fieldViews.length > 24 || undefined}>
+              <div ref={recordFieldsRef} className="record-fields" data-wide={fieldViews.length > 24 || undefined}
+                style={{ "--record-rows": Math.ceil(fieldViews.filter((f) => !hiddenPhoneExtension(form.fields, form.values, f.index, active, semanticKindFor)).length / 2) } as CSSProperties}>
                 {fieldViews.map((f) => {
                   if (form && hiddenPhoneExtension(form.fields, form.values, f.index, active, semanticKindFor)) return null;
                   const override = form.scriptOverrides?.[f.def.dataKey];

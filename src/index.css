@@ -792,9 +792,18 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
   font-family: var(--font-mono);
 }
 
+/* Two columns fill top to bottom: the first half of the fields on the left, the rest on the right. */
 @container (min-width: 60rem) {
   .record-fields[data-wide="true"] {
     grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+    grid-template-rows: repeat(var(--record-rows), auto);
+    grid-auto-flow: column;
+  }
+
+  .record-fields[data-wide="true"] > .record-field-row {
+    display: grid;
+    grid-column: span 2;
+    grid-template-columns: subgrid;
   }
 }
 
