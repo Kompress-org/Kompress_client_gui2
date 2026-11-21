@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use tui_canvas::canvas::state::SelectionState;
 use tui_canvas::{
     ActionResult, AppMode, CanvasAction, CanvasKeybindingProfile,
-    ComputedContext, ComputedProvider, CursorColumnPlacement, DataProvider, FieldVisibility,
+    CursorColumnPlacement, DataProvider, FieldVisibility,
     FieldVisibilityContext, PhoneNumberCountry, PhoneNumberField, PhoneNumberFieldGroup,
 };
 use tui_canvas::TextFormState;
@@ -216,22 +216,6 @@ impl DataProvider for GuiRecordForm {
     }
 }
 
-struct RecordComputedFields(Vec<bool>);
-
-impl ComputedProvider for RecordComputedFields {
-    fn handles_field(&self, field_index: usize) -> bool {
-        self.0[field_index]
-    }
-
-    fn field_dependencies(&self, _field_index: usize) -> Vec<usize> {
-        Vec::new()
-    }
-
-    fn compute_field(&mut self, context: ComputedContext<'_>) -> String {
-        context.field_values[context.target_field].to_owned()
-    }
-}
-
 fn sync_entry<'a>(
     entry: Entry<'a, u64, RecordFormEntry>,
     sync: RecordFormSync,
@@ -249,16 +233,9 @@ fn sync_entry<'a>(
             entry.into_mut()
         }
         entry => {
-            let computed = RecordComputedFields(
-                sync.fields
-                    .iter()
-                    .map(|field| field.script_computed)
-                    .collect(),
-            );
             let provider = GuiRecordForm::new(sync.fields, sync.values, &sync.phone_country);
             let mut editor = TextFormState::new(provider);
             editor.set_keybindings(profile.current().clone());
-            editor.register_computed_provider(&computed);
             editor.place_cursor(sync.active, CursorColumnPlacement::Start);
             return Ok(entry
                 .insert_entry(RecordFormEntry {
@@ -393,8 +370,10 @@ mod tests {
     use tui_canvas::BuiltinCanvasKeybindingPreset;
 
     const OFFICE: usize = 1;
+    const DERIVED: usize = 3;
     const MOBILE: usize = 4;
     const NOTE: usize = 5;
+    const SUMMARY: usize = 6;
 
     fn sync() -> RecordFormSync {
         let fields = [
@@ -442,19 +421,34 @@ mod tests {
     }
 
     #[test]
-    fn vim_navigation_skips_hidden_extensions_and_script_computed_fields() {
+    fn vim_navigation_skips_hidden_extensions_but_stops_on_script_computed_fields() {
         let mut entries = HashMap::new();
         let profile = BuiltinCanvasKeybindingPreset::Vim.profile();
         let entry = sync_entry(entries.entry(1), sync(), &profile).unwrap();
 
         assert_eq!(key(entry, "g").outcome, Outcome::Pending);
         assert_eq!(key(entry, "g").field, OFFICE);
+        assert_eq!(key(entry, "j").field, DERIVED);
         assert_eq!(key(entry, "j").field, MOBILE);
+        assert_eq!(key(entry, "k").field, DERIVED);
         assert_eq!(key(entry, "k").field, OFFICE);
-        assert_eq!(key(entry, "G").field, NOTE);
+        assert_eq!(key(entry, "G").field, SUMMARY);
         let bottom = key(entry, "j");
         assert_eq!(bottom.outcome, Outcome::Consumed);
-        assert_eq!(bottom.field, NOTE);
+        assert_eq!(bottom.field, SUMMARY);
+    }
+
+    #[test]
+    fn script_computed_field_keeps_its_value() {
+        let mut entries = HashMap::new();
+        let profile = BuiltinCanvasKeybindingPreset::Vim.profile();
+        let mut initial = sync();
+        initial.active = DERIVED;
+        let entry = sync_entry(entries.entry(1), initial, &profile).unwrap();
+
+        assert_eq!(key(entry, "x").values[DERIVED], "derived");
+        assert_eq!(key(entry, "d").outcome, Outcome::Pending);
+        assert_eq!(key(entry, "w").values[DERIVED], "derived");
     }
 
     #[test]
