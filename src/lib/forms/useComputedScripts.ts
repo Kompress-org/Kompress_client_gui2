@@ -3,7 +3,7 @@ import { api } from "../../api/tauri";
 import { translateError } from "../../i18n";
 import { recomputeUnsavedChanges, type FormStateShape } from "./state";
 import type { FormTableScript } from "./scripts";
-import { applyScriptPreview, ComputedScriptRunner, scriptPreviewInput, type ScriptPreviewBridge } from "./computedScripts";
+import { applyScriptPreview, ComputedScriptRunner, keepCleanAfterPreview, scriptPreviewInput, type ScriptPreviewBridge } from "./computedScripts";
 
 export const recordScriptPreviewBridge: ScriptPreviewBridge = {
   prepare: (input) => api.prepareRecordScriptPreview(input.profileName, input.tableName, input.rowId, input.rowData),
@@ -26,6 +26,9 @@ export function useComputedScripts(
   const hydrationKey = input?.hydrationKey;
   const latestKey = useRef<string | undefined>(undefined);
   latestKey.current = enabled ? key : undefined;
+  // Leaving a field changes only the delay: the calculation it flushed keeps running.
+  const delayRef = useRef(delay);
+  delayRef.current = delay;
 
   useEffect(() => {
     setError("");
@@ -36,15 +39,18 @@ export function useComputedScripts(
         setForm((previous) => {
           if (!previous) return previous;
           const next = applyScriptPreview(previous, scripts, scope, input, updates);
-          if (next !== previous) recomputeUnsavedChanges(next);
+          if (next !== previous) {
+            keepCleanAfterPreview(previous, next);
+            recomputeUnsavedChanges(next);
+          }
           return next;
         });
-      }, (cause) => { if (latestKey.current === input.key) setError(translateError(cause)); }, delay);
+      }, (cause) => { if (latestKey.current === input.key) setError(translateError(cause)); }, delayRef.current);
     }
     return () => current.cancel();
     // Computed outputs do not change these keys and must not schedule another run.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, hydrationKey, scope, enabled, delay, setForm]);
+  }, [key, hydrationKey, scope, enabled, setForm]);
 
   return { error, flush: () => runner.current?.flush() };
 }

@@ -68,7 +68,7 @@ export function initializeScriptOverrides(form: OverrideFields, scripts: readonl
   }
 }
 
-export const SCRIPT_RECOMPUTE_DELAY = 500;
+export const SCRIPT_RECOMPUTE_DELAY = 150;
 
 type ScriptForm = Pick<FormStateShape, "profileName" | "tableName" | "id" | "rowRevision" | "fields" | "values" | "scriptOverrides">;
 
@@ -134,6 +134,16 @@ export function applyScriptPreview(
   applyScriptUpdates(next, updates);
   return next.values.some((value, index) => value !== form.values[index])
     || JSON.stringify(next.scriptOverrides ?? {}) !== JSON.stringify(form.scriptOverrides ?? {}) ? next : form;
+}
+
+/**
+ * A row without edits stays without edits when its read-only calculated fields
+ * show a newer result: the user changed nothing to save.
+ */
+export function keepCleanAfterPreview(previous: Pick<FormStateShape, "hasUnsavedChanges" | "values">, next: Pick<FormStateShape, "fields" | "values" | "baselineValues">): void {
+  if (previous.hasUnsavedChanges) return;
+  next.baselineValues = next.baselineValues.map((value, index) =>
+    next.fields[index]?.isComputed && next.values[index] !== previous.values[index] ? next.values[index] : value);
 }
 
 export function applyScriptUpdates(form: OverrideFields, updates: Record<string, string>): void {

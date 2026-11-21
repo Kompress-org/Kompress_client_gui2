@@ -90,6 +90,7 @@ import { AccountingRecordTools } from "@/components/records/AccountingRecordTool
 import { LedgerLineTable, LedgerTotals, type LedgerLine } from "@/components/accounting/LedgerLines";
 import { RefreshIcon } from "@/components/layout/RefreshButton";
 import { saveOperation } from "@/lib/forms/saveOperation";
+import { recordRefreshDecision } from "@/lib/forms/recordRefresh";
 import { PostingTemplateDialog } from "@/components/accounting/PostingTemplateDialog";
 import { CurrencySourceNotice } from "@/components/records/CurrencySourceNotice";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/lib/forms/moneyLayout";
@@ -101,6 +102,7 @@ import { tableCapabilities } from "@/lib/authz";
 import { uiText } from "@/lib/uiText";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
+import type { RecordGridMetadata } from "@/components/records/grid/RecordGridView";
 
 const RecordGridView = lazy(() => import("@/components/records/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
 
@@ -155,6 +157,22 @@ type ConflictState = {
   review: StaleSaveReview;
   choices: Partial<Record<string, ConflictChoice>>;
   resolvedLinks: FormStateShape["resolvedLinks"];
+};
+
+/** A table's layout, scripts, checks and carry rules; reloading a row reuses them. */
+type RecordMetadata = {
+  key: string;
+  complete: boolean;
+  structure: any;
+  details: any;
+  scripts: FormTableScript[];
+  rawValidations: FieldValidation[];
+  carry: FormStateShape["carry"];
+  accountingTable: AccountingTable | undefined;
+  hasConversion: boolean;
+  hasLedger: boolean;
+  currencySources: CurrencySource[];
+  ownerProfile: string;
 };
 
 function snapshotFieldKeys(form: FormStateShape): string[] {
@@ -229,13 +247,16 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const [navigationConfigPath, setNavigationConfigPath] = useState("");
 
   const [form, setForm] = useState<FormStateShape | null>(null);
+  const metadataRef = useRef<RecordMetadata | null>(null);
   const [pricingLinks, setPricingLinks] = useState<{ key: string; values: Record<string, { id: string; version: string }> }>({ key: "", values: {} });
   const pricingCatalog = usePricingCatalog(profile, !!form?.fields.some((field) => field.catalogReference));
   useEffect(() => useCarryRulesUpdate.subscribe(({ latest }) => {
     if (!latest || latest.serverId !== auth.serverId || latest.userId !== auth.userId) return;
+    const cached = metadataRef.current;
+    if (cached && cached.ownerProfile === latest.profile && table === latest.table) metadataRef.current = { ...cached, carry: latest.carry };
     setForm((current) => current && current.ownerProfile === latest.profile && current.tableName === latest.table
       ? { ...current, carry: latest.carry } : current);
-  }), [auth.serverId, auth.userId]);
+  }), [auth.serverId, auth.userId, table]);
   useEffect(() => {
     if (form && isActive) rememberCarryForm(auth.serverId, auth.userId, form);
   }, [auth.serverId, auth.userId, form, isActive]);
@@ -324,6 +345,11 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const editingRef = useRef(editing);
   editingRef.current = editing;
   const loadGenerationRef = useRef(0);
+  // Saved rows changed in some buffer since this one last loaded its row.
+  const recordDataRevision = ws.recordDataRevision;
+  const lastSeenDataRevisionRef = useRef(recordDataRevision);
+  const childCountRevisionRef = useRef(recordDataRevision);
+  const [childCountRefresh, setChildCountRefresh] = useState(0);
   const journalRequestRef = useRef(0);
   const pendingNewRowRef = useRef("");
   const pendingCarryRef = useRef<InitialCarry | undefined>(undefined);
@@ -353,7 +379,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const archiveBlockedReason = archiveGuard({ viewingArchived, dirty });
   const recordAccess = tableCapabilities(auth.permissions, profile, table);
   const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
-    form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current]),
+    form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]),
     !!form && isActive && viewMode === "form" && !busy && !viewingArchived,
     fieldEditing === null ? 0 : SCRIPT_RECOMPUTE_DELAY, setForm,
   );
@@ -366,6 +392,12 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     setError(message);
     ws.updateRecordBuffer(buffer.key, { saveError: message });
     setVisitedFields(new Set(formRef.current?.fields.map((_, index) => index)));
+  }
+
+  /** Other buffers reload what this one saved; this one already shows it. */
+  function announceRecordWrite() {
+    ws.bumpRecordDataRevision();
+    lastSeenDataRevisionRef.current = useWorkspace.getState().recordDataRevision;
   }
 
   function forgetVisitedFields() {
@@ -413,6 +445,11 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       ws.updateRecordBuffer(buffer.key, { saveError: "" });
       setEditing(false);
       if (form.hasUnsavedChanges) void loadRecord(form.id || undefined);
+    } else if (viewMode === "grid" && nextView === "form") {
+      // Rows saved in the grid show in the form at once; a blank new row stays.
+      const current = formRef.current;
+      if (current?.id && !current.hasUnsavedChanges) void loadRecord(current.id, true);
+      else if (current && !current.id && !current.hasUnsavedChanges) void refreshNavigationTotal();
     }
     setViewMode(nextView);
     nav(`/record?view=${nextView}`, { replace: true });
@@ -506,7 +543,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         const values = [...current.values];
         references.forEach((reference, index) => {
           const count = counts?.[index]?.count;
-          values[reference.index] = !id ? "empty" : !counts ? "…" : count === "0" ? "empty" : count ?? "?";
+          // A recount keeps the shown count until the new one arrives.
+          values[reference.index] = !id ? "empty" : !counts ? current.values[reference.index] || "…" : count === "0" ? "empty" : count ?? "?";
         });
         return { ...current, values };
       });
@@ -517,14 +555,17 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         .then(apply, () => apply(references.map(() => ({ error: tr("ui-message-c582f93f4ef0") }))));
     }
     return () => { cancelled = true; };
-  }, [form?.id, form?.rowRevision, form?.fields, form?.resolvedLinks]);
+  }, [form?.id, form?.rowRevision, form?.fields, form?.resolvedLinks, childCountRefresh]);
 
   async function hydrateLinks(next: FormStateShape) {
     hydrateSavedLinks(next);
     const pendings = pendingLinkHydrations(next);
-    for (const p of pendings) {
+    const responses = await Promise.all(pendings.map((p) => api.getRecord(profile, p.tableName, p.id).catch(() => null)));
+    pendings.forEach((p, index) => {
+      const res: any = responses[index];
+      // A failed link stays as its bare id — same as TUI fallback.
+      if (!res) return;
       try {
-        const res: any = await api.getRecord(profile, p.tableName, p.id);
         const data: Record<string, string> = res.row?.data ?? res.data ?? {};
         const configuredColumns = next.fields[p.fieldIndex].linkDisplayColumns ?? [];
         const parts: string[] = res.row_display_values ?? res.rowDisplayValues
@@ -535,27 +576,68 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       } catch {
         // leave as bare id — same as TUI fallback
       }
-    }
+    });
     recomputeUnsavedChanges(next);
   }
 
+  async function loadTableMetadata(key: string): Promise<RecordMetadata> {
+    let complete = true;
+    const [structure, details, scriptsRes, validationRes, carryRules] = await Promise.all([
+      api.getTableStructure(profile, table).catch(() => { complete = false; return { columns: [] } as any; }),
+      api.getProfileDetails(profile, ws.selectedProfile || profile).catch(() => { complete = false; return null as any; }),
+      api.getTableScripts(profile, table).catch(() => { complete = false; return { scripts: [] } as any; }),
+      api.getTableValidation(profile, table).catch(() => { complete = false; return { fields: [] } as any; }),
+      api.getCarryRules(profile, table),
+    ]);
+    const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
+    const tableDetail = (details?.tables ?? []).find((t: any) => t.name === table);
+    const metadataHasLedger = (tableDetail?.columns ?? []).some((column: any) => {
+      const fieldType = String(column.field_type ?? column.fieldType ?? "").trim().toUpperCase();
+      return fieldType === "ACCOUNTING";
+    });
+    const accountingBehavior = Object.values(tableDetail?.column_behaviors ?? {}).some((behavior: any) =>
+      String(behavior.generated_from ?? "").toLowerCase() === "accounting");
+    return {
+      key,
+      complete,
+      structure,
+      details,
+      scripts: formScriptsFromResponse(scriptsRes),
+      rawValidations: (validationRes.fields ?? validationRes.validations ?? []) as any[],
+      carry: { effective: carryRules.effective, defaults_changed: carryRules.defaults_changed },
+      accountingTable: accountingTables(details, profile).find((candidate) => candidate.name === table),
+      hasConversion: hasMoneyConversion(cols),
+      hasLedger: metadataHasLedger || accountingBehavior,
+      currencySources: currencySourcesOf(structure),
+      ownerProfile: tableDetail?.global ? tableDetail.profile_name ?? tableDetail.profileName ?? profile : profile,
+    };
+  }
+
   // The current row stays on screen until the next one is ready, so loading never blanks the page.
-  async function loadRecord(exact?: string | ExactRecordTarget, keepCursor = false) {
-    setSaveConfirmation(null);
+  // A reload reuses the table's metadata; only Refresh fetches it again. A silent reload
+  // changes nothing on screen until its row is ready, and gives way to any edit begun meanwhile.
+  async function loadRecord(exact?: string | ExactRecordTarget, keepCursor = false, options: { reloadMetadata?: boolean; silent?: boolean; afterWrite?: boolean } = {}) {
+    const { silent = false, afterWrite = false } = options;
+    if (!silent) setSaveConfirmation(null);
     if (!profile || !table) return;
     const target = typeof exact === "string" ? exactRecordTarget(profile, table, exact) : exact;
     const exactRecordId = target?.id;
     const requestedVersion = target?.version;
     const loadGeneration = ++loadGenerationRef.current;
-    setStatusHint("");
-    setBusy(true);
-    setError("");
-    setConflictState(null);
-    setConflictReady(false);
-    setViewingArchived(false);
-    setArchivedVersion(null);
-    setEditing(false);
-    setFieldEditing(null);
+    const revisionAtStart = useWorkspace.getState().recordDataRevision;
+    const metadataKey = JSON.stringify([profile, table, ws.selectedProfile]);
+    const cachedMetadata = !options.reloadMetadata && metadataRef.current?.key === metadataKey ? metadataRef.current : null;
+    if (!silent) {
+      setStatusHint("");
+      setBusy(true);
+      setError("");
+      setConflictState(null);
+      setConflictReady(false);
+      setViewingArchived(false);
+      setArchivedVersion(null);
+      setEditing(false);
+      setFieldEditing(null);
+    }
     const shown = formRef.current;
     if (shown && (shown.profileName !== profile || shown.tableName !== table)) {
       setForm(null);
@@ -564,36 +646,34 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       setTableHasConversion(false);
       clearCommittedRowLedger();
     }
-    setLedgerFullscreen(false);
-    setLedgerSearch("");
+    if (!silent) {
+      setLedgerFullscreen(false);
+      setLedgerSearch("");
+    }
     try {
       const loadSelectedRecord = async () => {
         if (requestedVersion) return api.getRecordVersion(profile, table, exactRecordId!, requestedVersion);
         if (!exactRecordId) return api.getLastRecord(profile, table, navigationMode);
         return api.getRecordForNavigation(profile, table, exactRecordId, navigationMode);
       };
-      const [loaded, structure, details, scriptsRes, validationRes] = await Promise.all([
+      const [loaded, metadata] = await Promise.all([
         loadSelectedRecord(),
-        api.getTableStructure(profile, table).catch(() => ({ columns: [] }) as any),
-        api.getProfileDetails(profile, ws.selectedProfile || profile).catch(() => null as any),
-        api.getTableScripts(profile, table).catch(() => ({ scripts: [] }) as any),
-        api.getTableValidation(profile, table).catch(() => ({ fields: [] }) as any),
+        cachedMetadata ?? loadTableMetadata(metadataKey),
       ]);
       if (loadGeneration !== loadGenerationRef.current) return;
-      const nextAccountingTable = accountingTables(details, profile).find((candidate) => candidate.name === table);
-      setAccountingTable(nextAccountingTable);
-      const scripts = formScriptsFromResponse(scriptsRes);
+      if (!cachedMetadata) metadataRef.current = metadata.complete ? metadata : null;
+      const { structure, details, scripts, rawValidations } = metadata;
+      setAccountingTable(metadata.accountingTable);
       setTableScripts(scripts);
       // Build validation set — mirrors `UiService::load_table_view` + `build_form_validation_set`
       // Fetch raw validations first to shape defs, then build per-field map once defs are known.
-      const rawValidations: FieldValidation[] = (validationRes.fields ?? validationRes.validations ?? []) as any[];
       const row = loaded.row ?? loaded.data ?? loaded;
       const data: Record<string, string> = row?.data ?? row ?? {};
       const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
       // The link field already shows all its display columns, so they get no rows of their own here.
       const defs = layOutMoneyFields(buildRecordFieldDefinitions(cols, details, table, scripts).filter((def) => !def.dataKey.startsWith("__link_display_")), structure);
-      setTableHasConversion(hasMoneyConversion(cols));
-      const loadedCurrencySources = currencySourcesOf(structure);
+      setTableHasConversion(metadata.hasConversion);
+      const loadedCurrencySources = metadata.currencySources;
       setCurrencySources(loadedCurrencySources);
       // Build per-field validation map and store for pre-save checks
       const validationSet = buildFormValidationSet(defs.map((d) => ({ dataKey: d.dataKey, dataType: d.dataType })), rawValidations);
@@ -620,20 +700,12 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         });
       } catch {}
       const tableDetail = (details?.tables ?? []).find((t: any) => t.name === table);
-      const metadataHasLedger = (tableDetail?.columns ?? []).some((column: any) => {
-        const fieldType = String(column.field_type ?? column.fieldType ?? "").trim().toUpperCase();
-        return fieldType === "ACCOUNTING";
-      });
-      const accountingBehavior = Object.values(tableDetail?.column_behaviors ?? {}).some((behavior: any) =>
-        String(behavior.generated_from ?? "").toLowerCase() === "accounting");
-      setTableHasLedger(metadataHasLedger || accountingBehavior || journalIdFromRecordResponse(loaded) !== null);
+      setTableHasLedger(metadata.hasLedger || journalIdFromRecordResponse(loaded) !== null);
       if (tableDetail?.global) {
         next.isGlobal = true;
         next.ownerProfile = tableDetail.profile_name ?? tableDetail.profileName ?? profile;
       }
-      const { effective, defaults_changed } = await api.getCarryRules(profile, table);
-      next.carry = { effective, defaults_changed };
-      if (loadGeneration !== loadGenerationRef.current) return;
+      next.carry = metadata.carry;
 
       for (let i = 0; i < defs.length; i++) {
         const dk = defs[i].dataKey;
@@ -647,6 +719,12 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       const idNum = Number.isSafeInteger(numericId) ? numericId : 0;
       next.id = normalizedId ?? "";
       next.rowRevision = Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0) || 0;
+      // The same row keeps its counts on screen until they are counted again.
+      if (next.id && shown?.id === next.id && shown.profileName === profile && shown.tableName === table) {
+        next.childReferenceFields.forEach((index) => {
+          if (shown.fields[index]?.dataKey === next.fields[index].dataKey) next.values[index] = shown.values[index];
+        });
+      }
       const numericLastId = Number(loaded.last_id ?? loaded.lastId ?? idNum ?? 0);
       const lastIdNum = Number.isSafeInteger(numericLastId) ? numericLastId : 0;
       const fallbackTotal = Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 0;
@@ -699,6 +777,24 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         } else {
           next.totalCount = shown?.totalCount ?? 0;
           next.currentPosition = shown?.id && shown.id === next.id ? shown.currentPosition : 0;
+          if (afterWrite && next.id) {
+            // A saved row may have entered or left the matches: count them again and
+            // look for it at its old place, or at the end where a new row lands.
+            try {
+              const matched: any = await api.getFilteredRecord(profile, table, filter.query, filter.fields, 0);
+              if (loadGeneration !== loadGenerationRef.current) return;
+              const total = navigationBounds(matched, { current: 1, total: 0 }).total;
+              const offset = next.currentPosition > 0 && next.currentPosition <= total ? next.currentPosition - 1 : total - 1;
+              const found: any = offset === 0 ? matched : offset > 0 ? await api.getFilteredRecord(profile, table, filter.query, filter.fields, offset) : null;
+              if (loadGeneration !== loadGenerationRef.current) return;
+              const foundRow = found?.row ?? found;
+              const foundData = foundRow?.data ?? found?.data ?? foundRow ?? {};
+              next.totalCount = total;
+              next.currentPosition = normalizeRecordId(foundData.id ?? foundRow?.id) === next.id ? offset + 1 : 0;
+            } catch {
+              if (loadGeneration !== loadGenerationRef.current) return;
+            }
+          }
         }
         next.activeFilter = { freeQuery: filter.query, lockedValues: { ...(filter.lockedValues ?? {}) } };
       } else {
@@ -728,7 +824,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         setEditing(false);
       } else if (!next.id) {
         beginNewRow(next);
-        setEditing(false);
+        if (!silent) setEditing(false);
       } else {
         next.resolvedLinks = recordResolvedLinks(loaded);
         initializeScriptOverrides(next, scripts, loaded);
@@ -736,8 +832,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         await hydrateLinks(next);
         if (loadGeneration !== loadGenerationRef.current) return;
         recomputeUnsavedChanges(next);
-        setEditing(false);
+        if (!silent) setEditing(false);
       }
+      if (silent && (loadGeneration !== loadGenerationRef.current || editingRef.current || formRef.current?.hasUnsavedChanges || formRef.current?.id !== shown?.id)) return;
       currencyGeneration.current += 1;
       seenCurrencySources.current = {};
       for (const source of loadedCurrencySources) {
@@ -747,6 +844,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       }
       setCurrencyNotice(null);
       setForm(next);
+      lastSeenDataRevisionRef.current = Math.max(lastSeenDataRevisionRef.current, revisionAtStart);
       setViewingArchived(!!requestedVersion);
       setArchivedVersion(requestedVersion ?? null);
       if (next.id && !requestedVersion) setCommittedRowLedger(loaded, next.id, next.rowRevision);
@@ -758,14 +856,38 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         forgetVisitedFields();
       }
     } catch (e: any) {
-      if (loadGeneration === loadGenerationRef.current) {
+      // A failed silent reload leaves the shown row as it was.
+      if (loadGeneration === loadGenerationRef.current && !silent) {
         setForm(null);
         clearCommittedRowLedger();
         ws.clearRememberedRecord(profile, table);
         setError(translateError(e));
       }
     } finally {
-      if (loadGeneration === loadGenerationRef.current) setBusy(false);
+      if (loadGeneration === loadGenerationRef.current && !silent) setBusy(false);
+    }
+  }
+
+  /** Rows saved elsewhere move only the row count here; the shown row stays as it is. */
+  async function refreshNavigationTotal() {
+    const shown = formRef.current;
+    if (!shown || !profile || !table) return;
+    const filter = recordFilterRef.current;
+    const revision = useWorkspace.getState().recordDataRevision;
+    const generation = loadGenerationRef.current;
+    try {
+      const response: any = filter
+        ? await api.getFilteredRecord(profile, table, filter.query, filter.fields, 0)
+        : await api.getLastRecord(profile, table, navigationMode);
+      if (generation !== loadGenerationRef.current) return;
+      const lastId = Number(response?.last_id ?? response?.lastId);
+      const total = navigationBoundsFromResponse(response)?.total ?? (!filter && Number.isSafeInteger(lastId) && lastId >= 0 ? lastId : null);
+      if (total === null) return;
+      setForm((current) => !current || current.id !== shown.id || current.profileName !== shown.profileName || current.tableName !== shown.tableName || current.totalCount === total ? current
+        : { ...current, totalCount: total, currentPosition: current.id ? current.currentPosition : total > 0 ? total + 1 : 1 });
+      lastSeenDataRevisionRef.current = Math.max(lastSeenDataRevisionRef.current, revision);
+    } catch {
+      // The count stays as it was; the next change counts again.
     }
   }
 
@@ -900,6 +1022,31 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy, form, buffer.kept, viewingArchived, viewMode]);
+
+  // Rows saved in any buffer show here without Refresh. Edits are never replaced:
+  // a row with edits refreshes only its counts, and a busy form waits until idle.
+  const refreshDecision = recordRefreshDecision({
+    shown: viewMode === "form", editing, fieldEditing: fieldEditing !== null, busy, saving: !!buffer.saving,
+    conflict: conflictState !== null, viewingArchived, filterEntry: filterEntry !== null, linkPickerOpen,
+    confirmOpen: confirmDelete || confirmArchive, shownKeptRow: shownKeptRowRef.current !== null, unsaved: dirty,
+  });
+  useEffect(() => {
+    const current = formRef.current;
+    if (!isActive || !current || recordDataRevision === lastSeenDataRevisionRef.current) return;
+    if (refreshDecision === "childCounts") {
+      if (childCountRevisionRef.current === recordDataRevision) return;
+      childCountRevisionRef.current = recordDataRevision;
+      setChildCountRefresh((count) => count + 1);
+      return;
+    }
+    if (refreshDecision !== "reload") return;
+    const filter = recordFilterRef.current;
+    if (filter && current.id && current.currentPosition > 0) void loadFilteredRecord(filter, current.currentPosition - 1, false, { silent: true });
+    else if (current.id) void loadRecord(exactRecordTarget(profile, table, current.id) ?? current.id, true, { silent: true });
+    // A blank new row stays; only its place among the rows moves.
+    else void refreshNavigationTotal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive, recordDataRevision, refreshDecision]);
 
   // A table bound to the eshop first receives the shop's changes, so editing
   // starts from current data. Saving is still guarded by the shop's version.
@@ -1233,8 +1380,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     if (!current) return;
     setAccountingRefresh((value) => value + 1);
     if (recordFilter && current.id && current.currentPosition > 0) void loadFilteredRecord(recordFilter, current.currentPosition - 1);
-    else if (current.id) void loadRecord(current.id, true);
-    else if (current.totalCount === 0) void loadRecord();
+    else if (current.id) void loadRecord(current.id, true, { reloadMetadata: true });
+    else if (current.totalCount === 0) void loadRecord(undefined, false, { reloadMetadata: true });
   }
 
   function moveFieldEditor(direction: -1 | 1) {
@@ -1711,7 +1858,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
       await api.updateRecord(profile, table, form.id, acceptLinkVersionData(linkColumn, id, version), form.rowRevision);
-      await loadRecord(form.id);
+      announceRecordWrite();
+      await loadRecord(form.id, false, { afterWrite: true });
     } catch (error) {
       showSaveError(translateError(error));
     } finally {
@@ -1847,8 +1995,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           ws.rememberRecord(profile, table, next.id);
         }
       }
+      announceRecordWrite();
       clearDraft();
-      await loadRecord(savedRecordId || undefined, true);
+      await loadRecord(savedRecordId || undefined, true, { afterWrite: true });
       setEditing(false);
       setSaveConfirmation("saved");
       toast.success(tr("gui-saved"));
@@ -1877,18 +2026,22 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     })) return await handleSave(confirmProfiles);
   }
 
-  async function loadFilteredRecord(filter: ActiveRecordFilter, offset: number, entering = false) {
-    setSaveConfirmation(null);
+  async function loadFilteredRecord(filter: ActiveRecordFilter, offset: number, entering = false, { silent = false }: { silent?: boolean } = {}) {
+    if (!silent) setSaveConfirmation(null);
     if (!form || !profile || !table) return;
     const loadGeneration = ++loadGenerationRef.current;
-    setBusy(true);
-    setError("");
+    const revisionAtStart = useWorkspace.getState().recordDataRevision;
+    if (!silent) {
+      setBusy(true);
+      setError("");
+    }
     try {
       const response: any = await api.getFilteredRecord(profile, table, filter.query, filter.fields, offset);
       if (loadGeneration !== loadGenerationRef.current) return;
       const row = response?.row ?? response;
       const data: Record<string, string> = row?.data ?? response?.data ?? row ?? {};
       if (!data || Object.keys(data).length === 0 || (entering && response?.row === null)) {
+        if (silent) return;
         if (entering) { setStatusHint(tr("record-filter-no-matches")); return; }
         setError(tr("dynamic-filtered-row-target-is-no-longer-available-refresh-the-", { target: offset + 1 }));
         return;
@@ -1915,29 +2068,36 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         activeFilter: { freeQuery: filter.query, lockedValues: { ...(filter.lockedValues ?? {}) } },
         createOperation: undefined,
       };
+      // The same row keeps its counts on screen until they are counted again.
+      if (form.id === target) next.childReferenceFields.forEach((index) => { next.values[index] = form.values[index]; });
       next.resolvedLinks = recordResolvedLinks(response);
       initializeScriptOverrides(next, tableScriptsRef.current, response);
       syncBaseline(next);
       await hydrateLinks(next);
       if (loadGeneration !== loadGenerationRef.current) return;
       recomputeUnsavedChanges(next);
+      if (silent && (editingRef.current || formRef.current?.hasUnsavedChanges || formRef.current?.id !== form.id)) return;
       setForm(next);
+      if (silent && form.id === target) setChildCountRefresh((count) => count + 1);
+      lastSeenDataRevisionRef.current = Math.max(lastSeenDataRevisionRef.current, revisionAtStart);
       setRecordFilter(filter);
       if (entering) { setFilterEntry(null); setStatusHint(""); }
       setViewingArchived(false);
       setCommittedRowLedger(response, next.id, next.rowRevision);
       ws.rememberRecord(profile, table, target);
-      setActive(0);
-      setEditing(false);
+      if (!silent) {
+        setActive(0);
+        setEditing(false);
+      }
     } catch (e: any) {
-      if (loadGeneration === loadGenerationRef.current) {
+      if (loadGeneration === loadGenerationRef.current && !silent) {
         let cause = e;
         if (typeof cause === "string") { try { cause = JSON.parse(cause); } catch {} }
         if (entering && cause?.kind === "grpc" && cause.code === 5) setStatusHint(tr("record-filter-no-matches"));
         else setError(translateError(e));
       }
     }
-    finally { if (loadGeneration === loadGenerationRef.current) setBusy(false); }
+    finally { if (loadGeneration === loadGenerationRef.current && !silent) setBusy(false); }
   }
 
   async function saveAndNext() {
@@ -2205,6 +2365,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     setBusy(true);
     try {
       await api.deleteRecord(profile, table, recordId, form?.rowRevision ?? 0);
+      announceRecordWrite();
       setConfirmDelete(false);
       await loadRecord();
     } catch (e: any) {
@@ -2222,6 +2383,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     setBusy(true);
     try {
       const response: any = await api.archiveRecord(profile, table, recordId, form?.rowRevision ?? 0);
+      announceRecordWrite();
+      void refreshNavigationTotal();
       setConfirmArchive(false);
       setViewingArchived(true);
       setArchivedVersion(normalizeRecordVersion(response?.archived_version ?? response?.archivedVersion));
@@ -2331,7 +2494,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     refreshKey={accountingRefresh}
     disabled={busy || editing || dirty || gridDirty || viewingArchived}
     onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
-    onReload={async (id) => { if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
+    onReload={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
     onProfilePeriod={setAccountingPeriodState}
     onReturn={leaveRecord}
   />;
@@ -2465,6 +2628,11 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   );
 
   if (viewMode === "grid") {
+    // The grid starts from the metadata the form already has, when both read the same profile.
+    const cached = metadataRef.current;
+    const gridMetadata: RecordGridMetadata | undefined = cached?.key === JSON.stringify([profile, table, ws.selectedProfile]) && (ws.selectedProfile || profile) === profile
+      ? { profile, table, structure: cached.structure, details: cached.details, scripts: cached.scripts, rawValidations: cached.rawValidations }
+      : undefined;
     return (
       <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"}>
         <div className="record-topline">
@@ -2488,6 +2656,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
             onHeldRowChange={rememberGridHeldRow}
             kept={buffer.kept}
             onOpenForm={openGridRecord}
+            initialMetadata={gridMetadata}
           />
           </Suspense>
         </div>
@@ -2932,11 +3101,11 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           {accountingTools}
           <SalesRecordTools form={form} disabled={busy || editing || dirty || gridDirty || viewingArchived}
             onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
-            onReload={async () => { if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(formRef.current?.id || undefined); }} />
+            onReload={async () => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(formRef.current?.id || undefined); }} />
           {accountingTable?.kind === "posting" && !viewingArchived && <div className="flex flex-wrap justify-end gap-2">
             <PostingTemplateDialog profile={profile} table={table}
               disabled={busy || editing || dirty || gridDirty || !!mutationGuard || !recordAccess.canInsert}
-              onApplied={async (id) => { if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }} />
+              onApplied={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }} />
           </div>}
           {(tableHasLedger || tableHasConversion) && editing && !viewingArchived && <div className="flex justify-end">
             <RecordConversionDialog key={`${form.id}:${form.rowRevision}`} profile={profile} table={table} recordId={form.id}

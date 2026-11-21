@@ -57,6 +57,7 @@ import { useAuth, useWorkspace } from "@/stores/app";
 import { sameRow, type RowKey } from "@/lib/forms/rowKey";
 import type { KeptEdits } from "@/api/buffers";
 import { actionIn, claimsKey, registerActions } from "@/lib/keybindings";
+import { gridCanRefresh } from "@/lib/forms/recordRefresh";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -65,6 +66,16 @@ type GridRow = Record<string, string> & {
   __id: string;
   __rowRevision: string;
   __new: string;
+};
+
+/** What the form already loaded for this table, so opening the grid fetches only rows. */
+export type RecordGridMetadata = {
+  profile: string;
+  table: string;
+  structure: any;
+  details: any;
+  scripts: FormTableScript[];
+  rawValidations: FieldValidation[];
 };
 
 type Props = {
@@ -83,6 +94,7 @@ type Props = {
   canUpdate: boolean;
   bufferKey: string;
   isActive: boolean;
+  initialMetadata?: RecordGridMetadata;
 };
 
 const GRID_LIMIT = 2000;
@@ -195,7 +207,7 @@ function fieldError(field: FieldDefinition, value: string, validation?: FieldVal
   return diagnosticsFor(semanticKindFor(field.dataType), value).find((diagnostic) => diagnostic.level === "error")?.message ?? null;
 }
 
-export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, onHeldRowChange, kept, canInsert, canUpdate, bufferKey, isActive }: Props) {
+export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, onHeldRowChange, kept, canInsert, canUpdate, bufferKey, isActive, initialMetadata }: Props) {
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const auth = useAuth();
   const gridRef = useRef<AgGridReact<GridRow>>(null);
@@ -213,6 +225,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     currencySources: CurrencySource[];
     hasConversion: boolean;
   } | null>(null);
+  const initialMetadataRef = useRef(initialMetadata);
+  const recordDataRevision = useWorkspace((state) => state.recordDataRevision);
+  const bumpRecordDataRevision = useWorkspace((state) => state.bumpRecordDataRevision);
+  const lastSeenDataRevisionRef = useRef(recordDataRevision);
+  const loadGenerationRef = useRef(0);
+  // The search the rows were loaded with; the text box may hold an unsubmitted one.
+  const loadedQueryRef = useRef("");
   const currencyCodes = useCurrencyCodes();
   const [currencyNotice, setCurrencyNotice] = useState<{ source: string; currency: string; selected: string } | null>(null);
   const currencyGeneration = useRef(0);
@@ -250,7 +269,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   // As in the TUI, one row is edited at a time.
   const heldRow = rows.find((row) => dirtyKeys.has(row.__key));
 
-  const scriptScope = JSON.stringify([auth.serverId, auth.userId, profile, table, bufferKey]);
+  const scriptScope = JSON.stringify([auth.serverId, auth.userId, profile, table, bufferKey, recordDataRevision]);
   const scriptForm = (row: GridRow) => ({
     profileName: profile, tableName: table, id: row.__new === "true" ? "" : row.__id,
     rowRevision: Number(row.__rowRevision) || 0, fields,
@@ -341,26 +360,36 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     headerHeight: density === "compact" ? "2.25rem" : "2.625rem",
   }), [isDark, density]);
 
-  const loadRows = useCallback(async (textQuery = query, refreshMetadata = false) => {
-    currencyGeneration.current += 1;
-    setCurrencyNotice(null);
-    for (const entry of scriptRunners.current.values()) entry.runner.cancel();
-    scriptRunners.current.clear();
-    setLoading(true);
-    setError("");
+  // A silent reload keeps the rows on screen until the new ones arrive, and gives way to any edit begun meanwhile.
+  const loadRows = useCallback(async (textQuery = query, refreshMetadata = false, { silent = false }: { silent?: boolean } = {}) => {
+    const loadGeneration = ++loadGenerationRef.current;
+    const revisionAtStart = useWorkspace.getState().recordDataRevision;
+    if (!silent) {
+      currencyGeneration.current += 1;
+      setCurrencyNotice(null);
+      for (const entry of scriptRunners.current.values()) entry.runner.cancel();
+      scriptRunners.current.clear();
+      setLoading(true);
+      setError("");
+    }
     try {
       if (refreshMetadata) metadataRef.current = null;
       const loadMetadata = async () => {
         const cached = metadataRef.current;
         if (cached?.profile === profile && cached.table === table) return cached;
         let complete = true;
-        const [structure, details, scriptsResponse, validationResponse] = await Promise.all([
-          api.getTableStructure(profile, table),
-          api.getProfileDetails(profile).catch(() => { complete = false; return null; }),
-          api.getTableScripts(profile, table).catch(() => { complete = false; return { scripts: [] }; }),
-          api.getTableValidation(profile, table).catch(() => { complete = false; return { fields: [] }; }),
-        ]);
-        const scripts = formScriptsFromResponse(scriptsResponse);
+        const handed = initialMetadataRef.current;
+        initialMetadataRef.current = undefined;
+        const { structure, details, scripts, rawValidations } = !refreshMetadata && handed?.profile === profile && handed.table === table ? handed : await (async () => {
+          const [structure, details, scriptsResponse, validationResponse] = await Promise.all([
+            api.getTableStructure(profile, table),
+            api.getProfileDetails(profile).catch(() => { complete = false; return null; }),
+            api.getTableScripts(profile, table).catch(() => { complete = false; return { scripts: [] }; }),
+            api.getTableValidation(profile, table).catch(() => { complete = false; return { fields: [] }; }),
+          ]);
+          const rawValidations: FieldValidation[] = validationResponse?.fields ?? validationResponse?.validations ?? [];
+          return { structure, details, scripts: formScriptsFromResponse(scriptsResponse), rawValidations };
+        })();
         const columns: any[] = structure?.columns ?? structure?.table_structure?.columns ?? [];
         const tableDetail = (details?.tables ?? []).find((candidate: any) => candidate.name === table);
         const behaviors: Record<string, any> = tableDetail?.column_behaviors ?? tableDetail?.columnBehaviors ?? {};
@@ -372,7 +401,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const nextFields = layOutMoneyFields(buildRecordFieldDefinitions(columns, details, table, scripts).map((field) => protectedFields.has(field.dataKey)
           ? { ...field, isComputed: true, displayName: `${field.originalDisplayName} ${tr("gui-auto")}` }
           : field), structure);
-        const rawValidations: FieldValidation[] = validationResponse?.fields ?? validationResponse?.validations ?? [];
         const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;
         return { profile, table, complete, fields: nextFields, validations: nextValidations, scripts, hasConversion: hasMoneyConversion(columns), currencySources: currencySourcesOf(structure) };
       };
@@ -380,6 +408,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         loadMetadata(),
         api.searchTable(profile, table, textQuery.trim(), GRID_LIMIT),
       ]);
+      if (loadGeneration !== loadGenerationRef.current) return;
+      if (silent && !gridCanRefresh({ dirtyRows: dirtyKeysRef.current.size, editingCells: gridRef.current?.api?.getEditingCells()?.length ?? 0, saving: false, loading: false })) return;
       const { fields: nextFields, validations: nextValidations } = metadata;
       const serverRows = (searchResponse?.hits ?? []).map((hit: any) => {
         const row = rowFromHit(hit, nextFields);
@@ -401,17 +431,30 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       setDirtyKeys(new Set());
       setCellErrors(new Map());
       setRowErrors(new Map());
-      setSelectedKey("");
-      onSaveStateChange(false, "");
+      // A silent reload keeps the selected row.
+      setSelectedKey((key) => silent && nextRows.some((row) => row.__key === key) ? key : "");
+      loadedQueryRef.current = textQuery;
+      lastSeenDataRevisionRef.current = Math.max(lastSeenDataRevisionRef.current, revisionAtStart);
+      if (!silent) onSaveStateChange(false, "");
     } catch (loadError: any) {
-      setError(translateError(loadError));
+      // A failed silent reload leaves the rows as they were.
+      if (loadGeneration === loadGenerationRef.current && !silent) setError(translateError(loadError));
     } finally {
-      setLoading(false);
+      if (loadGeneration === loadGenerationRef.current && !silent) setLoading(false);
     }
   }, [profile, table, query, onSaveStateChange]);
 
+  // Rows saved in any buffer show here without Refresh, unless a row is being edited.
   useEffect(() => {
-    void loadRows("", true);
+    if (!isActive || recordDataRevision === lastSeenDataRevisionRef.current) return;
+    if (!gridCanRefresh({ dirtyRows: dirtyKeys.size, editingCells: gridRef.current?.api?.getEditingCells()?.length ?? 0, saving, loading })) return;
+    void loadRows(loadedQueryRef.current, false, { silent: true });
+    // loadRows changes with the search text, which must not reload by itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive, recordDataRevision, dirtyKeys, saving, loading]);
+
+  useEffect(() => {
+    void loadRows("", false);
     // Query is deliberately not a dependency: changing the text box does not fetch until submitted.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, table]);
@@ -763,6 +806,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         baselineRef.current.delete(oldKey);
         baselineRef.current.set(committed.__key, { ...committed });
       }
+      const created = pending.filter((row) => row.__new === "true" && saved.has(row.__key)).length;
+      if (created > 0) setTotalCount((count) => count + created);
+      // Other buffers reload what the grid saved; the grid already shows it.
+      bumpRecordDataRevision();
+      lastSeenDataRevisionRef.current = useWorkspace.getState().recordDataRevision;
     }
     setDirtyKeys(new Set(failed.keys()));
     setRowErrors(failed);
