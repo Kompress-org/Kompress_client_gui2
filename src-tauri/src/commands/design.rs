@@ -139,6 +139,7 @@ pub async fn set_module_configuration(
         .set_module_configuration(request)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     module_configuration_json(response.into_inner())
 }
 
@@ -195,6 +196,7 @@ pub async fn apply_invoice_template_table(
         .apply_invoice_template_table(request)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
     if let Some(object) = value.as_object_mut() {
         object.insert(
@@ -260,6 +262,7 @@ pub async fn put_table_definition(
         .put_table_definition(req)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
@@ -283,6 +286,7 @@ pub async fn add_table_columns(
         .add_table_columns(req)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
@@ -408,6 +412,7 @@ pub async fn delete_table(
         .delete_table(req)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
@@ -429,6 +434,7 @@ pub async fn delete_profile(
         .delete_profile(req)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
@@ -451,6 +457,7 @@ pub async fn copy_profile(
         .copy_profile(req)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
@@ -517,6 +524,7 @@ pub async fn import_profile_blueprint(
         .import_profile_blueprint(req)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
@@ -586,6 +594,7 @@ pub async fn set_column_presentation(
         .set_column_presentation(req)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
@@ -608,6 +617,7 @@ pub async fn set_row_display_columns(
         .set_row_display_columns(req)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
 }
 
@@ -630,6 +640,7 @@ pub async fn set_table_indexes(
         .set_table_indexes(req)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
 }
 
@@ -652,6 +663,7 @@ pub async fn set_column_required(
         .set_column_required(req)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
 }
 
@@ -674,6 +686,7 @@ pub async fn set_column_ledger_postings(
         .set_column_ledger_postings(req)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
 }
 
@@ -696,6 +709,7 @@ pub async fn set_column_unique(
         .set_column_unique(req)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
 }
 
@@ -718,6 +732,7 @@ pub async fn set_column_option_aliases(
         .set_column_option_aliases(req)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
@@ -740,5 +755,6 @@ pub async fn set_column_form_visibility(
         .set_column_form_visibility(req)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     serde_json::to_value(resp).map_err(crate::commands::command_error)
 }

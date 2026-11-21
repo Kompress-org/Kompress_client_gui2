@@ -21,6 +21,7 @@ pub async fn create_table(
         .post_table_definition(req)
         .await
         .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
     serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 

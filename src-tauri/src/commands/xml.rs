@@ -118,11 +118,12 @@ pub async fn xml_create_tables(
     let (mut service, token) = service(&state)?;
     let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    let response = service
         .create_tables_from_xml(request)
         .await
-        .map_err(command_error)?
-        .into_inner())
+        .map_err(command_error)?;
+    state.table_structures.clear();
+    Ok(response.into_inner())
 }
 
 #[tauri::command]

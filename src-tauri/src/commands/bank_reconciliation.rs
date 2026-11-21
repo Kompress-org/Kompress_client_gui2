@@ -290,7 +290,7 @@ pub async fn bank_create_source_record(
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
-    let row = super::record::prepare_record_for_write(&mut client, profile_name, table_name, data, None).await?;
+    let row = super::record::prepare_record_for_write(&state, &mut client, profile_name.clone(), table_name.clone(), data, None).await?;
     let operation = komp_app::transport::PostOperation {
         idempotency_key: operation_id.parse().map_err(command_error)?,
         created_at: operation_created_at.parse().map_err(command_error)?,
@@ -298,6 +298,9 @@ pub async fn bank_create_source_record(
     let response = client
         .post_table_data(row.profile_name, row.table_name, row.data, operation)
         .await
-        .map_err(command_error)?;
+        .map_err(|error| {
+            super::record::forget_refused_structure(&state, &profile_name, &table_name, &error);
+            command_error(error)
+        })?;
     Ok(response.inserted_id.to_string())
 }

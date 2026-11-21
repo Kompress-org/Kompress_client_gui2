@@ -67,11 +67,12 @@ pub async fn eshop_create_tables(
         .max_encoding_message_size(11 * 1024 * 1024);
     let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    let response = service
         .create_tables(request)
         .await
-        .map_err(command_error)?
-        .into_inner())
+        .map_err(command_error)?;
+    state.table_structures.clear();
+    Ok(response.into_inner())
 }
 
 #[tauri::command]
