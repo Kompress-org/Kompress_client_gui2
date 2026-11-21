@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
-import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { useModuleConfiguration, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { moduleScope, POSTING_TEMPLATES_MODULE } from "@/lib/modules";
 import { POSTING_TEMPLATES_TABLE, postingTemplatesFromHits, type PostingSide, type PostingTemplateSummary } from "@/lib/postingTemplates";
 import { blankEditorTemplate, editorIssue, emptyEditorLine, type EditorAmount, type EditorLine, type EditorTemplate } from "@/lib/postingTemplateEditor";
@@ -25,6 +25,7 @@ export function PostingTemplateEditor({ profile, table, disabled, onSaved }: {
   disabled: boolean;
   onSaved: () => void;
 }) {
+  const session = useWorkspaceSession();
   const modules = useModuleConfiguration(moduleScope(profile));
   const [open, setOpen] = useState(false);
   const [tableId, setTableId] = useState("");
@@ -37,20 +38,22 @@ export function PostingTemplateEditor({ profile, table, disabled, onSaved }: {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !session) return;
     let cancelled = false;
-    setLoading(true); setError("");
+    const isCurrent = () => !cancelled && session.isCurrent();
+    setLoading(true); setError(""); setTableId(""); setSources([]);
     void (async () => {
-      const catalog = await api.getTableCatalog(profile);
-      const target = (catalog.tables ?? []).find((candidate: { name: string }) => candidate.name === table);
+      const catalog = await session.tableCatalog(profile).fetch();
+      if (!isCurrent()) return;
+      const target = catalog.find((candidate) => candidate.name === table);
       if (!target) throw new Error(`Table ${table} is not in the catalog`);
       const response = await api.searchTableByColumn(profile, POSTING_TEMPLATES_TABLE, "target_table_id", String(target.id), 200);
       return { id: String(target.id), templates: postingTemplatesFromHits(response.hits ?? []) };
-    })().then(({ id, templates }) => { if (!cancelled) { setTableId(id); setSources(templates); } })
-      .catch((cause) => { if (!cancelled) setError(translateError(cause)); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+    })().then((result) => { if (result && isCurrent()) { setTableId(result.id); setSources(result.templates); } })
+      .catch((cause) => { if (isCurrent()) setError(translateError(cause)); })
+      .finally(() => { if (isCurrent()) setLoading(false); });
     return () => { cancelled = true; };
-  }, [open, profile, table]);
+  }, [session, open, profile, table]);
 
   async function chooseSource(next: string) {
     setSource(next); setAdvanced(false); setError("");
@@ -81,7 +84,7 @@ export function PostingTemplateEditor({ profile, table, disabled, onSaved }: {
     } catch (cause) { setError(translateError(cause)); } finally { setSaving(false); }
   }
 
-  if (moduleUnavailable(modules, POSTING_TEMPLATES_MODULE)) return null;
+  if (!session || moduleUnavailable(modules, POSTING_TEMPLATES_MODULE)) return null;
   const issue = editorIssue(template);
 
   return <Dialog open={open} onOpenChange={(next) => {

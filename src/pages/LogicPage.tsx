@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction 
 import { useSearchParams } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { api } from "@/api/tauri";
+import { useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { SteelEditor } from "@/components/logic/SteelEditor";
 import { ProfileScriptBrowser } from "@/components/logic/ProfileScriptBrowser";
 import { ScriptDetails } from "@/components/logic/ScriptDetails";
@@ -39,10 +40,14 @@ function tableParts(value: string): { profile: string; table: string } | null {
   return { profile: value.slice(0, dot), table: value.slice(dot + 1) };
 }
 
-function columnsFromResponses(structure: any, details: any, table: string): EditorColumn[] {
-  const detail = (details?.tables ?? details?.profile?.tables ?? []).find(
+function tableDefinition(details: any, table: string) {
+  return (details?.tables ?? details?.profile?.tables ?? []).find(
     (candidate: any) => (candidate?.name ?? candidate?.table_name ?? candidate?.tableName) === table,
   );
+}
+
+function columnsFromResponses(structure: any, details: any, table: string): EditorColumn[] {
+  const detail = tableDefinition(details, table);
   const sources: any[][] = [structure?.columns, structure?.table_structure?.columns, structure?.tableStructure?.columns, detail?.columns].filter(Array.isArray);
   const columns = new Map<string, EditorColumn>();
   for (const source of sources) {
@@ -75,6 +80,7 @@ function obviousSteelIssue(source: string): string | null {
 
 export default function LogicPage() {
   const ws = useWorkspace();
+  const session = useWorkspaceSession();
   const [searchParams, setSearchParams] = useSearchParams();
   const appliedScriptLink = useRef("");
   const linkedProfile = searchParams.get("profile");
@@ -118,7 +124,7 @@ export default function LogicPage() {
   const selectedTableRef = useRef(selectedTable);
   selectedTableRef.current = selectedTable;
 
-  const [profileTree, setProfileTree] = useState<any>(null);
+  const profileTree = useWorkspaceResource(session?.profileTree);
   const [referenceTables, setReferenceTables] = useState<Record<string, SteelColumn[]>>({});
   const parts = tableParts(selectedTable);
   const relationships = useMemo<Record<string, string[]>>(() => Object.fromEntries(
@@ -128,55 +134,50 @@ export default function LogicPage() {
   ), [profileTree, parts?.profile]);
 
   const referenceEpoch = useRef(0);
-  const profileDetails = useRef<any>(undefined);
   const requestedReferences = useRef(new Set<string>());
   useEffect(() => {
     referenceEpoch.current += 1;
     requestedReferences.current.clear();
     setReferenceTables({});
     return () => { referenceEpoch.current += 1; };
-  }, [selectedTable, relationships]);
+  }, [session, selectedTable, relationships]);
 
   const loadReferenceTable = useCallback((table: string) => {
     const selected = tableParts(selectedTable);
-    if (!selected || requestedReferences.current.has(table)) return;
+    if (!session?.isCurrent() || !selected || requestedReferences.current.has(table)) return;
     requestedReferences.current.add(table);
     const epoch = referenceEpoch.current;
     void api.getTableStructure(selected.profile, table).then((structure) => {
-      if (epoch === referenceEpoch.current) setReferenceTables((current) => ({ ...current, [table]: columnsFromResponses(structure, profileDetails.current, table) }));
+      if (epoch !== referenceEpoch.current || !session.isCurrent()) return;
+      const columns = columnsFromResponses(structure, session.profileDetails(selected.profile).get(), table);
+      setReferenceTables((current) => ({ ...current, [table]: columns }));
     }).catch((cause) => {
-      if (epoch !== referenceEpoch.current) return;
+      if (epoch !== referenceEpoch.current || !session.isCurrent()) return;
       requestedReferences.current.delete(table);
       setColumnsError(translateError(cause));
     });
-  }, [selectedTable]);
+  }, [session, selectedTable]);
 
   const localIssue = useMemo(() => script.trim() ? obviousSteelIssue(script) : null, [script]);
   const existingTarget = useMemo(() => scripts.find((item) => item.targetColumn === targetColumn), [scripts, targetColumn]);
 
   useEffect(() => {
-    let cancelled = false;
-    api.getProfileTree().then((tree: any) => {
-      if (cancelled) return;
-      setProfileTree(tree);
-    }).catch(() => {});
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope]);
+    void session?.profileTree.fetch().catch(() => {});
+  }, [session]);
 
-  async function loadMetadata(selection: string) {
+  async function loadMetadata(selection: string, force = false) {
     const parts = tableParts(selection.trim());
     const request = ++metadataRequest.current;
     setTables([]);
-    if (!parts) { setColumns([]); setColumnsError(""); setColumnsBusy(false); return; }
+    if (!session?.isCurrent() || !parts) { setColumns([]); setColumnsError(""); setColumnsBusy(false); return; }
     setColumnsBusy(true);
     setColumnsError("");
-    const [structure, details] = await Promise.allSettled([api.getTableStructure(parts.profile, parts.table), api.getProfileDetails(parts.profile)]);
-    if (request !== metadataRequest.current) return;
-    profileDetails.current = details.status === "fulfilled" ? details.value : undefined;
-    const definition = (profileDetails.current?.tables ?? []).find((table: any) => table.name === parts.table);
+    const [structure, details] = await Promise.allSettled([api.getTableStructure(parts.profile, parts.table), session.profileDetails(parts.profile).fetch({ force })]);
+    if (request !== metadataRequest.current || !session.isCurrent()) return;
+    const profileDetails = details.status === "fulfilled" ? details.value : undefined;
+    const definition = tableDefinition(profileDetails, parts.table);
     setTables(definition && supportsCatalogFeature(definition, CatalogFeature.Scripts) ? [selection] : []);
-    const nextColumns = columnsFromResponses(structure.status === "fulfilled" ? structure.value : undefined, details.status === "fulfilled" ? details.value : undefined, parts.table);
+    const nextColumns = columnsFromResponses(structure.status === "fulfilled" ? structure.value : undefined, profileDetails, parts.table);
     setColumns(nextColumns);
     setTargetColumn((current) => current || (nextColumns[0]?.name ?? ""));
     const failures = [structure.status === "rejected" ? tr("table-physical-structure") : "", details.status === "rejected" ? tr("table-profile-metadata") : ""].filter(Boolean);
@@ -187,12 +188,12 @@ export default function LogicPage() {
   async function loadScripts(selection = selectedTable) {
     const parts = tableParts(selection.trim());
     const request = ++scriptsRequest.current;
-    if (!parts) { setScripts([]); setScriptsError(""); setScriptsBusy(false); return; }
+    if (!session?.isCurrent() || !parts) { setScripts([]); setScriptsError(""); setScriptsBusy(false); return; }
     setScriptsBusy(true);
     setScriptsError("");
     try {
       const response = await api.getTableScripts(parts.profile, parts.table);
-      if (request !== scriptsRequest.current) return;
+      if (request !== scriptsRequest.current || !session.isCurrent()) return;
       const loaded = formScriptsFromResponse(response);
       setScripts(loaded);
       const scriptLink = JSON.stringify([linkedProfile, linkedTable, linkedColumn]);
@@ -204,11 +205,11 @@ export default function LogicPage() {
         }
       }
     } catch (cause: any) {
-      if (request !== scriptsRequest.current) return;
+      if (request !== scriptsRequest.current || !session.isCurrent()) return;
       setScriptsError(translateError(cause));
       setScripts([]);
     } finally {
-      if (request === scriptsRequest.current) setScriptsBusy(false);
+      if (request === scriptsRequest.current && session.isCurrent()) setScriptsBusy(false);
     }
   }
 
@@ -221,7 +222,7 @@ export default function LogicPage() {
     void loadScripts(selectedTable);
     return () => { metadataRequest.current += 1; scriptsRequest.current += 1; saveRequest.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedTable, scope, linkedProfile, linkedTable, linkedColumn]);
+  }, [session, selectedTable, scope, linkedProfile, linkedTable, linkedColumn]);
 
   function editScript(item: FormTableScript) {
     if ((script.length || description.length) && (script !== item.script || description !== item.description || targetColumn !== item.targetColumn)) {
@@ -243,7 +244,7 @@ export default function LogicPage() {
 
   async function save() {
     const selection = selectedTable.trim();
-    if (!tables.includes(selection)) return;
+    if (!session?.isCurrent() || !tables.includes(selection)) return;
     const parts = tableParts(selection);
     if (!parts) { setError(tr("msg-choose-a-table")); return; }
     const column = targetColumn.trim();
@@ -252,13 +253,16 @@ export default function LogicPage() {
     const structuralIssue = obviousSteelIssue(source);
     if (structuralIssue) { setError(tr("dynamic-structuralissue-fix-the-local-structural-error-before-a", { structuralIssue: structuralIssue })); return; }
     const request = ++saveRequest.current;
+    const isCurrent = () => request === saveRequest.current && selectedTableRef.current === selection && session.isCurrent();
     setBusy(true); setError(""); setOk("");
     try {
-      const details: any = await api.getProfileDetails(parts.profile);
-      const definition = (details?.tables ?? details?.profile?.tables ?? []).find((candidate: any) => (candidate?.name ?? candidate?.table_name ?? candidate?.tableName) === parts.table);
+      const resource = session.profileDetails(parts.profile);
+      const cached = resource.get();
+      const definition = tableDefinition(cached, parts.table) ?? tableDefinition(await resource.fetch({ force: cached !== undefined }), parts.table);
+      if (!isCurrent()) return;
       if (!definition) throw new Error(tr("msg-the-selected-table-no-longer-exists"));
       const expanded = await api.expandLogicReferences(source, parts.table);
-      if (request !== saveRequest.current || selectedTableRef.current !== selection) return;
+      if (!isCurrent()) return;
       const expandedIssue = obviousSteelIssue(expanded);
       if (expandedIssue) throw new Error(expandedIssue);
       const response: any = await api.postTableScript({
@@ -268,14 +272,17 @@ export default function LogicPage() {
         description: description.trim(),
         enforcement,
       });
-      if (request !== saveRequest.current || selectedTableRef.current !== selection) return;
+      if (!session.isCurrent()) return;
+      session.invalidateProfile(parts.profile);
+      useWorkspace.getState().bumpRecordDataRevision();
+      if (!isCurrent()) return;
       setOk(response?.warnings ? tr("ui-logic-saved-as-script-value1-warnings", { value1: response.id ?? response.script_id ?? "?", warnings: translateSystemMessage(response.warnings) }) : tr("ui-logic-saved-as-script-value1", { value1: response?.id ?? response?.script_id ?? "?" }));
       setEditingScriptId(response?.id ?? response?.script_id ?? editingScriptId);
       await loadScripts(selection);
     } catch (cause: any) {
-      if (request === saveRequest.current && selectedTableRef.current === selection) setError(translateError(cause));
+      if (isCurrent()) setError(translateError(cause));
     } finally {
-      if (request === saveRequest.current) setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   }
 
@@ -314,7 +321,7 @@ export default function LogicPage() {
             className="shrink-0"
             label={tr("gui-refresh-table")}
             loading={scriptsBusy || columnsBusy || busy}
-            onRefresh={() => Promise.all([loadMetadata(selectedTable), loadScripts(selectedTable)])}
+            onRefresh={() => Promise.all([loadMetadata(selectedTable, true), loadScripts(selectedTable)])}
           />
         </div>}
       </PageHeaderRow>

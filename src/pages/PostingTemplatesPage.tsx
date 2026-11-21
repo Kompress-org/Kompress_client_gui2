@@ -1,27 +1,24 @@
-import { useEffect, useState } from "react";
-import { api } from "@/api/tauri";
+import { useEffect } from "react";
 import { translate as tr } from "@/i18n";
 import { PostingTemplatesAdmin } from "@/components/accounting/PostingTemplatesAdmin";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
-import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { useModuleConfiguration, useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { POSTING_TEMPLATES_MODULE, moduleScope } from "@/lib/modules";
+import { workspaceSharedProfile } from "@/lib/workspaceCache";
 import { useWorkspace } from "@/stores/app";
 
 export default function PostingTemplatesPage() {
   const profile = useWorkspace((state) => state.selectedProfile);
-  const [sharedProfile, setSharedProfile] = useState("");
+  const session = useWorkspaceSession();
+  const sharedProfile = workspaceSharedProfile(useWorkspaceResource(session?.profileTree));
   const modules = useModuleConfiguration(moduleScope(profile));
   const moduleBlocked = moduleUnavailable(modules, POSTING_TEMPLATES_MODULE);
 
   useEffect(() => {
-    let cancelled = false;
-    void api.getProfileTree().then((tree: any) => {
-      if (!cancelled) setSharedProfile(String(tree.shared_profile_name ?? tree.sharedProfileName ?? ""));
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
+    void session?.profileTree.fetch().catch(() => {});
+  }, [session]);
 
   return <PageLayout>
     <PageHeader title={tr("posting-templates-admin-title")} />

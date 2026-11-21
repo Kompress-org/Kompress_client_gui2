@@ -2,8 +2,9 @@ import { PageLayout } from "@/components/layout/PageLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { CatalogFeature, supportsCatalogFeature } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api } from "@/api/tauri";
+import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,11 +22,11 @@ import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 
 export default function ValidationPage() {
   const ws = useWorkspace();
+  const session = useWorkspaceSession();
   type ValidationTab = "field" | "rule" | "set";
   const [tab, setTab] = useState<ValidationTab>("field");
-  const [tables, setTables] = useState<string[]>([]);
-  const [rules, setRuleOptions] = useState<string[]>([]);
-  const [sets, setSets] = useState<string[]>([]);
+  const [builder, setBuilder] = useState<{ session: typeof session; tables: string[]; rules: string[]; sets: string[] }>();
+  const { tables, rules, sets } = builder && builder.session === session ? builder : { tables: [], rules: [], sets: [] };
   const selectedTable = ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "";
   const [dataKey, setDataKey] = useState("");
   const [applySetName, setApplySetName] = useState("");
@@ -52,37 +53,40 @@ export default function ValidationPage() {
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
+  const builderLoad = useRef<{ session: typeof session; request: number } | null>(null);
 
-  useEffect(() => { loadBuilder(); }, []);
-
-  async function loadBuilder() {
+  const loadBuilder = useCallback(async () => {
+    const load = builderLoad.current;
+    if (!session?.isCurrent() || !load || load.session !== session) return;
+    const request = ++load.request;
+    const isCurrent = () => builderLoad.current === load && load.request === request && session.isCurrent();
     setBusy(true);
     try {
-      const tree: any = await api.getProfileTree();
       // Real lists via validation service — profile-scoped; empty profile lists global
-      let ruleNames: string[] = [];
-      let setNames: string[] = [""];
-      try {
-        const r: any = await api.listValidationRules("");
-        ruleNames = (r.rules ?? r ?? []).map((x: any) => x.name ?? x.rule?.name ?? x).filter(Boolean).sort();
-      } catch {}
-      try {
-        const s: any = await api.listValidationSets("");
-        setNames = ["", ...((s.sets ?? s ?? []) as any[]).map((x: any) => x.name ?? x.set?.name ?? x).filter(Boolean).sort()];
-      } catch {}
-      const tableList: string[] = [];
-      for (const p of (tree.profiles ?? [])) {
-        const details: any = await api.getProfileDetails(p.name);
-        for (const t of (details.tables ?? [])) {
-          if (supportsCatalogFeature(t, CatalogFeature.Validation)) tableList.push(`${t.profile_name || p.name}.${t.name}`);
-        }
-      }
-      tableList.sort();
-      setTables(Array.from(new Set(tableList)));
-      setRuleOptions(ruleNames);
-      setSets(setNames);
-    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
-  }
+      const [tree, ruleNames, setNames] = await Promise.all([
+        session.profileTree.fetch(),
+        api.listValidationRules("").then((r) => (r.rules ?? r ?? []).map((x: any) => x.name ?? x.rule?.name ?? x).filter(Boolean).sort()).catch(() => []),
+        api.listValidationSets("").then((s) => ["", ...((s.sets ?? s ?? []) as any[]).map((x: any) => x.name ?? x.set?.name ?? x).filter(Boolean).sort()]).catch(() => [""]),
+      ]);
+      if (!isCurrent()) return;
+      const tableLists = await Promise.all((tree.profiles ?? []).map(async (p) => {
+        const details = await session.profileDetails(p.name).fetch();
+        const tables: { name: string; profile_name?: string; catalog_features?: number[] }[] = details.tables ?? [];
+        return tables.filter((table) => supportsCatalogFeature(table, CatalogFeature.Validation)).map((table) => `${table.profile_name || p.name}.${table.name}`);
+      }));
+      if (isCurrent()) setBuilder({ session, tables: Array.from(new Set(tableLists.flat())).sort(), rules: ruleNames, sets: setNames });
+    } catch (e: any) { if (isCurrent()) setError(translateError(e)); } finally { if (isCurrent()) setBusy(false); }
+  }, [session]);
+
+  useEffect(() => {
+    setError(""); setOk("");
+    if (!session) { setBusy(false); return; }
+    builderLoad.current = { session, request: 0 };
+    void loadBuilder();
+    return () => { builderLoad.current = null; };
+  }, [session, loadBuilder]);
+
+  const builderIsActive = () => session?.isCurrent() && builderLoad.current?.session === session;
 
   function buildValidationPayload() {
     const num = (v: string, label: string) => {
@@ -150,7 +154,7 @@ export default function ValidationPage() {
 
   async function saveField() {
     const sel = selectedTable.trim();
-    if (!tables.includes(sel)) return;
+    if (!builderIsActive() || !tables.includes(sel)) return;
     const dot = sel.indexOf(".");
     if (dot === -1) { setError(tr("msg-choose-a-table")); return; }
     const profile = sel.slice(0, dot);
@@ -161,18 +165,21 @@ export default function ValidationPage() {
     try {
       if (applySetName.trim()) {
         const res: any = await api.applySet({ profile_name: profile, table_name: table, data_key: key, set_name: applySetName.trim() });
+        if (!builderIsActive()) return;
         if (res.success) setOk(tr("ui-validation-saved"));
         else setError(res.message ? translateError(res.message) : tr("ui-the-validation-was-refused"));
       } else {
         const validation = buildValidationPayload();
         const res: any = await api.updateFieldValidation(profile, table, key, validation);
+        if (!builderIsActive()) return;
         if (res.success) setOk(tr("ui-validation-saved"));
         else setError(res.message ? translateError(res.message) : tr("ui-the-validation-was-refused"));
       }
-    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
+    } catch (e: any) { if (builderIsActive()) setError(translateError(e)); } finally { if (builderIsActive()) setBusy(false); }
   }
 
   async function saveRule() {
+    if (!builderIsActive()) return;
     const name = ruleName.trim();
     if (!name) { setError(tr("msg-enter-a-rule-name")); return; }
     let validation: any;
@@ -180,12 +187,14 @@ export default function ValidationPage() {
     setBusy(true); setError(""); setOk("");
     try {
       const res: any = await api.upsertRule({ profile_name: "", rule: { name, description: description.trim() || undefined, validation } });
-      if (res.success) { setOk(tr("ui-reusable-rule-saved")); loadBuilder(); }
+      if (!builderIsActive()) return;
+      if (res.success) { setOk(tr("ui-reusable-rule-saved")); await loadBuilder(); }
       else setError(res.message ? translateError(res.message) : tr("ui-save-failed"));
-    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
+    } catch (e: any) { if (builderIsActive()) setError(translateError(e)); } finally { if (builderIsActive()) setBusy(false); }
   }
 
   async function saveSet() {
+    if (!builderIsActive()) return;
     const name = setName.trim();
     const ruleNames = setRules.split(",").map((s) => s.trim()).filter(Boolean);
     if (!name || ruleNames.length === 0) { setError(tr("msg-enter-a-set-name-and-at-least-one-reusable-rule")); return; }
@@ -199,9 +208,10 @@ export default function ValidationPage() {
           rule_items: ruleNames.map((ruleName, position) => ({ position, name: ruleName, source: { globalRuleName: ruleName } })),
         },
       });
-      if (res.success) { setOk(tr("ui-validation-set-saved")); loadBuilder(); }
+      if (!builderIsActive()) return;
+      if (res.success) { setOk(tr("ui-validation-set-saved")); await loadBuilder(); }
       else setError(res.message ? translateError(res.message) : tr("ui-save-failed"));
-    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
+    } catch (e: any) { if (builderIsActive()) setError(translateError(e)); } finally { if (builderIsActive()) setBusy(false); }
   }
 
   return (

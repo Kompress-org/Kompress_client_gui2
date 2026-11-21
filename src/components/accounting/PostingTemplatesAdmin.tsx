@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
+import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { accountingTables } from "@/lib/accountingWorkspace";
 import { POSTING_TEMPLATES_TABLE, postingTemplatesFromHits, type PostingTemplateSummary } from "@/lib/postingTemplates";
 import { PostingTemplateEditor } from "@/components/accounting/PostingTemplateEditor";
@@ -11,27 +12,41 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 type PostingTableTemplates = { table: string; templates: PostingTemplateSummary[] };
 
 export function PostingTemplatesAdmin({ profile }: { profile: string }) {
+  const session = useWorkspaceSession();
   const [tables, setTables] = useState<PostingTableTemplates[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const activeScope = useRef<{ session: typeof session; profile: string } | null>(null);
+  const request = useRef(0);
 
   const load = useCallback(async () => {
+    const scope = activeScope.current;
+    if (!session?.isCurrent() || !scope || scope.session !== session || scope.profile !== profile) return;
+    const current = ++request.current;
+    const isCurrent = () => activeScope.current === scope && current === request.current && session.isCurrent();
     setLoading(true); setError("");
     try {
-      const [details, catalog] = await Promise.all([api.getProfileDetails(profile), api.getTableCatalog(profile)]);
+      const [details, catalog] = await Promise.all([session.profileDetails(profile).fetch(), session.tableCatalog(profile).fetch()]);
+      if (!isCurrent()) return;
       const posting = accountingTables(details, profile).filter((table) => table.kind === "posting");
-      setTables(await Promise.all(posting.map(async ({ name }) => {
-        const target = (catalog.tables ?? []).find((candidate: { name: string }) => candidate.name === name);
+      const next = await Promise.all(posting.map(async ({ name }) => {
+        const target = catalog.find((candidate) => candidate.name === name);
         if (!target) throw new Error(`Table ${name} is not in the catalog`);
         const response = await api.searchTableByColumn(profile, POSTING_TEMPLATES_TABLE, "target_table_id", String(target.id), 200);
         return { table: name, templates: postingTemplatesFromHits(response.hits ?? []) };
-      })));
-    } catch (cause) { setError(translateError(cause)); } finally { setLoading(false); }
-  }, [profile]);
+      }));
+      if (isCurrent()) setTables(next);
+    } catch (cause) { if (isCurrent()) setError(translateError(cause)); } finally { if (isCurrent()) setLoading(false); }
+  }, [session, profile]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    activeScope.current = { session, profile };
+    setTables([]);
+    void load();
+    return () => { activeScope.current = null; };
+  }, [session, profile, load]);
 
-  if (loading) return <LoadingStatus label={tr("msg-loading")} />;
+  if (!session || loading) return <LoadingStatus label={tr("msg-loading")} />;
   return <div className="space-y-4">
     {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}
     {!error && tables.length === 0 && <p className="text-sm text-muted-foreground">{tr("posting-templates-admin-none")}</p>}

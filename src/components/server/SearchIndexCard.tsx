@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { api } from "@/api/tauri";
+import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { translate as tr, translateError } from "@/i18n";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ type ProfileTables = { name: string; tables: { name: string; global: boolean }[]
 export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canRebuildTables: boolean; canRebuildProfiles: boolean }) {
   const confirm = useConfirm();
   const ws = useWorkspace();
+  const session = useWorkspaceSession();
   const [profiles, setProfiles] = useState<ProfileTables[]>([]);
   const [profile, setProfile] = useState("");
   const [table, setTable] = useState("");
@@ -32,9 +34,13 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
   const tables = profiles.find((item) => item.name === profile)?.tables ?? [];
 
   useEffect(() => {
+    setProfiles([]);
+    setProfile("");
+    setLoadError("");
+    if (!session) return;
     let cancelled = false;
-    void api.getProfileTree().then((tree: any) => {
-      if (cancelled) return;
+    void session.profileTree.fetch().then((tree) => {
+      if (cancelled || !session.isCurrent()) return;
       const loaded: ProfileTables[] = (tree.profiles ?? []).map((item: any) => ({
         name: item.name,
         tables: Array.from(new Map<string, { name: string; global: boolean }>((item.tables ?? [])
@@ -43,10 +49,10 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
       setProfiles(loaded);
       const remembered = ws.selectedProfileForTable || ws.selectedProfile;
       setProfile(loaded.some((item) => item.name === remembered) ? remembered : "");
-    }).catch((cause) => { if (!cancelled) setLoadError(translateError(cause)); });
+    }).catch((cause) => { if (!cancelled && session.isCurrent()) setLoadError(translateError(cause)); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [session]);
 
   useEffect(() => {
     setTable((current) => tables.some((item) => item.name === current) ? current

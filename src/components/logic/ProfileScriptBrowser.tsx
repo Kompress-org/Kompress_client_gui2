@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Code2, Pencil, Plus, Search, SearchX, Table2 } from "lucide-react";
 import { api } from "@/api/tauri";
+import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 import { RefreshButton } from "@/components/layout/RefreshButton";
@@ -27,6 +28,7 @@ type Props = {
 };
 
 export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
+  const session = useWorkspaceSession();
   const [tables, setTables] = useState<ProfileScriptTable[]>([]);
   const [groups, setGroups] = useState<ProfileScriptGroup[]>([]);
   const [failures, setFailures] = useState<{ table: string; message: string }[]>([]);
@@ -36,18 +38,19 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
   const [createTable, setCreateTable] = useState("");
   const request = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
     const current = ++request.current;
-    const isCurrent = () => request.current === current;
     setGroups([]); setFailures([]); setError(""); setTables([]); setCreateTable("");
-    if (!profile) { setLoading(false); return; }
+    if (!session || !profile) { setLoading(false); return; }
+    const isCurrent = () => request.current === current && session.isCurrent();
     setLoading(true);
     try {
-      const details = await api.getProfileDetails(profile);
+      const details = await session.profileDetails(profile).fetch({ force });
       if (!isCurrent()) return;
       const seen = new Set<string>();
       const targets: ProfileScriptTable[] = [];
-      for (const table of details.tables ?? []) {
+      const detailTables: { name: string; catalog_features?: number[] }[] = details.tables ?? [];
+      for (const table of detailTables) {
         if (!supportsCatalogFeature(table, CatalogFeature.Scripts)) continue;
         const resolution = tableProfile(table, profile);
         if (resolution.conflict || resolution.malformed) throw new Error(profileMetadataError(table.name, resolution));
@@ -70,7 +73,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [profile]);
+  }, [session, profile]);
 
   useEffect(() => {
     void load();
@@ -89,7 +92,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
           <Badge variant="secondary">{count} {tr("msg-script-s")}</Badge>
           {profile && <Hint id="logic-profile-overview" args={{ profile }} />}
         </CardTitle>
-        <RefreshButton label={tr("common-refresh")} loading={loading} disabled={!profile} onRefresh={load} />
+        <RefreshButton label={tr("common-refresh")} loading={loading} disabled={!profile || !session} onRefresh={() => load(true)} />
       </div>
       {!profile && <CardDescription>{tr("logic-choose-profile")}</CardDescription>}
     </CardHeader>
