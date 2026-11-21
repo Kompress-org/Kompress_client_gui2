@@ -170,7 +170,7 @@ pub(super) async fn prepare_record(
     table_name: String,
     data: serde_json::Value,
 ) -> Result<common::proto::komp_ac::tables_data::PostTableDataRequest, String> {
-    prepare_record_data(client, profile_name, table_name, data).await.map(|(row, _, _)| row)
+    prepare_record_data(client, profile_name, table_name, data).await.map(|(row, _)| row)
 }
 
 pub(super) async fn prepare_record_for_write(
@@ -180,58 +180,9 @@ pub(super) async fn prepare_record_for_write(
     data: serde_json::Value,
     row_id: Option<i64>,
 ) -> Result<common::proto::komp_ac::tables_data::PostTableDataRequest, String> {
-    use common::proto::komp_ac::table_script::ScriptEnforcement;
-
-    let (mut row, schema, mut raw) = prepare_record_data(client, profile_name, table_name, data).await?;
-    let scripts = client.get_table_scripts(row.profile_name.clone(), row.table_name.clone())
+    let (mut row, schema) = prepare_record_data(client, profile_name, table_name, data).await?;
+    komp_app::scripts::populate_script_values(client, &mut row, row_id, &schema)
         .await.map_err(crate::commands::command_error)?;
-    if scripts.scripts.iter().any(|script| script.enforcement == ScriptEnforcement::Overridable as i32) {
-        let overridden = scripts.scripts.iter()
-            .filter(|script| script.enforcement == ScriptEnforcement::Overridable as i32 && row.data.contains_key(&script.target_column))
-            .map(|script| script.target_column.clone())
-            .collect();
-        let details = client.get_profile_details(row.profile_name.clone())
-            .await.map_err(crate::commands::command_error)?;
-        let sources = details.tables.iter().find(|table| table.name == row.table_name)
-            .map(komp_app::scripts::linked_value_sources).transpose()
-            .map_err(crate::commands::command_error)?.unwrap_or_default();
-        if !sources.is_empty() {
-            let stored = if let Some(id) = row_id {
-                client.get_table_data(row.profile_name.clone(), row.table_name.clone(), id)
-                    .await.map_err(crate::commands::command_error)?.data
-            } else {
-                Default::default()
-            };
-            let mut context = stored.clone();
-            context.extend(raw.clone());
-            let accepted_links = row.data.iter().filter(|(_, value)| {
-                matches!(&value.kind, Some(common::proto::komp_ac::common::cell_value::Kind::Link(link)) if link.version.is_some())
-            }).map(|(name, _)| name.clone()).collect();
-            let linked = komp_app::scripts::saved_linked_values(
-                client, &row.profile_name, &sources, &stored, &context, &accepted_links,
-            ).await.map_err(crate::commands::command_error)?;
-            raw.extend(linked);
-        }
-        let snapshot = komp_app::scripts::load_script_preview(
-            client, row.profile_name.clone(), row.table_name.clone(), row_id, raw.clone(),
-        ).await.map_err(crate::commands::command_error)?;
-        let updates = tokio::task::spawn_blocking(move || {
-            super::record_scripts::evaluate_with_overrides(&serde_json::to_value(snapshot)?, &raw, &overridden)
-        }).await.map_err(crate::commands::command_error)?
-            .map_err(crate::commands::command_error)?;
-        for (name, value) in updates {
-            let column = schema.columns.iter().find(|column| column.name == name)
-                .ok_or_else(|| format!("Script target '{name}' is missing from the table structure"))?;
-            let kind = common::proto::komp_ac::common::CellKind::try_from(column.cell_kind)
-                .map_err(crate::commands::command_error)?;
-            let field_type = common::field_type::FieldType::parse(&column.field_type)
-                .map_err(crate::commands::command_error)?;
-            row.data.insert(name.clone(), komp_app::value::convert_input_value(&value, kind, &field_type, &column.currency, &name)?);
-        }
-    } else if !scripts.scripts.is_empty() {
-        komp_app::scripts::populate_script_values(client, &mut row, row_id, &schema)
-            .await.map_err(crate::commands::command_error)?;
-    }
     Ok(row)
 }
 
@@ -240,7 +191,7 @@ async fn prepare_record_data(
     profile_name: String,
     table_name: String,
     mut data: serde_json::Value,
-) -> Result<(common::proto::komp_ac::tables_data::PostTableDataRequest, common::proto::komp_ac::table_structure::TableStructureResponse, std::collections::HashMap<String, String>), String> {
+) -> Result<(common::proto::komp_ac::tables_data::PostTableDataRequest, common::proto::komp_ac::table_structure::TableStructureResponse), String> {
     let schema = client
         .get_table_structure(profile_name.clone(), table_name.clone())
         .await
@@ -279,14 +230,13 @@ async fn prepare_record_data(
             || column.cell_kind != common::proto::komp_ac::common::CellKind::Link as i32 {
             return Err(format!("Column '{name}' is not a link"));
         }
-        raw.insert(name.clone(), id.to_string());
         map.insert(name, komp_app::value::accepted_link_value(id, version)?);
     }
     Ok((common::proto::komp_ac::tables_data::PostTableDataRequest {
         profile_name,
         table_name,
         data: map,
-    }, schema, raw))
+    }, schema))
 }
 
 #[tauri::command]
