@@ -33,7 +33,7 @@ export function KeybindingShell() {
       }
       const ws = useWorkspace.getState();
       const buffer = ws.recordBuffers.find((buffer) => buffer.key === ws.activeRecordBufferKey);
-      if (!buffer || !recordTabCanClose(buffer) || !await confirmUnsavedChanges(buffer.dirty)) return;
+      if (!buffer || !recordTabCanClose(buffer) || !await confirmUnsavedChanges(buffer.dirty || buffer.kept.length > 0)) return;
       discardRecordBuffer(buffer.key);
       ws.closeRecordBuffer(buffer.key);
     };

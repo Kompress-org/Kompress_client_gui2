@@ -53,7 +53,7 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
 
   async function closeBuffer(buffer: RecordBuffer) {
     if (!recordTabCanClose(buffer)) return;
-    if (!await confirmUnsavedChanges(buffer.dirty)) return;
+    if (!await confirmUnsavedChanges(buffer.dirty || buffer.kept.length > 0)) return;
     discardRecordBuffer(buffer.key);
     ws.closeRecordBuffer(buffer.key);
   }

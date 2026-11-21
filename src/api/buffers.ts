@@ -1,9 +1,21 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { RowKey } from "@/lib/forms/rowKey";
+import type { SaveOperation } from "@/lib/forms/saveOperation";
 
-/** A row whose unsaved edits were kept when the user moved off it.
+/** The unsaved edits of one row, by column name. */
+export type RowDraft = {
+  values: Record<string, string>;
+  baselineValues: Record<string, string>;
+  rowRevision: number;
+  stickyValues: Record<string, string>;
+  lastRowValues: Record<string, string>;
+  companyQueries: Record<string, string>;
+  createOperation?: SaveOperation;
+};
+
+/** A row whose unsaved edits were kept when the user moved off it; Tauri holds them in memory.
  * `position` only labels the tab; the row is found by `row`. */
-export type KeptEdits = { row: RowKey; position: number };
+export type KeptEdits = { row: RowKey; position: number; draft: RowDraft };
 
 /** One record buffer as Tauri keeps it (`tui_pages::BufferState`), with its table's kept rows. */
 export type RecordBufferView = { key: number; profile: string; table: string; kept: KeptEdits[] };
@@ -17,6 +29,7 @@ export const buffersApi = {
   switch: (forward: boolean, profiles: string[]) => invoke<BufferSwitch>("buffers_switch", { forward, profiles }),
   keepRow: (profile: string, table: string, edits: KeptEdits) => invoke<BuffersSnapshot>("buffers_keep_row", { profile, table, edits }),
   releaseRow: (profile: string, table: string, row: RowKey) => invoke<BuffersSnapshot>("buffers_release_row", { profile, table, row }),
+  dropKept: () => invoke<BuffersSnapshot>("buffers_drop_kept"),
   close: (key: number) => invoke<BuffersSnapshot>("buffers_close", { key }),
   clear: () => invoke<BuffersSnapshot>("buffers_clear"),
 };

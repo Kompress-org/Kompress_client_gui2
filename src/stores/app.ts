@@ -123,6 +123,7 @@ type WorkspaceState = {
   keepRecordRow: (key: string, edits: KeptEdits) => void;
   releaseRecordRow: (key: string, row: RowKey) => void;
   openKeptRow: (key: string, row: RowKey) => void;
+  dropKeptRows: () => void;
   updateRecordBuffer: (key: string, update: Partial<Pick<RecordBuffer, "id" | "version" | "dirty" | "newRecord" | "saving" | "saveError" | "accountingContext" | "request">>) => void;
   closeRecordBuffer: (key: string) => void;
   clearRecordBuffers: () => void;
@@ -349,6 +350,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     set((state) => ({ recordBuffers: state.recordBuffers.map((candidate) => candidate.key === key
       ? { ...candidate, kept: candidate.kept.filter((kept) => !sameRow(kept.row, row)) } : candidate) }));
     changeBuffers(() => buffersApi.releaseRow(buffer.profile, buffer.table, row));
+  },
+  dropKeptRows: () => {
+    set((state) => ({ recordBuffers: state.recordBuffers.map((buffer) => ({ ...buffer, kept: [] })) }));
+    changeBuffers(buffersApi.dropKept);
   },
   openKeptRow: (key, row) => {
     const buffer = get().recordBuffers.find((candidate) => candidate.key === key);

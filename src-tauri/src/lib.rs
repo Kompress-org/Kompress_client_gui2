@@ -54,6 +54,7 @@ pub fn run() {
             commands::buffers::buffers_switch,
             commands::buffers::buffers_keep_row,
             commands::buffers::buffers_release_row,
+            commands::buffers::buffers_drop_kept,
             commands::buffers::buffers_close,
             commands::buffers::buffers_clear,
             commands::record_form::record_form_key,

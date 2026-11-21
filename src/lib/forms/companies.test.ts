@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { companyIdentity, isCompanyTable, COMPANY_DIRECTORY_TABLE, COMPANY_DIRECTORY_MODULE, CompanySource, CompanyDirectory, parseCompanyDirectory, companyFieldDirectory, hasCompanyDraft } from "./companies.ts";
 import { buildRecordFieldDefinitions } from "./recordFields.ts";
-import { DRAFT_SNAPSHOT_VERSION, readDraftSnapshot, writeDraftSnapshot, type DraftSnapshot } from "./draftSnapshot.ts";
 import { createEmptyFormState, pendingLinkHydrations, recomputeUnsavedChanges, resetToEmpty, setFieldValue } from "./state.ts";
 
 test("an unfinished IČO lookup is dirty without being a stored reference", () => {
@@ -28,23 +27,6 @@ test("company identities preserve source and IDs larger than JavaScript safe int
   assert.notEqual(companyIdentity(registry), companyIdentity(manual));
   assert.equal(companyIdentity(registry), "1:9007199254740993");
 });
-
-test("draft recovery preserves an unaccepted lookup separately from the link value", () => {
-  const items = new Map<string, string>();
-  const storage = { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => { items.set(key, value); }, removeItem: (key: string) => { items.delete(key); } };
-  const draft: DraftSnapshot = {
-    version: DRAFT_SNAPSHOT_VERSION, serverId: "server", user: "user", profile: "profile", table: "orders", row: { kind: "record", id: "1" },
-    fieldKeys: ["company"], values: { company: "" }, baselineValues: { company: "7" }, rowRevision: 1,
-    stickyValues: {}, lastRowValues: {}, companyQueries: { company: "00123456" },
-  };
-  assert.equal(writeDraftSnapshot(storage, draft), true);
-  const restored = readDraftSnapshot(storage, draft, ["company"]);
-  assert.deepEqual(restored, draft);
-  assert.equal(hasCompanyDraft(restored?.companyQueries), true);
-  writeDraftSnapshot(storage, { ...draft, companyQueries: { unknown: "text" } });
-  assert.equal(readDraftSnapshot(storage, draft, ["company"]), null);
-});
-
 
 test("company fields use the unified directory", () => {
   assert.equal(isCompanyTable(COMPANY_DIRECTORY_TABLE), true);

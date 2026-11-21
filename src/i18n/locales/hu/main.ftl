@@ -2495,6 +2495,7 @@ record-filter-off = Szűrés kikapcsolása
 record-filter-only-matches = Csak { $count } találat
 record-buffers-label = Nyitott rekordok
 record-buffer-unsaved = Nem mentett módosítások
+record-kept-edits-columns-gone = Az eltávolított oszlopok módosításai nem álltak vissza: { $columns }
 record-buffer-saving = Mentés
 record-buffer-save-failed = A mentés sikertelen
 record-buffer-wait-for-save = Kilépés előtt várja meg a folyamatban lévő mentés végét.

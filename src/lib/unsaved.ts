@@ -106,6 +106,7 @@ export function discardWorkspaceChanges(): void {
   if (!hasUnsavedWorkspaceChanges()) return;
   discardHandlers.forEach((handler) => handler());
   recordDiscardHandlers.forEach((handlers) => handlers.forEach((handler) => handler()));
+  useWorkspace.getState().dropKeptRows();
   useWorkspace.setState((state) => ({
     recordBuffers: state.recordBuffers.map((buffer) => ({ ...buffer, dirty: false, saveError: "" })),
   }));

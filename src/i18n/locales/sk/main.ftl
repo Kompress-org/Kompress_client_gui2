@@ -2751,6 +2751,7 @@ record-filter-off = Vypnúť filter
 record-filter-only-matches = Len { $count } zhôd
 record-buffers-label = Otvorené záznamy
 record-buffer-unsaved = Neuložené zmeny
+record-kept-edits-columns-gone = Úpravy odstránených stĺpcov sa neobnovili: { $columns }
 record-buffer-saving = Ukladá sa
 record-buffer-save-failed = Uloženie zlyhalo
 record-buffer-wait-for-save = Pred odchodom počkajte na dokončenie ukladania.

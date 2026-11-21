@@ -485,7 +485,7 @@ pub async fn get_record_count(
         .map_err(crate::commands::command_error)
 }
 
-#[derive(serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SaveOperation {
     id: String,
     created_at: String,

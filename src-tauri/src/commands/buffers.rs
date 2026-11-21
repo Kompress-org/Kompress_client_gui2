@@ -1,11 +1,13 @@
 //! Record buffers of the GUI, kept in the same `tui_pages::BufferState` the TUI
 //! uses. React only draws them; opening, switching and closing happen here.
 
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tui_pages::{BufferState, FocusWrap};
 
+use crate::commands::record::SaveOperation;
 use crate::state::lock_state;
 
 /// One record buffer: a table of a profile. `key` tells apart two buffers of
@@ -54,17 +56,32 @@ mod record_id_text {
     }
 }
 
+/// The unsaved edits of one row, by column name, as React's form holds them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RowDraft {
+    values: BTreeMap<String, String>,
+    baseline_values: BTreeMap<String, String>,
+    row_revision: i64,
+    sticky_values: BTreeMap<String, String>,
+    last_row_values: BTreeMap<String, String>,
+    company_queries: BTreeMap<String, String>,
+    create_operation: Option<SaveOperation>,
+}
+
 /// A row whose unsaved edits were kept when the user moved off it, like the
-/// TUI's form drafts. React keeps the edits; this only says which rows have them.
+/// TUI's form drafts. They live only here, in memory, until saved or reverted.
 /// `position` only labels the tab (`invoices:5`); the row is found by `row`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KeptEdits {
     row: RowKey,
     position: u64,
+    draft: RowDraft,
 }
 
-/// Kept rows belong to the table, as in the TUI, so they outlive its buffer.
+/// Kept rows belong to the table, as in the TUI; closing its buffer (after the
+/// user confirmed) throws them away.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct KeptTableRow {
     profile: String,
@@ -275,10 +292,15 @@ impl Workspace {
         self.activate_index(start);
     }
 
-    /// Closes any buffer; the active one stays active unless it is the one closed.
+    /// Closes any buffer and drops its table's kept rows; the active one stays
+    /// active unless it is the one closed.
     fn close(&mut self, key: u64) -> Result<(), String> {
         let active = self.snapshot().active.filter(|active| *active != key);
         self.activate(key)?;
+        if let Some(GuiView::Record(record)) = self.buffers.get_active_view() {
+            let (profile, table) = (record.profile.clone(), record.table.clone());
+            self.kept.retain(|kept| kept.profile != profile || kept.table != table);
+        }
         self.buffers.close_active_buffer(GuiView::Start);
         if let Some(index) = active.and_then(|active| self.position(active)) {
             self.activate_index(index);
@@ -381,6 +403,17 @@ pub fn buffers_release_row(
     })
 }
 
+/// Throwing away the whole workspace's unsaved work drops every kept row.
+#[tauri::command]
+pub fn buffers_drop_kept(
+    buffers: tauri::State<'_, RecordBuffers>,
+) -> Result<BuffersSnapshot, String> {
+    with_workspace(&buffers, |workspace| {
+        workspace.kept.clear();
+        Ok(())
+    })
+}
+
 #[tauri::command]
 pub fn buffers_close(
     buffers: tauri::State<'_, RecordBuffers>,
@@ -460,6 +493,7 @@ mod tests {
         KeptEdits {
             row: RowKey::Record { id },
             position,
+            draft: RowDraft::default(),
         }
     }
 
@@ -470,7 +504,7 @@ mod tests {
         workspace.open_table("p", "b");
         workspace.activate(1).unwrap();
         workspace.keep("p", "a", kept(9, 9));
-        workspace.keep("p", "a", KeptEdits { row: RowKey::New, position: 11 });
+        workspace.keep("p", "a", KeptEdits { row: RowKey::New, position: 11, draft: RowDraft::default() });
         workspace.keep("p", "a", kept(5, 5));
         let shown = |_: &RecordView| true;
         assert_eq!(workspace.switch(true, shown), Some(RowKey::Record { id: 5 }));
@@ -487,16 +521,21 @@ mod tests {
     }
 
     #[test]
-    fn kept_rows_belong_to_the_table_and_keeping_again_replaces() {
+    fn keeping_again_replaces_and_closing_drops_the_tables_kept_rows() {
         let mut workspace = Workspace::default();
         workspace.open_table("p", "a");
+        workspace.open_table("p", "b");
         workspace.keep("p", "a", kept(5, 5));
         workspace.keep("p", "a", kept(5, 4));
-        workspace.close(1).unwrap();
-        workspace.open_table("p", "a");
+        workspace.keep("p", "b", kept(7, 7));
         assert_eq!(workspace.snapshot().buffers[0].kept, vec![kept(5, 4)]);
         workspace.release("p", "a", &RowKey::Record { id: 5 });
         assert_eq!(workspace.snapshot().buffers[0].kept, vec![]);
+        workspace.keep("p", "a", kept(5, 5));
+        workspace.close(1).unwrap();
+        workspace.open_table("p", "a");
+        assert_eq!(workspace.snapshot().buffers[1].kept, vec![]);
+        assert_eq!(workspace.snapshot().buffers[0].kept, vec![kept(7, 7)]);
     }
 
     #[test]
