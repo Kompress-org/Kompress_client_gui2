@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "@/api/tauri";
+import { invalidateRecordNavigation } from "@/lib/forms/recordPrefetch";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -174,6 +175,7 @@ export default function SettingsPage() {
     setRecordSettingsError("");
     try {
       await api.setDefaultRecordNavigation(mode);
+      invalidateRecordNavigation();
       setRecordGlobalMode(mode);
       const config = recordPath ? await api.getRecordNavigation(recordPath) : null;
       if (config) {
@@ -194,6 +196,7 @@ export default function SettingsPage() {
     setRecordSettingsError("");
     try {
       const config = await api.setRecordNavigation(recordPath, mode);
+      invalidateRecordNavigation();
       setRecordGlobalMode(config.global);
       setRecordTableMode(config.table_override ?? "inherit");
       setRecordEffectiveMode(config.effective);

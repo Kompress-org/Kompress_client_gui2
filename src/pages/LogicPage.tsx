@@ -1,3 +1,5 @@
+import { useDeferredLoading } from "@/hooks/useDeferredLoading";
+import { fetchTableMetadata, peekTableMetadata } from "@/lib/forms/recordPrefetch";
 import { translateSystemMessage } from "@/i18n";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { CatalogFeature, supportsCatalogFeature, ScriptEnforcement, parseScriptEnforcement } from "@/lib/protocolEnums";
@@ -90,7 +92,6 @@ export default function LogicPage() {
   useEffect(() => {
     if (linkedProfile && linkedTable) ws.setSelectedTable(linkedTable, linkedProfile);
   }, [linkedProfile, linkedTable]);
-  const [tables, setTables] = useState<string[]>([]);
   const auth = useAuth();
   const scope = JSON.stringify([auth.serverId, auth.userId]);
   const saved = useLogicDrafts((state) => state.scopes[scope]);
@@ -106,10 +107,11 @@ export default function LogicPage() {
   const setDescription = (value: SetStateAction<string>) => setField("description", value);
   const setEditingScriptId = (value: SetStateAction<number | null>) => setField("editingScriptId", value);
   const [columns, setColumns] = useState<EditorColumn[]>([]);
-  const [columnsBusy, setColumnsBusy] = useState(false);
   const [columnsError, setColumnsError] = useState("");
   const [scripts, setScripts] = useState<FormTableScript[]>([]);
   const [scriptsBusy, setScriptsBusy] = useState(false);
+  const showScriptsLoading = useDeferredLoading(scriptsBusy);
+  const [loadedTable, setLoadedTable] = useState<{ session: typeof session; selection: string; metadataProfile: string; supportsScripts: boolean }>();
   const [scriptsError, setScriptsError] = useState("");
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
@@ -120,7 +122,6 @@ export default function LogicPage() {
   }, []);
   const [pendingDiscard, setPendingDiscard] = useState<"clear" | FormTableScript | null>(null);
   const metadataRequest = useRef(0);
-  const scriptsRequest = useRef(0);
   const saveRequest = useRef(0);
   const selectedTableRef = useRef(selectedTable);
   selectedTableRef.current = selectedTable;
@@ -128,6 +129,10 @@ export default function LogicPage() {
   const profileTree = useWorkspaceResource(session?.profileTree);
   const [referenceTables, setReferenceTables] = useState<Record<string, SteelColumn[]>>({});
   const parts = tableParts(selectedTable);
+  const metadataProfile = parts?.profile === "global" ? ws.selectedProfile || parts.profile : parts?.profile;
+  const tableLoaded = !!loadedTable && loadedTable.session === session && loadedTable.selection === selectedTable
+    && loadedTable.metadataProfile === metadataProfile;
+  const canSaveScripts = tableLoaded && loadedTable?.supportsScripts === true;
   const relationships = useMemo<Record<string, string[]>>(() => Object.fromEntries(
     (profileTree?.profiles?.find((profile: any) => profile.name === parts?.profile)?.tables ?? []).map((table: any) => [
       table.name, (table.depends_on ?? table.dependsOn ?? []).map((dependency: any) => dependency.column_name ?? dependency.columnName),
@@ -160,57 +165,68 @@ export default function LogicPage() {
   }, [session, selectedTable]);
 
   const localIssue = useMemo(() => script.trim() ? obviousSteelIssue(script) : null, [script]);
-  const existingTarget = useMemo(() => scripts.find((item) => item.targetColumn === targetColumn), [scripts, targetColumn]);
+  const existingTarget = useMemo(() => tableLoaded ? scripts.find((item) => item.targetColumn === targetColumn) : undefined, [tableLoaded, scripts, targetColumn]);
 
   useEffect(() => {
     void session?.profileTree.fetch().catch(() => {});
   }, [session]);
 
-  async function loadMetadata(selection: string, force = false) {
+  async function loadTable(selection: string, force = false) {
     const parts = tableParts(selection.trim());
     const request = ++metadataRequest.current;
-    setTables([]);
-    if (!session?.isCurrent() || !parts) { setColumns([]); setColumnsError(""); setColumnsBusy(false); return; }
-    setColumnsBusy(true);
-    setColumnsError("");
-    const [structure, details] = await Promise.allSettled([api.getTableStructure(parts.profile, parts.table), session.profileDetails(parts.profile).fetch({ force })]);
-    if (request !== metadataRequest.current || !session.isCurrent()) return;
-    const profileDetails = details.status === "fulfilled" ? details.value : undefined;
-    const definition = tableDefinition(profileDetails, parts.table);
-    setTables(definition && supportsCatalogFeature(definition, CatalogFeature.Scripts) ? [selection] : []);
-    const nextColumns = columnsFromResponses(structure.status === "fulfilled" ? structure.value : undefined, profileDetails, parts.table);
-    setColumns(nextColumns);
-    setTargetColumn((current) => current || (nextColumns[0]?.name ?? ""));
-    const failures = [structure.status === "rejected" ? tr("table-physical-structure") : "", details.status === "rejected" ? tr("table-profile-metadata") : ""].filter(Boolean);
-    setColumnsError(failures.length ? tr("ui-could-not-load-value1-you-can-still-enter-a-target-colu", { value1: failures.join(" · ") }) : "");
-    setColumnsBusy(false);
-  }
-
-  async function loadScripts(selection = selectedTable) {
-    const parts = tableParts(selection.trim());
-    const request = ++scriptsRequest.current;
-    if (!session?.isCurrent() || !parts) { setScripts([]); setScriptsError(""); setScriptsBusy(false); return; }
+    if (!session?.isCurrent() || !parts) {
+      setLoadedTable(undefined);
+      setColumns([]);
+      setScripts([]);
+      setColumnsError("");
+      setScriptsError("");
+      setScriptsBusy(false);
+      return;
+    }
+    const metadataProfile = parts.profile === "global" ? ws.selectedProfile || parts.profile : parts.profile;
+    const schemaRevision = useWorkspace.getState().schemaRevision;
+    const isCurrent = () => request === metadataRequest.current && session.isCurrent();
     setScriptsBusy(true);
     setScriptsError("");
-    try {
-      const response = await api.getTableScripts(parts.profile, parts.table);
-      if (request !== scriptsRequest.current || !session.isCurrent()) return;
-      const loaded = formScriptsFromResponse(response);
-      setScripts(loaded);
-      const scriptLink = JSON.stringify([linkedProfile, linkedTable, linkedColumn]);
-      if (linkedProfile === parts.profile && linkedTable === parts.table && linkedColumn && appliedScriptLink.current !== scriptLink) {
-        const item = loaded.find((candidate) => candidate.targetColumn === linkedColumn);
-        if (item) {
-          editScript(item);
-          appliedScriptLink.current = scriptLink;
-        }
+    setColumnsError("");
+    const metadata = (!force && peekTableMetadata(session, schemaRevision, parts.profile, metadataProfile, parts.table))
+      || await fetchTableMetadata(session, schemaRevision, parts.profile, metadataProfile, parts.table, { force }).catch(() => undefined);
+    if (!isCurrent()) return;
+
+    let structure = metadata?.structure;
+    let details = metadata?.details;
+    let loaded = metadata?.scripts ?? [];
+    if (!metadata?.complete) {
+      const [structureResult, detailsResult, scriptsResult] = await Promise.allSettled([
+        api.getTableStructure(metadataProfile, parts.table),
+        session.profileDetails(metadataProfile).fetch({ force }),
+        api.getTableScripts(parts.profile, parts.table).then(formScriptsFromResponse),
+      ]);
+      if (!isCurrent()) return;
+      structure = structureResult.status === "fulfilled" ? structureResult.value : undefined;
+      details = detailsResult.status === "fulfilled" ? detailsResult.value : undefined;
+      const failures = [structureResult.status === "rejected" ? tr("table-physical-structure") : "",
+        detailsResult.status === "rejected" ? tr("table-profile-metadata") : ""].filter(Boolean);
+      if (failures.length) setColumnsError(tr("ui-could-not-load-value1-you-can-still-enter-a-target-colu", { value1: failures.join(" · ") }));
+      loaded = scriptsResult.status === "fulfilled" ? scriptsResult.value : [];
+      if (scriptsResult.status === "rejected") setScriptsError(translateError(scriptsResult.reason));
+    }
+
+    const definition = tableDefinition(details, parts.table);
+    const supportsScripts = !!definition && supportsCatalogFeature(definition, CatalogFeature.Scripts);
+    const nextColumns = columnsFromResponses(structure, details, parts.table);
+    setColumns(nextColumns);
+    setTargetColumn((current) => current || (nextColumns[0]?.name ?? ""));
+    setScripts(loaded);
+    setLoadedTable({ session, selection, metadataProfile, supportsScripts });
+    setScriptsBusy(false);
+    const scriptLink = JSON.stringify([linkedProfile, linkedTable, linkedColumn]);
+    if (linkedProfile === parts.profile && linkedTable === parts.table && linkedColumn && appliedScriptLink.current !== scriptLink) {
+      const item = loaded.find((candidate) => candidate.targetColumn === linkedColumn);
+      if (item) {
+        editScript(item);
+        appliedScriptLink.current = scriptLink;
       }
-    } catch (cause: any) {
-      if (request !== scriptsRequest.current || !session.isCurrent()) return;
-      setScriptsError(translateError(cause));
-      setScripts([]);
-    } finally {
-      if (request === scriptsRequest.current && session.isCurrent()) setScriptsBusy(false);
     }
   }
 
@@ -219,11 +235,10 @@ export default function LogicPage() {
     setBusy(false);
     setPendingDiscard(null);
     setError(""); setOk("");
-    void loadMetadata(selectedTable);
-    void loadScripts(selectedTable);
-    return () => { metadataRequest.current += 1; scriptsRequest.current += 1; saveRequest.current += 1; };
+    void loadTable(selectedTable);
+    return () => { metadataRequest.current += 1; saveRequest.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, selectedTable, scope, linkedProfile, linkedTable, linkedColumn]);
+  }, [session, selectedTable, metadataProfile, scope, linkedProfile, linkedTable, linkedColumn]);
 
   function editScript(item: FormTableScript) {
     if ((script.length || description.length) && (script !== item.script || description !== item.description || targetColumn !== item.targetColumn)) {
@@ -245,7 +260,7 @@ export default function LogicPage() {
 
   async function save() {
     const selection = selectedTable.trim();
-    if (!session?.isCurrent() || !tables.includes(selection)) return;
+    if (!session?.isCurrent() || scriptsBusy || !canSaveScripts) return;
     const parts = tableParts(selection);
     if (!parts) { setError(tr("msg-choose-a-table")); return; }
     const column = targetColumn.trim();
@@ -284,7 +299,7 @@ export default function LogicPage() {
       if (!isCurrent()) return;
       setOk(response?.warnings ? tr("ui-logic-saved-as-script-value1-warnings", { value1: response.id ?? response.script_id ?? "?", warnings: translateSystemMessage(response.warnings) }) : tr("ui-logic-saved-as-script-value1", { value1: response?.id ?? response?.script_id ?? "?" }));
       setEditingScriptId(response?.id ?? response?.script_id ?? editingScriptId);
-      await loadScripts(selection);
+      await loadTable(selection);
     } catch (cause: any) {
       if (isCurrent()) setError(translateError(cause));
     } finally {
@@ -292,7 +307,8 @@ export default function LogicPage() {
     }
   }
 
-  const empty = scripts.length === 0 && !scriptsBusy && !scriptsError;
+  const waitingForColumns = columns.length === 0 && showScriptsLoading;
+  const empty = scripts.length === 0 && tableLoaded && !scriptsBusy && !scriptsError;
 
   return (
     <PageLayout>
@@ -326,8 +342,8 @@ export default function LogicPage() {
           <RefreshButton
             className="shrink-0"
             label={tr("gui-refresh-table")}
-            loading={scriptsBusy || columnsBusy || busy}
-            onRefresh={() => Promise.all([loadMetadata(selectedTable, true), loadScripts(selectedTable)])}
+            loading={scriptsBusy || busy}
+            onRefresh={() => loadTable(selectedTable, true)}
           />
         </div>}
       </PageHeaderRow>
@@ -342,7 +358,7 @@ export default function LogicPage() {
             {" "}
             {tr("msg-existing-scripts")}
             <Hint id="gui-stored-scripts-and-the-dependency-allowlists-derived-by" />
-            {scriptsBusy ? (
+            {scripts.length === 0 && showScriptsLoading ? (
               <Badge variant="secondary">{tr("gui-loading")}</Badge>
             ) : (
               <Badge variant="secondary">{scripts.length} {tr("msg-script-s")}</Badge>
@@ -351,7 +367,7 @@ export default function LogicPage() {
         </CardHeader>
         <CardContent>
           {scriptsError && <ErrorAlert className="mb-3">{scriptsError}</ErrorAlert>}
-          {scriptsBusy ? (
+          {scripts.length === 0 && showScriptsLoading ? (
             <LoadingStatus label={tr("gui-loading-scripts")} />
           ) : empty ? (
             <div className="space-y-2 rounded-lg border border-dashed bg-muted p-6 text-center">
@@ -388,7 +404,7 @@ export default function LogicPage() {
                       size="sm"
                       className="ml-auto h-7 text-xs"
                       onClick={() => editScript(item)}
-                      disabled={busy}
+                      disabled={busy || !tableLoaded || scriptsBusy}
                     >
                       {tr("gui-edit")}
                     </Button>
@@ -431,10 +447,10 @@ export default function LogicPage() {
                     setTargetColumn(value);
                     if (value !== scripts.find((item) => item.id === editingScriptId)?.targetColumn) setEditingScriptId(null);
                   }}
-                  disabled={busy || columnsBusy}
+                  disabled={busy || !tableLoaded || scriptsBusy}
                 >
                   <SelectTrigger id="logic-target" className="w-full">
-                    <SelectValue placeholder={columnsBusy ? tr("msg-loading-columns") : tr("msg-choose-a-target-column-2")} />
+                    <SelectValue placeholder={waitingForColumns ? tr("msg-loading-columns") : tr("msg-choose-a-target-column-2")} />
                   </SelectTrigger>
                   <SelectContent>
                     {targetColumn && !columns.some((column) => column.name === targetColumn) && <SelectItem value={targetColumn}>{targetColumn}</SelectItem>}
@@ -456,12 +472,12 @@ export default function LogicPage() {
                     setTargetColumn(event.target.value);
                     setEditingScriptId(null);
                   }}
-                  placeholder={columnsBusy ? tr("msg-loading-columns") : tr("msg-target-column")}
-                  disabled={busy || columnsBusy}
+                  placeholder={waitingForColumns ? tr("msg-loading-columns") : tr("msg-target-column")}
+                  disabled={busy || !tableLoaded || scriptsBusy}
                   autoComplete="off"
                 />
               )}
-              {columnsBusy && (
+              {waitingForColumns && (
                 <p className={uiText.hint} role="status">
                   {tr("gui-loading-table-columns-and-types")}
                 </p>
@@ -529,7 +545,7 @@ export default function LogicPage() {
               </Button>
               <Button
                 type="submit"
-                disabled={busy || columnsBusy || !tables.includes(selectedTable) || !targetColumn.trim() || !script.trim() || Boolean(localIssue)}
+                disabled={busy || scriptsBusy || !canSaveScripts || !targetColumn.trim() || !script.trim() || Boolean(localIssue)}
               >
                 {busy ? tr("msg-saving") : existingTarget || editingScriptId ? tr("msg-save-replacement") : tr("msg-save-logic")}
               </Button>

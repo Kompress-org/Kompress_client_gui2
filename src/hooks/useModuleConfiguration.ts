@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { api } from "@/api/tauri";
 import { translateError } from "@/i18n";
 import { canManage, STRUCT_PROFILE } from "@/lib/authz";
+import { clearRecordPrefetch } from "@/lib/forms/recordPrefetch";
 import { enabledModulesInTree, moduleScopeKey, validModuleScope, type ModuleConfiguration, type ModuleScope } from "@/lib/modules";
 import { createWorkspaceCache, workspaceProfileNames, workspaceSharedProfile, type ProfileTree, type WorkspaceResource } from "@/lib/workspaceCache";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
@@ -22,6 +23,7 @@ function syncWorkspaceSession() {
   unsubscribeProfileTree?.();
   if (workspaceScope !== null) useWorkspace.getState().setProfiles([]);
   workspaceScope = scope;
+  clearRecordPrefetch();
   workspaceCache.resetWorkspaceCacheIfScopeChanged(scope);
   const session = workspaceCache.getSession();
   unsubscribeProfileTree = session?.profileTree.subscribe(() => {

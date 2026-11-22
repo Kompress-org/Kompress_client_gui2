@@ -1,3 +1,5 @@
+import { prefetchProfileMetadata } from "@/lib/forms/recordPrefetch";
+import { useDeferredLoading } from "@/hooks/useDeferredLoading";
 import { SelectionRow } from "@/components/layout/SelectionRow";
 import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
@@ -208,12 +210,21 @@ export default function AdminPage() {
   const [detailsFailure, setDetailsFailure] = useState<{ resource: typeof detailResource; error: string }>();
   const detailsError = detailsFailure?.resource === detailResource ? detailsFailure?.error : undefined;
   const columnsLoading = !!detailResource && details === undefined && !detailsError;
+  const showProfileSkeleton = useDeferredLoading(loading);
+  const showTablesSkeleton = useDeferredLoading(tablesLoading);
+  const showColumnsSkeleton = useDeferredLoading(columnsLoading);
   const tableDetails = useMemo(() => new Map((details?.tables ?? []).map((table) => {
     const columns = columnsForTable(table);
     const stats = { scripts: (table.scripts ?? []).length, columns: columns.filter((column) => !column.system).length };
     return [table.name, { columns, stats }] as const;
   })), [details]);
-  const columns = selectedTable ? tableDetails.get(selectedTable)?.columns ?? [] : [];
+  const selectedColumns = selectedTable ? tableDetails.get(selectedTable)?.columns : undefined;
+  const previousColumns = useRef<{ session: typeof session; columns: NonNullable<typeof selectedColumns> } | undefined>(undefined);
+  useEffect(() => {
+    if (!columnsLoading) previousColumns.current = selectedColumns?.length ? { session, columns: selectedColumns } : undefined;
+  }, [columnsLoading, selectedColumns, session]);
+  const columns = selectedColumns ?? (columnsLoading && !showColumnsSkeleton && previousColumns.current?.session === session
+    ? previousColumns.current?.columns ?? [] : []);
   const error = catalogError || detailsError;
 
   const load = useCallback(async (force = false) => {
@@ -444,7 +455,7 @@ export default function AdminPage() {
         <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
       )}
 
-      {loading ? (
+      {loading ? showProfileSkeleton && (
         <Skeleton className="h-[70vh] w-full" />
       ) : (
         <>
@@ -494,6 +505,8 @@ export default function AdminPage() {
                       selected={selectedProfile === p.scope}
                       key={p.scope}
                       data-admin-profile={p.scope}
+                      onMouseEnter={() => prefetchProfileMetadata(session, p.scope)}
+                      onFocus={() => prefetchProfileMetadata(session, p.scope)}
                       onClick={() => nav(`/admin?profile=${encodeURIComponent(p.scope)}`)}
                       className="min-w-0 items-center gap-2"
                     >
@@ -539,7 +552,7 @@ export default function AdminPage() {
               {selectedProfile && <span className="ml-auto truncate text-xs text-muted-foreground">{tr("admin-table-counts-legend")}</span>}
             </div>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-3">
-              {tablesLoading ? (
+              {tablesLoading ? showTablesSkeleton && (
                 <Skeleton className="min-h-[180px] w-full" />
               ) : !selectedProfile ? (
                 <Placeholder className="flex min-h-0 flex-1 items-center justify-center py-0">
@@ -623,13 +636,13 @@ export default function AdminPage() {
             </div>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-3">
               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-                {columnsLoading ? (
+                {showColumnsSkeleton ? (
                   <Skeleton className="min-h-[180px] w-full" />
                 ) : !selectedTable ? (
                   <Placeholder>
                     {tr("admin-select-table-inspect")}
                   </Placeholder>
-                ) : columns.length === 0 ? (
+                ) : columnsLoading && columns.length === 0 ? null : columns.length === 0 ? (
                   <Placeholder>
                     {tr("gui-no-columns")}
                   </Placeholder>

@@ -1,3 +1,4 @@
+import { prefetchTableMetadata, prefetchTableOpen } from "@/lib/forms/recordPrefetch";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
@@ -58,10 +59,20 @@ export function TableSelector() {
 
   const selected = options.find((table) => table.name === selectedTable && table.profile === selectedProfile);
 
+  function prefetch(table: TableOption) {
+    const metadataProfile = table.profile === "global" ? profile || table.profile : table.profile;
+    const warm = location.pathname === "/record" ? prefetchTableOpen : prefetchTableMetadata;
+    warm(session, table.profile, metadataProfile, table.name);
+  }
+
   return <Select
     value={selected?.value ?? "none"}
     disabled={!catalog || (tables === undefined && failedCatalog !== catalog)}
-    onOpenChange={(open) => { if (open) void load(true); }}
+    onOpenChange={(open) => {
+      if (!open) return;
+      void load(true);
+      if (profile) void session?.profileDetails(profile).fetch().catch(() => {});
+    }}
     onValueChange={async (value) => {
       const table = options.find((option) => option.value === value);
       if (value !== "none" && !table) return;
@@ -78,7 +89,10 @@ export function TableSelector() {
     </SelectTrigger>
     <SelectContent position="popper" align="end" className="max-w-[calc(100vw-2rem)]" onCloseAutoFocus={returnFocusToKeymap}>
       <SelectItem value="none">{t("gui-no-table-selected")}</SelectItem>
-      {options.map((table) => <SelectItem key={table.value} value={table.value}>{table.name}</SelectItem>)}
+      {options.map((table) => {
+        const warm = () => prefetch(table);
+        return <SelectItem key={table.value} value={table.value} onPointerMove={warm} onFocus={warm}>{table.name}</SelectItem>;
+      })}
     </SelectContent>
   </Select>;
 }

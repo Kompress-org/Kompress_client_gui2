@@ -243,13 +243,18 @@ export default function App() {
     if (!ready || !auth.authenticated) return;
     const accountantPages = ["TablesPage", "RecordPage", "DocumentsPage", "HistoryPage", "PrintPage"] as const;
     const accountantPageNames = new Set<string>(accountantPages);
+    const loadRecordGrid = () => import("@/components/records/grid/RecordGridView");
     const queue: Array<() => Promise<unknown>> = auth.role === "accountant"
       ? [
           ...accountantPages.map((name) => pageLoaders[name]),
-          () => import("@/components/records/grid/RecordGridView"),
+          loadRecordGrid,
         ]
       : isAdminRole(auth.role)
         ? [
+            pageLoaders.TablesPage,
+            pageLoaders.RecordPage,
+            loadRecordGrid,
+            ...accountantPages.slice(2).map((name) => pageLoaders[name]),
             ...Object.entries(pageLoaders).filter(([name]) => !accountantPageNames.has(name)).map(([, load]) => load),
             () => import("echarts"),
           ]

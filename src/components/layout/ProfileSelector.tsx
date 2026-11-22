@@ -1,3 +1,4 @@
+import { prefetchProfileMetadata } from "@/lib/forms/recordPrefetch";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useCallback, useEffect } from "react";
 import { toast } from "sonner";
@@ -57,7 +58,12 @@ export function ProfileSelector() {
       </SelectTrigger>
       <SelectContent position="popper" align="end" className="max-w-[calc(100vw-2rem)]" onCloseAutoFocus={returnFocusToKeymap}>
         {options.map((profile) => (
-          <SelectItem key={profile} value={profile}>
+          <SelectItem
+            key={profile}
+            value={profile}
+            onPointerMove={() => prefetchProfileMetadata(session, profile)}
+            onFocus={() => prefetchProfileMetadata(session, profile)}
+          >
             {profile === sharedProfile ? t("admin-global-label") : profile}
           </SelectItem>
         ))}

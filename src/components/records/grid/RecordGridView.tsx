@@ -41,7 +41,8 @@ import { allowedFieldValues } from "@/lib/forms/fieldChoices";
 import { catalogReferenceChoices } from "@/lib/forms/catalogReferences";
 import { usePricingCatalog } from "@/hooks/usePricingCatalog";
 import { RefreshButton } from "@/components/layout/RefreshButton";
-import { clearDependentScriptFields, formScriptsFromResponse, type FormTableScript } from "@/lib/forms/scripts";
+import { fetchTableMetadata } from "@/lib/forms/recordPrefetch";
+import { clearDependentScriptFields, type FormTableScript } from "@/lib/forms/scripts";
 import { applyScriptUpdates, ComputedScriptRunner, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, scriptPreviewInput, type ScriptOverrideState } from "@/lib/forms/computedScripts";
 import { recordScriptPreviewBridge } from "@/lib/forms/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/lib/forms/semantics";
@@ -384,19 +385,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const cached = metadataRef.current;
         if (cached?.profile === profile && cached.table === table) return cached;
         metadataFetched = true;
-        let complete = true;
         const handed = initialMetadataRef.current;
         initialMetadataRef.current = undefined;
-        const { structure, details, scripts, rawValidations } = !refreshMetadata && handed?.profile === profile && handed.table === table ? handed : await (async () => {
-          const [structure, details, scriptsResponse, validationResponse] = await Promise.all([
-            api.getTableStructure(profile, table),
-            (session ? session.profileDetails(profile).fetch({ force: refreshMetadata }) : api.getProfileDetails(profile)).catch(() => { complete = false; return null; }),
-            api.getTableScripts(profile, table).catch(() => { complete = false; return { scripts: [] }; }),
-            api.getTableValidation(profile, table).catch(() => { complete = false; return { fields: [] }; }),
-          ]);
-          const rawValidations: FieldValidation[] = validationResponse?.fields ?? validationResponse?.validations ?? [];
-          return { structure, details, scripts: formScriptsFromResponse(scriptsResponse), rawValidations };
-        })();
+        const { structure, details, scripts, rawValidations, complete } = !refreshMetadata && handed?.profile === profile && handed.table === table
+          ? { ...handed, complete: true }
+          : await fetchTableMetadata(session, schemaRevisionAtStart, profile, profile, table, { force: refreshMetadata });
         const columns: any[] = structure?.columns ?? structure?.table_structure?.columns ?? [];
         const tableDetail = (details?.tables ?? []).find((candidate: any) => candidate.name === table);
         const behaviors: Record<string, any> = tableDetail?.column_behaviors ?? tableDetail?.columnBehaviors ?? {};

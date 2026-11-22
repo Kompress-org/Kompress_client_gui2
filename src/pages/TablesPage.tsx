@@ -1,10 +1,12 @@
+import { prefetchTableMetadata, prefetchTableOpen } from "@/lib/forms/recordPrefetch";
+import { useDeferredLoading } from "@/hooks/useDeferredLoading";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Toolbar, ToolbarField, ToolbarGroup } from "@/components/layout/Toolbar";
 import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useWorkspace } from "@/stores/app";
+import { recordBuffersSettled, useWorkspace } from "@/stores/app";
 import { reconcileWorkspaceProfile, useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -84,6 +86,10 @@ export default function TablesPage() {
     return () => { active = false; };
   }, [session]);
 
+  useEffect(() => {
+    if (session && profile) void session.profileDetails(profile).fetch().catch(() => {});
+  }, [session, profile]);
+
   const load = useCallback(async (manual = false) => {
     if (!catalog || !session) return;
     const request = ++catalogRequest.current;
@@ -92,7 +98,7 @@ export default function TablesPage() {
     setCatalogFailure(undefined);
     if (manual) setCountRefresh((revision) => revision + 1);
     try {
-      await catalog.fetch({ force: true });
+      await catalog.fetch({ force: manual });
     } catch (cause) {
       if (isCurrent() && (manual || catalog.get() === undefined)) {
         setCatalogFailure({ catalog, error: translateError(cause) });
@@ -144,6 +150,13 @@ export default function TablesPage() {
     return <RowCount session={session} profile={resolution.profile} name={name} error={error} />;
   }
 
+  function prefetch(name: string, resolution: ReturnType<typeof tableProfile>, open: boolean) {
+    if (!name || resolution.conflict || resolution.malformed) return;
+    (open ? prefetchTableOpen : prefetchTableMetadata)(
+      session, resolution.profile, resolution.profile === "global" ? profile : resolution.profile, name,
+    );
+  }
+
   async function openInspection(table: WorkspaceTable, tab = "inspect") {
     const name = workspaceTableName(table);
     const resolution = tableProfile(table, ws.selectedProfile);
@@ -168,6 +181,8 @@ export default function TablesPage() {
     if (!await confirmDiscardUnsavedChanges() || !session?.isCurrent()) return;
     ws.setSelectedTable(name, profile);
     ws.openRecordBuffer(profile, name);
+    await recordBuffersSettled();
+    if (!session?.isCurrent()) return;
     nav("/record");
   }
 
@@ -179,6 +194,7 @@ export default function TablesPage() {
 
   const catalogError = catalogFailure?.catalog === catalog ? catalogFailure?.error : undefined;
   const firstLoad = !!catalog && tables === undefined && !catalogError;
+  const showCatalogSkeleton = useDeferredLoading(firstLoad);
   const emptyProfiles = !ws.selectedProfile;
   const selectedProfileLabel = ws.selectedProfile === sharedProfile ? tr("admin-global-label") : ws.selectedProfile || "—";
 
@@ -264,7 +280,7 @@ export default function TablesPage() {
             </Toolbar>
           </CardHeader>
           <CardContent>
-            {firstLoad ? (
+            {firstLoad ? showCatalogSkeleton && (
               <div className="space-y-2">
                 <Skeleton className="h-10 w-full" />
                 <Skeleton className="h-10 w-full" />
@@ -311,9 +327,12 @@ export default function TablesPage() {
               <>
                 <div className="space-y-2 md:hidden">
                   {filtered.map((t, i) => {
-                    const name = workspaceTableName(t) || `table-${i}`;
+                    const tableName = workspaceTableName(t);
+                    const name = tableName || `table-${i}`;
                     const resolution = tableProfile(t, ws.selectedProfile);
                     const profile = resolution.profile;
+                    const warmOpen = () => prefetch(tableName, resolution, true);
+                    const warmMetadata = () => prefetch(tableName, resolution, false);
                     const tableKind = parseManagedTableKind(t.table_kind ?? t.tableKind);
                     const isLocked = tableKind === ManagedTableKind.SystemLocked;
                     const isGlobal = !!t.global;
@@ -321,6 +340,7 @@ export default function TablesPage() {
                     return (
                       <div
                         key={`${profile}.${name}`}
+                        onMouseEnter={warmOpen}
                         className={`rounded-md border p-3 ${isSelected ? "bg-muted" : ""}`}
                       >
                         <div className="min-w-0">
@@ -351,6 +371,8 @@ export default function TablesPage() {
                             className="w-full"
                             size="sm"
                             variant="ghost"
+                            onMouseEnter={warmMetadata}
+                            onFocus={warmMetadata}
                             onClick={() => openInspection(t, "settings")}
                             title={tr("gui-configure-how-this-table-behaves-in-record-carry-rules")}
                           >
@@ -358,11 +380,11 @@ export default function TablesPage() {
                             {" "}
                             {tr("nav-settings")}
                           </Button>
-                          <Button className="w-full" size="sm" variant="secondary" onClick={() => openInspection(t)}>
+                          <Button className="w-full" size="sm" variant="secondary" onMouseEnter={warmMetadata} onFocus={warmMetadata} onClick={() => openInspection(t)}>
                             <Eye />
                             {tr("gui-inspect")}
                           </Button>
-                          <Button className="w-full" size="sm" onClick={() => openRecord(t)}>
+                          <Button className="w-full" size="sm" onMouseEnter={warmOpen} onFocus={warmOpen} onClick={() => openRecord(t)}>
                             <ExternalLink />
                             {tr("gui-open")}
                           </Button>
@@ -383,15 +405,18 @@ export default function TablesPage() {
                     </TableHeader>
                     <TableBody>
                       {filtered.map((t, i) => {
-                        const name = workspaceTableName(t) || `table-${i}`;
+                        const tableName = workspaceTableName(t);
+                        const name = tableName || `table-${i}`;
                         const resolution = tableProfile(t, ws.selectedProfile);
                         const profile = resolution.profile;
+                        const warmOpen = () => prefetch(tableName, resolution, true);
+                        const warmMetadata = () => prefetch(tableName, resolution, false);
                         const tableKind = parseManagedTableKind(t.table_kind ?? t.tableKind);
                         const isLocked = tableKind === ManagedTableKind.SystemLocked;
                         const isGlobal = !!t.global;
                         const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === profile;
                         return (
-                          <TableRow key={`${profile}.${name}`} className={isSelected ? "bg-muted" : ""}>
+                          <TableRow key={`${profile}.${name}`} onMouseEnter={warmOpen} className={isSelected ? "bg-muted" : ""}>
                             <TableCell className="break-all font-medium whitespace-normal">
                               <span className="flex flex-wrap items-center gap-2 break-all">
                                 <span className="break-all">{name}</span>
@@ -423,6 +448,8 @@ export default function TablesPage() {
                                 <Button
                                   size="sm"
                                   variant="ghost"
+                                  onMouseEnter={warmMetadata}
+                                  onFocus={warmMetadata}
                                   onClick={() => openInspection(t, "settings")}
                                   title={tr("gui-configure-how-this-table-behaves-in-record-carry-rules")}
                                 >
@@ -430,11 +457,11 @@ export default function TablesPage() {
                                   {" "}
                                   {tr("nav-settings")}
                                 </Button>
-                                <Button size="sm" variant="secondary" onClick={() => openInspection(t)}>
+                                <Button size="sm" variant="secondary" onMouseEnter={warmMetadata} onFocus={warmMetadata} onClick={() => openInspection(t)}>
                                   <Eye />
                                   {tr("gui-inspect")}
                                 </Button>
-                                <Button size="sm" onClick={() => openRecord(t)}>
+                                <Button size="sm" onMouseEnter={warmOpen} onFocus={warmOpen} onClick={() => openRecord(t)}>
                                   <ExternalLink />
                                   {tr("gui-open")}
                                 </Button>

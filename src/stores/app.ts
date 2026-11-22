@@ -110,6 +110,7 @@ type WorkspaceState = {
   recentRecords: ExactRecordTarget[];
   recordBuffers: RecordBuffer[];
   recordTabs: RecordTab[];
+  buffersPending: number;
   activeRecordBufferKey: string;
   recordBufferServerId: string;
   recordBufferUsername: string;
@@ -201,7 +202,10 @@ let buffersQueue: Promise<void> = Promise.resolve();
 function changeBuffers(call: () => Promise<BuffersSnapshot>, patch?: BufferPatch): void {
   buffersQueue = buffersQueue.then(call).then((snapshot) => {
     useWorkspace.setState((state) => adoptSnapshot(state, snapshot, patch));
-  }).catch((error) => showErrorDialog(String(error)));
+  }).catch((error) => showErrorDialog(String(error))).finally(() => {
+    useWorkspace.setState((state) => ({ buffersPending: state.buffersPending - 1 }));
+  });
+  useWorkspace.setState((state) => ({ buffersPending: state.buffersPending + 1 }));
 }
 
 /** Resolves once every buffer change asked for so far is shown. */
@@ -281,6 +285,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   recentRecords: wsStoredRecentRecords(),
   recordBuffers: [],
   recordTabs: [],
+  buffersPending: 0,
   activeRecordBufferKey: "",
   recordBufferServerId: "",
   recordBufferUsername: "",

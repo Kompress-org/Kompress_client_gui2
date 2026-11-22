@@ -5,17 +5,21 @@ import DesignPage from "@/pages/DesignPage";
 
 export default function DataEntrySettingsPage() {
   const [params] = useSearchParams();
-  const setSelectedTable = useWorkspace((state) => state.setSelectedTable);
+  const selectedTable = useWorkspace((state) => state.selectedTable);
+  const selectedProfile = useWorkspace((state) => state.selectedProfileForTable);
   const profile = params.get("profile");
   const table = params.get("table");
   const selection = JSON.stringify([profile, table]);
   const [loadedSelection, setLoadedSelection] = useState("");
 
   useEffect(() => {
-    if (profile && table) setSelectedTable(table, profile);
+    const workspace = useWorkspace.getState();
+    if (profile && table && (workspace.selectedTable !== table || workspace.selectedProfileForTable !== profile)) {
+      workspace.setSelectedTable(table, profile);
+    }
     setLoadedSelection(selection);
-  }, [profile, table, selection, setSelectedTable]);
+  }, [profile, table, selection]);
 
-  if (loadedSelection !== selection) return null;
+  if (profile && table && loadedSelection !== selection && (selectedTable !== table || selectedProfile !== profile)) return null;
   return <DesignPage key={selection} initialTab="data-entry" />;
 }

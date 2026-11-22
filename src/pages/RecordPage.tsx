@@ -58,7 +58,7 @@ import {
   isFilterLockedField,
   hasUnsavedChangesBeyondFilterLock,
 } from "@/lib/forms/state";
-import { type FormTableScript, formScriptsFromResponse, clearDependentScriptFields, isStrictScript } from "@/lib/forms/scripts";
+import { type FormTableScript, clearDependentScriptFields, isStrictScript } from "@/lib/forms/scripts";
 import { useComputedScripts } from "@/lib/forms/useComputedScripts";
 import { SCRIPT_RECOMPUTE_DELAY } from "@/lib/forms/computedScripts";
 import { carryFieldsFor, carrySourceValues } from "@/lib/forms/carryMappings";
@@ -73,7 +73,7 @@ import { recordTabCanClose } from "@/lib/forms/recordTabStatus";
 import { requestConfirm } from "@/lib/confirmService";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
 import { RecordConversionDialog } from "@/components/modules/RecordConversionDialog";
-import { hasMoneyConversion, conversionInputLocked, clearRateModeInputs, rateModeValues, rateModeLabel } from "@/lib/currencyConversion";
+import { conversionInputLocked, clearRateModeInputs, rateModeValues, rateModeLabel } from "@/lib/currencyConversion";
 import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { acceptLinkVersionData, applyLinkedSourceLinks, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "@/lib/forms/linkVersions";
@@ -95,16 +95,18 @@ import { ADJACENT_PREFETCH_DELAY, AdjacentPrefetch, type AdjacentAnchor } from "
 import { LinkHydrationCache } from "@/lib/forms/linkHydrationCache";
 import { PostingTemplateDialog } from "@/components/accounting/PostingTemplateDialog";
 import { CurrencySourceNotice } from "@/components/records/CurrencySourceNotice";
-import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/lib/forms/moneyLayout";
+import { layOutMoneyFields, type CurrencySource } from "@/lib/forms/moneyLayout";
 import { useCurrencyCodes } from "@/hooks/useCurrencyCodes";
 import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { parseRecordCommandError } from "@/lib/forms/recordCommandError";
 import { PERIOD_OPEN } from "@/lib/accounting";
-import { accountingTables, postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/lib/accountingWorkspace";
+import { postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/lib/accountingWorkspace";
 import { tableCapabilities } from "@/lib/authz";
 import { uiText } from "@/lib/uiText";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
+import { fetchTableMetadata, loadOrJoinTableOpen, peekPrefetchedTableOpen, type PrefetchedTableOpen, type RecordMetadata } from "@/lib/forms/recordPrefetch";
+import { useDeferredLoading } from "@/hooks/useDeferredLoading";
 import type { RecordGridMetadata } from "@/components/records/grid/RecordGridView";
 
 const RecordGridView = lazy(() => import("@/components/records/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
@@ -162,22 +164,6 @@ type ConflictState = {
   resolvedLinks: FormStateShape["resolvedLinks"];
 };
 
-/** A table's layout, scripts, checks and carry rules; reloading a row reuses them. */
-type RecordMetadata = {
-  key: string;
-  complete: boolean;
-  structure: any;
-  details: any;
-  scripts: FormTableScript[];
-  rawValidations: FieldValidation[];
-  carry: FormStateShape["carry"];
-  accountingTable: AccountingTable | undefined;
-  hasConversion: boolean;
-  hasLedger: boolean;
-  currencySources: CurrencySource[];
-  ownerProfile: string;
-};
-
 function snapshotFieldKeys(form: FormStateShape): string[] {
   return form.fields.flatMap((field, index) => (
     field.childReference || field.sourceCurrency || field.isComputed && !field.sourcedCurrency || field.dataKey.startsWith("__") || form.quantityLedgerFields.has(index)
@@ -210,6 +196,124 @@ function navigationBounds(response: any, fallback: { current: number; total: num
   return navigationBoundsFromResponse(response) ?? fallback;
 }
 
+function applyHydratedLink(next: FormStateShape, { fieldIndex, id }: ReturnType<typeof pendingLinkHydrations>[number], response: any) {
+  // A failed link stays as its bare id.
+  if (!response || normalizeRecordId(next.values[fieldIndex]?.trim()) !== id || fieldIndex in next.linkDisplayMap) return;
+  try {
+    const field = next.fields[fieldIndex];
+    const data: Record<string, string> = response.row?.data ?? response.data ?? {};
+    const parts: string[] = response.row_display_values ?? response.rowDisplayValues
+      ?? (field.linkDisplayColumns ?? []).map((column) => String(data[column] ?? ""));
+    applyLinkHydration(next, fieldIndex, parts.length ? parts : [id]);
+    applyLinkedSourceValues(next, field.dataKey, data);
+    applyLinkedSourceLinks(next, field.dataKey, recordResolvedLinks(response));
+  } catch {}
+}
+
+function rowCurrencySources(next: FormStateShape, sources: CurrencySource[]) {
+  const seen: Record<string, { link: string; currency: string }> = {};
+  for (const source of sources) {
+    const linkIndex = next.fields.findIndex((field) => field.dataKey === source.link);
+    const currencyIndex = next.fields.findIndex((field) => field.dataKey === source.currency);
+    seen[`${next.id}:${next.rowRevision}:${source.currency}`] = { link: next.values[linkIndex] ?? "", currency: next.values[currencyIndex] ?? "" };
+  }
+  return seen;
+}
+
+function hydrateLoadedRecord(
+  profile: string, table: string, metadata: RecordMetadata, loaded: PrefetchedTableOpen["loaded"],
+  navigationMode: NavigationMode, exactRecordId: string | undefined, requestedVersion: number | undefined,
+  linkRecords: PrefetchedTableOpen["linkRecords"] | null,
+) {
+  const { structure, details, scripts, rawValidations } = metadata;
+  const row = loaded.row ?? loaded.data ?? loaded;
+  const data: Record<string, string> = row?.data ?? row ?? {};
+  const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
+  // The link field already shows all its display columns, so they get no rows of their own here.
+  const defs = layOutMoneyFields(buildRecordFieldDefinitions(cols, details, table, scripts).filter((def) => !def.dataKey.startsWith("__link_display_")), structure);
+  // Build per-field validation map and store for pre-save checks
+  const validationSet = buildFormValidationSet(defs, rawValidations);
+
+  const next = createEmptyFormState(profile, table, defs);
+  defs.forEach((def, idx) => {
+    if (def.childReference) next.childReferenceFields.add(idx);
+  });
+  // Wire field bookkeeping like UiService::load_table_view — quantity-ledger, child refs, link projections
+  try {
+    const detailForBookkeeping = (details?.tables ?? []).find((t: any) => t.name === table);
+    const behaviors: Record<string, any> = detailForBookkeeping?.column_behaviors ?? detailForBookkeeping?.columnBehaviors ?? {};
+    const quantityNames = new Set<string>(
+      (detailForBookkeeping?.columns ?? structure.columns ?? [])
+        .filter((c: any) => c.quantity_ledger ?? c.quantityLedger)
+        .map((c: any) => c.name),
+    );
+    defs.forEach((def, idx) => {
+      if (quantityNames.has(def.dataKey)) next.quantityLedgerFields.add(idx);
+      const beh: any = behaviors[def.dataKey];
+      if (def.isComputed || def.linkedValue || def.fixedCurrency || beh?.generated_from?.includes(".")) next.serverOwnedFields.add(idx);
+    });
+  } catch {}
+  const tableDetail = (details?.tables ?? []).find((t: any) => t.name === table);
+  const journalId = journalIdFromRecordResponse(loaded);
+  if (tableDetail?.global) {
+    next.isGlobal = true;
+    next.ownerProfile = tableDetail.profile_name ?? tableDetail.profileName ?? profile;
+  }
+  next.carry = metadata.carry;
+
+  for (let i = 0; i < defs.length; i++) {
+    const dk = defs[i].dataKey;
+    if (defs[i].childReference) continue;
+    // Computed script targets are hydrated from dependency cache server-side; keep placeholder until server recomputes
+    next.values[i] = data[dk] != null ? String(data[dk]) : defs[i].dataType === "exchange_rate_mode" ? "none" : "";
+  }
+  const idRaw = data.id ?? row?.id ?? loaded.last_id ?? loaded.lastId ?? exactRecordId ?? "";
+  const normalizedId = normalizeRecordId(idRaw);
+  const numericId = Number(normalizedId ?? 0);
+  const idNum = Number.isSafeInteger(numericId) ? numericId : 0;
+  next.id = normalizedId ?? "";
+  next.rowRevision = Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0) || 0;
+  const numericLastId = Number(loaded.last_id ?? loaded.lastId ?? idNum ?? 0);
+  const lastIdNum = Number.isSafeInteger(numericLastId) ? numericLastId : 0;
+  const fallbackTotal = Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 0;
+  const fallbackBounds = { current: Math.max(fallbackTotal, 1), total: fallbackTotal };
+  const bounds = navigationBounds(loaded, fallbackBounds);
+  let exactPositionKnown = !requestedVersion;
+  if (exactRecordId && !requestedVersion) {
+    const exactBounds = exactRecordNavigation(
+      next.id || exactRecordId,
+      navigationMode,
+      loaded.navigation ?? loaded.row?.navigation,
+      bounds.total,
+    );
+    next.totalCount = exactBounds.total;
+    next.currentPosition = exactBounds.current;
+    exactPositionKnown = exactBounds.positionKnown;
+  } else if (!requestedVersion) {
+    next.totalCount = bounds.total;
+    next.currentPosition = bounds.current;
+  } else {
+    next.currentPosition = 0;
+  }
+  if (next.id && linkRecords) {
+    next.resolvedLinks = recordResolvedLinks(loaded);
+    initializeScriptOverrides(next, scripts, loaded);
+    syncBaseline(next);
+    hydrateSavedLinks(next);
+    for (const link of pendingLinkHydrations(next)) {
+      applyHydratedLink(next, link, linkRecords[`${link.tableName}\0${link.id}`]);
+    }
+    recomputeUnsavedChanges(next);
+  }
+  const committedLedger: RecordLedgerIdentity | null = next.id && !requestedVersion
+    ? { profile, table, recordId: next.id, rowRevision: next.rowRevision, journalId } : null;
+  return {
+    form: next, fieldValidations: validationSet.perField, exactPositionKnown,
+    tableHasLedger: metadata.hasLedger || journalId !== null, committedLedger,
+    seenCurrencySources: rowCurrencySources(next, metadata.currencySources),
+  };
+}
+
 type RecordEditorProps = {
   buffer: RecordBuffer;
   isActive: boolean;
@@ -219,9 +323,10 @@ type RecordEditorProps = {
   onFilterChange: (bufferKey: string, filter: ActiveRecordFilter | null) => void;
   onFind: () => void;
   onFindTables: () => void;
+  onReady?: (bufferKey: string) => void;
 };
 
-function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables }: RecordEditorProps) {
+function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables, onReady }: RecordEditorProps) {
   useKeybindingSettings();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const ws = useWorkspace();
@@ -235,6 +340,21 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const table = buffer.table;
   const profile = buffer.profile;
   const metadataProfile = profile === "global" ? ws.selectedProfile || profile : profile;
+  const [initial] = useState(() => {
+    const request = buffer.request;
+    const exact = request?.kind === "record" ? request.target
+      : !request && buffer.id ? exactRecordTarget(profile, table, buffer.id, buffer.version) ?? undefined : undefined;
+    const prefetched = !buffer.newRecord && request?.kind !== "new"
+      ? peekPrefetchedTableOpen(session, ws.recordDataRevision, ws.schemaRevision, profile, metadataProfile, table, exact)
+      : undefined;
+    const hydrated = prefetched && hydrateLoadedRecord(profile, table, prefetched.metadata, prefetched.loaded,
+      prefetched.navigationMode, exact?.id, exact?.version, prefetched.linkRecords);
+    if (hydrated && prefetched && !hydrated.form.id) {
+      beginNewRow(hydrated.form);
+      hydrated.seenCurrencySources = rowCurrencySources(hydrated.form, prefetched.metadata.currencySources);
+    }
+    return { metadata: prefetched?.metadata, navigationMode: prefetched?.navigationMode, hydrated, version: exact?.version };
+  });
   const initialView = searchParams.get("view") === "grid" ? "grid" : "form";
   const [viewMode, setViewMode] = useState<RecordViewMode>(initialView);
   const [gridDirty, setGridDirty] = useState(false);
@@ -248,11 +368,11 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     handledSearchOpen.current = openedRecord.sequence;
     if (!gridDirty && !buffer.saving) setViewMode("form");
   }, [buffer.key, buffer.saving, gridDirty, isActive, openedRecord]);
-  const [navigationMode, setNavigationMode] = useState<NavigationMode>("id");
-  const [navigationConfigPath, setNavigationConfigPath] = useState("");
+  const [navigationMode, setNavigationMode] = useState<NavigationMode>(initial.navigationMode ?? "id");
+  const [navigationConfigPath, setNavigationConfigPath] = useState(initial.metadata ? `${profile}/${table}` : "");
 
-  const [form, setForm] = useState<FormStateShape | null>(null);
-  const metadataRef = useRef<RecordMetadata | null>(null);
+  const [form, setForm] = useState<FormStateShape | null>(initial.hydrated?.form ?? null);
+  const metadataRef = useRef<RecordMetadata | null>(initial.metadata ?? null);
   const [pricingLinks, setPricingLinks] = useState<{ key: string; values: Record<string, { id: string; version: string }> }>({ key: "", values: {} });
   const pricingCatalog = usePricingCatalog(profile, !!form?.fields.some((field) => field.catalogReference));
   useEffect(() => useCarryRulesUpdate.subscribe(({ latest }) => {
@@ -265,10 +385,10 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   useEffect(() => {
     if (form && isActive) rememberCarryForm(auth.serverId, auth.userId, form);
   }, [auth.serverId, auth.userId, form, isActive]);
-  const [tableScripts, setTableScripts] = useState<FormTableScript[]>([]);
+  const [tableScripts, setTableScripts] = useState<FormTableScript[]>(initial.metadata?.scripts ?? []);
   const tableScriptsRef = useRef<FormTableScript[]>([]);
   tableScriptsRef.current = tableScripts;
-  const [fieldValidations, setFieldValidations] = useState<Array<FieldValidation | null>>([]);
+  const [fieldValidations, setFieldValidations] = useState<Array<FieldValidation | null>>(initial.hydrated?.fieldValidations ?? []);
   const fieldValidationsRef = useRef<Array<FieldValidation | null>>([]);
   fieldValidationsRef.current = fieldValidations;
 
@@ -299,6 +419,11 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     return () => window.clearTimeout(timer);
   }, [saveConfirmation]);
   const [error, setError] = useState("");
+  const showLoadingPlaceholder = useDeferredLoading(!form && !error, 150);
+  const ready = form !== null || Boolean(error) || viewMode === "grid";
+  useLayoutEffect(() => {
+    if (ready) onReady?.(buffer.key);
+  }, [ready, onReady, buffer.key]);
   const [statusHint, setStatusHint] = useState("");
   const [recordFilter, setRecordFilter] = useState<ActiveRecordFilter | null>(null);
   useEffect(() => {
@@ -307,22 +432,22 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const recordFilterRef = useRef(recordFilter);
   recordFilterRef.current = recordFilter;
   const [tablePosition, setTablePosition] = useState<{ current: number; total: number } | null>(null);
-  const [committedLedger, setCommittedLedger] = useState<RecordLedgerIdentity | null>(null);
+  const [committedLedger, setCommittedLedger] = useState<RecordLedgerIdentity | null>(initial.hydrated?.committedLedger ?? null);
   const [journalPreview, setJournalPreview] = useState<JournalPreview | null>(null);
   const [journalLoading, setJournalLoading] = useState(false);
   const [journalError, setJournalError] = useState("");
   const [evidenceOpening, setEvidenceOpening] = useState(false);
   const [ledgerFullscreen, setLedgerFullscreen] = useState(false);
   const [ledgerSearch, setLedgerSearch] = useState("");
-  const [tableHasConversion, setTableHasConversion] = useState(false);
-  const [tableHasLedger, setTableHasLedger] = useState(false);
-  const [currencySources, setCurrencySources] = useState<CurrencySource[]>([]);
+  const [tableHasConversion, setTableHasConversion] = useState(initial.metadata?.hasConversion ?? false);
+  const [tableHasLedger, setTableHasLedger] = useState(initial.hydrated?.tableHasLedger ?? false);
+  const [currencySources, setCurrencySources] = useState<CurrencySource[]>(initial.metadata?.currencySources ?? []);
   const [currencyNotice, setCurrencyNotice] = useState<{ source: string; currency: string; selected: string } | null>(null);
   const currencyGeneration = useRef(0);
-  const seenCurrencySources = useRef<Record<string, { link: string; currency: string }>>({});
+  const seenCurrencySources = useRef<ReturnType<typeof rowCurrencySources>>(initial.hydrated?.seenCurrencySources ?? {});
   const currencyCodes = useCurrencyCodes();
   const [accountingRefresh, setAccountingRefresh] = useState(0);
-  const [accountingTable, setAccountingTable] = useState<AccountingTable>();
+  const [accountingTable, setAccountingTable] = useState<AccountingTable | undefined>(initial.metadata?.accountingTable);
   const [accountingPeriodState, setAccountingPeriodState] = useState<ProfilePeriodState | null>(null);
   const accountingPeriod = accountingPeriodState?.kind === "configured" ? accountingPeriodState.period : undefined;
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -335,9 +460,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const [linkPickerField, setLinkPickerField] = useState("");
   const [linkPickerTarget, setLinkPickerTarget] = useState("");
-  const [viewingArchived, setViewingArchived] = useState(false);
-  const [archivedVersion, setArchivedVersion] = useState<number | null>(null);
-  const [exactPositionKnown, setExactPositionKnown] = useState(true);
+  const [viewingArchived, setViewingArchived] = useState(!!initial.hydrated && !!initial.version);
+  const [archivedVersion, setArchivedVersion] = useState<number | null>(initial.hydrated ? initial.version ?? null : null);
+  const [exactPositionKnown, setExactPositionKnown] = useState(initial.hydrated?.exactPositionKnown ?? true);
   const [conflictState, setConflictState] = useState<ConflictState | null>(null);
   const [conflictReady, setConflictReady] = useState(false);
 
@@ -571,73 +696,29 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     return () => { cancelled = true; };
   }, [form?.id, form?.rowRevision, form?.fields, form?.resolvedLinks, childCountRefresh]);
 
-  async function hydrateLinks(next: FormStateShape) {
-    hydrateSavedLinks(next);
+  async function fetchPendingLinks(next: FormStateShape) {
     const pendings = pendingLinkHydrations(next);
     const { recordDataRevision, schemaRevision } = useWorkspace.getState();
     const scopeKey = JSON.stringify([profile, recordDataRevision, schemaRevision]);
-    if (session && !session.isCurrent()) return;
+    if (session && !session.isCurrent()) return [];
     const responses = await Promise.all(pendings.map((p) => linkHydrationCacheRef.current.getOrFetch(
       scopeKey, p.tableName, p.id, () => session && !session.isCurrent() ? Promise.resolve(null) : api.getRecord(profile, p.tableName, p.id),
     )));
-    if (session && !session.isCurrent()) return;
-    pendings.forEach((p, index) => {
-      const res: any = responses[index];
-      // A failed link stays as its bare id — same as TUI fallback.
-      if (!res) return;
-      try {
-        const data: Record<string, string> = res.row?.data ?? res.data ?? {};
-        const configuredColumns = next.fields[p.fieldIndex].linkDisplayColumns ?? [];
-        const parts: string[] = res.row_display_values ?? res.rowDisplayValues
-          ?? configuredColumns.map((column) => String(data[column] ?? ""));
-        applyLinkHydration(next, p.fieldIndex, parts.length ? parts : [p.id]);
-        applyLinkedSourceValues(next, next.fields[p.fieldIndex].dataKey, data);
-        applyLinkedSourceLinks(next, next.fields[p.fieldIndex].dataKey, recordResolvedLinks(res));
-      } catch {
-        // leave as bare id — same as TUI fallback
-      }
-    });
-    recomputeUnsavedChanges(next);
+    if (session && !session.isCurrent()) return [];
+    return pendings.map((link, index) => ({ link, response: responses[index] }));
   }
 
-  async function loadTableMetadata(key: string, force: boolean): Promise<RecordMetadata> {
-    let complete = true;
-    const [structure, details, scriptsRes, validationRes, carryRules] = await Promise.all([
-      api.getTableStructure(metadataProfile, table).catch(() => { complete = false; return { columns: [] } as any; }),
-      (session ? session.profileDetails(metadataProfile).fetch({ force }) : api.getProfileDetails(metadataProfile)).catch(() => { complete = false; return null as any; }),
-      api.getTableScripts(profile, table).catch(() => { complete = false; return { scripts: [] } as any; }),
-      api.getTableValidation(profile, table).catch(() => { complete = false; return { fields: [] } as any; }),
-      api.getCarryRules(profile, table),
-    ]);
-    const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
-    const tableDetail = (details?.tables ?? []).find((t: any) => t.name === table);
-    const metadataHasLedger = (tableDetail?.columns ?? []).some((column: any) => {
-      const fieldType = String(column.field_type ?? column.fieldType ?? "").trim().toUpperCase();
-      return fieldType === "ACCOUNTING";
-    });
-    const accountingBehavior = Object.values(tableDetail?.column_behaviors ?? {}).some((behavior: any) =>
-      String(behavior.generated_from ?? "").toLowerCase() === "accounting");
-    return {
-      key,
-      complete,
-      structure,
-      details,
-      scripts: formScriptsFromResponse(scriptsRes),
-      rawValidations: (validationRes.fields ?? validationRes.validations ?? []) as any[],
-      carry: { effective: carryRules.effective, defaults_changed: carryRules.defaults_changed },
-      accountingTable: accountingTables(details, profile).find((candidate) => candidate.name === table),
-      hasConversion: hasMoneyConversion(cols),
-      hasLedger: metadataHasLedger || accountingBehavior,
-      currencySources: currencySourcesOf(structure),
-      ownerProfile: tableDetail?.global ? tableDetail.profile_name ?? tableDetail.profileName ?? profile : profile,
-    };
+  async function hydrateLinks(next: FormStateShape) {
+    hydrateSavedLinks(next);
+    for (const { link, response } of await fetchPendingLinks(next)) applyHydratedLink(next, link, response);
+    recomputeUnsavedChanges(next);
   }
 
   // The current row stays on screen until the next one is ready, so loading never blanks the page.
   // A reload reuses the table's metadata; only Refresh fetches it again. A silent reload
   // changes nothing on screen until its row is ready, and gives way to any edit begun meanwhile.
-  async function loadRecord(exact?: string | ExactRecordTarget, keepCursor = false, options: { reloadMetadata?: boolean; silent?: boolean; afterWrite?: boolean } = {}) {
-    const { silent = false, afterWrite = false } = options;
+  async function loadRecord(exact?: string | ExactRecordTarget, keepCursor = false, options: { reloadMetadata?: boolean; silent?: boolean; afterWrite?: boolean; usePrefetch?: boolean } = {}) {
+    const { silent = false, afterWrite = false, usePrefetch = false } = options;
     if (!silent) setSaveConfirmation(null);
     if (!profile || !table) return;
     const target = typeof exact === "string" ? exactRecordTarget(profile, table, exact) : exact;
@@ -672,111 +753,49 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       setLedgerSearch("");
     }
     try {
+      const path = `${profile}/${table}`;
+      const requestedNewRow = pendingNewRowRef.current === path;
+      const opened = usePrefetch && !silent && !requestedNewRow
+        ? await loadOrJoinTableOpen(session, revisionAtStart, schemaRevisionAtStart, profile, metadataProfile, table, target, { force: !!options.reloadMetadata })
+        : undefined;
+      const modeForLoad = opened?.navigationMode ?? (navigationConfigPath === path ? navigationMode : api.getRecordNavigation(path).then(({ effective }) => effective));
       const loadSelectedRecord = async () => {
         if (requestedVersion) return api.getRecordVersion(profile, table, exactRecordId!, requestedVersion);
-        if (!exactRecordId) return api.getLastRecord(profile, table, navigationMode);
-        return api.getRecordForNavigation(profile, table, exactRecordId, navigationMode);
+        const mode = await modeForLoad;
+        if (!exactRecordId) return api.getLastRecord(profile, table, mode);
+        return api.getRecordForNavigation(profile, table, exactRecordId, mode);
       };
-      const [loaded, metadata] = await Promise.all([
-        loadSelectedRecord(),
-        cachedMetadata ?? loadTableMetadata(metadataKey, !!options.reloadMetadata),
+      const [loaded, metadata, mode] = await Promise.all([
+        opened ? opened.loaded : loadSelectedRecord(),
+        cachedMetadata ?? opened?.metadata ?? fetchTableMetadata(session, schemaRevisionAtStart, profile, metadataProfile, table, { force: !!options.reloadMetadata }),
+        modeForLoad,
       ]);
       if (loadGeneration !== loadGenerationRef.current) return;
+      setNavigationMode(mode);
+      setNavigationConfigPath(path);
       if (!cachedMetadata) {
         // Metadata read before a schema change is not kept for the next row.
         const upToDate = metadata.complete && schemaRevisionAtStart === useWorkspace.getState().schemaRevision;
         metadataRef.current = upToDate ? metadata : null;
         if (upToDate) lastSeenSchemaRevisionRef.current = Math.max(lastSeenSchemaRevisionRef.current, schemaRevisionAtStart);
       }
-      const { structure, details, scripts, rawValidations } = metadata;
+      const hydrated = hydrateLoadedRecord(profile, table, metadata, loaded, mode, exactRecordId, requestedVersion, requestedNewRow ? null : opened?.linkRecords ?? {});
+      const next = hydrated.form;
       setAccountingTable(metadata.accountingTable);
-      setTableScripts(scripts);
-      // Build validation set — mirrors `UiService::load_table_view` + `build_form_validation_set`
-      // Fetch raw validations first to shape defs, then build per-field map once defs are known.
-      const row = loaded.row ?? loaded.data ?? loaded;
-      const data: Record<string, string> = row?.data ?? row ?? {};
-      const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
-      // The link field already shows all its display columns, so they get no rows of their own here.
-      const defs = layOutMoneyFields(buildRecordFieldDefinitions(cols, details, table, scripts).filter((def) => !def.dataKey.startsWith("__link_display_")), structure);
+      setTableScripts(metadata.scripts);
       setTableHasConversion(metadata.hasConversion);
-      const loadedCurrencySources = metadata.currencySources;
-      setCurrencySources(loadedCurrencySources);
-      // Build per-field validation map and store for pre-save checks
-      const validationSet = buildFormValidationSet(defs.map((d) => ({ dataKey: d.dataKey, dataType: d.dataType })), rawValidations);
-      setFieldValidations(validationSet.perField);
-
-      const next = createEmptyFormState(profile, table, defs);
-      defs.forEach((def, idx) => {
-        if (def.childReference) next.childReferenceFields.add(idx);
-      });
-      // Wire field bookkeeping like UiService::load_table_view — quantity-ledger, child refs, link projections
-      try {
-        const detailForBookkeeping = (details?.tables ?? []).find((t: any) => t.name === table);
-        const behaviors: Record<string, any> = detailForBookkeeping?.column_behaviors ?? detailForBookkeeping?.columnBehaviors ?? {};
-        const quantityNames = new Set<string>(
-          (detailForBookkeeping?.columns ?? structure.columns ?? [])
-            .filter((c: any) => c.quantity_ledger ?? c.quantityLedger)
-            .map((c: any) => c.name),
-        );
-        defs.forEach((def, idx) => {
-          if (quantityNames.has(def.dataKey)) next.quantityLedgerFields.add(idx);
-          const beh: any = behaviors[def.dataKey];
-          if (def.isComputed || def.linkedValue || def.fixedCurrency || beh?.generated_from?.includes(".")) next.serverOwnedFields.add(idx);
-        });
-      } catch {}
-      const tableDetail = (details?.tables ?? []).find((t: any) => t.name === table);
-      setTableHasLedger(metadata.hasLedger || journalIdFromRecordResponse(loaded) !== null);
-      if (tableDetail?.global) {
-        next.isGlobal = true;
-        next.ownerProfile = tableDetail.profile_name ?? tableDetail.profileName ?? profile;
-      }
-      next.carry = metadata.carry;
-
-      for (let i = 0; i < defs.length; i++) {
-        const dk = defs[i].dataKey;
-        if (defs[i].childReference) continue;
-        // Computed script targets are hydrated from dependency cache server-side; keep placeholder until server recomputes
-        next.values[i] = data[dk] != null ? String(data[dk]) : defs[i].dataType === "exchange_rate_mode" ? "none" : "";
-      }
-      const idRaw = data.id ?? row?.id ?? loaded.last_id ?? loaded.lastId ?? exactRecordId ?? "";
-      const normalizedId = normalizeRecordId(idRaw);
-      const numericId = Number(normalizedId ?? 0);
-      const idNum = Number.isSafeInteger(numericId) ? numericId : 0;
-      next.id = normalizedId ?? "";
-      next.rowRevision = Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0) || 0;
+      setCurrencySources(metadata.currencySources);
+      setFieldValidations(hydrated.fieldValidations);
+      setTableHasLedger(hydrated.tableHasLedger);
+      setExactPositionKnown(hydrated.exactPositionKnown);
       // The same row keeps its counts on screen until they are counted again.
       if (next.id && shown?.id === next.id && shown.profileName === profile && shown.tableName === table) {
         next.childReferenceFields.forEach((index) => {
           if (shown.fields[index]?.dataKey === next.fields[index].dataKey) next.values[index] = shown.values[index];
         });
       }
-      const numericLastId = Number(loaded.last_id ?? loaded.lastId ?? idNum ?? 0);
-      const lastIdNum = Number.isSafeInteger(numericLastId) ? numericLastId : 0;
-      const fallbackTotal = Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 0;
-      const fallbackBounds = { current: Math.max(fallbackTotal, 1), total: fallbackTotal };
-      const bounds = navigationBounds(loaded, fallbackBounds);
-      if (exactRecordId && !requestedVersion) {
-        const exactBounds = exactRecordNavigation(
-          next.id || exactRecordId,
-          navigationMode,
-          loaded.navigation ?? loaded.row?.navigation,
-          bounds.total,
-        );
-        next.totalCount = exactBounds.total;
-        next.currentPosition = exactBounds.current;
-        setExactPositionKnown(exactBounds.positionKnown);
-      } else if (!requestedVersion) {
-        next.totalCount = bounds.total;
-        next.currentPosition = bounds.current;
-        setExactPositionKnown(true);
-      } else {
-        next.totalCount = 0;
-        next.currentPosition = 0;
-        setExactPositionKnown(false);
-      }
       // A filter stays on until it is turned off. Reloading the shown match keeps its
       // place; any other row is outside the matches (position 0) until navigation enters them.
-      const requestedNewRow = pendingNewRowRef.current === `${profile}/${table}`;
       const carry = requestedNewRow ? pendingCarryRef.current : undefined;
       const carriedFilter = requestedNewRow ? activeRecordFilterFromCarry(carry?.filter) : null;
       const clearCarriedFilter = requestedNewRow && carry !== undefined && carry.filter === null;
@@ -851,22 +870,15 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         beginNewRow(next);
         if (!silent) setEditing(false);
       } else {
-        next.resolvedLinks = recordResolvedLinks(loaded);
-        initializeScriptOverrides(next, scripts, loaded);
-        syncBaseline(next);
-        await hydrateLinks(next);
-        if (loadGeneration !== loadGenerationRef.current) return;
-        recomputeUnsavedChanges(next);
+        if (pendingLinkHydrations(next).length) {
+          await hydrateLinks(next);
+          if (loadGeneration !== loadGenerationRef.current) return;
+        }
         if (!silent) setEditing(false);
       }
       if (silent && (loadGeneration !== loadGenerationRef.current || editingRef.current || formRef.current?.hasUnsavedChanges || formRef.current?.id !== shown?.id)) return;
       currencyGeneration.current += 1;
-      seenCurrencySources.current = {};
-      for (const source of loadedCurrencySources) {
-        const linkIndex = next.fields.findIndex((field) => field.dataKey === source.link);
-        const currencyIndex = next.fields.findIndex((field) => field.dataKey === source.currency);
-        seenCurrencySources.current[`${next.id}:${next.rowRevision}:${source.currency}`] = { link: next.values[linkIndex] ?? "", currency: next.values[currencyIndex] ?? "" };
-      }
+      seenCurrencySources.current = rowCurrencySources(next, metadata.currencySources);
       setCurrencyNotice(null);
       setForm(next);
       lastSeenDataRevisionRef.current = Math.max(lastSeenDataRevisionRef.current, revisionAtStart);
@@ -959,33 +971,30 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
 
   useEffect(() => {
     if (!table) return;
-    const path = `${profile}/${table}`;
-    let cancelled = false;
-    setNavigationConfigPath("");
-    api.getRecordNavigation(path)
-      .then((config) => {
-        if (cancelled) return;
-        setNavigationMode(config.effective);
-        setNavigationConfigPath(path);
-      })
-      .catch((error: any) => {
-        if (cancelled) return;
-        setError(translateError(error));
-        setNavigationMode("id");
-        setNavigationConfigPath(path);
-      });
-    return () => { cancelled = true; };
-  }, [table, profile]);
-
-  useEffect(() => {
-    if (!table || navigationConfigPath !== `${profile}/${table}`) return;
-    // Capture the target from this render. React StrictMode may run this
-    // effect setup twice; both setups must load the same row, never one exact
-    // row followed by the table's last row.
+    // Both StrictMode setups use the target from the same render.
     const request = buffer.request;
     if (request) {
       handledRequestRef.current = request.sequence;
       ws.updateRecordBuffer(buffer.key, { request: undefined });
+    }
+    const prefetchedForm = initial.hydrated?.form;
+    if (prefetchedForm && loadGenerationRef.current === 0
+      && initial.metadata?.key === JSON.stringify([profile, metadataProfile, table])) {
+      if (prefetchedForm.id) ws.rememberRecord(profile, table, prefetchedForm.id, initial.version);
+      if (!pendingLinkHydrations(prefetchedForm).length) return;
+      let cancelled = false;
+      void fetchPendingLinks(prefetchedForm).then((links) => {
+        if (cancelled || !links.some(({ response }) => response)) return;
+        setForm((current) => {
+          if (cancelled || loadGenerationRef.current !== 0 || !current || current.fields !== prefetchedForm.fields
+            || current.id !== prefetchedForm.id || editingRef.current || current.hasUnsavedChanges) return current;
+          const next = { ...current, values: [...current.values], linkDisplayMap: { ...current.linkDisplayMap } };
+          for (const { link, response } of links) applyHydratedLink(next, link, response);
+          recomputeUnsavedChanges(next);
+          return next;
+        });
+      });
+      return () => { cancelled = true; };
     }
     const initialTarget = request
       ? request.kind === "record" ? request.target : undefined
@@ -995,19 +1004,19 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     // A filter belongs to its table.
     recordFilterRef.current = null;
     setRecordFilter(null);
-    loadRecord(initialTarget);
+    void loadRecord(initialTarget, false, { usePrefetch: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [table, profile, metadataProfile, navigationMode, navigationConfigPath]);
+  }, [table, profile, metadataProfile]);
 
   // Opening a record or a new entry of this table reuses this buffer; unsaved work is kept as a draft.
   useEffect(() => {
     const request = buffer.request;
-    if (!request || request.sequence === handledRequestRef.current || navigationConfigPath !== `${profile}/${table}`) return;
+    if (!request || request.sequence === handledRequestRef.current) return;
     handledRequestRef.current = request.sequence;
     ws.updateRecordBuffer(buffer.key, { request: undefined });
     openRequest(request);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [buffer.request, navigationConfigPath]);
+  }, [buffer.request]);
 
   function openRequest(request: RecordBufferRequest) {
     if (buffer.saving) { setError(tr("record-buffer-wait-for-save")); return; }
@@ -1027,7 +1036,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     setViewMode("form");
     pendingNewRowRef.current = request.kind === "new" ? `${profile}/${table}` : "";
     pendingCarryRef.current = request.kind === "new" ? request.initialCarry : undefined;
-    void loadRecord(request.kind === "record" ? request.target : undefined);
+    void loadRecord(request.kind === "record" ? request.target : undefined, false, { usePrefetch: request.kind === "record" });
   }
 
   // Saving, discarding or leaving a restored kept row clean drops its hidden tab placeholder.
@@ -2753,7 +2762,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         <div className="record-grid-pane space-y-4 p-4">
           {accountingTools}
           {carrySettings}
-          <div className="text-sm text-muted-foreground">{busy ? tr("msg-loading-form") : tr("msg-no-record-loaded")}</div>
+          {showLoadingPlaceholder && (
+            <div className="text-sm text-muted-foreground">{busy ? tr("msg-loading-form") : tr("msg-no-record-loaded")}</div>
+          )}
           {error && (
             <ErrorAlert descriptionClassName="whitespace-pre-wrap break-words text-xs">{error}</ErrorAlert>
           )}
@@ -3531,7 +3542,7 @@ export default function RecordPage({ routeActive = true }: { routeActive?: boole
 
   return (
     <div className="record-page">
-      {noBuffers && (
+      {noBuffers && ws.buffersPending === 0 && (
         <div className="p-4">
           <Button data-record-search variant="outline" onClick={() => setSearchOpen(!searchOpen)} aria-expanded={searchOpen} aria-controls="record-search">
             <Search />
@@ -3550,8 +3561,8 @@ export default function RecordPage({ routeActive = true }: { routeActive?: boole
         <RecordSearch key={JSON.stringify([catalogProfile, profile])} profile={profile} catalogProfile={catalogProfile} initialTable={activeBuffer?.table ?? ""} requestedMode={requestedSearchMode} open={searchOpen} onRecordOpened={handleRecordOpened}
           narrowTable={activeBuffer?.profile === profile ? activeBuffer.table : ""} onNarrow={handleNarrow} activeFilter={activeBuffer ? bufferFilters[activeBuffer.key] ?? null : null} />
       </div>
-      <RecordTabs routeActive={routeActive} renderEditor={(buffer, isActive) => (
-        <RecordEditor buffer={buffer} isActive={isActive} searchOpen={searchOpen} openedRecord={openedRecord} narrowRequest={narrowRequest}
+      <RecordTabs routeActive={routeActive} renderEditor={(buffer, isActive, onReady) => (
+        <RecordEditor buffer={buffer} isActive={isActive} onReady={onReady} searchOpen={searchOpen} openedRecord={openedRecord} narrowRequest={narrowRequest}
           onFilterChange={handleFilterChange} onFind={() => setSearchOpen(!searchOpen, "data")} onFindTables={() => setSearchOpen(!searchOpen, "tables")} />
       )} />
     </div>

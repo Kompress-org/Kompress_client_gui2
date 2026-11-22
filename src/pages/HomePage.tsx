@@ -1,9 +1,10 @@
+import { prefetchProfileMetadata, prefetchTableOpen } from "@/lib/forms/recordPrefetch";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
-import { useWorkspace } from "@/stores/app";
+import { recordBuffersSettled, useWorkspace } from "@/stores/app";
 import { reconcileWorkspaceProfile, useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -68,6 +69,10 @@ export default function HomePage() {
     return () => { profileRequest.current += 1; };
   }, [loadProfiles]);
 
+  useEffect(() => {
+    if (session && ws.selectedProfile) prefetchProfileMetadata(session, ws.selectedProfile);
+  }, [session, ws.selectedProfile]);
+
   const profileOptions = session ? [...new Set([sharedProfile, ...ws.profiles].filter(Boolean))] : [];
   const error = failure && failure.session === session ? failure.error : "";
   const loading = !!session && !tree && profileOptions.length === 0 && !error;
@@ -89,6 +94,8 @@ export default function HomePage() {
       if (!await confirmDiscardUnsavedChanges()) return;
       ws.rememberRecord(target.profile, target.table, target.id, target.version);
       if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) throw new Error(tr("msg-the-saved-record-metadata-is-malformed"));
+      await recordBuffersSettled();
+      if (!session?.isCurrent()) return;
       nav("/record");
     } catch (cause: any) {
       setUnavailableRecent((current) => ({ ...current, [key]: translateError(cause) }));
@@ -185,8 +192,12 @@ export default function HomePage() {
                 const key = recentKey(target);
                 const unavailable = unavailableRecent[key];
                 const opening = openingRecent === key;
+                const warm = () => prefetchTableOpen(
+                  session, target.profile, target.profile === "global" ? ws.selectedProfile || target.profile : target.profile,
+                  target.table, { id: target.id, version: target.version },
+                );
                 return (
-                  <div key={key} className="flex flex-wrap items-center gap-3 px-3 py-2">
+                  <div key={key} onMouseEnter={warm} className="flex flex-wrap items-center gap-3 px-3 py-2">
                     <div className="min-w-0 flex-1">
                       <p className="break-all text-sm font-medium">
                         {target.profile}
@@ -222,6 +233,7 @@ export default function HomePage() {
                           version: target.version ?? ""
                         }
                       )}
+                      onFocus={warm}
                       onClick={() => openRecent(target)}
                     >
                       {opening ? tr("msg-checking") : unavailable ? tr("msg-retry") : tr("msg-open")}

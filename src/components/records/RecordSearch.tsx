@@ -1,4 +1,6 @@
 import { listAction } from "@/lib/keybindings";
+import { useDeferredLoading } from "@/hooks/useDeferredLoading";
+import { prefetchTableOpen } from "@/lib/forms/recordPrefetch";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { translate as tr, translateError } from "@/i18n";
@@ -159,6 +161,14 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   const current = results.length > 0 ? Math.min(highlightedIndex ?? 0, results.length - 1) : null;
 
   const selectedResult = current === null ? null : results[current];
+  useEffect(() => {
+    if (!open || mode !== "data" || !selectedResult || selectedResult.stale || selectedResult.assessment.kind === "stale") return;
+    const { assessment, profile_name: resultProfile, table_name: table } = selectedResult;
+    const timer = setTimeout(() => prefetchTableOpen(session, resultProfile,
+      resultProfile === "global" ? catalogProfile || "global" : resultProfile, table,
+      { id: assessment.id, version: assessment.kind === "archived" ? assessment.version : undefined }), 50);
+    return () => clearTimeout(timer);
+  }, [open, mode, selectedResult, session, catalogProfile]);
   const selectedContent = selectedResult ? hitContent(selectedResult.raw) : {};
   // Columns in the table's order, like the form; before the schema arrives, the hit's own keys.
   const schemaColumns = selectedResult ? recordFormatting.columns(selectedResult.table_name) : [];
@@ -215,6 +225,11 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   const selectedTableProfile = open && mode === "tables"
     ? selectedTable?.profile === "global" ? catalogProfile || "global" : selectedTable?.profile ?? ""
     : "";
+  useEffect(() => {
+    if (!open || mode !== "tables" || !selectedTable || selectedTable.error) return;
+    const timer = setTimeout(() => prefetchTableOpen(session, selectedTable.profile, selectedTableProfile, selectedTable.name), 40);
+    return () => clearTimeout(timer);
+  }, [open, mode, selectedTable, selectedTableProfile, session]);
   const detailResource = useMemo(() => selectedTableProfile ? session?.profileDetails(selectedTableProfile) : undefined, [session, selectedTableProfile]);
   const details = useWorkspaceResource(detailResource);
   const [failedDetails, setFailedDetails] = useState<typeof detailResource>();
@@ -242,11 +257,12 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
       }).catch(() => {
         if (!cancelled) setTableSamples((current) => ({ ...current, [selectedTableKey]: null }));
       });
-    }, 150);
+    }, 75);
     return () => { cancelled = true; clearTimeout(id); };
   }, [selectedTableKey, tableSamples]);
 
   const sampleRows = selectedTableKey ? tableSamples[selectedTableKey] : undefined;
+  const showPreviewLoading = useDeferredLoading(!!selectedTableKey && !selectedTableDetail && (sampleRows === undefined || detailsLoading));
   // Every column of the table; before its details arrive, the keys the rows carry.
   const sampleColumns = selectedTableDetail?.columns?.length
     ? selectedTableDetail.columns.filter((column) => !column.child_reference).map((column) => ({ name: column.name, fieldType: column.field_type ?? "text" }))
@@ -554,7 +570,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                     {sampleRows?.length === 0 && <p className="pt-1 text-muted-foreground">{tr("gui-no-rows-in-this-table")}</p>}
                   </div>
                 )}
-                {!selectedTableDetail && (sampleRows === undefined || detailsLoading) && <p className="text-muted-foreground">{tr("common-loading")}</p>}
+                {showPreviewLoading && <p className="text-muted-foreground">{tr("common-loading")}</p>}
               </div>
             )}
           </div>

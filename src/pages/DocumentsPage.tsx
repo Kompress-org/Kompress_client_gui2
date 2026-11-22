@@ -1,3 +1,4 @@
+import { useDeferredLoading } from "@/hooks/useDeferredLoading";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { TabsContent } from "@/components/ui/tabs";
 import { DocumentTemplatesSection } from "@/components/invoices/DocumentTemplatesSection";
@@ -64,7 +65,8 @@ export default function DocumentsPage() {
   const table = ws.selectedTable;
   const [scope, setScope] = useState<"table" | "profile">(table ? "table" : "profile");
   const documentScope = scope === "table" && table ? `${profile}/${table}` : profile;
-  const [docs, setDocs] = useState<DocumentSnapshot[]>([]);
+  const [documentList, setDocumentList] = useState<{ scope: string; docs: DocumentSnapshot[] }>();
+  const docs = documentList?.docs ?? [];
   const [filter, setFilter] = useState("");
   const [content, setContent] = useState("");
   const [selectedId, setSelectedId] = useState("");
@@ -73,6 +75,7 @@ export default function DocumentsPage() {
   const [selectedDocument, setSelectedDocument] = useState<DocumentSnapshot | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const showDocumentsSkeleton = useDeferredLoading(busy);
   const [opening, setOpening] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
@@ -170,16 +173,24 @@ export default function DocumentsPage() {
   async function load(requestedScope: "table" | "profile" = scope, targetProfile = profile, targetTable = table) {
     const request = ++loadRequest.current;
     if (!targetProfile) { setError(tr("msg-choose-a-profile")); return; }
+    const scopedTable = requestedScope === "table" && targetTable ? targetTable : null;
+    const targetScope = scopedTable ? `${targetProfile}/${scopedTable}` : targetProfile;
     setBusy(true); setError("");
     try {
       void loadArchive(targetProfile);
-      const res = await api.listDocuments(targetProfile, requestedScope === "table" && targetTable ? targetTable : null);
+      const res = await api.listDocuments(targetProfile, scopedTable);
       if (request === loadRequest.current) {
         const documents = (res.documents ?? res ?? []).map(readDocument);
-        setDocs(documents);
+        setDocumentList({ scope: targetScope, docs: documents });
         documents.forEach((document: DocumentSnapshot) => { void loadName(document); });
       }
-    } catch(e:any){ if (request === loadRequest.current) setError(translateError(e)); } finally { if (request === loadRequest.current) setBusy(false); }
+    } catch (e: any) {
+      if (request !== loadRequest.current) return;
+      setDocumentList((current) => current?.scope === targetScope ? current : undefined);
+      setError(translateError(e));
+    } finally {
+      if (request === loadRequest.current) setBusy(false);
+    }
   }
 
   function clearDocumentSelection() {
@@ -199,13 +210,13 @@ export default function DocumentsPage() {
 
   useEffect(() => {
     clearDocumentSelection();
-    setDocs([]);
     setArchived(null);
     setBusy(false);
     setError("");
     const nextScope = table ? "table" : "profile";
     setScope(nextScope);
     if (profile) void load(nextScope, profile, table);
+    else setDocumentList(undefined);
     return () => { loadRequest.current += 1; archiveRequest.current += 1; renderRequest.current += 1; };
   }, [profile, table]);
 
@@ -393,7 +404,7 @@ export default function DocumentsPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-3 flex-1 flex flex-col min-h-0">
-            {busy ? (
+            {docs.length === 0 && busy ? showDocumentsSkeleton && (
               <div className="space-y-2">
                 <Skeleton className="h-12 w-full" />
                 <Skeleton className="h-12 w-full" />
@@ -413,6 +424,7 @@ export default function DocumentsPage() {
                         type="button"
                         variant="ghost"
                         key={id || d.label}
+                        disabled={documentList?.scope !== documentScope}
                         onClick={()=>openDoc(id, version || undefined, version || undefined)}
                         className={`h-auto min-w-0 w-full justify-start rounded-none px-3 py-2.5 text-left ${isSelected?"bg-accent":""}`}
                       >
@@ -427,7 +439,7 @@ export default function DocumentsPage() {
                       </Button>
                     );
                   })}
-                  {filtered.length===0 && (
+                  {filtered.length===0 && !busy && (
                     <div className="p-8 text-center space-y-2">
                       <SearchX className="mx-auto h-6 w-6 text-muted-foreground" />
                       <p className={uiText.help}>

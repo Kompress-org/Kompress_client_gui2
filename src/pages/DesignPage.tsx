@@ -1,3 +1,4 @@
+import { peekTableMetadata } from "@/lib/forms/recordPrefetch";
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/lib/linkMode";
 import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
 import type { ChildReferenceDefinition, ConversionDefinition, LedgerPostingDefinition, TableDeletionPlan } from "@/api/tauri";
@@ -182,7 +183,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [hasData, setHasData] = useState(false);
   const [tablesWithRows, setTablesWithRows] = useState<Set<string>>(new Set());
   const [isSystemTable, setIsSystemTable] = useState(false);
-  const [featureTable, setFeatureTable] = useState<{ key: string; catalog_features?: number[] } | null>(null);
+  const [featureTable, setFeatureTable] = useState<{ session: typeof session; profile: string; presentationProfile: string; table: string; catalog_features?: number[] } | null>(null);
   const [isGlobalTable, setIsGlobalTable] = useState(false);
   const modules = useModuleConfiguration(moduleScope(!profileSettings && isGlobalTable ? "global" : profile));
   const [singleEntryTable, setSingleEntryTable] = useState<{ profile: string; table: string; id: string } | null>(null);
@@ -267,8 +268,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const normalizedDeleteProfileConfirmation = normalizeDeleteConfirmation(deleteProfileConfirmation);
   const normalizedDeleteProfileTarget = normalizeDeleteConfirmation(profile);
 
-  const featuresLoaded = featureTable?.key === JSON.stringify([presentationProfile, table]);
-  const supports = (feature: CatalogFeature) => featuresLoaded && supportsCatalogFeature(featureTable!, feature);
+  const displayedTable = profile && table && featureTable?.session === session ? featureTable : null;
+  const featuresLoaded = displayedTable !== null;
+  const switchingTable = !!displayedTable && (displayedTable.profile !== profile
+    || displayedTable.presentationProfile !== presentationProfile || displayedTable.table !== table);
+  const supports = (feature: CatalogFeature) => !!displayedTable && supportsCatalogFeature(displayedTable, feature);
   const canAddColumns = supports(CatalogFeature.AddColumns);
   const canReplaceDefinition = supports(CatalogFeature.ReplaceDefinition);
   const canAdjustDefinition = canReplaceDefinition && !hasData;
@@ -283,13 +287,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     && !column.generated_from && !column.linked_value && !column.quantity_ledger
     && !!(columnTypeMeta[column.field_type.trim().toLowerCase()]?.allows_unique
       ?? columnTypeMeta[column.field_type.trim().toLowerCase()]?.allowsUnique))));
-  const canSetDataEntry = supports(CatalogFeature.WriteRows)
-    && (canManageTables || permitsTable(auth.permissions, profile, table, "read"));
+  const canSetDataEntry = !!displayedTable && supports(CatalogFeature.WriteRows)
+    && (canManageTables || permitsTable(auth.permissions, displayedTable.profile, displayedTable.table, "read"));
   const hasColumnSettings = canAddColumns || canReplaceDefinition || canRequireColumns;
   const hasPresentationSettings = canPresentColumns || canSetFormVisibility || canAliasOptions || canSetRowDisplay;
   const hasSettings = hasColumnSettings || hasPresentationSettings || canSetIndexes || canDeleteTable || canSetDataEntry
     || supports(CatalogFeature.Validation) || supports(CatalogFeature.Scripts);
-  const canConfigureSingleEntry = !!singleEntryTable && singleEntryTable.profile === profile && singleEntryTable.table === table && !isSystemTable && !isGlobalTable;
+  const canConfigureSingleEntry = !!displayedTable && !!singleEntryTable && singleEntryTable.profile === displayedTable.profile && singleEntryTable.table === displayedTable.table && !isSystemTable && !isGlobalTable;
   const visibleTab = (profileSettings && tab !== "documents") || tab === "general" || tab === "history"
     || (tab === "columns" && hasColumnSettings)
     || (tab === "physical" && (canReplaceDefinition || canAddColumns))
@@ -467,9 +471,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     const request = ++loadRequest.current;
     if (!session?.isCurrent()) return;
     const isCurrent = () => request === loadRequest.current && session.isCurrent();
-    setFeatureTable(null);
-    setLedgerEditor(null);
+    if (!profile || !table) setFeatureTable(null);
     if (!profile) {
+      setBusy(false);
+      setLedgerEditor(null);
       setExistingProjectionLinks([]);
       setTablesWithRows(new Set());
       setProjectionSourceTables([]);
@@ -481,12 +486,17 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     setError("");
     try {
-      const [details, types, catalog] = await Promise.all([
-        session.profileDetails(presentationProfile).fetch(),
+      const detailsResource = session.profileDetails(presentationProfile);
+      const catalogResource = session.tableCatalog(profile);
+      const cachedStructure = table ? peekTableMetadata(session, useWorkspace.getState().schemaRevision, profile, presentationProfile, table)?.structure : undefined;
+      const [details, types, catalog, structure] = await Promise.all([
+        detailsResource.fetch(),
         session.columnTypes.fetch(),
-        session.tableCatalog(profile).fetch(),
+        catalogResource.fetch(),
+        cachedStructure ?? (table ? api.getTableStructure(presentationProfile, table).catch(() => null) : null),
       ]);
       if (!isCurrent()) return;
+      setLedgerEditor(null);
       const registry = types as typeof types & { column_types?: unknown[]; columnTypes?: unknown[] };
       const typeList = registry.column_types ?? registry.columnTypes ?? (Array.isArray(types) ? types : []);
       const typeMeta: Record<string, any> = {};
@@ -549,12 +559,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         setStagedUnique({});
         setHasData(false);
         setIsSystemTable(false);
-        setFeatureTable(null);
         setIsGlobalTable(false);
         setNewTableName("");
         return;
       }
       if (!detail) {
+        setFeatureTable(null);
         setError(tr("dynamic-table-table-was-not-found-in-profile", { table: table, profile: profile }));
         return;
       }
@@ -570,8 +580,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       const loadedIndexes: string[] = detail.indexes ?? [];
       const rowDisplayColumnNames = new Set<string>(loadedRowDisplayColumns);
       const rawCols: any[] = detail.columns ?? [];
-      const structure: any = await api.getTableStructure(presentationProfile, table).catch(() => null);
-      if (!isCurrent()) return;
       const localTables = new Set((details.tables ?? []).filter((candidate: any) => !candidate.global).map((candidate: any) => candidate.name));
       const cols: DetailColumn[] = rawCols.map((col: any, idx: number) => {
         const b = behaviors[col.name] ?? {};
@@ -627,9 +635,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         col.column_id,
         Object.fromEntries(col.option_value_aliases.map((option) => [option.value, option.alias])),
       ])));
-      setFeatureTable({ key: JSON.stringify([presentationProfile, table]), catalog_features: detail.catalog_features });
+      setFeatureTable({ session, profile, presentationProfile, table, catalog_features: detail.catalog_features });
     } catch (e: any) {
       if (!isCurrent()) return;
+      if (switchingTable) setFeatureTable(null);
       setError(translateError(e));
     } finally {
       if (isCurrent()) setBusy(false);
@@ -686,7 +695,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }, [columnTypeGroups, isGlobalTable, newGroupType, newType]);
 
   useEffect(() => {
-    load();
+    void load();
+    return () => { loadRequest.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, presentationProfile, table, session]);
 
@@ -1875,9 +1885,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           profileSettings ? undefined : table ? (
             <>
               <span>{tr("msg-designing")}</span>
-              <span className="break-all font-medium text-foreground">{table}</span>
+              <span className="break-all font-medium text-foreground">{displayedTable?.table ?? table}</span>
               <span>{tr("gui-in")}</span>
-              <span className="break-all font-medium text-foreground">{profile}</span>
+              <span className="break-all font-medium text-foreground">{displayedTable?.profile ?? profile}</span>
               <span aria-hidden="true">·</span>
               <span>{columnCountsLabel}</span>
               <span aria-hidden="true">·</span>
@@ -1906,6 +1916,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           </FeedbackAlert>
       )}
 
+      <div className="contents" inert={switchingTable}>
       <SectionSwitcher
         value={visibleTab}
         onSwitch={changeTab}
@@ -1983,7 +1994,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       >
 
         {!profileSettings && canConfigureSingleEntry && <TabsContent value="single-entry">
-          {!busy && singleEntryTable && <SingleEntryWorkflowEditor key={`${profile}/${table}/${singleEntryTable.id}`} profile={profile} tableId={singleEntryTable.id} columns={formExistingColumns} />}
+          {singleEntryTable && (!busy || switchingTable) && <SingleEntryWorkflowEditor key={`${singleEntryTable.profile}/${singleEntryTable.table}/${singleEntryTable.id}`} profile={singleEntryTable.profile} tableId={singleEntryTable.id} columns={formExistingColumns} />}
         </TabsContent>}
 
         {profileSettings && <TabsContent value="modules">
@@ -2000,11 +2011,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {profile && table ? (
+              {displayedTable ? (
                 <CarryEditor
-                  key={`${profile}/${table}`}
-                  profile={profile}
-                  table={table}
+                  key={`${displayedTable.profile}/${displayedTable.table}`}
+                  profile={displayedTable.profile}
+                  table={displayedTable.table}
                   onSaved={(revision, expectedRevision) => {
                     schemaChanged();
                     if (revision !== null) setRowVersion((current) => current === expectedRevision ? revision : current);
@@ -3058,6 +3069,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           )}
         </TabsContent>
       </SectionSwitcher>
+      </div>
       <MessageDialog open={blueprintImportSuccessOpen} onOpenChange={(open) => {
         setBlueprintImportSuccessOpen(open);
         if (!open) {
