@@ -3,7 +3,7 @@ import test from "node:test";
 import { buildRecordFieldDefinitions } from "./recordFields.ts";
 import { CompanionRole, conversionInputLocked } from "../currencyConversion.ts";
 import { carrySourceFromSavedRow } from "./carrySource.ts";
-import { applyCarryMappings, beginNewRow, createEmptyFormState, hasUnsavedChangesBeyondFilterLock, hasUserEdits, markAutofilled, nextRowFromCommitted, resetToEmpty, setFieldValue, type FormStateShape } from "./state.ts";
+import { applyCarryMappings, beginNewRow, createEmptyFormState, hasUnsavedChangesBeyondFilterLock, hasUserEdits, markAutofilled, nextRowFromCommitted, recomputeUnsavedChanges, resetToEmpty, setFieldValue, type FormStateShape } from "./state.ts";
 import { currencySourcesOf, layOutMoneyFields } from "./moneyLayout.ts";
 
 test("source currency is laid out after its link without a stored currency column", () => {
@@ -142,5 +142,79 @@ test("a new row the app filled has no user edits until the user changes it", () 
 
   state.id = "99";
   setFieldValue(state, 0, "42", true);
+  assert.equal(hasUserEdits(state), true);
+});
+
+test("strict and un-overridden overridable script targets on a new row never count as user edits", () => {
+  const state = createEmptyFormState("profile", "order_items", [
+    { originalDisplayName: "Order", displayName: "Order", dataKey: "orders_id", dataType: "bigint", isLink: true, isComputed: false },
+    { originalDisplayName: "Qty", displayName: "Qty", dataKey: "qty", dataType: "integer", isLink: false, isComputed: false },
+    { originalDisplayName: "Strict total", displayName: "Strict total", dataKey: "strict_total", dataType: "numeric", isLink: false, isComputed: true },
+    { originalDisplayName: "Total", displayName: "Total", dataKey: "total", dataType: "numeric", isLink: false, isComputed: false, overridableScript: true },
+  ]);
+  beginNewRow(state);
+
+  // Script preview calculates "0" on an untouched new row -> stays completely clean.
+  state.values[2] = "0";
+  state.values[3] = "0";
+  recomputeUnsavedChanges(state);
+  assert.equal(state.hasUnsavedChanges, false);
+  assert.equal(hasUserEdits(state), false);
+
+  // User types a value then deletes it back while script fields are cleared to "" -> immediately clean again.
+  setFieldValue(state, 1, "5", true);
+  state.values[2] = "";
+  state.values[3] = "";
+  recomputeUnsavedChanges(state);
+  assert.equal(state.hasUnsavedChanges, true);
+  assert.equal(hasUserEdits(state), true);
+
+  setFieldValue(state, 1, "", true);
+  recomputeUnsavedChanges(state);
+  assert.equal(state.hasUnsavedChanges, false);
+  assert.equal(hasUserEdits(state), false);
+
+  // Explicit override on an overridable script target DOES count as a user edit.
+  state.values[3] = "9";
+  state.scriptOverrides = { total: { expected: "0", liveExpected: "0" } };
+  recomputeUnsavedChanges(state);
+  assert.equal(state.hasUnsavedChanges, true);
+  assert.equal(hasUserEdits(state), true);
+
+  // Resetting the override back to calculated "0" clears unsaved state even if baseline was "".
+  state.values[3] = "0";
+  state.scriptOverrides = {};
+  recomputeUnsavedChanges(state);
+  assert.equal(state.hasUnsavedChanges, false);
+  assert.equal(hasUserEdits(state), false);
+
+  // On a filter-locked / carried new row, script-calculated "0" still has no user edits and does not block clearing the filter.
+  state.activeFilter = { freeQuery: "", lockedValues: { orders_id: "42" } };
+  beginNewRow(state);
+  state.values[2] = "0";
+  state.values[3] = "0";
+  recomputeUnsavedChanges(state);
+  assert.equal(state.hasUnsavedChanges, true);
+  assert.equal(hasUserEdits(state), false);
+  assert.equal(hasUnsavedChangesBeyondFilterLock(state), false);
+});
+
+test("resetting a stored override on an existing row stays dirty so it can be saved", () => {
+  const state = createEmptyFormState("profile", "order_items", [
+    { originalDisplayName: "Qty", displayName: "Qty", dataKey: "qty", dataType: "integer", isLink: false, isComputed: false },
+    { originalDisplayName: "Total", displayName: "Total", dataKey: "total", dataType: "numeric", isLink: false, isComputed: false, overridableScript: true },
+  ]);
+  state.id = "42";
+  state.values = ["5", "9"];
+  state.baselineValues = ["5", "9"];
+  state.scriptOverrides = { total: { expected: "10", actual: "9", overriddenAt: "2026-11-21T00:00:00Z" } };
+  recomputeUnsavedChanges(state);
+  assert.equal(state.hasUnsavedChanges, false);
+
+  // Resetting removes scriptOverrides.total and sets value back to "10" (!== baseline "9").
+  state.values[1] = "10";
+  state.scriptOverrides = {};
+  recomputeUnsavedChanges(state);
+  assert.equal(state.hasUnsavedChanges, true);
   assert.equal(hasUserEdits(state), true);
 });

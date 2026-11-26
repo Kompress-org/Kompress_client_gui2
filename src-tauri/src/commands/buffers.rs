@@ -56,10 +56,27 @@ mod record_id_text {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScriptOverrideEntry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    expected: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    actual: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    overridden_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preserved: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    live_expected: Option<String>,
+}
+
 /// The unsaved edits of one row, by column name, as React's form holds them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RowDraft {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    script_overrides: Option<BTreeMap<String, ScriptOverrideEntry>>,
     values: BTreeMap<String, String>,
     baseline_values: BTreeMap<String, String>,
     row_revision: i64,

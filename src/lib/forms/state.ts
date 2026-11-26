@@ -33,6 +33,8 @@ export type FieldDefinition = {
   linkMode?: LinkMode;
   isAccountNumber?: boolean;
   isComputed: boolean;
+  /** Target of a client-evaluable overridable script (editable, but auto-calculated until overridden). */
+  overridableScript?: boolean;
   linkTargetTable?: string;
   linkDisplayColumns?: string[];
   linkDisplayTypes?: string[];
@@ -126,15 +128,39 @@ export function createEmptyFormState(
 
 // ── baseline / dirty ───────────────────────────────────────────────────────
 
+/**
+ * True when field `index` currently holds an app/server-derived value rather than a user edit:
+ * read-only projections, server-owned/computed fields, and un-overridden overridable script
+ * targets on a new row (which are recalculated on save and not submitted).
+ */
+export function isDerivedFieldValue(state: FormStateShape, index: number): boolean {
+  const field = state.fields[index];
+  if (!field) return true;
+  if (
+    state.referenceDisplayFields.has(index)
+    || state.childReferenceFields.has(index)
+    || state.quantityLedgerFields.has(index)
+    || state.serverOwnedFields.has(index)
+    || field.linkedValue
+    || field.isComputed
+    || field.fixedCurrency
+    || field.sourceCurrency
+  ) {
+    return true;
+  }
+  return !state.id && !!field.overridableScript && !Object.hasOwn(state.scriptOverrides ?? {}, field.dataKey);
+}
+
 export function syncBaseline(state: FormStateShape): void {
   state.companyQueries = {};
   state.baselineValues = [...state.values];
+  state.autofilledValues = undefined;
   state.hasUnsavedChanges = false;
 }
 
 export function recomputeUnsavedChanges(state: FormStateShape): void {
   state.hasUnsavedChanges = hasCompanyDraft(state.companyQueries) || state.values.some((v, i) => {
-    if (state.referenceDisplayFields.has(i) || state.childReferenceFields.has(i) || state.fields[i]?.linkedValue) return false;
+    if (isDerivedFieldValue(state, i)) return false;
     return v !== (state.baselineValues[i] ?? "");
   });
 }
@@ -150,7 +176,7 @@ export function hasUserEdits(state: FormStateShape): boolean {
   const autofilled = state.autofilledValues;
   if (state.id || !autofilled || hasCompanyDraft(state.companyQueries)) return true;
   return state.values.some((v, i) => {
-    if (state.referenceDisplayFields.has(i) || state.childReferenceFields.has(i) || state.fields[i]?.linkedValue) return false;
+    if (isDerivedFieldValue(state, i)) return false;
     return v !== (autofilled[i] ?? "");
   });
 }
@@ -210,7 +236,7 @@ export function hasUnsavedChangesBeyondFilterLock(state: FormStateShape): boolea
   if (state.id) return true;
   if (hasCompanyDraft(state.companyQueries)) return true;
   return state.values.some((v, i) => {
-    if (state.referenceDisplayFields.has(i) || state.childReferenceFields.has(i) || state.fields[i]?.linkedValue) return false;
+    if (isDerivedFieldValue(state, i)) return false;
     if (isFilterLockedField(state, i) && v === state.activeFilter?.lockedValues[state.fields[i].dataKey]) return false;
     return v !== (state.baselineValues[i] ?? "");
   });

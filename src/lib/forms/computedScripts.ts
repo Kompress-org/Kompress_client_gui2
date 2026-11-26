@@ -136,14 +136,73 @@ export function applyScriptPreview(
     || JSON.stringify(next.scriptOverrides ?? {}) !== JSON.stringify(form.scriptOverrides ?? {}) ? next : form;
 }
 
+type CleanPreviewPrevious = Pick<FormStateShape, "hasUnsavedChanges" | "values"> & {
+  id?: string;
+  autofilledValues?: string[];
+  fields?: FormStateShape["fields"];
+  companyQueries?: FormStateShape["companyQueries"];
+  quantityLedgerFields?: FormStateShape["quantityLedgerFields"];
+  serverOwnedFields?: FormStateShape["serverOwnedFields"];
+  referenceDisplayFields?: FormStateShape["referenceDisplayFields"];
+  childReferenceFields?: FormStateShape["childReferenceFields"];
+  scriptOverrides?: FormStateShape["scriptOverrides"];
+};
+
+type CleanPreviewNext = Pick<FormStateShape, "fields" | "values" | "baselineValues"> & {
+  id?: string;
+  autofilledValues?: string[];
+  scriptOverrides?: FormStateShape["scriptOverrides"];
+};
+
+function hasNoUserEditsBeforePreview(previous: CleanPreviewPrevious): boolean {
+  if (!previous.hasUnsavedChanges) return true;
+  if (previous.id || !previous.autofilledValues) return false;
+  if (Object.values(previous.companyQueries ?? {}).some((query) => query.length > 0)) return false;
+  return !previous.values.some((value, index) => {
+    const field = previous.fields?.[index];
+    if (
+      previous.referenceDisplayFields?.has(index)
+      || previous.childReferenceFields?.has(index)
+      || previous.quantityLedgerFields?.has(index)
+      || previous.serverOwnedFields?.has(index)
+      || field?.linkedValue
+      || field?.isComputed
+      || field?.fixedCurrency
+      || field?.sourceCurrency
+      || (field?.overridableScript && !Object.hasOwn(previous.scriptOverrides ?? {}, field.dataKey))
+    ) {
+      return false;
+    }
+    return value !== (previous.autofilledValues?.[index] ?? "");
+  });
+}
+
 /**
- * A row without edits stays without edits when its read-only calculated fields
- * show a newer result: the user changed nothing to save.
+ * A row without user edits stays without user edits when calculated fields
+ * (strict or un-overridden overridable scripts) show a newer result: the user
+ * changed nothing to save.
  */
-export function keepCleanAfterPreview(previous: Pick<FormStateShape, "hasUnsavedChanges" | "values">, next: Pick<FormStateShape, "fields" | "values" | "baselineValues">): void {
-  if (previous.hasUnsavedChanges) return;
-  next.baselineValues = next.baselineValues.map((value, index) =>
-    next.fields[index]?.isComputed && next.values[index] !== previous.values[index] ? next.values[index] : value);
+export function keepCleanAfterPreview(
+  previous: CleanPreviewPrevious,
+  next: CleanPreviewNext,
+  updates?: Record<string, string>,
+): void {
+  if (!hasNoUserEditsBeforePreview(previous)) return;
+  const adopt = (index: number) => {
+    if (next.values[index] === previous.values[index]) return false;
+    const field = next.fields[index];
+    if (!field) return false;
+    if (field.isComputed) return true;
+    if (Object.hasOwn(next.scriptOverrides ?? {}, field.dataKey)) return false;
+    return Boolean(
+      (updates && Object.hasOwn(updates, field.dataKey))
+      || (!next.id && field.overridableScript),
+    );
+  };
+  next.baselineValues = next.baselineValues.map((value, index) => (adopt(index) ? next.values[index] : value));
+  if (next.autofilledValues) {
+    next.autofilledValues = next.autofilledValues.map((value, index) => (adopt(index) ? next.values[index] : value));
+  }
 }
 
 export function applyScriptUpdates(form: OverrideFields, updates: Record<string, string>): void {

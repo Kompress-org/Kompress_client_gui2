@@ -304,3 +304,44 @@ test("a clean row adopts only read-only calculated fields", () => {
   keepCleanAfterPreview(clean, next);
   assert.deepEqual(next.baselineValues, ["1", "5", "7", ""]);
 });
+
+test("an overridable script calculating 0 on a clean new row adopts it into baseline and autofilled", () => {
+  const clean: FormStateShape = {
+    ...form(""),
+    id: "",
+    fields: form("").fields.map((field) => field.dataKey === "total"
+      ? { ...field, isComputed: false, overridableScript: true } : field),
+    values: ["", "", "", ""],
+    baselineValues: ["", "", "", ""],
+    autofilledValues: ["", "", "", ""],
+    hasUnsavedChanges: false,
+  };
+  const input = scriptPreviewInput(clean, overridableScripts, "editor")!;
+  const updates = { total: "0" };
+  const next = applyScriptPreview(clean, overridableScripts, "editor", input, updates);
+  keepCleanAfterPreview(clean, next, updates);
+  assert.equal(next.values[1], "0");
+  assert.deepEqual(next.baselineValues, ["", "0", "", ""]);
+  assert.deepEqual(next.autofilledValues, ["", "0", "", ""]);
+  assert.deepEqual(clean.autofilledValues, ["", "", "", ""]);
+});
+
+test("a strict or overridable script calculating 0 on an autofilled new row keeps it free of user edits", () => {
+  const autofilled: FormStateShape = {
+    ...form(""),
+    id: "",
+    fields: form("").fields.map((field) => field.dataKey === "total"
+      ? { ...field, isComputed: false, overridableScript: true } : field),
+    values: ["", "", "7", ""],
+    baselineValues: ["", "", "", ""],
+    autofilledValues: ["", "", "7", ""],
+    hasUnsavedChanges: true,
+  };
+  const input = scriptPreviewInput(autofilled, overridableScripts, "editor")!;
+  const updates = { total: "0" };
+  const next = applyScriptPreview(autofilled, overridableScripts, "editor", input, updates);
+  keepCleanAfterPreview(autofilled, next, updates);
+  assert.equal(next.values[1], "0");
+  assert.deepEqual(next.baselineValues, ["", "0", "", ""]);
+  assert.deepEqual(next.autofilledValues, ["", "0", "7", ""]);
+});

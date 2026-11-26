@@ -197,9 +197,17 @@ function editableFields(fields: readonly FieldDefinition[]) {
   return fields.filter((field) => !field.isComputed && !field.dataKey.startsWith("__"));
 }
 
-function rowChanged(row: GridRow, baseline?: GridRow): boolean {
+function gridUserChangedFields(row: GridRow, baseline: GridRow, fields: readonly FieldDefinition[]): FieldDefinition[] {
+  const overrides = gridScriptOverrides(row);
+  return editableFields(fields).filter((field) => {
+    if (row.__new === "true" && field.overridableScript && !Object.hasOwn(overrides, field.dataKey)) return false;
+    return (row[field.dataKey] ?? "") !== (baseline[field.dataKey] ?? "");
+  });
+}
+
+function rowChanged(row: GridRow, baseline: GridRow | undefined, fields: readonly FieldDefinition[]): boolean {
   if (row.__new === "true" || !baseline) return true;
-  return Object.keys(row).some((key) => !key.startsWith("__") && row[key] !== baseline[key]);
+  return gridUserChangedFields(row, baseline, fields).length > 0;
 }
 
 function fieldError(field: FieldDefinition, value: string, validation?: FieldValidation | null): string | null {
@@ -272,7 +280,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   keptRef.current = kept;
   const isKept = (row: GridRow) => keptRef.current.some((edits) => sameRow(edits.row, rowKeyOf(row)));
   // As in the TUI, one row is edited at a time.
-  const heldRow = rows.find((row) => dirtyKeys.has(row.__key));
+  const heldRow = rows.find((row) => {
+    if (!dirtyKeys.has(row.__key)) return false;
+    const baseline = baselineRef.current.get(row.__key) ?? blankRow(row.__key, fields);
+    return gridUserChangedFields(row, baseline, fields).length > 0;
+  });
 
   const scriptScope = JSON.stringify([auth.serverId, auth.userId, profile, table, bufferKey, recordDataRevision]);
   const scriptForm = (row: GridRow) => ({
@@ -311,7 +323,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const snapshot = scriptForm(current);
         applyScriptUpdates(snapshot, updates);
         const calculated = Object.fromEntries(fields.map((field, index) => [field.dataKey, snapshot.values[index]]));
-        if (!rowChanged({ ...current, ...calculated }, baselineRef.current.get(row.__key))) {
+        if (!rowChanged({ ...current, ...calculated, __scriptOverrides: JSON.stringify(snapshot.scriptOverrides) }, baselineRef.current.get(row.__key), fields)) {
           setDirtyKeys((before) => { const next = new Set(before); next.delete(row.__key); return next; });
         }
       }, (cause) => setScriptErrors((before) => new Map(before).set(row.__key, translateError(cause))));
@@ -336,10 +348,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   /** The edited row's changes, by column, for the row's tab and the form. */
   function heldEdits(): KeptEdits | null {
     // The grid writes a committed cell into its row before the dirty state catches up, so the row itself decides.
-    const row = rowsRef.current.find((candidate) => dirtyKeysRef.current.has(candidate.__key) || rowChanged(candidate, baselineRef.current.get(candidate.__key)));
+    const row = rowsRef.current.find((candidate) => dirtyKeysRef.current.has(candidate.__key) || rowChanged(candidate, baselineRef.current.get(candidate.__key), fieldsRef.current));
     if (!row) return null;
     const baseline = baselineRef.current.get(row.__key) ?? blankRow(row.__key, fieldsRef.current);
-    const changed = editableFields(fieldsRef.current).filter((field) => (row[field.dataKey] ?? "") !== (baseline[field.dataKey] ?? ""));
+    const changed = gridUserChangedFields(row, baseline, fieldsRef.current);
+    if (changed.length === 0) return null;
     return {
       row: rowKeyOf(row),
       position: 0,
@@ -494,7 +507,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const heldId = heldRow ? `${heldRow.__new}:${heldRow.__id}` : "";
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => onHeldRowChange(heldRow ? rowKeyOf(heldRow) : null), [onHeldRowChange, heldId]);
-  useEffect(() => onDirtyChange(dirtyKeys.size > 0), [dirtyKeys, onDirtyChange]);
+  useEffect(() => onDirtyChange(Boolean(heldRow)), [heldRow, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
   useEffect(() => {
     if (!openedRecordId || rows.length === 0) return;
@@ -644,7 +657,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       next.delete(row.__key);
       return next;
     });
-    const changed = rowChanged(row, baselineRef.current.get(row.__key));
+    const changed = rowChanged(row, baselineRef.current.get(row.__key), fields);
     setDirtyKeys((previous) => {
       const next = new Set(previous);
       if (changed) next.add(row.__key);

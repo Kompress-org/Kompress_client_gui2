@@ -51,6 +51,7 @@ import {
   beginNewRow,
   applyCarryMappings,
   hasUserEdits,
+  isDerivedFieldValue,
   markAutofilled,
   pendingLinkHydrations,
   applyLinkHydration,
@@ -508,6 +509,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     row: pricingRow, baseline: pricingBaseline, editing: (editing || !!form?.hasUnsavedChanges) && !viewingArchived, enabled: !!form && viewMode === "form",
     onAmount: (column, amount) => updateField(column, amount) });
   const dirty = !!form?.hasUnsavedChanges || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
+  const userDirty = (form ? hasUserEdits(form) : false) || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
   const filterDirty = form
     ? (hasUnsavedChangesBeyondFilterLock(form) || pricing.dirty || Object.keys(pendingPricingLinks).length > 0)
     : dirty;
@@ -546,8 +548,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   }
 
   useEffect(() => {
-    ws.updateRecordBuffer(buffer.key, { dirty: viewMode === "grid" ? gridDirty : dirty });
-  }, [buffer.key, dirty, gridDirty, viewMode, ws.updateRecordBuffer]);
+    ws.updateRecordBuffer(buffer.key, { dirty: viewMode === "grid" ? gridDirty : userDirty });
+  }, [buffer.key, userDirty, gridDirty, viewMode, ws.updateRecordBuffer]);
 
   useEffect(() => {
     if (!form) return;
@@ -576,7 +578,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       void loadRecord(held.kind === "record" ? held.id : undefined);
       return;
     }
-    const hasUnsaved = viewMode === "grid" ? gridDirty : dirty;
+    const hasUnsaved = viewMode === "grid" ? gridDirty : userDirty;
     if (!await confirmDiscardUnsavedChanges(hasUnsaved)) return;
     if (hasUnsaved) discardRecordBuffer(buffer.key);
     if (viewMode === "form" && form) {
@@ -1043,12 +1045,12 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   useEffect(() => {
     const held = shownKeptRowRef.current;
     if (!held) return;
-    if (!form || viewMode !== "form" || viewingArchived || !dirty || !sameRow(rowOf(form), held)) {
+    if (!form || viewMode !== "form" || viewingArchived || !userDirty || !sameRow(rowOf(form), held)) {
       shownKeptRowRef.current = null;
       ws.forgetShownRow(buffer.key);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form, dirty, viewMode, viewingArchived, buffer.key]);
+  }, [form, userDirty, viewMode, viewingArchived, buffer.key]);
 
   // Arriving on a row whose edits were kept brings them back, as in the TUI.
   useEffect(() => {
@@ -1209,7 +1211,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       }
       const semanticFacts = dataFactsFor(kind, value, { timezone: auth.timezone, phoneCountry: auth.phoneCountry });
       const facts = diagnostic ? semanticFacts.filter(([label]) => label === tr("ui-corrected-value")) : semanticFacts;
-      const modified = !def.fixedCurrency && (!!form.companyQueries?.[def.dataKey] || !form.referenceDisplayFields.has(idx) && !form.childReferenceFields.has(idx) && value !== (form.baselineValues[idx] ?? ""));
+      const modified = !def.fixedCurrency && (!!form.companyQueries?.[def.dataKey] || !isDerivedFieldValue(form, idx) && value !== (form.baselineValues[idx] ?? ""));
       const isBoolean = def.dataType.toLowerCase().includes("bool");
       return {
         index: idx,
@@ -2162,6 +2164,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       if (loadGeneration !== loadGenerationRef.current) return;
       recomputeUnsavedChanges(next);
       if (silent && (editingRef.current || formRef.current?.hasUnsavedChanges || formRef.current?.id !== form.id)) return;
+      currencyGeneration.current += 1;
+      seenCurrencySources.current = rowCurrencySources(next, currencySources);
+      setCurrencyNotice(null);
       setForm(next);
       if (silent && form.id === target) setChildCountRefresh((count) => count + 1);
       lastSeenDataRevisionRef.current = Math.max(lastSeenDataRevisionRef.current, revisionAtStart);
@@ -2263,6 +2268,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           syncBaseline(next);
           await hydrateLinks(next);
           recomputeUnsavedChanges(next);
+          currencyGeneration.current += 1;
+          seenCurrencySources.current = rowCurrencySources(next, currencySources);
+          setCurrencyNotice(null);
           setForm(next);
           setViewingArchived(false);
           setCommittedRowLedger(last, next.id, next.rowRevision);
@@ -2309,6 +2317,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           };
           beginNewRow(next);
           clearCommittedRowLedger();
+          currencyGeneration.current += 1;
+          seenCurrencySources.current = rowCurrencySources(next, currencySources);
+          setCurrencyNotice(null);
           setForm(next);
           setViewingArchived(false);
           setEditing(false);
@@ -2346,6 +2357,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       await hydrateLinks(next);
       if (loadGeneration !== loadGenerationRef.current) return;
       recomputeUnsavedChanges(next);
+      currencyGeneration.current += 1;
+      seenCurrencySources.current = rowCurrencySources(next, currencySources);
+      setCurrencyNotice(null);
       setForm(next);
       setViewingArchived(false);
       setCommittedRowLedger(r, next.id, next.rowRevision);
@@ -2528,6 +2542,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     };
     beginNewRow(next);
     clearCommittedRowLedger();
+    currencyGeneration.current += 1;
+    seenCurrencySources.current = rowCurrencySources(next, currencySources);
+    setCurrencyNotice(null);
     setForm(next);
     setViewingArchived(false);
     const firstEditable = firstEditableField(
@@ -2632,7 +2649,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       { id: "filter", label: recordFilter || form.activeFilter ? tr("record-filter-off") : tr("record-filter-on"), keys: keysFor("toggle_filter"),
         blocked: working ?? archivedBlock ?? (filterDirty ? tr("msg-unsaved-changes-save-or-discard-first") : undefined), run: toggleRecordFilter },
       { id: "definition", label: tr("keybindings-action-go-to-definition"), keys: keysFor("go_to_definition"), run: () => { const view = fieldViews[active]; if (view) handleGoToDefinition(view); } },
-      { id: "view", label: tr("record-view-grid"), keys: keysFor("toggle_grid_view"), inBar: !editing && !dirty, blocked: working ?? unsavedBlock, run: () => void setRecordView("grid") },
+      { id: "view", label: tr("record-view-grid"), keys: keysFor("toggle_grid_view"), inBar: !editing && !userDirty, blocked: working ?? (userDirty ? tr("msg-unsaved-changes-save-or-discard-first") : undefined), run: () => void setRecordView("grid") },
       { id: "previous", label: tr("record-command-previous"), keys: keysFor("previous_entry"), blocked: previousRecordDisabled ? (working ?? archivedBlock ?? tr("record-no-previous-row")) : undefined, run: () => moveKeepingDraft(-1) },
       { id: "next", label: tr("record-command-next"), keys: keysFor("next_entry"), blocked: nextRecordDisabled ? (working ?? archivedBlock ?? tr("record-last-row")) : undefined, run: () => moveKeepingDraft(1) },
       ...(tableHasLedger || accountingTable || pricing.bindings.length > 0 ? [{ id: "panel", label: panelOpen ? tr("record-panel-hide") : tr("record-panel-show"), keys: keysFor("record_panel"), run: () => setPanelOpen((open) => !open) }] : []),
@@ -3061,7 +3078,10 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                                   updateField(f.def.dataKey, "");
                                   setForm((current) => {
                                     if (!current) return current;
-                                    const next = { ...current, companyQueries: { ...current.companyQueries, [f.def.dataKey]: query } };
+                                    const companyQueries = { ...current.companyQueries };
+                                    if (query) companyQueries[f.def.dataKey] = query;
+                                    else delete companyQueries[f.def.dataKey];
+                                    const next = { ...current, companyQueries };
                                     recomputeUnsavedChanges(next);
                                     return next;
                                   });

@@ -40,7 +40,7 @@ export function useComputedScripts(
           if (!previous) return previous;
           const next = applyScriptPreview(previous, scripts, scope, input, updates);
           if (next !== previous) {
-            keepCleanAfterPreview(previous, next);
+            keepCleanAfterPreview(previous, next, updates);
             recomputeUnsavedChanges(next);
           }
           return next;

@@ -1,4 +1,4 @@
-import { isStrictScript } from "./scripts";
+import { isOverridableScript, isStrictScript } from "./scripts";
 import type { LinkMode } from "../linkMode.ts";
 import { parseCompanionRole } from "../currencyConversion";
 import { parseCompanyDirectory } from "./companies.ts";
@@ -33,6 +33,7 @@ export function buildRecordFieldDefinitions(
   }
 
   const computedTargets = new Set(scripts.filter((script) => script.clientEvaluable && isStrictScript(script)).map((script) => script.targetColumn));
+  const overridableTargets = new Set(scripts.filter((script) => script.clientEvaluable && isOverridableScript(script)).map((script) => script.targetColumn));
   const definitions: FieldDefinition[] = [];
 
   for (const column of columns) {
@@ -73,6 +74,7 @@ export function buildRecordFieldDefinitions(
       : undefined;
     const linkDisplayColumns: string[] = linkTargetDetail?.row_display_columns ?? linkTargetDetail?.rowDisplayColumns ?? [];
     const isComputedScript = computedTargets.has(column.name);
+    const overridableScript = !isComputedScript && overridableTargets.has(column.name);
     // `generated` means a compound logical type created this physical column
     // (for example ACCOUNTING creates account/debit/credit). It does not mean
     // the value is server-owned. Only the explicit read_only signal and
@@ -100,6 +102,7 @@ export function buildRecordFieldDefinitions(
       ...(isLink ? { linkMode: column.link_mode as LinkMode } : {}),
       isAccountNumber,
       isComputed,
+      ...(overridableScript ? { overridableScript: true } : {}),
       currencyChoice: !isComputed && column.currency_choice === true,
       linkTargetTable,
       ...(linkedValue ? { linkedValue } : {}),
