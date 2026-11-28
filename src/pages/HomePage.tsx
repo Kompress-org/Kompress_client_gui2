@@ -213,7 +213,7 @@ export default function HomePage() {
                         {unavailable
                           ? tr("msg-unavailable-or-stale")
                           : target.version
-                            ? tr("dynamic-archived-v-version", { version: target.version })
+                            ? tr("dynamic-saved-version", { version: target.version })
                             : tr("msg-current")}
                       </p>
                     </div>
@@ -224,8 +224,8 @@ export default function HomePage() {
                       disabled={!!openingRecent}
                       aria-label={tr(
                         unavailable
-                          ? target.version ? "recent-record-retry-archived" : "recent-record-retry-current"
-                          : target.version ? "recent-record-open-archived" : "recent-record-open-current",
+                          ? target.version ? "recent-record-retry-saved-version" : "recent-record-retry-current"
+                          : target.version ? "recent-record-open-saved-version" : "recent-record-open-current",
                         {
                           profile: target.profile,
                           table: target.table,

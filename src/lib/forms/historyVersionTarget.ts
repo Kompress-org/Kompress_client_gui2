@@ -1,6 +1,6 @@
 import { exactRecordTarget, normalizeRecordVersion, type ExactRecordTarget } from "./openExactRecord.ts";
 
-export type ArchivedHistoryHit = {
+export type SavedVersionHistoryHit = {
   id: unknown;
   version?: unknown;
   row_version?: unknown;
@@ -14,18 +14,18 @@ export type ArchivedHistoryHit = {
   [key: string]: unknown;
 };
 
-export function archivedVersionFromHit(hit: ArchivedHistoryHit): number | null {
+export function savedVersionFromHit(hit: SavedVersionHistoryHit): number | null {
   return normalizeRecordVersion(
     hit.version ?? hit.row_version ?? hit.rowVersion ?? hit.version_number ?? hit.versionNumber,
   );
 }
 
-export function archivedTargetFromHit(
-  hit: ArchivedHistoryHit,
+export function savedVersionTargetFromHit(
+  hit: SavedVersionHistoryHit,
   fallbackProfile: string,
   fallbackTable: string,
 ): ExactRecordTarget | null {
-  const version = archivedVersionFromHit(hit);
+  const version = savedVersionFromHit(hit);
   if (!version) return null;
   return exactRecordTarget(
     String(hit.profile_name ?? hit.profileName ?? fallbackProfile),

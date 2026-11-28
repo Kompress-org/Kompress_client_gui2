@@ -83,7 +83,7 @@ export type DocumentItem = {
   updatedAt: string;
 };
 
-export type ArchivedRowItem = {
+export type SavedVersionItem = {
   id: string;
   version: string;
   label: string;

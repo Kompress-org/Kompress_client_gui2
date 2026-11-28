@@ -750,7 +750,7 @@ pub async fn delete_record(
 }
 
 #[tauri::command]
-pub async fn archive_record(
+pub async fn save_row_version(
     state: State<'_, AppState>,
     profile_name: String,
     table_name: String,
@@ -766,14 +766,14 @@ pub async fn archive_record(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req = common::proto::komp_ac::tables_data::ArchiveTableDataRequest {
+    let req = common::proto::komp_ac::tables_data::SaveRowVersionRequest {
         profile_name,
         table_name,
         id: record_id,
         expected_revision,
     };
     let resp = client
-        .archive_table_data(req)
+        .save_row_version(req)
         .await
         .map_err(crate::commands::command_error)?;
     record_response_json(resp)

@@ -26,7 +26,7 @@ test("creates only valid stable row targets", () => {
   assert.equal(exactRecordTarget("", "invoices", 42), null);
 });
 
-test("versioned targets preserve only positive safe archived versions", () => {
+test("versioned targets preserve only positive safe saved versions", () => {
   assert.deepEqual(exactRecordTarget("acme", "invoices", 42, "7"), { profile: "acme", table: "invoices", id: "42", version: 7 });
   assert.equal(exactRecordTarget("acme", "invoices", 42, 0), null);
   assert.equal(exactRecordTarget("acme", "invoices", 42, null), null);

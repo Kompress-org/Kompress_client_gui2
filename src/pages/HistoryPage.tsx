@@ -19,7 +19,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { History, Search, SearchX, Eye, Database, X, ChevronDown } from "lucide-react";
-import { archivedTargetFromHit, archivedVersionFromHit } from "@/lib/forms/historyVersionTarget";
+import { savedVersionTargetFromHit, savedVersionFromHit } from "@/lib/forms/historyVersionTarget";
 import { historyPreviewValue, normalizeHistoryPreview, type HistoryPreviewPayload } from "@/lib/forms/historyPreview";
 import type { ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
@@ -57,9 +57,9 @@ export default function HistoryPage() {
       const hits: any[] = res.hits ?? res.results ?? [];
       setRows(hits.map((h: any) => ({
         id: h.id,
-        version: archivedVersionFromHit(h),
+        version: savedVersionFromHit(h),
         label: h.label ?? ((h.row_display_values ?? h.rowDisplayValues ?? []).join(" · ") || tr("history-row-number", { id: h.id })),
-        archived_at: h.archived_at ?? h.archivedAt ?? h.created_at ?? "",
+        saved_at: h.saved_at ?? h.savedAt ?? h.created_at ?? "",
         table_name: h.table_name ?? table,
         profile_name: h.profile_name ?? profile,
         raw: h,
@@ -69,7 +69,7 @@ export default function HistoryPage() {
   }
 
   async function openVersion(hit: any) {
-    const target = archivedTargetFromHit(hit.raw ?? hit, profile, table);
+    const target = savedVersionTargetFromHit(hit.raw ?? hit, profile, table);
     if (!target?.version) return;
     const version = target.version;
     const requestId = ++previewRequestRef.current;
@@ -83,7 +83,7 @@ export default function HistoryPage() {
       const payload = normalizeHistoryPreview(data);
       setPreviewState(payload
         ? { status: "data", payload }
-        : { status: "error", message: tr("ui-this-archived-version-returned-no-readable-row-payload") });
+        : { status: "error", message: tr("ui-saved-version-no-readable-payload") });
     } catch(e:any){
       if (requestId !== previewRequestRef.current) return;
       setPreviewState({ status: "error", message: translateError(e) });
@@ -97,7 +97,7 @@ export default function HistoryPage() {
           className="min-w-0"
           icon={<History className="h-6 w-6 text-primary-text" />}
           title={tr("nav-history")}
-          hint="gui-archived-row-search-and-exact-archived-version-opening-"
+          hint="history-saved-version-search"
         />
         <Card className="border-dashed">
           <CardContent className="py-10 text-center space-y-2">
@@ -134,7 +134,7 @@ export default function HistoryPage() {
           hintArgs={{ scope: `${profile}/${table}` }}
           description={`${profile}/${table}`}
         />
-        <Badge variant="secondary" className="ml-auto">{rows.length} {tr("msg-archived-row-s")}</Badge>
+        <Badge variant="secondary" className="ml-auto">{rows.length} {tr("msg-saved-versions")}</Badge>
       </PageHeaderRow>
       {searchError && (
         <ErrorAlert descriptionClassName="min-w-0 break-words whitespace-pre-wrap">
@@ -146,8 +146,8 @@ export default function HistoryPage() {
         <CardHeader className="pb-3">
           <CardTitle className="text-base flex items-center gap-2">
             <Search className="h-4 w-4" />
-            {tr("gui-search-archived-rows")}
-            <Hint id={["gui-same-search-engine-as-search-scoped-to-archived-version", "gui-archived-rows-are-immutable-opening-a-version-shows-tha"]} />
+            {tr("gui-search-saved-versions")}
+            <Hint id={["history-saved-version-search-filters", "history-saved-versions-are-read-only"]} />
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -157,7 +157,7 @@ export default function HistoryPage() {
               <Input
                 value={q}
                 onChange={(e)=>setQ(e.target.value)}
-                placeholder={tr("gui-search-archived-e-g-inv-001-or-status-archived")}
+                placeholder={tr("gui-search-saved-versions-placeholder")}
                 className="pl-9"
                 onKeyDown={(e)=>actionIn(e.nativeEvent, "picker")==="select" && search()}
               />
@@ -186,10 +186,10 @@ export default function HistoryPage() {
             <CardTitle className="text-base">{tr("gui-results")}</CardTitle>
             <CardDescription>
               {searchBusy
-                ? tr("msg-searching-archived-rows")
+                ? tr("msg-searching-saved-versions")
                 : rows.length
-                  ? tr("dynamic-length-archived-row-s", { length: rows.length })
-                  : tr("msg-no-archived-rows-yet")}
+                  ? tr("dynamic-length-saved-versions", { length: rows.length })
+                  : tr("msg-no-saved-versions-yet")}
             </CardDescription>
           </div>
           {searchBusy && (
@@ -206,9 +206,9 @@ export default function HistoryPage() {
           ) : rows.length === 0 ? (
             <div className="py-10 text-center space-y-2">
               <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
-              <p className="text-sm font-medium">{tr("gui-no-archived-rows")}</p>
+              <p className="text-sm font-medium">{tr("gui-no-saved-versions")}</p>
               <p className={uiText.hint}>
-                {q.trim() ? tr("msg-no-archived-rows-match-this-query") : tr("msg-archive-a-record-on-the-record-page-to-see-it-here-then")}
+                {q.trim() ? tr("msg-no-saved-versions-match-this-query") : tr("msg-save-version-on-record-page")}
               </p>
             </div>
           ) : (
@@ -219,13 +219,13 @@ export default function HistoryPage() {
                     <TableRow>
                       <TableHead>{tr("gui-label")}</TableHead>
                       <TableHead>{tr("gui-version")}</TableHead>
-                      <TableHead>{tr("gui-archived")}</TableHead>
+                      <TableHead>{tr("gui-saved-at")}</TableHead>
                       <TableHead className="w-[140px] text-right"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {rows.map((r:any,i:number)=>{
-                      const target = archivedTargetFromHit(r.raw ?? r, profile, table);
+                      const target = savedVersionTargetFromHit(r.raw ?? r, profile, table);
                       return (
                         <TableRow key={`${r.id}:${r.version}:${i}`}>
                           <TableCell className="font-medium max-w-[320px] truncate" title={recordFormatting.label(r.raw, r.label, r.table_name)}>
@@ -246,7 +246,7 @@ export default function HistoryPage() {
                             )}
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground truncate max-w-[180px]">
-                            {formatTemporal(r.archived_at || "—")}
+                            {formatTemporal(r.saved_at || "—")}
                           </TableCell>
                           <TableCell className="text-right">
                             <Button
@@ -273,9 +273,9 @@ export default function HistoryPage() {
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
         <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-hidden flex flex-col">
           <DialogHeader>
-            <DialogTitle>{tr("gui-archived-version-preview")}</DialogTitle>
+            <DialogTitle>{tr("gui-saved-version-preview")}</DialogTitle>
             <DialogDescription>
-              {tr("gui-this-is-the-immutable-archived-revision-not-the-current")}
+              {tr("gui-saved-version-is-immutable")}
             </DialogDescription>
           </DialogHeader>
           <Separator />
@@ -299,8 +299,8 @@ export default function HistoryPage() {
               </p>
             </div>
             <div className="col-span-full">
-              <p className={uiText.hint}>{tr("gui-archived-at")}</p>
-              <p className="font-medium break-words">{formatTemporal(previewMeta?.archived_at || "—")}</p>
+              <p className={uiText.hint}>{tr("gui-saved-at")}</p>
+              <p className="font-medium break-words">{formatTemporal(previewMeta?.saved_at || "—")}</p>
             </div>
           </div>
           <ScrollArea className="flex-1 min-h-0 overscroll-contain pr-3 [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
@@ -335,7 +335,7 @@ export default function HistoryPage() {
                   </div>
                 ) : (
                   <p className="rounded-md border p-4 text-sm text-muted-foreground">
-                    {tr("gui-no-business-fields-are-present-in-this-archived-payload")}
+                    {tr("gui-saved-version-no-business-fields")}
                   </p>
                 )}
                 {previewState.payload.systemFields.length > 0 && (

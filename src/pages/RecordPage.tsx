@@ -75,7 +75,7 @@ import { requestConfirm } from "@/lib/confirmService";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
 import { RecordConversionDialog } from "@/components/modules/RecordConversionDialog";
 import { conversionInputLocked, clearRateModeInputs, rateModeValues, rateModeLabel } from "@/lib/currencyConversion";
-import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
+import { saveVersionGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { acceptLinkVersionData, applyLinkedSourceLinks, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "@/lib/forms/linkVersions";
 import { linkSelectedValue } from "@/lib/forms/linkSuggestions";
@@ -452,7 +452,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const [accountingPeriodState, setAccountingPeriodState] = useState<ProfilePeriodState | null>(null);
   const accountingPeriod = accountingPeriodState?.kind === "configured" ? accountingPeriodState.period : undefined;
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [confirmArchive, setConfirmArchive] = useState(false);
+  const [confirmSaveVersion, setConfirmSaveVersion] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
@@ -461,8 +461,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const [linkPickerField, setLinkPickerField] = useState("");
   const [linkPickerTarget, setLinkPickerTarget] = useState("");
-  const [viewingArchived, setViewingArchived] = useState(!!initial.hydrated && !!initial.version);
-  const [archivedVersion, setArchivedVersion] = useState<number | null>(initial.hydrated ? initial.version ?? null : null);
+  const [viewingSavedVersion, setViewingSavedVersion] = useState(!!initial.hydrated && !!initial.version);
+  const [savedVersion, setSavedVersion] = useState<number | null>(initial.hydrated ? initial.version ?? null : null);
   const [exactPositionKnown, setExactPositionKnown] = useState(initial.hydrated?.exactPositionKnown ?? true);
   const [conflictState, setConflictState] = useState<ConflictState | null>(null);
   const [conflictReady, setConflictReady] = useState(false);
@@ -500,25 +500,25 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const handledNarrow = useRef(0);
 
   const recordId = form ? (form.id ? String(form.id) : "") : "";
-  const canvasRowId = form ? JSON.stringify([form.profileName, form.tableName, form.id, form.rowRevision, archivedVersion, form.id ? 0 : newCanvasRow.current]) : "";
+  const canvasRowId = form ? JSON.stringify([form.profileName, form.tableName, form.id, form.rowRevision, savedVersion, form.id ? 0 : newCanvasRow.current]) : "";
   const pricingLinkKey = JSON.stringify([profile, table, recordId, form?.rowRevision]);
   const pendingPricingLinks = pricingLinks.key === pricingLinkKey ? pricingLinks.values : {};
   const pricingRow = { ...(form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""])) : {}), ...pendingPricingLinks };
   const pricingBaseline = form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])) : {};
   const pricing = useRecordPricing({ profile, table, recordId, revision: form?.rowRevision ? String(form.rowRevision) : null,
-    row: pricingRow, baseline: pricingBaseline, editing: (editing || !!form?.hasUnsavedChanges) && !viewingArchived, enabled: !!form && viewMode === "form",
+    row: pricingRow, baseline: pricingBaseline, editing: (editing || !!form?.hasUnsavedChanges) && !viewingSavedVersion, enabled: !!form && viewMode === "form",
     onAmount: (column, amount) => updateField(column, amount) });
   const dirty = !!form?.hasUnsavedChanges || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
   const userDirty = (form ? hasUserEdits(form) : false) || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
   const filterDirty = form
     ? (hasUnsavedChangesBeyondFilterLock(form) || pricing.dirty || Object.keys(pendingPricingLinks).length > 0)
     : dirty;
-  const mutationGuard = recordMutationGuard({ viewingArchived });
-  const archiveBlockedReason = archiveGuard({ viewingArchived, dirty });
+  const mutationGuard = recordMutationGuard({ viewingSavedVersion });
+  const saveVersionBlockedReason = saveVersionGuard({ viewingSavedVersion, dirty });
   const recordAccess = tableCapabilities(auth.permissions, profile, table);
   const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
     form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]),
-    !!form && isActive && viewMode === "form" && !busy && !viewingArchived,
+    !!form && isActive && viewMode === "form" && !busy && !viewingSavedVersion,
     fieldEditing === null ? 0 : SCRIPT_RECOMPUTE_DELAY, setForm,
   );
 
@@ -555,10 +555,10 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     if (!form) return;
     ws.updateRecordBuffer(buffer.key, {
       id: recordId || undefined,
-      version: viewingArchived ? archivedVersion ?? undefined : undefined,
+      version: viewingSavedVersion ? savedVersion ?? undefined : undefined,
       newRecord: !recordId,
     });
-  }, [archivedVersion, buffer.key, form, recordId, viewingArchived, ws.updateRecordBuffer]);
+  }, [savedVersion, buffer.key, form, recordId, viewingSavedVersion, ws.updateRecordBuffer]);
 
   // The grid's selected row is the record the form opens on.
   function openGridRecord(id: string) {
@@ -737,8 +737,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       setError("");
       setConflictState(null);
       setConflictReady(false);
-      setViewingArchived(false);
-      setArchivedVersion(null);
+      setViewingSavedVersion(false);
+      setSavedVersion(null);
       setEditing(false);
       setFieldEditing(null);
     }
@@ -884,8 +884,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       setCurrencyNotice(null);
       setForm(next);
       lastSeenDataRevisionRef.current = Math.max(lastSeenDataRevisionRef.current, revisionAtStart);
-      setViewingArchived(!!requestedVersion);
-      setArchivedVersion(requestedVersion ?? null);
+      setViewingSavedVersion(!!requestedVersion);
+      setSavedVersion(requestedVersion ?? null);
       if (next.id && !requestedVersion) setCommittedRowLedger(loaded, next.id, next.rowRevision);
       else clearCommittedRowLedger();
       if (next.id && requestedVersion) ws.rememberRecord(profile, table, next.id, requestedVersion);
@@ -1045,16 +1045,16 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   useEffect(() => {
     const held = shownKeptRowRef.current;
     if (!held) return;
-    if (!form || viewMode !== "form" || viewingArchived || !userDirty || !sameRow(rowOf(form), held)) {
+    if (!form || viewMode !== "form" || viewingSavedVersion || !userDirty || !sameRow(rowOf(form), held)) {
       shownKeptRowRef.current = null;
       ws.forgetShownRow(buffer.key);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form, userDirty, viewMode, viewingArchived, buffer.key]);
+  }, [form, userDirty, viewMode, viewingSavedVersion, buffer.key]);
 
   // Arriving on a row whose edits were kept brings them back, as in the TUI.
   useEffect(() => {
-    if (busy || !form || viewingArchived || viewMode !== "form") return;
+    if (busy || !form || viewingSavedVersion || viewMode !== "form") return;
     const row = rowOf(form);
     const kept = buffer.kept.find((edits) => sameRow(edits.row, row));
     if (kept && restoreDraft(kept)) {
@@ -1062,14 +1062,14 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       ws.releaseRecordRow(buffer.key, row);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busy, form, buffer.kept, viewingArchived, viewMode]);
+  }, [busy, form, buffer.kept, viewingSavedVersion, viewMode]);
 
   // Rows saved in any buffer show here without Refresh. Edits are never replaced:
   // a row with edits refreshes only its counts, and a busy form waits until idle.
   const refreshDecision = recordRefreshDecision({
     shown: viewMode === "form", editing, fieldEditing: fieldEditing !== null, busy, saving: !!buffer.saving,
-    conflict: conflictState !== null, viewingArchived, filterEntry: filterEntry !== null, linkPickerOpen,
-    confirmOpen: confirmDelete || confirmArchive, shownKeptRow: shownKeptRowRef.current !== null, unsaved: dirty,
+    conflict: conflictState !== null, viewingSavedVersion, filterEntry: filterEntry !== null, linkPickerOpen,
+    confirmOpen: confirmDelete || confirmSaveVersion, shownKeptRow: shownKeptRowRef.current !== null, unsaved: dirty,
   });
   useEffect(() => {
     const current = formRef.current;
@@ -1114,7 +1114,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
 
   // Resting on a saved row fetches the rows before and after it, so Previous and Next show at once.
   const adjacentScope = { profile, table, navigationMode, dataRevision: recordDataRevision };
-  const prefetchAdjacent = isActive && viewMode === "form" && !!form?.id && !editing && !busy && !viewingArchived && !recordFilter
+  const prefetchAdjacent = isActive && viewMode === "form" && !!form?.id && !editing && !busy && !viewingSavedVersion && !recordFilter
     && !(navigationMode === "position" && !exactPositionKnown);
   useEffect(() => {
     const shown = formRef.current;
@@ -1238,7 +1238,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const currencySourceKey = form ? currencySources.map((source) => form.values[form.fields.findIndex((field) => field.dataKey === source.link)] ?? "").join("\u0000") : "";
   useEffect(() => {
     const current = formRef.current;
-    if (!current || !editing || viewingArchived || currencySources.length === 0) return;
+    if (!current || !editing || viewingSavedVersion || currencySources.length === 0) return;
     // Opening a row for editing is not choosing a source.
     for (const source of currencySources) {
       const linkIndex = current.fields.findIndex((field) => field.dataKey === source.link);
@@ -1297,7 +1297,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       }
     }, 180);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [currencySourceKey, currencySources, editing, viewingArchived, profile, table, form?.id, form?.rowRevision]);
+  }, [currencySourceKey, currencySources, editing, viewingSavedVersion, profile, table, form?.id, form?.rowRevision]);
 
   useEffect(() => { setCurrencyNotice(null); }, [profile, table, form?.id, form?.rowRevision]);
 
@@ -1371,7 +1371,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
 
   function beginFieldEdit(field: FieldView | undefined) {
     const current = formRef.current;
-    if (!editing || viewingArchived || !current || !field || field.def.isComputed || field.filterLocked
+    if (!editing || viewingSavedVersion || !current || !field || field.def.isComputed || field.filterLocked
       || (current.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
     if (fieldEditing === field.index) return;
     flushComputedScripts();
@@ -1423,7 +1423,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   }, [editing, fieldEditing]);
 
   function enterEditMode(caret?: { field: number; cursor: number }) {
-    if (!form || viewingArchived) return false;
+    if (!form || viewingSavedVersion) return false;
     if (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) {
       setError(form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required"));
       return false;
@@ -1510,16 +1510,16 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   }, [retreatAfterRevert, busy, form]);
 
   useEffect(() => {
-    if (!isActive || (!confirmDelete && !confirmArchive)) return;
+    if (!isActive || (!confirmDelete && !confirmSaveVersion)) return;
     const dismissConfirmation = (event: KeyboardEvent) => {
       if (actionIn(event, "general") !== "exit") return;
       event.preventDefault();
       setConfirmDelete(false);
-      setConfirmArchive(false);
+      setConfirmSaveVersion(false);
     };
     window.addEventListener("keydown", dismissConfirmation);
     return () => window.removeEventListener("keydown", dismissConfirmation);
-  }, [confirmDelete, confirmArchive, isActive]);
+  }, [confirmDelete, confirmSaveVersion, isActive]);
 
   useEffect(() => {
     if (!isActive || !filterEntry) return;
@@ -1538,7 +1538,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       runCommandRef.current(id);
     };
     const handlers: Record<string, () => void> = {};
-    if (!confirmDelete && !confirmArchive) {
+    if (!confirmDelete && !confirmSaveVersion) {
       handlers.enter_command_mode = () => setCommandsOpen(true);
       handlers.refresh = run("refresh");
       if (dirty && !busy) handlers.save = run("save");
@@ -1557,7 +1557,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       }
     }
     return registerActions(handlers);
-  }, [isActive, editing, dirty, busy, viewMode, confirmDelete, confirmArchive, filterEntry]);
+  }, [isActive, editing, dirty, busy, viewMode, confirmDelete, confirmSaveVersion, filterEntry]);
 
   const canvasMode = canvasPosition?.rowId === canvasRowId ? canvasPosition.mode : "nor";
   const recordFieldModes: FieldModesScreen = {
@@ -1573,13 +1573,13 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     moveEditor: (direction) => setFilterActive((previous) => (previous + direction + (filterEntry?.length ?? 0)) % Math.max(1, filterEntry?.length ?? 0)),
   };
   useFieldModes(filterEntry ? filterFieldModes : recordFieldModes, {
-    modes: isActive, keys: isActive && viewMode === "form" && !confirmDelete && !confirmArchive,
+    modes: isActive, keys: isActive && viewMode === "form" && !confirmDelete && !confirmSaveVersion,
     extraModes: filterEntry ? ["form_search"] : [],
     selecting: !filterEntry && viewMode === "form" && canvasMode === "sel",
   });
 
   const canvasEnabled = isActive && viewMode === "form" && !editing && !filterEntry && !searchOpen && fieldViews.length > 0
-    && !confirmDelete && !confirmArchive && !commandsOpen && !noticesOpen && !conflictState;
+    && !confirmDelete && !confirmSaveVersion && !commandsOpen && !noticesOpen && !conflictState;
   const canvasSync: RecordFormSync | null = form && {
     rowId: canvasRowId,
     fields: fieldViews.map((field) => ({
@@ -1673,14 +1673,14 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       }
     };
     const stopHint = subscribeUnhandledPlainKeys((event) => {
-      if (event.isComposing || editing || barConfirmRef.current || viewMode !== "form" || viewingArchived) return;
+      if (event.isComposing || editing || barConfirmRef.current || viewMode !== "form" || viewingSavedVersion) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest("input, textarea, select, [contenteditable], [role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], [data-record-search], .ag-root-wrapper")) return;
       setStatusHint(tr("record-read-only-hint"));
     });
     window.addEventListener("keydown", confirm);
     return () => { unblock(); stopHint(); window.removeEventListener("keydown", confirm); };
-  }, [isActive, editing, viewMode, viewingArchived]);
+  }, [isActive, editing, viewMode, viewingSavedVersion]);
 
   useEffect(() => {
     if (!isActive) return;
@@ -1923,7 +1923,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   }
 
   async function acceptLinkedVersion(linkColumn: string, id: string, version: string) {
-    if (!form?.id || busy || editing || form.hasUnsavedChanges || viewingArchived || mutationGuard || !recordAccess.canUpdate) return;
+    if (!form?.id || busy || editing || form.hasUnsavedChanges || viewingSavedVersion || mutationGuard || !recordAccess.canUpdate) return;
     if (!newerLinkedValues(form).some((link) => link.linkColumn === linkColumn && link.id === id && link.version === version)) return;
     if (pricing.setupLoading || pricing.setupError) { showSaveError(pricing.setupError || tr("pricing-wait-for-preview")); return; }
     if (pricing.bindings.some((binding) => binding.fields.some((field) => (field.via_column_name ?? field.column_name) === linkColumn))) {
@@ -2172,7 +2172,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       lastSeenDataRevisionRef.current = Math.max(lastSeenDataRevisionRef.current, revisionAtStart);
       setRecordFilter(filter);
       if (entering) { setFilterEntry(null); setStatusHint(""); }
-      setViewingArchived(false);
+      setViewingSavedVersion(false);
       setCommittedRowLedger(response, next.id, next.rowRevision);
       ws.rememberRecord(profile, table, target);
       if (!silent) {
@@ -2207,7 +2207,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   async function handlePrevNext(dir: -1 | 1) {
     setSaveConfirmation(null);
     if (!form || !profile || !table) return;
-    if (viewingArchived) { setError(tr("msg-archived-versions-are-read-only-and-cannot-use-record-n")); return; }
+    if (viewingSavedVersion) { setError(tr("msg-saved-version-open-current-to-navigate")); return; }
     if (recordFilter) {
       if (!form.id && dir > 0) return;
       // A row outside the matches enters them at the first (next) or last (previous) match.
@@ -2272,7 +2272,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           seenCurrencySources.current = rowCurrencySources(next, currencySources);
           setCurrencyNotice(null);
           setForm(next);
-          setViewingArchived(false);
+          setViewingSavedVersion(false);
           setCommittedRowLedger(last, next.id, next.rowRevision);
           ws.rememberRecord(profile, table, next.id);
           setActive(0);
@@ -2321,7 +2321,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           seenCurrencySources.current = rowCurrencySources(next, currencySources);
           setCurrencyNotice(null);
           setForm(next);
-          setViewingArchived(false);
+          setViewingSavedVersion(false);
           setEditing(false);
           setActive(0);
         }
@@ -2361,7 +2361,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       seenCurrencySources.current = rowCurrencySources(next, currencySources);
       setCurrencyNotice(null);
       setForm(next);
-      setViewingArchived(false);
+      setViewingSavedVersion(false);
       setCommittedRowLedger(r, next.id, next.rowRevision);
       ws.rememberRecord(profile, table, next.id);
       setActive(0);
@@ -2479,25 +2479,25 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     }
   }
 
-  async function handleArchive() {
+  async function handleSaveVersion() {
     if (!recordId) return;
-    if (!recordAccess.canArchive) { setConfirmArchive(false); setError(tr("record-permission-archive-required")); return; }
-    const blocked = archiveGuard({ viewingArchived, dirty: !!form?.hasUnsavedChanges });
-    if (blocked) { setConfirmArchive(false); setError(blocked); return; }
+    if (!recordAccess.canSaveVersion) { setConfirmSaveVersion(false); setError(tr("record-permission-save-version-required")); return; }
+    const blocked = saveVersionGuard({ viewingSavedVersion, dirty: !!form?.hasUnsavedChanges });
+    if (blocked) { setConfirmSaveVersion(false); setError(blocked); return; }
     setBusy(true);
     try {
-      const response: any = await api.archiveRecord(profile, table, recordId, form?.rowRevision ?? 0);
+      const response: any = await api.saveRowVersion(profile, table, recordId, form?.rowRevision ?? 0);
       announceRecordWrite();
       void refreshNavigationTotal();
-      setConfirmArchive(false);
-      setViewingArchived(true);
-      setArchivedVersion(normalizeRecordVersion(response?.archived_version ?? response?.archivedVersion));
+      setConfirmSaveVersion(false);
+      setViewingSavedVersion(true);
+      setSavedVersion(normalizeRecordVersion(response?.saved_version ?? response?.savedVersion));
       setEditing(false);
       setLinkPickerOpen(false);
       setConfirmDelete(false);
       setConflictState(null);
       setConflictReady(false);
-      toast.success(tr("gui-archived"));
+      toast.success(tr("gui-saved-version"));
     } catch (e: any) {
       setError(translateError(e));
     } finally {
@@ -2546,7 +2546,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     seenCurrencySources.current = rowCurrencySources(next, currencySources);
     setCurrencyNotice(null);
     setForm(next);
-    setViewingArchived(false);
+    setViewingSavedVersion(false);
     const firstEditable = firstEditableField(
       next.fields.map((field, index) => ({ computed: field.isComputed, filterLocked: isFilterLockedField(next, index) })),
     ) ?? 0;
@@ -2599,14 +2599,14 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     journalId={committedLedger?.recordId === recordId ? committedLedger.journalId : null}
     rowRevision={form?.rowRevision ?? 0}
     refreshKey={accountingRefresh + recordDataRevision}
-    disabled={busy || editing || dirty || gridDirty || viewingArchived}
+    disabled={busy || editing || dirty || gridDirty || viewingSavedVersion}
     onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
     onReload={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
     onProfilePeriod={setAccountingPeriodState}
     onReturn={leaveRecord}
   />;
 
-  const navigationDisabled = viewingArchived || busy || filterEntry !== null;
+  const navigationDisabled = viewingSavedVersion || busy || filterEntry !== null;
   const positionUnavailable = navigationMode === "position" && !exactPositionKnown;
   const previousRecordDisabled = !form || navigationDisabled || (recordFilter
     ? form.totalCount === 0 || (form.id ? form.currentPosition === 1 : false)
@@ -2627,34 +2627,34 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     }
     if (!form) return [find, findTables];
     const working = busy ? tr("gui-working") : undefined;
-    const archivedBlock = viewingArchived ? tr("gui-archived-version-read-only") : undefined;
+    const savedVersionBlock = viewingSavedVersion ? tr("gui-saved-version-read-only") : undefined;
     if (filterEntry) return [
       { id: "applyFilter", label: tr("common-save"), keys: keysFor("save"), inBar: true, blocked: working, run: submitFilterEntry },
       { id: "cancelFilter", label: tr("common-cancel"), keys: keysFor("cancel_form_search"), inBar: true, run: cancelFilterEntry },
     ];
-    const writeBlock = working ?? archivedBlock ?? (form.id ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined) : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined));
+    const writeBlock = working ?? savedVersionBlock ?? (form.id ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined) : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined));
     const nothingToSave = !dirty ? tr("record-nothing-changed") : undefined;
     const editingBlock = unsavedBlock ?? (editing ? tr("record-finish-editing-first") : undefined);
     const noRow = !recordId ? tr("record-no-saved-row") : undefined;
     return [
       { id: "edit", label: tr("gui-edit"), keys: keysFor("enter_edit_mode_before"), inBar: !editing, primary: !dirty, blocked: writeBlock, run: enterEditMode },
-      { id: "refresh", label: tr("common-refresh"), keys: keysFor("refresh"), icon: <RefreshIcon busy={busy} />, inBar: !editing && !dirty, blocked: working ?? archivedBlock ?? editingBlock, run: refreshRecord },
+      { id: "refresh", label: tr("common-refresh"), keys: keysFor("refresh"), icon: <RefreshIcon busy={busy} />, inBar: !editing && !dirty, blocked: working ?? savedVersionBlock ?? editingBlock, run: refreshRecord },
       { id: "done", label: tr("record-command-done"), keys: keysFor("exit"), inBar: editing, run: leaveEditMode },
       { id: "save", label: conflictReady ? tr("gui-retry-save") : tr("common-save"), keys: keysFor("save"), inBar: editing || dirty, primary: editing || dirty, blocked: writeBlock ?? nothingToSave, run: () => { setConflictReady(false); void handleSave(); } },
       { id: "saveNext", label: tr("gui-save-next"), keys: editing ? undefined : keysFor("save_and_next_entry"), inBar: dirty, blocked: writeBlock ?? nothingToSave, run: () => void saveAndNext() },
-      { id: "discard", label: tr("common-discard"), keys: editing ? undefined : keysFor("revert"), inBar: dirty && !editing, blocked: working ?? archivedBlock, run: () => void discardInline() },
-      { id: "discardPrevious", label: tr("keybindings-action-revert-and-previous-entry"), keys: editing ? undefined : keysFor("revert_and_previous_entry"), blocked: working ?? archivedBlock, run: () => void discardInline(true) },
+      { id: "discard", label: tr("common-discard"), keys: editing ? undefined : keysFor("revert"), inBar: dirty && !editing, blocked: working ?? savedVersionBlock, run: () => void discardInline() },
+      { id: "discardPrevious", label: tr("keybindings-action-revert-and-previous-entry"), keys: editing ? undefined : keysFor("revert_and_previous_entry"), blocked: working ?? savedVersionBlock, run: () => void discardInline(true) },
       find,
       findTables,
       { id: "filter", label: recordFilter || form.activeFilter ? tr("record-filter-off") : tr("record-filter-on"), keys: keysFor("toggle_filter"),
-        blocked: working ?? archivedBlock ?? (filterDirty ? tr("msg-unsaved-changes-save-or-discard-first") : undefined), run: toggleRecordFilter },
+        blocked: working ?? savedVersionBlock ?? (filterDirty ? tr("msg-unsaved-changes-save-or-discard-first") : undefined), run: toggleRecordFilter },
       { id: "definition", label: tr("keybindings-action-go-to-definition"), keys: keysFor("go_to_definition"), run: () => { const view = fieldViews[active]; if (view) handleGoToDefinition(view); } },
       { id: "view", label: tr("record-view-grid"), keys: keysFor("toggle_grid_view"), inBar: !editing && !userDirty, blocked: working ?? (userDirty ? tr("msg-unsaved-changes-save-or-discard-first") : undefined), run: () => void setRecordView("grid") },
-      { id: "previous", label: tr("record-command-previous"), keys: keysFor("previous_entry"), blocked: previousRecordDisabled ? (working ?? archivedBlock ?? tr("record-no-previous-row")) : undefined, run: () => moveKeepingDraft(-1) },
-      { id: "next", label: tr("record-command-next"), keys: keysFor("next_entry"), blocked: nextRecordDisabled ? (working ?? archivedBlock ?? tr("record-last-row")) : undefined, run: () => moveKeepingDraft(1) },
+      { id: "previous", label: tr("record-command-previous"), keys: keysFor("previous_entry"), blocked: previousRecordDisabled ? (working ?? savedVersionBlock ?? tr("record-no-previous-row")) : undefined, run: () => moveKeepingDraft(-1) },
+      { id: "next", label: tr("record-command-next"), keys: keysFor("next_entry"), blocked: nextRecordDisabled ? (working ?? savedVersionBlock ?? tr("record-last-row")) : undefined, run: () => moveKeepingDraft(1) },
       ...(tableHasLedger || accountingTable || pricing.bindings.length > 0 ? [{ id: "panel", label: panelOpen ? tr("record-panel-hide") : tr("record-panel-show"), keys: keysFor("record_panel"), run: () => setPanelOpen((open) => !open) }] : []),
-      ...(viewingArchived ? [] : [
-        { id: "archive", label: tr("gui-archive"), blocked: working ?? noRow ?? (!recordAccess.canArchive ? tr("record-permission-archive-required") : undefined) ?? archiveBlockedReason ?? editingBlock, run: () => setConfirmArchive(true) },
+      ...(viewingSavedVersion ? [] : [
+        { id: "saveVersion", label: tr("gui-save-version"), blocked: working ?? noRow ?? (!recordAccess.canSaveVersion ? tr("record-permission-save-version-required") : undefined) ?? saveVersionBlockedReason ?? editingBlock, run: () => setConfirmSaveVersion(true) },
         { id: "delete", label: tr("td-tab-delete"), blocked: working ?? noRow ?? (!recordAccess.canDelete ? tr("record-permission-delete-required") : undefined) ?? (dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined) ?? editingBlock, run: () => setConfirmDelete(true) },
       ]),
     ];
@@ -2678,7 +2678,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       case "revert": runCommand("discard"); return;
       case "revert_and_previous_entry": runCommand("discardPrevious"); return;
       case "delete_entry": runCommand("delete"); return;
-      case "archive_entry": runCommand("archive"); return;
+      case "save_version": runCommand("saveVersion"); return;
       case "print": void leaveRecord("/print"); return;
       case "keybindings": void leaveRecord("/diagnostics/keybindings"); return;
       case "toggle_filter": runCommand("filter"); return;
@@ -2790,10 +2790,10 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     );
   }
 
-  const positionText = viewingArchived
-    ? archivedVersion
-      ? tr("dynamic-v-archivedversion", { archivedVersion })
-      : tr("gui-archived")
+  const positionText = viewingSavedVersion
+    ? savedVersion
+      ? tr("dynamic-v-savedversion", { savedVersion })
+      : tr("gui-saved-version")
     : !form.id
     ? form.totalCount === 0 && !editing && !dirty ? tr("record-no-rows") : tr("record-grid-new-row")
     : navigationMode === "position" && !exactPositionKnown
@@ -2811,32 +2811,32 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const pricingNotice = pricing.setupError || (editing ? pricing.previewError : "");
   const noticeCount = newerLinkedValues(form).length + (fxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
   const barError = error || computedScriptError;
-  const barMode = confirmDelete || confirmArchive ? "confirm" : (filterEntry ? filterEditing : editing) ? "edit" : dirty ? "unsaved" : "read";
+  const barMode = confirmDelete || confirmSaveVersion ? "confirm" : (filterEntry ? filterEditing : editing) ? "edit" : dirty ? "unsaved" : "read";
   const barStatus = barError ? barError
     : statusHint ? statusHint
     : filterEntry ? tr("record-filter-entry-hint", { save: keysFor("save") ?? "", cancel: keysFor("cancel_form_search") ?? "" })
     : saveConfirmation ? tr("gui-saved")
-    : conflictReady && !viewingArchived ? tr("gui-draft-rebased")
+    : conflictReady && !viewingSavedVersion ? tr("gui-draft-rebased")
     : editing ? (dirty ? tr("record-changes", { count: changedCount }) : tr("record-edit-hint"))
     : dirty ? tr("record-changes-unsaved", { count: changedCount })
-    : viewingArchived ? tr("gui-archived-version-read-only")
+    : viewingSavedVersion ? tr("gui-saved-version-read-only")
     : (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) ? (form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required"))
     : !form.id ? (form.totalCount === 0 ? tr("record-no-rows") : tr("record-new-row-hint"))
     : "";
-  const barTone = barError ? "error" : statusHint || (conflictReady && !viewingArchived) ? "warning" : saveConfirmation ? "good" : "plain";
-  const barBadge = barMode === "edit" ? tr("record-badge-edit") : barMode === "unsaved" ? tr("record-badge-unsaved") : viewingArchived ? tr("record-badge-archived") : tr("record-badge-read");
-  const barConfirm = confirmDelete && !viewingArchived ? {
+  const barTone = barError ? "error" : statusHint || (conflictReady && !viewingSavedVersion) ? "warning" : saveConfirmation ? "good" : "plain";
+  const barBadge = barMode === "edit" ? tr("record-badge-edit") : barMode === "unsaved" ? tr("record-badge-unsaved") : viewingSavedVersion ? tr("record-badge-saved-version") : tr("record-badge-read");
+  const barConfirm = confirmDelete && !viewingSavedVersion ? {
     text: `${tr("msg-delete-record")}${recordId} ${tr("msg-permanently")} ${tr("gui-this-cannot-be-undone")}`,
     yesLabel: tr("td-tab-delete"),
     keepLabel: tr("gui-keep"),
     onYes: () => void handleDelete(),
     onKeep: () => setConfirmDelete(false),
-  } : confirmArchive && !viewingArchived ? {
-    text: `${tr("msg-archive-version")}${recordId}? ${tr("gui-existing-refs-keep-this-version")}`,
-    yesLabel: tr("gui-archive"),
+  } : confirmSaveVersion && !viewingSavedVersion ? {
+    text: `${tr("msg-save-version")}${recordId}? ${tr("gui-existing-refs-keep-this-version")}`,
+    yesLabel: tr("gui-save-version"),
     keepLabel: tr("common-cancel"),
-    onYes: () => void handleArchive(),
-    onKeep: () => setConfirmArchive(false),
+    onYes: () => void handleSaveVersion(),
+    onKeep: () => setConfirmSaveVersion(false),
   } : null;
   barConfirmRef.current = barConfirm;
   const activeField = fieldViews[active];
@@ -2956,7 +2956,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                         setStatusHint("");
                         if (editing) beginFieldEdit(f);
                       }}
-                      onDoubleClick={() => { if (!editing && !viewingArchived) setStatusHint(tr("record-read-only-hint")); }}
+                      onDoubleClick={() => { if (!editing && !viewingSavedVersion) setStatusHint(tr("record-read-only-hint")); }}
                       className="record-field-row group"
                     >
                       <div ref={isActive ? activeLabelRef : undefined} className="record-field-label">
@@ -2974,7 +2974,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                             {tr("record-script-override")}
                           </span>
                         )}
-                        {hasVisibleScriptOverride(override) && !viewingArchived && (form.id ? recordAccess.canUpdate : recordAccess.canInsert) && !f.filterLocked && (
+                        {hasVisibleScriptOverride(override) && !viewingSavedVersion && (form.id ? recordAccess.canUpdate : recordAccess.canInsert) && !f.filterLocked && (
                           <button type="button" className="shrink-0 text-xs underline" disabled={busy}
                             onClick={(event) => {
                               event.stopPropagation();
@@ -3015,14 +3015,14 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                       </div>
 
                       <div className="record-field-value">
-                          {fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.catalogReference ? (
+                          {fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.def.catalogReference ? (
                             <div data-record-field-editor>
                               <CatalogReferenceInput value={f.value} choices={catalogReferenceChoices(pricingCatalog.tables, f.def.catalogReference)}
                                 onChange={(value) => updateField(f.def.dataKey, value)} label={f.def.originalDisplayName}
                                 loading={pricingCatalog.loading} error={pricingCatalog.error} onRefresh={pricingCatalog.refresh}
                                 onPopupKeyDown={fieldChoiceKeyDown} />
                             </div>
-                          ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && revaluationChoices[f.def.dataType] ? (
+                          ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && revaluationChoices[f.def.dataType] ? (
                             <Select
                               value={`choice:${f.value}`}
                               onValueChange={(value) => updateField(f.def.dataKey, value.slice("choice:".length))}
@@ -3043,7 +3043,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                                 ))}
                               </SelectContent>
                             </Select>
-                          ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.choices ? (
+                          ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.choices ? (
                             <Select value={`choice:${f.value}`} onValueChange={(value) => updateField(f.def.dataKey, value.slice("choice:".length))}>
                               <SelectTrigger className="w-full min-w-0" aria-label={f.def.originalDisplayName} autoFocus data-record-field-editor>
                                 <SelectValue />
@@ -3053,7 +3053,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                                 {f.choices.map((value) => <SelectItem key={value} value={`choice:${value}`}>{f.def.dataType === "exchange_rate_mode" ? rateModeLabel(value) : value || "—"}</SelectItem>)}
                               </SelectContent>
                             </Select>
-                          ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isAccountNumber ? (
+                          ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.def.isAccountNumber ? (
                             <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
                               <AccountNumberInput
                                 profile={profile}
@@ -3064,7 +3064,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                                 problem={problem}
                               />
                             </div>
-                          ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isLink ? (
+                          ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.def.isLink ? (
                             <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
                               {isCompanyTable(f.def.linkTargetTable) ? <CompanyInput
                                 key={`${auth.serverId}:${auth.userId}:${buffer.key}:${form.id}:${f.def.dataKey}`}
@@ -3117,7 +3117,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                                 </Button>
                               )}
                             </div>
-                          ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
+                          ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
                             <div className="space-y-1.5" data-record-field-editor>
                               <Input
                                 value={f.value}
@@ -3133,7 +3133,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                                 autoFocus={isActive}
                               />
                             </div>
-                          ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.isBoolean ? (
+                          ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.isBoolean ? (
                             <div className="flex gap-1.5" data-record-field-editor>
                               <Button
                                 type="button"
@@ -3213,15 +3213,15 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
 
         <aside className="record-side" hidden={!panelOpen}>
           {accountingTools}
-          <SalesRecordTools form={form} disabled={busy || editing || dirty || gridDirty || viewingArchived}
+          <SalesRecordTools form={form} disabled={busy || editing || dirty || gridDirty || viewingSavedVersion}
             onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
             onReload={async () => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(formRef.current?.id || undefined); }} />
-          {accountingTable?.kind === "posting" && !viewingArchived && <div className="flex flex-wrap justify-end gap-2">
+          {accountingTable?.kind === "posting" && !viewingSavedVersion && <div className="flex flex-wrap justify-end gap-2">
             <PostingTemplateDialog profile={profile} table={table}
               disabled={busy || editing || dirty || gridDirty || !!mutationGuard || !recordAccess.canInsert}
               onApplied={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }} />
           </div>}
-          {(tableHasLedger || tableHasConversion) && editing && !viewingArchived && <div className="flex justify-end">
+          {(tableHasLedger || tableHasConversion) && editing && !viewingSavedVersion && <div className="flex justify-end">
             <RecordConversionDialog key={`${form.id}:${form.rowRevision}`} profile={profile} table={table} recordId={form.id}
               disabled={busy || !!mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)}
               saveError={error} openRequest={rateChoiceRequest} onSave={handleSave} />
@@ -3229,7 +3229,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           {pricing.bindings.map((binding) => {
             const priceField = fieldViews.find((f) => f.def.dataKey === priceColumn(binding));
             return priceField && <PriceFieldTools key={binding.id} label={pricing.bindings.length > 1 ? priceField.def.originalDisplayName : undefined} pricing={pricing} binding={binding} row={pricingRow} baseline={pricingBaseline}
-              existing={!!form.id} editing={editing && !viewingArchived} disabled={busy || priceField.def.isComputed || priceField.filterLocked}
+              existing={!!form.id} editing={editing && !viewingSavedVersion} disabled={busy || priceField.def.isComputed || priceField.filterLocked}
             />;
           })}
           {form.id && !pricing.bindings.length && (pricing.history.length > 0 || pricing.historyError) && <SavedPricingHistory pricing={pricing} />}
@@ -3358,7 +3358,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
               type="button"
               size="sm"
               variant="outline"
-              disabled={busy || editing || dirty || viewingArchived || !!mutationGuard || !recordAccess.canUpdate}
+              disabled={busy || editing || dirty || viewingSavedVersion || !!mutationGuard || !recordAccess.canUpdate}
               onClick={() => { setNoticesOpen(false); void acceptLinkedVersion(link.linkColumn, link.id, link.version); }}
             >
               {tr("record-link-accept")}
@@ -3390,7 +3390,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       </Dialog>
 
       <LinkPicker
-        open={isActive && editing && !viewingArchived && linkPickerOpen}
+        open={isActive && editing && !viewingSavedVersion && linkPickerOpen}
         onOpenChange={setLinkPickerOpen}
         fieldName={linkPickerField}
         targetTable={linkPickerTarget}

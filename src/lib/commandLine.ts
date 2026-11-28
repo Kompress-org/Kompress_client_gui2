@@ -8,7 +8,7 @@ export type CommandLineAction =
   | { kind: "revert" }
   | { kind: "revert_and_previous_entry" }
   | { kind: "delete_entry" }
-  | { kind: "archive_entry" }
+  | { kind: "save_version" }
   | { kind: "print" }
   | { kind: "keybindings" }
   | { kind: "toggle_filter" }
@@ -30,7 +30,7 @@ export function commandLineLabel(action: CommandLineAction): string {
     case "revert": return tr("keybindings-action-revert");
     case "revert_and_previous_entry": return tr("keybindings-action-revert-and-previous-entry");
     case "delete_entry": return tr("td-tab-delete");
-    case "archive_entry": return tr("gui-archive");
+    case "save_version": return tr("gui-save-version");
     case "print": return tr("msg-print");
     case "keybindings": return tr("nav-keybindings");
     case "toggle_filter": return tr("keybindings-action-toggle-filter");

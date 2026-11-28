@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hasValidArchivedMetadata, historyPreviewValue, normalizeHistoryPreview } from "./historyPreview.ts";
+import { hasValidSavedVersionMetadata, historyPreviewValue, normalizeHistoryPreview } from "./historyPreview.ts";
 
-test("normalizes row.data, data, and direct archived payloads", () => {
+test("normalizes row.data, data, and direct saved version payloads", () => {
   assert.deepEqual(normalizeHistoryPreview({ row: { data: { customer: "Ada", id: 4 } } })?.fields, [
     { name: "customer", value: "Ada" },
   ]);
@@ -22,8 +22,8 @@ test("renders empty values consistently", () => {
   assert.equal(historyPreviewValue(""), "—");
 });
 
-test("rejects archived rows with invalid identity metadata", () => {
-  assert.equal(hasValidArchivedMetadata({ id: null, version: 2 }, "profile", "table"), false);
-  assert.equal(hasValidArchivedMetadata({ id: 1, version: "invalid" }, "profile", "table"), false);
-  assert.equal(hasValidArchivedMetadata({ id: 1, version: 2 }, "profile", "table"), true);
+test("rejects saved versions with invalid identity metadata", () => {
+  assert.equal(hasValidSavedVersionMetadata({ id: null, version: 2 }, "profile", "table"), false);
+  assert.equal(hasValidSavedVersionMetadata({ id: 1, version: "invalid" }, "profile", "table"), false);
+  assert.equal(hasValidSavedVersionMetadata({ id: 1, version: 2 }, "profile", "table"), true);
 });

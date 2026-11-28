@@ -85,7 +85,7 @@ export type TableCapabilities = {
   canInsert: boolean;
   canUpdate: boolean;
   canDelete: boolean;
-  canArchive: boolean;
+  canSaveVersion: boolean;
   canImport: boolean;
 };
 
@@ -96,7 +96,7 @@ export function tableCapabilities(perms: Permission[], profile: string, table: s
     canInsert: permitsTable(perms, profile, table, "insert"),
     canUpdate,
     canDelete: permitsTable(perms, profile, table, "delete"),
-    canArchive: canUpdate,
+    canSaveVersion: canUpdate,
     canImport: permitsTable(perms, profile, table, "import"),
   };
 }

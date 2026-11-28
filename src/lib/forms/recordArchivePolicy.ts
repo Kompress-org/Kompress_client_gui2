@@ -1,15 +1,15 @@
 import { translate as tr } from "@/i18n";
-export type RecordArchivePolicyState = {
-  viewingArchived: boolean;
+export type RecordSaveVersionPolicyState = {
+  viewingSavedVersion: boolean;
   dirty: boolean;
 };
 
-export function recordMutationGuard(state: Pick<RecordArchivePolicyState, "viewingArchived">): string | null {
-  return state.viewingArchived ? tr("record-archived-read-only") : null;
+export function recordMutationGuard(state: Pick<RecordSaveVersionPolicyState, "viewingSavedVersion">): string | null {
+  return state.viewingSavedVersion ? tr("record-saved-version-read-only") : null;
 }
 
-export function archiveGuard(state: RecordArchivePolicyState): string | null {
-  if (state.viewingArchived) return tr("ui-this-version-is-already-archived-and-is-read-only");
-  if (state.dirty) return tr("ui-save-or-discard-the-draft-before-archiving-this-record");
+export function saveVersionGuard(state: RecordSaveVersionPolicyState): string | null {
+  if (state.viewingSavedVersion) return tr("ui-saved-version-read-only");
+  if (state.dirty) return tr("ui-save-or-discard-draft-before-saving-version");
   return null;
 }

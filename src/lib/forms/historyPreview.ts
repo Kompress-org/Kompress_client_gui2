@@ -1,4 +1,4 @@
-import { archivedTargetFromHit, type ArchivedHistoryHit } from "./historyVersionTarget.ts";
+import { savedVersionTargetFromHit, type SavedVersionHistoryHit } from "./historyVersionTarget.ts";
 
 export type HistoryPreviewField = {
   name: string;
@@ -51,10 +51,10 @@ export function historyPreviewValue(value: unknown): string {
   return String(value);
 }
 
-export function hasValidArchivedMetadata(
-  hit: ArchivedHistoryHit,
+export function hasValidSavedVersionMetadata(
+  hit: SavedVersionHistoryHit,
   fallbackProfile: string,
   fallbackTable: string,
 ): boolean {
-  return archivedTargetFromHit(hit, fallbackProfile, fallbackTable) !== null;
+  return savedVersionTargetFromHit(hit, fallbackProfile, fallbackTable) !== null;
 }

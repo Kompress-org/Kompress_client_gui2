@@ -208,7 +208,7 @@ pub async fn search_versions(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let scope = match version_scope {
-        1 => common::proto::komp_ac::search::SearchVersionScope::Archived,
+        1 => common::proto::komp_ac::search::SearchVersionScope::SavedVersions,
         2 => common::proto::komp_ac::search::SearchVersionScope::All,
         _ => common::proto::komp_ac::search::SearchVersionScope::Current,
     };

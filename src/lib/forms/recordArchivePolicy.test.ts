@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { archiveGuard, recordMutationGuard } from "./recordArchivePolicy.ts";
+import { saveVersionGuard, recordMutationGuard } from "./recordArchivePolicy.ts";
 
-test("an archived row blocks all record mutation", () => {
-  assert.equal(recordMutationGuard({ viewingArchived: true }), "Archived versions are read only.");
-  assert.equal(recordMutationGuard({ viewingArchived: false }), null);
+test("a saved version blocks all record mutation", () => {
+  assert.equal(recordMutationGuard({ viewingSavedVersion: true }), "Saved versions are read only.");
+  assert.equal(recordMutationGuard({ viewingSavedVersion: false }), null);
 });
 
-test("archive is allowed only for a clean, non-archived row", () => {
-  assert.equal(archiveGuard({ viewingArchived: false, dirty: false }), null);
-  assert.equal(archiveGuard({ viewingArchived: false, dirty: true }), "Save or discard the draft before archiving this record.");
-  assert.equal(archiveGuard({ viewingArchived: true, dirty: false }), "This version is already archived and is read only.");
+test("saving a version requires a clean current row", () => {
+  assert.equal(saveVersionGuard({ viewingSavedVersion: false, dirty: false }), null);
+  assert.equal(saveVersionGuard({ viewingSavedVersion: false, dirty: true }), "Save or discard the draft before saving a version of this record.");
+  assert.equal(saveVersionGuard({ viewingSavedVersion: true, dirty: false }), "This saved version is read only.");
 });

@@ -20,7 +20,7 @@ test("malformed and oversized storage is safely ignored", () => {
   assert.deepEqual(parseRecentRecords(JSON.stringify([null, { profile: "", table: "t", id: 1 }, target(3)])), [target(3)]);
 });
 
-test("current and distinct archived versions have separate identities", () => {
+test("current and distinct saved versions have separate identities", () => {
   assert.deepEqual(normalizeRecentRecords([target(1), target(1, 2), target(1, 3), target(1, 2)]), [target(1), target(1, 2), target(1, 3)]);
 });
 

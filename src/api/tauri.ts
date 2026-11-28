@@ -470,7 +470,7 @@ export const api = {
     invoke<string[]>("get_record_update_impact", { profileName, tableName, id: wireRecordId(id) }),
   deleteRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: number) =>
     invoke<any>("delete_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision }),
-  archiveRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: number) => invoke<any>("archive_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision }),
+  saveRowVersion: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: number) => invoke<any>("save_row_version", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision }),
   getRecordVersion: (profileName: string, tableName: string, id: RecordId, version: number) =>
     invoke<any>("get_record_version", { profileName, tableName, id: wireRecordId(id), version }),
 

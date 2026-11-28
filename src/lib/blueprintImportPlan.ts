@@ -1,4 +1,4 @@
-export type BlueprintTablePart = 5 | 6 | 7 | 9;
+export type BlueprintTablePart = 5 | 6 | 7 | 8 | 9;
 export type BlueprintColumnDifference = {
   column: string; blueprint_type?: string | null; stored_type?: string | null;
   options_differ: boolean; other_settings_differ: boolean;

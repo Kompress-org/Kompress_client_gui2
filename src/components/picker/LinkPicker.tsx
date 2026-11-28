@@ -109,7 +109,7 @@ export function LinkPicker({
       void search(false);
       return;
     }
-    if (result.assessment.kind === "archived") {
+    if (result.assessment.kind === "saved_version") {
       return;
     }
     const validationId = ++validationSequence.current;
@@ -199,14 +199,14 @@ export function LinkPicker({
                     <TableCell className="text-right">
                       <Button
                         size="sm"
-                        disabled={r.validation === "validating" || r.assessment.kind === "archived"}
-                        title={r.assessment.kind === "archived" ? tr("msg-archived-versions-cannot-be-linked-as-current-records") : undefined}
+                        disabled={r.validation === "validating" || r.assessment.kind === "saved_version"}
+                        title={r.assessment.kind === "saved_version" ? tr("msg-saved-versions-cannot-be-linked-as-current-records") : undefined}
                         onClick={() => chooseResult(index)}
                       >
                         {r.validation === "validating"
                           ? tr("msg-checking")
-                          : r.assessment.kind === "archived"
-                            ? tr("msg-archived")
+                          : r.assessment.kind === "saved_version"
+                            ? tr("msg-saved-version")
                             : r.validation === "stale" || r.assessment.kind === "stale"
                               ? tr("msg-refresh")
                               : tr("msg-select")}

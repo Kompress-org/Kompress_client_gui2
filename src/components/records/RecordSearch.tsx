@@ -166,7 +166,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     const { assessment, profile_name: resultProfile, table_name: table } = selectedResult;
     const timer = setTimeout(() => prefetchTableOpen(session, resultProfile,
       resultProfile === "global" ? catalogProfile || "global" : resultProfile, table,
-      { id: assessment.id, version: assessment.kind === "archived" ? assessment.version : undefined }), 50);
+      { id: assessment.id, version: assessment.kind === "saved_version" ? assessment.version : undefined }), 50);
     return () => clearTimeout(timer);
   }, [open, mode, selectedResult, session, catalogProfile]);
   const selectedContent = selectedResult ? hitContent(selectedResult.raw) : {};
@@ -405,7 +405,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
         if (!responseMatchesSearchHit(response, result.assessment.id)) throw new Error(tr("msg-search-hit-no-longer-matches-the-current-row"));
       }
       if (!resultsRef.current.some((item) => item.key === result.key)) return;
-      const version = result.assessment.kind === "archived" ? result.assessment.version : undefined;
+      const version = result.assessment.kind === "saved_version" ? result.assessment.version : undefined;
       if (!ws.openExactRecord(result.profile_name, result.table_name, result.assessment.id, version)) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
       onRecordOpened("record");
     } catch (cause) {
@@ -681,7 +681,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                     {tableFilter === "__all__" && <span className="shrink-0 font-mono text-xs text-muted-foreground">{r.table_name}</span>}
                     {validatingKey === r.key
                       ? <span className="shrink-0 text-xs text-muted-foreground">{tr("msg-checking")}</span>
-                      : (stale || r.assessment.kind === "archived") && (
+                      : (stale || r.assessment.kind === "saved_version") && (
                         <Badge variant={stale ? "destructive" : "secondary"} className="shrink-0 text-xs">
                           {r.stale ? tr("msg-stale-unavailable") : r.assessment.label}
                         </Badge>
