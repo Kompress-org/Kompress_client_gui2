@@ -27,6 +27,7 @@ pub fn run() {
             // load persisted auth / window state
             let _ = storage::ensure_state_dir();
             app.manage(commands::ui_guide::start());
+            app.manage(commands::ai_helper::start());
             Ok(())
         })
         .manage(state::AppState::new())
@@ -62,6 +63,16 @@ pub fn run() {
             commands::record_form::record_form_abandon_sequence,
             commands::record_form::record_form_close,
             commands::ui_guide::ui_guide_publish,
+            commands::ai_helper::ai_helper_presets,
+            commands::ai_helper::ai_helper_get_config,
+            commands::ai_helper::ai_helper_provider_key_status,
+            commands::ai_helper::ai_helper_delete_api_key,
+            commands::ai_helper::ai_helper_save_config,
+            commands::ai_helper::ai_helper_test_connection,
+            commands::ai_helper::ai_helper_list_models,
+            commands::ai_helper::ai_helper_send_message,
+            commands::ai_helper::ai_helper_cancel,
+            commands::ai_helper::ai_helper_clear_history,
             two_factor::complete_second_factor,
             commands::custom_eshop_enabled,
             two_factor::cancel_second_factor,

@@ -1,16 +1,20 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
+import { listen } from "@tauri-apps/api/event";
 import { api } from "@/api/tauri";
-import { guideSurface, subscribeGuideSurface } from "@/lib/keybindings";
+import { guideSurface, subscribeGuideSurface, type GuideSurface } from "@/lib/keybindings";
 import { useAuth, useWorkspace } from "@/stores/app";
+import { useAiHelper } from "@/features/ai_helper/store";
 
 /** Rapid focus and key changes collapse into one report of the latest state. */
 const REPORT_DELAY_MS = 100;
+const RESTING_SURFACE: GuideSurface = { modes: [], typing: false, dialog: false, list: false };
 
 /** Tells the UI guide where the user is. It renders nothing, so its updates re-render nothing else. */
 function Reporter() {
   const { pathname } = useLocation();
   const authenticated = useAuth((state) => state.authenticated);
+  const aiDrawerOpen = useAiHelper((state) => state.open);
   const onRecordPage = pathname === "/record";
   // A record buffer keeps its own profile, which switching buffers does not select.
   const profile = useWorkspace((state) => {
@@ -23,14 +27,21 @@ function Reporter() {
     return state.selectedProfileForTable === state.selectedProfile ? state.selectedTable : "";
   });
   const keyboard = useSyncExternalStore(subscribeGuideSurface, guideSurface);
+  // Keep the page's real keyboard surface while the AI Helper drawer holds focus,
+  // so `where_am_i`, `active_keys`, and `route_to` reflect the underlying screen.
+  const pageSurfaceRef = useRef<GuideSurface>(RESTING_SURFACE);
+  if (!aiDrawerOpen) {
+    pageSurfaceRef.current = keyboard;
+  }
 
   useEffect(() => {
+    const surface = aiDrawerOpen ? pageSurfaceRef.current : keyboard;
     const timer = setTimeout(() => {
       // Guidance is optional, so a failure here never reaches the user.
-      api.uiGuidePublish(pathname, profile, table, keyboard).catch(() => undefined);
+      api.uiGuidePublish(pathname, profile, table, surface).catch(() => undefined);
     }, REPORT_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [pathname, authenticated, profile, table, keyboard]);
+  }, [pathname, authenticated, profile, table, keyboard, aiDrawerOpen]);
 
   return null;
 }
@@ -41,8 +52,14 @@ export function GuideReporter() {
 
   useEffect(() => {
     let current = true;
-    api.uiGuideEnabled().then((value) => { if (current) setEnabled(value); }).catch(() => undefined);
-    return () => { current = false; };
+    const check = () => { api.uiGuideEnabled().then((value) => { if (current) setEnabled(value); }).catch(() => undefined); };
+    check();
+    // Switching the AI Helper on or off changes whether the guide needs reports.
+    const unlisten = listen("ai-helper:config-changed", check).catch(() => undefined);
+    return () => {
+      current = false;
+      void unlisten.then((stop) => stop?.());
+    };
   }, []);
 
   return enabled ? <Reporter /> : null;

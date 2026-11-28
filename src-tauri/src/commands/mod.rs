@@ -1,4 +1,5 @@
 pub mod accounting;
+pub mod ai_helper;
 pub mod analytics;
 pub mod availability;
 pub mod auth;
