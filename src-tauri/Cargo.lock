@@ -968,7 +968,7 @@ dependencies = [
 
 [[package]]
 name = "common"
-version = "0.8.61"
+version = "0.8.71"
 dependencies = [
  "icu_casemap",
  "jiff",
@@ -3399,7 +3399,7 @@ dependencies = [
 
 [[package]]
 name = "komp-app"
-version = "0.8.61"
+version = "0.8.71"
 dependencies = [
  "anyhow",
  "common",
@@ -3407,6 +3407,7 @@ dependencies = [
  "jiff",
  "keyring",
  "prost-types",
+ "reqwest 0.12.28",
  "russh",
  "sanitise-file-name",
  "serde",
@@ -5670,7 +5671,7 @@ checksum = "3fbf2ae1b8bc8e02df939598064d22402220cd5bbcca1c76f7d6a310974d5615"
 dependencies = [
  "dyn-clone",
  "indexmap 1.9.3",
- "schemars_derive",
+ "schemars_derive 0.8.22",
  "serde",
  "serde_json",
  "url",
@@ -5697,6 +5698,7 @@ checksum = "687274d293b6cdc6e73e0fee520bf2049650090d7164f87672d212a3c530cf4a"
 dependencies = [
  "dyn-clone",
  "ref-cast",
+ "schemars_derive 1.2.2",
  "serde",
  "serde_json",
 ]
@@ -5709,8 +5711,20 @@ checksum = "32e265784ad618884abaea0600a9adf15393368d840e0222d101a072f3f7534d"
 dependencies = [
  "proc-macro2",
  "quote",
- "serde_derive_internals",
+ "serde_derive_internals 0.29.1",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "schemars_derive"
+version = "1.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d98c67716b46af2f0b8cf752abc930f6f9aecfbf671ecfb531db8a31dbe4e2ba"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "serde_derive_internals 0.30.0",
+ "syn 3.0.4",
 ]
 
 [[package]]
@@ -5894,6 +5908,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "serde_derive_internals"
+version = "0.30.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f852137cce035d6a4df67ccce505ff6b3e9fd3a10e3e52b24dc71e650bb1a9bd"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.4",
 ]
 
 [[package]]
@@ -7606,7 +7631,7 @@ checksum = "e78122066b0cb818b8afd08f7ed22f7fdbc3e90815035726f0840d0d26c0747a"
 
 [[package]]
 name = "tui-canvas"
-version = "0.8.61"
+version = "0.8.71"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7614,6 +7639,7 @@ dependencies = [
  "iban_validate",
  "once_cell",
  "phonenumber",
+ "regex",
  "ropey",
  "serde",
  "thiserror 2.0.20",
@@ -7625,7 +7651,7 @@ dependencies = [
 
 [[package]]
 name = "tui-pages"
-version = "0.8.61"
+version = "0.8.71"
 dependencies = [
  "toml 1.1.4+spec-1.1.0",
  "tui-canvas",
@@ -7669,9 +7695,10 @@ dependencies = [
 
 [[package]]
 name = "ui-guide"
-version = "0.8.61"
+version = "0.8.71"
 dependencies = [
  "libc",
+ "schemars 1.2.2",
  "serde",
  "serde_json",
  "tokio",
@@ -7825,7 +7852,7 @@ dependencies = [
 
 [[package]]
 name = "ux-config"
-version = "0.8.61"
+version = "0.8.71"
 dependencies = [
  "toml 1.1.4+spec-1.1.0",
 ]

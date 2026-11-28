@@ -35,6 +35,7 @@ import {
   CircleAlert,
   Settings,
   BookOpenCheck,
+  Sparkles,
 } from "lucide-react";
 import {
   canManage,
@@ -50,6 +51,7 @@ import {
 } from "@/lib/authz";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { commandLineLabel, typedCommandValue, useCommandLine } from "@/lib/commandLine";
+import { useAiHelper } from "@/features/ai_helper/store";
 
 type Entry = { label: string; to: string; icon: any; needPerm?: (p: { object: string; action: string }[]) => boolean };
 
@@ -246,6 +248,16 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
               <Settings />
               {" "}
               {tr("nav-settings")}
+            </CommandItem>
+          </CommandGroup>
+          <CommandSeparator />
+          <CommandGroup heading={tr("ai-helper-title")}>
+            <CommandItem onSelect={() => {
+              setOpen(false);
+              useAiHelper.getState().setOpen(true);
+            }}>
+              <Sparkles />
+              {tr("ai-helper-open")}
             </CommandItem>
           </CommandGroup>
         </CommandList>

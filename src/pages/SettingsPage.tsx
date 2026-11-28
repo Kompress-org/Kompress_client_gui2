@@ -6,6 +6,7 @@ import { SshKeysPanel } from "@/features/ssh_auth/SshKeysPanel";
 import { AuthenticatorPanel } from "@/features/two_factor/AuthenticatorPanel";
 import ConnectionsPage from "@/features/connection_management/ConnectionsPage";
 import { DevicesPanel } from "@/features/connection_management/DevicesPanel";
+import { AiHelperSettingsTab } from "@/features/ai_helper/AiHelperSettingsTab";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Toolbar, ToolbarField } from "@/components/layout/Toolbar";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -42,7 +43,7 @@ const unsavedToastId = "settings-unsaved";
 const themeToastId = "settings-theme-preview";
 const sessionDraftKey = "settings:session-draft";
 const fontSizeOptions = Array.from({ length: 15 }, (_, index) => 24 - index);
-const settingsTabs = ["appearance", "record", "connection", "language", "account", "security", "accounting"] as const;
+const settingsTabs = ["appearance", "record", "connection", "language", "account", "security", "accounting", "ai"] as const;
 type SettingsTab = typeof settingsTabs[number];
 const securityTabs = ["rules", "devices", "authenticator", "password", "ssh"] as const;
 type SecurityTab = typeof securityTabs[number];
@@ -469,10 +470,12 @@ export default function SettingsPage() {
           { value: "account", label: t("settings-tab-account") },
           { value: "security", label: t("nav-security") },
           { value: "accounting", label: t("modules-accounting") },
+          { value: "ai", label: t("ai-helper-title") },
         ]}
       >
 
         <TabsContent value="accounting" forceMount hidden={activeTab !== "accounting"} className="space-y-4"><AccountingTransferSettings /></TabsContent>
+        <TabsContent value="ai" forceMount hidden={activeTab !== "ai"} className="space-y-4"><AiHelperSettingsTab /></TabsContent>
 
         <TabsContent value="appearance" className="space-y-4">
           <Card>

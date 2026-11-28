@@ -28,6 +28,7 @@ import { CommandPalette } from "@/components/CommandPalette";
 import { api, authRecoveryEvent, connectionOutage, type AuthRecoveryDetail, type AuthSession, type ConnectionHealth } from "@/api/tauri";
 import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
 import { GuideReporter } from "@/components/GuideReporter";
+import { AiHelperDrawer, AiHelperTrigger } from "@/features/ai_helper/AiHelperDrawer";
 import { loadTheme } from "@/lib/theme";
 import { applyTypography, typographyFromSettings } from "@/lib/typography";
 import { themeFromSettings } from "@/lib/settings/config";
@@ -501,6 +502,7 @@ export default function App() {
 
   return (
     <ConfirmDialogProvider>
+      <GuideReporter />
       <TooltipProvider>
       <MessageDialog
         open={applicationError !== null}
@@ -515,6 +517,7 @@ export default function App() {
         footer={<Button type="button" onClick={() => setApplicationError(null)}>{t("common-dismiss")}</Button>}
       />
       <ImportCompletionDialog />
+      <AiHelperDrawer />
       <ConnectionLockOverlay lock={connectionLock} signInActive={connectionOutage.signInRequired} onSession={resumeAfterSignIn} onSignOut={signOutFromLock} />
       <SidebarProvider
         open={!ui.sidebarCollapsed}
@@ -538,6 +541,7 @@ export default function App() {
                   <ProfileSelector />
                   {!onRecordPage && <TableSelector />}
                   <SidebarSearch />
+                  <AiHelperTrigger />
                 </div>
               </div>
             </CollapsibleContent>

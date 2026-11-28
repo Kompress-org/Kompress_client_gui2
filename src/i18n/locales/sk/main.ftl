@@ -5241,3 +5241,57 @@ logic-script-overridable = S možnosťou prepísania
 record-script-override = Prepísané
 record-script-override-detail = Očakávaná hodnota { $expected }, skutočná hodnota { $actual }
 record-script-reset = Obnoviť vypočítanú hodnotu
+
+ai-helper-title = AI pomocník
+ai-helper-open = Otvoriť AI pomocníka
+ai-helper-privacy = AI pomocník len číta. Vidí iba aktuálnu obrazovku, klávesové skratky, vaše oprávnenia a nápovedu — nikdy záznamy, sumy ani údaje o partneroch.
+ai-helper-enable = Zapnúť AI pomocníka
+ai-helper-provider = Poskytovateľ
+ai-helper-base-url = Základná URL adresa API
+ai-helper-api-key = API kľúč
+ai-helper-api-key-placeholder = Zadajte API kľúč
+ai-helper-api-key-replace = Zadajte nový kľúč, ktorý nahradí uložený
+ai-helper-key-saved = Uložený v kľúčenke
+ai-helper-key-not-required = Pre lokálneho poskytovateľa netreba
+ai-helper-key-required = Povinný
+ai-helper-remove-key = Odstrániť uložený kľúč
+ai-helper-key-removed = Uložený kľúč bol odstránený
+ai-helper-model = Model AI
+ai-helper-fetch-models = Načítať modely
+ai-helper-fetching-models = Načítava sa…
+ai-helper-pick-model = Vyberte model
+ai-helper-no-models = Poskytovateľ nevrátil žiadne modely.
+ai-helper-admin-tools = Zahrnúť nástroje správcu
+ai-helper-admin-tools-description = Schéma, oprávnenia, validácie a diagnostika. Server stále kontroluje vaše oprávnenia.
+ai-helper-test = Otestovať pripojenie
+ai-helper-testing = Testuje sa…
+ai-helper-test-ok = Pripojené k { $model } za { $latency } ms.
+ai-helper-save = Uložiť nastavenia AI
+ai-helper-saving = Ukladá sa…
+ai-helper-saved = Nastavenia AI boli uložené
+ai-helper-clear = Vymazať konverzáciu
+ai-helper-settings = Nastavenia AI pomocníka
+ai-helper-read-only = Sprievodca len na čítanie
+ai-helper-onboarding-title = Pýtajte sa na ktorúkoľvek obrazovku
+ai-helper-onboarding-screens = Nájde správnu obrazovku
+ai-helper-onboarding-shortcuts = Vysvetlí klávesové skratky
+ai-helper-onboarding-tasks = Prevedie úlohou krok za krokom
+ai-helper-onboarding-blocked = Vysvetlí, prečo niečo nie je dostupné
+ai-helper-onboarding-privacy = Nikdy nečíta vaše účtovné údaje.
+ai-helper-configure = Nastaviť AI pomocníka
+ai-helper-greeting = Pýtajte sa na obrazovku, na ktorej ste.
+ai-helper-starter-page = Čo môžem robiť na tejto stránke?
+ai-helper-starter-shortcuts = Aké klávesové skratky tu fungujú?
+ai-helper-starter-blocked = Prečo môže byť akcia nedostupná?
+ai-helper-starter-period = Ako uzavriem účtovné obdobie?
+ai-helper-thinking = Premýšľa…
+ai-helper-tools-running = Kontroluje { $tools }…
+ai-helper-tools-used = { $count ->
+    [one] Skontrolovaný { $count } nástroj sprievodcu
+    [few] Skontrolované { $count } nástroje sprievodcu
+   *[other] Skontrolovaných { $count } nástrojov sprievodcu
+}
+ai-helper-input-placeholder = Položte otázku
+ai-helper-send = Odoslať
+ai-helper-stop = Zastaviť
+ai-helper-footer = Sprievodca rozhraním len na čítanie • Nikdy nepristupuje k účtovným záznamom
