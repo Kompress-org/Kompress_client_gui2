@@ -1,9 +1,14 @@
 import { listAction } from "@/lib/keybindings";
 import { Command, CommandItem, CommandList } from "@/components/ui/command";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
+import {
+  accountNumberDraftCanonical,
+  editAccountNumberDraft,
+  formatAccountNumberDisplay,
+} from "@/lib/forms/accountNumberInput";
 import { accountSuggestionsFromResponse, type AccountSuggestion } from "@/lib/forms/accountSuggestions";
 import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
 import { Input } from "@/components/ui/input";
@@ -36,8 +41,27 @@ export function AccountNumberInput({
   const requestSequence = useRef(0);
   const normalizationSequence = useRef(0);
   const typed = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [activeOptionId, setActiveOptionId] = useState<string>();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [caretRequest, setCaretRequest] = useState<{ pos: number; seq: number } | null>(null);
+  const effectiveDraft = draft !== null && accountNumberDraftCanonical(draft) === value ? draft : null;
+  const displayValue = effectiveDraft ?? formatAccountNumberDisplay(value);
+
+  useEffect(() => {
+    if (draft !== null && accountNumberDraftCanonical(draft) !== value) {
+      setDraft(null);
+    }
+  }, [draft, value]);
+
+  useLayoutEffect(() => {
+    if (!caretRequest || !inputRef.current) return;
+    if (document.activeElement === inputRef.current) {
+      inputRef.current.setSelectionRange(caretRequest.pos, caretRequest.pos);
+    }
+  }, [caretRequest]);
+
   useEffect(() => {
     setListId(menuRef.current?.querySelector<HTMLElement>("[cmdk-list]")?.id);
     setActiveOptionId(highlighted === null ? undefined : menuRef.current?.querySelector<HTMLElement>(`[cmdk-item][data-value="${highlighted}"]`)?.id);
@@ -70,6 +94,8 @@ export function AccountNumberInput({
   function choose(suggestion: AccountSuggestion) {
     ++normalizationSequence.current;
     typed.current = false;
+    setDraft(null);
+    setError("");
     onChange(suggestion.number);
     setDismissed(true);
     setHighlighted(null);
@@ -110,19 +136,29 @@ export function AccountNumberInput({
     <Popover open={open} onOpenChange={(nextOpen) => { if (!nextOpen) setFocused(false); }}>
       <PopoverAnchor asChild>
         <Input
+          ref={inputRef}
           id={id}
           type="text"
-          value={value}
+          value={displayValue}
           onChange={(event) => {
             typed.current = true;
             setHighlighted(null);
             setDismissed(false);
-            const input = event.target.value;
-            onChange(input);
+            const rawInput = event.target.value;
+            const next = editAccountNumberDraft(displayValue, rawInput, event.target.selectionStart);
+            setDraft(next.display);
+            if (next.display !== rawInput && next.caret !== null) {
+              setCaretRequest((previous) => ({ pos: next.caret!, seq: (previous?.seq ?? 0) + 1 }));
+            }
+            const nextValue = next.canonical ?? next.display;
+            if (nextValue !== value) onChange(nextValue);
             const sequence = ++normalizationSequence.current;
-            if (!input) { setError(""); return; }
-            invoke<string>("normalize_account_number", { value: input }).then((number) => {
-              if (sequence === normalizationSequence.current) { onChange(number); setError(""); }
+            if (!next.display) { setError(""); return; }
+            invoke<string>("normalize_account_number", { value: next.display }).then((number) => {
+              if (sequence === normalizationSequence.current) {
+                if (number !== nextValue) onChange(number);
+                setError("");
+              }
             }).catch((cause) => { if (sequence === normalizationSequence.current) setError(translateError(cause)); });
           }}
           onFocus={() => {
@@ -130,7 +166,10 @@ export function AccountNumberInput({
             setFocused(true);
             setDismissed(false);
           }}
-          onBlur={() => window.setTimeout(() => { if (!menuRef.current?.contains(document.activeElement)) setFocused(false); }, 0)}
+          onBlur={() => {
+            setDraft(null);
+            window.setTimeout(() => { if (!menuRef.current?.contains(document.activeElement)) setFocused(false); }, 0);
+          }}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           className="h-8 min-w-0 flex-1 text-sm"

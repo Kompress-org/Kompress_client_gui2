@@ -31,6 +31,8 @@ function searchText(field: FieldDefinition): string {
   return [
     field.originalDisplayName, field.dataKey, field.fieldType, field.dataType, info?.link_target,
     linkedFieldSource(field)?.source, info?.script?.readable_formula, info?.script?.script,
+    ...(info?.ledger_sources ?? []).flatMap((source) => [`${source.table}.${source.column}`, source.link_column]),
+    ...(info?.ledger_targets ?? []).flatMap((target) => [`${target.target_table}.${target.target_column}`, target.link_column]),
   ].filter(Boolean).join("\n").toLowerCase();
 }
 

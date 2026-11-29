@@ -31,10 +31,29 @@ export type SourceScriptInfo = {
   description: string;
 };
 
+/** Mirrors `komp_app::field_info::LedgerSourceInfo`. */
+export type LedgerSourceInfo = {
+  operation: ColumnLedgerEffectOperation;
+  table: string;
+  column: string;
+  link_column: string;
+  date_column?: string | null;
+  source_script?: SourceScriptInfo | null;
+};
+
+/** Mirrors `komp_app::field_info::LedgerTargetInfo`. */
+export type LedgerTargetInfo = {
+  operation: ColumnLedgerEffectOperation;
+  target_table: string;
+  target_column: string;
+  link_column: string;
+  date_column?: string | null;
+};
+
 /** Mirrors `komp_app::field_info::ScriptInputKind`. */
 export type ScriptInputKind =
-  | { kind: "this_row"; column: string; source_script: SourceScriptInfo | null }
-  | { kind: "linked_column"; link_column: string; target_table: string; column: string; source_script: SourceScriptInfo | null }
+  | { kind: "this_row"; column: string; source_script: SourceScriptInfo | null; source_ledger?: LedgerSourceInfo[] }
+  | { kind: "linked_column"; link_column: string; target_table: string; column: string; source_script: SourceScriptInfo | null; source_ledger?: LedgerSourceInfo[] }
   | { kind: "related_aggregate"; operation: ColumnAggregateOperation; via_table: string; column: string | null }
   | { kind: "quantity_effect"; operation: ColumnLedgerEffectOperation; target_table: string; column: string };
 
@@ -107,6 +126,8 @@ export type ColumnInfo = {
   rounded: boolean;
   quantity_ledger: boolean;
   boolean_ledger: ColumnBooleanLedgerOperator | null;
+  ledger_sources?: LedgerSourceInfo[];
+  ledger_targets?: LedgerTargetInfo[];
   fixed_currency: string | null;
   conversion_inputs: string[];
   validation: ColumnValidationRules | null;

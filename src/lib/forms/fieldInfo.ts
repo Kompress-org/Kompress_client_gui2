@@ -1,4 +1,7 @@
-import type { ColumnCarryRule, ColumnInfo, ColumnOriginKind, ColumnValidationRules, ScriptInputKind, SourceScriptInfo } from "@/api/tauri";
+import type {
+  ColumnCarryRule, ColumnInfo, ColumnLedgerEffectOperation, ColumnOriginKind, ColumnValidationRules,
+  LedgerSourceInfo, LedgerTargetInfo, ScriptInputKind, SourceScriptInfo,
+} from "@/api/tauri";
 import { translate as tr } from "@/i18n";
 import { LinkMode } from "../linkMode.ts";
 import { carryFieldsFor, type EffectiveCarryRules } from "./carryMappings.ts";
@@ -227,8 +230,12 @@ export function fieldSummaryInfo(field: FieldDefinition, opts: FieldSummaryOptio
     }
     case "child-reference":
       return summary(tr("field-summary-children", { table: info?.child_reference?.table ?? "" }));
-    case "ledger":
-      return summary(tr("field-summary-ledger"), { typeText: type });
+    case "ledger": {
+      const ledgerPreview = ledgerSourcesSummaryText(info?.ledger_sources);
+      return ledgerPreview
+        ? summary(tr("field-summary-ledger"), { formulaPreview: ledgerPreview })
+        : summary(tr("field-summary-ledger"), { typeText: type });
+    }
     case "fx":
       return summary(tr("field-summary-fx"), { typeText: type, ...muted(undefined) });
     case "readonly":
@@ -245,6 +252,25 @@ export type SourceFormula = {
   description: string;
 };
 
+/** One column on another table that posts values into a ledger column. */
+export type LedgerSourceEntry = {
+  operation: ColumnLedgerEffectOperation;
+  table: string;
+  column: string;
+  linkColumn: string;
+  dateColumn?: string;
+  sourceScript?: SourceFormula;
+};
+
+/** One ledger column on another table that this column posts values into. */
+export type LedgerTargetEntry = {
+  operation: ColumnLedgerEffectOperation;
+  targetTable: string;
+  targetColumn: string;
+  linkColumn: string;
+  dateColumn?: string;
+};
+
 function sourceFormulaOf(info: SourceScriptInfo | null | undefined): SourceFormula | undefined {
   if (!info) return undefined;
   return {
@@ -254,6 +280,41 @@ function sourceFormulaOf(info: SourceScriptInfo | null | undefined): SourceFormu
     ...(info.readable_formula ? { readableFormula: info.readable_formula } : {}),
     description: info.description,
   };
+}
+
+function ledgerSourceEntryOf(info: LedgerSourceInfo): LedgerSourceEntry {
+  const sourceScript = sourceFormulaOf(info.source_script);
+  return {
+    operation: info.operation,
+    table: info.table,
+    column: info.column,
+    linkColumn: info.link_column,
+    ...(info.date_column ? { dateColumn: info.date_column } : {}),
+    ...(sourceScript ? { sourceScript } : {}),
+  };
+}
+
+function ledgerTargetEntryOf(info: LedgerTargetInfo): LedgerTargetEntry {
+  return {
+    operation: info.operation,
+    targetTable: info.target_table,
+    targetColumn: info.target_column,
+    linkColumn: info.link_column,
+    ...(info.date_column ? { dateColumn: info.date_column } : {}),
+  };
+}
+
+function ledgerSourceTerm(source: Pick<LedgerSourceInfo, "operation" | "table" | "column">): string {
+  const path = `${source.table}.${source.column}`;
+  if (source.operation === "add") return `+ ${path}`;
+  if (source.operation === "sub") return `− ${path}`;
+  return path;
+}
+
+export function ledgerSourcesSummaryText(sources: readonly LedgerSourceInfo[] | undefined): string | undefined {
+  if (!sources || sources.length === 0) return undefined;
+  const shown = sources.slice(0, SUMMARY_INPUTS_SHOWN).map(ledgerSourceTerm).join(", ");
+  return sources.length > SUMMARY_INPUTS_SHOWN ? `${shown}, …` : shown;
 }
 
 /** The link a read-only linked column reads through, and the column it shows. */
@@ -283,6 +344,8 @@ export type FieldDetails = {
   linkDisplayScript?: SourceFormula;
   childReferencePath?: string;
   booleanLedger?: "ANY" | "ALL";
+  ledgerSources?: LedgerSourceEntry[];
+  ledgerTargets?: LedgerTargetEntry[];
   fixedCurrency?: string;
   conversionInputs: string[];
   unique: boolean;
@@ -309,6 +372,8 @@ export function fieldDetails(field: FieldDefinition): FieldDetails {
     : info.editability === "auto_editable" ? "auto-editable"
     : info.editability === "read_only" ? "read-only"
     : info.editability;
+  const ledgerSources = (info.ledger_sources ?? []).map(ledgerSourceEntryOf);
+  const ledgerTargets = (info.ledger_targets ?? []).map(ledgerTargetEntryOf);
   return {
     editability,
     ...(info.script ? { script: {
@@ -322,6 +387,8 @@ export function fieldDetails(field: FieldDefinition): FieldDetails {
     ...(linkDisplayScript ? { linkDisplayScript } : {}),
     ...(childReferencePath ? { childReferencePath } : {}),
     ...(info.boolean_ledger ? { booleanLedger: info.boolean_ledger === "any" ? "ANY" as const : "ALL" as const } : {}),
+    ...(ledgerSources.length > 0 ? { ledgerSources } : {}),
+    ...(ledgerTargets.length > 0 ? { ledgerTargets } : {}),
     ...(info.fixed_currency ? { fixedCurrency: info.fixed_currency } : field.fixedCurrency ? { fixedCurrency: field.fixedCurrency } : {}),
     conversionInputs: info.conversion_inputs,
     unique: info.unique,
@@ -339,6 +406,10 @@ export type ScriptInputEntry = {
   modified?: boolean;
   /** The formula calculating this input, when the input column is itself computed. */
   sourceScript?: SourceFormula;
+  /** Ledger postings feeding this input, when the input column is itself a ledger. */
+  sourceLedger?: LedgerSourceEntry[];
+  /** True for script-driven ledger side-effects (shown under Updates instead of Inputs). */
+  isEffect?: boolean;
 };
 
 export type ScriptInputContext = {
@@ -359,6 +430,7 @@ function scriptInputEntry(input: ScriptInputKind, context: ScriptInputContext): 
   switch (input.kind) {
     case "this_row": {
       const sourceScript = sourceFormulaOf(input.source_script);
+      const sourceLedger = (input.source_ledger ?? []).map(ledgerSourceEntryOf);
       return {
         label: input.column,
         source: tr("field-inspector-this-row"),
@@ -366,22 +438,25 @@ function scriptInputEntry(input: ScriptInputKind, context: ScriptInputContext): 
         value: valuesByKey?.[input.column],
         modified: modifiedKeys?.has(input.column),
         ...(sourceScript ? { sourceScript } : {}),
+        ...(sourceLedger.length > 0 ? { sourceLedger } : {}),
       };
     }
     case "linked_column": {
       const sourceScript = sourceFormulaOf(input.source_script);
+      const sourceLedger = (input.source_ledger ?? []).map(ledgerSourceEntryOf);
       return {
         label: `${input.link_column} → ${input.target_table}.${input.column}`,
         source: input.target_table,
         value: linkDisplayByKey?.[input.link_column] || valuesByKey?.[input.link_column],
         modified: modifiedKeys?.has(input.link_column),
         ...(sourceScript ? { sourceScript } : {}),
+        ...(sourceLedger.length > 0 ? { sourceLedger } : {}),
       };
     }
     case "related_aggregate":
       return { label: `${input.operation}(${input.via_table}${input.column ? `.${input.column}` : ""})`, source: input.via_table };
     case "quantity_effect":
-      return { label: `${LEDGER_OPERATION_NAMES[input.operation]}(${input.target_table}.${input.column})`, source: input.target_table };
+      return { label: `${LEDGER_OPERATION_NAMES[input.operation]}(${input.target_table}.${input.column})`, source: input.target_table, isEffect: true };
   }
 }
 

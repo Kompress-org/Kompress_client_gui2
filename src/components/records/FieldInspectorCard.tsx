@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   carryRuleSummary, classifyFieldOrigin, coupledLinkedColumns, downstreamScriptTargets, fieldDetails, fieldTagInfo,
-  linkedFieldSource, scriptInputEntries, validationRuleLines, type FieldDetails, type SourceFormula,
+  linkedFieldSource, scriptInputEntries, validationRuleLines,
+  type FieldDetails, type LedgerSourceEntry, type LedgerTargetEntry, type SourceFormula,
 } from "@/lib/forms/fieldInfo";
 import type { EffectiveCarryRules } from "@/lib/forms/carryMappings";
 import type { ResolvedLink } from "@/lib/forms/linkVersions";
@@ -34,7 +35,7 @@ export type FieldInspectorCardProps = {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-1.5">
-      <h3 className="text-[0.6875rem] font-medium uppercase tracking-wide text-muted-foreground">{title}</h3>
+      <h3 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">{title}</h3>
       {children}
     </section>
   );
@@ -92,16 +93,16 @@ function FormulaCodeBox({ script, readableFormula, resetKey }: { script: string;
   const shown = readable && !showRaw ? readable : script;
   return (
     <div className="relative">
-      <pre className={`max-h-40 overflow-auto rounded border bg-muted px-2 py-1.5 font-mono text-[0.6875rem] leading-4 whitespace-pre ${readable ? "pr-24" : "pr-8"}`}><code>{shown}</code></pre>
+      <pre className={`max-h-48 overflow-auto rounded border bg-muted px-2.5 py-2 font-mono text-sm leading-normal whitespace-pre ${readable ? "pr-32" : "pr-10"}`}><code>{shown}</code></pre>
       <div className="absolute right-1 top-1 flex items-center gap-0.5">
         {readable && (
-          <Button type="button" variant="ghost" size="xs" className="h-6 px-1.5 text-[0.6875rem]" aria-pressed={showRaw} onClick={() => setShowRaw(!showRaw)}>
+          <Button type="button" variant="ghost" size="xs" className="h-7 px-2 text-sm" aria-pressed={showRaw} onClick={() => setShowRaw(!showRaw)}>
             {showRaw ? tr("field-inspector-show-readable") : tr("field-inspector-show-raw")}
           </Button>
         )}
-        <Button type="button" variant="ghost" size="icon-sm" className="h-6 w-6" aria-label={tr("field-inspector-copy-script")} title={tr("field-inspector-copy-script")}
+        <Button type="button" variant="ghost" size="icon-sm" className="h-7 w-7" aria-label={tr("field-inspector-copy-script")} title={tr("field-inspector-copy-script")}
           onClick={() => copyScript(shown)}>
-          <Copy className="size-3.5" />
+          <Copy className="size-4" />
         </Button>
       </div>
     </div>
@@ -130,12 +131,75 @@ function SourceFormulaDisclosure({ source, resetKey, showColumnName = false }: {
     : (open ? tr("field-inspector-hide-source-formula") : tr("field-inspector-show-source-formula"));
   return (
     <div className="space-y-1.5">
-      <Button type="button" variant="outline" size="xs" className="h-6 gap-1 px-2 text-xs" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+      <Button type="button" variant="outline" size="xs" className="h-7 gap-1 px-2 text-sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         {label}
       </Button>
       {open && <SourceFormulaBlock source={source} resetKey={resetKey} />}
     </div>
+  );
+}
+
+function LedgerOpSign({ operation, direction }: { operation: LedgerSourceEntry["operation"]; direction: "in" | "out" }) {
+  if (operation === "add") return <span className="inline-block w-4 shrink-0 text-center font-mono font-semibold text-success-text" aria-label={tr("field-inspector-ledger-adds")}>+</span>;
+  if (operation === "sub") return <span className="inline-block w-4 shrink-0 text-center font-mono font-semibold text-destructive-text" aria-label={tr("field-inspector-ledger-subtracts")}>−</span>;
+  return <span className="inline-block w-4 shrink-0 text-center font-mono text-muted-foreground">{direction === "in" ? "←" : "→"}</span>;
+}
+
+/** Incoming postings feeding a ledger column, with inline expandable formulas. */
+function LedgerSourcesList({ sources, resetKey }: { sources: LedgerSourceEntry[]; resetKey: string }) {
+  const [expanded, setExpanded] = useState<number | null>(null);
+  useEffect(() => setExpanded(null), [resetKey]);
+  return (
+    <ul className="space-y-1.5">
+      {sources.map((source, index) => {
+        const isOpen = expanded === index;
+        return (
+          <li key={`${source.operation}:${source.table}:${source.column}:${source.linkColumn}:${index}`} className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <LedgerOpSign operation={source.operation} direction="in" />
+              <span className="font-mono">{source.table}.{source.column}</span>
+              <span className="text-muted-foreground">
+                {tr("field-inspector-via", { link: source.linkColumn })}
+                {source.dateColumn ? ` · ${source.dateColumn}` : ""}
+              </span>
+              {source.sourceScript && (
+                <Button type="button" variant="ghost" size="xs" className="h-auto shrink-0 gap-1 px-1.5 py-0.5 text-sm text-primary"
+                  aria-expanded={isOpen} onClick={() => setExpanded(isOpen ? null : index)}>
+                  {isOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                  {isOpen ? tr("field-inspector-hide-source-formula") : tr("field-inspector-show-source-formula")}
+                </Button>
+              )}
+            </div>
+            {isOpen && source.sourceScript && (
+              <div className="pl-5">
+                <SourceFormulaBlock source={source.sourceScript} resetKey={`${resetKey}:ledger:${index}`} />
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Outgoing ledger postings updated when this column is saved. */
+function LedgerTargetsList({ targets }: { targets: LedgerTargetEntry[] }) {
+  return (
+    <ul className="space-y-1">
+      {targets.map((target, index) => (
+        <li key={`${target.operation}:${target.targetTable}:${target.targetColumn}:${target.linkColumn}:${index}`} className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <LedgerOpSign operation={target.operation} direction="out" />
+          <span className="font-mono">{target.targetTable}.{target.targetColumn}</span>
+          {target.linkColumn && (
+            <span className="text-muted-foreground">
+              {tr("field-inspector-via", { link: target.linkColumn })}
+              {target.dateColumn ? ` · ${target.dateColumn}` : ""}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -148,19 +212,26 @@ export function FieldInspectorCard({
   const details = fieldDetails(field);
   const tag = fieldTagInfo(field, { stale: !!newerLink });
   const locked = !!filterLocked || details.editability === "locked";
+  const showEditabilityBadge = locked || (kind !== "script-overridable" && kind !== "readonly");
   const nameOf = (dataKey: string) => fields.find((candidate) => candidate.dataKey === dataKey)?.originalDisplayName ?? dataKey;
   const hasField = (dataKey: string) => fields.some((candidate) => candidate.dataKey === dataKey);
   const jump = onJumpToField && ((dataKey: string) => { if (hasField(dataKey)) onJumpToField(dataKey); });
-  const typeText = field.fieldType || field.dataType;
-  const storageType = field.fieldType && field.fieldType !== field.dataType ? field.dataType : "";
+  const typeText = details.link ? "" : field.fieldType || field.dataType;
+  const typeSubtitle = typeText
+    ? (details.fixedCurrency ? `${typeText} · ${details.fixedCurrency}` : typeText)
+    : (details.fixedCurrency ?? "");
 
   const script = details.script;
   const [expandedInput, setExpandedInput] = useState<number | null>(null);
   useEffect(() => setExpandedInput(null), [field.dataKey]);
-  const inputs = script ? scriptInputEntries(field, { valuesByKey, linkDisplayByKey, modifiedKeys }) : [];
+  const inputs = script
+    ? scriptInputEntries(field, { valuesByKey, linkDisplayByKey, modifiedKeys }).filter((entry) => !entry.isEffect)
+    : [];
   const live = valuesByKey !== undefined;
   const overridden = override?.expected !== undefined;
   const usedBy = downstreamScriptTargets(field).map((dataKey) => ({ dataKey, name: nameOf(dataKey) }));
+  const ledgerSources = details.ledgerSources ?? [];
+  const ledgerTargets = details.ledgerTargets ?? [];
   const coupled = details.link ? coupledLinkedColumns(field, fields) : [];
   const linked = kind === "linked-value" ? linkedFieldSource(field) : null;
   const savedVersion = resolvedLink?.saved?.version;
@@ -174,7 +245,9 @@ export function FieldInspectorCard({
       <div key="script" className="space-y-1.5">
         {script.description && <p>{script.description}</p>}
         <FormulaCodeBox script={script.script} readableFormula={script.readableFormula} resetKey={field.dataKey} />
-        <p className="text-muted-foreground">{scriptBehaviour(script)}</p>
+        {(script.overridable || !script.clientEvaluable) && (
+          <p className="text-muted-foreground">{scriptBehaviour(script)}</p>
+        )}
         {inputs.length > 0 && (
           <table className="w-full table-fixed border-collapse">
             <thead>
@@ -186,6 +259,8 @@ export function FieldInspectorCard({
             <tbody>
               {inputs.map((input, index) => {
                 const isExpanded = expandedInput === index;
+                const hasExpandableSource = !!input.sourceScript || (input.sourceLedger?.length ?? 0) > 0;
+                const showSourceLabel = !!input.source && !input.label.includes(input.source) && !input.sourceLedger?.length;
                 return (
                   <Fragment key={`${input.label}:${index}`}>
                     <tr className="border-t align-top">
@@ -195,20 +270,39 @@ export function FieldInspectorCard({
                             ? <ColumnRef name={nameOf(input.columnKey)} dataKey={input.columnKey} onJump={jump} />
                             : input.label}
                         </div>
-                        <div className="flex items-center gap-1.5 text-muted-foreground">
-                          <span className="truncate">{input.source}</span>
-                          {input.sourceScript && (
-                            <Button type="button" variant="ghost" size="xs" className="h-4 shrink-0 gap-0.5 px-1 text-[0.6875rem] text-primary"
-                              aria-expanded={isExpanded} onClick={() => setExpandedInput(isExpanded ? null : index)}>
-                              {isExpanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-                              {isExpanded ? tr("field-inspector-hide-source-formula") : tr("field-inspector-show-source-formula")}
-                            </Button>
-                          )}
-                        </div>
+                        {(showSourceLabel || hasExpandableSource) && (
+                          <div className="flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
+                            {showSourceLabel && <span className="truncate">{input.source}</span>}
+                            {input.sourceLedger && input.sourceLedger.length > 0 && (
+                              <span className="truncate font-mono">
+                                {input.sourceLedger.slice(0, 2).map((source) =>
+                                  `${source.operation === "add" ? "+ " : source.operation === "sub" ? "− " : ""}${source.table}.${source.column}`,
+                                ).join(", ")}
+                                {input.sourceLedger.length > 2 ? ", …" : ""}
+                              </span>
+                            )}
+                            {input.sourceScript && (
+                              <Button type="button" variant="ghost" size="xs" className="h-auto shrink-0 gap-1 px-1.5 py-0.5 text-sm text-primary"
+                                aria-expanded={isExpanded} onClick={() => setExpandedInput(isExpanded ? null : index)}>
+                                {isExpanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                                {isExpanded ? tr("field-inspector-hide-source-formula") : tr("field-inspector-show-source-formula")}
+                              </Button>
+                            )}
+                            {!input.sourceScript && input.sourceLedger && (input.sourceLedger.length > 1 || input.sourceLedger.some((s) => !!s.sourceScript)) && (
+                              <Button type="button" variant="ghost" size="xs" className="h-auto shrink-0 gap-1 px-1.5 py-0.5 text-sm text-primary"
+                                aria-expanded={isExpanded} onClick={() => setExpandedInput(isExpanded ? null : index)}>
+                                {isExpanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                                {isExpanded ? tr("field-inspector-hide-ledger-sources") : tr("field-inspector-show-ledger-sources")}
+                              </Button>
+                            )}
+                          </div>
+                        )}
                       </td>
                       {live && (
                         <td className={`truncate py-0.5 ${input.modified ? "text-warning-text" : ""}`} title={input.value}>
-                          {input.value === undefined ? <span className="text-muted-foreground">{tr("field-inspector-input-related")}</span> : input.value || "—"}
+                          {input.value === undefined
+                            ? <span className="text-muted-foreground">{input.columnKey ? "—" : tr("field-inspector-input-related")}</span>
+                            : input.value || "—"}
                           {input.modified && <span className="ml-1">{tr("field-inspector-input-modified")}</span>}
                         </td>
                       )}
@@ -217,6 +311,13 @@ export function FieldInspectorCard({
                       <tr>
                         <td colSpan={live ? 2 : 1} className="pb-1.5 pt-0.5">
                           <SourceFormulaBlock source={input.sourceScript} resetKey={`${field.dataKey}:input:${index}`} />
+                        </td>
+                      </tr>
+                    )}
+                    {isExpanded && !input.sourceScript && input.sourceLedger && input.sourceLedger.length > 0 && (
+                      <tr>
+                        <td colSpan={live ? 2 : 1} className="pb-1.5 pt-0.5">
+                          <LedgerSourcesList sources={input.sourceLedger} resetKey={`${field.dataKey}:input-ledger:${index}`} />
                         </td>
                       </tr>
                     )}
@@ -231,7 +332,7 @@ export function FieldInspectorCard({
             <span>{tr("field-inspector-calculated")} <span className="font-mono">{override!.expected}</span></span>
             <span className="text-warning-text">{tr("field-inspector-current")} <span className="font-mono">{override!.actual ?? valuesByKey?.[field.dataKey] ?? ""}</span></span>
             {onResetOverride && (
-              <Button type="button" size="sm" variant="outline" className="ml-auto h-6 px-2 text-xs" onClick={onResetOverride}>{tr("record-script-reset")}</Button>
+              <Button type="button" size="sm" variant="outline" className="ml-auto h-7 px-2 text-sm" onClick={onResetOverride}>{tr("record-script-reset")}</Button>
             )}
           </div>
         )}
@@ -262,7 +363,7 @@ export function FieldInspectorCard({
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono">{linked.linkColumn} → {linked.source}</span>
           {jump && hasField(linked.linkColumn) && (
-            <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => jump(linked.linkColumn)}>{tr("field-inspector-go-to-link")}</Button>
+            <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-sm" onClick={() => jump(linked.linkColumn)}>{tr("field-inspector-go-to-link")}</Button>
           )}
         </div>
         <p>{linked.mode === LinkMode.Copied ? tr("field-inspector-from-copied-explain")
@@ -303,7 +404,6 @@ export function FieldInspectorCard({
     origin.push(
       <div key="fx" className="space-y-1">
         <p>{tr("field-inspector-fx-explain")}</p>
-        {details.fixedCurrency && <p className="text-muted-foreground">{tr("field-inspector-fixed-currency", { currency: details.fixedCurrency })}</p>}
         {details.conversionInputs.length > 0 && (
           <div>
             <div className="text-muted-foreground">{tr("field-inspector-conversion-inputs")}</div>
@@ -314,11 +414,15 @@ export function FieldInspectorCard({
     );
   }
   if (kind === "ledger") {
-    const operator = details.booleanLedger ?? "";
     origin.push(
-      <div key="ledger" className="space-y-1">
-        <p>{tr("field-inspector-ledger-explain")}</p>
-        {operator && <p className="text-muted-foreground">{tr("field-inspector-boolean-ledger", { operator })}</p>}
+      <div key="ledger" className="space-y-1.5">
+        {ledgerSources.length > 0 ? (
+          <LedgerSourcesList sources={ledgerSources} resetKey={field.dataKey} />
+        ) : (
+          <p>{tr("field-inspector-ledger-explain")}</p>
+        )}
+        {details.booleanLedger === "ANY" && <p className="text-muted-foreground">{tr("field-inspector-boolean-ledger-any")}</p>}
+        {details.booleanLedger === "ALL" && <p className="text-muted-foreground">{tr("field-inspector-boolean-ledger-all")}</p>}
       </div>,
     );
   }
@@ -331,21 +435,25 @@ export function FieldInspectorCard({
   const hasRules = rules.length > 0 || !!carryText || shownFacts.length > 0 || !!lockedText;
 
   return (
-    <div className="space-y-3 text-xs">
+    <div className="space-y-3 text-sm">
       <header className="space-y-1">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="min-w-0 truncate text-sm font-semibold" title={field.originalDisplayName}>{field.originalDisplayName}</span>
+          <span className="min-w-0 truncate text-base font-semibold" title={field.originalDisplayName}>{field.originalDisplayName}</span>
           {tag && <span className="record-field-tag" data-tone={tag.tone} title={tag.title}>{tag.label}</span>}
-          <span className="record-field-tag">{editabilityText(details, locked)}</span>
+          {showEditabilityBadge && <span className="record-field-tag">{editabilityText(details, locked)}</span>}
           {details.unique && <span className="record-field-tag">{tr("field-inspector-unique")}</span>}
           {details.rounded && <span className="record-field-tag">{tr("field-inspector-rounded")}</span>}
         </div>
-        <div className="flex flex-wrap gap-x-2 font-mono text-muted-foreground">
-          <span>{typeText}</span>
-          {storageType && <span title={tr("field-inspector-storage-type")}>{tr("field-inspector-stored-as", { type: storageType })}</span>}
-        </div>
+        {typeSubtitle && (
+          <div className="font-mono text-muted-foreground">{typeSubtitle}</div>
+        )}
       </header>
       {origin.length > 0 && <Section title={tr("field-inspector-how-it-works")}>{origin}</Section>}
+      {ledgerTargets.length > 0 && (
+        <Section title={tr("field-inspector-updates-ledgers")}>
+          <LedgerTargetsList targets={ledgerTargets} />
+        </Section>
+      )}
       {usedBy.length > 0 && (
         <Section title={tr("field-inspector-used-by")}>
           <ColumnRefs columns={usedBy} onJump={jump} />
@@ -388,12 +496,12 @@ export function FieldDetailsPopover(props: FieldInspectorCardProps) {
   return (
     <Popover open={open} onOpenChange={(next) => { setOpen(next); if (next) keepFocusRef.current = false; }}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="xs" className="h-5 shrink-0 px-1.5 text-xs" title={tr("field-inspector-details-title", { column: props.field.originalDisplayName })}>
-          <Info />
+        <Button type="button" variant="ghost" size="xs" className="h-7 shrink-0 px-2 text-sm" title={tr("field-inspector-details-title", { column: props.field.originalDisplayName })}>
+          <Info className="size-4" />
           {tr("field-inspector-details")}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" side="top" className="max-h-[min(36rem,75vh)] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto p-3"
+      <PopoverContent align="end" side="top" className="max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-2rem))] overflow-y-auto p-3.5"
         aria-label={tr("field-inspector-details-title", { column: props.field.originalDisplayName })}
         onCloseAutoFocus={(event) => { if (keepFocusRef.current) event.preventDefault(); }}>
         <FieldInspectorCard {...props} onJumpToField={jump} />

@@ -238,9 +238,9 @@ test("script inputs show live row values and komp_app operations", () => {
     { label: "Customer_Link → Customers.Name", source: "Customers", value: "Acme", modified: false },
     { label: "sum(Items.Amount)", source: "Items" },
     { label: "count_rows(Items)", source: "Items" },
-    { label: "add(Customers.Balance)", source: "Customers" },
-    { label: "subtract(Customers.Balance)", source: "Customers" },
-    { label: "boolean(Customers.Balance)", source: "Customers" },
+    { label: "add(Customers.Balance)", source: "Customers", isEffect: true },
+    { label: "subtract(Customers.Balance)", source: "Customers", isEffect: true },
+    { label: "boolean(Customers.Balance)", source: "Customers", isEffect: true },
   ]);
   assert.deepEqual(scriptInputEntries(described(column())), []);
 });
@@ -348,4 +348,56 @@ test("linked source formulas pass through for links, linked values, and script i
     readableFormula: "price × qty", description: "",
   });
   assert.deepEqual(entries[1]?.sourceScript, expected);
+});
+
+test("ledger sources, targets, summary preview, and formula ledger inputs pass through", () => {
+  const prijemFormula = {
+    table: "Prijem", column: "Spolu", script: "(money-mul Cena Pocet_MJ)",
+    readable_formula: "Cena × Pocet_MJ", formula_preview: "Cena × Pocet_MJ", description: "",
+  };
+  const hodnota = described(column({
+    name: "Hodnota", declared_type: "money", origin: "ledger", filter_category: "system",
+    editability: "read_only", quantity_ledger: true, fixed_currency: "EUR",
+    ledger_sources: [
+      { operation: "add", table: "Prijem", column: "Spolu", link_column: "Karta", source_script: prijemFormula },
+      { operation: "sub", table: "Vydaj", column: "Spolu", link_column: "Karta" },
+    ],
+  }));
+  assert.deepEqual(fieldSummaryInfo(hodnota), {
+    kind: "ledger",
+    kindText: tr("field-summary-ledger"),
+    formulaPreview: "+ Prijem.Spolu, − Vydaj.Spolu",
+  });
+  const details = fieldDetails(hodnota);
+  assert.equal(details.ledgerSources?.length, 2);
+  assert.deepEqual(details.ledgerSources?.[0], {
+    operation: "add", table: "Prijem", column: "Spolu", linkColumn: "Karta",
+    sourceScript: { table: "Prijem", column: "Spolu", script: prijemFormula.script, readableFormula: "Cena × Pocet_MJ", description: "" },
+  });
+
+  const prijemSpolu = described(column({
+    name: "Spolu", declared_type: "money",
+    ledger_targets: [
+      { operation: "add", target_table: "Skladova_karta", target_column: "Hodnota", link_column: "Karta" },
+    ],
+  }));
+  assert.deepEqual(fieldDetails(prijemSpolu).ledgerTargets, [
+    { operation: "add", targetTable: "Skladova_karta", targetColumn: "Hodnota", linkColumn: "Karta" },
+  ]);
+
+  const nakupna = described(column({
+    name: "Nakupna_cena", origin: "script_strict", filter_category: "formulas", editability: "read_only",
+    script: {
+      id: 2, script: "(/ Prijem_hodnota Prijem_pocet_MJ)", readable_formula: "Prijem_hodnota / Prijem_pocet_MJ",
+      formula_preview: "Prijem_hodnota / Prijem_pocet_MJ", description: "", client_evaluable: true, overridable: false,
+      inputs: [
+        {
+          kind: "this_row", column: "Prijem_hodnota", source_script: null,
+          source_ledger: [{ operation: "add", table: "Prijem", column: "Spolu", link_column: "Karta", source_script: prijemFormula }],
+        },
+      ],
+    },
+  }));
+  assert.equal(scriptInputEntries(nakupna)[0]?.sourceLedger?.[0]?.table, "Prijem");
+  assert.equal(scriptInputEntries(nakupna)[0]?.sourceLedger?.[0]?.sourceScript?.readableFormula, "Cena × Pocet_MJ");
 });
