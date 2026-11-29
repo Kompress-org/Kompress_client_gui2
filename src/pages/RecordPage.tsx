@@ -229,12 +229,12 @@ function hydrateLoadedRecord(
   navigationMode: NavigationMode, exactRecordId: string | undefined, requestedVersion: number | undefined,
   linkRecords: PrefetchedTableOpen["linkRecords"] | null,
 ) {
-  const { structure, details, scripts, rawValidations } = metadata;
+  const { structure, details, scripts, rawValidations, columnInfo } = metadata;
   const row = loaded.row ?? loaded.data ?? loaded;
   const data: Record<string, string> = row?.data ?? row ?? {};
   const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
   // The link field already shows all its display columns, so they get no rows of their own here.
-  const defs = layOutMoneyFields(buildRecordFieldDefinitions(cols, details, table, scripts).filter((def) => !def.dataKey.startsWith("__link_display_")), structure);
+  const defs = layOutMoneyFields(buildRecordFieldDefinitions(cols, details, table, scripts, columnInfo).filter((def) => !def.dataKey.startsWith("__link_display_")), structure);
   // Build per-field validation map and store for pre-save checks
   const validationSet = buildFormValidationSet(defs, rawValidations);
 
@@ -2740,7 +2740,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     // The grid starts from the metadata the form already has, when both read the same profile.
     const cached = metadataRef.current;
     const gridMetadata: RecordGridMetadata | undefined = cached?.key === JSON.stringify([profile, metadataProfile, table]) && metadataProfile === profile
-      ? { profile, table, structure: cached.structure, details: cached.details, scripts: cached.scripts, rawValidations: cached.rawValidations }
+      ? { profile, table, structure: cached.structure, details: cached.details, scripts: cached.scripts, rawValidations: cached.rawValidations, columnInfo: cached.columnInfo }
       : undefined;
     return (
       <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"}>

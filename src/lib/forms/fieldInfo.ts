@@ -1,3 +1,4 @@
+import type { ColumnCarryRule, ColumnInfo, ColumnOriginKind, ColumnValidationRules, ScriptInputKind } from "@/api/tauri";
 import { translate as tr } from "@/i18n";
 import { CompanionRole } from "../currencyConversion";
 import { LinkMode } from "../linkMode.ts";
@@ -51,7 +52,37 @@ function linkDisplaySource(field: FieldDefinition): { linkColumn: string; source
   };
 }
 
+const ORIGIN_KINDS: Record<ColumnOriginKind, FieldOriginKind> = {
+  link_lookup: "link-lookup",
+  link_copied: "link-copied",
+  linked_value: "linked-value",
+  script_strict: "script-strict",
+  script_overridable: "script-overridable",
+  child_reference: "child-reference",
+  ledger: "ledger",
+  fx: "fx",
+  read_only: "readonly",
+  plain: "plain",
+};
+
+/**
+ * The column's description from `komp_app::field_info`, unless the page made
+ * the field read-only on its own (the grid protects some columns), which the
+ * description cannot know.
+ */
+function columnInfoOf(field: FieldDefinition): ColumnInfo | undefined {
+  const info = field.columnInfo;
+  if (!info || (field.isComputed && info.origin === "plain")) return undefined;
+  return info;
+}
+
+function linkModeOf(mode: ColumnInfo["link_mode"]): LinkMode | undefined {
+  return mode === "copied" ? LinkMode.Copied : mode === "lookup" ? LinkMode.Lookup : undefined;
+}
+
 export function classifyFieldOrigin(field: FieldDefinition): FieldOriginKind {
+  const info = columnInfoOf(field);
+  if (info) return ORIGIN_KINDS[info.origin];
   if (field.childReference) return "child-reference";
   if (field.linkedValue || linkDisplaySource(field)) return "linked-value";
   if (field.isLink) return field.linkMode === LinkMode.Copied ? "link-copied" : "link-lookup";
@@ -64,8 +95,27 @@ export function classifyFieldOrigin(field: FieldDefinition): FieldOriginKind {
   return "plain";
 }
 
-function sourcePath(table: string | undefined, column: string): string {
+function sourcePath(table: string | null | undefined, column: string): string {
   return table ? `${table}.${column}` : column;
+}
+
+/** The table a link column points at. */
+function linkTable(field: FieldDefinition): string {
+  const info = columnInfoOf(field);
+  return (info ? info.link_target : field.linkTargetTable) ?? "";
+}
+
+/** The script calculating a column, as the tags and summaries show it. */
+function scriptOf(field: FieldDefinition): { script: string; clientEvaluable: boolean; formulaPreview: string } | undefined {
+  const info = columnInfoOf(field);
+  if (info) {
+    return info.script
+      ? { script: info.script.script, clientEvaluable: info.script.client_evaluable, formulaPreview: info.script.formula_preview }
+      : undefined;
+  }
+  return field.script
+    ? { script: field.script.script, clientEvaluable: field.script.clientEvaluable, formulaPreview: formulaPreview(field.script.script) }
+    : undefined;
 }
 
 /**
@@ -80,28 +130,27 @@ export function fieldTagInfo(field: FieldDefinition, opts: { overridden?: boolea
     case "plain":
       return null;
     case "link-lookup":
-      return tag(tr("field-tag-lookup"), tr("field-tag-lookup-title", { table: field.linkTargetTable ?? "" }));
+      return tag(tr("field-tag-lookup"), tr("field-tag-lookup-title", { table: linkTable(field) }));
     case "link-copied":
       return opts.stale
-        ? tag(tr("field-tag-copied"), tr("field-tag-copied-stale-title", { table: field.linkTargetTable ?? "" }), "warning")
-        : tag(tr("field-tag-copied"), tr("field-tag-copied-title", { table: field.linkTargetTable ?? "" }));
+        ? tag(tr("field-tag-copied"), tr("field-tag-copied-stale-title", { table: linkTable(field) }), "warning")
+        : tag(tr("field-tag-copied"), tr("field-tag-copied-title", { table: linkTable(field) }));
     case "linked-value": {
-      const linked = field.linkedValue;
-      const display = linkDisplaySource(field);
-      const linkColumn = linked?.linkColumn ?? display?.linkColumn ?? "";
-      const source = linked ? sourcePath(linked.sourceTable, linked.sourceColumn) : sourcePath(display?.sourceTable, display?.sourceColumn ?? "");
+      const linked = linkedFieldSource(field);
+      const linkColumn = linked?.linkColumn ?? "";
+      const source = linked?.source ?? "";
       const titleKey = linked?.mode === LinkMode.Copied ? "field-tag-from-copied-title"
         : linked?.mode === LinkMode.Lookup ? "field-tag-from-lookup-title" : "field-tag-from-title";
       return tag(tr("field-tag-from", { link: linkColumn }), tr(titleKey, { link: linkColumn, source }));
     }
     case "script-strict": {
-      const script = field.script?.script ?? "";
-      return tag(tr("field-tag-formula"), tr(field.script?.clientEvaluable === false ? "field-tag-formula-server-title" : "field-tag-formula-title", { script }));
+      const script = scriptOf(field);
+      return tag(tr("field-tag-formula"), tr(script?.clientEvaluable === false ? "field-tag-formula-server-title" : "field-tag-formula-title", { script: script?.script ?? "" }));
     }
     case "script-overridable":
-      return opts.overridden ? null : tag(tr("field-tag-auto-editable"), tr("field-tag-auto-editable-title", { script: field.script?.script ?? "" }));
+      return opts.overridden ? null : tag(tr("field-tag-auto-editable"), tr("field-tag-auto-editable-title", { script: scriptOf(field)?.script ?? "" }));
     case "child-reference":
-      return tag(tr("field-tag-children"), tr("field-tag-children-title", { table: field.childReference?.table ?? "" }));
+      return tag(tr("field-tag-children"), tr("field-tag-children-title", { table: childReferenceOf(field)?.table ?? "" }));
     case "ledger":
       return tag(tr("field-tag-ledger"), tr("field-tag-ledger-title"));
     case "fx":
@@ -144,49 +193,61 @@ export function formulaPreview(script: string): string {
   return `${(space > (FORMULA_PREVIEW_LENGTH - 1) * 0.75 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
-function validationNote(validation: FieldValidation | null | undefined): string | undefined {
-  if (!validation) return undefined;
-  const rules = !!(validation.limits || validation.pattern || validation.allowed_values || validation.mask || validation.external_validation_enabled);
-  if (validation.required && rules) return tr("field-summary-required-validated");
-  if (validation.required) return tr("field-summary-required");
+function isValidated(rules: ColumnValidationRules): boolean {
+  return rules.min_length !== null || rules.max_length !== null || rules.has_pattern
+    || rules.allowed_values.length > 0 || rules.mask_pattern !== null || rules.external_validation;
+}
+
+function validationNote(field: FieldDefinition, validation: FieldValidation | null | undefined): string | undefined {
+  const info = columnInfoOf(field);
+  const required = info ? !!info.validation?.required : !!validation?.required;
+  const rules = info
+    ? !!info.validation && isValidated(info.validation)
+    : !!(validation && (validation.limits || validation.pattern || validation.allowed_values || validation.mask || validation.external_validation_enabled));
+  if (required && rules) return tr("field-summary-required-validated");
+  if (required) return tr("field-summary-required");
   return rules ? tr("field-summary-validated") : undefined;
+}
+
+/** Whether the column's validation locks it. */
+function validationLocked(field: FieldDefinition, validation: FieldValidation | null | undefined): boolean {
+  return !!validation?.locked || !!columnInfoOf(field)?.validation?.locked;
 }
 
 export function fieldSummaryInfo(field: FieldDefinition, opts: FieldSummaryOptions = {}): FieldSummaryInfo {
   const kind = classifyFieldOrigin(field);
   const type = field.fieldType || field.dataType;
-  const locked = opts.filterLocked || !!opts.validation?.locked;
+  const locked = !!opts.filterLocked || validationLocked(field, opts.validation);
   const warning = (note: string): Partial<FieldSummaryInfo> => ({ note, noteTone: "warning" });
   const muted = (note: string | undefined): Partial<FieldSummaryInfo> =>
     locked ? { note: tr("field-summary-locked"), noteTone: "muted" } : note ? { note, noteTone: "muted" } : {};
   const newer = opts.hasNewerLink ? warning(tr("field-summary-newer-version")) : null;
-  const script = field.script?.script;
-  const formula = script ? { formulaPreview: formulaPreview(script) } : {};
+  const script = scriptOf(field);
+  const formula = script ? { formulaPreview: script.formulaPreview } : {};
   const summary = (kindText: string, rest: Partial<FieldSummaryInfo> = {}): FieldSummaryInfo => ({ kind, kindText, ...rest });
   switch (kind) {
     case "plain":
-      return summary(type, muted(validationNote(opts.validation)));
+      return summary(type, muted(validationNote(field, opts.validation)));
     case "link-lookup":
-      return summary(tr("field-summary-lookup", { table: field.linkTargetTable ?? "" }), muted(tr("field-summary-lookup-note")));
+      return summary(tr("field-summary-lookup", { table: linkTable(field) }), muted(tr("field-summary-lookup-note")));
     case "link-copied": {
       const version = opts.resolvedLink?.saved?.version;
-      const table = field.linkTargetTable ?? "";
+      const table = linkTable(field);
       const kindText = version !== undefined && version !== null && String(version) !== ""
         ? tr("field-summary-copied-version", { table, version: String(version) })
         : tr("field-summary-copied", { table });
       return summary(kindText, newer ?? muted(tr("field-summary-copied-note")));
     }
     case "linked-value": {
-      const linked = field.linkedValue;
-      const display = linkDisplaySource(field);
-      const link = linked?.linkColumn ?? display?.linkColumn ?? "";
-      const source = linked ? sourcePath(linked.sourceTable, linked.sourceColumn) : sourcePath(display?.sourceTable, display?.sourceColumn ?? "");
+      const linked = linkedFieldSource(field);
+      const link = linked?.linkColumn ?? "";
+      const source = linked?.source ?? "";
       const key = linked?.mode === LinkMode.Copied ? "field-summary-from-copied"
         : linked?.mode === LinkMode.Lookup ? "field-summary-from-lookup" : "field-summary-from";
       return summary(tr(key, { link, source }), { typeText: type, ...(newer ?? muted(undefined)) });
     }
     case "script-strict":
-      return summary(tr(field.script?.clientEvaluable === false ? "field-summary-formula-server" : "field-summary-formula-locked"), { typeText: type, ...formula, ...muted(undefined) });
+      return summary(tr(script?.clientEvaluable === false ? "field-summary-formula-server" : "field-summary-formula-locked"), { typeText: type, ...formula, ...muted(undefined) });
     case "script-overridable": {
       const expected = opts.override?.expected;
       return summary(tr("field-summary-auto-editable"), {
@@ -196,7 +257,7 @@ export function fieldSummaryInfo(field: FieldDefinition, opts: FieldSummaryOptio
       });
     }
     case "child-reference":
-      return summary(tr("field-summary-children", { table: field.childReference?.table ?? "" }));
+      return summary(tr("field-summary-children", { table: childReferenceOf(field)?.table ?? "" }));
     case "ledger":
       return summary(tr("field-summary-ledger"), { typeText: type });
     case "fx":
@@ -210,6 +271,8 @@ export function fieldSummaryInfo(field: FieldDefinition, opts: FieldSummaryOptio
 export type FieldFilterCategory = "editable" | "links" | "formulas" | "system";
 
 export function fieldFilterCategory(field: FieldDefinition): FieldFilterCategory {
+  const info = columnInfoOf(field);
+  if (info) return info.filter_category;
   switch (classifyFieldOrigin(field)) {
     case "plain":
       return "editable";
@@ -230,10 +293,80 @@ export function fieldFilterCategory(field: FieldDefinition): FieldFilterCategory
 
 /** The link a read-only linked column reads through, and the column it shows. */
 export function linkedFieldSource(field: FieldDefinition): { linkColumn: string; source: string; mode?: LinkMode } | null {
+  const info = columnInfoOf(field);
+  if (info) {
+    const value = info.linked_value;
+    if (!value) return null;
+    const mode = linkModeOf(value.mode);
+    return { linkColumn: value.link_column, source: sourcePath(value.source_table, value.source_column), ...(mode === undefined ? {} : { mode }) };
+  }
   const linked = field.linkedValue;
   if (linked) return { linkColumn: linked.linkColumn, source: sourcePath(linked.sourceTable, linked.sourceColumn), mode: linked.mode };
   const display = linkDisplaySource(field);
   return display ? { linkColumn: display.linkColumn, source: sourcePath(display.sourceTable, display.sourceColumn) } : null;
+}
+
+/** The child table a child-reference column counts. */
+function childReferenceOf(field: FieldDefinition): { table: string; column: string } | undefined {
+  const info = columnInfoOf(field);
+  if (info) return info.child_reference ? { table: info.child_reference.table, column: info.child_reference.link_column } : undefined;
+  return field.childReference;
+}
+
+/** Whether the user may change a column's value, before any lock. */
+export type FieldEditabilityKind = "editable" | "auto-editable" | "read-only" | "locked";
+
+/** What the inspector card shows about a column beyond its tag. */
+export type FieldDetails = {
+  editability: FieldEditabilityKind;
+  script?: { script: string; description: string; clientEvaluable: boolean; overridable: boolean };
+  link?: { table: string; mode: LinkMode };
+  childReferencePath?: string;
+  booleanLedger?: "ANY" | "ALL";
+  fixedCurrency?: string;
+  conversionInputs: string[];
+  unique: boolean;
+  rounded: boolean;
+};
+
+export function fieldDetails(field: FieldDefinition): FieldDetails {
+  const kind = classifyFieldOrigin(field);
+  const child = childReferenceOf(field);
+  const childReferencePath = child ? (child.column ? `${child.table}.${child.column}` : child.table) : undefined;
+  const info = columnInfoOf(field);
+  if (info) {
+    const mode = linkModeOf(info.link_mode);
+    return {
+      editability: info.editability === "auto_editable" ? "auto-editable" : info.editability === "read_only" ? "read-only" : info.editability,
+      ...(info.script ? { script: {
+        script: info.script.script, description: info.script.description,
+        clientEvaluable: info.script.client_evaluable, overridable: info.script.overridable,
+      } } : {}),
+      ...(info.link_target && mode !== undefined ? { link: { table: info.link_target, mode } } : {}),
+      ...(childReferencePath ? { childReferencePath } : {}),
+      ...(info.boolean_ledger ? { booleanLedger: info.boolean_ledger === "any" ? "ANY" as const : "ALL" as const } : {}),
+      ...(info.fixed_currency ? { fixedCurrency: info.fixed_currency } : field.fixedCurrency ? { fixedCurrency: field.fixedCurrency } : {}),
+      conversionInputs: info.conversion_inputs,
+      unique: info.unique,
+      rounded: info.rounded,
+    };
+  }
+  const script = field.script;
+  return {
+    editability: kind === "plain" || kind === "link-lookup" || kind === "link-copied" ? "editable"
+      : kind === "script-overridable" ? "auto-editable" : "read-only",
+    ...(script ? { script: {
+      script: script.script, description: script.description,
+      clientEvaluable: script.clientEvaluable, overridable: isOverridableScript(script),
+    } } : {}),
+    ...(field.isLink ? { link: { table: field.linkTargetTable ?? "", mode: field.linkMode === LinkMode.Copied ? LinkMode.Copied : LinkMode.Lookup } } : {}),
+    ...(childReferencePath ? { childReferencePath } : {}),
+    ...(field.booleanLedger === 1 ? { booleanLedger: "ANY" as const } : field.booleanLedger === 2 ? { booleanLedger: "ALL" as const } : {}),
+    ...(field.fixedCurrency ? { fixedCurrency: field.fixedCurrency } : {}),
+    conversionInputs: field.conversionInputs ?? [],
+    unique: !!field.unique,
+    rounded: !!field.rounded,
+  };
 }
 
 /** One value a column's script reads, with what it holds on the current row when known. */
@@ -250,6 +383,32 @@ export type ScriptInputContext = {
   modifiedKeys?: ReadonlySet<string>;
 };
 
+const LEDGER_OPERATION_NAMES: Record<Extract<ScriptInputKind, { kind: "quantity_effect" }>["operation"], string> = {
+  add: "add",
+  sub: "subtract",
+  boolean: "boolean",
+  enum: "enum",
+};
+
+function scriptInputEntry(input: ScriptInputKind, context: ScriptInputContext): ScriptInputEntry {
+  const { valuesByKey, linkDisplayByKey, modifiedKeys } = context;
+  switch (input.kind) {
+    case "this_row":
+      return { label: input.column, source: tr("field-inspector-this-row"), value: valuesByKey?.[input.column], modified: modifiedKeys?.has(input.column) };
+    case "linked_column":
+      return {
+        label: `${input.link_column} → ${input.target_table}.${input.column}`,
+        source: input.target_table,
+        value: linkDisplayByKey?.[input.link_column] || valuesByKey?.[input.link_column],
+        modified: modifiedKeys?.has(input.link_column),
+      };
+    case "related_aggregate":
+      return { label: `${input.operation}(${input.via_table}${input.column ? `.${input.column}` : ""})`, source: input.via_table };
+    case "quantity_effect":
+      return { label: `${LEDGER_OPERATION_NAMES[input.operation]}(${input.target_table}.${input.column})`, source: input.target_table };
+  }
+}
+
 function ledgerOperationName(operation: LedgerEffectOperation): string {
   switch (operation) {
     case LedgerEffectOperation.Add: return "add";
@@ -259,6 +418,8 @@ function ledgerOperationName(operation: LedgerEffectOperation): string {
 }
 
 export function scriptInputEntries(field: FieldDefinition, context: ScriptInputContext = {}): ScriptInputEntry[] {
+  const info = columnInfoOf(field);
+  if (info) return (info.script?.inputs ?? []).map((input) => scriptInputEntry(input, context));
   const { valuesByKey, linkDisplayByKey, modifiedKeys } = context;
   return (field.script?.dependencies ?? []).map((dep): ScriptInputEntry => {
     switch (dep.kind.kind) {
@@ -284,8 +445,11 @@ export function scriptInputEntries(field: FieldDefinition, context: ScriptInputC
   });
 }
 
-/** Columns whose scripts on this table read `fieldKey`, so they change when it does. */
-export function downstreamScriptTargets(fieldKey: string, tableName: string, scripts: FormTableScript[]): string[] {
+/** Columns whose scripts on this table read the field, so they change when it does. */
+export function downstreamScriptTargets(field: FieldDefinition, tableName: string, scripts: FormTableScript[]): string[] {
+  const info = columnInfoOf(field);
+  if (info) return info.used_by;
+  const fieldKey = field.dataKey;
   const targets = scripts
     .filter((script) => script.targetColumn !== fieldKey && scriptDependsOnField(script, tableName, fieldKey))
     .map((script) => script.targetColumn);
@@ -293,14 +457,48 @@ export function downstreamScriptTargets(fieldKey: string, tableName: string, scr
 }
 
 /** Columns that a link fills in from the row it points to. */
-export function coupledLinkedColumns(fieldKey: string, fields: FieldDefinition[]): string[] {
-  return fields.filter((field) => field.linkedValue?.linkColumn === fieldKey).map((field) => field.originalDisplayName);
+export function coupledLinkedColumns(link: FieldDefinition, fields: FieldDefinition[]): Array<{ dataKey: string; name: string }> {
+  const info = columnInfoOf(link);
+  if (info) {
+    return info.coupled_linked_columns.map((dataKey) => ({
+      dataKey, name: fields.find((field) => field.dataKey === dataKey)?.originalDisplayName ?? dataKey,
+    }));
+  }
+  return fields.filter((field) => field.linkedValue?.linkColumn === link.dataKey)
+    .map((field) => ({ dataKey: field.dataKey, name: field.originalDisplayName }));
 }
 
 const ALLOWED_VALUES_SHOWN = 6;
 
+function allowedValuesLine(allowed: string[]): string[] {
+  if (allowed.length === 0) return [];
+  const shown = allowed.slice(0, ALLOWED_VALUES_SHOWN).join(", ");
+  return [allowed.length > ALLOWED_VALUES_SHOWN
+    ? tr("field-rule-allowed-more", { values: shown, count: allowed.length - ALLOWED_VALUES_SHOWN })
+    : tr("field-rule-allowed", { values: shown })];
+}
+
+function columnRuleLines(rules: ColumnValidationRules | null): string[] {
+  if (!rules) return [];
+  const lines: string[] = [];
+  if (rules.required) lines.push(tr("field-rule-required"));
+  if (rules.required_by.length > 0) lines.push(tr("field-rule-required-by", { columns: rules.required_by.join(", ") }));
+  const { min_length: min, max_length: max } = rules;
+  if (min !== null && max !== null) lines.push(tr("field-rule-length-between", { min, max }));
+  else if (max !== null) lines.push(tr("field-rule-length-max", { max }));
+  else if (min !== null) lines.push(tr("field-rule-length-min", { min }));
+  if (rules.pattern_description) lines.push(tr("field-rule-pattern", { description: rules.pattern_description }));
+  else if (rules.has_pattern) lines.push(tr("field-rule-pattern-unnamed"));
+  lines.push(...allowedValuesLine(rules.allowed_values));
+  if (rules.mask_pattern) lines.push(tr("field-rule-mask", { pattern: rules.mask_pattern }));
+  if (rules.external_validation) lines.push(tr("field-rule-external"));
+  return lines;
+}
+
 /** A column's validation rules, one plain sentence each. */
-export function validationRuleLines(validation?: FieldValidation | null): string[] {
+export function validationRuleLines(field: FieldDefinition, validation?: FieldValidation | null): string[] {
+  const info = columnInfoOf(field);
+  if (info) return columnRuleLines(info.validation);
   if (!validation) return [];
   const lines: string[] = [];
   if (validation.required) lines.push(tr("field-rule-required"));
@@ -312,20 +510,36 @@ export function validationRuleLines(validation?: FieldValidation | null): string
   const pattern = validation.pattern;
   if (pattern?.description) lines.push(tr("field-rule-pattern", { description: pattern.description }));
   else if ((pattern?.rules.length ?? 0) > 0) lines.push(tr("field-rule-pattern-unnamed"));
-  const allowed = validation.allowed_values?.values ?? [];
-  if (allowed.length > 0) {
-    const shown = allowed.slice(0, ALLOWED_VALUES_SHOWN).join(", ");
-    lines.push(allowed.length > ALLOWED_VALUES_SHOWN
-      ? tr("field-rule-allowed-more", { values: shown, count: allowed.length - ALLOWED_VALUES_SHOWN })
-      : tr("field-rule-allowed", { values: shown }));
-  }
+  lines.push(...allowedValuesLine(validation.allowed_values?.values ?? []));
   if (validation.mask?.pattern) lines.push(tr("field-rule-mask", { pattern: validation.mask.pattern }));
   if (validation.external_validation_enabled) lines.push(tr("field-rule-external"));
   return lines;
 }
 
-/** What a new row on this table puts in the column, from the carry rules. */
-export function carryRuleSummary(fieldKey: string, carry?: EffectiveCarryRules | null): string | null {
+function columnCarrySummary(rule: ColumnCarryRule): string {
+  switch (rule.rule) {
+    case "copy":
+      return rule.source_column === null ? tr("field-carry-copy") : tr("field-carry-copy-from", { source: rule.source_column });
+    case "increment":
+      return rule.source_column === null ? tr("field-carry-increment") : tr("field-carry-increment-from", { source: rule.source_column });
+    case "sticky":
+      return tr("field-carry-sticky");
+    case "today":
+      return tr("field-carry-today");
+    case "clear":
+      return tr("field-carry-clear");
+  }
+}
+
+/**
+ * What a new row on this table puts in the column. The page's live carry rules
+ * win when given, since the user may change them while the table is open;
+ * otherwise the column's description says.
+ */
+export function carryRuleSummary(field: FieldDefinition, carry?: EffectiveCarryRules | null): string | null {
+  const info = columnInfoOf(field);
+  if (info && !carry) return info.carry ? columnCarrySummary(info.carry) : null;
+  const fieldKey = field.dataKey;
   const rule = carryFieldsFor(carry?.effective, { kind: "this" })[fieldKey];
   if (!rule) return null;
   switch (rule.rule) {

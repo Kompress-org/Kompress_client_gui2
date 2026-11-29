@@ -17,7 +17,7 @@ import { ExternalLink, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { linkDisplayValue } from "@/lib/forms/linkSuggestions";
 import { recordResolvedLinks } from "@/lib/forms/linkVersions";
 import { saveOperation, type SaveOperation } from "@/lib/forms/saveOperation";
-import { api } from "@/api/tauri";
+import { api, type ColumnInfo } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -76,6 +76,7 @@ export type RecordGridMetadata = {
   details: any;
   scripts: FormTableScript[];
   rawValidations: FieldValidation[];
+  columnInfo: ColumnInfo[];
 };
 
 type Props = {
@@ -409,7 +410,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         metadataFetched = true;
         const handed = initialMetadataRef.current;
         initialMetadataRef.current = undefined;
-        const { structure, details, scripts, rawValidations, complete } = !refreshMetadata && handed?.profile === profile && handed.table === table
+        const { structure, details, scripts, rawValidations, columnInfo, complete } = !refreshMetadata && handed?.profile === profile && handed.table === table
           ? { ...handed, complete: true }
           : await fetchTableMetadata(session, schemaRevisionAtStart, profile, profile, table, { force: refreshMetadata });
         const columns: any[] = structure?.columns ?? structure?.table_structure?.columns ?? [];
@@ -420,7 +421,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             .filter((column: any) => !!(column.quantity_ledger ?? column.quantityLedger) || !!behaviors[column.name]?.generated_from?.includes("."))
             .map((column: any) => column.name),
         );
-        const nextFields = layOutMoneyFields(buildRecordFieldDefinitions(columns, details, table, scripts).filter((field) => !field.childReference).map((field) => protectedFields.has(field.dataKey)
+        const nextFields = layOutMoneyFields(buildRecordFieldDefinitions(columns, details, table, scripts, columnInfo).filter((field) => !field.childReference).map((field) => protectedFields.has(field.dataKey)
           ? { ...field, isComputed: true, displayName: `${field.originalDisplayName} ${tr("gui-auto")}` }
           : field), structure);
         const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;

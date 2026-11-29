@@ -4,6 +4,7 @@ import { parseCompanionRole } from "../currencyConversion";
 import { parseCompanyDirectory } from "./companies.ts";
 import type { FieldDefinition } from "./state";
 import type { FormTableScript } from "./scripts";
+import type { ColumnInfo } from "@/api/tauri";
 import { translate as tr } from "@/i18n";
 
 const SYSTEM_COLUMNS = new Set(["id", "deleted", "created_at", "row_revision"]);
@@ -18,6 +19,7 @@ export function buildRecordFieldDefinitions(
   profileDetails?: any,
   tableName?: string,
   scripts: FormTableScript[] = [],
+  columnInfo: ColumnInfo[] = [],
 ): FieldDefinition[] {
   const tableDetail = (profileDetails?.tables ?? []).find((table: any) => table.name === tableName);
   const columnBehaviors: Record<string, any> = tableDetail?.column_behaviors ?? tableDetail?.columnBehaviors ?? {};
@@ -159,6 +161,11 @@ export function buildRecordFieldDefinitions(
     definitions.splice(definitions.indexOf(companion), 1);
     const parent = definitions.findIndex((field) => field.dataKey === companion.companySource!.linkColumn);
     definitions.splice(parent < 0 ? definitions.length : parent + 1, 0, companion);
+  }
+  const infoByKey = new Map(columnInfo.map((info) => [info.name, info]));
+  for (const definition of definitions) {
+    const info = infoByKey.get(definition.dataKey);
+    if (info) definition.columnInfo = info;
   }
   return definitions;
 }

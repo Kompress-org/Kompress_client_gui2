@@ -144,6 +144,7 @@ pub fn run() {
             commands::catalog::get_table_structure,
             commands::catalog::follow_currency_source,
             commands::catalog::get_profile_details,
+            commands::catalog::get_table_column_info,
             commands::record::get_last_record,
             commands::record::get_record,
             commands::record::get_filtered_record,

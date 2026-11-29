@@ -5,12 +5,12 @@ import { translate as tr } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
-  carryRuleSummary, classifyFieldOrigin, coupledLinkedColumns, downstreamScriptTargets, fieldTagInfo,
-  linkedFieldSource, scriptInputEntries, validationRuleLines,
+  carryRuleSummary, classifyFieldOrigin, coupledLinkedColumns, downstreamScriptTargets, fieldDetails, fieldTagInfo,
+  linkedFieldSource, scriptInputEntries, validationRuleLines, type FieldDetails,
 } from "@/lib/forms/fieldInfo";
 import type { EffectiveCarryRules } from "@/lib/forms/carryMappings";
 import type { ResolvedLink } from "@/lib/forms/linkVersions";
-import { isOverridableScript, type FormTableScript } from "@/lib/forms/scripts";
+import type { FormTableScript } from "@/lib/forms/scripts";
 import type { FieldDefinition } from "@/lib/forms/state";
 import type { FieldValidation } from "@/lib/forms/validation";
 import { LinkMode } from "@/lib/linkMode";
@@ -63,23 +63,23 @@ function ColumnRefs({ columns, onJump }: { columns: Array<{ name: string; dataKe
   );
 }
 
-function editabilityText(field: FieldDefinition, locked: boolean): string {
+function editabilityText(details: FieldDetails, locked: boolean): string {
   if (locked) return tr("field-inspector-locked");
-  switch (classifyFieldOrigin(field)) {
-    case "plain":
-    case "link-lookup":
-    case "link-copied":
+  switch (details.editability) {
+    case "editable":
       return tr("field-inspector-editable");
-    case "script-overridable":
+    case "auto-editable":
       return tr("field-inspector-auto-editable");
-    default:
+    case "locked":
+      return tr("field-inspector-locked");
+    case "read-only":
       return tr("field-inspector-read-only");
   }
 }
 
-function scriptBehaviour(script: FormTableScript): string {
+function scriptBehaviour(script: NonNullable<FieldDetails["script"]>): string {
   if (!script.clientEvaluable) return tr("field-inspector-script-server");
-  return isOverridableScript(script) ? tr("field-inspector-script-overridable") : tr("field-inspector-script-strict");
+  return script.overridable ? tr("field-inspector-script-overridable") : tr("field-inspector-script-strict");
 }
 
 function copyScript(script: string) {
@@ -95,6 +95,7 @@ export function FieldInspectorCard({
   validation, filterLocked, carry, facts, onJumpToField, onResetOverride,
 }: FieldInspectorCardProps) {
   const kind = classifyFieldOrigin(field);
+  const details = fieldDetails(field);
   const tag = fieldTagInfo(field, { stale: !!newerLink });
   const locked = !!filterLocked || !!validation?.locked;
   const nameOf = (dataKey: string) => fields.find((candidate) => candidate.dataKey === dataKey)?.originalDisplayName ?? dataKey;
@@ -103,21 +104,16 @@ export function FieldInspectorCard({
   const typeText = field.fieldType || field.dataType;
   const storageType = field.fieldType && field.fieldType !== field.dataType ? field.dataType : "";
 
-  const script = field.script;
+  const script = details.script;
   const inputs = script ? scriptInputEntries(field, { valuesByKey, linkDisplayByKey, modifiedKeys }) : [];
   const live = valuesByKey !== undefined;
   const overridden = override?.expected !== undefined;
-  const usedBy = downstreamScriptTargets(field.dataKey, tableName, scripts).map((dataKey) => ({ dataKey, name: nameOf(dataKey) }));
-  const coupled = field.isLink
-    ? coupledLinkedColumns(field.dataKey, fields).map((name) => ({
-      name,
-      dataKey: fields.find((candidate) => candidate.linkedValue?.linkColumn === field.dataKey && candidate.originalDisplayName === name)?.dataKey ?? name,
-    }))
-    : [];
+  const usedBy = downstreamScriptTargets(field, tableName, scripts).map((dataKey) => ({ dataKey, name: nameOf(dataKey) }));
+  const coupled = details.link ? coupledLinkedColumns(field, fields) : [];
   const linked = kind === "linked-value" ? linkedFieldSource(field) : null;
   const savedVersion = resolvedLink?.saved?.version;
-  const rules = validationRuleLines(validation);
-  const carryText = carryRuleSummary(field.dataKey, carry);
+  const rules = validationRuleLines(field, validation);
+  const carryText = carryRuleSummary(field, carry);
   const shownFacts = facts ?? [];
 
   const origin: ReactNode[] = [];
@@ -171,12 +167,12 @@ export function FieldInspectorCard({
       </div>,
     );
   }
-  if (field.isLink) {
-    const table = field.linkTargetTable ?? "";
+  if (details.link) {
+    const { table, mode } = details.link;
     origin.push(
       <div key="link" className="space-y-1.5">
-        <p>{field.linkMode === LinkMode.Copied ? tr("field-inspector-copied-explain", { table }) : tr("field-inspector-lookup-explain", { table })}</p>
-        {field.linkMode === LinkMode.Copied && savedVersion !== undefined && savedVersion !== null && String(savedVersion) !== "" && (
+        <p>{mode === LinkMode.Copied ? tr("field-inspector-copied-explain", { table }) : tr("field-inspector-lookup-explain", { table })}</p>
+        {mode === LinkMode.Copied && savedVersion !== undefined && savedVersion !== null && String(savedVersion) !== "" && (
           <p className="text-muted-foreground">{tr("field-inspector-saved-version", { version: String(savedVersion) })}</p>
         )}
         {coupled.length > 0 && (
@@ -234,18 +230,18 @@ export function FieldInspectorCard({
     origin.push(
       <div key="fx" className="space-y-1">
         <p>{tr("field-inspector-fx-explain")}</p>
-        {field.fixedCurrency && <p className="text-muted-foreground">{tr("field-inspector-fixed-currency", { currency: field.fixedCurrency })}</p>}
-        {(field.conversionInputs?.length ?? 0) > 0 && (
+        {details.fixedCurrency && <p className="text-muted-foreground">{tr("field-inspector-fixed-currency", { currency: details.fixedCurrency })}</p>}
+        {details.conversionInputs.length > 0 && (
           <div>
             <div className="text-muted-foreground">{tr("field-inspector-conversion-inputs")}</div>
-            <ColumnRefs columns={field.conversionInputs!.map((dataKey) => ({ dataKey, name: nameOf(dataKey) }))} onJump={jump} />
+            <ColumnRefs columns={details.conversionInputs.map((dataKey) => ({ dataKey, name: nameOf(dataKey) }))} onJump={jump} />
           </div>
         )}
       </div>,
     );
   }
   if (kind === "ledger") {
-    const operator = field.booleanLedger === 1 ? "ANY" : field.booleanLedger === 2 ? "ALL" : "";
+    const operator = details.booleanLedger ?? "";
     origin.push(
       <div key="ledger" className="space-y-1">
         <p>{tr("field-inspector-ledger-explain")}</p>
@@ -253,13 +249,12 @@ export function FieldInspectorCard({
       </div>,
     );
   }
-  if (kind === "child-reference" && field.childReference) {
-    const path = field.childReference.column ? `${field.childReference.table}.${field.childReference.column}` : field.childReference.table;
-    origin.push(<p key="children">{tr("field-inspector-children-explain", { path })}</p>);
+  if (kind === "child-reference" && details.childReferencePath) {
+    origin.push(<p key="children">{tr("field-inspector-children-explain", { path: details.childReferencePath })}</p>);
   }
   if (kind === "readonly") origin.push(<p key="readonly">{tr("field-inspector-readonly-explain")}</p>);
 
-  const lockedText = filterLocked ? tr("field-inspector-filter-locked") : validation?.locked ? tr("field-inspector-validation-locked") : "";
+  const lockedText = filterLocked ? tr("field-inspector-filter-locked") : validation?.locked || details.editability === "locked" ? tr("field-inspector-validation-locked") : "";
   const hasRules = rules.length > 0 || !!carryText || shownFacts.length > 0 || !!lockedText;
 
   return (
@@ -268,9 +263,9 @@ export function FieldInspectorCard({
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="min-w-0 truncate text-sm font-semibold" title={field.originalDisplayName}>{field.originalDisplayName}</span>
           {tag && <span className="record-field-tag" data-tone={tag.tone} title={tag.title}>{tag.label}</span>}
-          <span className="record-field-tag">{editabilityText(field, locked)}</span>
-          {field.unique && <span className="record-field-tag">{tr("field-inspector-unique")}</span>}
-          {field.rounded && <span className="record-field-tag">{tr("field-inspector-rounded")}</span>}
+          <span className="record-field-tag">{editabilityText(details, locked)}</span>
+          {details.unique && <span className="record-field-tag">{tr("field-inspector-unique")}</span>}
+          {details.rounded && <span className="record-field-tag">{tr("field-inspector-rounded")}</span>}
         </div>
         <div className="flex flex-wrap gap-x-2 font-mono text-muted-foreground">
           <span>{typeText}</span>
