@@ -1,7 +1,7 @@
 import { AccountNumber } from "@/components/accounting/AccountNumber";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/lib/temporal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AgGridReact } from "ag-grid-react";
+import { AgGridReact, type CustomInnerHeaderProps } from "ag-grid-react";
 import {
   AllCommunityModule,
   ModuleRegistry,
@@ -48,6 +48,7 @@ import { recordScriptPreviewBridge } from "@/lib/forms/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/lib/forms/semantics";
 import { ensureRustChecks } from "@/lib/forms/fieldChecks";
 import type { FieldDefinition } from "@/lib/forms/state";
+import { fieldTagInfo, type FieldTagInfo } from "@/lib/forms/fieldInfo";
 import {
   buildFormValidationSet,
   validateFieldValue,
@@ -154,6 +155,16 @@ function recordDataFromHit(hit: any): Record<string, unknown> {
     }
   }
   return raw?.data && typeof raw.data === "object" ? raw.data : raw;
+}
+
+/** Column name with its origin tag; the grid keeps its own sort and menu around it. */
+function RecordGridHeaderLabel({ displayName, tag }: CustomInnerHeaderProps & { tag?: FieldTagInfo | null }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="min-w-0 truncate">{displayName}</span>
+      {tag && <span className="record-field-tag" data-tone={tag.tone}>{tag.label}</span>}
+    </span>
+  );
 }
 
 /** Where a row keeps what its link column's row is called, beside the id it stores. */
@@ -558,9 +569,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       const validationIndex = fieldIndexByKey.get(field.dataKey) ?? -1;
       const choices = field.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validations[validationIndex]) ?? (field.companySource ? ["", ...field.companySource.options.map((option) => option.value)] : field.currencyChoice ? ["", ...currencyCodes] : null);
       const references = field.catalogReference ? catalogReferenceChoices(pricingCatalog.tables, field.catalogReference) : null;
+      const tag = fieldTagInfo(field);
       return {
         field: field.dataKey,
         headerName: field.originalDisplayName,
+        ...(tag ? { headerTooltip: tag.title, headerComponentParams: { innerHeaderComponent: RecordGridHeaderLabel, innerHeaderComponentParams: { tag } } } : {}),
         ...(field.fixedCurrency ? { valueGetter: () => field.fixedCurrency } : {}),
         hide: hiddenColumns.has(field.dataKey),
         minWidth: type.includes("text") ? 180 : 130,

@@ -1,5 +1,5 @@
 import { isOverridableScript, isStrictScript } from "./scripts";
-import type { LinkMode } from "../linkMode.ts";
+import { LinkMode } from "../linkMode.ts";
 import { parseCompanionRole } from "../currencyConversion";
 import { parseCompanyDirectory } from "./companies.ts";
 import type { FieldDefinition } from "./state";
@@ -26,10 +26,19 @@ export function buildRecordFieldDefinitions(
     if (column.name) detailColumns.set(column.name, column);
   }
 
-  const projections = new Map<string, { linkColumn: string; sourceColumn: string }>();
+  const projections = new Map<string, NonNullable<FieldDefinition["linkedValue"]>>();
   for (const column of tableDetail?.columns ?? []) {
     const linked = column.linked_value;
-    if (linked) projections.set(column.name, { linkColumn: linked.link_column, sourceColumn: linked.source_column });
+    if (!linked) continue;
+    const mode = linked.mode === LinkMode.Copied ? LinkMode.Copied : linked.mode === LinkMode.Lookup ? LinkMode.Lookup : undefined;
+    const sourceTable: string | undefined = linked.source_table ?? linked.sourceTable
+      ?? columns.find((candidate: any) => candidate.name === linked.link_column)?.link_target ?? undefined;
+    projections.set(column.name, {
+      linkColumn: linked.link_column,
+      sourceColumn: linked.source_column,
+      ...(mode === undefined ? {} : { mode }),
+      ...(sourceTable ? { sourceTable } : {}),
+    });
   }
 
   const computedTargets = new Set(scripts.filter((script) => script.clientEvaluable && isStrictScript(script)).map((script) => script.targetColumn));
@@ -80,6 +89,9 @@ export function buildRecordFieldDefinitions(
     // the value is server-owned. Only the explicit read_only signal and
     // computed scripts make a record field non-editable.
     const linkedValue = projections.get(column.name);
+    const script = scripts.find((candidate) => candidate.targetColumn === column.name);
+    const schemaFlag = (snake: string, camel: string) => tableDetailColumn?.[snake] ?? tableDetailColumn?.[camel] ?? column[snake] ?? column[camel];
+    const booleanLedger = Number(schemaFlag("boolean_ledger", "booleanLedger") ?? 0);
     const isComputed = !!(column.read_only ?? column.readOnly ?? behavior?.read_only ?? behavior?.readOnly) || !!linkedValue || isComputedScript;
     definitions.push({
       ...(logicalType === "company_source" && generatedFrom ? { companySource: {
@@ -106,6 +118,11 @@ export function buildRecordFieldDefinitions(
       currencyChoice: !isComputed && column.currency_choice === true,
       linkTargetTable,
       ...(linkedValue ? { linkedValue } : {}),
+      ...(script ? { script } : {}),
+      ...(schemaFlag("unique", "unique") === true ? { unique: true } : {}),
+      ...(Number(schemaFlag("rounding", "rounding") ?? 0) > 0 || schemaFlag("rounded", "rounded") === true ? { rounded: true } : {}),
+      ...(schemaFlag("quantity_ledger", "quantityLedger") === true ? { quantityLedger: true } : {}),
+      ...(booleanLedger > 0 ? { booleanLedger } : {}),
       ...(isLink ? { linkDisplayColumns, linkDisplayTypes: linkDisplayColumns.map((name) => linkTargetDetail?.columns?.find((column: any) => column.name === name)?.field_type ?? "text") } : {}),
     });
   }

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { LinkMode } from "../linkMode.ts";
+import { ScriptEnforcement } from "../scriptEnforcement.ts";
+import type { FormTableScript } from "./scripts.ts";
 import { loadSource } from "../../test/loadSource.ts";
 
 const { buildRecordFieldDefinitions } = loadSource("lib/forms/recordFields") as typeof import("./recordFields.ts");
@@ -53,4 +56,45 @@ test("LINK fields carry the structure mode for forms and grids", () => {
   const columns = [0, 1].map((link_mode) => ({ name: `Link${link_mode}`, field_type: "link(customers)", link_target: "customers", link_mode }));
   const fields = buildRecordFieldDefinitions(columns);
   assert.deepEqual(fields.map((field) => field.linkMode), [0, 1]);
+});
+
+test("linked values preserve their modes and resolve explicit and fallback source tables", () => {
+  const columns = [
+    { name: "Customer", field_type: "link(Customers)", link_target: "Customers" },
+    { name: "Street", field_type: "text", linked_value: { link_column: "Customer", source_column: "Address", mode: LinkMode.Lookup, source_table: "CustomerAddresses" } },
+    { name: "Name", field_type: "text", linked_value: { link_column: "Customer", source_column: "Name", mode: LinkMode.Copied } },
+  ];
+  const [, street, name] = buildRecordFieldDefinitions(columns, { tables: [{ name: "Parent", columns }] }, "Parent");
+  assert.deepEqual(street.linkedValue, { linkColumn: "Customer", sourceColumn: "Address", mode: LinkMode.Lookup, sourceTable: "CustomerAddresses" });
+  assert.deepEqual(name.linkedValue, { linkColumn: "Customer", sourceColumn: "Name", mode: LinkMode.Copied, sourceTable: "Customers" });
+});
+
+test("client and server scripts retain metadata and existing editability", () => {
+  const cases = [
+    { name: "ClientStrict", clientEvaluable: true, enforcement: ScriptEnforcement.Strict, isComputed: true, overridableScript: undefined },
+    { name: "ServerStrict", clientEvaluable: false, enforcement: ScriptEnforcement.Strict, isComputed: false, overridableScript: undefined },
+    { name: "ClientOverridable", clientEvaluable: true, enforcement: ScriptEnforcement.Overridable, isComputed: false, overridableScript: true },
+    { name: "ServerOverridable", clientEvaluable: false, enforcement: ScriptEnforcement.Overridable, isComputed: false, overridableScript: undefined },
+  ];
+  const scripts: FormTableScript[] = cases.map(({ name, clientEvaluable, enforcement }, id) => ({
+    id, targetColumn: name, targetColumnType: "text", script: "value", description: "", dependencies: [],
+    clientEvaluable, enforcement,
+  }));
+  const fields = buildRecordFieldDefinitions(cases.map(({ name }) => ({ name, field_type: "text" })), undefined, undefined, scripts);
+  assert.deepEqual(fields.map(({ script, isComputed, overridableScript }) => ({ script, isComputed, overridableScript })),
+    cases.map(({ isComputed, overridableScript }, index) => ({ script: scripts[index], isComputed, overridableScript })));
+});
+
+test("field definitions preserve unique, rounding, and ledger metadata", () => {
+  const [code, amount, quantity, status] = buildRecordFieldDefinitions([
+    { name: "Code", field_type: "text", unique: true, rounding: 0 },
+    { name: "Amount", field_type: "money", rounding: 2 },
+    { name: "Quantity", field_type: "number", quantity_ledger: true },
+    { name: "Status", field_type: "boolean", boolean_ledger: 2 },
+  ]);
+  assert.equal(code.unique, true);
+  assert.equal(code.rounded, undefined);
+  assert.equal(amount.rounded, true);
+  assert.equal(quantity.quantityLedger, true);
+  assert.equal(status.booleanLedger, 2);
 });

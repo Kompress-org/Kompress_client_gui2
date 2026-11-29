@@ -60,6 +60,7 @@ import {
   hasUnsavedChangesBeyondFilterLock,
 } from "@/lib/forms/state";
 import { type FormTableScript, clearDependentScriptFields, isStrictScript } from "@/lib/forms/scripts";
+import { fieldTagInfo } from "@/lib/forms/fieldInfo";
 import { useComputedScripts } from "@/lib/forms/useComputedScripts";
 import { SCRIPT_RECOMPUTE_DELAY } from "@/lib/forms/computedScripts";
 import { carryFieldsFor, carrySourceValues } from "@/lib/forms/carryMappings";
@@ -2809,7 +2810,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const modeIndex = form.fields.findIndex((field) => field.dataKey === "mode");
   const fxHelp = fxHelpKey(table ?? "", form.fields[active], modeIndex < 0 ? "" : form.values[modeIndex] ?? "");
   const pricingNotice = pricing.setupError || (editing ? pricing.previewError : "");
-  const noticeCount = newerLinkedValues(form).length + (fxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
+  const newerLinks = newerLinkedValues(form);
+  const staleLinkColumns = new Set(newerLinks.map((link) => link.linkColumn));
+  const noticeCount = newerLinks.length + (fxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
   const barError = error || computedScriptError;
   const barMode = confirmDelete || confirmSaveVersion ? "confirm" : (filterEntry ? filterEditing : editing) ? "edit" : dirty ? "unsaved" : "read";
   const barStatus = barError ? barError
@@ -2943,6 +2946,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                       f.index === lastSelectedField ? lastSelectedCursor : Infinity)
                     : null;
                   const shownDiagnostic = visitedFields.has(f.index) ? f.diagnostic : "";
+                  const fieldTag = fieldTagInfo(f.def, { overridden: hasVisibleScriptOverride(override), stale: staleLinkColumns.has(f.def.dataKey) });
                   const problem = shownDiagnostic && <div className="record-field-diagnostic" data-level={f.diagnosticLevel} role="status">{shownDiagnostic}</div>;
                   return (
                     <div
@@ -2963,12 +2967,12 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                         <span className="min-w-0 truncate" title={f.def.originalDisplayName}>
                           {f.def.originalDisplayName}
                           {(fieldValidations[f.index]?.required || (fieldValidations[f.index]?.required_by?.length ?? 0) > 0) && <span className="ml-1 font-normal">*{(fieldValidations[f.index]?.required_by?.length ?? 0) > 0 && ` (${tr("column-required-by", { columns: fieldValidations[f.index]!.required_by!.join(", ") })})`}</span>}
-                          {f.isComputedScript && (
-                            <span className="ml-1 font-normal text-muted-foreground">
-                              {tr("gui-auto")}
-                            </span>
-                          )}
                         </span>
+                        {fieldTag && (
+                          <span className="record-field-tag" data-tone={fieldTag.tone} title={fieldTag.title}>
+                            {fieldTag.label}
+                          </span>
+                        )}
                         {hasVisibleScriptOverride(override) && (
                           <span className="shrink-0 text-xs text-warning-text" title={tr("record-script-override-detail", { expected: override!.expected!, actual: override!.actual ?? f.value })}>
                             {tr("record-script-override")}
