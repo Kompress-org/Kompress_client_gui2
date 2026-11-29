@@ -48,7 +48,8 @@ import { recordScriptPreviewBridge } from "@/lib/forms/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/lib/forms/semantics";
 import { ensureRustChecks } from "@/lib/forms/fieldChecks";
 import type { FieldDefinition } from "@/lib/forms/state";
-import { fieldTagInfo, type FieldTagInfo } from "@/lib/forms/fieldInfo";
+import { fieldSummaryInfo, fieldTagInfo, type FieldTagInfo } from "@/lib/forms/fieldInfo";
+import { FieldSummary } from "@/components/records/FieldSummary";
 import {
   buildFormValidationSet,
   validateFieldValue,
@@ -274,6 +275,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const [cellErrors, setCellErrors] = useState<Map<string, string>>(new Map());
   const [rowErrors, setRowErrors] = useState<Map<string, string>>(new Map());
   const [selectedKey, setSelectedKey] = useState("");
+  const [focusedFieldKey, setFocusedFieldKey] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -860,6 +862,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);
+  const focusedFieldIndex = focusedFieldKey === null ? -1 : fieldIndexByKey.get(focusedFieldKey) ?? -1;
+  const focusedField = focusedFieldIndex < 0 ? null : fields[focusedFieldIndex] ?? null;
+  const focusedOverride = focusedField && selectedRow ? gridScriptOverrides(selectedRow)[focusedField.dataKey] : undefined;
+  const focusedSummary = focusedField && fieldSummaryInfo(focusedField, {
+    override: hasVisibleScriptOverride(focusedOverride) ? focusedOverride : null,
+    validation: validations[focusedFieldIndex],
+  });
   useEffect(() => onSelectedRecordChange(selectedRow?.__id ?? ""), [onSelectedRecordChange, selectedRow?.__id]);
   const insertAtEndRef = useRef<boolean | null>(null);
   // Save and discard keys do what the footer's buttons do.
@@ -1056,6 +1065,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           onCellFocused={(event: CellFocusedEvent<GridRow>) => {
             const key = event.rowIndex === null ? undefined : event.api.getDisplayedRowAtIndex(event.rowIndex)?.data?.__key;
             if (key) setSelectedKey(key);
+            const colId = typeof event.column === "string" ? event.column : event.column?.getColId() ?? null;
+            setFocusedFieldKey(colId === "__rowNumber" || colId === "__id" ? null : colId);
           }}
           getRowClass={(params) => {
             if (!params.data) return undefined;
@@ -1081,6 +1092,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           <span className="font-medium text-warning-text">
             {tr("record-grid-modified", { count: dirtyKeys.size })}
           </span>
+        )}
+        {focusedField && focusedSummary && (
+          <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.script?.script} />
         )}
         <div className="ml-auto flex items-center gap-1.5">
           <RefreshButton

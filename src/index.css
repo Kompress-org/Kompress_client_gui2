@@ -626,7 +626,12 @@ html {
   position: absolute;
   right: 0.75rem;
   bottom: 0.5rem;
-  max-width: min(70%, 28rem);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem 0.5rem;
+  max-width: min(85%, 48rem);
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 0.375rem;
   background: var(--muted);
@@ -637,6 +642,35 @@ html {
 
 .record-field-hint a {
   pointer-events: auto;
+}
+
+/* Further details, such as a saved price decision, sit on their own line below the summary. */
+.record-field-hint > div {
+  flex-basis: 100%;
+}
+
+/* The active column's name and kind on one line; a long formula is cut short rather than wrapped. */
+.record-field-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.record-field-formula {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 0.25rem;
+  background: var(--background);
+  padding: 0 0.3125rem;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  color: var(--foreground);
 }
 
 .record-side {

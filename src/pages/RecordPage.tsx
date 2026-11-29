@@ -60,7 +60,8 @@ import {
   hasUnsavedChangesBeyondFilterLock,
 } from "@/lib/forms/state";
 import { type FormTableScript, clearDependentScriptFields, isStrictScript } from "@/lib/forms/scripts";
-import { fieldTagInfo } from "@/lib/forms/fieldInfo";
+import { fieldSummaryInfo, fieldTagInfo } from "@/lib/forms/fieldInfo";
+import { FieldSummary } from "@/components/records/FieldSummary";
 import { useComputedScripts } from "@/lib/forms/useComputedScripts";
 import { SCRIPT_RECOMPUTE_DELAY } from "@/lib/forms/computedScripts";
 import { carryFieldsFor, carrySourceValues } from "@/lib/forms/carryMappings";
@@ -121,7 +122,6 @@ type FieldView = {
   displayValue: string;
   diagnostic: string;
   diagnosticLevel: "error" | "warning" | "";
-  details: string;
   facts: Array<[string, string]>;
   modified: boolean;
   isBoolean: boolean;
@@ -1223,7 +1223,6 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           : formatFieldValue(value, def.dataType) || "—",
         diagnostic,
         diagnosticLevel,
-        details: tr("record-field-details", { type: def.fieldType || def.dataType, link: def.isLink ? ` → ${def.linkTargetTable}` : "", auto: def.isComputed ? tr("record-field-auto-suffix") : "", validated: validation ? tr("record-field-validated-suffix") : "" }),
         facts,
         modified,
         isBoolean,
@@ -2843,6 +2842,15 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   } : null;
   barConfirmRef.current = barConfirm;
   const activeField = fieldViews[active];
+  const activeOverride = activeField && form.scriptOverrides?.[activeField.def.dataKey];
+  const activeLinkColumn = activeField && (activeField.def.isLink ? activeField.def.dataKey : activeField.def.linkedValue?.linkColumn);
+  const activeSummary = activeField && fieldSummaryInfo(activeField.def, {
+    override: hasVisibleScriptOverride(activeOverride) ? activeOverride : null,
+    resolvedLink: activeField.def.isLink ? form.resolvedLinks?.[activeField.def.dataKey] : null,
+    hasNewerLink: !!activeLinkColumn && staleLinkColumns.has(activeLinkColumn),
+    validation: fieldValidations[activeField.index],
+    filterLocked: activeField.filterLocked,
+  });
   const position = !editing && canvasPosition?.rowId === canvasRowId ? canvasPosition : null;
   const selection = position?.field === active ? position.selection : null;
   const anchorField = selection?.anchorField ?? active;
@@ -3205,11 +3213,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
               </div>
             )}
           </div>
-          {activeField && (
+          {activeField && activeSummary && (
             <div className="record-field-hint">
-              <span className="font-medium text-foreground">{activeField.def.originalDisplayName}</span>
-              {" · "}{activeField.details}
-              {activeField.filterLocked && <>{" · "}{tr("msg-locked")}</>}
+              <FieldSummary name={activeField.def.originalDisplayName} summary={activeSummary} script={activeField.def.script?.script} />
               {form.id && pricing.bindings.filter((binding) => priceColumn(binding) === activeField.def.dataKey).map((binding) => <PriceDecisionDetails key={binding.id} pricing={pricing} binding={binding} />)}
             </div>
           )}
