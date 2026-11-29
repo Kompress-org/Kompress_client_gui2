@@ -1,5 +1,6 @@
 import { LinkMode } from "../linkMode.ts";
-import type { FormStateShape } from "./state.ts";
+import { normalizeRecordId } from "./openExactRecord.ts";
+import { applyLinkHydration, recomputeUnsavedChanges, type FormStateShape, type PendingLinkHydration } from "./state.ts";
 import { linkProjectionUpdates, linkSelectedValue } from "./linkSuggestions.ts";
 
 export type LinkVersion = {
@@ -41,21 +42,94 @@ export function applyLinkedSourceLinks(state: FormStateShape, linkColumn: string
     for (const [displayIndex, value] of linkProjectionUpdates(dataKeys, field.dataKey, parts)) {
       state.values[displayIndex] = value;
     }
+    applyLinkedSourceValues(state, field.dataKey, link.saved.data);
   });
 }
 
+export function applyHydratedLinkResponse(state: FormStateShape, fieldIndex: number, id: string, response: any): boolean {
+  // A failed link stays as its bare id.
+  if (!response || normalizeRecordId(state.values[fieldIndex]?.trim()) !== id || fieldIndex in state.linkDisplayMap) return false;
+  try {
+    const field = state.fields[fieldIndex];
+    const data: Record<string, string> = response.row?.data ?? response.data ?? {};
+    const parts: string[] = response.row_display_values ?? response.rowDisplayValues
+      ?? (field.linkDisplayColumns ?? []).map((column) => String(data[column] ?? ""));
+    applyLinkHydration(state, fieldIndex, parts.length ? parts : [id]);
+    applyLinkedSourceValues(state, field.dataKey, data);
+    applyLinkedSourceLinks(state, field.dataKey, recordResolvedLinks(response));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function hydrateSavedLinks(state: FormStateShape): void {
-  state.fields.forEach((field, index) => {
-    if (!field.isLink) return;
-    const link = state.resolvedLinks?.[field.dataKey];
-    if (!link || String(link.id) !== state.values[index]) return;
-    const parts = link.saved?.row_display_values ?? [];
-    state.linkDisplayMap[index] = linkSelectedValue(parts) || state.values[index];
-    for (const [displayIndex, value] of linkProjectionUpdates(state.fields.map((item) => item.dataKey), field.dataKey, parts)) {
-      state.values[displayIndex] = value;
+  const dataKeys = state.fields.map((item) => item.dataKey);
+  const hydrated = new Set<number>();
+  for (let pass = 0; pass < Math.max(1, state.fields.length); pass += 1) {
+    let changed = false;
+    state.fields.forEach((field, index) => {
+      if (!field.isLink || hydrated.has(index)) return;
+      const link = state.resolvedLinks?.[field.dataKey];
+      if (!link || String(link.id) !== state.values[index]) return;
+      const parts = link.saved?.row_display_values ?? [];
+      state.linkDisplayMap[index] = linkSelectedValue(parts) || state.values[index];
+      for (const [displayIndex, value] of linkProjectionUpdates(dataKeys, field.dataKey, parts)) {
+        state.values[displayIndex] = value;
+      }
+      if (link.saved) applyLinkedSourceValues(state, field.dataKey, link.saved.data);
+      hydrated.add(index);
+      changed = true;
+    });
+    if (!changed) break;
+  }
+}
+
+export type HydratedLinkResult = {
+  link: PendingLinkHydration;
+  response: any;
+};
+
+/**
+ * Merges asynchronously fetched link displays and projected `linked_value` fields into the latest
+ * form state for the same row, without discarding unrelated edits made while the fetch was in flight.
+ */
+export function mergeHydratedLinks(
+  previous: FormStateShape | null,
+  target: Pick<FormStateShape, "profileName" | "tableName" | "id" | "rowRevision" | "fields">,
+  fetched: readonly HydratedLinkResult[],
+): FormStateShape | null {
+  if (!previous) return previous;
+  if (
+    previous.profileName !== target.profileName
+    || previous.tableName !== target.tableName
+    || previous.id !== target.id
+    || previous.rowRevision !== target.rowRevision
+    || previous.fields !== target.fields
+  ) {
+    return previous;
+  }
+  const merged: FormStateShape = {
+    ...previous,
+    values: [...previous.values],
+    linkDisplayMap: { ...previous.linkDisplayMap },
+  };
+  let changed = false;
+  const beforeValues = previous.values;
+  const beforeDisplay = previous.linkDisplayMap;
+  hydrateSavedLinks(merged);
+  for (const { link, response } of fetched) {
+    if (applyHydratedLinkResponse(merged, link.fieldIndex, link.id, response)) {
+      changed = true;
     }
-    if (link.saved) applyLinkedSourceValues(state, field.dataKey, link.saved.data);
-  });
+  }
+  if (!changed) {
+    changed = merged.values.some((value, index) => value !== beforeValues[index])
+      || Object.keys(merged.linkDisplayMap).some((key) => merged.linkDisplayMap[Number(key)] !== beforeDisplay[Number(key)]);
+  }
+  if (!changed) return previous;
+  recomputeUnsavedChanges(merged);
+  return merged;
 }
 
 export function newerLinkedValues(state: FormStateShape) {

@@ -208,12 +208,23 @@ export function setFieldValue(state: FormStateShape, index: number, value: strin
   }
 
   if (state.fields[index]?.isLink) {
-    const linkKey = state.fields[index].dataKey;
-    state.fields.forEach((field, fieldIndex) => {
-      if (field.linkedValue?.linkColumn === linkKey || field.dataKey.startsWith(`__link_display_${linkKey}_`)) {
+    const clearedLinks = new Set<string>([state.fields[index].dataKey]);
+    let expanded = true;
+    while (expanded) {
+      expanded = false;
+      state.fields.forEach((field, fieldIndex) => {
+        const via = field.linkedValue?.linkColumn;
+        const isDependent = (via !== undefined && clearedLinks.has(via))
+          || [...clearedLinks].some((linkKey) => field.dataKey.startsWith(`__link_display_${linkKey}_`));
+        if (!isDependent) return;
         state.values[fieldIndex] = "";
-      }
-    });
+        delete state.linkDisplayMap[fieldIndex];
+        if (field.isLink && !clearedLinks.has(field.dataKey)) {
+          clearedLinks.add(field.dataKey);
+          expanded = true;
+        }
+      });
+    }
   }
   // clear link display when FK changes — mirrors clear_reference_display
   delete state.linkDisplayMap[index];

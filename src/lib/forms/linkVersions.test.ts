@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FormStateShape } from "./state.ts";
-import { acceptLinkVersionData, applyLinkedSourceLinks, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "./linkVersions.ts";
+import { createEmptyFormState, setFieldValue, type FieldDefinition, type FormStateShape } from "./state.ts";
+import { acceptLinkVersionData, applyHydratedLinkResponse, applyLinkedSourceLinks, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordResolvedLinks } from "./linkVersions.ts";
 
 function form(): FormStateShape {
   return {
@@ -126,4 +126,70 @@ test("a linked value that is itself a link shows the row display value its sourc
   applyLinkedSourceLinks(state, "order", recordResolvedLinks(order));
   assert.equal(state.values[1], "1");
   assert.equal(state.linkDisplayMap[1], "ccoop");
+});
+
+test("chained linked values populate downstream fields and clear transitively on link change", () => {
+  const fields: FieldDefinition[] = [
+    { originalDisplayName: "Karta", displayName: "Karta", dataKey: "Karta", dataType: "bigint", isLink: true, linkTargetTable: "Skladova_karta", linkDisplayColumns: ["C.Karty"], isComputed: false },
+    { originalDisplayName: "C.Tovaru", displayName: "C.Tovaru", dataKey: "C.Tovaru", dataType: "bigint", isLink: true, linkTargetTable: "Sk_Osnova", linkDisplayColumns: ["C.Tovaru"], linkedValue: { linkColumn: "Karta", sourceColumn: "C.Tovaru" }, isComputed: true },
+    { originalDisplayName: "Tovar", displayName: "Tovar", dataKey: "Tovar", dataType: "text", isLink: false, linkedValue: { linkColumn: "C.Tovaru", sourceColumn: "Tovar" }, isComputed: true },
+  ];
+  const state = createEmptyFormState("rok_2017", "Prijem", fields);
+  setFieldValue(state, 0, "12", true);
+  const kartaResponse = {
+    data: { "C.Karty": "K-12", "C.Tovaru": "5" },
+    row_display_values: ["K-12"],
+    resolved_links: {
+      "C.Tovaru": {
+        id: "5",
+        status: 0,
+        saved: { version: "1", data: { "C.Tovaru": "101", Tovar: "Skrutka M8" }, row_display_values: ["101"] },
+      },
+    },
+  };
+  assert.equal(applyHydratedLinkResponse(state, 0, "12", kartaResponse), true);
+  assert.equal(state.linkDisplayMap[0], "K-12");
+  assert.equal(state.values[1], "5");
+  assert.equal(state.linkDisplayMap[1], "101");
+  assert.equal(state.values[2], "Skrutka M8");
+
+  // Changing Karta clears C.Tovaru, its link display, and downstream Tovar.
+  setFieldValue(state, 0, "13", true);
+  assert.equal(state.values[1], "");
+  assert.equal(state.linkDisplayMap[1], undefined);
+  assert.equal(state.values[2], "");
+});
+
+test("async link hydration merges into newer form state after concurrent edits without dropping Tovar", () => {
+  const fields: FieldDefinition[] = [
+    { originalDisplayName: "Pocet_MJ", displayName: "Pocet_MJ", dataKey: "Pocet_MJ", dataType: "numeric", isLink: false, isComputed: false },
+    { originalDisplayName: "C.Tovaru", displayName: "C.Tovaru", dataKey: "C.Tovaru", dataType: "bigint", isLink: true, linkTargetTable: "Sk_Osnova", linkDisplayColumns: ["C.Tovaru"], isComputed: false },
+    { originalDisplayName: "Tovar", displayName: "Tovar", dataKey: "Tovar", dataType: "text", isLink: false, linkedValue: { linkColumn: "C.Tovaru", sourceColumn: "Tovar" }, isComputed: true },
+  ];
+  const atPick = createEmptyFormState("rok_2017", "Prijem", fields);
+  setFieldValue(atPick, 1, "5", true);
+
+  // Simulate another edit (or computed script update) producing a new FormStateShape before getRecord returns.
+  const latest: FormStateShape = { ...atPick, values: [...atPick.values], linkDisplayMap: { ...atPick.linkDisplayMap } };
+  setFieldValue(latest, 0, "10", true);
+
+  const merged = mergeHydratedLinks(latest, atPick, [{
+    link: { fieldIndex: 1, tableName: "Sk_Osnova", id: "5", version: 0 },
+    response: { data: { "C.Tovaru": "101", Tovar: "Skrutka M8" }, row_display_values: ["101"] },
+  }]);
+  assert.ok(merged);
+  assert.equal(merged.values[0], "10", "concurrent user edit is preserved");
+  assert.equal(merged.values[1], "5");
+  assert.equal(merged.linkDisplayMap[1], "101");
+  assert.equal(merged.values[2], "Skrutka M8", "projected Tovar is filled before save");
+
+  // If the user switched C.Tovaru to a different id meanwhile, stale hydration is ignored.
+  const changedLink: FormStateShape = { ...latest, values: [...latest.values], linkDisplayMap: { ...latest.linkDisplayMap } };
+  setFieldValue(changedLink, 1, "9", true);
+  const unchanged = mergeHydratedLinks(changedLink, atPick, [{
+    link: { fieldIndex: 1, tableName: "Sk_Osnova", id: "5", version: 0 },
+    response: { data: { "C.Tovaru": "101", Tovar: "Skrutka M8" }, row_display_values: ["101"] },
+  }]);
+  assert.equal(unchanged, changedLink);
+  assert.equal(unchanged?.values[2], "");
 });

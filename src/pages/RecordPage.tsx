@@ -81,7 +81,7 @@ import { RecordConversionDialog } from "@/components/modules/RecordConversionDia
 import { conversionInputLocked, clearRateModeInputs, rateModeValues, rateModeLabel } from "@/lib/currencyConversion";
 import { saveVersionGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
-import { acceptLinkVersionData, applyLinkedSourceLinks, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "@/lib/forms/linkVersions";
+import { acceptLinkVersionData, applyHydratedLinkResponse, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordResolvedLinks, type HydratedLinkResult } from "@/lib/forms/linkVersions";
 import { linkSelectedValue } from "@/lib/forms/linkSuggestions";
 import { RecordCommandBar, type RecordBarConfirm, type RecordCommand } from "@/components/records/RecordCommandBar";
 import type { CommandLineAction } from "@/lib/commandLine";
@@ -201,17 +201,7 @@ function navigationBounds(response: any, fallback: { current: number; total: num
 }
 
 function applyHydratedLink(next: FormStateShape, { fieldIndex, id }: ReturnType<typeof pendingLinkHydrations>[number], response: any) {
-  // A failed link stays as its bare id.
-  if (!response || normalizeRecordId(next.values[fieldIndex]?.trim()) !== id || fieldIndex in next.linkDisplayMap) return;
-  try {
-    const field = next.fields[fieldIndex];
-    const data: Record<string, string> = response.row?.data ?? response.data ?? {};
-    const parts: string[] = response.row_display_values ?? response.rowDisplayValues
-      ?? (field.linkDisplayColumns ?? []).map((column) => String(data[column] ?? ""));
-    applyLinkHydration(next, fieldIndex, parts.length ? parts : [id]);
-    applyLinkedSourceValues(next, field.dataKey, data);
-    applyLinkedSourceLinks(next, field.dataKey, recordResolvedLinks(response));
-  } catch {}
+  return applyHydratedLinkResponse(next, fieldIndex, id, response);
 }
 
 function rowCurrencySources(next: FormStateShape, sources: CurrencySource[]) {
@@ -713,10 +703,35 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     return pendings.map((link, index) => ({ link, response: responses[index] }));
   }
 
-  async function hydrateLinks(next: FormStateShape) {
+  async function hydrateLinks(next: FormStateShape): Promise<HydratedLinkResult[]> {
     hydrateSavedLinks(next);
-    for (const { link, response } of await fetchPendingLinks(next)) applyHydratedLink(next, link, response);
+    const allFetched: HydratedLinkResult[] = [];
+    for (let pass = 0; pass < Math.max(1, next.fields.length); pass += 1) {
+      const fetched = await fetchPendingLinks(next);
+      if (!fetched.length) break;
+      let applied = false;
+      for (const item of fetched) {
+        if (applyHydratedLink(next, item.link, item.response)) {
+          allFetched.push(item);
+          applied = true;
+        }
+      }
+      if (!applied) break;
+    }
     recomputeUnsavedChanges(next);
+    return allFetched;
+  }
+
+  function hydrateFormLinksAsync(base: FormStateShape) {
+    const scratch: FormStateShape = {
+      ...base,
+      values: [...base.values],
+      linkDisplayMap: { ...base.linkDisplayMap },
+    };
+    void hydrateLinks(scratch).then((fetched) => {
+      if (!fetched.length) return;
+      setForm((previous) => mergeHydratedLinks(previous, base, fetched));
+    });
   }
 
   // The current row stays on screen until the next one is ready, so loading never blanks the page.
@@ -1780,6 +1795,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     recomputeUnsavedChanges(next);
     setConflictReady(false);
     setForm(next);
+    if (pendingLinkHydrations(next).length) hydrateFormLinksAsync(next);
   }
 
   function updateLinkField(fieldIndex: number, id: string, displayValues: string[]) {
@@ -1811,9 +1827,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     recomputeUnsavedChanges(next);
     setConflictReady(false);
     setForm(next);
-    void hydrateLinks(next).then(() => setForm((previous) => previous === next
-      ? { ...next, values: [...next.values], linkDisplayMap: { ...next.linkDisplayMap } }
-      : previous));
+    hydrateFormLinksAsync(next);
   }
 
   /** Puts kept edits back on the row. Edits of columns that no longer exist are named, never dropped quietly. */
@@ -1858,7 +1872,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     next.createOperation = draft.createOperation;
     recomputeUnsavedChanges(next);
     setForm(next);
-    void hydrateLinks(next).then(() => setForm((previous) => previous === next ? { ...next, values: [...next.values], linkDisplayMap: { ...next.linkDisplayMap } } : previous));
+    hydrateFormLinksAsync(next);
     return true;
   }
 
@@ -1906,13 +1920,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     setConflictReady(next.hasUnsavedChanges);
     setError("");
     toast.info(next.hasUnsavedChanges ? tr("ui-conflict-reviewed-save-again-to-retry") : tr("ui-server-version-is-current"));
-    void hydrateLinks(next).then(() => {
-      if (formRef.current?.id !== next.id || formRef.current?.rowRevision !== next.rowRevision) return;
-      recomputeUnsavedChanges(next);
-      setForm((previous) => previous?.id === next.id && previous.rowRevision === next.rowRevision
-        ? { ...previous, values: [...next.values], linkDisplayMap: { ...next.linkDisplayMap }, hasUnsavedChanges: next.hasUnsavedChanges }
-        : previous);
-    });
+    hydrateFormLinksAsync(next);
   }
 
   function discardConflict() {
