@@ -61,7 +61,7 @@ test("linked value tags identify the link, source and known mode", () => {
 
 test("script tags distinguish server evaluation and disappear after an override", () => {
   const script: FormTableScript = {
-    id: 1, targetColumn: "Name", targetColumnType: "text", script: "value", description: "",
+    id: 1, targetColumn: "Name", targetColumnType: "text", script: "value", description: "", displayEquation: "",
     dependencies: [], clientEvaluable: true, enforcement: ScriptEnforcement.Strict,
   };
   const client = { ...plain, isComputed: true, script };
@@ -162,7 +162,7 @@ test("linked value summaries identify the source and propagate newer-version war
 
 test("formula summaries distinguish evaluation and show the expected value after an override", () => {
   const script: FormTableScript = {
-    id: 1, targetColumn: "Name", targetColumnType: "text", script: "quantity *\n price", description: "",
+    id: 1, targetColumn: "Name", targetColumnType: "text", script: "quantity *\n price", description: "", displayEquation: "",
     dependencies: [], clientEvaluable: true, enforcement: ScriptEnforcement.Strict,
   };
   const formula = { typeText: "text", formulaPreview: "quantity * price" };
@@ -228,7 +228,7 @@ const customerSource = {
 };
 
 const strictScript: FormTableScript = {
-  id: 1, targetColumn: "Total", targetColumnType: "text", script: "value", description: "",
+  id: 1, targetColumn: "Total", targetColumnType: "text", script: "value", description: "", displayEquation: "",
   dependencies: [], clientEvaluable: true, enforcement: ScriptEnforcement.Strict,
 };
 
@@ -442,9 +442,9 @@ test("column info tags name the link target, linked source and script", () => {
     kind: "script-strict", label: tr("field-tag-formula"),
     title: tr("field-tag-formula-server-title", { script: script.script }), tone: "muted",
   });
-  // The author's description wins over the formula.
+  // The readable formula wins over the author's description.
   assert.deepEqual(fieldSummaryInfo(total), {
-    kind: "script-strict", kindText: tr("field-summary-formula-server"), typeText: "text", descriptionText: "Line total",
+    kind: "script-strict", kindText: tr("field-summary-formula-server"), typeText: "text", formulaPreview: "price * quantity",
   });
   assert.equal(fieldDetails(total).script?.readableFormula, "price * quantity");
   const children = described(column({
@@ -455,7 +455,7 @@ test("column info tags name the link target, linked source and script", () => {
   assert.equal(fieldDetails(children).childReferencePath, "Items.Order");
 });
 
-test("formula summaries show the description, else the readable formula, else the columns used", () => {
+test("formula summaries show the readable formula, else the description, else the columns used", () => {
   const script = {
     id: 4, script: "(+ (* price quantity) shipping)", readable_formula: "price * quantity + shipping",
     formula_preview: "price * quantity + shipping", description: "  Order\n total  ", client_evaluable: true, overridable: false,
@@ -472,8 +472,8 @@ test("formula summaries show the description, else the readable formula, else th
     name: "Total", origin: "script_strict", filter_category: "formulas", editability: "read_only", script: { ...script, ...overrides },
   })));
   const base = { kind: "script-strict", kindText: tr("field-summary-formula-locked"), typeText: "text" };
-  assert.deepEqual(summary({}), { ...base, descriptionText: "Order total" });
-  assert.deepEqual(summary({ description: " " }), { ...base, formulaPreview: "price * quantity + shipping" });
+  assert.deepEqual(summary({}), { ...base, formulaPreview: "price * quantity + shipping" });
+  assert.deepEqual(summary({ formula_preview: "" }), { ...base, descriptionText: "Order total" });
   assert.deepEqual(summary({ description: "", formula_preview: "" }), {
     ...base, descriptionText: tr("field-summary-uses", { inputs: "price, quantity, Customers.Discount, Items.Amount, …" }),
   });
@@ -496,6 +496,11 @@ test("formula summaries without column info never cut a raw script short", () =>
     ...base, descriptionText: tr("field-summary-uses", { inputs: "price, Customers.Name" }),
   });
   assert.deepEqual(fieldSummaryInfo({ ...plain, script: { ...script, description: "Grand total" } }), { ...base, descriptionText: "Grand total" });
+  // A stored display equation that fits on one line wins over the description.
+  assert.deepEqual(fieldSummaryInfo({ ...plain, script: { ...script, description: "Grand total", displayEquation: "price * quantity" } }), {
+    ...base, formulaPreview: "price * quantity",
+  });
+  assert.equal(fieldDetails({ ...plain, script: { ...script, displayEquation: "price * quantity" } }).script?.readableFormula, "price * quantity");
 });
 
 test("column info summaries read validation from the column's rules", () => {

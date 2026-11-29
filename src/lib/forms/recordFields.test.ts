@@ -77,7 +77,7 @@ test("client and server scripts retain metadata and existing editability", () =>
     { name: "ServerOverridable", clientEvaluable: false, enforcement: ScriptEnforcement.Overridable, isComputed: false, overridableScript: undefined },
   ];
   const scripts: FormTableScript[] = cases.map(({ name, clientEvaluable, enforcement }, id) => ({
-    id, targetColumn: name, targetColumnType: "text", script: "value", description: "", dependencies: [],
+    id, targetColumn: name, targetColumnType: "text", script: "value", description: "", displayEquation: "", dependencies: [],
     clientEvaluable, enforcement,
   }));
   const fields = buildRecordFieldDefinitions(cases.map(({ name }) => ({ name, field_type: "text" })), undefined, undefined, scripts);

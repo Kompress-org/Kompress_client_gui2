@@ -153,7 +153,7 @@ function scriptOf(field: FieldDefinition): ScriptSummary | undefined {
   return script
     ? {
       script: script.script, clientEvaluable: script.clientEvaluable, description: script.description,
-      formulaPreview: uncutFormulaPreview(script.script), inputs: script.dependencies.map(scriptDependencyName),
+      formulaPreview: uncutFormulaPreview(script.displayEquation || script.script), inputs: script.dependencies.map(scriptDependencyName),
     }
     : undefined;
 }
@@ -161,15 +161,15 @@ function scriptOf(field: FieldDefinition): ScriptSummary | undefined {
 const SUMMARY_INPUTS_SHOWN = 4;
 
 /**
- * What the one-line summary says about a column's script: the author's
- * description, else the readable formula, else the columns it reads. Never
- * raw script cut short.
+ * What the one-line summary says about a column's script: the readable
+ * formula (the stored display equation when it fits on one line), else the
+ * author's description, else the columns it reads. Never raw script cut short.
  */
 function scriptSummaryText(script: ScriptSummary | undefined): Pick<FieldSummaryInfo, "descriptionText" | "formulaPreview"> {
   if (!script) return {};
+  if (script.formulaPreview) return { formulaPreview: script.formulaPreview };
   const description = script.description.replace(/\s+/g, " ").trim();
   if (description) return { descriptionText: description };
-  if (script.formulaPreview) return { formulaPreview: script.formulaPreview };
   const inputs = [...new Set(script.inputs)];
   if (inputs.length === 0) return {};
   const shown = inputs.slice(0, SUMMARY_INPUTS_SHOWN).join(", ");
@@ -419,7 +419,9 @@ export function fieldDetails(field: FieldDefinition): FieldDetails {
     editability: kind === "plain" || kind === "link-lookup" || kind === "link-copied" ? "editable"
       : kind === "script-overridable" ? "auto-editable" : "read-only",
     ...(script ? { script: {
-      script: script.script, description: script.description,
+      script: script.script,
+      ...(script.displayEquation ? { readableFormula: script.displayEquation } : {}),
+      description: script.description,
       clientEvaluable: script.clientEvaluable, overridable: isOverridableScript(script),
     } } : {}),
     ...(field.isLink ? { link: { table: field.linkTargetTable ?? "", mode: field.linkMode === LinkMode.Copied ? LinkMode.Copied : LinkMode.Lookup } } : {}),

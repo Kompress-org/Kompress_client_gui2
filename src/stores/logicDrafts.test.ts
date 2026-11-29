@@ -7,7 +7,7 @@ test("navigation and table changes preserve independent logic drafts", () => {
   const store = useLogicDrafts.getState();
   const scope = "draft-navigation-test";
   store.selectTable(scope, "main.orders");
-  const draft = { script: "(+ @amount 1)", description: "Keep me", targetColumn: "total", editingScriptId: 12, enforcement: ScriptEnforcement.Overridable };
+  const draft = { script: "(+ @amount 1)", description: "Keep me", displayEquation: "amount + 1", targetColumn: "total", editingScriptId: 12, enforcement: ScriptEnforcement.Overridable };
   store.updateDraft(scope, "main.orders", () => ({ ...draft }));
   store.selectTable(scope, "main.products");
   store.updateDraft(scope, "main.products", (draft) => ({ ...draft, script: "@price" }));
