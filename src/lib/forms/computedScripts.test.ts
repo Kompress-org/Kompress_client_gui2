@@ -10,7 +10,7 @@ import { ScriptEnforcement } from "../scriptEnforcement.ts";
 const { clearDependentScriptFields } = loadSource("lib/forms/scripts") as typeof import("./scripts.ts");
 
 const scripts: FormTableScript[] = [{
-  id: 1, targetColumn: "total", targetColumnType: "INT", script: "(+ @amount 1)", description: "",
+  id: 1, targetColumn: "total", targetColumnType: "INT", script: "(+ @amount 1)", description: "", displayEquation: "",
   clientEvaluable: true, enforcement: 0,
   dependencies: [{ targetTable: "invoice", linkColumn: "", nameInScript: "invoice", kind: { kind: "columnAccess", column: "amount" } }],
 }];

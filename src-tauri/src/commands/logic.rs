@@ -173,6 +173,7 @@ pub async fn post_table_script(
     use common::proto::komp_ac::table_script::ScriptEnforcement;
     if let Some(fields) = payload.as_object_mut() {
         fields.entry("enforcement").or_insert_with(|| (ScriptEnforcement::Strict as i32).into());
+        fields.entry("display_equation").or_insert_with(|| String::new().into());
     }
     let req: common::proto::komp_ac::table_script::PostTableScriptRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;

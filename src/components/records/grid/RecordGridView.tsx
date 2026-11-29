@@ -1,7 +1,7 @@
 import { AccountNumber } from "@/components/accounting/AccountNumber";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/lib/temporal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AgGridReact } from "ag-grid-react";
+import { AgGridReact, type CustomInnerHeaderProps } from "ag-grid-react";
 import {
   AllCommunityModule,
   ModuleRegistry,
@@ -12,23 +12,17 @@ import {
   type RowClickedEvent,
   type SuppressKeyboardEventParams,
 } from "ag-grid-community";
-import { Columns3, ExternalLink, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { ExternalLink, Plus, Search, SlidersHorizontal } from "lucide-react";
 
 import { linkDisplayValue } from "@/lib/forms/linkSuggestions";
 import { recordResolvedLinks } from "@/lib/forms/linkVersions";
 import { saveOperation, type SaveOperation } from "@/lib/forms/saveOperation";
-import { api } from "@/api/tauri";
+import { api, type ColumnInfo } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { CurrencySourceNotice } from "@/components/records/CurrencySourceNotice";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/lib/forms/moneyLayout";
@@ -48,6 +42,10 @@ import { recordScriptPreviewBridge } from "@/lib/forms/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/lib/forms/semantics";
 import { ensureRustChecks } from "@/lib/forms/fieldChecks";
 import type { FieldDefinition } from "@/lib/forms/state";
+import { fieldSummaryInfo, fieldTagInfo, type FieldTagInfo } from "@/lib/forms/fieldInfo";
+import { FieldSummary } from "@/components/records/FieldSummary";
+import { FieldDetailsPopover } from "@/components/records/FieldInspectorCard";
+import { RecordColumnsMenu } from "@/components/records/RecordColumnsMenu";
 import {
   buildFormValidationSet,
   validateFieldValue,
@@ -78,6 +76,7 @@ export type RecordGridMetadata = {
   details: any;
   scripts: FormTableScript[];
   rawValidations: FieldValidation[];
+  columnInfo: ColumnInfo[];
 };
 
 type Props = {
@@ -154,6 +153,16 @@ function recordDataFromHit(hit: any): Record<string, unknown> {
     }
   }
   return raw?.data && typeof raw.data === "object" ? raw.data : raw;
+}
+
+/** Column name with its origin tag; the grid keeps its own sort and menu around it. */
+function RecordGridHeaderLabel({ displayName, tag }: CustomInnerHeaderProps & { tag?: FieldTagInfo | null }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="min-w-0 truncate">{displayName}</span>
+      {tag && <span className="record-field-tag" data-tone={tag.tone}>{tag.label}</span>}
+    </span>
+  );
 }
 
 /** Where a row keeps what its link column's row is called, beside the id it stores. */
@@ -263,6 +272,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const [cellErrors, setCellErrors] = useState<Map<string, string>>(new Map());
   const [rowErrors, setRowErrors] = useState<Map<string, string>>(new Map());
   const [selectedKey, setSelectedKey] = useState("");
+  const [focusedFieldKey, setFocusedFieldKey] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -400,7 +410,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         metadataFetched = true;
         const handed = initialMetadataRef.current;
         initialMetadataRef.current = undefined;
-        const { structure, details, scripts, rawValidations, complete } = !refreshMetadata && handed?.profile === profile && handed.table === table
+        const { structure, details, scripts, rawValidations, columnInfo, complete } = !refreshMetadata && handed?.profile === profile && handed.table === table
           ? { ...handed, complete: true }
           : await fetchTableMetadata(session, schemaRevisionAtStart, profile, profile, table, { force: refreshMetadata });
         const columns: any[] = structure?.columns ?? structure?.table_structure?.columns ?? [];
@@ -411,7 +421,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             .filter((column: any) => !!(column.quantity_ledger ?? column.quantityLedger) || !!behaviors[column.name]?.generated_from?.includes("."))
             .map((column: any) => column.name),
         );
-        const nextFields = layOutMoneyFields(buildRecordFieldDefinitions(columns, details, table, scripts).filter((field) => !field.childReference).map((field) => protectedFields.has(field.dataKey)
+        const nextFields = layOutMoneyFields(buildRecordFieldDefinitions(columns, details, table, scripts, columnInfo).filter((field) => !field.childReference).map((field) => protectedFields.has(field.dataKey)
           ? { ...field, isComputed: true, displayName: `${field.originalDisplayName} ${tr("gui-auto")}` }
           : field), structure);
         const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;
@@ -558,9 +568,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       const validationIndex = fieldIndexByKey.get(field.dataKey) ?? -1;
       const choices = field.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validations[validationIndex]) ?? (field.companySource ? ["", ...field.companySource.options.map((option) => option.value)] : field.currencyChoice ? ["", ...currencyCodes] : null);
       const references = field.catalogReference ? catalogReferenceChoices(pricingCatalog.tables, field.catalogReference) : null;
+      const tag = fieldTagInfo(field);
       return {
         field: field.dataKey,
         headerName: field.originalDisplayName,
+        ...(tag ? { headerTooltip: tag.title, headerComponentParams: { innerHeaderComponent: RecordGridHeaderLabel, innerHeaderComponentParams: { tag } } } : {}),
         ...(field.fixedCurrency ? { valueGetter: () => field.fixedCurrency } : {}),
         hide: hiddenColumns.has(field.dataKey),
         minWidth: type.includes("text") ? 180 : 130,
@@ -847,6 +859,33 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);
+  const focusedFieldIndex = focusedFieldKey === null ? -1 : fieldIndexByKey.get(focusedFieldKey) ?? -1;
+  const focusedField = focusedFieldIndex < 0 ? null : fields[focusedFieldIndex] ?? null;
+  const focusedOverride = focusedField && selectedRow ? gridScriptOverrides(selectedRow)[focusedField.dataKey] : undefined;
+  const focusedSummary = focusedField && fieldSummaryInfo(focusedField, {
+    override: hasVisibleScriptOverride(focusedOverride) ? focusedOverride : null,
+  });
+  const selectedValuesByKey = selectedRow ? Object.fromEntries(fields.map((field) => [field.dataKey, selectedRow[field.dataKey] ?? ""])) : undefined;
+  const selectedLinkLabels = selectedRow ? Object.fromEntries(fields.flatMap((field) => selectedRow[linkLabelKey(field.dataKey)] ? [[field.dataKey, selectedRow[linkLabelKey(field.dataKey)]!]] : [])) : undefined;
+  const selectedModifiedKeys = selectedRow && dirtyKeys.has(selectedRow.__key)
+    ? new Set(gridUserChangedFields(selectedRow, baselineRef.current.get(selectedRow.__key) ?? blankRow(selectedRow.__key, fields), fields).map((field) => field.dataKey))
+    : undefined;
+  // Moves the grid's cursor to a column on the focused row, showing the column first when it is hidden.
+  const focusGridColumn = (dataKey: string) => {
+    const api = gridRef.current?.api;
+    if (!api) return;
+    setHiddenColumns((previous) => {
+      if (!previous.has(dataKey)) return previous;
+      const next = new Set(previous);
+      next.delete(dataKey);
+      return next;
+    });
+    const rowIndex = api.getFocusedCell()?.rowIndex ?? 0;
+    window.setTimeout(() => {
+      api.ensureColumnVisible(dataKey);
+      api.setFocusedCell(rowIndex, dataKey);
+    });
+  };
   useEffect(() => onSelectedRecordChange(selectedRow?.__id ?? ""), [onSelectedRecordChange, selectedRow?.__id]);
   const insertAtEndRef = useRef<boolean | null>(null);
   // Save and discard keys do what the footer's buttons do.
@@ -946,30 +985,15 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           </Button>
         </form>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8">
-              <Columns3 />
-              {" "}
-              {tr("record-grid-columns")}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-h-80 w-56">
-            {fields.map((field) => (
-              <DropdownMenuCheckboxItem
-                key={field.dataKey}
-                checked={!hiddenColumns.has(field.dataKey)}
-                onCheckedChange={(checked) => setHiddenColumns((previous) => {
-                  const next = new Set(previous);
-                  if (checked) next.delete(field.dataKey); else next.add(field.dataKey);
-                  return next;
-                })}
-              >
-                {field.originalDisplayName}
-              </DropdownMenuCheckboxItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <RecordColumnsMenu fields={fields} triggerClassName="h-8"
+          hiddenColumns={hiddenColumns}
+          onToggleColumn={(dataKey, visible) => setHiddenColumns((previous) => {
+            const next = new Set(previous);
+            if (visible) next.delete(dataKey); else next.add(dataKey);
+            return next;
+          })}
+          activeDataKey={focusedField?.dataKey}
+          onSelectField={(index) => { const field = fields[index]; if (field) focusGridColumn(field.dataKey); }} />
 
         <Button
           variant="outline"
@@ -1043,6 +1067,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           onCellFocused={(event: CellFocusedEvent<GridRow>) => {
             const key = event.rowIndex === null ? undefined : event.api.getDisplayedRowAtIndex(event.rowIndex)?.data?.__key;
             if (key) setSelectedKey(key);
+            const colId = typeof event.column === "string" ? event.column : event.column?.getColId() ?? null;
+            setFocusedFieldKey(colId === "__rowNumber" || colId === "__id" ? null : colId);
           }}
           getRowClass={(params) => {
             if (!params.data) return undefined;
@@ -1068,6 +1094,15 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           <span className="font-medium text-warning-text">
             {tr("record-grid-modified", { count: dirtyKeys.size })}
           </span>
+        )}
+        {focusedField && focusedSummary && (
+          <>
+            <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.columnInfo?.script?.script} />
+            <FieldDetailsPopover field={focusedField} fields={fields}
+              valuesByKey={selectedValuesByKey} linkDisplayByKey={selectedLinkLabels} modifiedKeys={selectedModifiedKeys}
+              override={hasVisibleScriptOverride(focusedOverride) ? focusedOverride : null}
+              onJumpToField={focusGridColumn} />
+          </>
         )}
         <div className="ml-auto flex items-center gap-1.5">
           <RefreshButton

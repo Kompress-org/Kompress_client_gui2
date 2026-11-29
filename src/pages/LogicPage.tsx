@@ -96,7 +96,7 @@ export default function LogicPage() {
   const scope = JSON.stringify([auth.serverId, auth.userId]);
   const saved = useLogicDrafts((state) => state.scopes[scope]);
   const selectedTable = ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "";
-  const { targetColumn, script, description, enforcement, editingScriptId } = saved?.drafts[selectedTable] ?? logicDraft(scope, selectedTable);
+  const { targetColumn, script, description, displayEquation, enforcement, editingScriptId } = saved?.drafts[selectedTable] ?? logicDraft(scope, selectedTable);
   function setField<K extends keyof LogicDraft>(key: K, value: SetStateAction<LogicDraft[K]>) {
     useLogicDrafts.getState().updateDraft(scope, selectedTable, (draft) => ({
       ...draft, [key]: typeof value === "function" ? value(draft[key]) : value,
@@ -105,6 +105,7 @@ export default function LogicPage() {
   const setTargetColumn = (value: SetStateAction<string>) => setField("targetColumn", value);
   const setScript = (value: SetStateAction<string>) => setField("script", value);
   const setDescription = (value: SetStateAction<string>) => setField("description", value);
+  const setDisplayEquation = (value: SetStateAction<string>) => setField("displayEquation", value);
   const setEditingScriptId = (value: SetStateAction<number | null>) => setField("editingScriptId", value);
   const [columns, setColumns] = useState<EditorColumn[]>([]);
   const [columnsError, setColumnsError] = useState("");
@@ -241,7 +242,8 @@ export default function LogicPage() {
   }, [session, selectedTable, metadataProfile, scope, linkedProfile, linkedTable, linkedColumn]);
 
   function editScript(item: FormTableScript) {
-    if ((script.length || description.length) && (script !== item.script || description !== item.description || targetColumn !== item.targetColumn)) {
+    if ((script.length || description.length || displayEquation.length)
+      && (script !== item.script || description !== item.description || displayEquation !== item.displayEquation || targetColumn !== item.targetColumn)) {
       setPendingDiscard(item);
       return;
     }
@@ -249,12 +251,12 @@ export default function LogicPage() {
   }
 
   function loadScriptIntoEditor(item: FormTableScript) {
-    setTargetColumn(item.targetColumn); setScript(item.script); setDescription(item.description); setField("enforcement", item.enforcement); setEditingScriptId(item.id || null); setError(""); setOk("");
+    setTargetColumn(item.targetColumn); setScript(item.script); setDescription(item.description); setDisplayEquation(item.displayEquation); setField("enforcement", item.enforcement); setEditingScriptId(item.id || null); setError(""); setOk("");
     document.getElementById("steel-editor")?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
   function clearEditor() {
-    setScript(""); setDescription(""); setField("enforcement", ScriptEnforcement.Strict); setEditingScriptId(null); setError(""); setOk("");
+    setScript(""); setDescription(""); setDisplayEquation(""); setField("enforcement", ScriptEnforcement.Strict); setEditingScriptId(null); setError(""); setOk("");
     setTargetColumn((current) => columns.some((column) => column.name === current) ? current : (columns[0]?.name ?? ""));
   }
 
@@ -290,6 +292,7 @@ export default function LogicPage() {
         target_column: column,
         script: expanded,
         description: description.trim(),
+        display_equation: displayEquation.trim(),
         enforcement,
       });
       if (!session.isCurrent()) return;
@@ -394,6 +397,11 @@ export default function LogicPage() {
                         {"— "}
                         {item.description}
                       </span>
+                    )}
+                    {item.displayEquation && (
+                      <code className="min-w-0 max-w-full truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs" title={item.displayEquation}>
+                        {item.displayEquation}
+                      </code>
                     )}
                     {editingScriptId === item.id && item.id ? (
                       <Badge>{tr("gui-editing")}</Badge>
@@ -534,13 +542,24 @@ export default function LogicPage() {
                 id="logic-description"
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
-                placeholder={tr("gui-optional-purpose-or-maintenance-note")}
+                placeholder={tr("logic-description-placeholder")}
+                disabled={busy}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="logic-display-equation">{tr("logic-display-equation")}</Label>
+              <Input
+                id="logic-display-equation"
+                className="font-mono"
+                value={displayEquation}
+                onChange={(event) => setDisplayEquation(event.target.value)}
+                placeholder={tr("logic-display-equation-placeholder")}
                 disabled={busy}
               />
             </div>
             <Separator />
             <div className="flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => { if (script.length || description.length) setPendingDiscard("clear"); else clearEditor(); }} disabled={busy}>
+              <Button type="button" variant="outline" onClick={() => { if (script.length || description.length || displayEquation.length) setPendingDiscard("clear"); else clearEditor(); }} disabled={busy}>
                 {tr("grants-clear")}
               </Button>
               <Button

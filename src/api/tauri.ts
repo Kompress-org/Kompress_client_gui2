@@ -1,6 +1,106 @@
 import type { ScriptEnforcement } from "../lib/protocolEnums";
 export { ScriptEnforcement, parseScriptEnforcement } from "../lib/protocolEnums";
 
+/** Mirrors `komp_app::field_info::FieldOriginKind`. */
+export type ColumnOriginKind =
+  | "link_lookup" | "link_copied" | "linked_value" | "script_strict" | "script_overridable"
+  | "child_reference" | "ledger" | "fx" | "read_only" | "plain";
+
+/** Mirrors `komp_app::field_info::FieldFilterCategory`. */
+export type ColumnFilterCategory = "editable" | "links" | "formulas" | "system";
+
+/** Mirrors `komp_app::field_info::FieldEditability`. */
+export type ColumnEditability = "editable" | "auto_editable" | "read_only" | "locked";
+
+/** Mirrors `komp_app::field_info::ColumnLinkMode`. */
+export type ColumnLinkMode = "lookup" | "copied";
+
+/** Mirrors `common::script_operations::AggregateOperation`. */
+export type ColumnAggregateOperation = "sum" | "min" | "max" | "count" | "count_distinct" | "any" | "all" | "count_rows" | "exists";
+
+/** Mirrors `common::script_operations::LedgerEffectOperation`. */
+export type ColumnLedgerEffectOperation = "add" | "sub" | "boolean" | "enum";
+
+/** Mirrors `komp_app::field_info::ScriptInputKind`. */
+export type ScriptInputKind =
+  | { kind: "this_row"; column: string }
+  | { kind: "linked_column"; link_column: string; target_table: string; column: string }
+  | { kind: "related_aggregate"; operation: ColumnAggregateOperation; via_table: string; column: string | null }
+  | { kind: "quantity_effect"; operation: ColumnLedgerEffectOperation; target_table: string; column: string };
+
+/** Mirrors `komp_app::field_info::LinkedValueSource`. */
+export type LinkedValueSource = {
+  link_column: string;
+  source_column: string;
+  source_table: string | null;
+  mode: ColumnLinkMode | null;
+};
+
+/** Mirrors `komp_app::field_info::ChildReferenceInfo`. */
+export type ChildReferenceInfo = { profile: string; table: string; link_column: string };
+
+/** Mirrors `komp_app::field_info::ColumnScriptInfo`. */
+export type ColumnScriptInfo = {
+  id: number;
+  script: string;
+  readable_formula: string;
+  formula_preview: string;
+  description: string;
+  client_evaluable: boolean;
+  overridable: boolean;
+  inputs: ScriptInputKind[];
+};
+
+/** Mirrors `komp_app::field_info::ColumnValidationRules`. */
+export type ColumnValidationRules = {
+  required: boolean;
+  required_by: string[];
+  locked: boolean;
+  min_length: number | null;
+  max_length: number | null;
+  has_pattern: boolean;
+  pattern_description: string | null;
+  allowed_values: string[];
+  mask_pattern: string | null;
+  external_validation: boolean;
+};
+
+/** Mirrors `komp_app::field_info::ColumnCarryRule`. */
+export type ColumnCarryRule =
+  | { rule: "copy"; source_column: string | null }
+  | { rule: "increment"; source_column: string | null }
+  | { rule: "sticky" }
+  | { rule: "today" }
+  | { rule: "clear" };
+
+/** Mirrors `komp_app::field_info::BooleanLedgerOperator`. */
+export type ColumnBooleanLedgerOperator = "any" | "all";
+
+/** Mirrors `komp_app::field_info::ColumnInfo`: everything the record form and grid show about one column. */
+export type ColumnInfo = {
+  name: string;
+  declared_type: string;
+  storage_type: string | null;
+  origin: ColumnOriginKind;
+  filter_category: ColumnFilterCategory;
+  editability: ColumnEditability;
+  link_target: string | null;
+  link_mode: ColumnLinkMode | null;
+  coupled_linked_columns: string[];
+  linked_value: LinkedValueSource | null;
+  script: ColumnScriptInfo | null;
+  used_by: string[];
+  child_reference: ChildReferenceInfo | null;
+  unique: boolean;
+  rounded: boolean;
+  quantity_ledger: boolean;
+  boolean_ledger: ColumnBooleanLedgerOperator | null;
+  fixed_currency: string | null;
+  conversion_inputs: string[];
+  validation: ColumnValidationRules | null;
+  carry: ColumnCarryRule | null;
+};
+
 export type ScriptOverrideWarning = {
   column: string;
   expected_value: string;
@@ -452,6 +552,9 @@ export const api = {
   getTableStructure: (profileName: string, tableName: string) => invoke<any>("get_table_structure", { profileName, tableName }),
   followCurrencySource: (profileName: string, tableName: string, currencyColumn: string, linkValue: string, isAccountNumber: boolean, storedLink: string, storedCurrency: string, paired: string, fill: "Unspecified" | "Manual" | "DefaultFromSource" | "LockedToSource", currentCurrency: string, amountsHeld: boolean) => invoke<FollowedCurrency>("follow_currency_source", { profileName, tableName, currencyColumn, linkValue, isAccountNumber, storedLink, storedCurrency, paired, fill, currentCurrency, amountsHeld }),
   getProfileDetails: (profileName: string) => invoke<any>("get_profile_details", { profileName }),
+  /** Columns described by `komp_app::field_info`; the structure and definitions come from `metadataProfileName` when given. */
+  getTableColumnInfo: (profileName: string, tableName: string, metadataProfileName?: string) =>
+    invoke<ColumnInfo[]>("get_table_column_info", { profileName, tableName, metadataProfileName }),
 
   getLastRecord: (profileName: string, tableName: string, navigationMode: "id" | "position") => invoke<any>("get_last_record", { profileName, tableName, navigationMode }),
   getRecord: (profileName: string, tableName: string, id: RecordId) => invoke<any>("get_record", { profileName, tableName, id: wireRecordId(id) }),
@@ -685,7 +788,7 @@ export const api = {
   getTableScripts: (profileName: string, tableName: string) => invoke<any>("get_table_scripts", { profileName, tableName }),
   completeLogicReferences: (source: string, cursor: number, context: ReferenceContext) => invoke<ReferenceCompletion | null>("complete_logic_references", { source, cursor, context }),
   expandLogicReferences: (script: string, currentTable: string) => invoke<string>("expand_logic_references", { script, currentTable }),
-  postTableScript: (payload: { table_definition_id: number; target_column: string; script: string; description: string; enforcement?: ScriptEnforcement }) => invoke<any>("post_table_script", { payload }),
+  postTableScript: (payload: { table_definition_id: number; target_column: string; script: string; description: string; display_equation?: string; enforcement?: ScriptEnforcement }) => invoke<any>("post_table_script", { payload }),
   getTableValidation: (profileName: string, tableName: string) => invoke<any>("get_table_validation", { profileName, tableName }),
   updateFieldValidation: (profileName: string, tableName: string, dataKey: string, validation: any) => invoke<any>("update_field_validation", { profileName, tableName, dataKey, validation }),
   upsertRule: (payload: any) => invoke<any>("upsert_rule", { payload }),

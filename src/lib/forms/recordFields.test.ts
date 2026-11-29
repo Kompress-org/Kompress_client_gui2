@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { ColumnInfo } from "../../api/tauri.ts";
 import { loadSource } from "../../test/loadSource.ts";
 
 const { buildRecordFieldDefinitions } = loadSource("lib/forms/recordFields") as typeof import("./recordFields.ts");
@@ -53,4 +54,19 @@ test("LINK fields carry the structure mode for forms and grids", () => {
   const columns = [0, 1].map((link_mode) => ({ name: `Link${link_mode}`, field_type: "link(customers)", link_target: "customers", link_mode }));
   const fields = buildRecordFieldDefinitions(columns);
   assert.deepEqual(fields.map((field) => field.linkMode), [0, 1]);
+});
+
+test("buildRecordFieldDefinitions attaches komp_app columnInfo by column name", () => {
+  const info: ColumnInfo = {
+    name: "Amount", declared_type: "money", storage_type: "NUMERIC", origin: "plain", filter_category: "editable",
+    editability: "editable", link_target: null, link_mode: null, coupled_linked_columns: [], linked_value: null,
+    script: null, used_by: [], child_reference: null, unique: false, rounded: true, quantity_ledger: false,
+    boolean_ledger: null, fixed_currency: null, conversion_inputs: [], validation: null, carry: null,
+  };
+  const [amount, note] = buildRecordFieldDefinitions(
+    [{ name: "Amount", field_type: "money" }, { name: "Note", field_type: "text" }],
+    undefined, undefined, [], [info],
+  );
+  assert.deepEqual(amount.columnInfo, info);
+  assert.equal(note.columnInfo, undefined);
 });

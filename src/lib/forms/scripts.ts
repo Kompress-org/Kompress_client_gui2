@@ -26,6 +26,7 @@ export type FormTableScript = {
   targetColumnType: string;
   script: string;
   description: string;
+  displayEquation: string;
   dependencies: FormScriptDependency[];
   clientEvaluable: boolean;
   enforcement: ScriptEnforcement;
@@ -73,6 +74,7 @@ export function formScriptsFromResponse(scripts: unknown): FormTableScript[] {
       targetColumnType: value.target_column_type ?? value.targetColumnType ?? "",
       script: value.script ?? "",
       description: value.description ?? "",
+      displayEquation: value.display_equation ?? value.displayEquation ?? "",
       dependencies: deps,
       clientEvaluable,
       enforcement: parseScriptEnforcement(value.enforcement),

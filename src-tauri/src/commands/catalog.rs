@@ -383,3 +383,65 @@ fn add_linked_value_sources(
     }
     Ok(())
 }
+
+/// What each column of the table is, worked out by `komp_app::field_info` so
+/// the GUI never classifies a column on its own. Scripts and validations come
+/// from `profile_name`; the structure and table definitions from
+/// `metadata_profile_name` when given. A table whose scripts or validations
+/// the user may not read is described without them.
+#[tauri::command]
+pub async fn get_table_column_info(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    metadata_profile_name: Option<String>,
+) -> Result<Vec<komp_app::field_info::ColumnInfo>, String> {
+    let (channel, token) = {
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let metadata_profile = metadata_profile_name.unwrap_or_else(|| profile_name.clone());
+    let mut details_client = client.clone();
+    let mut scripts_client = client.clone();
+    let mut validation_client = client.clone();
+    let (structure, details, scripts, validations) = tokio::join!(
+        state.fetch_table_structure(&mut client, &metadata_profile, &table_name),
+        details_client.get_profile_details(metadata_profile.clone()),
+        scripts_client.get_table_scripts(profile_name.clone(), table_name.clone()),
+        validation_client.get_table_validation(profile_name, table_name.clone()),
+    );
+    let structure = structure?;
+    let details = details.map_err(crate::commands::command_error)?;
+    let scripts = match scripts {
+        Ok(response) => {
+            komp_app::scripts::scripts_from_response(response).map_err(crate::commands::command_error)?
+        }
+        Err(error) if is_permission_denied(&error) => Vec::new(),
+        Err(error) => return Err(crate::commands::command_error(error)),
+    };
+    let validations = match validations {
+        Ok(response) => response.fields,
+        Err(error) if is_permission_denied(&error) => Vec::new(),
+        Err(error) => return Err(crate::commands::command_error(error)),
+    };
+    komp_app::field_info::build_table_column_info(
+        &table_name,
+        &structure,
+        &details.tables,
+        &scripts,
+        &validations,
+    )
+    .map_err(crate::commands::command_error)
+}
+
+fn is_permission_denied(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<tonic::Status>()
+            .is_some_and(|status| status.code() == tonic::Code::PermissionDenied)
+    })
+}

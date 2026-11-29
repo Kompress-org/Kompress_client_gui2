@@ -60,6 +60,10 @@ import {
   hasUnsavedChangesBeyondFilterLock,
 } from "@/lib/forms/state";
 import { type FormTableScript, clearDependentScriptFields, isStrictScript } from "@/lib/forms/scripts";
+import { fieldSummaryInfo, fieldTagInfo, linkedFieldSource } from "@/lib/forms/fieldInfo";
+import { FieldSummary } from "@/components/records/FieldSummary";
+import { FieldDetailsPopover } from "@/components/records/FieldInspectorCard";
+import { RecordColumnsMenu } from "@/components/records/RecordColumnsMenu";
 import { useComputedScripts } from "@/lib/forms/useComputedScripts";
 import { SCRIPT_RECOMPUTE_DELAY } from "@/lib/forms/computedScripts";
 import { carryFieldsFor, carrySourceValues } from "@/lib/forms/carryMappings";
@@ -120,7 +124,6 @@ type FieldView = {
   displayValue: string;
   diagnostic: string;
   diagnosticLevel: "error" | "warning" | "";
-  details: string;
   facts: Array<[string, string]>;
   modified: boolean;
   isBoolean: boolean;
@@ -226,12 +229,12 @@ function hydrateLoadedRecord(
   navigationMode: NavigationMode, exactRecordId: string | undefined, requestedVersion: number | undefined,
   linkRecords: PrefetchedTableOpen["linkRecords"] | null,
 ) {
-  const { structure, details, scripts, rawValidations } = metadata;
+  const { structure, details, scripts, rawValidations, columnInfo } = metadata;
   const row = loaded.row ?? loaded.data ?? loaded;
   const data: Record<string, string> = row?.data ?? row ?? {};
   const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
   // The link field already shows all its display columns, so they get no rows of their own here.
-  const defs = layOutMoneyFields(buildRecordFieldDefinitions(cols, details, table, scripts).filter((def) => !def.dataKey.startsWith("__link_display_")), structure);
+  const defs = layOutMoneyFields(buildRecordFieldDefinitions(cols, details, table, scripts, columnInfo).filter((def) => !def.dataKey.startsWith("__link_display_")), structure);
   // Build per-field validation map and store for pre-save checks
   const validationSet = buildFormValidationSet(defs, rawValidations);
 
@@ -1222,7 +1225,6 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           : formatFieldValue(value, def.dataType) || "—",
         diagnostic,
         diagnosticLevel,
-        details: tr("record-field-details", { type: def.fieldType || def.dataType, link: def.isLink ? ` → ${def.linkTargetTable}` : "", auto: def.isComputed ? tr("record-field-auto-suffix") : "", validated: validation ? tr("record-field-validated-suffix") : "" }),
         facts,
         modified,
         isBoolean,
@@ -2738,7 +2740,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     // The grid starts from the metadata the form already has, when both read the same profile.
     const cached = metadataRef.current;
     const gridMetadata: RecordGridMetadata | undefined = cached?.key === JSON.stringify([profile, metadataProfile, table]) && metadataProfile === profile
-      ? { profile, table, structure: cached.structure, details: cached.details, scripts: cached.scripts, rawValidations: cached.rawValidations }
+      ? { profile, table, structure: cached.structure, details: cached.details, scripts: cached.scripts, rawValidations: cached.rawValidations, columnInfo: cached.columnInfo }
       : undefined;
     return (
       <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"}>
@@ -2809,7 +2811,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const modeIndex = form.fields.findIndex((field) => field.dataKey === "mode");
   const fxHelp = fxHelpKey(table ?? "", form.fields[active], modeIndex < 0 ? "" : form.values[modeIndex] ?? "");
   const pricingNotice = pricing.setupError || (editing ? pricing.previewError : "");
-  const noticeCount = newerLinkedValues(form).length + (fxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
+  const newerLinks = newerLinkedValues(form);
+  const staleLinkColumns = new Set(newerLinks.map((link) => link.linkColumn));
+  const noticeCount = newerLinks.length + (fxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
   const barError = error || computedScriptError;
   const barMode = confirmDelete || confirmSaveVersion ? "confirm" : (filterEntry ? filterEditing : editing) ? "edit" : dirty ? "unsaved" : "read";
   const barStatus = barError ? barError
@@ -2840,6 +2844,43 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   } : null;
   barConfirmRef.current = barConfirm;
   const activeField = fieldViews[active];
+  const activeOverride = activeField && form.scriptOverrides?.[activeField.def.dataKey];
+  const activeLinkColumn = activeField && (activeField.def.isLink ? activeField.def.dataKey : activeField.def.linkedValue?.linkColumn);
+  const activeSummary = activeField && fieldSummaryInfo(activeField.def, {
+    override: hasVisibleScriptOverride(activeOverride) ? activeOverride : null,
+    resolvedLink: activeField.def.isLink ? form.resolvedLinks?.[activeField.def.dataKey] : null,
+    hasNewerLink: !!activeLinkColumn && staleLinkColumns.has(activeLinkColumn),
+    filterLocked: activeField.filterLocked,
+  });
+  const canResetOverride = (f: FieldView) => hasVisibleScriptOverride(form.scriptOverrides?.[f.def.dataKey])
+    && !viewingSavedVersion && (form.id ? recordAccess.canUpdate : recordAccess.canInsert) && !f.filterLocked;
+  const resetFieldOverride = (index: number) => {
+    setForm((current) => {
+      if (!current) return current;
+      const next = { ...current, values: [...current.values] };
+      resetScriptOverride(next, index);
+      clearDependentScriptFields(next, index, tableScriptsRef.current);
+      recomputeUnsavedChanges(next);
+      return next;
+    });
+    setConflictReady(false);
+  };
+  // Moves the cursor to a column the way clicking it does.
+  const selectFieldAt = (index: number) => {
+    const f = fieldViews[index];
+    if (!f) return;
+    if (editing && fieldEditing !== null && (f.def.isComputed || f.filterLocked)) return;
+    if (fieldEditing !== null && fieldEditing !== f.index) finishFieldEdit();
+    setActive(f.index);
+    setStatusHint("");
+    if (editing) beginFieldEdit(f);
+  };
+  const selectFieldByKey = (dataKey: string) => selectFieldAt(form.fields.findIndex((field) => field.dataKey === dataKey));
+  const fieldValuesByKey = Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""]));
+  const fieldLinkDisplayByKey = Object.fromEntries(fieldViews.flatMap((f) => f.linkDisplay === undefined ? [] : [[f.def.dataKey, f.linkDisplay]]));
+  const modifiedFieldKeys = new Set(fieldViews.filter((f) => f.modified).map((f) => f.def.dataKey));
+  const newerLinksByColumn = Object.fromEntries(newerLinks.map((link) => [link.linkColumn, link]));
+  const activeNewerLinkColumn = activeField && (activeField.def.isLink ? activeField.def.dataKey : linkedFieldSource(activeField.def)?.linkColumn);
   const position = !editing && canvasPosition?.rowId === canvasRowId ? canvasPosition : null;
   const selection = position?.field === active ? position.selection : null;
   const anchorField = selection?.anchorField ?? active;
@@ -2856,6 +2897,15 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && <Button variant="ghost" size="sm" className="h-7" onClick={() => leaveRecord(-1)}><ArrowLeft />{tr("reports-back-report", { report: reportReturn.title })}</Button>}
         <h1 className="min-w-0 truncate text-sm font-semibold">{titleText}</h1>
         {carrySettings}
+        <RecordColumnsMenu fields={form.fields}
+          activeDataKey={activeField?.def.dataKey} onSelectField={selectFieldAt}
+          valuesByKey={fieldValuesByKey} linkDisplayByKey={fieldLinkDisplayByKey} modifiedKeys={modifiedFieldKeys}
+          resolvedLinks={form.resolvedLinks} newerLinksByColumn={newerLinksByColumn} scriptOverrides={form.scriptOverrides} carry={form.carry}
+          factsByKey={Object.fromEntries(fieldViews.map((f) => [f.def.dataKey, f.facts]))}
+          onResetOverride={(dataKey) => {
+            const f = fieldViews.find((view) => view.def.dataKey === dataKey);
+            if (f && canResetOverride(f) && !busy) resetFieldOverride(f.index);
+          }} />
         {recordFilter && (
           <span className="record-filter-chip">
             <span className="min-w-0 truncate">{tr("record-filter-only", { query: recordFilterSummary(recordFilter) })}</span>
@@ -2943,6 +2993,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                       f.index === lastSelectedField ? lastSelectedCursor : Infinity)
                     : null;
                   const shownDiagnostic = visitedFields.has(f.index) ? f.diagnostic : "";
+                  const fieldTag = fieldTagInfo(f.def, { overridden: hasVisibleScriptOverride(override), stale: staleLinkColumns.has(f.def.dataKey) });
                   const problem = shownDiagnostic && <div className="record-field-diagnostic" data-level={f.diagnosticLevel} role="status">{shownDiagnostic}</div>;
                   return (
                     <div
@@ -2963,30 +3014,22 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                         <span className="min-w-0 truncate" title={f.def.originalDisplayName}>
                           {f.def.originalDisplayName}
                           {(fieldValidations[f.index]?.required || (fieldValidations[f.index]?.required_by?.length ?? 0) > 0) && <span className="ml-1 font-normal">*{(fieldValidations[f.index]?.required_by?.length ?? 0) > 0 && ` (${tr("column-required-by", { columns: fieldValidations[f.index]!.required_by!.join(", ") })})`}</span>}
-                          {f.isComputedScript && (
-                            <span className="ml-1 font-normal text-muted-foreground">
-                              {tr("gui-auto")}
-                            </span>
-                          )}
                         </span>
+                        {fieldTag && (
+                          <span className="record-field-tag" data-tone={fieldTag.tone} title={fieldTag.title}>
+                            {fieldTag.label}
+                          </span>
+                        )}
                         {hasVisibleScriptOverride(override) && (
                           <span className="shrink-0 text-xs text-warning-text" title={tr("record-script-override-detail", { expected: override!.expected!, actual: override!.actual ?? f.value })}>
                             {tr("record-script-override")}
                           </span>
                         )}
-                        {hasVisibleScriptOverride(override) && !viewingSavedVersion && (form.id ? recordAccess.canUpdate : recordAccess.canInsert) && !f.filterLocked && (
+                        {canResetOverride(f) && (
                           <button type="button" className="shrink-0 text-xs underline" disabled={busy}
                             onClick={(event) => {
                               event.stopPropagation();
-                              setForm((current) => {
-                                if (!current) return current;
-                                const next = { ...current, values: [...current.values] };
-                                resetScriptOverride(next, f.index);
-                                clearDependentScriptFields(next, f.index, tableScriptsRef.current);
-                                recomputeUnsavedChanges(next);
-                                return next;
-                              });
-                              setConflictReady(false);
+                              resetFieldOverride(f.index);
                             }}>
                             {tr("record-script-reset")}
                           </button>
@@ -3201,11 +3244,20 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
               </div>
             )}
           </div>
-          {activeField && (
+          {activeField && activeSummary && (
             <div className="record-field-hint">
-              <span className="font-medium text-foreground">{activeField.def.originalDisplayName}</span>
-              {" · "}{activeField.details}
-              {activeField.filterLocked && <>{" · "}{tr("msg-locked")}</>}
+              <span className="flex min-w-0 max-w-full items-center gap-2">
+                <FieldSummary name={activeField.def.originalDisplayName} summary={activeSummary} script={activeField.def.columnInfo?.script?.script} />
+                <FieldDetailsPopover field={activeField.def} fields={form.fields}
+                  valuesByKey={fieldValuesByKey} linkDisplayByKey={fieldLinkDisplayByKey} modifiedKeys={modifiedFieldKeys}
+                  override={hasVisibleScriptOverride(activeOverride) ? activeOverride : null}
+                  resolvedLink={activeField.def.isLink ? form.resolvedLinks?.[activeField.def.dataKey] ?? null : null}
+                  newerLink={activeNewerLinkColumn ? newerLinksByColumn[activeNewerLinkColumn] ?? null : null}
+                  filterLocked={activeField.filterLocked}
+                  carry={form.carry} facts={activeField.facts}
+                  onJumpToField={selectFieldByKey}
+                  onResetOverride={canResetOverride(activeField) && !busy ? () => resetFieldOverride(activeField.index) : undefined} />
+              </span>
               {form.id && pricing.bindings.filter((binding) => priceColumn(binding) === activeField.def.dataKey).map((binding) => <PriceDecisionDetails key={binding.id} pricing={pricing} binding={binding} />)}
             </div>
           )}

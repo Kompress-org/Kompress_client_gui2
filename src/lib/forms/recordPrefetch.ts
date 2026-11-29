@@ -1,4 +1,4 @@
-import { api } from "@/api/tauri";
+import { api, type ColumnInfo } from "@/api/tauri";
 import { accountingTables, type AccountingTable } from "@/lib/accountingWorkspace";
 import { hasMoneyConversion } from "@/lib/currencyConversion";
 import type { WorkspaceSession } from "@/lib/workspaceCache";
@@ -18,6 +18,8 @@ export type RecordMetadata = {
   details: any;
   scripts: FormTableScript[];
   rawValidations: FieldValidation[];
+  /** What `komp_app::field_info` says each column is; empty when it could not be loaded. */
+  columnInfo: ColumnInfo[];
   carry: FormStateShape["carry"];
   accountingTable: AccountingTable | undefined;
   hasConversion: boolean;
@@ -99,12 +101,13 @@ export function invalidateRecordNavigation(tablePath?: string): void {
 async function loadMetadata(session: Session, profile: string, metadataProfile: string, table: string, { force }: FetchOptions): Promise<RecordMetadata> {
   requireCurrent(session);
   let complete = true;
-  const [structure, details, scripts, validation, carryRules] = await Promise.all([
+  const [structure, details, scripts, validation, columnInfo, carryRules] = await Promise.all([
     api.getTableStructure(metadataProfile, table).catch(() => { complete = false; return { columns: [] }; }),
     (session ? session.profileDetails(metadataProfile).fetch({ force }) : api.getProfileDetails(metadataProfile))
       .catch(() => { complete = false; return null; }),
     api.getTableScripts(profile, table).catch(() => { complete = false; return { scripts: [] }; }),
     api.getTableValidation(profile, table).catch(() => { complete = false; return { fields: [] }; }),
+    api.getTableColumnInfo(profile, table, metadataProfile).catch((): ColumnInfo[] => { complete = false; return []; }),
     api.getCarryRules(profile, table),
   ]);
   requireCurrent(session);
@@ -117,6 +120,7 @@ async function loadMetadata(session: Session, profile: string, metadataProfile: 
     key: metadataKey(profile, metadataProfile, table), complete, structure, details,
     scripts: formScriptsFromResponse(scripts),
     rawValidations: validation.fields ?? validation.validations ?? [],
+    columnInfo: columnInfo ?? [],
     carry: { effective: carryRules.effective, defaults_changed: carryRules.defaults_changed },
     accountingTable: accountingTables(details, profile).find((candidate) => candidate.name === table),
     hasConversion: hasMoneyConversion(structure.columns ?? structure.table_structure?.columns ?? []),
@@ -168,9 +172,9 @@ async function loadTableOpen(session: Session, schemaRevision: number, profile: 
   ]);
   requireCurrent(session);
   const linkRecords: Record<string, any> = {};
-  const { structure, details, scripts } = metadata;
+  const { structure, details, scripts, columnInfo } = metadata;
   const columns = structure.columns ?? structure.table_structure?.columns ?? [];
-  const fields = layOutMoneyFields(buildRecordFieldDefinitions(columns, details, table, scripts)
+  const fields = layOutMoneyFields(buildRecordFieldDefinitions(columns, details, table, scripts, columnInfo)
     .filter((field) => !field.dataKey.startsWith("__link_display_")), structure);
   const form = createEmptyFormState(profile, table, fields);
   const row = loaded.row ?? loaded.data ?? loaded;

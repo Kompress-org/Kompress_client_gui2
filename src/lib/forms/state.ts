@@ -1,3 +1,4 @@
+import type { ColumnInfo } from "@/api/tauri";
 import type { ScriptOverrideState } from "./computedScripts";
 import type { LinkMode } from "../linkMode.ts";
 import type { CompanionRole } from "../currencyConversion";
@@ -48,6 +49,8 @@ export type FieldDefinition = {
   currencyChoice?: boolean;
   /** This column is the row's currency and follows a source, so even read-only it travels with the amounts. */
   sourcedCurrency?: boolean;
+  /** What `komp_app::field_info` says the column is; absent for fields that are no column, such as a fixed currency. */
+  columnInfo?: ColumnInfo;
 };
 
 export type FormFilter = {
