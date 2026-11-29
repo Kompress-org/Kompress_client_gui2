@@ -534,7 +534,7 @@ export default function LogicPage() {
                 id="logic-description"
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
-                placeholder={tr("gui-optional-purpose-or-maintenance-note")}
+                placeholder={tr("logic-description-placeholder")}
                 disabled={busy}
               />
             </div>

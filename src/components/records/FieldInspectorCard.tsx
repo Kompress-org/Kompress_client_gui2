@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Copy, Info } from "lucide-react";
 import { toast } from "sonner";
 import { translate as tr } from "@/i18n";
@@ -105,6 +105,10 @@ export function FieldInspectorCard({
   const storageType = field.fieldType && field.fieldType !== field.dataType ? field.dataType : "";
 
   const script = details.script;
+  const readable = script?.readableFormula && script.readableFormula !== script.script ? script.readableFormula : undefined;
+  const [showRaw, setShowRaw] = useState(false);
+  useEffect(() => setShowRaw(false), [field.dataKey]);
+  const shownScript = readable && !showRaw ? readable : script?.script ?? "";
   const inputs = script ? scriptInputEntries(field, { valuesByKey, linkDisplayByKey, modifiedKeys }) : [];
   const live = valuesByKey !== undefined;
   const overridden = override?.expected !== undefined;
@@ -122,11 +126,18 @@ export function FieldInspectorCard({
       <div key="script" className="space-y-1.5">
         {script.description && <p>{script.description}</p>}
         <div className="relative">
-          <pre className="max-h-40 overflow-auto rounded border bg-muted px-2 py-1.5 pr-8 font-mono text-[0.6875rem] leading-4 whitespace-pre"><code>{script.script}</code></pre>
-          <Button type="button" variant="ghost" size="icon-sm" className="absolute right-1 top-1 h-6 w-6" aria-label={tr("field-inspector-copy-script")} title={tr("field-inspector-copy-script")}
-            onClick={() => copyScript(script.script)}>
-            <Copy className="size-3.5" />
-          </Button>
+          <pre className={`max-h-40 overflow-auto rounded border bg-muted px-2 py-1.5 font-mono text-[0.6875rem] leading-4 whitespace-pre ${readable ? "pr-24" : "pr-8"}`}><code>{shownScript}</code></pre>
+          <div className="absolute right-1 top-1 flex items-center gap-0.5">
+            {readable && (
+              <Button type="button" variant="ghost" size="xs" className="h-6 px-1.5 text-[0.6875rem]" aria-pressed={showRaw} onClick={() => setShowRaw(!showRaw)}>
+                {showRaw ? tr("field-inspector-show-readable") : tr("field-inspector-show-raw")}
+              </Button>
+            )}
+            <Button type="button" variant="ghost" size="icon-sm" className="h-6 w-6" aria-label={tr("field-inspector-copy-script")} title={tr("field-inspector-copy-script")}
+              onClick={() => copyScript(shownScript)}>
+              <Copy className="size-3.5" />
+            </Button>
+          </div>
         </div>
         <p className="text-muted-foreground">{scriptBehaviour(script)}</p>
         {inputs.length > 0 && (

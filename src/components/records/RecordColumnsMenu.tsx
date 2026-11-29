@@ -130,7 +130,7 @@ export function RecordColumnsMenu({
             const tag = fieldTagInfo(field, { overridden, stale: !!newerLink });
             const summary = fieldSummaryInfo(field);
             const category = categories[index];
-            const subtitle = summary.formulaPreview ?? (category === "links" ? summary.kindText : field.fieldType || field.dataType);
+            const subtitle = summary.descriptionText ?? summary.formulaPreview ?? (category === "links" ? summary.kindText : field.fieldType || field.dataType);
             const visible = !hiddenColumns?.has(key);
             const name = field.originalDisplayName;
             return (
@@ -152,7 +152,7 @@ export function RecordColumnsMenu({
                       )}
                       {tag && <span className="record-field-tag" data-tone={tag.tone} title={tag.title}>{tag.label}</span>}
                     </div>
-                    <div className={`truncate text-xs text-muted-foreground ${summary.formulaPreview ? "font-mono" : ""}`} title={field.script?.script ?? subtitle}>{subtitle}</div>
+                    <div className={`truncate text-xs text-muted-foreground ${!summary.descriptionText && summary.formulaPreview ? "font-mono" : ""}`} title={subtitle}>{subtitle}</div>
                   </div>
                   <Button type="button" variant="ghost" size="icon-sm" className="h-6 w-6 shrink-0" aria-expanded={isExpanded}
                     aria-label={isExpanded ? tr("record-columns-hide-details", { column: name }) : tr("record-columns-show-details", { column: name })}

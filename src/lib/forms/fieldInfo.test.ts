@@ -3,7 +3,7 @@ import test from "node:test";
 import { loadSource } from "../../test/loadSource.ts";
 import { LinkMode } from "../linkMode.ts";
 import { ScriptEnforcement } from "../scriptEnforcement.ts";
-import type { ColumnInfo } from "../../api/tauri.ts";
+import type { ColumnInfo, ScriptInputKind } from "../../api/tauri.ts";
 import type { FieldDefinition } from "./state.ts";
 import type { CarryRule } from "./carryMappings.ts";
 import type { FieldFilterCategory, FieldOriginKind } from "./fieldInfo.ts";
@@ -434,7 +434,7 @@ test("column info tags name the link target, linked source and script", () => {
   assert.equal(linkedFieldSource(lookup), null);
 
   const script = {
-    id: 3, script: "(* price\n quantity)", formula_preview: "(* price quantity)", description: "Line total",
+    id: 3, script: "(* price\n quantity)", readable_formula: "price * quantity", formula_preview: "price * quantity", description: "Line total",
     client_evaluable: false, overridable: false, inputs: [],
   };
   const total = described(column({ name: "Total", origin: "script_strict", filter_category: "formulas", editability: "read_only", script }));
@@ -442,16 +442,60 @@ test("column info tags name the link target, linked source and script", () => {
     kind: "script-strict", label: tr("field-tag-formula"),
     title: tr("field-tag-formula-server-title", { script: script.script }), tone: "muted",
   });
-  // The preview is the one `komp_app::field_info::formula_preview` made.
+  // The author's description wins over the formula.
   assert.deepEqual(fieldSummaryInfo(total), {
-    kind: "script-strict", kindText: tr("field-summary-formula-server"), typeText: "text", formulaPreview: "(* price quantity)",
+    kind: "script-strict", kindText: tr("field-summary-formula-server"), typeText: "text", descriptionText: "Line total",
   });
+  assert.equal(fieldDetails(total).script?.readableFormula, "price * quantity");
   const children = described(column({
     name: "Lines", origin: "child_reference", filter_category: "system", editability: "read_only",
     child_reference: { profile: "sales", table: "Items", link_column: "Order" },
   }));
   assert.deepEqual(fieldSummaryInfo(children), { kind: "child-reference", kindText: tr("field-summary-children", { table: "Items" }) });
   assert.equal(fieldDetails(children).childReferencePath, "Items.Order");
+});
+
+test("formula summaries show the description, else the readable formula, else the columns used", () => {
+  const script = {
+    id: 4, script: "(+ (* price quantity) shipping)", readable_formula: "price * quantity + shipping",
+    formula_preview: "price * quantity + shipping", description: "  Order\n total  ", client_evaluable: true, overridable: false,
+    inputs: [
+      { kind: "this_row", column: "price" },
+      { kind: "this_row", column: "quantity" },
+      { kind: "this_row", column: "price" },
+      { kind: "linked_column", link_column: "Customer_Link", target_table: "Customers", column: "Discount" },
+      { kind: "related_aggregate", operation: "sum", via_table: "Items", column: "Amount" },
+      { kind: "quantity_effect", operation: "add", target_table: "Stock", column: "Balance" },
+    ] satisfies ScriptInputKind[],
+  };
+  const summary = (overrides: Partial<typeof script>) => fieldSummaryInfo(described(column({
+    name: "Total", origin: "script_strict", filter_category: "formulas", editability: "read_only", script: { ...script, ...overrides },
+  })));
+  const base = { kind: "script-strict", kindText: tr("field-summary-formula-locked"), typeText: "text" };
+  assert.deepEqual(summary({}), { ...base, descriptionText: "Order total" });
+  assert.deepEqual(summary({ description: " " }), { ...base, formulaPreview: "price * quantity + shipping" });
+  assert.deepEqual(summary({ description: "", formula_preview: "" }), {
+    ...base, descriptionText: tr("field-summary-uses", { inputs: "price, quantity, Customers.Discount, Items.Amount, …" }),
+  });
+  assert.deepEqual(summary({ description: "", formula_preview: "", inputs: script.inputs.slice(0, 2) }), {
+    ...base, descriptionText: tr("field-summary-uses", { inputs: "price, quantity" }),
+  });
+  assert.deepEqual(summary({ description: "", formula_preview: "", inputs: [] }), base);
+});
+
+test("formula summaries without column info never cut a raw script short", () => {
+  const long = `(+ ${Array.from({ length: 20 }, (_, i) => `(* price_${i} quantity)`).join(" ")})`;
+  const dependencies: FormScriptDependency[] = [
+    { targetTable: "Orders", linkColumn: "", nameInScript: "price", kind: { kind: "columnAccess", column: "price" } },
+    { targetTable: "Customers", linkColumn: "Customer_Link", nameInScript: "customer", kind: { kind: "columnAccess", column: "Name" } },
+    { targetTable: "Orders", linkColumn: "", nameInScript: "price", kind: { kind: "columnAccess", column: "price" } },
+  ];
+  const script = { ...strictScript, script: long, dependencies };
+  const base = { kind: "script-strict", kindText: tr("field-summary-formula-locked"), typeText: "text" };
+  assert.deepEqual(fieldSummaryInfo({ ...plain, script }), {
+    ...base, descriptionText: tr("field-summary-uses", { inputs: "price, Customers.Name" }),
+  });
+  assert.deepEqual(fieldSummaryInfo({ ...plain, script: { ...script, description: "Grand total" } }), { ...base, descriptionText: "Grand total" });
 });
 
 test("column info summaries read validation from the column's rules", () => {
@@ -471,7 +515,7 @@ test("column info script inputs show current values and the operations komp_app 
   const field = described(column({
     name: "Total", origin: "script_strict", filter_category: "formulas", editability: "read_only",
     script: {
-      id: 1, script: "value", formula_preview: "value", description: "", client_evaluable: true, overridable: false,
+      id: 1, script: "value", readable_formula: "value", formula_preview: "value", description: "", client_evaluable: true, overridable: false,
       inputs: [
         { kind: "this_row", column: "Quantity" },
         { kind: "linked_column", link_column: "Customer_Link", target_table: "Customers", column: "Name" },

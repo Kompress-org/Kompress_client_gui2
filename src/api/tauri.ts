@@ -43,6 +43,7 @@ export type ChildReferenceInfo = { profile: string; table: string; link_column: 
 export type ColumnScriptInfo = {
   id: number;
   script: string;
+  readable_formula: string;
   formula_preview: string;
   description: string;
   client_evaluable: boolean;

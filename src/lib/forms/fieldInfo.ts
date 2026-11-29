@@ -5,7 +5,7 @@ import { LinkMode } from "../linkMode.ts";
 import { aggregateOperationLabel, LedgerEffectOperation } from "../protocolEnums.ts";
 import { carryFieldsFor, type EffectiveCarryRules } from "./carryMappings.ts";
 import type { ResolvedLink } from "./linkVersions.ts";
-import { isOverridableScript, scriptDependsOnField, type FormTableScript } from "./scripts";
+import { isOverridableScript, scriptDependsOnField, type FormScriptDependency, type FormTableScript } from "./scripts";
 import type { FieldDefinition } from "./state";
 import type { FieldValidation } from "./validation";
 
@@ -105,17 +105,75 @@ function linkTable(field: FieldDefinition): string {
   return (info ? info.link_target : field.linkTargetTable) ?? "";
 }
 
+type ScriptSummary = { script: string; clientEvaluable: boolean; description: string; formulaPreview: string; inputs: string[] };
+
+function scriptInputName(input: ScriptInputKind): string {
+  switch (input.kind) {
+    case "this_row":
+      return input.column;
+    case "linked_column":
+      return `${input.target_table}.${input.column}`;
+    case "related_aggregate":
+      return input.column ? `${input.via_table}.${input.column}` : input.via_table;
+    case "quantity_effect":
+      return `${input.target_table}.${input.column}`;
+  }
+}
+
+function scriptDependencyName(dep: FormScriptDependency): string {
+  switch (dep.kind.kind) {
+    case "columnAccess":
+      return dep.linkColumn ? `${dep.targetTable}.${dep.kind.column}` : dep.kind.column;
+    case "relatedAggregate":
+      return dep.kind.column ? `${dep.kind.viaTable}.${dep.kind.column}` : dep.kind.viaTable;
+    case "quantityEffect":
+      return `${dep.targetTable}.${dep.kind.column}`;
+  }
+}
+
+/** A script on one line only when it fits uncut; a cut-off raw script reads worse than nothing. */
+function uncutFormulaPreview(script: string): string {
+  const line = script.replace(/\s+/g, " ").trim();
+  return line.length <= FORMULA_PREVIEW_LENGTH ? line : "";
+}
+
 /** The script calculating a column, as the tags and summaries show it. */
-function scriptOf(field: FieldDefinition): { script: string; clientEvaluable: boolean; formulaPreview: string } | undefined {
+function scriptOf(field: FieldDefinition): ScriptSummary | undefined {
   const info = columnInfoOf(field);
   if (info) {
-    return info.script
-      ? { script: info.script.script, clientEvaluable: info.script.client_evaluable, formulaPreview: info.script.formula_preview }
+    const script = info.script;
+    return script
+      ? {
+        script: script.script, clientEvaluable: script.client_evaluable, description: script.description,
+        formulaPreview: script.formula_preview, inputs: script.inputs.map(scriptInputName),
+      }
       : undefined;
   }
-  return field.script
-    ? { script: field.script.script, clientEvaluable: field.script.clientEvaluable, formulaPreview: formulaPreview(field.script.script) }
+  const script = field.script;
+  return script
+    ? {
+      script: script.script, clientEvaluable: script.clientEvaluable, description: script.description,
+      formulaPreview: uncutFormulaPreview(script.script), inputs: script.dependencies.map(scriptDependencyName),
+    }
     : undefined;
+}
+
+const SUMMARY_INPUTS_SHOWN = 4;
+
+/**
+ * What the one-line summary says about a column's script: the author's
+ * description, else the readable formula, else the columns it reads. Never
+ * raw script cut short.
+ */
+function scriptSummaryText(script: ScriptSummary | undefined): Pick<FieldSummaryInfo, "descriptionText" | "formulaPreview"> {
+  if (!script) return {};
+  const description = script.description.replace(/\s+/g, " ").trim();
+  if (description) return { descriptionText: description };
+  if (script.formulaPreview) return { formulaPreview: script.formulaPreview };
+  const inputs = [...new Set(script.inputs)];
+  if (inputs.length === 0) return {};
+  const shown = inputs.slice(0, SUMMARY_INPUTS_SHOWN).join(", ");
+  return { descriptionText: tr("field-summary-uses", { inputs: inputs.length > SUMMARY_INPUTS_SHOWN ? `${shown}, …` : shown }) };
 }
 
 /**
@@ -167,8 +225,10 @@ export type FieldSummaryInfo = {
   kindText: string;
   /** The declared type, when `kindText` does not already say it. */
   typeText?: string;
-  /** The column's script on one line, cut short when long. */
+  /** The column's script as readable math on one line, shown as code. */
   formulaPreview?: string;
+  /** Plain text about the column's script instead of a formula: its description or the columns it uses. */
+  descriptionText?: string;
   /** The column's state or behaviour, such as "Overridden (calculated: 9.50)" or "Locked". */
   note?: string;
   noteTone?: FieldTagTone;
@@ -223,7 +283,7 @@ export function fieldSummaryInfo(field: FieldDefinition, opts: FieldSummaryOptio
     locked ? { note: tr("field-summary-locked"), noteTone: "muted" } : note ? { note, noteTone: "muted" } : {};
   const newer = opts.hasNewerLink ? warning(tr("field-summary-newer-version")) : null;
   const script = scriptOf(field);
-  const formula = script ? { formulaPreview: script.formulaPreview } : {};
+  const formula = scriptSummaryText(script);
   const summary = (kindText: string, rest: Partial<FieldSummaryInfo> = {}): FieldSummaryInfo => ({ kind, kindText, ...rest });
   switch (kind) {
     case "plain":
@@ -319,7 +379,8 @@ export type FieldEditabilityKind = "editable" | "auto-editable" | "read-only" | 
 /** What the inspector card shows about a column beyond its tag. */
 export type FieldDetails = {
   editability: FieldEditabilityKind;
-  script?: { script: string; description: string; clientEvaluable: boolean; overridable: boolean };
+  /** `readableFormula` is the script as readable math, when komp_app could write one. */
+  script?: { script: string; readableFormula?: string; description: string; clientEvaluable: boolean; overridable: boolean };
   link?: { table: string; mode: LinkMode };
   childReferencePath?: string;
   booleanLedger?: "ANY" | "ALL";
@@ -339,7 +400,9 @@ export function fieldDetails(field: FieldDefinition): FieldDetails {
     return {
       editability: info.editability === "auto_editable" ? "auto-editable" : info.editability === "read_only" ? "read-only" : info.editability,
       ...(info.script ? { script: {
-        script: info.script.script, description: info.script.description,
+        script: info.script.script,
+        ...(info.script.readable_formula ? { readableFormula: info.script.readable_formula } : {}),
+        description: info.script.description,
         clientEvaluable: info.script.client_evaluable, overridable: info.script.overridable,
       } } : {}),
       ...(info.link_target && mode !== undefined ? { link: { table: info.link_target, mode } } : {}),

@@ -14,6 +14,12 @@ export function FieldSummary({ name, summary, script, className }: { name: strin
         </>
       )}
       {summary.formulaPreview && <code className="record-field-formula" title={script}>{summary.formulaPreview}</code>}
+      {summary.descriptionText && (
+        <>
+          <span className="shrink-0" aria-hidden>·</span>
+          <span className="min-w-0 truncate" title={summary.descriptionText}>{summary.descriptionText}</span>
+        </>
+      )}
       {summary.note && (
         <>
           <span className="shrink-0" aria-hidden>·</span>
