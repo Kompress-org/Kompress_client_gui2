@@ -21,10 +21,20 @@ export type ColumnAggregateOperation = "sum" | "min" | "max" | "count" | "count_
 /** Mirrors `common::script_operations::LedgerEffectOperation`. */
 export type ColumnLedgerEffectOperation = "add" | "sub" | "boolean" | "enum";
 
+/** Mirrors `komp_app::field_info::SourceScriptInfo`. */
+export type SourceScriptInfo = {
+  table: string;
+  column: string;
+  script: string;
+  readable_formula: string;
+  formula_preview: string;
+  description: string;
+};
+
 /** Mirrors `komp_app::field_info::ScriptInputKind`. */
 export type ScriptInputKind =
   | { kind: "this_row"; column: string }
-  | { kind: "linked_column"; link_column: string; target_table: string; column: string }
+  | { kind: "linked_column"; link_column: string; target_table: string; column: string; source_script: SourceScriptInfo | null }
   | { kind: "related_aggregate"; operation: ColumnAggregateOperation; via_table: string; column: string | null }
   | { kind: "quantity_effect"; operation: ColumnLedgerEffectOperation; target_table: string; column: string };
 
@@ -34,6 +44,7 @@ export type LinkedValueSource = {
   source_column: string;
   source_table: string | null;
   mode: ColumnLinkMode | null;
+  source_script: SourceScriptInfo | null;
 };
 
 /** Mirrors `komp_app::field_info::ChildReferenceInfo`. */
@@ -86,6 +97,7 @@ export type ColumnInfo = {
   editability: ColumnEditability;
   link_target: string | null;
   link_mode: ColumnLinkMode | null;
+  link_display_script: SourceScriptInfo | null;
   coupled_linked_columns: string[];
   linked_value: LinkedValueSource | null;
   script: ColumnScriptInfo | null;

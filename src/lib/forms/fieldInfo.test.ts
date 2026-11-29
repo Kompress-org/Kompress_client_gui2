@@ -22,7 +22,7 @@ const plain: FieldDefinition = {
 function column(overrides: Partial<ColumnInfo> = {}): ColumnInfo {
   return {
     name: "Name", declared_type: "text", storage_type: "TEXT", origin: "plain", filter_category: "editable",
-    editability: "editable", link_target: null, link_mode: null, coupled_linked_columns: [], linked_value: null,
+    editability: "editable", link_target: null, link_mode: null, link_display_script: null, coupled_linked_columns: [], linked_value: null,
     script: null, used_by: [], child_reference: null, unique: false, rounded: false, quantity_ledger: false,
     boolean_ledger: null, fixed_currency: null, conversion_inputs: [], validation: null, carry: null,
     ...overrides,
@@ -92,7 +92,7 @@ test("tags describe links, linked values, scripts, and system columns", () => {
 
   const linkedValue = (mode: "lookup" | "copied" | null, sourceTable: string | null = "Customers") => described(column({
     name: "customer_name", origin: "linked_value", filter_category: "links", editability: "read_only",
-    linked_value: { link_column: "Customer_Link", source_column: "Name", source_table: sourceTable, mode },
+    linked_value: { link_column: "Customer_Link", source_column: "Name", source_table: sourceTable, mode, source_script: null },
   }));
   const linkedCases: [FieldDefinition, string, string][] = [
     [linkedValue("lookup"), "field-tag-from-lookup-title", "Customers.Name"],
@@ -159,7 +159,7 @@ test("summaries describe links, linked values, overrides, formulas, and validati
 
   const linked = described(column({
     name: "customer_name", origin: "linked_value", filter_category: "links", editability: "read_only",
-    linked_value: { link_column: "Customer", source_column: "Name", source_table: table, mode: "copied" },
+    linked_value: { link_column: "Customer", source_column: "Name", source_table: table, mode: "copied", source_script: null },
   }));
   assert.deepEqual(fieldSummaryInfo(linked, { hasNewerLink: true }), {
     kind: "linked-value", kindText: tr("field-summary-from-copied", { link: "Customer", source: "Customers.Name" }),
@@ -173,7 +173,7 @@ test("summaries describe links, linked values, overrides, formulas, and validati
       { kind: "this_row", column: "price" },
       { kind: "this_row", column: "quantity" },
       { kind: "this_row", column: "price" },
-      { kind: "linked_column", link_column: "Customer_Link", target_table: "Customers", column: "Discount" },
+      { kind: "linked_column", link_column: "Customer_Link", target_table: "Customers", column: "Discount", source_script: null },
       { kind: "related_aggregate", operation: "sum", via_table: "Items", column: "Amount" },
       { kind: "quantity_effect", operation: "add", target_table: "Stock", column: "Balance" },
     ] satisfies ScriptInputKind[],
@@ -220,7 +220,7 @@ test("script inputs show live row values and komp_app operations", () => {
       id: 1, script: "value", readable_formula: "value", formula_preview: "value", description: "", client_evaluable: true, overridable: false,
       inputs: [
         { kind: "this_row", column: "Quantity" },
-        { kind: "linked_column", link_column: "Customer_Link", target_table: "Customers", column: "Name" },
+        { kind: "linked_column", link_column: "Customer_Link", target_table: "Customers", column: "Name", source_script: null },
         { kind: "related_aggregate", operation: "sum", via_table: "Items", column: "Amount" },
         { kind: "related_aggregate", operation: "count_rows", via_table: "Items", column: null },
         { kind: "quantity_effect", operation: "add", target_table: "Customers", column: "Balance" },
@@ -303,4 +303,36 @@ test("downstream targets, coupled links, details, validation rules, and carry ru
     defaults_changed: false,
     effective: [{ destination: { kind: "this" }, fields: { Name: { rule: "today" } } }],
   }), tr("field-carry-today"));
+});
+
+test("linked source formulas pass through for links, linked values, and script inputs", () => {
+  const sourceScript = {
+    table: "Products", column: "Selling_Price", script: "(money-mul base (decimal \"1.2\"))",
+    readable_formula: "base × 1.2", formula_preview: "base × 1.2", description: "Retail price",
+  };
+  const expected = {
+    table: "Products", column: "Selling_Price", script: sourceScript.script,
+    readableFormula: "base × 1.2", description: "Retail price",
+  };
+  const link = described(column({
+    name: "Product", origin: "link_lookup", filter_category: "links", link_target: "Products", link_mode: "lookup",
+    link_display_script: sourceScript,
+  }));
+  assert.deepEqual(fieldDetails(link).linkDisplayScript, expected);
+
+  const linked = described(column({
+    name: "Unit_Price", origin: "linked_value", filter_category: "links", editability: "read_only",
+    linked_value: { link_column: "Product", source_column: "Selling_Price", source_table: "Products", mode: "copied", source_script: sourceScript },
+  }));
+  assert.deepEqual(linkedFieldSource(linked)?.sourceScript, expected);
+
+  const total = described(column({
+    name: "Total", origin: "script_strict", filter_category: "formulas", editability: "read_only",
+    script: {
+      id: 1, script: "(* price qty)", readable_formula: "price × qty", formula_preview: "price × qty",
+      description: "", client_evaluable: true, overridable: false,
+      inputs: [{ kind: "linked_column", link_column: "Product", target_table: "Products", column: "Selling_Price", source_script: sourceScript }],
+    },
+  }));
+  assert.deepEqual(scriptInputEntries(total)[0]?.sourceScript, expected);
 });

@@ -1,4 +1,4 @@
-import type { ColumnCarryRule, ColumnInfo, ColumnOriginKind, ColumnValidationRules, ScriptInputKind } from "@/api/tauri";
+import type { ColumnCarryRule, ColumnInfo, ColumnOriginKind, ColumnValidationRules, ScriptInputKind, SourceScriptInfo } from "@/api/tauri";
 import { translate as tr } from "@/i18n";
 import { LinkMode } from "../linkMode.ts";
 import { carryFieldsFor, type EffectiveCarryRules } from "./carryMappings.ts";
@@ -236,12 +236,38 @@ export function fieldSummaryInfo(field: FieldDefinition, opts: FieldSummaryOptio
   }
 }
 
+/** A formula calculating a column on a linked table. */
+export type SourceFormula = {
+  table: string;
+  column: string;
+  script: string;
+  readableFormula?: string;
+  description: string;
+};
+
+function sourceFormulaOf(info: SourceScriptInfo | null | undefined): SourceFormula | undefined {
+  if (!info) return undefined;
+  return {
+    table: info.table,
+    column: info.column,
+    script: info.script,
+    ...(info.readable_formula ? { readableFormula: info.readable_formula } : {}),
+    description: info.description,
+  };
+}
+
 /** The link a read-only linked column reads through, and the column it shows. */
-export function linkedFieldSource(field: FieldDefinition): { linkColumn: string; source: string; mode?: LinkMode } | null {
+export function linkedFieldSource(field: FieldDefinition): { linkColumn: string; source: string; mode?: LinkMode; sourceScript?: SourceFormula } | null {
   const value = field.columnInfo?.linked_value;
   if (!value) return null;
   const mode = linkModeOf(value.mode);
-  return { linkColumn: value.link_column, source: sourcePath(value.source_table, value.source_column), ...(mode === undefined ? {} : { mode }) };
+  const sourceScript = sourceFormulaOf(value.source_script);
+  return {
+    linkColumn: value.link_column,
+    source: sourcePath(value.source_table, value.source_column),
+    ...(mode === undefined ? {} : { mode }),
+    ...(sourceScript ? { sourceScript } : {}),
+  };
 }
 
 /** Whether the user may change a column's value, before any lock. */
@@ -253,6 +279,8 @@ export type FieldDetails = {
   /** `readableFormula` is the script as readable math, when `komp_app` provided one. */
   script?: { script: string; readableFormula?: string; description: string; clientEvaluable: boolean; overridable: boolean };
   link?: { table: string; mode: LinkMode };
+  /** Link columns: the formula calculating the target table's primary display column, when computed. */
+  linkDisplayScript?: SourceFormula;
   childReferencePath?: string;
   booleanLedger?: "ANY" | "ALL";
   fixedCurrency?: string;
@@ -273,6 +301,7 @@ export function fieldDetails(field: FieldDefinition): FieldDetails {
     };
   }
   const mode = linkModeOf(info.link_mode);
+  const linkDisplayScript = sourceFormulaOf(info.link_display_script);
   const child = info.child_reference;
   const childReferencePath = child ? (child.link_column ? `${child.table}.${child.link_column}` : child.table) : undefined;
   const editability: FieldEditabilityKind = isPageReadOnly(field)
@@ -290,6 +319,7 @@ export function fieldDetails(field: FieldDefinition): FieldDetails {
       overridable: info.script.overridable,
     } } : {}),
     ...(info.link_target && mode !== undefined ? { link: { table: info.link_target, mode } } : {}),
+    ...(linkDisplayScript ? { linkDisplayScript } : {}),
     ...(childReferencePath ? { childReferencePath } : {}),
     ...(info.boolean_ledger ? { booleanLedger: info.boolean_ledger === "any" ? "ANY" as const : "ALL" as const } : {}),
     ...(info.fixed_currency ? { fixedCurrency: info.fixed_currency } : field.fixedCurrency ? { fixedCurrency: field.fixedCurrency } : {}),
@@ -305,6 +335,8 @@ export type ScriptInputEntry = {
   source: string;
   value?: string;
   modified?: boolean;
+  /** The formula calculating this input on its linked table, when computed. */
+  sourceScript?: SourceFormula;
 };
 
 export type ScriptInputContext = {
@@ -325,13 +357,16 @@ function scriptInputEntry(input: ScriptInputKind, context: ScriptInputContext): 
   switch (input.kind) {
     case "this_row":
       return { label: input.column, source: tr("field-inspector-this-row"), value: valuesByKey?.[input.column], modified: modifiedKeys?.has(input.column) };
-    case "linked_column":
+    case "linked_column": {
+      const sourceScript = sourceFormulaOf(input.source_script);
       return {
         label: `${input.link_column} → ${input.target_table}.${input.column}`,
         source: input.target_table,
         value: linkDisplayByKey?.[input.link_column] || valuesByKey?.[input.link_column],
         modified: modifiedKeys?.has(input.link_column),
+        ...(sourceScript ? { sourceScript } : {}),
       };
+    }
     case "related_aggregate":
       return { label: `${input.operation}(${input.via_table}${input.column ? `.${input.column}` : ""})`, source: input.via_table };
     case "quantity_effect":

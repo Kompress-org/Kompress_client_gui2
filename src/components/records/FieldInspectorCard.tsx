@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Copy, Info } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, Copy, Info } from "lucide-react";
 import { toast } from "sonner";
 import { translate as tr } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   carryRuleSummary, classifyFieldOrigin, coupledLinkedColumns, downstreamScriptTargets, fieldDetails, fieldTagInfo,
-  linkedFieldSource, scriptInputEntries, validationRuleLines, type FieldDetails,
+  linkedFieldSource, scriptInputEntries, validationRuleLines, type FieldDetails, type SourceFormula,
 } from "@/lib/forms/fieldInfo";
 import type { EffectiveCarryRules } from "@/lib/forms/carryMappings";
 import type { ResolvedLink } from "@/lib/forms/linkVersions";
@@ -84,6 +84,54 @@ function copyScript(script: string) {
   );
 }
 
+/** A formula box with a Readable / Raw Steel toggle and a Copy button. */
+function FormulaCodeBox({ script, readableFormula, resetKey }: { script: string; readableFormula?: string; resetKey: string }) {
+  const readable = readableFormula && readableFormula !== script ? readableFormula : undefined;
+  const [showRaw, setShowRaw] = useState(false);
+  useEffect(() => setShowRaw(false), [resetKey]);
+  const shown = readable && !showRaw ? readable : script;
+  return (
+    <div className="relative">
+      <pre className={`max-h-40 overflow-auto rounded border bg-muted px-2 py-1.5 font-mono text-[0.6875rem] leading-4 whitespace-pre ${readable ? "pr-24" : "pr-8"}`}><code>{shown}</code></pre>
+      <div className="absolute right-1 top-1 flex items-center gap-0.5">
+        {readable && (
+          <Button type="button" variant="ghost" size="xs" className="h-6 px-1.5 text-[0.6875rem]" aria-pressed={showRaw} onClick={() => setShowRaw(!showRaw)}>
+            {showRaw ? tr("field-inspector-show-readable") : tr("field-inspector-show-raw")}
+          </Button>
+        )}
+        <Button type="button" variant="ghost" size="icon-sm" className="h-6 w-6" aria-label={tr("field-inspector-copy-script")} title={tr("field-inspector-copy-script")}
+          onClick={() => copyScript(shown)}>
+          <Copy className="size-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Expandable viewer for a formula living on a linked table. */
+function SourceFormulaDisclosure({ source, resetKey, showColumnName = false }: { source: SourceFormula; resetKey: string; showColumnName?: boolean }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [resetKey]);
+  const column = `${source.table}.${source.column}`;
+  const label = showColumnName
+    ? (open ? tr("field-inspector-hide-source-formula-for", { column }) : tr("field-inspector-show-source-formula-for", { column }))
+    : (open ? tr("field-inspector-hide-source-formula") : tr("field-inspector-show-source-formula"));
+  return (
+    <div className="space-y-1.5">
+      <Button type="button" variant="outline" size="xs" className="h-6 gap-1 px-2 text-xs" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+        {label}
+      </Button>
+      {open && (
+        <div className="space-y-1.5">
+          {source.description && <p className="text-muted-foreground">{source.description}</p>}
+          <FormulaCodeBox script={source.script} readableFormula={source.readableFormula} resetKey={`${resetKey}:${column}`} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Everything the record page knows about one column: where its value comes from, what it feeds, and its rules. */
 export function FieldInspectorCard({
   field, fields, valuesByKey, linkDisplayByKey, modifiedKeys, override, resolvedLink, newerLink,
@@ -100,10 +148,8 @@ export function FieldInspectorCard({
   const storageType = field.fieldType && field.fieldType !== field.dataType ? field.dataType : "";
 
   const script = details.script;
-  const readable = script?.readableFormula && script.readableFormula !== script.script ? script.readableFormula : undefined;
-  const [showRaw, setShowRaw] = useState(false);
-  useEffect(() => setShowRaw(false), [field.dataKey]);
-  const shownScript = readable && !showRaw ? readable : script?.script ?? "";
+  const [expandedInput, setExpandedInput] = useState<number | null>(null);
+  useEffect(() => setExpandedInput(null), [field.dataKey]);
   const inputs = script ? scriptInputEntries(field, { valuesByKey, linkDisplayByKey, modifiedKeys }) : [];
   const live = valuesByKey !== undefined;
   const overridden = override?.expected !== undefined;
@@ -120,20 +166,7 @@ export function FieldInspectorCard({
     origin.push(
       <div key="script" className="space-y-1.5">
         {script.description && <p>{script.description}</p>}
-        <div className="relative">
-          <pre className={`max-h-40 overflow-auto rounded border bg-muted px-2 py-1.5 font-mono text-[0.6875rem] leading-4 whitespace-pre ${readable ? "pr-24" : "pr-8"}`}><code>{shownScript}</code></pre>
-          <div className="absolute right-1 top-1 flex items-center gap-0.5">
-            {readable && (
-              <Button type="button" variant="ghost" size="xs" className="h-6 px-1.5 text-[0.6875rem]" aria-pressed={showRaw} onClick={() => setShowRaw(!showRaw)}>
-                {showRaw ? tr("field-inspector-show-readable") : tr("field-inspector-show-raw")}
-              </Button>
-            )}
-            <Button type="button" variant="ghost" size="icon-sm" className="h-6 w-6" aria-label={tr("field-inspector-copy-script")} title={tr("field-inspector-copy-script")}
-              onClick={() => copyScript(shownScript)}>
-              <Copy className="size-3.5" />
-            </Button>
-          </div>
-        </div>
+        <FormulaCodeBox script={script.script} readableFormula={script.readableFormula} resetKey={field.dataKey} />
         <p className="text-muted-foreground">{scriptBehaviour(script)}</p>
         {inputs.length > 0 && (
           <table className="w-full table-fixed border-collapse">
@@ -144,20 +177,45 @@ export function FieldInspectorCard({
               </tr>
             </thead>
             <tbody>
-              {inputs.map((input, index) => (
-                <tr key={`${input.label}:${index}`} className="border-t align-top">
-                  <td className="py-0.5 pr-2">
-                    <div className="truncate font-mono" title={input.label}>{input.label}</div>
-                    <div className="truncate text-muted-foreground">{input.source}</div>
-                  </td>
-                  {live && (
-                    <td className={`truncate py-0.5 ${input.modified ? "text-warning-text" : ""}`} title={input.value}>
-                      {input.value === undefined ? <span className="text-muted-foreground">{tr("field-inspector-input-related")}</span> : input.value || "—"}
-                      {input.modified && <span className="ml-1">{tr("field-inspector-input-modified")}</span>}
-                    </td>
-                  )}
-                </tr>
-              ))}
+              {inputs.map((input, index) => {
+                const isExpanded = expandedInput === index;
+                return (
+                  <Fragment key={`${input.label}:${index}`}>
+                    <tr className="border-t align-top">
+                      <td className="py-0.5 pr-2">
+                        <div className="truncate font-mono" title={input.label}>{input.label}</div>
+                        <div className="flex items-center gap-1.5 text-muted-foreground">
+                          <span className="truncate">{input.source}</span>
+                          {input.sourceScript && (
+                            <Button type="button" variant="ghost" size="xs" className="h-4 shrink-0 gap-0.5 px-1 text-[0.6875rem] text-primary"
+                              aria-expanded={isExpanded} onClick={() => setExpandedInput(isExpanded ? null : index)}>
+                              {isExpanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+                              {isExpanded ? tr("field-inspector-hide-source-formula") : tr("field-inspector-show-source-formula")}
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                      {live && (
+                        <td className={`truncate py-0.5 ${input.modified ? "text-warning-text" : ""}`} title={input.value}>
+                          {input.value === undefined ? <span className="text-muted-foreground">{tr("field-inspector-input-related")}</span> : input.value || "—"}
+                          {input.modified && <span className="ml-1">{tr("field-inspector-input-modified")}</span>}
+                        </td>
+                      )}
+                    </tr>
+                    {isExpanded && input.sourceScript && (
+                      <tr>
+                        <td colSpan={live ? 2 : 1} className="pb-1.5 pt-0.5">
+                          <div className="space-y-1">
+                            {input.sourceScript.description && <p className="text-muted-foreground">{input.sourceScript.description}</p>}
+                            <FormulaCodeBox script={input.sourceScript.script} readableFormula={input.sourceScript.readableFormula}
+                              resetKey={`${field.dataKey}:input:${index}`} />
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -181,6 +239,7 @@ export function FieldInspectorCard({
         {mode === LinkMode.Copied && savedVersion !== undefined && savedVersion !== null && String(savedVersion) !== "" && (
           <p className="text-muted-foreground">{tr("field-inspector-saved-version", { version: String(savedVersion) })}</p>
         )}
+        {details.linkDisplayScript && <SourceFormulaDisclosure source={details.linkDisplayScript} resetKey={field.dataKey} showColumnName />}
         {coupled.length > 0 && (
           <div>
             <div className="text-muted-foreground">{tr("field-inspector-also-fills")}</div>
@@ -202,6 +261,7 @@ export function FieldInspectorCard({
         <p>{linked.mode === LinkMode.Copied ? tr("field-inspector-from-copied-explain")
           : linked.mode === LinkMode.Lookup ? tr("field-inspector-from-lookup-explain")
           : tr("field-inspector-from-explain")}</p>
+        {linked.sourceScript && <SourceFormulaDisclosure source={linked.sourceScript} resetKey={field.dataKey} />}
       </div>,
     );
   }

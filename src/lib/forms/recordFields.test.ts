@@ -59,7 +59,7 @@ test("LINK fields carry the structure mode for forms and grids", () => {
 test("buildRecordFieldDefinitions attaches komp_app columnInfo by column name", () => {
   const info: ColumnInfo = {
     name: "Amount", declared_type: "money", storage_type: "NUMERIC", origin: "plain", filter_category: "editable",
-    editability: "editable", link_target: null, link_mode: null, coupled_linked_columns: [], linked_value: null,
+    editability: "editable", link_target: null, link_mode: null, link_display_script: null, coupled_linked_columns: [], linked_value: null,
     script: null, used_by: [], child_reference: null, unique: false, rounded: true, quantity_ledger: false,
     boolean_ledger: null, fixed_currency: null, conversion_inputs: [], validation: null, carry: null,
   };
