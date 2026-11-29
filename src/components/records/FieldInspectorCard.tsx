@@ -10,9 +10,7 @@ import {
 } from "@/lib/forms/fieldInfo";
 import type { EffectiveCarryRules } from "@/lib/forms/carryMappings";
 import type { ResolvedLink } from "@/lib/forms/linkVersions";
-import type { FormTableScript } from "@/lib/forms/scripts";
 import type { FieldDefinition } from "@/lib/forms/state";
-import type { FieldValidation } from "@/lib/forms/validation";
 import { LinkMode } from "@/lib/linkMode";
 
 export type NewerLinkInfo = { version: string; values: Array<{ column: string; saved: string; latest: string }> };
@@ -20,15 +18,12 @@ export type NewerLinkInfo = { version: string; values: Array<{ column: string; s
 export type FieldInspectorCardProps = {
   field: FieldDefinition;
   fields: FieldDefinition[];
-  tableName: string;
-  scripts: FormTableScript[];
   valuesByKey?: Record<string, string>;
   linkDisplayByKey?: Record<string, string>;
   modifiedKeys?: ReadonlySet<string>;
   override?: { expected?: string; actual?: string } | null;
   resolvedLink?: ResolvedLink | null;
   newerLink?: NewerLinkInfo | null;
-  validation?: FieldValidation | null;
   filterLocked?: boolean;
   carry?: EffectiveCarryRules | null;
   facts?: Array<[string, string]>;
@@ -91,13 +86,13 @@ function copyScript(script: string) {
 
 /** Everything the record page knows about one column: where its value comes from, what it feeds, and its rules. */
 export function FieldInspectorCard({
-  field, fields, tableName, scripts, valuesByKey, linkDisplayByKey, modifiedKeys, override, resolvedLink, newerLink,
-  validation, filterLocked, carry, facts, onJumpToField, onResetOverride,
+  field, fields, valuesByKey, linkDisplayByKey, modifiedKeys, override, resolvedLink, newerLink,
+  filterLocked, carry, facts, onJumpToField, onResetOverride,
 }: FieldInspectorCardProps) {
   const kind = classifyFieldOrigin(field);
   const details = fieldDetails(field);
   const tag = fieldTagInfo(field, { stale: !!newerLink });
-  const locked = !!filterLocked || !!validation?.locked;
+  const locked = !!filterLocked || details.editability === "locked";
   const nameOf = (dataKey: string) => fields.find((candidate) => candidate.dataKey === dataKey)?.originalDisplayName ?? dataKey;
   const hasField = (dataKey: string) => fields.some((candidate) => candidate.dataKey === dataKey);
   const jump = onJumpToField && ((dataKey: string) => { if (hasField(dataKey)) onJumpToField(dataKey); });
@@ -112,11 +107,11 @@ export function FieldInspectorCard({
   const inputs = script ? scriptInputEntries(field, { valuesByKey, linkDisplayByKey, modifiedKeys }) : [];
   const live = valuesByKey !== undefined;
   const overridden = override?.expected !== undefined;
-  const usedBy = downstreamScriptTargets(field, tableName, scripts).map((dataKey) => ({ dataKey, name: nameOf(dataKey) }));
+  const usedBy = downstreamScriptTargets(field).map((dataKey) => ({ dataKey, name: nameOf(dataKey) }));
   const coupled = details.link ? coupledLinkedColumns(field, fields) : [];
   const linked = kind === "linked-value" ? linkedFieldSource(field) : null;
   const savedVersion = resolvedLink?.saved?.version;
-  const rules = validationRuleLines(field, validation);
+  const rules = validationRuleLines(field);
   const carryText = carryRuleSummary(field, carry);
   const shownFacts = facts ?? [];
 
@@ -265,7 +260,7 @@ export function FieldInspectorCard({
   }
   if (kind === "readonly") origin.push(<p key="readonly">{tr("field-inspector-readonly-explain")}</p>);
 
-  const lockedText = filterLocked ? tr("field-inspector-filter-locked") : validation?.locked || details.editability === "locked" ? tr("field-inspector-validation-locked") : "";
+  const lockedText = filterLocked ? tr("field-inspector-filter-locked") : details.editability === "locked" ? tr("field-inspector-validation-locked") : "";
   const hasRules = rules.length > 0 || !!carryText || shownFacts.length > 0 || !!lockedText;
 
   return (

@@ -1,6 +1,5 @@
 import type { ColumnInfo } from "@/api/tauri";
 import type { ScriptOverrideState } from "./computedScripts";
-import type { FormTableScript } from "./scripts";
 import type { LinkMode } from "../linkMode.ts";
 import type { CompanionRole } from "../currencyConversion";
 import { translate as uiMessage } from "../../i18n";
@@ -41,17 +40,7 @@ export type FieldDefinition = {
   linkDisplayColumns?: string[];
   linkDisplayTypes?: string[];
   childReference?: { table: string; column: string; profile: string };
-  linkedValue?: { linkColumn: string; sourceColumn: string; mode?: LinkMode; sourceTable?: string };
-  /** The table script that writes this column, whether or not the client can evaluate it. */
-  script?: FormTableScript;
-  /** No two active rows may hold the same value. */
-  unique?: boolean;
-  /** MONEY rounding is applied before the value is stored. */
-  rounded?: boolean;
-  /** Server-owned, projected from quantity-ledger contributions. */
-  quantityLedger?: boolean;
-  /** Boolean ledger operator (ANY = 1, ALL = 2); absent when the column has none. */
-  booleanLedger?: number;
+  linkedValue?: { linkColumn: string; sourceColumn: string };
   /** The currency a fixed money column is in. No column holds it; it is only shown. */
   fixedCurrency?: string;
   /** A read-only source currency field with no stored column. */

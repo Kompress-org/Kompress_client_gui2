@@ -90,7 +90,7 @@ export function isStrictScript(script: FormTableScript): boolean {
   return script.enforcement === ScriptEnforcement.Strict;
 }
 
-export function scriptDependsOnField(script: FormTableScript, currentTable: string, changedFieldKey: string): boolean {
+function scriptDependsOnField(script: FormTableScript, currentTable: string, changedFieldKey: string): boolean {
   return script.dependencies.some((dep) => {
     if (dep.kind.kind === "columnAccess" && !dep.linkColumn && dep.targetTable === currentTable) {
       return dep.kind.column === changedFieldKey;

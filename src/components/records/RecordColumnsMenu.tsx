@@ -10,9 +10,7 @@ import { fieldFilterCategory, fieldSummaryInfo, fieldTagInfo, linkedFieldSource,
 import type { EffectiveCarryRules } from "@/lib/forms/carryMappings";
 import { hasVisibleScriptOverride, type ScriptOverrideState } from "@/lib/forms/computedScripts";
 import type { ResolvedLink } from "@/lib/forms/linkVersions";
-import type { FormTableScript } from "@/lib/forms/scripts";
 import type { FieldDefinition } from "@/lib/forms/state";
-import type { FieldValidation } from "@/lib/forms/validation";
 
 type ColumnFilter = "all" | FieldFilterCategory;
 
@@ -29,18 +27,15 @@ function filterLabel(filter: ColumnFilter): string {
 }
 
 function searchText(field: FieldDefinition): string {
+  const info = field.columnInfo;
   return [
-    field.originalDisplayName, field.dataKey, field.fieldType, field.dataType, field.linkTargetTable,
-    linkedFieldSource(field)?.source, field.script?.script,
+    field.originalDisplayName, field.dataKey, field.fieldType, field.dataType, info?.link_target,
+    linkedFieldSource(field)?.source, info?.script?.readable_formula, info?.script?.script,
   ].filter(Boolean).join("\n").toLowerCase();
 }
 
 export type RecordColumnsMenuProps = {
   fields: FieldDefinition[];
-  tableName: string;
-  scripts: FormTableScript[];
-  /** Parallel to `fields`. */
-  validations?: Array<FieldValidation | null | undefined>;
   /** The grid's column visibility; without `onToggleColumn` the menu shows no checkboxes. */
   hiddenColumns?: ReadonlySet<string>;
   onToggleColumn?: (dataKey: string, visible: boolean) => void;
@@ -61,7 +56,7 @@ export type RecordColumnsMenuProps = {
 
 /** The table's columns at a glance: what each one is, where its value comes from, and (on the grid) which are shown. */
 export function RecordColumnsMenu({
-  fields, tableName, scripts, validations, hiddenColumns, onToggleColumn, activeDataKey, onSelectField,
+  fields, hiddenColumns, onToggleColumn, activeDataKey, onSelectField,
   valuesByKey, linkDisplayByKey, modifiedKeys, resolvedLinks, newerLinksByColumn, scriptOverrides, carry, factsByKey, onResetOverride, triggerClassName,
 }: RecordColumnsMenuProps) {
   const [open, setOpen] = useState(false);
@@ -163,12 +158,11 @@ export function RecordColumnsMenu({
                 </div>
                 {isExpanded && (
                   <div className="mx-1.5 mb-1 rounded border bg-background p-2">
-                    <FieldInspectorCard field={field} fields={fields} tableName={tableName} scripts={scripts}
+                    <FieldInspectorCard field={field} fields={fields}
                       valuesByKey={valuesByKey} linkDisplayByKey={linkDisplayByKey} modifiedKeys={modifiedKeys}
                       override={overridden ? override : null}
                       resolvedLink={field.isLink ? resolvedLinks?.[key] ?? null : null}
                       newerLink={newerLink}
-                      validation={validations?.[index]}
                       carry={carry}
                       facts={factsByKey?.[key]}
                       onJumpToField={jumpToField}

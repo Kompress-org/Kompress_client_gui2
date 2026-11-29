@@ -864,7 +864,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const focusedOverride = focusedField && selectedRow ? gridScriptOverrides(selectedRow)[focusedField.dataKey] : undefined;
   const focusedSummary = focusedField && fieldSummaryInfo(focusedField, {
     override: hasVisibleScriptOverride(focusedOverride) ? focusedOverride : null,
-    validation: validations[focusedFieldIndex],
   });
   const selectedValuesByKey = selectedRow ? Object.fromEntries(fields.map((field) => [field.dataKey, selectedRow[field.dataKey] ?? ""])) : undefined;
   const selectedLinkLabels = selectedRow ? Object.fromEntries(fields.flatMap((field) => selectedRow[linkLabelKey(field.dataKey)] ? [[field.dataKey, selectedRow[linkLabelKey(field.dataKey)]!]] : [])) : undefined;
@@ -986,7 +985,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           </Button>
         </form>
 
-        <RecordColumnsMenu fields={fields} tableName={table} scripts={tableScripts} validations={validations} triggerClassName="h-8"
+        <RecordColumnsMenu fields={fields} triggerClassName="h-8"
           hiddenColumns={hiddenColumns}
           onToggleColumn={(dataKey, visible) => setHiddenColumns((previous) => {
             const next = new Set(previous);
@@ -1098,11 +1097,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         )}
         {focusedField && focusedSummary && (
           <>
-            <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.script?.script} />
-            <FieldDetailsPopover field={focusedField} fields={fields} tableName={table} scripts={tableScripts}
+            <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.columnInfo?.script?.script} />
+            <FieldDetailsPopover field={focusedField} fields={fields}
               valuesByKey={selectedValuesByKey} linkDisplayByKey={selectedLinkLabels} modifiedKeys={selectedModifiedKeys}
               override={hasVisibleScriptOverride(focusedOverride) ? focusedOverride : null}
-              validation={validations[focusedFieldIndex]}
               onJumpToField={focusGridColumn} />
           </>
         )}

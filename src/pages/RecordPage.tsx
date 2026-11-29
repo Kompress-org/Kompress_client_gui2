@@ -2850,7 +2850,6 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     override: hasVisibleScriptOverride(activeOverride) ? activeOverride : null,
     resolvedLink: activeField.def.isLink ? form.resolvedLinks?.[activeField.def.dataKey] : null,
     hasNewerLink: !!activeLinkColumn && staleLinkColumns.has(activeLinkColumn),
-    validation: fieldValidations[activeField.index],
     filterLocked: activeField.filterLocked,
   });
   const canResetOverride = (f: FieldView) => hasVisibleScriptOverride(form.scriptOverrides?.[f.def.dataKey])
@@ -2898,7 +2897,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && <Button variant="ghost" size="sm" className="h-7" onClick={() => leaveRecord(-1)}><ArrowLeft />{tr("reports-back-report", { report: reportReturn.title })}</Button>}
         <h1 className="min-w-0 truncate text-sm font-semibold">{titleText}</h1>
         {carrySettings}
-        <RecordColumnsMenu fields={form.fields} tableName={form.tableName} scripts={tableScripts} validations={fieldValidations}
+        <RecordColumnsMenu fields={form.fields}
           activeDataKey={activeField?.def.dataKey} onSelectField={selectFieldAt}
           valuesByKey={fieldValuesByKey} linkDisplayByKey={fieldLinkDisplayByKey} modifiedKeys={modifiedFieldKeys}
           resolvedLinks={form.resolvedLinks} newerLinksByColumn={newerLinksByColumn} scriptOverrides={form.scriptOverrides} carry={form.carry}
@@ -3248,13 +3247,13 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           {activeField && activeSummary && (
             <div className="record-field-hint">
               <span className="flex min-w-0 max-w-full items-center gap-2">
-                <FieldSummary name={activeField.def.originalDisplayName} summary={activeSummary} script={activeField.def.script?.script} />
-                <FieldDetailsPopover field={activeField.def} fields={form.fields} tableName={form.tableName} scripts={tableScripts}
+                <FieldSummary name={activeField.def.originalDisplayName} summary={activeSummary} script={activeField.def.columnInfo?.script?.script} />
+                <FieldDetailsPopover field={activeField.def} fields={form.fields}
                   valuesByKey={fieldValuesByKey} linkDisplayByKey={fieldLinkDisplayByKey} modifiedKeys={modifiedFieldKeys}
                   override={hasVisibleScriptOverride(activeOverride) ? activeOverride : null}
                   resolvedLink={activeField.def.isLink ? form.resolvedLinks?.[activeField.def.dataKey] ?? null : null}
                   newerLink={activeNewerLinkColumn ? newerLinksByColumn[activeNewerLinkColumn] ?? null : null}
-                  validation={fieldValidations[activeField.index]} filterLocked={activeField.filterLocked}
+                  filterLocked={activeField.filterLocked}
                   carry={form.carry} facts={activeField.facts}
                   onJumpToField={selectFieldByKey}
                   onResetOverride={canResetOverride(activeField) && !busy ? () => resetFieldOverride(activeField.index) : undefined} />
