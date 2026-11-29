@@ -12,7 +12,7 @@ import {
   type RowClickedEvent,
   type SuppressKeyboardEventParams,
 } from "ag-grid-community";
-import { Columns3, ExternalLink, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { ExternalLink, Plus, Search, SlidersHorizontal } from "lucide-react";
 
 import { linkDisplayValue } from "@/lib/forms/linkSuggestions";
 import { recordResolvedLinks } from "@/lib/forms/linkVersions";
@@ -23,12 +23,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { CurrencySourceNotice } from "@/components/records/CurrencySourceNotice";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/lib/forms/moneyLayout";
@@ -50,6 +44,8 @@ import { ensureRustChecks } from "@/lib/forms/fieldChecks";
 import type { FieldDefinition } from "@/lib/forms/state";
 import { fieldSummaryInfo, fieldTagInfo, type FieldTagInfo } from "@/lib/forms/fieldInfo";
 import { FieldSummary } from "@/components/records/FieldSummary";
+import { FieldDetailsPopover } from "@/components/records/FieldInspectorCard";
+import { RecordColumnsMenu } from "@/components/records/RecordColumnsMenu";
 import {
   buildFormValidationSet,
   validateFieldValue,
@@ -869,6 +865,27 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     override: hasVisibleScriptOverride(focusedOverride) ? focusedOverride : null,
     validation: validations[focusedFieldIndex],
   });
+  const selectedValuesByKey = selectedRow ? Object.fromEntries(fields.map((field) => [field.dataKey, selectedRow[field.dataKey] ?? ""])) : undefined;
+  const selectedLinkLabels = selectedRow ? Object.fromEntries(fields.flatMap((field) => selectedRow[linkLabelKey(field.dataKey)] ? [[field.dataKey, selectedRow[linkLabelKey(field.dataKey)]!]] : [])) : undefined;
+  const selectedModifiedKeys = selectedRow && dirtyKeys.has(selectedRow.__key)
+    ? new Set(gridUserChangedFields(selectedRow, baselineRef.current.get(selectedRow.__key) ?? blankRow(selectedRow.__key, fields), fields).map((field) => field.dataKey))
+    : undefined;
+  // Moves the grid's cursor to a column on the focused row, showing the column first when it is hidden.
+  const focusGridColumn = (dataKey: string) => {
+    const api = gridRef.current?.api;
+    if (!api) return;
+    setHiddenColumns((previous) => {
+      if (!previous.has(dataKey)) return previous;
+      const next = new Set(previous);
+      next.delete(dataKey);
+      return next;
+    });
+    const rowIndex = api.getFocusedCell()?.rowIndex ?? 0;
+    window.setTimeout(() => {
+      api.ensureColumnVisible(dataKey);
+      api.setFocusedCell(rowIndex, dataKey);
+    });
+  };
   useEffect(() => onSelectedRecordChange(selectedRow?.__id ?? ""), [onSelectedRecordChange, selectedRow?.__id]);
   const insertAtEndRef = useRef<boolean | null>(null);
   // Save and discard keys do what the footer's buttons do.
@@ -968,30 +985,15 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           </Button>
         </form>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8">
-              <Columns3 />
-              {" "}
-              {tr("record-grid-columns")}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-h-80 w-56">
-            {fields.map((field) => (
-              <DropdownMenuCheckboxItem
-                key={field.dataKey}
-                checked={!hiddenColumns.has(field.dataKey)}
-                onCheckedChange={(checked) => setHiddenColumns((previous) => {
-                  const next = new Set(previous);
-                  if (checked) next.delete(field.dataKey); else next.add(field.dataKey);
-                  return next;
-                })}
-              >
-                {field.originalDisplayName}
-              </DropdownMenuCheckboxItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <RecordColumnsMenu fields={fields} tableName={table} scripts={tableScripts} validations={validations} triggerClassName="h-8"
+          hiddenColumns={hiddenColumns}
+          onToggleColumn={(dataKey, visible) => setHiddenColumns((previous) => {
+            const next = new Set(previous);
+            if (visible) next.delete(dataKey); else next.add(dataKey);
+            return next;
+          })}
+          activeDataKey={focusedField?.dataKey}
+          onSelectField={(index) => { const field = fields[index]; if (field) focusGridColumn(field.dataKey); }} />
 
         <Button
           variant="outline"
@@ -1094,7 +1096,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           </span>
         )}
         {focusedField && focusedSummary && (
-          <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.script?.script} />
+          <>
+            <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.script?.script} />
+            <FieldDetailsPopover field={focusedField} fields={fields} tableName={table} scripts={tableScripts}
+              valuesByKey={selectedValuesByKey} linkDisplayByKey={selectedLinkLabels} modifiedKeys={selectedModifiedKeys}
+              override={hasVisibleScriptOverride(focusedOverride) ? focusedOverride : null}
+              validation={validations[focusedFieldIndex]}
+              onJumpToField={focusGridColumn} />
+          </>
         )}
         <div className="ml-auto flex items-center gap-1.5">
           <RefreshButton

@@ -1,8 +1,10 @@
 import { translate as tr } from "@/i18n";
 import { CompanionRole } from "../currencyConversion";
 import { LinkMode } from "../linkMode.ts";
+import { aggregateOperationLabel, LedgerEffectOperation } from "../protocolEnums.ts";
+import { carryFieldsFor, type EffectiveCarryRules } from "./carryMappings.ts";
 import type { ResolvedLink } from "./linkVersions.ts";
-import { isOverridableScript } from "./scripts";
+import { isOverridableScript, scriptDependsOnField, type FormTableScript } from "./scripts";
 import type { FieldDefinition } from "./state";
 import type { FieldValidation } from "./validation";
 
@@ -201,5 +203,141 @@ export function fieldSummaryInfo(field: FieldDefinition, opts: FieldSummaryOptio
       return summary(tr("field-summary-fx"), { typeText: type, ...muted(undefined) });
     case "readonly":
       return summary(tr("field-summary-readonly"), { typeText: type });
+  }
+}
+
+/** The group a column falls in on the Columns menu's filter. */
+export type FieldFilterCategory = "editable" | "links" | "formulas" | "system";
+
+export function fieldFilterCategory(field: FieldDefinition): FieldFilterCategory {
+  switch (classifyFieldOrigin(field)) {
+    case "plain":
+      return "editable";
+    case "link-lookup":
+    case "link-copied":
+    case "linked-value":
+      return "links";
+    case "script-strict":
+    case "script-overridable":
+      return "formulas";
+    case "child-reference":
+    case "ledger":
+    case "fx":
+    case "readonly":
+      return "system";
+  }
+}
+
+/** The link a read-only linked column reads through, and the column it shows. */
+export function linkedFieldSource(field: FieldDefinition): { linkColumn: string; source: string; mode?: LinkMode } | null {
+  const linked = field.linkedValue;
+  if (linked) return { linkColumn: linked.linkColumn, source: sourcePath(linked.sourceTable, linked.sourceColumn), mode: linked.mode };
+  const display = linkDisplaySource(field);
+  return display ? { linkColumn: display.linkColumn, source: sourcePath(display.sourceTable, display.sourceColumn) } : null;
+}
+
+/** One value a column's script reads, with what it holds on the current row when known. */
+export type ScriptInputEntry = {
+  label: string;
+  source: string;
+  value?: string;
+  modified?: boolean;
+};
+
+export type ScriptInputContext = {
+  valuesByKey?: Record<string, string>;
+  linkDisplayByKey?: Record<string, string>;
+  modifiedKeys?: ReadonlySet<string>;
+};
+
+function ledgerOperationName(operation: LedgerEffectOperation): string {
+  switch (operation) {
+    case LedgerEffectOperation.Add: return "add";
+    case LedgerEffectOperation.Subtract: return "subtract";
+    case LedgerEffectOperation.Boolean: return "boolean";
+  }
+}
+
+export function scriptInputEntries(field: FieldDefinition, context: ScriptInputContext = {}): ScriptInputEntry[] {
+  const { valuesByKey, linkDisplayByKey, modifiedKeys } = context;
+  return (field.script?.dependencies ?? []).map((dep): ScriptInputEntry => {
+    switch (dep.kind.kind) {
+      case "columnAccess": {
+        const column = dep.kind.column;
+        if (!dep.linkColumn) {
+          return { label: column, source: tr("field-inspector-this-row"), value: valuesByKey?.[column], modified: modifiedKeys?.has(column) };
+        }
+        return {
+          label: `${dep.linkColumn} → ${dep.targetTable}.${column}`,
+          source: dep.targetTable,
+          value: linkDisplayByKey?.[dep.linkColumn] || valuesByKey?.[dep.linkColumn],
+          modified: modifiedKeys?.has(dep.linkColumn),
+        };
+      }
+      case "relatedAggregate": {
+        const { operation, viaTable, column } = dep.kind;
+        return { label: `${aggregateOperationLabel(operation)}(${viaTable}${column ? `.${column}` : ""})`, source: viaTable };
+      }
+      case "quantityEffect":
+        return { label: `${ledgerOperationName(dep.kind.operation)}(${dep.targetTable}.${dep.kind.column})`, source: dep.targetTable };
+    }
+  });
+}
+
+/** Columns whose scripts on this table read `fieldKey`, so they change when it does. */
+export function downstreamScriptTargets(fieldKey: string, tableName: string, scripts: FormTableScript[]): string[] {
+  const targets = scripts
+    .filter((script) => script.targetColumn !== fieldKey && scriptDependsOnField(script, tableName, fieldKey))
+    .map((script) => script.targetColumn);
+  return [...new Set(targets)];
+}
+
+/** Columns that a link fills in from the row it points to. */
+export function coupledLinkedColumns(fieldKey: string, fields: FieldDefinition[]): string[] {
+  return fields.filter((field) => field.linkedValue?.linkColumn === fieldKey).map((field) => field.originalDisplayName);
+}
+
+const ALLOWED_VALUES_SHOWN = 6;
+
+/** A column's validation rules, one plain sentence each. */
+export function validationRuleLines(validation?: FieldValidation | null): string[] {
+  if (!validation) return [];
+  const lines: string[] = [];
+  if (validation.required) lines.push(tr("field-rule-required"));
+  if ((validation.required_by?.length ?? 0) > 0) lines.push(tr("field-rule-required-by", { columns: validation.required_by!.join(", ") }));
+  const limits = validation.limits;
+  if (limits && limits.min > 0 && limits.max > 0) lines.push(tr("field-rule-length-between", { min: limits.min, max: limits.max }));
+  else if (limits && limits.max > 0) lines.push(tr("field-rule-length-max", { max: limits.max }));
+  else if (limits && limits.min > 0) lines.push(tr("field-rule-length-min", { min: limits.min }));
+  const pattern = validation.pattern;
+  if (pattern?.description) lines.push(tr("field-rule-pattern", { description: pattern.description }));
+  else if ((pattern?.rules.length ?? 0) > 0) lines.push(tr("field-rule-pattern-unnamed"));
+  const allowed = validation.allowed_values?.values ?? [];
+  if (allowed.length > 0) {
+    const shown = allowed.slice(0, ALLOWED_VALUES_SHOWN).join(", ");
+    lines.push(allowed.length > ALLOWED_VALUES_SHOWN
+      ? tr("field-rule-allowed-more", { values: shown, count: allowed.length - ALLOWED_VALUES_SHOWN })
+      : tr("field-rule-allowed", { values: shown }));
+  }
+  if (validation.mask?.pattern) lines.push(tr("field-rule-mask", { pattern: validation.mask.pattern }));
+  if (validation.external_validation_enabled) lines.push(tr("field-rule-external"));
+  return lines;
+}
+
+/** What a new row on this table puts in the column, from the carry rules. */
+export function carryRuleSummary(fieldKey: string, carry?: EffectiveCarryRules | null): string | null {
+  const rule = carryFieldsFor(carry?.effective, { kind: "this" })[fieldKey];
+  if (!rule) return null;
+  switch (rule.rule) {
+    case "copy":
+      return rule.source === fieldKey ? tr("field-carry-copy") : tr("field-carry-copy-from", { source: rule.source });
+    case "increment":
+      return rule.source === fieldKey ? tr("field-carry-increment") : tr("field-carry-increment-from", { source: rule.source });
+    case "sticky":
+      return tr("field-carry-sticky");
+    case "today":
+      return tr("field-carry-today");
+    case "clear":
+      return tr("field-carry-clear");
   }
 }

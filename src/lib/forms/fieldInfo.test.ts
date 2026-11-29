@@ -4,11 +4,17 @@ import { loadSource } from "../../test/loadSource.ts";
 import { LinkMode } from "../linkMode.ts";
 import { ScriptEnforcement } from "../scriptEnforcement.ts";
 import type { FieldDefinition } from "./state.ts";
-import type { FieldOriginKind } from "./fieldInfo.ts";
-import type { FormTableScript } from "./scripts.ts";
+import type { CarryRule } from "./carryMappings.ts";
+import type { FieldFilterCategory, FieldOriginKind } from "./fieldInfo.ts";
+import type { FormScriptDependency, FormTableScript } from "./scripts.ts";
 import type { FieldValidation } from "./validation.ts";
 
-const { classifyFieldOrigin, fieldTagInfo, fieldSummaryInfo, formulaPreview } = loadSource("lib/forms/fieldInfo") as typeof import("./fieldInfo.ts");
+const {
+  classifyFieldOrigin, fieldTagInfo, fieldSummaryInfo, formulaPreview, fieldFilterCategory,
+  linkedFieldSource, scriptInputEntries, downstreamScriptTargets, coupledLinkedColumns,
+  validationRuleLines, carryRuleSummary,
+} = loadSource("lib/forms/fieldInfo") as typeof import("./fieldInfo.ts");
+const { AggregateOperation, LedgerEffectOperation } = loadSource("lib/protocolEnums") as typeof import("../protocolEnums.ts");
 const { translate: tr } = loadSource("i18n") as typeof import("../../i18n/index.ts");
 
 const plain: FieldDefinition = {
@@ -214,4 +220,143 @@ test("child references, ledger, FX and read-only columns have distinct summaries
   assert.deepEqual(fieldSummaryInfo({ ...plain, isComputed: true }), {
     kind: "readonly", kindText: tr("field-summary-readonly"), typeText: "text",
   });
+});
+
+const customerSource = {
+  linkColumn: "Customer_Link", sourceTable: "Customers", sourceColumn: "Name", mode: LinkMode.Copied,
+};
+
+const strictScript: FormTableScript = {
+  id: 1, targetColumn: "Total", targetColumnType: "text", script: "value", description: "",
+  dependencies: [], clientEvaluable: true, enforcement: ScriptEnforcement.Strict,
+};
+
+test("column filters group all field origins", () => {
+  const cases: [Partial<FieldDefinition>, FieldFilterCategory][] = [
+    [{}, "editable"],
+    [{ isLink: true, linkMode: LinkMode.Lookup }, "links"],
+    [{ isLink: true, linkMode: LinkMode.Copied }, "links"],
+    [{ linkedValue: customerSource }, "links"],
+    [{ script: strictScript }, "formulas"],
+    [{ script: { ...strictScript, enforcement: ScriptEnforcement.Overridable } }, "formulas"],
+    [{ childReference: { table: "Items", column: "Order", profile: "sales" } }, "system"],
+    [{ quantityLedger: true }, "system"],
+    [{ fixedCurrency: "EUR" }, "system"],
+    [{ isComputed: true }, "system"],
+  ];
+  for (const [overrides, category] of cases) {
+    assert.equal(fieldFilterCategory({ ...plain, ...overrides }), category);
+  }
+});
+
+test("linked field sources come from metadata or synthetic link display fields", () => {
+  const source = { linkColumn: "Customer_Link", source: "Customers.Name" };
+  assert.deepEqual(linkedFieldSource({ ...plain, linkedValue: customerSource }), { ...source, mode: LinkMode.Copied });
+  assert.deepEqual(linkedFieldSource({
+    ...plain, dataKey: "__link_display_Customer_Link_0", originalDisplayName: "Customers.Name",
+  }), source);
+  assert.equal(linkedFieldSource(plain), null);
+});
+
+const selfAccess: FormScriptDependency = {
+  targetTable: "Orders", linkColumn: "", nameInScript: "self",
+  kind: { kind: "columnAccess", column: "Customer_Link" },
+};
+const linkedAccess: FormScriptDependency = {
+  targetTable: "Customers", linkColumn: "Customer_Link", nameInScript: "customer",
+  kind: { kind: "columnAccess", column: "Name" },
+};
+
+test("script inputs show current values, readable operations and modification flags", () => {
+  const dependencies: FormScriptDependency[] = [
+    { ...selfAccess, kind: { kind: "columnAccess", column: "Quantity" } },
+    linkedAccess,
+    { ...selfAccess, kind: { kind: "relatedAggregate", operation: AggregateOperation.Sum, viaTable: "Items", column: "Amount" } },
+    { ...selfAccess, kind: { kind: "relatedAggregate", operation: AggregateOperation.CountRows, viaTable: "Items" } },
+  ];
+  for (const operation of [LedgerEffectOperation.Add, LedgerEffectOperation.Subtract, LedgerEffectOperation.Boolean]) {
+    dependencies.push({ ...linkedAccess, kind: { kind: "quantityEffect", operation, column: "Balance" } });
+  }
+  assert.deepEqual(scriptInputEntries({ ...plain, script: { ...strictScript, dependencies } }, {
+    valuesByKey: { Quantity: "12", Customer_Link: "42" },
+    linkDisplayByKey: { Customer_Link: "Acme" },
+    modifiedKeys: new Set(["Quantity"]),
+  }), [
+    { label: "Quantity", source: tr("field-inspector-this-row"), value: "12", modified: true },
+    { label: "Customer_Link → Customers.Name", source: "Customers", value: "Acme", modified: false },
+    { label: "sum(Items.Amount)", source: "Items" },
+    { label: "count_rows(Items)", source: "Items" },
+    { label: "add(Customers.Balance)", source: "Customers" },
+    { label: "subtract(Customers.Balance)", source: "Customers" },
+    { label: "boolean(Customers.Balance)", source: "Customers" },
+  ]);
+});
+
+test("downstream targets include direct and linked access, excluding self and duplicates", () => {
+  const scripts: FormTableScript[] = [
+    { ...strictScript, targetColumn: "Direct", dependencies: [selfAccess] },
+    { ...strictScript, targetColumn: "Linked", dependencies: [linkedAccess] },
+    { ...strictScript, targetColumn: "Direct", dependencies: [linkedAccess] },
+    { ...strictScript, targetColumn: "Customer_Link", dependencies: [selfAccess] },
+    { ...strictScript, targetColumn: "OtherTable", dependencies: [{ ...selfAccess, targetTable: "Customers" }] },
+  ];
+  assert.deepEqual(downstreamScriptTargets("Customer_Link", "Orders", scripts), ["Direct", "Linked"]);
+});
+
+test("coupled linked columns return original display names for the requested link", () => {
+  assert.deepEqual(coupledLinkedColumns("Customer_Link", [
+    plain,
+    { ...plain, dataKey: "customer_name", originalDisplayName: "Customer Name", linkedValue: customerSource },
+    { ...plain, dataKey: "customer_code", originalDisplayName: "Customer Code", linkedValue: { ...customerSource, sourceColumn: "Code" } },
+    { ...plain, linkedValue: { ...customerSource, linkColumn: "Supplier_Link" } },
+  ]), ["Customer Name", "Customer Code"]);
+});
+
+test("validation rules describe required fields, limits, formats and allowed values", () => {
+  const validation: FieldValidation = { data_key: plain.dataKey, required: false, locked: false };
+  const allowed = { values: ["A", "B", "C", "D", "E", "F"], allow_empty: false, case_insensitive: false };
+  const cases: [Partial<FieldValidation>, string][] = [
+    [{ required: true }, tr("field-rule-required")],
+    [{ required_by: ["City", "Country"] }, tr("field-rule-required-by", { columns: "City, Country" })],
+    [{ limits: { min: 2, max: 8, count_mode: 1 } }, tr("field-rule-length-between", { min: 2, max: 8 })],
+    [{ limits: { min: 2, max: 0, count_mode: 1 } }, tr("field-rule-length-min", { min: 2 })],
+    [{ limits: { min: 0, max: 8, count_mode: 1 } }, tr("field-rule-length-max", { max: 8 })],
+    [{ pattern: { description: "Product code", rules: [] } }, tr("field-rule-pattern", { description: "Product code" })],
+    [{ pattern: { rules: [{ constraint: { kind: 1, exact: "A" } }] } }, tr("field-rule-pattern-unnamed")],
+    [{ allowed_values: allowed }, tr("field-rule-allowed", { values: "A, B, C, D, E, F" })],
+    [{ allowed_values: { ...allowed, values: [...allowed.values, "G", "H"] } },
+      tr("field-rule-allowed-more", { values: "A, B, C, D, E, F", count: 2 })],
+    [{ mask: { pattern: "##", input_char: "#" } }, tr("field-rule-mask", { pattern: "##" })],
+    [{ external_validation_enabled: true }, tr("field-rule-external")],
+  ];
+  for (const [rule, line] of cases) {
+    assert.deepEqual(validationRuleLines({ ...validation, ...rule }), [line]);
+  }
+  assert.deepEqual(validationRuleLines(), []);
+});
+
+test("carry summaries describe each rule for the current table", () => {
+  const cases: [CarryRule, string][] = [
+    [{ rule: "copy", source: "Name" }, tr("field-carry-copy")],
+    [{ rule: "copy", source: "Alias" }, tr("field-carry-copy-from", { source: "Alias" })],
+    [{ rule: "increment", source: "Name" }, tr("field-carry-increment")],
+    [{ rule: "increment", source: "Alias" }, tr("field-carry-increment-from", { source: "Alias" })],
+    [{ rule: "sticky" }, tr("field-carry-sticky")],
+    [{ rule: "today" }, tr("field-carry-today")],
+    [{ rule: "clear" }, tr("field-carry-clear")],
+  ];
+  for (const [rule, line] of cases) {
+    assert.equal(carryRuleSummary("Name", {
+      defaults_changed: false,
+      effective: [{ destination: { kind: "this" }, fields: { Name: rule } }],
+    }), line);
+  }
+  assert.equal(carryRuleSummary("Name"), null);
+  assert.equal(carryRuleSummary("Name", {
+    defaults_changed: false,
+    effective: [
+      { destination: { kind: "this" }, fields: { Alias: { rule: "sticky" } } },
+      { destination: { kind: "parent", link_column: "Customer_Link" }, fields: { Name: { rule: "clear" } } },
+    ],
+  }), null);
 });
