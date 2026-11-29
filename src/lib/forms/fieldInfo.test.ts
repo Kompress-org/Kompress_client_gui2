@@ -170,9 +170,9 @@ test("summaries describe links, linked values, overrides, formulas, and validati
     id: 4, script: "(+ (* price quantity) shipping)", readable_formula: "price * quantity + shipping",
     formula_preview: "price * quantity + shipping", description: "  Order\n total  ", client_evaluable: true, overridable: false,
     inputs: [
-      { kind: "this_row", column: "price" },
-      { kind: "this_row", column: "quantity" },
-      { kind: "this_row", column: "price" },
+      { kind: "this_row", column: "price", source_script: null },
+      { kind: "this_row", column: "quantity", source_script: null },
+      { kind: "this_row", column: "price", source_script: null },
       { kind: "linked_column", link_column: "Customer_Link", target_table: "Customers", column: "Discount", source_script: null },
       { kind: "related_aggregate", operation: "sum", via_table: "Items", column: "Amount" },
       { kind: "quantity_effect", operation: "add", target_table: "Stock", column: "Balance" },
@@ -219,7 +219,7 @@ test("script inputs show live row values and komp_app operations", () => {
     script: {
       id: 1, script: "value", readable_formula: "value", formula_preview: "value", description: "", client_evaluable: true, overridable: false,
       inputs: [
-        { kind: "this_row", column: "Quantity" },
+        { kind: "this_row", column: "Quantity", source_script: null },
         { kind: "linked_column", link_column: "Customer_Link", target_table: "Customers", column: "Name", source_script: null },
         { kind: "related_aggregate", operation: "sum", via_table: "Items", column: "Amount" },
         { kind: "related_aggregate", operation: "count_rows", via_table: "Items", column: null },
@@ -234,7 +234,7 @@ test("script inputs show live row values and komp_app operations", () => {
     linkDisplayByKey: { Customer_Link: "Acme" },
     modifiedKeys: new Set(["Quantity"]),
   }), [
-    { label: "Quantity", source: tr("field-inspector-this-row"), value: "12", modified: true },
+    { label: "Quantity", source: tr("field-inspector-this-row"), columnKey: "Quantity", value: "12", modified: true },
     { label: "Customer_Link → Customers.Name", source: "Customers", value: "Acme", modified: false },
     { label: "sum(Items.Amount)", source: "Items" },
     { label: "count_rows(Items)", source: "Items" },
@@ -326,13 +326,26 @@ test("linked source formulas pass through for links, linked values, and script i
   }));
   assert.deepEqual(linkedFieldSource(linked)?.sourceScript, expected);
 
+  const subtotalScript = {
+    table: "Orders", column: "Subtotal", script: "(* price qty)",
+    readable_formula: "price × qty", formula_preview: "price × qty", description: "",
+  };
   const total = described(column({
     name: "Total", origin: "script_strict", filter_category: "formulas", editability: "read_only",
     script: {
-      id: 1, script: "(* price qty)", readable_formula: "price × qty", formula_preview: "price × qty",
+      id: 1, script: "(+ Subtotal price)", readable_formula: "Subtotal + price", formula_preview: "Subtotal + price",
       description: "", client_evaluable: true, overridable: false,
-      inputs: [{ kind: "linked_column", link_column: "Product", target_table: "Products", column: "Selling_Price", source_script: sourceScript }],
+      inputs: [
+        { kind: "this_row", column: "Subtotal", source_script: subtotalScript },
+        { kind: "linked_column", link_column: "Product", target_table: "Products", column: "Selling_Price", source_script: sourceScript },
+      ],
     },
   }));
-  assert.deepEqual(scriptInputEntries(total)[0]?.sourceScript, expected);
+  const entries = scriptInputEntries(total);
+  assert.equal(entries[0]?.columnKey, "Subtotal");
+  assert.deepEqual(entries[0]?.sourceScript, {
+    table: "Orders", column: "Subtotal", script: subtotalScript.script,
+    readableFormula: "price × qty", description: "",
+  });
+  assert.deepEqual(entries[1]?.sourceScript, expected);
 });

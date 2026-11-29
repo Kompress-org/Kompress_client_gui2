@@ -33,7 +33,7 @@ export type SourceScriptInfo = {
 
 /** Mirrors `komp_app::field_info::ScriptInputKind`. */
 export type ScriptInputKind =
-  | { kind: "this_row"; column: string }
+  | { kind: "this_row"; column: string; source_script: SourceScriptInfo | null }
   | { kind: "linked_column"; link_column: string; target_table: string; column: string; source_script: SourceScriptInfo | null }
   | { kind: "related_aggregate"; operation: ColumnAggregateOperation; via_table: string; column: string | null }
   | { kind: "quantity_effect"; operation: ColumnLedgerEffectOperation; target_table: string; column: string };

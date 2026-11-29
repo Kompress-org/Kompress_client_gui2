@@ -5290,6 +5290,7 @@ field-inspector-show-source-formula = Show formula
 field-inspector-hide-source-formula = Hide formula
 field-inspector-show-source-formula-for = Show formula ({ $column })
 field-inspector-hide-source-formula-for = Hide formula ({ $column })
+field-inspector-calculated-on = Calculated on { $target }
 field-inspector-script-strict = Calculated from its inputs. It cannot be edited.
 field-inspector-script-overridable = Calculated from its inputs until you type a different value. Reset brings the calculation back.
 field-inspector-script-server = Calculated by the server when the row is saved.

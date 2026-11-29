@@ -4992,6 +4992,7 @@ field-inspector-show-source-formula = Képlet megjelenítése
 field-inspector-hide-source-formula = Képlet elrejtése
 field-inspector-show-source-formula-for = Képlet megjelenítése ({ $column })
 field-inspector-hide-source-formula-for = Képlet elrejtése ({ $column })
+field-inspector-calculated-on = Kiszámítva itt: { $target }
 logic-description-placeholder = Opcionális megjegyzés arról, miért létezik ez a képlet
 logic-display-equation = Megjelenített egyenlet
 logic-display-equation-placeholder = Mentéskor automatikusan javasolt, ha üresen marad (pl. Hodnota / Mnozstvo)

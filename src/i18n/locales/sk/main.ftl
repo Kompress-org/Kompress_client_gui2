@@ -5307,6 +5307,7 @@ field-inspector-show-source-formula = Zobraziť vzorec
 field-inspector-hide-source-formula = Skryť vzorec
 field-inspector-show-source-formula-for = Zobraziť vzorec ({ $column })
 field-inspector-hide-source-formula-for = Skryť vzorec ({ $column })
+field-inspector-calculated-on = Vypočítané v { $target }
 logic-description-placeholder = Voliteľná poznámka, prečo tento vzorec existuje
 logic-display-equation = Zobrazená rovnica
 logic-display-equation-placeholder = Pri uložení sa automaticky navrhne, ak zostane prázdne (napr. Hodnota / Mnozstvo)

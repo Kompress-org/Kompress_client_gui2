@@ -108,6 +108,18 @@ function FormulaCodeBox({ script, readableFormula, resetKey }: { script: string;
   );
 }
 
+/** A labeled formula block showing which table and column the formula runs on. */
+function SourceFormulaBlock({ source, resetKey }: { source: SourceFormula; resetKey: string }) {
+  const target = `${source.table}.${source.column}`;
+  return (
+    <div className="space-y-1">
+      <div className="text-muted-foreground">{tr("field-inspector-calculated-on", { target })}</div>
+      {source.description && <p className="text-muted-foreground">{source.description}</p>}
+      <FormulaCodeBox script={source.script} readableFormula={source.readableFormula} resetKey={`${resetKey}:${target}`} />
+    </div>
+  );
+}
+
 /** Expandable viewer for a formula living on a linked table. */
 function SourceFormulaDisclosure({ source, resetKey, showColumnName = false }: { source: SourceFormula; resetKey: string; showColumnName?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -122,12 +134,7 @@ function SourceFormulaDisclosure({ source, resetKey, showColumnName = false }: {
         {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
         {label}
       </Button>
-      {open && (
-        <div className="space-y-1.5">
-          {source.description && <p className="text-muted-foreground">{source.description}</p>}
-          <FormulaCodeBox script={source.script} readableFormula={source.readableFormula} resetKey={`${resetKey}:${column}`} />
-        </div>
-      )}
+      {open && <SourceFormulaBlock source={source} resetKey={resetKey} />}
     </div>
   );
 }
@@ -183,7 +190,11 @@ export function FieldInspectorCard({
                   <Fragment key={`${input.label}:${index}`}>
                     <tr className="border-t align-top">
                       <td className="py-0.5 pr-2">
-                        <div className="truncate font-mono" title={input.label}>{input.label}</div>
+                        <div className="truncate font-mono" title={input.label}>
+                          {input.columnKey && jump && hasField(input.columnKey)
+                            ? <ColumnRef name={nameOf(input.columnKey)} dataKey={input.columnKey} onJump={jump} />
+                            : input.label}
+                        </div>
                         <div className="flex items-center gap-1.5 text-muted-foreground">
                           <span className="truncate">{input.source}</span>
                           {input.sourceScript && (
@@ -205,11 +216,7 @@ export function FieldInspectorCard({
                     {isExpanded && input.sourceScript && (
                       <tr>
                         <td colSpan={live ? 2 : 1} className="pb-1.5 pt-0.5">
-                          <div className="space-y-1">
-                            {input.sourceScript.description && <p className="text-muted-foreground">{input.sourceScript.description}</p>}
-                            <FormulaCodeBox script={input.sourceScript.script} readableFormula={input.sourceScript.readableFormula}
-                              resetKey={`${field.dataKey}:input:${index}`} />
-                          </div>
+                          <SourceFormulaBlock source={input.sourceScript} resetKey={`${field.dataKey}:input:${index}`} />
                         </td>
                       </tr>
                     )}
@@ -261,7 +268,7 @@ export function FieldInspectorCard({
         <p>{linked.mode === LinkMode.Copied ? tr("field-inspector-from-copied-explain")
           : linked.mode === LinkMode.Lookup ? tr("field-inspector-from-lookup-explain")
           : tr("field-inspector-from-explain")}</p>
-        {linked.sourceScript && <SourceFormulaDisclosure source={linked.sourceScript} resetKey={field.dataKey} />}
+        {linked.sourceScript && <SourceFormulaBlock source={linked.sourceScript} resetKey={field.dataKey} />}
       </div>,
     );
   }

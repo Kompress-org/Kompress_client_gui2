@@ -333,9 +333,11 @@ export function fieldDetails(field: FieldDefinition): FieldDetails {
 export type ScriptInputEntry = {
   label: string;
   source: string;
+  /** Data key on this table, for same-row inputs that the inspector can jump to. */
+  columnKey?: string;
   value?: string;
   modified?: boolean;
-  /** The formula calculating this input on its linked table, when computed. */
+  /** The formula calculating this input, when the input column is itself computed. */
   sourceScript?: SourceFormula;
 };
 
@@ -355,8 +357,17 @@ const LEDGER_OPERATION_NAMES: Record<Extract<ScriptInputKind, { kind: "quantity_
 function scriptInputEntry(input: ScriptInputKind, context: ScriptInputContext): ScriptInputEntry {
   const { valuesByKey, linkDisplayByKey, modifiedKeys } = context;
   switch (input.kind) {
-    case "this_row":
-      return { label: input.column, source: tr("field-inspector-this-row"), value: valuesByKey?.[input.column], modified: modifiedKeys?.has(input.column) };
+    case "this_row": {
+      const sourceScript = sourceFormulaOf(input.source_script);
+      return {
+        label: input.column,
+        source: tr("field-inspector-this-row"),
+        columnKey: input.column,
+        value: valuesByKey?.[input.column],
+        modified: modifiedKeys?.has(input.column),
+        ...(sourceScript ? { sourceScript } : {}),
+      };
+    }
     case "linked_column": {
       const sourceScript = sourceFormulaOf(input.source_script);
       return {
