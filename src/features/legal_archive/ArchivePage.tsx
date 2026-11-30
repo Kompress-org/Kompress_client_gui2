@@ -16,12 +16,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EntryKind, type Entry } from "./api";
 import { VerifyChainBar } from "./VerifyChainBar";
+import { EntryDetail } from "./EntryDetail";
 
 const selectStyle = "h-9 rounded-md border border-input bg-background px-2";
 const kinds = [[EntryKind.Any, "legal-archive-kind-any"], [EntryKind.Document, "legal-archive-kind-document"], [EntryKind.Xml, "legal-archive-kind-xml"], [EntryKind.File, "legal-archive-kind-file"]] as const;
 const kindLabel = (kind: number) => tr(kinds.find(([value]) => value === kind)?.[1] ?? "legal-archive-kind-file");
 const mediaTypes: Record<string, string> = { pdf: "application/pdf", xml: "application/xml", txt: "text/plain", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" };
-const textual = (mediaType: string) => mediaType.startsWith("text/") || mediaType.endsWith("/xml") || mediaType.endsWith("+xml");
 
 export default function ArchivePage() {
   const profile = useWorkspace(s => s.selectedProfile); const auth = useAuth(); const connection = useConnection();
@@ -32,25 +32,30 @@ function ArchiveScope({ profile }: { profile: string }) {
   useTranslation();
   const modules = useModuleConfiguration(moduleScope(profile)); const blocked = moduleUnavailable(modules, "legal_archive");
   const [kind, setKind] = useState<number>(EntryKind.Any); const [entries, setEntries] = useState<Entry[]>([]);
-  const [more, setMore] = useState(false); const [filter, setFilter] = useState("");
+  const [more, setMore] = useState(false); const [nextBeforeId, setNextBeforeId] = useState(0);
+  const [filter, setFilter] = useState(""); const [query, setQuery] = useState("");
   const [opened, setOpened] = useState<Entry | null>(null); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
   const [chainRevision, setChainRevision] = useState(0);
-  const alive = useRef(true); const maxEntryId = useRef(0);
+  const alive = useRef(true); const request = useRef(0); const maxEntryId = useRef(0);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => { const timer = setTimeout(() => setQuery(filter.trim()), 250); return () => clearTimeout(timer); }, [filter]);
 
   async function run(work: () => Promise<void>) {
     setBusy(true); setError("");
     try { await work(); } catch (cause) { if (alive.current) setError(translateError(cause)); }
     finally { if (alive.current) setBusy(false); }
   }
+  // A fresh load supersedes every request still in flight; "load older" continues the current one.
   async function load(before = 0) {
-    const page = await api.archiveEntries(profile, kind, before);
-    if (!alive.current) return;
-    const newest = page[0]?.id ?? 0;
+    const ticket = before ? request.current : ++request.current;
+    const page = await api.archiveEntries(profile, kind, before, null, query);
+    if (!alive.current || ticket !== request.current) return;
+    const newest = page.entries[0]?.id ?? 0;
     if (newest > maxEntryId.current) { maxEntryId.current = newest; setChainRevision(n => n + 1); }
-    setEntries(current => before ? [...current, ...page] : page); setMore(page.length === 100);
+    setEntries(current => before ? [...current, ...page.entries] : page.entries);
+    setMore(page.has_more); setNextBeforeId(page.next_before_id);
   }
-  useEffect(() => { if (profile && !blocked) void run(() => load()); }, [profile, blocked, kind, modules.revision]);
+  useEffect(() => { if (profile && !blocked) void run(() => load()); }, [profile, blocked, kind, query, modules.revision]);
 
   // Files are archived only when the user picks one; nothing goes in on its own.
   async function storeFile() {
@@ -67,8 +72,6 @@ function ArchiveScope({ profile }: { profile: string }) {
     const path = await save({ defaultPath: entry.title });
     if (path) await writeFile(path, Uint8Array.from(entry.content));
   }
-  const needle = filter.trim().toLowerCase();
-  const shown = needle ? entries.filter(entry => entry.title.toLowerCase().includes(needle) || entry.search_text.toLowerCase().includes(needle)) : entries;
 
   return <PageLayout>
     <PageHeader title={tr("legal-archive-title")} hint="legal-archive-description" />
@@ -83,9 +86,9 @@ function ArchiveScope({ profile }: { profile: string }) {
         <Button variant="outline" disabled={busy} onClick={() => run(storeFile)}>{tr("legal-archive-store-file")}</Button>
         <VerifyChainBar profile={profile} revision={chainRevision} disabled={busy} />
       </div>
-      {shown.length === 0 && <p className="text-sm text-muted-foreground">{tr("legal-archive-empty")}</p>}
+      {entries.length === 0 && <p className="text-sm text-muted-foreground">{tr("legal-archive-empty")}</p>}
       <div className="grid gap-1">
-        {shown.map(entry => <button key={entry.id} type="button" className="flex flex-wrap items-center gap-3 rounded-md border p-2 text-left text-sm hover:bg-muted" onClick={() => run(() => openEntry(entry.id))}>
+        {entries.map(entry => <button key={entry.id} type="button" className="flex flex-wrap items-center gap-3 rounded-md border p-2 text-left text-sm hover:bg-muted" onClick={() => run(() => openEntry(entry.id))}>
           <span className="font-medium">{entry.title}</span><span className="text-muted-foreground">{kindLabel(entry.kind)}</span>
           <span className="text-muted-foreground">{entry.media_type}</span>
           {entry.source && <span className="text-muted-foreground">{entry.source.table_name} #{entry.source.record_id}</span>}
@@ -93,15 +96,8 @@ function ArchiveScope({ profile }: { profile: string }) {
           <span className="ml-auto text-muted-foreground">{formatLocalDateTime(entry.archived_at)}</span>
         </button>)}
       </div>
-      {more && <Button variant="outline" disabled={busy} onClick={() => run(() => load(entries[entries.length - 1].id))}>{tr("legal-archive-more")}</Button>}
-      {opened && <section className="grid gap-2 rounded-md border p-3">
-        <div className="flex flex-wrap items-center gap-3"><h2 className="font-semibold">{opened.title}</h2>
-          <span className="text-xs text-muted-foreground">SHA-256 {opened.content_sha256}</span>
-          {opened.retain_until && <span className="text-xs text-muted-foreground">{tr("legal-archive-retain-until", { date: formatTemporal(opened.retain_until) })}</span>}
-          <Button size="sm" className="ml-auto" onClick={() => run(() => saveEntry(opened))}>{tr("legal-archive-save")}</Button>
-          <Button size="sm" variant="outline" onClick={() => setOpened(null)}>{tr("legal-archive-close")}</Button></div>
-        {textual(opened.media_type) && <pre className="max-h-96 overflow-auto rounded-md bg-muted p-2 text-xs">{new TextDecoder().decode(Uint8Array.from(opened.content))}</pre>}
-      </section>}
+      {more && <Button variant="outline" disabled={busy} onClick={() => run(() => load(nextBeforeId))}>{tr("legal-archive-more")}</Button>}
+      {opened && <EntryDetail entry={opened} busy={busy} onSave={entry => void run(() => saveEntry(entry))} onClose={() => setOpened(null)} />}
     </div>}
   </PageLayout>;
 }
