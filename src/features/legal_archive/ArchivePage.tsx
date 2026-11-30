@@ -7,7 +7,7 @@ import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { moduleScope } from "@/lib/modules";
-import { formatLocalDateTime } from "@/lib/temporal";
+import { formatLocalDateTime, formatTemporal } from "@/lib/temporal";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -15,6 +15,7 @@ import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EntryKind, type Entry } from "./api";
+import { VerifyChainBar } from "./VerifyChainBar";
 
 const selectStyle = "h-9 rounded-md border border-input bg-background px-2";
 const kinds = [[EntryKind.Any, "legal-archive-kind-any"], [EntryKind.Document, "legal-archive-kind-document"], [EntryKind.Xml, "legal-archive-kind-xml"], [EntryKind.File, "legal-archive-kind-file"]] as const;
@@ -76,6 +77,7 @@ function ArchiveScope({ profile }: { profile: string }) {
           {kinds.map(([value, label]) => <option key={value} value={value}>{tr(label)}</option>)}</select>
         <Input className="max-w-xs" placeholder={tr("legal-archive-filter")} value={filter} onChange={e => setFilter(e.target.value)} />
         <Button variant="outline" disabled={busy} onClick={() => run(storeFile)}>{tr("legal-archive-store-file")}</Button>
+        <VerifyChainBar profile={profile} disabled={busy} />
       </div>
       {shown.length === 0 && <p className="text-sm text-muted-foreground">{tr("legal-archive-empty")}</p>}
       <div className="grid gap-1">
@@ -83,6 +85,7 @@ function ArchiveScope({ profile }: { profile: string }) {
           <span className="font-medium">{entry.title}</span><span className="text-muted-foreground">{kindLabel(entry.kind)}</span>
           <span className="text-muted-foreground">{entry.media_type}</span>
           {entry.source && <span className="text-muted-foreground">{entry.source.table_name} #{entry.source.record_id}</span>}
+          {entry.retain_until && <span className="text-muted-foreground">{tr("legal-archive-retain-until", { date: formatTemporal(entry.retain_until) })}</span>}
           <span className="ml-auto text-muted-foreground">{formatLocalDateTime(entry.archived_at)}</span>
         </button>)}
       </div>
@@ -90,6 +93,7 @@ function ArchiveScope({ profile }: { profile: string }) {
       {opened && <section className="grid gap-2 rounded-md border p-3">
         <div className="flex flex-wrap items-center gap-3"><h2 className="font-semibold">{opened.title}</h2>
           <span className="text-xs text-muted-foreground">SHA-256 {opened.content_sha256}</span>
+          {opened.retain_until && <span className="text-xs text-muted-foreground">{tr("legal-archive-retain-until", { date: formatTemporal(opened.retain_until) })}</span>}
           <Button size="sm" className="ml-auto" onClick={() => run(() => saveEntry(opened))}>{tr("legal-archive-save")}</Button>
           <Button size="sm" variant="outline" onClick={() => setOpened(null)}>{tr("legal-archive-close")}</Button></div>
         {textual(opened.media_type) && <pre className="max-h-96 overflow-auto rounded-md bg-muted p-2 text-xs">{new TextDecoder().decode(Uint8Array.from(opened.content))}</pre>}
