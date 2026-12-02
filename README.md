@@ -36,6 +36,22 @@ yarn tauri dev   # vite on :1420 + tauri
 yarn build && yarn tauri build
 ```
 
+For Android `.apk` builds, `flake.nix` exposes a separate mobile-only devShell (`devShells.<system>.android`) backed by its own pinned `nixpkgs-android` (`nixos-25.11`) input so desktop `nixpkgs` updates never rebuild or duplicate the Android SDK/NDK:
+
+```sh
+nix develop .#android
+yarn install --frozen-lockfile
+yarn tauri android init
+yarn tauri android build --apk --target aarch64   # single ABI (faster)
+yarn tauri android build --apk                    # all ABIs
+```
+
+To reuse your machine's `nixpkgs` pin across Android projects without extra `/nix/store` copies of shared SDK components:
+
+```sh
+nix develop .#android --override-input nixpkgs-android nixpkgs
+```
+
 ## Routes (1:1 with `client-gui/gui/*` + `src/gui_app/*`)
 
 login, register → `pages/LoginPage`, `RegisterPage` (shadcn Card + Input) · home (profile picker) · tables (catalog Table + inspect) · record (two-pane form, table/data search, diagnostics, ledger/carry Dialog, prev/next, delete/archive Alert) · accounting (period lifecycle, close readiness, trial balance, opening-balance mappings, materialized carry rows, final approval) · settings (Tabs: appearance/connection/icons/language/account, theme/icon/font persistence to same `config.toml`) · import/export (CSV preview, atomic import, safe export via dialog/fs plugins) · documents/history (snapshot/version, archived search) · print (Typst template) · change-password · permissions (roles/users/grants Tabs) · design (columns + history) · builder (create-table) · logic (Steel scripts) · validation (field/rule/set Tabs) · exchange-rates (health/batches) · analytics (catalog + streaming SELECT, chart type bar/line/pie/scatter).
