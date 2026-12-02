@@ -297,6 +297,7 @@ pub async fn ai_helper_send_message(
         history: state.history.lock().await.clone(),
         user_message: user_message.clone(),
     };
+    guide.reload_from_disk();
     let host = guide.in_process_host();
     let snapshot = guide.current_snapshot();
     let history = state.history.clone();

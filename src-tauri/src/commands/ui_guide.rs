@@ -3,13 +3,24 @@
 use crate::state::{AppState, lock_state};
 use komp_app::ui_guide::{GuidePublisher, GuideSession, GuideTask};
 use komp_app::ui_guide_gui::{GuiGuideInputs, GuiSurface};
+use std::sync::RwLock;
 use ui_guide::types::ClientKind;
+
+#[derive(Clone)]
+struct LastPublish {
+    path: String,
+    logged_in: bool,
+    table: Option<String>,
+    surface: GuiSurface,
+    session: Option<GuideSession>,
+}
 
 /// The publisher always runs in memory, for the in-app AI helper. The socket for
 /// external MCP exists only when the user turned `[ui_guide]` on.
 pub struct GuiGuideState {
     publisher: GuidePublisher,
-    inputs: GuiGuideInputs,
+    inputs: RwLock<GuiGuideInputs>,
+    last_publish: RwLock<Option<LastPublish>>,
     mcp_enabled: bool,
     _mcp_task: Option<GuideTask>,
 }
@@ -26,6 +37,37 @@ impl GuiGuideState {
     pub fn mcp_enabled(&self) -> bool {
         self.mcp_enabled
     }
+
+    /// Re-resolves keybindings and language from `config.toml` text and refreshes
+    /// both `action_keys` and the latest published snapshot without restarting.
+    pub fn reload_from_toml(&self, user_toml: &str) {
+        let fresh = GuiGuideInputs::read_for_in_process(super::settings::DEFAULT_CONFIG, user_toml);
+        self.publisher.set_action_keys(fresh.action_keys());
+        if let Ok(last) = self.last_publish.read()
+            && let Some(last) = last.as_ref()
+        {
+            let snapshot = fresh.snapshot(
+                &last.path,
+                last.logged_in,
+                last.table.as_deref(),
+                &last.surface,
+            );
+            self.publisher.publish(snapshot, last.session.clone());
+        }
+        if let Ok(mut inputs) = self.inputs.write() {
+            *inputs = fresh;
+        }
+    }
+
+    /// Reloads the guide's keymap from `config.toml` on disk so manual edits take effect
+    /// before the next AI helper turn.
+    pub fn reload_from_disk(&self) {
+        let user = crate::storage::config_file()
+            .ok()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .unwrap_or_default();
+        self.reload_from_toml(&user);
+    }
 }
 
 pub fn start() -> GuiGuideState {
@@ -39,7 +81,8 @@ pub fn start() -> GuiGuideState {
         publisher.set_action_keys(inputs.action_keys());
         return GuiGuideState {
             publisher,
-            inputs,
+            inputs: RwLock::new(inputs),
+            last_publish: RwLock::new(None),
             mcp_enabled: false,
             _mcp_task: None,
         };
@@ -51,7 +94,8 @@ pub fn start() -> GuiGuideState {
     let task = komp_app::ui_guide::start(&inputs.config, ClientKind::Gui, publisher.clone());
     GuiGuideState {
         publisher,
-        inputs,
+        inputs: RwLock::new(inputs),
+        last_publish: RwLock::new(None),
         mcp_enabled: true,
         _mcp_task: Some(task),
     }
@@ -83,13 +127,27 @@ pub fn ui_guide_publish(
     let channel = lock_state(&state.grpc, "grpc")?
         .as_ref()
         .map(|client| client.channel.clone());
-    let table = Some(table.as_str()).filter(|name| !name.is_empty());
-    let snapshot = guide.inputs.snapshot(&path, token.is_some(), table, &surface);
+    let logged_in = token.is_some();
+    let table_opt = Some(table).filter(|name| !name.is_empty());
     let session = token.zip(channel).map(|(token, channel)| GuideSession {
         channel,
         token,
         profile: Some(profile).filter(|name| !name.is_empty()),
     });
+    let snapshot = guide
+        .inputs
+        .read()
+        .map_err(|_| "UI guide state is unavailable".to_string())?
+        .snapshot(&path, logged_in, table_opt.as_deref(), &surface);
+    if let Ok(mut last) = guide.last_publish.write() {
+        *last = Some(LastPublish {
+            path,
+            logged_in,
+            table: table_opt,
+            surface,
+            session: session.clone(),
+        });
+    }
     guide.publisher.publish(snapshot, session);
     Ok(())
 }

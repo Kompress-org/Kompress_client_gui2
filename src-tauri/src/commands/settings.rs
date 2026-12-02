@@ -393,6 +393,7 @@ pub(super) fn load_date_order() -> Result<DateOrder, String> {
 pub fn get_settings(
     app: tauri::AppHandle,
     forms: tauri::State<'_, RecordForms>,
+    guide: tauri::State<'_, super::ui_guide::GuiGuideState>,
 ) -> Result<SettingsResponse, String> {
     let (doc, source, path, unreadable) = load_document()?;
     let mut settings = settings_from_document(&doc, source);
@@ -420,6 +421,7 @@ pub fn get_settings(
         preset.profile()
     });
     forms.set_profile(profile)?;
+    guide.reload_from_toml(&doc.to_string());
     Ok(settings)
 }
 
@@ -537,6 +539,7 @@ pub fn save_settings(
     app: tauri::AppHandle,
     patch: Value,
     forms: tauri::State<'_, RecordForms>,
+    guide: tauri::State<'_, super::ui_guide::GuiGuideState>,
 ) -> Result<serde_json::Value, String> {
     let path = crate::storage::config_file().map_err(crate::commands::command_error)?;
     let mut doc: DocumentMut = if path.exists() {
@@ -564,6 +567,7 @@ pub fn save_settings(
     }
     write_document(&path, &doc)?;
     forms.set_profile(profile)?;
+    guide.reload_from_toml(&doc.to_string());
     Ok(serde_json::json!({"saved": true}))
 }
 
