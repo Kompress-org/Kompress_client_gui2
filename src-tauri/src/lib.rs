@@ -386,6 +386,7 @@ pub fn run() {
             commands::legal_archive::legal_archive_store_xml,
             commands::legal_archive::legal_archive_get,
             commands::legal_archive::legal_archive_list,
+            commands::legal_archive::legal_archive_verify_chain,
             commands::pricing::get_pricing_setup,
             commands::inventory::inventory_workspace,
             commands::inventory::inventory_refresh,

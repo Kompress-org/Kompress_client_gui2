@@ -94,3 +94,18 @@ pub async fn legal_archive_list(
         .map_err(command_error)?
         .into_inner())
 }
+
+#[tauri::command]
+pub async fn legal_archive_verify_chain(
+    state: State<'_, AppState>,
+    payload: api::VerifyChainRequest,
+) -> Result<api::VerifyChainResponse, String> {
+    let (mut service, token) = service(&state)?;
+    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .verify_chain(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
