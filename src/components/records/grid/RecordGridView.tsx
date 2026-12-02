@@ -9,6 +9,7 @@ import {
   type CellValueChangedEvent,
   type CellFocusedEvent,
   type ColDef,
+  type ColumnVisibleEvent,
   type RowClickedEvent,
   type SuppressKeyboardEventParams,
 } from "ag-grid-community";
@@ -58,8 +59,28 @@ import { sameRow, type RowKey } from "@/lib/forms/rowKey";
 import type { KeptEdits } from "@/api/buffers";
 import { actionIn, claimsKey, registerActions } from "@/lib/keybindings";
 import { gridCanRefresh } from "@/lib/forms/recordRefresh";
+import {
+  gridColumnsStorageKey,
+  readGridColumnsPreference,
+  resolveHiddenColumns,
+  setGridColumnsEnabled,
+  setGridColumnsOnly,
+  setGridColumnsVisible,
+  subscribeGridColumnsPreference,
+  summarizeSavedGridColumns,
+  toggleGridColumn,
+  writeGridColumnsPreference,
+} from "@/lib/forms/gridColumns";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
+
+const USER_COLUMN_VISIBLE_SOURCES = new Set<string>([
+  "uiColumnDragged",
+  "columnMenu",
+  "contextMenu",
+  "toolPanelUi",
+  "toolPanelDragAndDrop",
+]);
 
 type GridRow = Record<string, string> & {
   __key: string;
@@ -93,6 +114,7 @@ type Props = {
   kept: readonly KeptEdits[];
   canInsert: boolean;
   canUpdate: boolean;
+  checkingAccess?: boolean;
   bufferKey: string;
   isActive: boolean;
   initialMetadata?: RecordGridMetadata;
@@ -226,7 +248,7 @@ function fieldError(field: FieldDefinition, value: string, validation?: FieldVal
   return diagnosticsFor(semanticKindFor(field.dataType), value).find((diagnostic) => diagnostic.level === "error")?.message ?? null;
 }
 
-export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, onHeldRowChange, kept, canInsert, canUpdate, bufferKey, isActive, initialMetadata }: Props) {
+export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, onHeldRowChange, kept, canInsert, canUpdate, checkingAccess = false, bufferKey, isActive, initialMetadata }: Props) {
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const auth = useAuth();
   const gridRef = useRef<AgGridReact<GridRow>>(null);
@@ -278,7 +300,41 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [totalCount, setTotalCount] = useState(0);
-  const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(new Set());
+  const columnsStorageKey = useMemo(
+    () => gridColumnsStorageKey({ serverId: auth.serverId, userId: auth.userId || auth.username, profile, table }),
+    [auth.serverId, auth.userId, auth.username, profile, table],
+  );
+  const subscribeColumns = useCallback(
+    (listener: () => void) => subscribeGridColumnsPreference(columnsStorageKey, listener),
+    [columnsStorageKey],
+  );
+  const getColumnsSnapshot = useCallback(
+    () => readGridColumnsPreference(columnsStorageKey),
+    [columnsStorageKey],
+  );
+  const columnPreference = useSyncExternalStore(subscribeColumns, getColumnsSnapshot);
+  const fieldKeys = useMemo(() => fields.map((field) => field.dataKey), [fields]);
+  const hiddenColumns = useMemo(() => resolveHiddenColumns(columnPreference, fieldKeys), [columnPreference, fieldKeys]);
+  const savedColumnsSummary = useMemo(() => summarizeSavedGridColumns(columnPreference, fieldKeys), [columnPreference, fieldKeys]);
+  const handleToggleColumn = useCallback((dataKey: string, visible: boolean) => {
+    const next = toggleGridColumn(readGridColumnsPreference(columnsStorageKey), fieldKeys, dataKey, visible);
+    writeGridColumnsPreference(columnsStorageKey, next);
+  }, [columnsStorageKey, fieldKeys]);
+  const handleSetColumnsVisible = useCallback((dataKeys: readonly string[], visible: boolean) => {
+    const next = setGridColumnsVisible(readGridColumnsPreference(columnsStorageKey), fieldKeys, dataKeys, visible);
+    writeGridColumnsPreference(columnsStorageKey, next);
+  }, [columnsStorageKey, fieldKeys]);
+  const handleShowOnlyColumns = useCallback((dataKeys: readonly string[]) => {
+    const next = setGridColumnsOnly(fieldKeys, dataKeys);
+    writeGridColumnsPreference(columnsStorageKey, next);
+  }, [columnsStorageKey, fieldKeys]);
+  const handleSavedFilterEnabled = useCallback((enabled: boolean) => {
+    const next = setGridColumnsEnabled(readGridColumnsPreference(columnsStorageKey), fieldKeys, enabled);
+    writeGridColumnsPreference(columnsStorageKey, next);
+  }, [columnsStorageKey, fieldKeys]);
+  const handleResetSavedColumns = useCallback(() => {
+    writeGridColumnsPreference(columnsStorageKey, null);
+  }, [columnsStorageKey]);
   const [density, setDensity] = useState<"compact" | "comfortable">("compact");
   const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains("dark"));
 
@@ -747,7 +803,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       const api = gridRef.current?.api;
       if (!api) return;
       api.ensureIndexVisible(0, "top");
-      const firstEditable = editableFields(fields)[0];
+      const firstEditable = editableFields(fields).find((field) => !hiddenColumns.has(field.dataKey));
       if (!firstEditable) return;
       // The cursor moves along, so Tab continues from the new row instead of from the row selected before.
       api.setFocusedCell(0, firstEditable.dataKey);
@@ -874,12 +930,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const focusGridColumn = (dataKey: string) => {
     const api = gridRef.current?.api;
     if (!api) return;
-    setHiddenColumns((previous) => {
-      if (!previous.has(dataKey)) return previous;
-      const next = new Set(previous);
-      next.delete(dataKey);
-      return next;
-    });
+    if (hiddenColumns.has(dataKey)) handleToggleColumn(dataKey, true);
     const rowIndex = api.getFocusedCell()?.rowIndex ?? 0;
     window.setTimeout(() => {
       api.ensureColumnVisible(dataKey);
@@ -987,11 +1038,15 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
         <RecordColumnsMenu fields={fields} triggerClassName="h-8"
           hiddenColumns={hiddenColumns}
-          onToggleColumn={(dataKey, visible) => setHiddenColumns((previous) => {
-            const next = new Set(previous);
-            if (visible) next.delete(dataKey); else next.add(dataKey);
-            return next;
-          })}
+          onToggleColumn={handleToggleColumn}
+          onSetColumnsVisible={handleSetColumnsVisible}
+          onShowOnlyColumns={handleShowOnlyColumns}
+          savedFilter={savedColumnsSummary ? {
+            enabled: savedColumnsSummary.enabled,
+            visibleCount: savedColumnsSummary.visibleCount,
+            onEnabledChange: handleSavedFilterEnabled,
+            onReset: handleResetSavedColumns,
+          } : null}
           activeDataKey={focusedField?.dataKey}
           onSelectField={(index) => { const field = fields[index]; if (field) focusGridColumn(field.dataKey); }} />
 
@@ -1010,7 +1065,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           className="h-8"
           onClick={addRow}
           disabled={loading || saving || !canInsert || dirtyKeys.size > 0}
-          title={!canInsert ? tr("record-permission-insert-required") : undefined}
+          title={!checkingAccess && !canInsert ? tr("record-permission-insert-required") : undefined}
         >
           <Plus />
           {" "}
@@ -1020,7 +1075,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
       {error && (<ErrorAlert>{error}</ErrorAlert>
       )}
-      {(!canInsert || !canUpdate) && (
+      {!checkingAccess && (!canInsert || !canUpdate) && (
         <div className="border-b bg-warning-surface px-3 py-2 text-xs text-warning-surface-foreground">
           {[!canInsert ? tr("record-permission-insert-required") : "", !canUpdate ? tr("record-permission-update-required") : ""].filter(Boolean).join(
             " "
@@ -1062,6 +1117,23 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           rowSelection={{ mode: "singleRow", checkboxes: false, enableClickSelection: true }}
           loading={loading}
           onCellValueChanged={handleCellChange}
+          onColumnVisible={(event: ColumnVisibleEvent<GridRow>) => {
+            if (!USER_COLUMN_VISIBLE_SOURCES.has(event.source)) return;
+            const changed = event.columns ?? (event.column ? [event.column] : []);
+            const shownKeys: string[] = [];
+            const hiddenKeys: string[] = [];
+            for (const column of changed) {
+              const colId = column.getColId();
+              if (colId === "__rowNumber" || colId === "__id") continue;
+              if (column.isVisible()) shownKeys.push(colId);
+              else hiddenKeys.push(colId);
+            }
+            if (shownKeys.length === 0 && hiddenKeys.length === 0) return;
+            let next = readGridColumnsPreference(columnsStorageKey);
+            if (shownKeys.length > 0) next = setGridColumnsVisible(next, fieldKeys, shownKeys, true);
+            if (hiddenKeys.length > 0) next = setGridColumnsVisible(next, fieldKeys, hiddenKeys, false);
+            writeGridColumnsPreference(columnsStorageKey, next);
+          }}
           onRowClicked={(event: RowClickedEvent<GridRow>) => event.data && setSelectedKey(event.data.__key)}
           onCellEditingStarted={placeInsertCaret}
           onCellFocused={(event: CellFocusedEvent<GridRow>) => {

@@ -53,7 +53,10 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
   const journalError = currentJournal?.error ?? "";
 
   useEffect(() => { setAction(null); }, [profile, periodId, journalId]);
-  useEffect(() => { onProfilePeriod(periodState); }, [profile, table, periodState, onProfilePeriod]);
+  useEffect(() => {
+    if (!hasRole) onProfilePeriod(null);
+    else if (periodState) onProfilePeriod(periodState);
+  }, [profile, table, hasRole, periodState, onProfilePeriod]);
   useEffect(() => {
     if (!hasRole) { setProfileData(null); setLoading(false); setError(""); return; }
     let cancelled = false;
