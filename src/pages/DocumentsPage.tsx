@@ -136,15 +136,15 @@ export default function DocumentsPage() {
       const map = new Map<string, Entry>();
       for (let before = 0; ;) {
         const page = await api.archiveEntries(targetProfile, EntryKind.Document, before);
-        for (const entry of page) {
+        for (const entry of page.entries) {
           try {
             const meta = JSON.parse(entry.metadata_json);
             const key = archiveKey(meta.document_id, meta.version_number);
             if (!map.has(key)) map.set(key, entry);
           } catch { /* entry without document metadata */ }
         }
-        if (page.length < 100) break;
-        before = page[page.length - 1].id;
+        if (!page.has_more) break;
+        before = page.next_before_id;
       }
       if (request === archiveRequest.current) setArchived(map);
     } catch { if (request === archiveRequest.current) setArchived(null); }
