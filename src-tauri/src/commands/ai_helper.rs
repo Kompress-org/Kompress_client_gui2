@@ -297,6 +297,7 @@ pub async fn ai_helper_send_message(
         history: state.history.lock().await.clone(),
         user_message: user_message.clone(),
     };
+    guide.reload_from_disk();
     let host = guide.in_process_host();
     let snapshot = guide.current_snapshot();
     let history = state.history.clone();
@@ -321,7 +322,11 @@ pub async fn ai_helper_send_message(
         })
         .await;
         // `run_turn` already emitted `Error` on failure.
-        if let Ok((reply, _)) = result {
+        // Do not save an unanswered fallback into history, or the next message will
+        // inherit the unresolved turn.
+        if let Ok(output) = result
+            && output.answered
+        {
             let mut history = history.lock().await;
             history.push(ChatMessage {
                 role: ChatRole::User,
@@ -329,7 +334,7 @@ pub async fn ai_helper_send_message(
             });
             history.push(ChatMessage {
                 role: ChatRole::Assistant,
-                content: reply,
+                content: output.reply,
             });
             let excess = history.len().saturating_sub(MAX_HISTORY);
             history.drain(..excess);

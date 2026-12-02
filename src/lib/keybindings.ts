@@ -121,28 +121,32 @@ export function registerCanvasLayer(layer: CanvasLayer): () => void {
 export function configureKeybindings(keybindings: KeybindingsSettings | undefined) {
   configured = keybindings ?? { preset: "default", show_key_hints: true, modes: {}, unavailable: [], issues: [], conflicts: [] };
   clearRouting();
+  notifyGuideSurface();
 }
 
 export function registerActions(handlers: Record<string, () => void>): () => void {
   const registration = { ...handlers };
   registrations.push(registration);
   publish();
+  notifyGuideSurface();
   return () => {
     const index = registrations.indexOf(registration);
     if (index < 0) return;
     registrations.splice(index, 1);
     if (pending.length && !candidates().length) {
       clearRouting();
+      notifyGuideSurface();
       return;
     }
     publish();
+    notifyGuideSurface();
   };
 }
 
-export type GuideSurface = { modes: string[]; typing: boolean; dialog: boolean; list: boolean };
+export type GuideSurface = { modes: string[]; typing: boolean; dialog: boolean; list: boolean; actions: string[] };
 
 const guideSubscribers = new Set<() => void>();
-let guideState: GuideSurface = { modes: [], typing: false, dialog: false, list: false };
+let guideState: GuideSurface = { modes: [], typing: false, dialog: false, list: false, actions: [] };
 
 /** Tells the guide a blocker's condition may have changed; surfaces announce themselves. */
 export function notifyGuideSurface(): void {
@@ -157,11 +161,14 @@ export function guideSurface(): GuideSurface {
   const holder = active?.closest('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]') ?? null;
   const foreign = holder !== null && holder !== (surface?.root ?? null);
   const role = foreign ? holder.getAttribute("role") : null;
+  const handlers = Object.assign({}, ...registrations) as Record<string, unknown>;
+  const actions = Object.keys(handlers).filter((action) => typeof handlers[action] === "function").sort();
   const next: GuideSurface = {
     modes: surface?.modes ?? [],
     typing: (surface?.text ?? false) || Boolean(active?.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[data-record-search]')),
     dialog: role === "dialog" || role === "alertdialog" || [...blockers].some((isBlocked) => isBlocked()),
     list: role === "menu" || role === "listbox",
+    actions,
   };
   if (JSON.stringify(next) !== JSON.stringify(guideState)) guideState = next;
   return guideState;

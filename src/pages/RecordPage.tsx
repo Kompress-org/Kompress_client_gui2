@@ -2750,6 +2750,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     const gridMetadata: RecordGridMetadata | undefined = cached?.key === JSON.stringify([profile, metadataProfile, table]) && metadataProfile === profile
       ? { profile, table, structure: cached.structure, details: cached.details, scripts: cached.scripts, rawValidations: cached.rawValidations, columnInfo: cached.columnInfo }
       : undefined;
+    const checkingGridAccess = busy || (accountingTable?.kind === "posting" && accountingPeriodState === null);
     return (
       <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"}>
         <div className="record-topline">
@@ -2767,6 +2768,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
             onSaveStateChange={handleSaveStateChange}
             canInsert={recordAccess.canInsert && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
             canUpdate={recordAccess.canUpdate && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
+            checkingAccess={checkingGridAccess}
             bufferKey={buffer.key}
             isActive={isActive}
             onSelectedRecordChange={rememberGridSelection}

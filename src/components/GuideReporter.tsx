@@ -8,7 +8,7 @@ import { useAiHelper } from "@/features/ai_helper/store";
 
 /** Rapid focus and key changes collapse into one report of the latest state. */
 const REPORT_DELAY_MS = 100;
-const RESTING_SURFACE: GuideSurface = { modes: [], typing: false, dialog: false, list: false };
+const RESTING_SURFACE: GuideSurface = { modes: [], typing: false, dialog: false, list: false, actions: [] };
 
 /** Tells the UI guide where the user is. It renders nothing, so its updates re-render nothing else. */
 function Reporter() {
