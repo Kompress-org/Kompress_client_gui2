@@ -482,3 +482,16 @@ test("mode changes, dialogs and blockers abandon pending canvas sequences", asyn
     assert.equal(abandoned, 3);
   } finally { unregister(); stop(); }
 });
+
+test("guideSurface reports live registered actions sorted without duplicates", () => {
+  const stopA = engine.registerActions({ picker_toggle: () => {}, toggle_sidebar: () => {} });
+  const stopB = engine.registerActions({ accounting: () => {}, picker_toggle: () => {} });
+  try {
+    assert.deepEqual(engine.guideSurface().actions, ["accounting", "picker_toggle", "toggle_sidebar"]);
+  } finally {
+    stopB();
+    assert.deepEqual(engine.guideSurface().actions, ["picker_toggle", "toggle_sidebar"]);
+    stopA();
+    assert.deepEqual(engine.guideSurface().actions, []);
+  }
+});
