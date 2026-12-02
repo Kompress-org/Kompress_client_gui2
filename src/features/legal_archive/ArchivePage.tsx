@@ -34,7 +34,8 @@ function ArchiveScope({ profile }: { profile: string }) {
   const [kind, setKind] = useState<number>(EntryKind.Any); const [entries, setEntries] = useState<Entry[]>([]);
   const [more, setMore] = useState(false); const [filter, setFilter] = useState("");
   const [opened, setOpened] = useState<Entry | null>(null); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
-  const alive = useRef(true);
+  const [chainRevision, setChainRevision] = useState(0);
+  const alive = useRef(true); const maxEntryId = useRef(0);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   async function run(work: () => Promise<void>) {
@@ -45,6 +46,8 @@ function ArchiveScope({ profile }: { profile: string }) {
   async function load(before = 0) {
     const page = await api.archiveEntries(profile, kind, before);
     if (!alive.current) return;
+    const newest = page[0]?.id ?? 0;
+    if (newest > maxEntryId.current) { maxEntryId.current = newest; setChainRevision(n => n + 1); }
     setEntries(current => before ? [...current, ...page] : page); setMore(page.length === 100);
   }
   useEffect(() => { if (profile && !blocked) void run(() => load()); }, [profile, blocked, kind, modules.revision]);
@@ -56,6 +59,7 @@ function ArchiveScope({ profile }: { profile: string }) {
     const name = path.split(/[\\/]/).pop() ?? path;
     const extension = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
     const entry = await api.archiveStoreFile(profile, { title: name, media_type: mediaTypes[extension] ?? "application/octet-stream", content: await readFile(path) });
+    maxEntryId.current = Math.max(maxEntryId.current, entry.id); setChainRevision(n => n + 1);
     toast.success(tr("legal-archive-stored", { id: String(entry.id) })); await load();
   }
   async function openEntry(id: number) { setOpened(await api.archiveEntry(profile, id)); }
@@ -77,7 +81,7 @@ function ArchiveScope({ profile }: { profile: string }) {
           {kinds.map(([value, label]) => <option key={value} value={value}>{tr(label)}</option>)}</select>
         <Input className="max-w-xs" placeholder={tr("legal-archive-filter")} value={filter} onChange={e => setFilter(e.target.value)} />
         <Button variant="outline" disabled={busy} onClick={() => run(storeFile)}>{tr("legal-archive-store-file")}</Button>
-        <VerifyChainBar profile={profile} disabled={busy} />
+        <VerifyChainBar profile={profile} revision={chainRevision} disabled={busy} />
       </div>
       {shown.length === 0 && <p className="text-sm text-muted-foreground">{tr("legal-archive-empty")}</p>}
       <div className="grid gap-1">

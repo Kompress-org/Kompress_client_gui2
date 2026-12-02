@@ -4616,6 +4616,7 @@ legal-archive-more = Régebbiek betöltése
 legal-archive-save = Másolat mentése
 legal-archive-close = Bezárás
 legal-archive-verify = Sértetlenség ellenőrzése
+legal-archive-verifying = Ellenőrzés…
 legal-archive-verify-valid = A lánc érvényes (ellenőrzött bejegyzések: { $count })
 legal-archive-verify-broken = A lánc sérült a(z) { $id } bejegyzésnél: { $detail }
 legal-archive-verify-failed = A lánc sérült: { $detail }

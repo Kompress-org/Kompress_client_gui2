@@ -4931,6 +4931,7 @@ legal-archive-more = Načítať staršie
 legal-archive-save = Uložiť kópiu
 legal-archive-close = Zavrieť
 legal-archive-verify = Overiť integritu
+legal-archive-verifying = Overuje sa…
 legal-archive-verify-valid = Reťazec je platný (overené záznamy: { $count })
 legal-archive-verify-broken = Reťazec je porušený pri zázname { $id }: { $detail }
 legal-archive-verify-failed = Reťazec je porušený: { $detail }

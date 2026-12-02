@@ -4932,6 +4932,7 @@ legal-archive-more = Načíst starší
 legal-archive-save = Uložit kopii
 legal-archive-close = Zavřít
 legal-archive-verify = Ověřit integritu
+legal-archive-verifying = Ověřuje se…
 legal-archive-verify-valid = Řetězec je platný (ověřené záznamy: { $count })
 legal-archive-verify-broken = Řetězec je porušen u záznamu { $id }: { $detail }
 legal-archive-verify-failed = Řetězec je porušen: { $detail }

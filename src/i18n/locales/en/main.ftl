@@ -4914,6 +4914,7 @@ legal-archive-more = Load older
 legal-archive-save = Save copy
 legal-archive-close = Close
 legal-archive-verify = Verify integrity
+legal-archive-verifying = Verifying…
 legal-archive-verify-valid = Chain valid ({ $count } records)
 legal-archive-verify-broken = Chain broken at record { $id }: { $detail }
 legal-archive-verify-failed = Chain broken: { $detail }
