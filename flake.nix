@@ -134,14 +134,34 @@
             androidBuildToolsVersion = "36.0.0";
             androidNdkVersion = "27.2.12479018";
 
+            # Emulator support for running built APKs locally. Google only
+            # publishes the emulator and x86_64 system images for x86_64
+            # hosts, and on Linux it needs KVM plus GL/Vulkan from the host.
+            emulatorSupport = pkgsAndroid.stdenv.hostPlatform.isx86_64
+              && pkgsAndroid.stdenv.hostPlatform.isLinux;
+            emulatorAbi = "x86_64";
+            avdName = "komp_ac";
+            avdSystemImage = "system-images;android-35;google_apis_playstore;${emulatorAbi}";
+
             androidSdk = (pkgsAndroid.androidenv.composeAndroidPackages {
               cmdLineToolsVersion = "19.0";
               platformToolsVersion = "36.0.0";
               toolsVersion = null;
               platformVersions = [ "35" "36" ];
               buildToolsVersions = [ "35.0.0" androidBuildToolsVersion ];
-              includeEmulator = false;
-              includeSystemImages = false;
+              includeEmulator = emulatorSupport;
+              includeSystemImages = emulatorSupport;
+              abiVersions = [ emulatorAbi ];
+              systemImageTypes = [ "google_apis_playstore" ];
+              extraLicenses = [
+                "android-googletv-license"
+                "android-sdk-arm-dbt-license"
+                "android-sdk-preview-license"
+                "google-gdk-license"
+                "intel-android-extra-license"
+                "intel-android-sysimage-license"
+                "mips-android-sysimage-license"
+              ];
               includeSources = false;
               includeNDK = true;
               ndkVersions = [ androidNdkVersion ];
@@ -165,7 +185,7 @@
             };
           in
           {
-            android = pkgs.mkShell {
+            android = pkgs.mkShell ({
               packages = [
                 rustAndroid
                 androidSdk
@@ -193,8 +213,42 @@
                 echo "Run: yarn install && yarn tauri android init"
                 echo "APK: yarn tauri android build --apk --target aarch64"
                 echo "All: yarn tauri android build --apk"
+                ${pkgsAndroid.lib.optionalString emulatorSupport ''
+                  export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/19.0/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+
+                  avdDir="$HOME/.android/avd/${avdName}.avd"
+                  if [ ! -d "$avdDir" ]; then
+                    echo "Creating AVD '${avdName}'..."
+                    avdmanager create avd \
+                      --name ${avdName} \
+                      --package '${avdSystemImage}' \
+                      --device pixel_6 \
+                      --force
+                  fi
+
+                  avdConfig="$avdDir/config.ini"
+                  if [ -f "$avdConfig" ]; then
+                    sed -i 's/^hw.keyboard = no/hw.keyboard = yes/' "$avdConfig"
+                    sed -i 's/^hw.gpu.enabled = no/hw.gpu.enabled = yes/' "$avdConfig"
+                    grep -q '^hw.gpu.mode' "$avdConfig" \
+                      && sed -i 's/^hw.gpu.mode = .*/hw.gpu.mode = host/' "$avdConfig" \
+                      || echo 'hw.gpu.mode = host' >> "$avdConfig"
+                    grep -q '^hw.ramSize' "$avdConfig" \
+                      && sed -i 's/^hw.ramSize = .*/hw.ramSize = 4096/' "$avdConfig" \
+                      || echo 'hw.ramSize = 4096' >> "$avdConfig"
+                  fi
+
+                  echo "Emu: emulator -avd ${avdName} -gpu host  # needs /dev/kvm"
+                  echo "Install: adb install src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk"
+                ''}
               '';
-            };
+            } // pkgsAndroid.lib.optionalAttrs emulatorSupport {
+              QT_QPA_PLATFORM = "wayland;xcb";
+              LD_LIBRARY_PATH = pkgsAndroid.lib.makeLibraryPath [
+                pkgsAndroid.vulkan-loader
+                pkgsAndroid.libGL
+              ];
+            });
           }
         )
       );
