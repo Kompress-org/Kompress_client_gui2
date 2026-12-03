@@ -37,6 +37,61 @@
         "x86_64-linux-android"
       ];
 
+      mkServeApk = pkgs:
+        pkgs.writeShellApplication {
+          name = "serve-apk";
+          runtimeInputs = [
+            pkgs.coreutils
+            pkgs.gawk
+            pkgs.miniserve
+          ] ++ pkgs.lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.iproute2;
+          text = ''
+            port="50052"
+            bind=""
+            iface="wt0"
+            variant="debug"
+            apk=""
+
+            while [ "$#" -gt 0 ]; do
+              case "$1" in
+                --release) variant="release"; shift ;;
+                --debug) variant="debug"; shift ;;
+                --port) port="$2"; shift 2 ;;
+                --bind) bind="$2"; shift 2 ;;
+                --iface) iface="$2"; shift 2 ;;
+                -h|--help)
+                  echo "Usage: serve-apk [--debug|--release] [--port 50052] [--bind IP] [--iface wt0] [path/to.apk]"
+                  exit 0
+                  ;;
+                *) apk="$1"; shift ;;
+              esac
+            done
+
+            if [ -z "$apk" ]; then
+              if [ "$variant" = "release" ]; then
+                apk="src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk"
+              else
+                apk="src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk"
+              fi
+            fi
+
+            if [ ! -f "$apk" ]; then
+              echo "APK not found: $apk" >&2
+              exit 1
+            fi
+
+            if [ -z "$bind" ]; then
+              bind="$(ip -4 -o addr show dev "$iface" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1 || true)"
+              if [ -z "$bind" ]; then
+                echo "No IPv4 on '$iface'; pass --bind <ip>." >&2
+                exit 1
+              fi
+            fi
+
+            exec miniserve -i "$bind" -p "$port" --qrcode "$(dirname "$apk")"
+          '';
+        };
+
     in
     {
       devShells = forAllSystems (system:
@@ -240,6 +295,7 @@
                 rustAndroid
                 androidSdk
                 pkgsAndroid.jdk21
+                (mkServeApk pkgs)
               ] ++ commonPackages
                 ++ pkgsAndroid.lib.optional emulatorSupport emulatorWrapper;
 
@@ -264,6 +320,7 @@
                 echo "Run: yarn install && yarn tauri android init"
                 echo "APK: yarn tauri android build --apk --target aarch64"
                 echo "All: yarn tauri android build --apk"
+                echo "Phone: serve-apk  # serves APK on wt0:50052 via miniserve (--release)"
                 ${pkgsAndroid.lib.optionalString emulatorSupport ''
                   export PATH="$ANDROID_HOME/cmdline-tools/${androidCmdLineToolsVersion}/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH:$ANDROID_HOME/emulator"
 
@@ -306,6 +363,18 @@
             };
           }
         )
+      );
+
+      apps = forAllSystems (system:
+        let
+          pkgs = import nixpkgs { inherit system; };
+        in
+        {
+          serve-apk = {
+            type = "app";
+            program = "${mkServeApk pkgs}/bin/serve-apk";
+          };
+        }
       );
 
       formatter = forAllSystems (system:
