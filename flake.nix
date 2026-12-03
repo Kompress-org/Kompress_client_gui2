@@ -131,11 +131,23 @@
               };
             };
 
+            androidCmdLineToolsVersion = "19.0";
             androidBuildToolsVersion = "36.0.0";
             androidNdkVersion = "27.2.12479018";
 
-            androidSdk = (pkgsAndroid.androidenv.composeAndroidPackages {
-              cmdLineToolsVersion = "19.0";
+            # Emulator support for running built APKs locally. Google only
+            # publishes the emulator and x86_64 system images for x86_64
+            # hosts, and on Linux it needs KVM plus GL/Vulkan from the host.
+            emulatorSupport = pkgsAndroid.stdenv.hostPlatform.isx86_64
+              && pkgsAndroid.stdenv.hostPlatform.isLinux;
+            emulatorAbi = "x86_64";
+            avdName = "komp_ac";
+            avdApiLevel = "35";
+            avdSystemImageType = "google_apis_playstore";
+            avdSystemImage = "system-images;android-${avdApiLevel};${avdSystemImageType};${emulatorAbi}";
+
+            androidBaseSdk = (pkgsAndroid.androidenv.composeAndroidPackages {
+              cmdLineToolsVersion = androidCmdLineToolsVersion;
               platformToolsVersion = "36.0.0";
               toolsVersion = null;
               platformVersions = [ "35" "36" ];
@@ -148,8 +160,56 @@
               includeCmake = false;
             }).androidsdk;
 
+            # Compose emulator + system image for only the AVD's API level so
+            # we don't fetch an extra system image for API 36.
+            androidEmulatorSdk = (pkgsAndroid.androidenv.composeAndroidPackages {
+              cmdLineToolsVersion = androidCmdLineToolsVersion;
+              platformToolsVersion = "36.0.0";
+              toolsVersion = null;
+              platformVersions = [ avdApiLevel ];
+              buildToolsVersions = [ androidBuildToolsVersion ];
+              includeEmulator = true;
+              includeSystemImages = true;
+              abiVersions = [ emulatorAbi ];
+              systemImageTypes = [ avdSystemImageType ];
+              includeSources = false;
+              includeNDK = false;
+              includeCmake = false;
+            }).androidsdk;
+
+            androidSdk =
+              if emulatorSupport then
+                pkgsAndroid.runCommand "android-sdk-with-emulator" { } ''
+                  mkdir -p "$out/libexec/android-sdk"
+                  for entry in "${androidBaseSdk}/libexec/android-sdk/"*; do
+                    name="$(basename "$entry")"
+                    case "$name" in
+                      emulator|system-images) continue ;;
+                    esac
+                    ln -s "$entry" "$out/libexec/android-sdk/$name"
+                  done
+                  ln -s "${androidEmulatorSdk}/libexec/android-sdk/emulator" "$out/libexec/android-sdk/emulator"
+                  ln -s "${androidEmulatorSdk}/libexec/android-sdk/system-images" "$out/libexec/android-sdk/system-images"
+                  if [ -d "${androidBaseSdk}/bin" ]; then
+                    ln -s "${androidBaseSdk}/bin" "$out/bin"
+                  fi
+                ''
+              else
+                androidBaseSdk;
+
             androidSdkRoot = "${androidSdk}/libexec/android-sdk";
             androidNdkHome = "${androidSdkRoot}/ndk/${androidNdkVersion}";
+
+            # Scope GL/Vulkan LD_LIBRARY_PATH and Qt platform to the emulator
+            # binary instead of leaking nixos-25.11 libs into the whole shell.
+            emulatorWrapper = pkgsAndroid.writeShellScriptBin "emulator" ''
+              export QT_QPA_PLATFORM="''${QT_QPA_PLATFORM:-xcb}"
+              export LD_LIBRARY_PATH="${pkgsAndroid.lib.makeLibraryPath [
+                pkgsAndroid.vulkan-loader
+                pkgsAndroid.libGL
+              ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+              exec "${androidSdkRoot}/emulator/emulator" "$@"
+            '';
             gradleFlags = pkgsAndroid.lib.concatStringsSep " " (
               (pkgsAndroid.lib.optional pkgsAndroid.stdenv.hostPlatform.isLinux
                 "-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidSdkRoot}/build-tools/${androidBuildToolsVersion}/aapt2")
@@ -170,7 +230,8 @@
                 rustAndroid
                 androidSdk
                 pkgsAndroid.jdk21
-              ] ++ commonPackages;
+              ] ++ commonPackages
+                ++ pkgsAndroid.lib.optional emulatorSupport emulatorWrapper;
 
               ANDROID_HOME = androidSdkRoot;
               ANDROID_SDK_ROOT = androidSdkRoot;
@@ -193,6 +254,43 @@
                 echo "Run: yarn install && yarn tauri android init"
                 echo "APK: yarn tauri android build --apk --target aarch64"
                 echo "All: yarn tauri android build --apk"
+                ${pkgsAndroid.lib.optionalString emulatorSupport ''
+                  export PATH="$ANDROID_HOME/cmdline-tools/${androidCmdLineToolsVersion}/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH:$ANDROID_HOME/emulator"
+
+                  avdRoot="''${ANDROID_AVD_HOME:-''${ANDROID_USER_HOME:-$HOME/.android}/avd}"
+                  avdDir="$avdRoot/${avdName}.avd"
+                  if [ ! -d "$avdDir" ]; then
+                    echo "Creating AVD '${avdName}'..."
+                    if echo no | avdmanager create avd \
+                      --name "${avdName}" \
+                      --package '${avdSystemImage}' \
+                      --device pixel_6 \
+                      --force; then
+                      avdConfig="$avdDir/config.ini"
+                      if [ -f "$avdConfig" ]; then
+                        set_avd_prop() {
+                          key="$1"
+                          val="$2"
+                          escapedKey="$(printf '%s' "$key" | sed 's/\./\\./g')"
+                          if grep -q "^''${escapedKey}[[:space:]]*=" "$avdConfig"; then
+                            sed -i "s|^''${escapedKey}[[:space:]]*=.*|''${key}=''${val}|" "$avdConfig"
+                          else
+                            printf '%s=%s\n' "$key" "$val" >> "$avdConfig"
+                          fi
+                        }
+                        set_avd_prop "hw.keyboard" "yes"
+                        set_avd_prop "hw.gpu.enabled" "yes"
+                        set_avd_prop "hw.gpu.mode" "host"
+                        set_avd_prop "hw.ramSize" "4096"
+                        unset -f set_avd_prop
+                      fi
+                    fi
+                  fi
+
+                  echo "Emu: emulator -avd ${avdName} -gpu host  # needs /dev/kvm"
+                  echo "Emu APK: yarn tauri android build --apk --target x86_64"
+                  echo "Install: adb install src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk"
+                ''}
               '';
             };
           }
