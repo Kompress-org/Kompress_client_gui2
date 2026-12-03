@@ -776,7 +776,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       const path = `${profile}/${table}`;
       const requestedNewRow = pendingNewRowRef.current === path;
       const opened = usePrefetch && !silent && !requestedNewRow
-        ? await loadOrJoinTableOpen(session, revisionAtStart, schemaRevisionAtStart, profile, metadataProfile, table, target, { force: !!options.reloadMetadata })
+        ? await loadOrJoinTableOpen(session, revisionAtStart, schemaRevisionAtStart, profile, metadataProfile, table, target ?? undefined, { force: !!options.reloadMetadata })
         : undefined;
       const modeForLoad = opened?.navigationMode ?? (navigationConfigPath === path ? navigationMode : api.getRecordNavigation(path).then(({ effective }) => effective));
       const loadSelectedRecord = async () => {

@@ -184,14 +184,24 @@
                   for entry in "${androidBaseSdk}/libexec/android-sdk/"*; do
                     name="$(basename "$entry")"
                     case "$name" in
-                      emulator|system-images) continue ;;
+                      cmdline-tools|emulator|system-images) continue ;;
                     esac
                     ln -s "$entry" "$out/libexec/android-sdk/$name"
                   done
+                  # Take cmdline-tools from androidEmulatorSdk too: nixpkgs wraps
+                  # avdmanager with its own store ANDROID_SDK_ROOT, and avdmanager
+                  # derives sdk_root from its resolved script path, so taking it
+                  # from androidBaseSdk would hide system-images.
+                  ln -s "${androidEmulatorSdk}/libexec/android-sdk/cmdline-tools" "$out/libexec/android-sdk/cmdline-tools"
                   ln -s "${androidEmulatorSdk}/libexec/android-sdk/emulator" "$out/libexec/android-sdk/emulator"
                   ln -s "${androidEmulatorSdk}/libexec/android-sdk/system-images" "$out/libexec/android-sdk/system-images"
-                  if [ -d "${androidBaseSdk}/bin" ]; then
-                    ln -s "${androidBaseSdk}/bin" "$out/bin"
+                  if [ -d "${androidEmulatorSdk}/bin" ]; then
+                    mkdir -p "$out/bin"
+                    for entry in "${androidEmulatorSdk}/bin/"*; do
+                      name="$(basename "$entry")"
+                      [ "$name" = "emulator" ] && continue
+                      ln -s "$entry" "$out/bin/$name"
+                    done
                   fi
                 ''
               else
@@ -279,6 +289,7 @@
                           fi
                         }
                         set_avd_prop "hw.keyboard" "yes"
+                        set_avd_prop "PlayStore.enabled" "yes"
                         set_avd_prop "hw.gpu.enabled" "yes"
                         set_avd_prop "hw.gpu.mode" "host"
                         set_avd_prop "hw.ramSize" "4096"

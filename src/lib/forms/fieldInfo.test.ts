@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadSource } from "../../test/loadSource.ts";
 import { LinkMode } from "../linkMode.ts";
-import type { ColumnInfo, ScriptInputKind } from "../../api/tauri.ts";
+import type { ColumnInfo, ColumnValidationRules, ScriptInputKind } from "../../api/tauri.ts";
 import type { FieldDefinition } from "./state.ts";
 import type { FieldFilterCategory, FieldOriginKind } from "./fieldInfo.ts";
 
@@ -33,7 +33,7 @@ function described(info: ColumnInfo, overrides: Partial<FieldDefinition> = {}): 
   return { ...plain, dataKey: info.name, originalDisplayName: info.name, displayName: info.name, ...overrides, columnInfo: info };
 }
 
-const noRules = {
+const noRules: ColumnValidationRules = {
   required: false, required_by: [], locked: false, min_length: null, max_length: null, has_pattern: false,
   pattern_description: null, allowed_values: [], mask_pattern: null, external_validation: false,
 };
