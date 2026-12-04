@@ -12,6 +12,7 @@ import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { moduleScope } from "@/lib/modules";
 import { companyIdentity, companyLabel, COMPANY_DIRECTORY_MODULE, CompanyDirectory, CompanySource, initialCompanyHighlight, rankCompanySuggestions, type CompanySuggestion } from "@/lib/forms/companies";
 import { translate as tr, translateError } from "@/i18n";
+import { keepInputFocusOnTouch } from "@/lib/forms/pickerNavigation";
 
 function CompanyAttribution({ sources }: { sources: CompanySource[] }) {
   return <>{sources.map((source) => <span key={source}>
@@ -114,6 +115,11 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
       // record's keys still move between fields and leave edit mode.
       readOnly={blocked}
       placeholder={placeholder}
+      className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:text-[max(1rem,16px)]"
+      enterKeyHint="search"
+      autoComplete="off"
+      autoCorrect="off"
+      spellCheck={false}
       aria-label={placeholder}
       role="combobox"
       aria-autocomplete="list"
@@ -164,7 +170,8 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
         aria-selected={highlighted === index}
         disabled={verifying}
         title={companyLabel(company.details)}
-        className={`block w-full rounded-sm px-2 py-1 text-left text-sm max-md:py-2 ${highlighted === index ? "bg-accent" : ""}`}
+        className={`block w-full rounded-sm px-2 py-1 text-left text-sm max-md:py-2 [@media(pointer:coarse)]:min-h-11 ${highlighted === index ? "bg-accent" : ""}`}
+        onPointerDown={keepInputFocusOnTouch}
         onMouseMove={() => setHighlighted(index)}
         onClick={(event) => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return; void choose(company); }}
       >
@@ -177,7 +184,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
     </div>}
     <div className="text-xs text-muted-foreground"><CompanyAttribution sources={[...new Set(suggestions.map((company) => company.key.source))]} /></div>
     <div className="flex shrink-0 items-center justify-between gap-3 border-t pt-2">
-      <Button type="button" variant="outline" size="sm" disabled={!active || verifying || moduleUnavailable(modules, module)} onClick={onCreate}>{tr("companies-create-manual")}</Button>
+      <Button type="button" variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={!active || verifying || moduleUnavailable(modules, module)} onClick={onCreate}>{tr("companies-create-manual")}</Button>
       {busy || verifying ? <LoadingStatus className="min-w-0 truncate" label={verifying ? tr("companies-verifying") : tr("msg-searching")} /> : <div role="status" className="min-w-0 truncate text-xs text-muted-foreground">{message || (query && !suggestions.length ? tr("msg-no-results-2") : "")}</div>}
     </div>
   </PopoverContent></Popover>;

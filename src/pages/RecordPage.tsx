@@ -3179,7 +3179,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                             onClearSelection={() => updateFilterSlot(slot, "")}
                             onQueryChange={(text) => updateFilterSlot(slot, text)}
                             onSelect={(id, displayValues) => updateFilterSlot(slot, id, linkSelectedValue(displayValues) || id)}
-                            placeholder={field.originalDisplayName} autoFocus />
+                            placeholder={field.originalDisplayName} autoFocus isPhone={isPhone} />
                         </div>
                       ) : filterEditing && index === filterActive ? (
                         <div data-record-field-editor>
@@ -3387,6 +3387,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                                 placeholder={f.def.originalDisplayName}
                                 autoFocus
                                 problem={problem}
+                                isPhone={isPhone}
                               />
                               }
                               {f.def.linkTargetTable && !isCompanyTable(f.def.linkTargetTable) && (
@@ -3394,7 +3395,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                                   type="button"
                                   variant="outline"
                                   size="sm"
-                                  className="h-6 shrink-0 [@media(pointer:coarse)]:min-h-10"
+                                  className="h-6 shrink-0 [@media(pointer:coarse)]:min-h-11"
                                   onClick={() => {
                                     setLinkPickerField(f.def.dataKey);
                                     setLinkPickerTarget(f.def.linkTargetTable!);
@@ -3769,6 +3770,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         onOpenChange={setLinkPickerOpen}
         fieldName={linkPickerField}
         targetTable={linkPickerTarget}
+        isPhone={isPhone}
         onSelect={(id, displayValues) => {
           const fieldIndex = form?.fields.findIndex((field) => field.dataKey === linkPickerField) ?? -1;
           if (fieldIndex >= 0) updateLinkField(fieldIndex, id, displayValues);

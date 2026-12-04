@@ -4,14 +4,19 @@ import { translate as tr } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { useWorkspace } from "@/stores/app";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
 import { assessSearchHit, responseMatchesSearchHit } from "@/lib/forms/searchHit";
 import { uiText } from "@/lib/uiText";
+import { XIcon } from "lucide-react";
+
+const coarsePointer = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 
 export function LinkPicker({
   open,
@@ -19,14 +24,21 @@ export function LinkPicker({
   fieldName,
   targetTable,
   onSelect,
+  isPhone,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   fieldName: string;
   targetTable: string;
   onSelect: (id: string, displayValues: string[]) => void;
+  /** Phones get the picker as a bottom sheet of tappable rows; without it the viewport width decides. */
+  isPhone?: boolean;
 }) {
   const ws = useWorkspace();
+  const compactViewport = useIsMobile();
+  const phone = isPhone ?? compactViewport;
+  // A touch keyboard would cover half the first results, so touch screens open on the list and focus search on tap.
+  const coarse = coarsePointer();
   const recordFormatting = useRecordFormatting(ws.selectedProfileForTable || ws.selectedProfile);
   const [q, setQ] = useState("");
   const [results, setResults] = useState<any[]>([]);
@@ -133,6 +145,11 @@ export function LinkPicker({
       setHighlightedIndex(nextPickerIndex(current, results.length, action === "move_next" || action === "command_autocomplete" ? 1 : -1));
     } else if (action === "select" && current !== null) {
       event.preventDefault();
+      // The phone keyboard's Search key puts the keyboard away to show the results; it picks only a row moved to.
+      if (phone && highlightedIndex === null) {
+        event.currentTarget.blur();
+        return;
+      }
       chooseResult(current);
     } else if (action === "exit") {
       event.preventDefault();
@@ -140,9 +157,106 @@ export function LinkPicker({
     }
   }
 
+  if (phone) return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="bottom"
+        className="flex h-[min(42rem,90dvh)] flex-col gap-2 px-4"
+        onOpenAutoFocus={(event) => { event.preventDefault(); (event.currentTarget as HTMLElement | null)?.focus(); }}
+      >
+        <SheetHeader className="p-0 pt-2 pr-12">
+          <SheetTitle className="truncate">{tr("msg-choose")}{fieldName || targetTable}</SheetTitle>
+          <SheetDescription className="sr-only">{tr("gui-related-record-picker-type-to-search-supports-column-da")}</SheetDescription>
+        </SheetHeader>
+        <div className="relative shrink-0">
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={handleSearchKeyDown}
+            placeholder={tr("gui-search-related-records")}
+            enterKeyHint="search"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            className={`h-11 text-[max(1rem,16px)] md:text-[max(1rem,16px)] ${q ? "pr-11" : ""}`}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={open}
+            aria-haspopup="listbox"
+            aria-controls={resultsId}
+            aria-activedescendant={current === null ? undefined : `${resultsId}-result-${current}`}
+          />
+          {q && (
+            <button
+              type="button"
+              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-md text-muted-foreground"
+              aria-label={tr("grants-clear")}
+              onClick={() => setQ("")}
+            >
+              <XIcon className="size-4" />
+            </button>
+          )}
+        </div>
+        <div ref={resultsScrollerRef} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border">
+          <div id={resultsId} role="listbox" aria-label={tr("gui-search-related-records")} className="flex flex-col divide-y">
+            {results.map((r, index) => {
+              const parts = recordFormatting.labelParts(r.raw, r.table).filter((part) => part.trim());
+              const id = r.assessment.id ?? (r.raw?.id == null ? "" : String(r.raw.id));
+              const idTag = id ? `#${id}` : "";
+              const primary = parts[0] || idTag || r.label;
+              const secondary = parts.length > 0 ? parts.slice(1).join(" · ") : r.label !== primary && r.label !== id ? r.label : "";
+              const stale = r.validation === "stale" || r.assessment.kind === "stale";
+              const savedVersion = r.assessment.kind === "saved_version";
+              const validating = r.validation === "validating";
+              return (
+                <button
+                  key={r.key}
+                  type="button"
+                  id={`${resultsId}-result-${index}`}
+                  role="option"
+                  aria-selected={current === index}
+                  disabled={validating || savedVersion}
+                  title={savedVersion ? tr("msg-saved-versions-cannot-be-linked-as-current-records") : undefined}
+                  className={`flex min-h-12 w-full flex-col items-stretch gap-0.5 px-3 py-2 text-left text-sm active:bg-accent disabled:opacity-60 ${highlightedIndex !== null && current === index ? "bg-accent text-accent-foreground" : ""}`}
+                  onClick={() => chooseResult(index)}
+                >
+                  <span className="flex min-w-0 items-baseline gap-2">
+                    <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{primary}</span>
+                    {idTag && primary !== idTag && <span className="shrink-0 font-mono text-xs text-muted-foreground">{idTag}</span>}
+                  </span>
+                  {secondary && <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{secondary}</span>}
+                  {/* Current rows need no badge; only states that change what a tap does are shown. */}
+                  {(validating || stale || savedVersion) && (
+                    <span className="mt-1 flex items-center gap-2">
+                      <Badge variant={stale && !validating ? "destructive" : "secondary"} className="text-xs">
+                        {validating ? tr("msg-checking") : r.validation === "stale" ? tr("msg-stale-unavailable") : r.assessment.label}
+                      </Badge>
+                      {stale && !validating && <span className="text-xs text-muted-foreground">{tr("msg-refresh")}</span>}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {results.length === 0 && (
+            <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+              {busy ? tr("msg-searching") : tr("msg-no-results-2")}
+            </p>
+          )}
+        </div>
+        {hasMore && (
+          <Button variant="outline" className="min-h-11 w-full shrink-0" onClick={() => search(true)}>{tr("gui-load-more")}</Button>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
+      <DialogContent
+        className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden"
+        onOpenAutoFocus={coarse ? (event) => { event.preventDefault(); (event.currentTarget as HTMLElement | null)?.focus(); } : undefined}
+      >
         <DialogHeader>
           <DialogTitle>{tr("msg-choose")}{fieldName || targetTable}</DialogTitle>
           <DialogDescription>
@@ -155,7 +269,8 @@ export function LinkPicker({
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={handleSearchKeyDown}
             placeholder={tr("gui-search-related-records")}
-            autoFocus
+            autoFocus={!coarse}
+            enterKeyHint="search"
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={open}
@@ -226,9 +341,9 @@ export function LinkPicker({
             </Table>
           </div>
           {hasMore && (
-            <Button variant="outline" size="sm" onClick={() => search(true)}>{tr("gui-load-more")}</Button>
+            <Button variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" onClick={() => search(true)}>{tr("gui-load-more")}</Button>
           )}
-          <p className={uiText.hint}>{tr("gui-select-enter-choose-esc-close")}</p>
+          <p className={`${uiText.hint} [@media(pointer:coarse)]:hidden`}>{tr("gui-select-enter-choose-esc-close")}</p>
         </div>
       </DialogContent>
     </Dialog>
