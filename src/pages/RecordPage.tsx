@@ -34,7 +34,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Search, TriangleAlert, CircleAlert, ExternalLink, Maximize2, Minimize2, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Search, TriangleAlert, CircleAlert, ExternalLink, Maximize2, Minimize2, Plus, X } from "lucide-react";
 import "@/styles/mobile-record.css";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
@@ -84,7 +84,7 @@ import { saveVersionGuard, recordMutationGuard } from "@/lib/forms/recordArchive
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { acceptLinkVersionData, applyHydratedLinkResponse, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordResolvedLinks, type HydratedLinkResult } from "@/lib/forms/linkVersions";
 import { linkSelectedValue } from "@/lib/forms/linkSuggestions";
-import { RecordCommandBar, type RecordBarConfirm, type RecordCommand } from "@/components/records/RecordCommandBar";
+import { RecordCommandBar, type RecordBarConfirm, type RecordCommand, type RecordPhoneNav } from "@/components/records/RecordCommandBar";
 import type { CommandLineAction } from "@/lib/commandLine";
 import { RecordTabs, type RecordTabSwitcher } from "@/components/records/RecordTabs";
 import { RecordSearch, type SearchMode, type SearchOpenKind } from "@/components/records/RecordSearch";
@@ -2247,6 +2247,49 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     void handlePrevNext(dir);
   }
 
+  /** Leaving for a row that is not a neighbour keeps the edits as a draft too. */
+  function keepDraftBeforeLeaving(): boolean {
+    if (!form?.hasUnsavedChanges) return true;
+    if (!keepDraft(form)) { setError(tr("msg-unsaved-changes-save-or-discard-first")); return false; }
+    clearDraft();
+    return true;
+  }
+
+  async function jumpToEdge(edge: "first" | "last") {
+    setSaveConfirmation(null);
+    if (!form || !profile || !table) return;
+    if (viewingSavedVersion) { setError(tr("msg-saved-version-open-current-to-navigate")); return; }
+    if (!keepDraftBeforeLeaving()) return;
+    if (recordFilter) {
+      if (form.totalCount > 0) await loadFilteredRecord(recordFilter, edge === "first" ? 0 : form.totalCount - 1);
+      return;
+    }
+    // The last row is the one opening the table shows.
+    if (edge === "last") { await loadRecord(undefined); return; }
+    // Rows are ordered by ID, so position 1 is the first row in either navigation mode;
+    // loading it by ID then counts its place the way the current mode does.
+    const loadGeneration = ++loadGenerationRef.current;
+    setBusy(true);
+    setError("");
+    try {
+      const response: any = await api.getRecordAtPosition(profile, table, 1);
+      if (loadGeneration !== loadGenerationRef.current) return;
+      const row = response?.row ?? response;
+      const id = normalizeRecordId((row?.data ?? response?.data ?? {}).id ?? row?.id);
+      if (!id) { setStatusHint(tr("record-no-rows")); return; }
+      await loadRecord(id);
+    } catch (e: any) {
+      if (loadGeneration === loadGenerationRef.current) setError(translateError(e));
+    } finally {
+      if (loadGeneration === loadGenerationRef.current) setBusy(false);
+    }
+  }
+
+  function startNewRecord() {
+    if (!form || !keepDraftBeforeLeaving()) return;
+    startNewRow(form);
+  }
+
   async function handlePrevNext(dir: -1 | 1) {
     setSaveConfirmation(null);
     if (!form || !profile || !table) return;
@@ -2658,17 +2701,33 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     ? form.totalCount === 0 || !form.id
     : positionUnavailable || !form.id);
 
+  function closeCurrentTab() {
+    void (async () => {
+      const current = useWorkspace.getState().recordBuffers.find((candidate) => candidate.key === buffer.key);
+      if (!current || !recordTabCanClose(current) || !await confirmUnsavedChanges(current.dirty || current.kept.length > 0)) return;
+      discardRecordBuffer(current.key);
+      ws.closeRecordBuffer(current.key);
+    })();
+  }
+
   function buildCommands(): RecordCommand[] {
     const hasUnsaved = viewMode === "grid" ? gridDirty : dirty;
     const unsavedBlock = hasUnsaved ? tr("msg-unsaved-changes-save-or-discard-first") : undefined;
     const findBlocked = viewMode === "grid" ? unsavedBlock : (dirty && !form?.hasUnsavedChanges ? unsavedBlock : undefined);
-    const findTables: RecordCommand = { id: "findTables", label: tr("record-search-tables"), keys: keysFor("picker_toggle"), run: onFindTables };
-    const find: RecordCommand = { id: "find", label: tr("record-command-find"), keys: keysFor("picker_toggle_current"), inBar: !editing && !hasUnsaved, blocked: findBlocked, run: onFind };
+    const findTables: RecordCommand = { id: "findTables", label: tr("record-search-tables"), keys: keysFor("picker_toggle"), group: "navigate", run: onFindTables };
+    const find: RecordCommand = { id: "find", label: tr("record-command-find"), keys: keysFor("picker_toggle_current"), inBar: !editing && !hasUnsaved, blocked: findBlocked, group: "navigate", run: onFind };
+    // The typed :print, :bn, :bp and :bc, listed so they need not be known by heart.
+    const appCommands: RecordCommand[] = [
+      { id: "print", label: tr("msg-print"), group: "record", run: () => void leaveRecord("/print") },
+      { id: "nextTab", label: tr("keybindings-action-next-buffer"), keys: keysFor("next_buffer"), group: "tabs", run: () => ws.switchRecordBuffer(true) },
+      { id: "previousTab", label: tr("keybindings-action-previous-buffer"), keys: keysFor("previous_buffer"), group: "tabs", run: () => ws.switchRecordBuffer(false) },
+      { id: "closeTab", label: tr("keybindings-action-close-buffer"), keys: keysFor("close_buffer"), group: "tabs", run: closeCurrentTab },
+    ];
     if (viewMode === "grid") {
-      return [find, findTables, { id: "view", label: tr("record-view-form"), keys: keysFor("toggle_grid_view"), inBar: true,
-        run: () => gridSelectedIdRef.current && !gridDirty ? openGridRecord(gridSelectedIdRef.current) : void setRecordView("form") }];
+      return [find, findTables, { id: "view", label: tr("record-view-form"), keys: keysFor("toggle_grid_view"), inBar: true, group: "view",
+        run: () => gridSelectedIdRef.current && !gridDirty ? openGridRecord(gridSelectedIdRef.current) : void setRecordView("form") }, ...appCommands];
     }
-    if (!form) return [find, findTables];
+    if (!form) return [find, findTables, ...appCommands];
     const working = busy ? tr("gui-working") : undefined;
     const savedVersionBlock = viewingSavedVersion ? tr("gui-saved-version-read-only") : undefined;
     if (filterEntry) return [
@@ -2679,27 +2738,46 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     const nothingToSave = !dirty ? tr("record-nothing-changed") : undefined;
     const editingBlock = unsavedBlock ?? (editing ? tr("record-finish-editing-first") : undefined);
     const noRow = !recordId ? tr("record-no-saved-row") : undefined;
+    // Leaving the row keeps its edits as a draft; edits only the pricing tools hold cannot be kept.
+    const leaveBlock = dirty && !form.hasUnsavedChanges ? tr("msg-unsaved-changes-save-or-discard-first") : undefined;
+    const noRows = (recordFilter ? form.totalCount === 0 : !form.id && form.totalCount === 0) ? tr("record-no-rows") : undefined;
+    const edgeBlock = working ?? savedVersionBlock ?? leaveBlock ?? noRows;
+    const newBlock = working ?? savedVersionBlock ?? (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined)
+      ?? (!form.id && form.hasUnsavedChanges ? tr("msg-unsaved-changes-save-or-discard-first") : undefined) ?? leaveBlock ?? (editing ? tr("record-finish-editing-first") : undefined);
+    const fieldSteps: RecordCommand[] = editing ? [
+      { id: "previousField", label: tr("keybindings-action-move-up"), group: "navigate", blocked: working, run: () => moveFieldEditor(-1) },
+      { id: "nextField", label: tr("keybindings-action-move-down"), group: "navigate", blocked: working, run: () => moveFieldEditor(1) },
+    ] : [];
     return [
-      { id: "edit", label: tr("gui-edit"), keys: keysFor("enter_edit_mode_before"), inBar: !editing, primary: !dirty, blocked: writeBlock, run: enterEditMode },
-      { id: "refresh", label: tr("common-refresh"), keys: keysFor("refresh"), icon: <RefreshIcon busy={busy} />, inBar: !editing && !dirty, blocked: working ?? savedVersionBlock ?? editingBlock, run: refreshRecord },
-      { id: "done", label: tr("record-command-done"), keys: keysFor("exit"), inBar: editing, run: leaveEditMode },
-      { id: "save", label: conflictReady ? tr("gui-retry-save") : tr("common-save"), keys: keysFor("save"), inBar: editing || dirty, primary: editing || dirty, blocked: writeBlock ?? nothingToSave, run: () => { setConflictReady(false); void handleSave(); } },
-      { id: "saveNext", label: tr("gui-save-next"), keys: editing ? undefined : keysFor("save_and_next_entry"), inBar: dirty, blocked: writeBlock ?? nothingToSave, run: () => void saveAndNext() },
-      { id: "discard", label: tr("common-discard"), keys: editing ? undefined : keysFor("revert"), inBar: dirty && !editing, blocked: working ?? savedVersionBlock, run: () => void discardInline() },
-      { id: "discardPrevious", label: tr("keybindings-action-revert-and-previous-entry"), keys: editing ? undefined : keysFor("revert_and_previous_entry"), blocked: working ?? savedVersionBlock, run: () => void discardInline(true) },
+      { id: "edit", label: tr("gui-edit"), keys: keysFor("enter_edit_mode_before"), inBar: !editing, primary: !dirty, blocked: writeBlock, group: "record", run: enterEditMode },
+      { id: "refresh", label: tr("common-refresh"), keys: keysFor("refresh"), icon: <RefreshIcon busy={busy} />, inBar: !editing && !dirty, blocked: working ?? savedVersionBlock ?? editingBlock, group: "record", run: refreshRecord },
+      { id: "done", label: tr("record-command-done"), keys: keysFor("exit"), inBar: editing, group: "record", run: leaveEditMode },
+      { id: "save", label: conflictReady ? tr("gui-retry-save") : tr("common-save"), keys: keysFor("save"), inBar: editing || dirty, primary: editing || dirty, blocked: writeBlock ?? nothingToSave, group: "record", run: () => { setConflictReady(false); void handleSave(); } },
+      { id: "saveNext", label: tr("gui-save-next"), keys: editing ? undefined : keysFor("save_and_next_entry"), inBar: dirty, blocked: writeBlock ?? nothingToSave, group: "record", run: () => void saveAndNext() },
+      { id: "discard", label: tr("common-discard"), keys: editing ? undefined : keysFor("revert"), inBar: dirty && !editing, blocked: working ?? savedVersionBlock, group: "record", run: () => void discardInline() },
+      { id: "discardPrevious", label: tr("keybindings-action-revert-and-previous-entry"), keys: editing ? undefined : keysFor("revert_and_previous_entry"), blocked: working ?? savedVersionBlock, group: "record", run: () => void discardInline(true) },
+      // One tap away on phones in read mode; the wide bar stays as it was.
+      { id: "new", label: tr("record-command-new"), icon: <Plus className="size-4" />, inBar: isPhone && !editing && !dirty && recordAccess.canInsert && !viewingSavedVersion,
+        blocked: newBlock, group: "record", run: startNewRecord },
       find,
       findTables,
       { id: "filter", label: recordFilter || form.activeFilter ? tr("record-filter-off") : tr("record-filter-on"), keys: keysFor("toggle_filter"),
-        blocked: working ?? savedVersionBlock ?? (filterDirty ? tr("msg-unsaved-changes-save-or-discard-first") : undefined), run: toggleRecordFilter },
-      { id: "definition", label: tr("keybindings-action-go-to-definition"), keys: keysFor("go_to_definition"), run: () => { const view = fieldViews[active]; if (view) handleGoToDefinition(view); } },
-      { id: "view", label: tr("record-view-grid"), keys: keysFor("toggle_grid_view"), inBar: !editing && !userDirty, blocked: working ?? (userDirty ? tr("msg-unsaved-changes-save-or-discard-first") : undefined), run: () => void setRecordView("grid") },
-      { id: "previous", label: tr("record-command-previous"), keys: keysFor("previous_entry"), blocked: previousRecordDisabled ? (working ?? savedVersionBlock ?? tr("record-no-previous-row")) : undefined, run: () => moveKeepingDraft(-1) },
-      { id: "next", label: tr("record-command-next"), keys: keysFor("next_entry"), blocked: nextRecordDisabled ? (working ?? savedVersionBlock ?? tr("record-last-row")) : undefined, run: () => moveKeepingDraft(1) },
-      ...(tableHasLedger || accountingTable || pricing.bindings.length > 0 ? [{ id: "panel", label: panelOpen ? tr("record-panel-hide") : tr("record-panel-show"), keys: keysFor("record_panel"), run: () => setPanelOpen((open) => !open) }] : []),
+        blocked: working ?? savedVersionBlock ?? (filterDirty ? tr("msg-unsaved-changes-save-or-discard-first") : undefined), group: "view", run: toggleRecordFilter },
+      { id: "definition", label: tr("keybindings-action-go-to-definition"), keys: keysFor("go_to_definition"), group: "navigate", run: () => { const view = fieldViews[active]; if (view) handleGoToDefinition(view); } },
+      { id: "view", label: tr("record-view-grid"), keys: keysFor("toggle_grid_view"), inBar: !editing && !userDirty, blocked: working ?? (userDirty ? tr("msg-unsaved-changes-save-or-discard-first") : undefined), group: "view", run: () => void setRecordView("grid") },
+      { id: "previous", label: tr("record-command-previous"), keys: keysFor("previous_entry"), blocked: previousRecordDisabled ? (working ?? savedVersionBlock ?? tr("record-no-previous-row")) : undefined, group: "navigate", run: () => moveKeepingDraft(-1) },
+      { id: "next", label: tr("record-command-next"), keys: keysFor("next_entry"), blocked: nextRecordDisabled ? (working ?? savedVersionBlock ?? tr("record-last-row")) : undefined, group: "navigate", run: () => moveKeepingDraft(1) },
+      { id: "first", label: tr("record-command-first"), group: "navigate",
+        blocked: edgeBlock ?? (recordFilter && form.id && form.currentPosition === 1 ? tr("record-no-previous-row") : undefined), run: () => void jumpToEdge("first") },
+      { id: "last", label: tr("record-command-last"), group: "navigate",
+        blocked: edgeBlock ?? (recordFilter && form.id && form.currentPosition === form.totalCount ? tr("record-last-row") : undefined), run: () => void jumpToEdge("last") },
+      ...fieldSteps,
+      ...(tableHasLedger || accountingTable || pricing.bindings.length > 0 ? [{ id: "panel", label: panelOpen ? tr("record-panel-hide") : tr("record-panel-show"), keys: keysFor("record_panel"), group: "view" as const, run: () => setPanelOpen((open) => !open) }] : []),
       ...(viewingSavedVersion ? [] : [
-        { id: "saveVersion", label: tr("gui-save-version"), blocked: working ?? noRow ?? (!recordAccess.canSaveVersion ? tr("record-permission-save-version-required") : undefined) ?? saveVersionBlockedReason ?? editingBlock, run: () => setConfirmSaveVersion(true) },
-        { id: "delete", label: tr("td-tab-delete"), blocked: working ?? noRow ?? (!recordAccess.canDelete ? tr("record-permission-delete-required") : undefined) ?? (dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined) ?? editingBlock, run: () => setConfirmDelete(true) },
+        { id: "saveVersion", label: tr("gui-save-version"), blocked: working ?? noRow ?? (!recordAccess.canSaveVersion ? tr("record-permission-save-version-required") : undefined) ?? saveVersionBlockedReason ?? editingBlock, group: "record" as const, run: () => setConfirmSaveVersion(true) },
+        { id: "delete", label: tr("td-tab-delete"), blocked: working ?? noRow ?? (!recordAccess.canDelete ? tr("record-permission-delete-required") : undefined) ?? (dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined) ?? editingBlock, group: "danger" as const, run: () => setConfirmDelete(true) },
       ]),
+      ...appCommands,
     ];
   }
 
@@ -2727,14 +2805,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       case "toggle_filter": runCommand("filter"); return;
       case "next_buffer": ws.switchRecordBuffer(true); return;
       case "previous_buffer": ws.switchRecordBuffer(false); return;
-      case "close_buffer":
-        void (async () => {
-          const current = useWorkspace.getState().recordBuffers.find((candidate) => candidate.key === buffer.key);
-          if (!current || !recordTabCanClose(current) || !await confirmUnsavedChanges(current.dirty || current.kept.length > 0)) return;
-          discardRecordBuffer(current.key);
-          ws.closeRecordBuffer(current.key);
-        })();
-        return;
+      case "close_buffer": closeCurrentTab(); return;
       case "jump_to_row":
         if (viewMode === "grid" ? gridDirty : (dirty && !form?.hasUnsavedChanges)) {
           setStatusHint(tr("msg-unsaved-changes-save-or-discard-first"));
@@ -2837,7 +2908,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           />
           </Suspense>
         </div>
-        <RecordCommandBar mode={gridDirty ? "unsaved" : "read"} badge={gridDirty ? tr("record-badge-unsaved") : tr("record-badge-read")} status={statusHint || (gridDirty ? tr("record-unsaved-grid") : "")} tone={statusHint ? "warning" : "plain"} noticeCount={0} confirm={null}
+        <RecordCommandBar isPhone={isPhone} mode={gridDirty ? "unsaved" : "read"} badge={gridDirty ? tr("record-badge-unsaved") : tr("record-badge-read")} status={statusHint || (gridDirty ? tr("record-unsaved-grid") : "")} tone={statusHint ? "warning" : "plain"} noticeCount={0} confirm={null}
           commands={commands} commandsOpen={isActive && commandsOpen} onCommandsOpenChange={setCommandsOpen} onNotices={() => undefined} onRun={runCommand} onRunCommandLine={runCommandLine} />
       </div>
     );
@@ -2913,6 +2984,14 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     onKeep: () => setConfirmSaveVersion(false),
   } : null;
   barConfirmRef.current = barConfirm;
+  // Phones move between rows from the bar, within thumb reach, instead of the title line.
+  const phoneNav: RecordPhoneNav | undefined = isPhone && !filterEntry ? {
+    editing,
+    position: recordFilter && form.id ? `${form.currentPosition > 0 ? form.currentPosition : "—"}/${form.totalCount}` : recordFilter ? filterPositionText : positionText,
+    positionLabel: recordFilter ? filterPositionText : positionText,
+    jumpLabel: recordFilter ? tr("record-go-to-match") : tr("record-go-to-id"),
+    canCreate: recordAccess.canInsert && !viewingSavedVersion,
+  } : undefined;
   const activeField = fieldViews[active];
   const activeOverride = activeField && form.scriptOverrides?.[activeField.def.dataKey];
   const activeLinkColumn = activeField && (activeField.def.isLink ? activeField.def.dataKey : activeField.def.linkedValue?.linkColumn);
@@ -2990,11 +3069,15 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
               {tablePosition.current > 0 ? tablePosition.current : "—"}/{tablePosition.total}
             </span>
           )}
+          {!phoneNav && (
+            <>
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="h-7 w-7 max-md:h-9 max-md:w-9" disabled={previousRecordDisabled} aria-label={tr("record-command-previous")} title={tr("record-command-previous")} onClick={() => runCommand("previous")}><ChevronLeft /></Button>
           <span className="whitespace-nowrap px-1 font-mono text-xs text-muted-foreground tabular-nums" title={recordFilter ? filterPositionText : positionText}>
             {recordFilter ? filterPositionText : positionText}
           </span>
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="h-7 w-7 max-md:h-9 max-md:w-9" disabled={nextRecordDisabled} aria-label={tr("record-command-next")} title={tr("record-command-next")} onClick={() => runCommand("next")}><ChevronRight /></Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -3461,7 +3544,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         </div>
       </div>
 
-      <RecordCommandBar busy={busy} mode={barMode} badge={barBadge} status={barStatus} tone={barTone} noticeCount={noticeCount} confirm={barConfirm}
+      <RecordCommandBar busy={busy} isPhone={isPhone} phoneNav={phoneNav} mode={barMode} badge={barBadge} status={barStatus} tone={barTone} noticeCount={noticeCount} confirm={barConfirm}
         commands={commands} commandsOpen={isActive && commandsOpen} onCommandsOpenChange={setCommandsOpen} onNotices={() => setNoticesOpen(true)} onRun={runCommand} onRunCommandLine={runCommandLine} />
 
       <CurrencySourceNotice notice={isActive ? currencyNotice : null} onClose={() => setCurrencyNotice(null)} />

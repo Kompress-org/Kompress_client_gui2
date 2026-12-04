@@ -818,12 +818,14 @@ body:has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toa
   margin-right: 0.25rem;
 }
 
-.record-command:hover:not(:disabled) {
+.record-command:hover:not(:disabled, [data-blocked]) {
   background: var(--accent);
   color: var(--accent-foreground);
 }
 
-.record-command:disabled {
+/* A blocked command looks disabled but still takes a tap, which says why it is blocked. */
+.record-command:disabled,
+.record-command[data-blocked] {
   cursor: not-allowed;
   opacity: 0.45;
 }
@@ -834,20 +836,20 @@ body:has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toa
   font-weight: 500;
 }
 
-.record-command[data-primary]:hover:not(:disabled) {
+.record-command[data-primary]:hover:not(:disabled, [data-blocked]) {
   background: var(--primary);
   color: var(--primary-foreground);
   text-decoration: underline;
 }
 
 .record-command[data-danger],
-.record-command[data-danger]:hover:not(:disabled) {
+.record-command[data-danger]:hover:not(:disabled, [data-blocked]) {
   background: var(--destructive);
   color: var(--destructive-foreground);
   font-weight: 500;
 }
 
-.record-command[data-danger]:hover:not(:disabled) {
+.record-command[data-danger]:hover:not(:disabled, [data-blocked]) {
   text-decoration: underline;
 }
 

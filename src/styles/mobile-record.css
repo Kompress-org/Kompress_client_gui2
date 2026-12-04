@@ -97,8 +97,9 @@
     display: none;
   }
 
-  /* Command bar: badge and status on the first row, the commands on a second row
-     that scrolls sideways rather than wrapping into a tall block. */
+  /* Command bar: badge and status on the first row; the second row holds the row
+     navigation (field steps while editing), the commands scrolling sideways rather
+     than wrapping into a tall block, and the More button pinned at its right edge. */
   .record-page .record-bar {
     gap: 0.25rem;
     padding: 0.25rem 0.5rem;
@@ -108,9 +109,24 @@
     flex: 1 1 0;
   }
 
-  .record-page .record-bar-commands {
+  .record-page .record-bar-row {
     display: flex;
     flex: 1 0 100%;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .record-page .record-bar-nav {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.125rem;
+  }
+
+  .record-page .record-bar-commands {
+    display: flex;
+    flex: 1 1 auto;
     gap: 0.25rem;
     min-width: 0;
     overflow-x: auto;
@@ -122,16 +138,57 @@
     display: none;
   }
 
-  .record-page .record-bar-commands > .record-command:last-child {
-    margin-left: auto;
-  }
-
   .record-page .record-command {
     flex-shrink: 0;
     justify-content: center;
-    min-width: 2.5rem;
-    min-height: 2.5rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
     padding-inline: 0.75rem;
+  }
+
+  .record-page :is(.record-bar-step, .record-bar-more) {
+    padding-inline: 0.5rem;
+  }
+
+  .record-page :is(.record-bar-step, .record-bar-more) > svg {
+    margin-right: 0;
+  }
+
+  .record-page .record-bar-position {
+    max-width: 9rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding-inline: 0.625rem;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Pinned past the scrolling commands, with a rule marking where they end. */
+  .record-page .record-bar-more {
+    margin-left: auto;
+    border-left: 1px solid var(--border);
+    border-radius: 0 0.25rem 0.25rem 0;
+  }
+
+  /* An error opens the notices when tapped. */
+  .record-page button.record-bar-status[data-tone="error"] {
+    text-decoration: underline dotted;
+    text-underline-offset: 0.1875rem;
+  }
+
+  /* A confirmation is read in full: its question wraps on a row of its own above
+     two large answers. */
+  .record-page .record-bar[data-mode="confirm"] .record-bar-status {
+    flex: 1 0 100%;
+    overflow: visible;
+    color: var(--foreground);
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .record-page .record-bar[data-mode="confirm"] > .record-command {
+    flex: 1 1 0;
   }
 
   .record-page .record-command kbd {
@@ -183,7 +240,7 @@
     flex: 1 1 4rem;
   }
 
-  html[data-keyboard="open"] .record-page .record-bar-commands {
+  html[data-keyboard="open"] .record-page .record-bar-row {
     flex: 0 1 auto;
     max-width: none;
   }
@@ -196,7 +253,7 @@
     flex: 1 1 6rem;
   }
 
-  .record-page .record-bar-commands {
+  .record-page .record-bar-row {
     flex: 0 1 auto;
     max-width: 70%;
   }
