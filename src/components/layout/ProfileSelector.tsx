@@ -50,7 +50,7 @@ export function ProfileSelector() {
     >
       <SelectTrigger
         size="sm"
-        className="w-max min-w-0 max-w-[min(16rem,20vw)] shrink [&_[data-slot=select-value]]:truncate"
+        className="w-max min-w-0 max-w-[min(16rem,20vw)] shrink max-sm:w-auto max-sm:max-w-none max-sm:flex-1 [&_[data-slot=select-value]]:truncate"
         aria-label={t("analytics-profile")}
         title={selectedProfile || t("gui-choose-profile")}
       >

@@ -20,8 +20,8 @@ export function PageViewport({ standalone = false, flush = false, children }: { 
     );
   }
   return (
-    <main data-slot="page-viewport" className={cn("min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-background [scrollbar-gutter:stable]", standalone && "h-dvh")}>
-      <div className="mx-auto w-full min-w-0 max-w-none px-4 py-6 sm:px-6 lg:px-8">
+    <main data-slot="page-viewport" className={cn("min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-background [scrollbar-gutter:stable]", standalone && "safe-area-inset h-dvh")}>
+      <div className="mx-auto w-full min-w-0 max-w-none px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
         {children}
       </div>
     </main>

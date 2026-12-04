@@ -102,8 +102,9 @@ export function AdminBreadcrumbs() {
       <BreadcrumbList className="flex-nowrap overflow-hidden">
         {items.map((item, index) => (
           <Fragment key={item.path}>
-            {index > 0 && <BreadcrumbSeparator className="shrink-0" />}
-            <BreadcrumbItem className="min-w-0">
+            {/* Phones keep only the last two levels; the earlier ones stay reachable from the sidebar. */}
+            {index > 0 && <BreadcrumbSeparator className={index < items.length - 1 ? "shrink-0 max-sm:hidden" : "shrink-0"} />}
+            <BreadcrumbItem className={index < items.length - 2 ? "min-w-0 max-sm:hidden" : "min-w-0"}>
               {item.active ? (
                 <BreadcrumbPage className={item.className ?? "truncate"} title={item.title}>
                   {item.label}
