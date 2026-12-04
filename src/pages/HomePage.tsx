@@ -116,8 +116,8 @@ export default function HomePage() {
         <ErrorAlert descriptionClassName="min-w-0 break-words whitespace-pre-wrap">{error}</ErrorAlert>
       )}
 
-      <Card>
-        <CardHeader>
+      <Card className="max-sm:gap-4 max-sm:py-4">
+        <CardHeader className="max-sm:px-4">
           <div className="flex flex-wrap items-center gap-2">
             <CardTitle className="flex items-center gap-2">
               <Database className="h-5 w-5 text-primary-text" />
@@ -129,7 +129,7 @@ export default function HomePage() {
             )}
           </div>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-4 max-sm:px-4">
           {loading ? (
             <div className="space-y-3 max-w-sm">
               <Skeleton className="h-4 w-20" />
@@ -145,7 +145,7 @@ export default function HomePage() {
               <div>
                 <p className="flex items-center justify-center gap-1.5 text-sm font-semibold">{tr("gui-no-workspaces-available-yet")}<Hint id="gui-create-a-profile-and-its-first-table-in-design-or-creat" /></p>
               </div>
-              <div className="flex flex-wrap justify-center gap-2">
+              <div className="flex flex-wrap justify-center gap-2 max-sm:[&>button]:min-h-10 max-sm:[&>button]:flex-auto">
                 <RefreshButton label={tr("gui-refresh")} loading={loading} onRefresh={() => loadProfiles(true)} />
                 <Button
                   size="sm"
@@ -160,8 +160,9 @@ export default function HomePage() {
             </div>
           ) : (
             <>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 max-sm:[&>button]:min-h-10">
                 <Button
+                  className="max-sm:flex-1"
                   disabled={!ws.selectedProfile}
                   onClick={async () => {
                     if (await confirmDiscardUnsavedChanges()) nav("/tables");
@@ -178,15 +179,15 @@ export default function HomePage() {
       </Card>
 
       {!loading && ws.recentRecords.length > 0 && (
-        <Card>
-          <CardHeader>
+        <Card className="max-sm:gap-4 max-sm:py-4">
+          <CardHeader className="max-sm:px-4">
             <CardTitle className="flex items-center gap-2 text-base">
               <History className="h-4 w-4 text-primary-text" />
               {tr("gui-continue-working")}
               <Hint id="gui-recently-opened-exact-records-on-this-device" />
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="max-sm:px-4">
             <div className="divide-y rounded-md border">
               {ws.recentRecords.slice(0, 8).map((target) => {
                 const key = recentKey(target);
@@ -197,7 +198,7 @@ export default function HomePage() {
                   target.table, { id: target.id, version: target.version },
                 );
                 return (
-                  <div key={key} onMouseEnter={warm} className="flex flex-wrap items-center gap-3 px-3 py-2">
+                  <div key={key} onMouseEnter={warm} className="flex items-center gap-3 px-3 py-2 sm:flex-wrap">
                     <div className="min-w-0 flex-1">
                       <p className="break-all text-sm font-medium">
                         {target.profile}
@@ -221,6 +222,7 @@ export default function HomePage() {
                       type="button"
                       size="sm"
                       variant={unavailable ? "outline" : "ghost"}
+                      className="max-sm:h-10 max-sm:min-w-16"
                       disabled={!!openingRecent}
                       aria-label={tr(
                         unavailable
@@ -248,7 +250,7 @@ export default function HomePage() {
 
       {!empty && !loading && ws.selectedProfile && (
         <Card className="py-3">
-          <CardContent className="flex flex-wrap items-center gap-2 text-sm">
+          <CardContent className="flex flex-wrap items-center gap-2 text-sm max-sm:px-4">
             <Table2 className="h-4 w-4 text-muted-foreground" />
             <span className="min-w-0 break-words">
               {tr("gui-next-browse")} {" "}
@@ -258,7 +260,7 @@ export default function HomePage() {
             <Button
               size="sm"
               variant="ghost"
-              className="ml-0 sm:ml-auto"
+              className="ml-0 max-sm:h-10 max-sm:w-full max-sm:justify-center sm:ml-auto"
               onClick={async () => {
                 if (await confirmDiscardUnsavedChanges()) nav("/tables");
               }}

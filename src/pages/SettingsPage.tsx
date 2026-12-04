@@ -418,7 +418,7 @@ export default function SettingsPage() {
         </div>
         {(activeTab === "appearance" || activeTab === "language" || isDirty) && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
           <Button
-            className="flex-1 sm:flex-none"
+            className="flex-1 max-sm:min-h-10 sm:flex-none"
             variant="outline"
             disabled={!isDirty || saving}
             onClick={discardSettings}
@@ -426,7 +426,7 @@ export default function SettingsPage() {
             {t("common-discard")}
           </Button>
           <Button
-            className="flex-1 sm:flex-none"
+            className="flex-1 max-sm:min-h-10 sm:flex-none"
             disabled={!isDirty || saving}
             onClick={() => void persistSettings()}
           >
@@ -462,6 +462,7 @@ export default function SettingsPage() {
         }}
         label={t("settings-title")}
         className="w-full"
+        listClassName="max-sm:w-full max-sm:[&>[role=tab]]:min-h-9"
         sections={[
           { value: "appearance", label: t("settings-tab-appearance") },
           { value: "record", label: t("settings-tab-record") },
@@ -535,7 +536,7 @@ export default function SettingsPage() {
                 </p>
               )}
               <div className="flex flex-wrap items-center gap-2">
-                <Button variant="ghost" size="sm" onClick={() => setShowAllThemes((current) => !current)}>
+                <Button variant="ghost" size="sm" className="max-sm:h-auto max-sm:min-h-9 max-sm:whitespace-normal" onClick={() => setShowAllThemes((current) => !current)}>
                   {showAllThemes ? tr("msg-hide-all-themes") : tr("dynamic-show-all-themes-length", { length: extraThemes.length })}
                 </Button>
                 <Hint id="gui-additional-themes-from-your-local-theme-directory" />
@@ -574,7 +575,7 @@ export default function SettingsPage() {
                 />
                 <div className="h-10 flex-1 rounded" style={{ background: "var(--primary)" }} />
                 <div className="h-10 flex-1 rounded" style={{ background: "var(--muted)" }} />
-                <span className={uiText.hint}>{tr("gui-live-preview")}</span>
+                <span className={`${uiText.hint} max-sm:basis-full`}>{tr("gui-live-preview")}</span>
               </div>
             </CardContent>
           </Card>
@@ -754,6 +755,7 @@ export default function SettingsPage() {
             <CardContent className="space-y-3">
               <Button
                 variant="destructive"
+                className="max-sm:min-h-11 max-sm:w-full"
                 onClick={async () => {
                   if (!await confirmDiscardWorkspaceChanges()) return;
                   await api.logout();
@@ -772,6 +774,7 @@ export default function SettingsPage() {
             value={securityTab}
             onSwitch={(section) => setSearchParams({ tab: "security", section })}
             label={t("nav-security")}
+            listClassName="max-sm:w-full max-sm:[&>[role=tab]]:min-h-9"
             sections={[
               { value: "rules", label: t("ui-message-4a5a4b5690c9") },
               { value: "devices", label: t("settings-security-devices") },
@@ -823,7 +826,7 @@ export default function SettingsPage() {
                         onChange={(event) => setPwConfirm(event.target.value)}
                       />
                     </div>
-                    <Button type="submit" disabled={pwBusy}>
+                    <Button type="submit" className="max-sm:min-h-11 max-sm:w-full" disabled={pwBusy}>
                       {pwBusy ? t("common-saving") : t("settings-change-password")}
                     </Button>
                   </form>
