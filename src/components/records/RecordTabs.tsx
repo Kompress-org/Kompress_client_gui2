@@ -42,6 +42,7 @@ export function RecordTabs({ routeActive = true, renderEditor }: RecordTabsProps
   const shownKey = activeKey && !readyKeys.has(activeKey) && buffers.some((buffer) => buffer.key === displayedKey)
     ? displayedKey : activeKey;
   const showEmpty = useDeferredLoading(ws.buffersPending > 0, 150);
+  const bufferlineRef = useRef<HTMLDivElement>(null);
 
   const markReady = useCallback((key: string) => {
     setReadyKeys((current) => current.has(key) ? current : new Set(current).add(key));
@@ -61,6 +62,18 @@ export function RecordTabs({ routeActive = true, renderEditor }: RecordTabsProps
     const timer = setTimeout(() => setDisplayedKey(activeKey), 180);
     return () => clearTimeout(timer);
   }, [activeKey, shownKey]);
+
+  // On phones the bufferline scrolls sideways; keep the active tab in view without scrolling any other ancestor.
+  useEffect(() => {
+    const line = bufferlineRef.current;
+    if (!routeActive || !line || line.scrollWidth <= line.clientWidth) return;
+    const tab = line.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
+    if (!tab) return;
+    const lineBox = line.getBoundingClientRect();
+    const tabBox = tab.getBoundingClientRect();
+    if (tabBox.left < lineBox.left) line.scrollLeft -= lineBox.left - tabBox.left + 8;
+    else if (tabBox.right > lineBox.right) line.scrollLeft += tabBox.right - lineBox.right + 8;
+  }, [routeActive, activeKey, ws.recordTabs.length]);
 
   useEffect(() => {
     if (routeActive && activeBuffer && activeBuffer.key !== ws.activeRecordBufferKey) ws.activateRecordBuffer(activeBuffer.key);
@@ -101,8 +114,8 @@ export function RecordTabs({ routeActive = true, renderEditor }: RecordTabsProps
 
   return (
     <Tabs value={activeKey ?? ""} onValueChange={ws.activateRecordBuffer} className="min-h-0 min-w-0 flex-1 gap-0">
-      <div className="shrink-0 border-b px-4 py-1">
-        <TabsList aria-label={tr("record-buffers-label")} className="w-fit max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto">
+      <div ref={bufferlineRef} className="record-bufferline shrink-0 border-b px-4 py-1 max-md:overflow-x-auto max-md:overscroll-x-contain max-md:px-2 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
+        <TabsList aria-label={tr("record-buffers-label")} className="w-fit max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto max-md:max-w-none max-md:flex-nowrap">
         {ws.recordTabs.flatMap((tab) => {
           // Tabs come in the order they were opened, as in helix; hidden profiles' tabs are left out.
           const buffer = buffers.find((candidate) => candidate.key === String(tab.key));
@@ -117,7 +130,7 @@ export function RecordTabs({ routeActive = true, renderEditor }: RecordTabsProps
                 type="button"
                 data-status="dirty"
                 title={`${buffer.profile}/${label} · ${tr("record-buffer-unsaved")}`}
-                className="inline-flex h-[calc(100%-1px)] min-w-0 max-w-[min(20rem,100%)] flex-none cursor-pointer items-center gap-1 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                className="inline-flex h-[calc(100%-1px)] min-w-0 max-w-[min(20rem,100%)] flex-none cursor-pointer max-md:min-h-9 max-md:max-w-[12rem] items-center gap-1 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                 onClick={(event) => {
                   event.currentTarget.blur();
                   ws.openKeptRow(buffer.key, kept.row);
@@ -141,7 +154,7 @@ export function RecordTabs({ routeActive = true, renderEditor }: RecordTabsProps
               data-status={status}
               value={buffer.key}
               title={title}
-              className="min-w-0 max-w-[min(20rem,100%)] flex-none cursor-pointer"
+              className="min-w-0 max-w-[min(20rem,100%)] flex-none cursor-pointer max-md:min-h-9 max-md:max-w-[12rem]"
               onClick={(event) => { event.currentTarget.blur(); }}
             >
               <div className="flex items-center gap-1">
@@ -161,6 +174,7 @@ export function RecordTabs({ routeActive = true, renderEditor }: RecordTabsProps
                   type="button"
                   variant="ghost"
                   size="icon-xs"
+                  className="max-md:size-7"
                   disabled={!recordTabCanClose(buffer)}
                   aria-label={tr("record-buffer-close", { record: bufferLabel(buffer) })}
                   onClick={(event) => {

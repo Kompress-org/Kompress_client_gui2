@@ -148,7 +148,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   </div></PopoverAnchor><PopoverContent
     align="start"
     sideOffset={4}
-    className="flex max-h-[var(--radix-popover-content-available-height)] w-[min(42rem,calc(100vw-2rem))] flex-col gap-2 p-2"
+    className="flex max-h-[var(--radix-popover-content-available-height)] w-[min(42rem,calc(100vw-2rem))] flex-col gap-2 p-2 max-md:w-[calc(100vw-1rem)]"
     onOpenAutoFocus={(event) => event.preventDefault()}
     onCloseAutoFocus={(event) => event.preventDefault()}
     onInteractOutside={(event) => { if (event.target instanceof Element && event.target.closest("[data-company-input]")) event.preventDefault(); }}
@@ -164,7 +164,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
         aria-selected={highlighted === index}
         disabled={verifying}
         title={companyLabel(company.details)}
-        className={`block w-full rounded-sm px-2 py-1 text-left text-sm ${highlighted === index ? "bg-accent" : ""}`}
+        className={`block w-full rounded-sm px-2 py-1 text-left text-sm max-md:py-2 ${highlighted === index ? "bg-accent" : ""}`}
         onMouseMove={() => setHighlighted(index)}
         onClick={(event) => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return; void choose(company); }}
       >

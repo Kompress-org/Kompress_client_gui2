@@ -422,7 +422,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
         <div className="flex min-w-0 items-center gap-2">
           <Label htmlFor="carry-destination" className="shrink-0">{tr("carry-destination")}</Label>
           <Select value={destinationKey} onValueChange={setDestinationKey} disabled={loading || saving}>
-            <SelectTrigger id="carry-destination" className="h-8 w-72 max-w-full"><SelectValue /></SelectTrigger>
+            <SelectTrigger id="carry-destination" className="h-8 w-72 max-w-full max-md:min-w-0"><SelectValue /></SelectTrigger>
             <SelectContent>{destinationGroups.map((group) => <SelectGroup key={group.label ?? THIS_DESTINATION}>
               {group.label && <SelectLabel>{group.label}</SelectLabel>}
               {group.items.map((item) => <SelectItem key={item.key} value={item.key}>{destinationLabel(item)}</SelectItem>)}
@@ -487,7 +487,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                 // Where the value comes from, unless it is this same field of this same table.
                 const sourceName = mappedSource && (destination?.destination.kind !== "this" || mappedSource !== field.dataKey)
                   ? source.fields.find((item) => item.dataKey === mappedSource)?.displayName ?? mappedSource : "";
-                return <div key={field.dataKey} data-carry-drop={writable && !saving && !loading ? field.dataKey : undefined} className={`flex min-w-0 items-center gap-2 rounded border-b pr-3 transition-colors duration-100 last:border-b-0 ${!draggedField && highlightedTarget !== field.dataKey && !saving && !loading && (writable || mapping) ? "hover:bg-muted" : ""} ${dropField === field.dataKey ? "bg-primary-surface text-primary-surface-foreground ring-2 ring-inset ring-primary" : highlightedTarget === field.dataKey ? "bg-primary-surface text-primary-surface-foreground ring-2 ring-inset ring-primary" : mappedSource ? "bg-warning-surface text-warning-surface-foreground ring-1 ring-inset ring-warning" : ""}`}>
+                return <div key={field.dataKey} data-carry-drop={writable && !saving && !loading ? field.dataKey : undefined} className={`flex min-w-0 items-center gap-2 rounded border-b pr-3 transition-colors max-md:flex-wrap duration-100 last:border-b-0 ${!draggedField && highlightedTarget !== field.dataKey && !saving && !loading && (writable || mapping) ? "hover:bg-muted" : ""} ${dropField === field.dataKey ? "bg-primary-surface text-primary-surface-foreground ring-2 ring-inset ring-primary" : highlightedTarget === field.dataKey ? "bg-primary-surface text-primary-surface-foreground ring-2 ring-inset ring-primary" : mappedSource ? "bg-warning-surface text-warning-surface-foreground ring-1 ring-inset ring-warning" : ""}`}>
                   <button type="button" data-carry-field aria-pressed={highlightedTarget === field.dataKey} disabled={saving || loading || (!writable && !mapping)} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-1.5 text-left text-sm disabled:opacity-50" onClick={() => {
                     setTargetField(field.dataKey);
                     setMappingSource(false);
@@ -501,7 +501,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                     <span className="min-w-20 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={mapping ? `${tr(RULE_KEYS[mapping.rule])} · ${ruleExample(mapping.rule)}` : tr("carry-example-unset")}>{formatFieldValue(targetPreview.values[index] ?? "", field.dataType) || (mapping ? mappingExample(mapping) : " ")}</span>
                   </button>
                   {mapping && (
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-2 max-md:w-full max-md:justify-end max-md:pb-1.5 max-md:pl-3">
                       <Select value={mapping?.rule ?? ""} onValueChange={(value) => {
                         setTargetField(field.dataKey);
                         const nextRule = value as CarryRuleKind;

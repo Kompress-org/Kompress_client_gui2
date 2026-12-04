@@ -378,7 +378,23 @@ export function FieldInspectorCard({
       <div key="newer" className="space-y-1">
         <p className="text-warning-text">{tr("field-inspector-newer-version", { version: newerLink.version })}</p>
         {newerLink.values.length > 0 && (
-          <table className="w-full table-fixed border-collapse">
+          // Phones list the saved and latest values under each other; three narrow columns would cut them off.
+          <dl className="space-y-1.5 md:hidden">
+            {newerLink.values.map((value) => (
+              <div key={value.column} className="min-w-0 border-t pt-1">
+                <dt className="font-mono [overflow-wrap:anywhere]">{value.column}</dt>
+                <dd className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+                  <span className="text-muted-foreground">{tr("field-inspector-newer-saved")}</span>
+                  <span className="[overflow-wrap:anywhere]">{value.saved || "—"}</span>
+                  <span className="text-muted-foreground">{tr("field-inspector-newer-latest")}</span>
+                  <span className={`[overflow-wrap:anywhere] ${value.saved !== value.latest ? "text-warning-text" : ""}`}>{value.latest || "—"}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {newerLink.values.length > 0 && (
+          <table className="w-full table-fixed border-collapse max-md:hidden">
             <thead>
               <tr className="text-left text-muted-foreground">
                 <th className="pb-0.5 font-medium">{tr("field-inspector-newer-column")}</th>
@@ -496,12 +512,12 @@ export function FieldDetailsPopover(props: FieldInspectorCardProps) {
   return (
     <Popover open={open} onOpenChange={(next) => { setOpen(next); if (next) keepFocusRef.current = false; }}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="xs" className="h-7 shrink-0 px-2 text-sm" title={tr("field-inspector-details-title", { column: props.field.originalDisplayName })}>
+        <Button type="button" variant="ghost" size="xs" className="h-7 shrink-0 px-2 text-sm max-md:h-9" title={tr("field-inspector-details-title", { column: props.field.originalDisplayName })}>
           <Info className="size-4" />
           {tr("field-inspector-details")}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" side="top" className="max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-2rem))] overflow-y-auto p-3.5"
+      <PopoverContent align="end" side="top" className="max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-2rem))] overflow-y-auto p-3.5 max-md:max-h-[min(36rem,70dvh)] max-md:p-3"
         aria-label={tr("field-inspector-details-title", { column: props.field.originalDisplayName })}
         onCloseAutoFocus={(event) => { if (keepFocusRef.current) event.preventDefault(); }}>
         <FieldInspectorCard {...props} onJumpToField={jump} />

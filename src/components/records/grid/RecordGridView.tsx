@@ -1003,24 +1003,24 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
   return (
     <section
-      className="flex min-h-[640px] flex-col overflow-hidden rounded-lg border bg-card shadow-sm"
+      className="flex min-h-[640px] flex-col overflow-hidden rounded-lg border bg-card shadow-sm max-md:min-h-0 max-md:rounded-none max-md:border-x-0 max-md:shadow-none"
       data-dirty={dirtyKeys.size > 0 ? "true" : undefined}
     >
       <CurrencySourceNotice notice={currencyNotice} onClose={() => setCurrencyNotice(null)} />
-      <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2 max-md:px-2">
         <form
-          className="flex min-w-[220px] flex-1 items-center gap-1.5"
+          className="flex min-w-[220px] flex-1 items-center gap-1.5 max-md:min-w-0 max-md:basis-full"
           onSubmit={(event) => {
             event.preventDefault();
             void loadRows(query);
           }}
         >
-          <div className="relative min-w-[180px] flex-1 sm:max-w-sm">
+          <div className="relative min-w-[180px] flex-1 sm:max-w-sm max-md:min-w-0 max-md:max-w-none">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              className="h-8 pl-8"
+              className="h-8 pl-8 max-md:h-10"
               placeholder={tr("record-grid-search-placeholder")}
               aria-label={tr("record-grid-search")}
             />
@@ -1029,14 +1029,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             type="submit"
             variant="outline"
             size="sm"
-            className="h-8"
+            className="h-8 max-md:h-10"
             disabled={loading || dirtyKeys.size > 0}
           >
             {tr("record-grid-search")}
           </Button>
         </form>
 
-        <RecordColumnsMenu fields={fields} triggerClassName="h-8"
+        <RecordColumnsMenu fields={fields} triggerClassName="h-8 max-md:h-10"
           hiddenColumns={hiddenColumns}
           onToggleColumn={handleToggleColumn}
           onSetColumnsVisible={handleSetColumnsVisible}
@@ -1053,7 +1053,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         <Button
           variant="outline"
           size="sm"
-          className="h-8"
+          className="h-8 max-md:h-10"
           onClick={() => setDensity((value) => value === "compact" ? "comfortable" : "compact")}
         >
           <SlidersHorizontal />
@@ -1062,7 +1062,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         </Button>
         <Button
           size="sm"
-          className="h-8"
+          className="h-8 max-md:ml-auto max-md:h-10"
           onClick={addRow}
           disabled={loading || saving || !canInsert || dirtyKeys.size > 0}
           title={!checkingAccess && !canInsert ? tr("record-permission-insert-required") : undefined}
@@ -1088,7 +1088,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         </div>
       )}
 
-      <div className="h-[calc(100dvh-15rem)] min-h-[360px] flex-1">
+      <div className="h-[calc(100dvh-15rem)] min-h-[360px] flex-1 max-md:h-[calc(100dvh-17rem)] max-md:min-h-[16rem]">
         <AgGridReact<GridRow>
           ref={gridRef}
           // Column names such as "C.Skladu" are plain keys, not paths into nested objects.
@@ -1157,7 +1157,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         />
       </div>
 
-      <footer className="flex min-h-11 flex-wrap items-center gap-2 border-t bg-muted px-3 py-2 text-xs">
+      <footer className="flex min-h-11 flex-wrap items-center gap-2 border-t bg-muted px-3 py-2 text-xs max-md:px-2">
         <span className="text-muted-foreground">
           {loadedLabel}
           {totalCount > GRID_LIMIT ? ` · ${tr("record-grid-first-limit", { limit: GRID_LIMIT.toLocaleString() })}` : ""}
@@ -1169,14 +1169,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         )}
         {focusedField && focusedSummary && (
           <>
-            <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.columnInfo?.script?.script} />
+            <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground max-md:order-first max-md:basis-full max-md:border-l-0 max-md:pl-0" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.columnInfo?.script?.script} />
             <FieldDetailsPopover field={focusedField} fields={fields}
               valuesByKey={selectedValuesByKey} linkDisplayByKey={selectedLinkLabels} modifiedKeys={selectedModifiedKeys}
               override={hasVisibleScriptOverride(focusedOverride) ? focusedOverride : null}
               onJumpToField={focusGridColumn} />
           </>
         )}
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex items-center gap-1.5 max-md:flex-wrap max-md:justify-end">
           <RefreshButton
             label={tr("record-grid-refresh")}
             loading={loading || saving}
@@ -1186,7 +1186,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           <Button
             variant="outline"
             size="sm"
-            className="h-7"
+            className="h-7 max-md:h-9"
             disabled={!selectedRow?.__id || dirtyKeys.size > 0}
             onClick={() => selectedRow?.__id && onOpenForm(selectedRow.__id)}
           >
@@ -1195,7 +1195,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             {tr("record-grid-open-form")}
           </Button>
           {dirtyKeys.size > 0 && (
-            <Button variant="ghost" size="sm" className="h-7" disabled={saving} onClick={discardChanges}>
+            <Button variant="ghost" size="sm" className="h-7 max-md:h-9" disabled={saving} onClick={discardChanges}>
               {tr("common-discard")}
             </Button>
           )}
@@ -1205,7 +1205,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           )}
           <Button
             size="sm"
-            className="h-7"
+            className="h-7 max-md:h-9"
             disabled={dirtyKeys.size === 0 || saving}
             onClick={() => void saveChanges()}
           >

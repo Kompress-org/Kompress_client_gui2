@@ -165,13 +165,13 @@ export function LinkPicker({
           />
           <div
             ref={resultsScrollerRef}
-            className="flex min-h-0 max-h-[50dvh] overflow-x-hidden overflow-y-auto rounded-lg border"
+            className="flex min-h-0 max-h-[50dvh] overflow-x-hidden overflow-y-auto rounded-lg border max-md:overflow-x-auto max-md:overscroll-contain"
           >
             <Table id={resultsId} role="grid">
               <TableHeader>
                 <TableRow>
                   <TableHead>{tr("gui-label")}</TableHead>
-                  <TableHead>{tr("td-col-table")}</TableHead>
+                  <TableHead className="max-md:hidden">{tr("td-col-table")}</TableHead>
                   <TableHead></TableHead>
                 </TableRow>
               </TableHeader>
@@ -184,7 +184,7 @@ export function LinkPicker({
                     data-state={current === index ? "selected" : undefined}
                     onMouseEnter={() => setHighlightedIndex(index)}
                   >
-                    <TableCell className="font-medium">
+                    <TableCell className="font-medium max-md:[overflow-wrap:anywhere]">
                       <div>{recordFormatting.label(r.raw, r.label, r.table)}</div>
                       <Badge
                         variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"}
@@ -193,12 +193,13 @@ export function LinkPicker({
                         {r.validation === "stale" ? tr("msg-stale-unavailable") : r.assessment.label}
                       </Badge>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="max-md:hidden">
                       <Badge variant="outline">{r.table}</Badge>
                     </TableCell>
                     <TableCell className="text-right">
                       <Button
                         size="sm"
+                        className="max-md:h-10"
                         disabled={r.validation === "validating" || r.assessment.kind === "saved_version"}
                         title={r.assessment.kind === "saved_version" ? tr("msg-saved-versions-cannot-be-linked-as-current-records") : undefined}
                         onClick={() => chooseResult(index)}

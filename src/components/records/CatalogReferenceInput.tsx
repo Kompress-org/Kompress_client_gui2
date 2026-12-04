@@ -17,7 +17,7 @@ export function CatalogReferenceInput({ value, choices, onChange, label, loading
       autoFocus aria-label={label} role="combobox" aria-expanded={open}>
       {selected?.label ?? (value ? tr("pricing-selection-unavailable") : tr("gui-pick"))}
     </Button></PopoverTrigger>
-    <PopoverContent className="w-[min(36rem,calc(100vw-2rem))] p-0" align="start" onKeyDown={onPopupKeyDown}>
+    <PopoverContent className="w-[min(36rem,calc(100vw-2rem))] p-0 max-md:w-[calc(100vw-1rem)]" align="start" onKeyDown={onPopupKeyDown}>
       {/* The list opens on the current choice; Tab accepts it like the other field choices. */}
       <Command defaultValue={selected ? value : undefined}>
         <CommandInput listMode="picker" placeholder={label} onKeyDown={(event) => {

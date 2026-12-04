@@ -185,20 +185,20 @@ export function AccountNumberInput({
       <PopoverContent
         align="start"
         sideOffset={4}
-        className="w-[var(--radix-popover-trigger-width)] min-w-80 p-1"
+        className="w-[var(--radix-popover-trigger-width)] min-w-80 p-1 max-md:min-w-[min(20rem,calc(100vw-1rem))] max-md:max-w-[calc(100vw-1rem)]"
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
         {problem}
         {error && <p className="px-3 py-2 text-xs text-destructive-text">{error}</p>}
         <Command ref={menuRef} shouldFilter={false} value={current === null ? "none" : String(current)}>
-          <CommandList className="max-h-64">
+          <CommandList className="max-h-64 max-md:max-h-[min(16rem,40dvh)]">
           {suggestions.map((suggestion, index) => (
             <CommandItem
               key={`${suggestion.id}:${suggestion.number}`}
               value={String(index)}
               onSelect={() => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && menuRef.current?.contains(selection.anchorNode)) return; choose(suggestion); }}
-              className="gap-3"
+              className="gap-3 max-md:min-h-11"
               onPointerMove={() => setHighlighted(index)}
               tabIndex={-1}
             >

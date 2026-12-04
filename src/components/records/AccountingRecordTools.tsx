@@ -102,7 +102,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
   }
   // The period above is still loaded for save checks; the strip is only for rows opened from Accounting.
   if (!context) return null;
-  return <section className="flex h-28 flex-col gap-2 rounded-lg border bg-muted p-2">
+  return <section className="flex h-28 flex-col gap-2 rounded-lg border bg-muted p-2 max-md:h-auto max-md:max-h-64">
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <span className="text-sm font-medium">{t("accounting-title")}</span>
