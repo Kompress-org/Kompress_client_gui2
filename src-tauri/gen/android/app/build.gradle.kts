@@ -15,6 +15,7 @@ val tauriProperties = Properties().apply {
 
 android {
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
     namespace = "com.kompac.client"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
@@ -24,15 +25,28 @@ android {
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
+    packaging {
+        jniLibs {
+            // Deflate-compress native libraries inside the APK instead of storing them uncompressed.
+            useLegacyPackaging = true
+        }
+    }
     buildTypes {
         getByName("debug") {
             manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
-            isJniDebuggable = true
+            isJniDebuggable = false
             isMinifyEnabled = false
         }
         getByName("release") {
+            if (project.findProperty("kompac.cleartext")?.toString()?.toBoolean() == true) {
+                manifestPlaceholders["usesCleartextTraffic"] = "true"
+            }
             isMinifyEnabled = true
+            isShrinkResources = true
+            // Fall back to the debug keystore when no release signing config is provided so
+            // local `yarn tauri android build --apk` produces a directly installable APK.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 *fileTree(".") { include("**/*.pro") }
                     .plus(getDefaultProguardFile("proguard-android-optimize.txt"))

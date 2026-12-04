@@ -57,4 +57,11 @@ strum = { version = "0.28", features = ["derive"] }
 
 uuid = { version = "1.23.3", features = ["v4", "serde"] }
 
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = "s"
+panic = "abort"
+strip = true
+
 [workspace]

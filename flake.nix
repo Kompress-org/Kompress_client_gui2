@@ -305,6 +305,8 @@
               ANDROID_NDK_HOME = androidNdkHome;
               JAVA_HOME = pkgsAndroid.jdk21.home;
               PROTOC = "${pkgs.protobuf}/bin/protoc";
+              # Skip massive DWARF debug info in Android debug Rust builds so dev APKs stay small and link fast.
+              CARGO_PROFILE_DEV_DEBUG = "0";
 
               shellHook = ''
                 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/${androidBuildToolsVersion}:$PATH"
