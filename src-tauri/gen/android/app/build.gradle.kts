@@ -65,17 +65,14 @@ dependencies {
 
 apply(from = "tauri.build.gradle.kts")
 
-// Force fresh APK packaging so zipflinger doesn't leave dead-space holes across incremental debug rebuilds.
+// Delete any previous APK before package* tasks are snapshotted so AGP runs a clean
+// full repackage (preserving res/ entries and avoiding zipflinger dead-space holes).
 val apkOutputDir = layout.buildDirectory.dir("outputs/apk")
+val clearStaleApks = tasks.register<Delete>("clearStaleApks") {
+    delete(fileTree(apkOutputDir) { include("**/*.apk") })
+}
 tasks.matching {
     it.name.startsWith("package") && (it.name.endsWith("Debug") || it.name.endsWith("Release"))
 }.configureEach {
-    doFirst {
-        val dir = apkOutputDir.get().asFile
-        if (dir.exists()) {
-            dir.walkTopDown()
-                .filter { it.isFile && it.extension == "apk" }
-                .forEach { it.delete() }
-        }
-    }
+    dependsOn(clearStaleApks)
 }
