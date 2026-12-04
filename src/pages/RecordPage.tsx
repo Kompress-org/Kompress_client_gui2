@@ -34,9 +34,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Search, TriangleAlert, CircleAlert, ExternalLink, Maximize2, Minimize2, Plus, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Search, TriangleAlert, CircleAlert, ExternalLink, Info, Maximize2, Minimize2, Plus, X } from "lucide-react";
 import "@/styles/mobile-record.css";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { toast } from "sonner";
 
 import { diagnosticsFor, semanticKindFor, dataFactsFor, rustChecksVersion, storeDateHint, subscribeRustChecks } from "@/lib/forms/semantics";
@@ -63,7 +64,7 @@ import {
 import { type FormTableScript, clearDependentScriptFields, isStrictScript } from "@/lib/forms/scripts";
 import { fieldSummaryInfo, fieldTagInfo, linkedFieldSource } from "@/lib/forms/fieldInfo";
 import { FieldSummary } from "@/components/records/FieldSummary";
-import { FieldDetailsPopover } from "@/components/records/FieldInspectorCard";
+import { FieldDetailsPopover, FieldInspectorCard } from "@/components/records/FieldInspectorCard";
 import { RecordColumnsMenu } from "@/components/records/RecordColumnsMenu";
 import { useComputedScripts } from "@/lib/forms/useComputedScripts";
 import { SCRIPT_RECOMPUTE_DELAY } from "@/lib/forms/computedScripts";
@@ -118,6 +119,8 @@ import type { RecordGridMetadata } from "@/components/records/grid/RecordGridVie
 
 /** Phone layouts from `styles/mobile-record.css`: portrait phones and short landscape phones. */
 const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse)";
+/** Touch screens, where one tap on a value opens its editor; mice and trackpads keep the read-mode click. */
+const coarsePointer = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 const RecordGridView = lazy(() => import("@/components/records/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
 
 // ── local field view (derived from FormStateShape + display helpers) ───────
@@ -454,6 +457,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const [confirmSaveVersion, setConfirmSaveVersion] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
+  // Phones: the field whose details and problems the bottom sheet shows, in place of the desktop hint box.
+  const [fieldInfo, setFieldInfo] = useState<number | null>(null);
   const [isPhone, setIsPhone] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(RECORD_PHONE_MEDIA).matches);
   // Phones show the side panel instead of the fields, so it starts closed there; wider screens keep it beside them.
   const [panelOpen, setPanelOpen] = useState(() => !isPhone);
@@ -1486,6 +1491,24 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     insertCaret.current = caret ?? null;
     pendingFieldEditorRef.current = index;
     setEditing(true);
+    return true;
+  }
+
+  // Touch: one tap on a writable value enters edit mode with that field's editor open. Rendering it inside the tap
+  // lets the editor take focus within the gesture, which phones require before they raise the keyboard.
+  function editFieldByTouch(field: FieldView) {
+    const current = formRef.current;
+    if (editing || busy || viewingSavedVersion || !current || field.def.isComputed || field.filterLocked || field.def.childReference
+      || (current.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return false;
+    flushSync(() => {
+      flushComputedScripts();
+      pendingFieldEditorRef.current = null;
+      insertCaret.current = null;
+      setActive(field.index);
+      setStatusHint("");
+      setEditing(true);
+      setFieldEditing(field.index);
+    });
     return true;
   }
 
@@ -2959,7 +2982,10 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const barMode = confirmDelete || confirmSaveVersion ? "confirm" : (filterEntry ? filterEditing : editing) ? "edit" : dirty ? "unsaved" : "read";
   const barStatus = barError ? barError
     : statusHint ? statusHint
-    : filterEntry ? tr("record-filter-entry-hint", { save: keysFor("save") ?? "", cancel: keysFor("cancel_form_search") ?? "" })
+    // Touch screens name the bar's Save and Cancel buttons instead of keyboard shortcuts.
+    : filterEntry ? (isPhone || coarsePointer()
+      ? tr("record-filter-entry-hint", { save: tr("common-save"), cancel: tr("common-cancel") })
+      : tr("record-filter-entry-hint", { save: keysFor("save") ?? "", cancel: keysFor("cancel_form_search") ?? "" }))
     : saveConfirmation ? tr("gui-saved")
     : conflictReady && !viewingSavedVersion ? tr("gui-draft-rebased")
     : editing ? (dirty ? tr("record-changes", { count: changedCount }) : tr("record-edit-hint"))
@@ -2994,13 +3020,17 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   } : undefined;
   const activeField = fieldViews[active];
   const activeOverride = activeField && form.scriptOverrides?.[activeField.def.dataKey];
-  const activeLinkColumn = activeField && (activeField.def.isLink ? activeField.def.dataKey : activeField.def.linkedValue?.linkColumn);
-  const activeSummary = activeField && fieldSummaryInfo(activeField.def, {
-    override: hasVisibleScriptOverride(activeOverride) ? activeOverride : null,
-    resolvedLink: activeField.def.isLink ? form.resolvedLinks?.[activeField.def.dataKey] : null,
-    hasNewerLink: !!activeLinkColumn && staleLinkColumns.has(activeLinkColumn),
-    filterLocked: activeField.filterLocked,
-  });
+  const summaryFor = (field: FieldView) => {
+    const override = form.scriptOverrides?.[field.def.dataKey];
+    const linkColumn = field.def.isLink ? field.def.dataKey : field.def.linkedValue?.linkColumn;
+    return fieldSummaryInfo(field.def, {
+      override: hasVisibleScriptOverride(override) ? override : null,
+      resolvedLink: field.def.isLink ? form.resolvedLinks?.[field.def.dataKey] : null,
+      hasNewerLink: !!linkColumn && staleLinkColumns.has(linkColumn),
+      filterLocked: field.filterLocked,
+    });
+  };
+  const activeSummary = activeField && summaryFor(activeField);
   const canResetOverride = (f: FieldView) => hasVisibleScriptOverride(form.scriptOverrides?.[f.def.dataKey])
     && !viewingSavedVersion && (form.id ? recordAccess.canUpdate : recordAccess.canInsert) && !f.filterLocked;
   const resetFieldOverride = (index: number) => {
@@ -3030,6 +3060,23 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const modifiedFieldKeys = new Set(fieldViews.filter((f) => f.modified).map((f) => f.def.dataKey));
   const newerLinksByColumn = Object.fromEntries(newerLinks.map((link) => [link.linkColumn, link]));
   const activeNewerLinkColumn = activeField && (activeField.def.isLink ? activeField.def.dataKey : linkedFieldSource(activeField.def)?.linkColumn);
+  const touch = coarsePointer();
+  const infoField = isPhone && fieldInfo !== null ? fieldViews[fieldInfo] : undefined;
+  const infoOverride = infoField && form.scriptOverrides?.[infoField.def.dataKey];
+  const infoNewerLinkColumn = infoField && (infoField.def.isLink ? infoField.def.dataKey : linkedFieldSource(infoField.def)?.linkColumn);
+  // Moves the cursor to the field without opening its editor, which would raise the keyboard behind the sheet.
+  const openFieldInfo = (index: number) => {
+    if (fieldEditing !== null && fieldEditing !== index) finishFieldEdit();
+    setActive(index);
+    setStatusHint("");
+    setFieldInfo(index);
+  };
+  // Phones name what the side panel holds instead of a generic toggle.
+  const sidePanelSections = [
+    accountingContext && tr("accounting-title"),
+    (pricing.bindings.length > 0 || (form.id && (pricing.history.length > 0 || pricing.historyError))) && tr("nav-pricing"),
+    tableHasLedger && tr("gui-ledger-2"),
+  ].filter(Boolean).join(" · ");
   const position = !editing && canvasPosition?.rowId === canvasRowId ? canvasPosition : null;
   const selection = position?.field === active ? position.selection : null;
   const anchorField = selection?.anchorField ?? active;
@@ -3100,7 +3147,12 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                   const field = form!.fields[slot.fieldIndex];
                   return (
                   <div key={slot.id} data-active={index === filterActive || undefined} className="record-field-row group"
-                    onClick={() => setFilterActive(index)}>
+                    onClick={() => {
+                      if (filterEditing && index === filterActive) return;
+                      // Touch screens have no key to start typing, so a tap opens the slot's input right away.
+                      if ((isPhone || touch) && !busy) flushSync(() => { setFilterActive(index); setFilterEditing(true); });
+                      else setFilterActive(index);
+                    }}>
                     <div ref={index === filterActive ? activeLabelRef : undefined} className="record-field-label">
                       <span className="min-w-0 truncate" title={field.originalDisplayName}>{field.originalDisplayName}</span>
                     </div>
@@ -3155,8 +3207,11 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                       key={f.def.dataKey}
                       data-active={isActive || undefined}
                       data-line-selected={selected && selection?.kind === "lines" || undefined}
-                      onClick={() => {
+                      onClick={(event) => {
                         if (editing && fieldEditing !== null && (f.def.isComputed || f.filterLocked)) return;
+                        if (!editing && coarsePointer() && event.target instanceof Element
+                          && event.target.closest(".record-field-value") && !event.target.closest("button, a[href]")
+                          && editFieldByTouch(f)) return;
                         if (fieldEditing !== null && fieldEditing !== f.index) finishFieldEdit();
                         setActive(f.index);
                         setStatusHint("");
@@ -3166,7 +3221,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                       className="record-field-row group"
                     >
                       <div ref={isActive ? activeLabelRef : undefined} className="record-field-label">
-                        <span className="min-w-0 truncate" title={f.def.originalDisplayName}>
+                        <span className="record-field-name min-w-0 truncate" title={f.def.originalDisplayName}>
                           {f.def.originalDisplayName}
                           {(fieldValidations[f.index]?.required || (fieldValidations[f.index]?.required_by?.length ?? 0) > 0) && <span className="ml-1 font-normal">*{(fieldValidations[f.index]?.required_by?.length ?? 0) > 0 && ` (${tr("column-required-by", { columns: fieldValidations[f.index]!.required_by!.join(", ") })})`}</span>}
                         </span>
@@ -3195,7 +3250,16 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                             title={tr("gui-modified")}
                           />
                         )}
-                        {shownDiagnostic && (
+                        {shownDiagnostic && isPhone ? (
+                          <button type="button" className="record-field-touch inline-flex shrink-0 items-center justify-center rounded"
+                            aria-label={tr("field-inspector-details-title", { column: f.def.originalDisplayName })}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openFieldInfo(f.index);
+                            }}>
+                            {f.diagnosticLevel === "warning" ? <TriangleAlert className="size-4 text-warning-text" /> : <CircleAlert className="size-4 text-destructive-text" />}
+                          </button>
+                        ) : shownDiagnostic && (
                           <Tooltip delayDuration={0}>
                             <TooltipTrigger asChild>
                               <span className="inline-flex h-5 w-5 shrink-0 cursor-help items-center justify-center rounded hover:bg-muted">
@@ -3209,6 +3273,17 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                               {f.diagnostic}
                             </TooltipContent>
                           </Tooltip>
+                        )}
+                        {isPhone && isActive && (
+                          <button type="button" className="record-field-touch ml-auto inline-flex shrink-0 items-center justify-center rounded"
+                            aria-label={tr("field-inspector-details-title", { column: f.def.originalDisplayName })}
+                            title={tr("field-inspector-details-title", { column: f.def.originalDisplayName })}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openFieldInfo(f.index);
+                            }}>
+                            <Info className="size-4" />
+                          </button>
                         )}
                       </div>
 
@@ -3375,12 +3450,12 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                                 <Button
                                   type="button"
                                   tabIndex={isActive ? (editing ? -1 : undefined) : -1}
-                                  aria-hidden={!isActive}
+                                  aria-hidden={!isActive && !isPhone && !touch}
                                   aria-label={tr("gui-open")}
                                   title={tr("gui-open")}
                                   variant="outline"
                                   size="icon-sm"
-                                  className={`h-6 w-6 shrink-0 p-0 ${isActive ? "" : "invisible pointer-events-none"}`}
+                                  className={`record-field-touch h-6 w-6 shrink-0 p-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11 ${isActive || isPhone || touch ? "" : "invisible pointer-events-none"}`}
                                   onClick={(event) => {
                                     event.stopPropagation();
                                     handleGoToDefinition(f);
@@ -3392,7 +3467,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                             </div>
                           )}
                       </div>
-                      {isActive && problem}
+                      {/* Phones list every visited field's problem so the whole form can be checked at a glance. */}
+                      {(isActive || isPhone) && problem}
                     </div>
                   );
                 })}
@@ -3416,6 +3492,40 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
               {form.id && pricing.bindings.filter((binding) => priceColumn(binding) === activeField.def.dataKey).map((binding) => <PriceDecisionDetails key={binding.id} pricing={pricing} binding={binding} />)}
             </div>
           )}
+          {/* Phones hide the hint box above; the field's Info button and problem icon open the same details here. */}
+          <Sheet open={isActive && !!infoField} onOpenChange={(open) => { if (!open) setFieldInfo(null); }}>
+            <SheetContent side="bottom" aria-describedby={undefined} className="record-field-info-sheet gap-3 px-4"
+              onOpenAutoFocus={(event) => { event.preventDefault(); (event.currentTarget as HTMLElement | null)?.focus(); }}>
+              {infoField && (
+                <>
+                  <SheetHeader className="p-0 pt-2 pr-12">
+                    <SheetTitle className="[overflow-wrap:anywhere]">{infoField.def.originalDisplayName}</SheetTitle>
+                  </SheetHeader>
+                  {infoField.diagnostic && (
+                    <div role="status" data-level={infoField.diagnosticLevel}
+                      className={`flex items-start gap-2 rounded-md border px-3 py-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere] ${infoField.diagnosticLevel === "warning" ? "border-warning/40 text-warning-text" : "border-destructive/40 text-destructive-text"}`}>
+                      {infoField.diagnosticLevel === "warning" ? <TriangleAlert className="mt-0.5 size-4 shrink-0" /> : <CircleAlert className="mt-0.5 size-4 shrink-0" />}
+                      <span className="min-w-0">{infoField.diagnostic}</span>
+                    </div>
+                  )}
+                  <FieldSummary name={infoField.def.originalDisplayName} summary={summaryFor(infoField)} script={infoField.def.columnInfo?.script?.script}
+                    className="text-sm text-muted-foreground" />
+                  <FieldInspectorCard field={infoField.def} fields={form.fields}
+                    valuesByKey={fieldValuesByKey} linkDisplayByKey={fieldLinkDisplayByKey} modifiedKeys={modifiedFieldKeys}
+                    override={hasVisibleScriptOverride(infoOverride) ? infoOverride : null}
+                    resolvedLink={infoField.def.isLink ? form.resolvedLinks?.[infoField.def.dataKey] ?? null : null}
+                    newerLink={infoNewerLinkColumn ? newerLinksByColumn[infoNewerLinkColumn] ?? null : null}
+                    filterLocked={infoField.filterLocked}
+                    carry={form.carry} facts={infoField.facts}
+                    onJumpToField={(dataKey) => { setFieldInfo(null); selectFieldByKey(dataKey); }}
+                    onResetOverride={canResetOverride(infoField) && !busy ? () => resetFieldOverride(infoField.index) : undefined} />
+                  {form.id && pricing.bindings.filter((binding) => priceColumn(binding) === infoField.def.dataKey).map((binding) => (
+                    <div key={binding.id} className="text-sm text-muted-foreground"><PriceDecisionDetails pricing={pricing} binding={binding} /></div>
+                  ))}
+                </>
+              )}
+            </SheetContent>
+          </Sheet>
         </section>
 
         <aside ref={sidePanelRef} className="record-side" hidden={!panelOpen}>
@@ -3475,7 +3585,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                         type="button"
                         variant="ghost"
                         size="icon-sm"
-                        className="h-7 w-7"
+                        className="h-7 w-7 [@media(pointer:coarse)]:size-11"
                         aria-label={ledgerFullscreen ? tr("record-ledger-exit-fullscreen") : tr("record-ledger-fullscreen")}
                         title={ledgerFullscreen ? tr("record-ledger-exit-fullscreen") : tr("record-ledger-fullscreen")}
                         onClick={() => setLedgerFullscreen((open) => !open)}
@@ -3537,9 +3647,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         </aside>
         {/* Phones only, and only while the panel has something to show: switches between the fields and the panel. */}
         <div className="record-side-bar hidden">
-          <Button type="button" variant="ghost" size="sm" className="w-full" aria-expanded={panelOpen} onClick={() => setPanelOpen((open) => !open)}>
+          <Button type="button" variant="ghost" size="sm" className="w-full [@media(pointer:coarse)]:min-h-11" aria-expanded={panelOpen} onClick={() => setPanelOpen((open) => !open)}>
             {panelOpen ? <ChevronDown /> : <ChevronUp />}
-            {panelOpen ? tr("record-panel-hide") : tr("record-panel-show")}
+            <span className="min-w-0 truncate">{panelOpen ? tr("record-panel-hide") : sidePanelSections || tr("record-panel-show")}</span>
           </Button>
         </div>
       </div>
@@ -3687,6 +3797,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                           <span className="mr-1 text-xs text-muted-foreground">{tr("gui-keep-2")}</span>
                           <Button
                             size="xs"
+                            className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3"
                             variant={conflictState.choices[field.dataKey] === "mine" ? "default" : "outline"}
                             onClick={() => setConflictState((previous) => previous ? { ...previous, choices: { ...previous.choices, [field.dataKey]: "mine" } } : previous)}
                           >
@@ -3694,6 +3805,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                           </Button>
                           <Button
                             size="xs"
+                            className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3"
                             variant={conflictState.choices[field.dataKey] === "server" ? "default" : "outline"}
                             onClick={() => setConflictState((previous) => previous ? { ...previous, choices: { ...previous.choices, [field.dataKey]: "server" } } : previous)}
                           >

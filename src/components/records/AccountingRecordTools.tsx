@@ -109,7 +109,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
         {period && <span className="min-w-0 truncate text-xs text-muted-foreground">{periodLabel(period)} · {t(approval?.approved ? "accounting-approved" : period.status === PERIOD_OPEN ? "accounting-open-for-posting" : "accounting-closed-for-posting")}</span>}
         {role?.accountingDateColumn && <span className="min-w-0 truncate text-xs text-muted-foreground">{t("accounting-posting-date-field", { field: role.accountingDateColumn })}</span>}
       </div>
-      <div className="flex shrink-0 flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => onReturn(accountingLocation(context?.returnProfile ?? profile, periodId || context?.periodId || "", context?.view ?? "journal", context?.account, context?.closing, context?.kind === "journal" ? context.journalId : ""))}>{t("accounting-back")}</Button></div>
+      <div className="flex shrink-0 flex-wrap gap-2"><Button variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" onClick={() => onReturn(accountingLocation(context?.returnProfile ?? profile, periodId || context?.periodId || "", context?.view ?? "journal", context?.account, context?.closing, context?.kind === "journal" ? context.journalId : ""))}>{t("accounting-back")}</Button></div>
     </div>
     <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
       {periodState?.kind === "missing" && <p className="text-xs">{t("accounting-setup-permission")}</p>}
@@ -124,8 +124,8 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
           {!isBalanced(journal.balance) && <span className="text-destructive-text">{t("accounting-journal-difference", { amount: journal.balance, currency: journal.currency })}</span>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {journalSources(journal.lines).map((source) => <Button key={`${source.table}:${source.id}`} variant="outline" size="sm" disabled={!permitsTable(auth.permissions, profile, source.table, "read")} onClick={() => openSource(source)}>{source.table} · {source.id}</Button>)}
-          {permissionsPermit(auth.permissions, `journal:${profile}`, "update") && <Button variant="outline" size="sm" disabled={disabled || (!journal.closed && !isBalanced(journal.balance))} onClick={() => setAction({ kind: journal.closed ? "reopen-journal" : "close-journal" })}>{t(journal.closed ? "accounting-reopen-journal" : "accounting-close-journal")}</Button>}
+          {journalSources(journal.lines).map((source) => <Button key={`${source.table}:${source.id}`} variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={!permitsTable(auth.permissions, profile, source.table, "read")} onClick={() => openSource(source)}>{source.table} · {source.id}</Button>)}
+          {permissionsPermit(auth.permissions, `journal:${profile}`, "update") && <Button variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={disabled || (!journal.closed && !isBalanced(journal.balance))} onClick={() => setAction({ kind: journal.closed ? "reopen-journal" : "close-journal" })}>{t(journal.closed ? "accounting-reopen-journal" : "accounting-close-journal")}</Button>}
         </div>
       </div>}
       {disabled && <p className={uiText.hint}>{t("accounting-record-finish-edit")}</p>}

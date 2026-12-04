@@ -93,8 +93,39 @@
     padding: 0.125rem 0.5rem;
   }
 
+  /* The hint box gives way to the field details sheet, opened from the active field's Info button. */
   .record-page .record-field-hint {
     display: none;
+  }
+
+  /* Values, and labels with their required note, wrap so they read in full without opening the editor. */
+  .record-page .record-field-text,
+  .record-page .record-field-label > .record-field-name {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* Origin tags and formulas are notes on the label, so they sit below its size. */
+  .record-page .record-field-tag,
+  .record-page .record-field-formula,
+  .record-field-info-sheet .record-field-tag,
+  .record-field-info-sheet .record-field-formula {
+    font-size: 0.75rem;
+  }
+
+  /* Info, problem and open-link buttons in a field row, big enough to tap. */
+  .record-page .record-field-row .record-field-touch {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  /* The details sheet shows the field's summary line in full rather than cutting it off. */
+  .record-field-info-sheet .record-field-summary {
+    flex-wrap: wrap;
+    row-gap: 0.125rem;
+    white-space: normal;
   }
 
   /* Command bar: badge and status on the first row; the second row holds the row
