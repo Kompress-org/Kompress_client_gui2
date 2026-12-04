@@ -48,6 +48,22 @@
     min-height: 2rem;
   }
 
+  /* Grid view: the cards or the table fill the height between the title line and the
+     command bar, and scroll on their own; the pane scrolls only when accounting tools
+     above them leave the rows too little room. */
+  .record-page .record-grid-pane:has(> .record-grid-view) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .record-page .record-grid-pane > :not(.record-grid-view) {
+    flex-shrink: 0;
+  }
+
+  .record-page .record-grid-pane > .record-grid-view {
+    min-height: 16rem;
+  }
+
   /* The fields take the whole body; the side panel replaces them while it is open,
      except in edit mode, where both share the height so tools stay next to the field. */
   .record-page .record-body {

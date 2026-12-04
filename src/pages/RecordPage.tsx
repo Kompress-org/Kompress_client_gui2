@@ -599,6 +599,18 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     void loadRecord(id);
   }
 
+  // The grid's New on phones opens a new entry in the form. Loading it as a requested new row,
+  // as opening a new entry of this table does, brings back a kept new entry and the current row count.
+  function openGridNewRecord() {
+    if (gridDirty) { setStatusHint(tr("msg-unsaved-changes-save-or-discard-first")); return; }
+    if (!recordAccess.canInsert) { setStatusHint(tr("record-permission-insert-required")); return; }
+    setViewMode("form");
+    nav("/record?view=form", { replace: true });
+    pendingNewRowRef.current = `${profile}/${table}`;
+    pendingCarryRef.current = undefined;
+    void loadRecord(undefined);
+  }
+
   async function setRecordView(nextView: RecordViewMode) {
     if (nextView === viewMode) return;
     const held = gridHeldRowRef.current;
@@ -2933,6 +2945,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
             onHeldRowChange={rememberGridHeldRow}
             kept={buffer.kept}
             onOpenForm={openGridRecord}
+            onNewRecord={openGridNewRecord}
             initialMetadata={gridMetadata}
             isPhone={isPhone}
           />
