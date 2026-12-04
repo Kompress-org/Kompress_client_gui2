@@ -118,6 +118,8 @@ type Props = {
   bufferKey: string;
   isActive: boolean;
   initialMetadata?: RecordGridMetadata;
+  /** Phones get the columns menu as a bottom sheet. */
+  isPhone?: boolean;
 };
 
 const GRID_LIMIT = 2000;
@@ -248,7 +250,7 @@ function fieldError(field: FieldDefinition, value: string, validation?: FieldVal
   return diagnosticsFor(semanticKindFor(field.dataType), value).find((diagnostic) => diagnostic.level === "error")?.message ?? null;
 }
 
-export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, onHeldRowChange, kept, canInsert, canUpdate, checkingAccess = false, bufferKey, isActive, initialMetadata }: Props) {
+export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, onHeldRowChange, kept, canInsert, canUpdate, checkingAccess = false, bufferKey, isActive, initialMetadata, isPhone = false }: Props) {
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const auth = useAuth();
   const gridRef = useRef<AgGridReact<GridRow>>(null);
@@ -1036,7 +1038,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           </Button>
         </form>
 
-        <RecordColumnsMenu fields={fields} triggerClassName="h-8 max-md:h-10"
+        <RecordColumnsMenu fields={fields} triggerClassName="h-8 max-md:h-10" isPhone={isPhone}
           hiddenColumns={hiddenColumns}
           onToggleColumn={handleToggleColumn}
           onSetColumnsVisible={handleSetColumnsVisible}

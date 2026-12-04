@@ -1,5 +1,5 @@
 import { actionIn } from "@/lib/keybindings";
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, type ComponentProps } from "react";
 import { CalendarDays } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { formatTemporal, getDateOrder, isCanonicalDate, subscribeDateOrder } from "@/lib/temporal";
@@ -10,8 +10,9 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 
-export function DatePicker({ id, label, value, onValueChange, min, max, disabled = false }: {
+export function DatePicker({ id, label, value, onValueChange, min, max, disabled = false, inputClassName, inputProps }: {
   id: string;
   label: string;
   value: string;
@@ -19,6 +20,9 @@ export function DatePicker({ id, label, value, onValueChange, min, max, disabled
   min?: string;
   max?: string;
   disabled?: boolean;
+  inputClassName?: string;
+  /** Extra attributes for the typed date, such as `autoFocus` or keyboard hints. */
+  inputProps?: Omit<ComponentProps<typeof Input>, "id" | "type" | "value" | "min" | "max" | "disabled" | "className" | "onChange">;
 }) {
   const { t, language } = useTranslation();
   const order = useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
@@ -32,23 +36,23 @@ export function DatePicker({ id, label, value, onValueChange, min, max, disabled
   const months = t("date-picker-months").split(",");
   const locale = language === "cs" ? cs : language === "sk" ? sk : language === "hu" ? hu : enUS;
   const choose = (date: string) => { onValueChange(date); setOpen(false); };
-  return <div className="relative">
-    <Input id={id} type="date" value={value} min={min} max={max} disabled={disabled}
-      className="pr-11" onChange={(event) => onValueChange(event.target.value)} />
+  return <div className="relative" data-slot="date-picker">
+    <Input {...inputProps} id={id} type="date" value={value} min={min} max={max} disabled={disabled}
+      className={cn("pr-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:pr-12", inputClassName)} onChange={(event) => onValueChange(event.target.value)} />
     <Popover open={open && !disabled} onOpenChange={(next) => {
       setOpen(next);
       if (next) setCursor(clamp(isCanonicalDate(value) ? value : today));
     }}>
       <PopoverTrigger asChild>
         <Button type="button" variant="ghost" size="icon" disabled={disabled}
-          className="absolute right-0.5 top-0.5 size-8" aria-label={t("date-picker-open", { field: label })}>
+          className="absolute right-0.5 top-0.5 size-8 [@media(pointer:coarse)]:right-0 [@media(pointer:coarse)]:top-0 [@media(pointer:coarse)]:size-11" aria-label={t("date-picker-open", { field: label })}>
           <CalendarDays className="size-4" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-auto max-w-[calc(100vw-2rem)] p-0" aria-label={label}>
         <div className="flex items-center gap-2 px-3 pt-3">
           <Label htmlFor={`${id}-year`} className="text-sm">{t("date-picker-year")}</Label>
-          <Input id={`${id}-year`} type="number" className="ml-auto h-8 w-24" min={Number(lower.slice(0, 4))} max={Number(upper.slice(0, 4))}
+          <Input id={`${id}-year`} type="number" inputMode="numeric" className="ml-auto h-8 w-24 [@media(pointer:coarse)]:h-11" min={Number(lower.slice(0, 4))} max={Number(upper.slice(0, 4))}
             key={cursor.slice(0, 4)} defaultValue={Number(cursor.slice(0, 4))} onKeyDown={(event) => { if (actionIn(event.nativeEvent, "picker") === "select") { event.preventDefault(); event.currentTarget.blur(); } }} onBlur={(event) => {
               const year = Number(event.target.value);
               if (Number.isInteger(year) && year >= 1 && year <= 9999) setCursor(clamp(`${String(year).padStart(4, "0")}-${cursor.slice(5, 7)}-01`));
@@ -56,6 +60,7 @@ export function DatePicker({ id, label, value, onValueChange, min, max, disabled
             }} />
         </div>
         <Calendar
+          className="[@media(pointer:coarse)]:[--cell-size:--spacing(10)]"
           mode="single"
           timeZone="UTC"
           locale={locale}
@@ -78,7 +83,7 @@ export function DatePicker({ id, label, value, onValueChange, min, max, disabled
           }}
         />
         <div className="px-3 pb-3">
-        <Button type="button" variant="outline" className="w-full" disabled={today < lower || today > upper}
+        <Button type="button" variant="outline" className="w-full [@media(pointer:coarse)]:h-11" disabled={today < lower || today > upper}
           onClick={() => choose(today)}>{t("date-picker-today")}</Button>
         </div>
       </PopoverContent>

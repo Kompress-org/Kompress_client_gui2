@@ -368,3 +368,29 @@
     min-height: 2.75rem;
   }
 }
+
+/* Long text on phones: a borderless textarea in the row, growing with its lines up to a
+   share of the screen, then scrolling. */
+.record-page .record-field-value textarea[data-slot="textarea"] {
+  min-height: 6rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.375rem 0;
+  box-shadow: none;
+  outline: none;
+  transition: none;
+  resize: none;
+  color: var(--foreground);
+  caret-color: var(--foreground);
+}
+
+.record-page .record-field-value textarea[data-slot="textarea"]::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+/* The touch date picker's typed date stops short of its calendar button. */
+.record-page .record-field-value [data-slot="date-picker"] > input[data-slot="input"] {
+  padding-right: 3rem;
+}

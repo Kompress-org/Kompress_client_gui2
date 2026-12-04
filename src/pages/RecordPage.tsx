@@ -30,6 +30,8 @@ import { recordBuffersSettled, useAuth, useCarryRulesUpdate, useWorkspace, type 
 import { LinkPicker } from "@/components/picker/LinkPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
@@ -74,6 +76,7 @@ import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, get
 import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
 import { adjacentEditableField, firstEditableField } from "@/lib/forms/keyboard";
+import { isMultilineField, mobileInputProps } from "@/lib/forms/mobileInput";
 import { activeRecordFilterFromCarry, normalizeRecordFilterQuery } from "@/lib/forms/recordFilter";
 import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/lib/unsaved";
 import { recordTabCanClose } from "@/lib/forms/recordTabStatus";
@@ -511,6 +514,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const pendingCarryRef = useRef<InitialCarry | undefined>(undefined);
   const handledRequestRef = useRef(0);
   const pendingFieldEditorRef = useRef<number | null>(null);
+  // A phone field opens as a textarea or an input and keeps it while typed in, so growing past
+  // the long-text length never swaps the element (and the keyboard) out from under the user.
+  const multilineEditorRef = useRef<{ index: number; multiline: boolean } | null>(null);
   const activeLabelRef = useRef<HTMLDivElement>(null);
   const runCommandRef = useRef<(id: string) => void>(() => undefined);
   const barConfirmRef = useRef<RecordBarConfirm | null>(null);
@@ -2928,6 +2934,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
             kept={buffer.kept}
             onOpenForm={openGridRecord}
             initialMetadata={gridMetadata}
+            isPhone={isPhone}
           />
           </Suspense>
         </div>
@@ -3061,6 +3068,14 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const newerLinksByColumn = Object.fromEntries(newerLinks.map((link) => [link.linkColumn, link]));
   const activeNewerLinkColumn = activeField && (activeField.def.isLink ? activeField.def.dataKey : linkedFieldSource(activeField.def)?.linkColumn);
   const touch = coarsePointer();
+  if (fieldEditing === null) multilineEditorRef.current = null;
+  const multilineEditor = (f: FieldView) => {
+    const current = multilineEditorRef.current;
+    if (current?.index === f.index) return current.multiline;
+    const multiline = isPhone && isMultilineField(f.def, f.value);
+    multilineEditorRef.current = { index: f.index, multiline };
+    return multiline;
+  };
   const infoField = isPhone && fieldInfo !== null ? fieldViews[fieldInfo] : undefined;
   const infoOverride = infoField && form.scriptOverrides?.[infoField.def.dataKey];
   const infoNewerLinkColumn = infoField && (infoField.def.isLink ? infoField.def.dataKey : linkedFieldSource(infoField.def)?.linkColumn);
@@ -3095,7 +3110,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         {isPhone && accountingContext && <Button variant="ghost" size="sm" className="h-9 min-w-0 max-w-full" onClick={() => leaveRecord(accountingLocation(accountingContext.returnProfile ?? profile, accountingPeriod?.id || accountingContext.periodId || "", accountingContext.view ?? "journal", accountingContext.account, accountingContext.closing, accountingContext.kind === "journal" ? accountingContext.journalId : ""))}><ArrowLeft /><span className="truncate">{tr("accounting-back")}</span></Button>}
         {recordTitle(titleText)}
         {carrySettings}
-        <RecordColumnsMenu fields={form.fields}
+        <RecordColumnsMenu fields={form.fields} isPhone={isPhone}
           activeDataKey={activeField?.def.dataKey} onSelectField={selectFieldAt}
           valuesByKey={fieldValuesByKey} linkDisplayByKey={fieldLinkDisplayByKey} modifiedKeys={modifiedFieldKeys}
           resolvedLinks={form.resolvedLinks} newerLinksByColumn={newerLinksByColumn} scriptOverrides={form.scriptOverrides} carry={form.carry}
@@ -3392,7 +3407,29 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                             </div>
                           ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
                             <div className="space-y-1.5" data-record-field-editor>
-                              <Input
+                              {(isPhone || touch) && temporalInputType(f.def.dataType) === "date" ? (
+                                <DatePicker
+                                  id={`record-field-${buffer.key}-${f.def.dataKey}`}
+                                  label={f.def.originalDisplayName}
+                                  value={f.value}
+                                  onValueChange={(value) => {
+                                    updateField(f.def.dataKey, value);
+                                    fillTodayWord(f.def.dataKey, value);
+                                  }}
+                                  inputClassName="h-7 text-sm md:text-sm"
+                                  inputProps={{ ...mobileInputProps(f.def), autoFocus: isActive }}
+                                />
+                              ) : multilineEditor(f) ? (
+                                <Textarea
+                                  value={f.value}
+                                  onChange={(e) => updateField(f.def.dataKey, e.target.value)}
+                                  placeholder={f.def.originalDisplayName}
+                                  rows={3}
+                                  className="max-h-[40dvh] text-sm md:text-sm"
+                                  autoFocus={isActive}
+                                />
+                              ) : <Input
+                                {...(isPhone || touch ? mobileInputProps(f.def) : {})}
                                 value={f.value}
                                 onChange={(e) => {
                                   updateField(f.def.dataKey, e.target.value);
@@ -3404,7 +3441,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                                   ? "text"
                                   : f.def.dataType.toLowerCase().includes("password") ? "password" : "text")}
                                 autoFocus={isActive}
-                              />
+                              />}
                             </div>
                           ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.isBoolean ? (
                             <div className="flex gap-1.5" data-record-field-editor>

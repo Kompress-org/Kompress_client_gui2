@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Columns3, LocateFixed, Search, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { FieldInspectorCard, type NewerLinkInfo } from "@/components/records/FieldInspectorCard";
 import { fieldFilterCategory, fieldSummaryInfo, fieldTagInfo, linkedFieldSource, type FieldFilterCategory } from "@/lib/forms/fieldInfo";
@@ -16,6 +17,8 @@ import type { FieldDefinition } from "@/lib/forms/state";
 type ColumnFilter = "all" | "visible" | FieldFilterCategory;
 
 const BASE_FILTERS: ColumnFilter[] = ["all", "editable", "links", "formulas", "system"];
+
+const coarsePointer = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 
 function filterLabel(filter: ColumnFilter): string {
   switch (filter) {
@@ -36,6 +39,33 @@ function searchText(field: FieldDefinition): string {
     ...(info?.ledger_sources ?? []).flatMap((source) => [`${source.table}.${source.column}`, source.link_column]),
     ...(info?.ledger_targets ?? []).flatMap((target) => [`${target.target_table}.${target.target_column}`, target.link_column]),
   ].filter(Boolean).join("\n").toLowerCase();
+}
+
+/** Phones get the menu as a bottom sheet with room for its list; wider screens keep the popover. */
+function ColumnsMenuContent({ phone, title, children, onOpenAutoFocus, onCloseAutoFocus }: {
+  phone: boolean;
+  title: string;
+  children: ReactNode;
+  onOpenAutoFocus: (event: Event) => void;
+  onCloseAutoFocus: (event: Event) => void;
+}) {
+  if (!phone) return (
+    <PopoverContent align="end" className="flex max-h-[min(36rem,80vh)] w-[min(28rem,calc(100vw-2rem))] flex-col gap-2 p-2 max-md:max-h-[min(36rem,70dvh)]"
+      aria-label={title} onOpenAutoFocus={onOpenAutoFocus} onCloseAutoFocus={onCloseAutoFocus}>
+      {children}
+    </PopoverContent>
+  );
+  // A fixed height keeps the search and filters in place while the list scrolls; the keyboard only shrinks it.
+  return (
+    <SheetContent side="bottom" aria-describedby={undefined} className="h-[min(40rem,85dvh)] gap-2 px-3"
+      onOpenAutoFocus={(event) => { event.preventDefault(); (event.currentTarget as HTMLElement | null)?.focus(); }}
+      onCloseAutoFocus={onCloseAutoFocus}>
+      <SheetHeader className="p-0 pt-2 pr-12">
+        <SheetTitle>{title}</SheetTitle>
+      </SheetHeader>
+      {children}
+    </SheetContent>
+  );
 }
 
 export type RecordColumnsSavedFilter = {
@@ -71,12 +101,14 @@ export type RecordColumnsMenuProps = {
   factsByKey?: Record<string, Array<[string, string]>>;
   onResetOverride?: (dataKey: string) => void;
   triggerClassName?: string;
+  /** Phones get the menu as a bottom sheet instead of a popover. */
+  isPhone?: boolean;
 };
 
 /** The table's columns at a glance: what each one is, where its value comes from, and (on the grid) which are shown. */
 export function RecordColumnsMenu({
   fields, hiddenColumns, onToggleColumn, onSetColumnsVisible, onShowOnlyColumns, savedFilter, activeDataKey, onSelectField,
-  valuesByKey, linkDisplayByKey, modifiedKeys, resolvedLinks, newerLinksByColumn, scriptOverrides, carry, factsByKey, onResetOverride, triggerClassName,
+  valuesByKey, linkDisplayByKey, modifiedKeys, resolvedLinks, newerLinksByColumn, scriptOverrides, carry, factsByKey, onResetOverride, triggerClassName, isPhone = false,
 }: RecordColumnsMenuProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -160,9 +192,12 @@ export function RecordColumnsMenu({
     </Button>
   );
 
+  const MenuRoot = isPhone ? Sheet : Popover;
+  const MenuTrigger = isPhone ? SheetTrigger : PopoverTrigger;
+
   return (
     <div className="inline-flex shrink-0 items-center gap-1">
-      <Popover open={open} onOpenChange={(next) => {
+      <MenuRoot open={open} onOpenChange={(next) => {
         setOpen(next);
         if (next) {
           keepFocusRef.current = false;
@@ -170,12 +205,12 @@ export function RecordColumnsMenu({
           setShowHighlight(needle.length > 0);
         }
       }}>
-        <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
-        <PopoverContent align="end" className="flex max-h-[min(36rem,80vh)] w-[min(28rem,calc(100vw-2rem))] flex-col gap-2 p-2 max-md:max-h-[min(36rem,70dvh)]"
-          aria-label={tr("record-columns-title")}
+        <MenuTrigger asChild>{triggerButton}</MenuTrigger>
+        <ColumnsMenuContent phone={isPhone} title={tr("record-columns-title")}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
-            searchInputRef.current?.focus();
+            // A touch screen would raise its keyboard over half the list before anything is chosen.
+            if (!coarsePointer()) searchInputRef.current?.focus();
           }}
           onCloseAutoFocus={(event) => { if (keepFocusRef.current) event.preventDefault(); }}>
           {onToggleColumn && savedFilter && (
@@ -189,7 +224,7 @@ export function RecordColumnsMenu({
                     : tr("record-columns-saved-paused", { visible: savedFilter.visibleCount, total: fields.length })}
                 </span>
               </label>
-              <Button type="button" variant="ghost" size="xs" onClick={savedFilter.onReset}>
+              <Button type="button" variant="ghost" size="xs" className="[@media(pointer:coarse)]:min-h-11" onClick={savedFilter.onReset}>
                 {tr("record-columns-reset")}
               </Button>
             </div>
@@ -232,14 +267,14 @@ export function RecordColumnsMenu({
                   }
                 }
               }}
-              className={query ? "h-8 pr-7 pl-8" : "h-8 pl-8"}
+              className={query ? "h-8 pr-7 pl-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:pr-11 [@media(pointer:coarse)]:text-[max(1rem,16px)]" : "h-8 pl-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:text-[max(1rem,16px)]"}
               placeholder={tr("record-columns-search")}
               aria-label={tr("record-columns-search")}
             />
             {query && (
               <button
                 type="button"
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:right-0 [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:items-center [@media(pointer:coarse)]:justify-center"
                 aria-label={tr("record-columns-clear-search")}
                 title={tr("record-columns-clear-search")}
                 onClick={() => { setQuery(""); searchInputRef.current?.focus(); }}
@@ -250,7 +285,7 @@ export function RecordColumnsMenu({
           </div>
           <div className="flex flex-wrap gap-1" role="group" aria-label={tr("record-columns-filter")}>
             {filters.map((value) => (
-              <Button key={value} type="button" variant={filter === value ? "secondary" : "ghost"} size="xs"
+              <Button key={value} type="button" variant={filter === value ? "secondary" : "ghost"} size="xs" className="[@media(pointer:coarse)]:min-h-11"
                 aria-pressed={filter === value} disabled={value !== "all" && value !== "visible" && counts[value] === 0} onClick={() => setFilter(value)}>
                 {filterLabel(value)}
                 <span className="tabular-nums text-muted-foreground">{counts[value]}</span>
@@ -262,7 +297,7 @@ export function RecordColumnsMenu({
               {isNarrowed ? (
                 <>
                   {onShowOnlyColumns && (
-                    <Button type="button" variant={shown.length > 0 && !alreadyOnlyMatching ? "secondary" : "ghost"} size="xs"
+                    <Button type="button" variant={shown.length > 0 && !alreadyOnlyMatching ? "secondary" : "ghost"} size="xs" className="[@media(pointer:coarse)]:min-h-11"
                       disabled={shown.length === 0 || alreadyOnlyMatching}
                       onClick={() => onShowOnlyColumns(shownKeys)}>
                       {tr("record-columns-only-matching")}
@@ -270,12 +305,12 @@ export function RecordColumnsMenu({
                   )}
                   {onSetColumnsVisible && (
                     <>
-                      <Button type="button" variant="ghost" size="xs"
+                      <Button type="button" variant="ghost" size="xs" className="[@media(pointer:coarse)]:min-h-11"
                         disabled={shown.length === 0 || shownVisibleCount === shown.length}
                         onClick={() => onSetColumnsVisible(shownKeys, true)}>
                         {tr("record-columns-show-matching")}
                       </Button>
-                      <Button type="button" variant="ghost" size="xs"
+                      <Button type="button" variant="ghost" size="xs" className="[@media(pointer:coarse)]:min-h-11"
                         disabled={shown.length === 0 || shownVisibleCount === 0}
                         onClick={() => onSetColumnsVisible(shownKeys, false)}>
                         {tr("record-columns-hide-matching")}
@@ -285,7 +320,7 @@ export function RecordColumnsMenu({
                 </>
               ) : (
                 <>
-                  <Button type="button" variant="ghost" size="xs" disabled={hiddenCount === 0}
+                  <Button type="button" variant="ghost" size="xs" className="[@media(pointer:coarse)]:min-h-11" disabled={hiddenCount === 0}
                     onClick={() => {
                       if (savedFilter?.enabled) savedFilter.onEnabledChange(false);
                       else onSetColumnsVisible?.(fields.map((field) => field.dataKey), true);
@@ -293,7 +328,7 @@ export function RecordColumnsMenu({
                     {tr("record-columns-show-all")}
                   </Button>
                   {onSetColumnsVisible && (
-                    <Button type="button" variant="ghost" size="xs" disabled={visibleCount === 0}
+                    <Button type="button" variant="ghost" size="xs" className="[@media(pointer:coarse)]:min-h-11" disabled={visibleCount === 0}
                       onClick={() => onSetColumnsVisible(fields.map((field) => field.dataKey), false)}>
                       {tr("record-columns-hide-all")}
                     </Button>
@@ -331,7 +366,7 @@ export function RecordColumnsMenu({
                         aria-label={tr("record-columns-show", { column: name })} />
                     )}
                     {onToggleColumn ? (
-                      <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onToggleColumn(key, !visible)}>
+                      <button type="button" className="min-w-0 flex-1 text-left [@media(pointer:coarse)]:min-h-11" onClick={() => onToggleColumn(key, !visible)}>
                         <div className="flex min-w-0 items-center gap-1.5">
                           <span className={`min-w-0 truncate text-sm ${visible ? "" : "text-muted-foreground"}`} title={name}>{name}</span>
                           {tag && <span className="record-field-tag" data-tone={tag.tone} title={tag.title}>{tag.label}</span>}
@@ -342,7 +377,7 @@ export function RecordColumnsMenu({
                       <div className="min-w-0 flex-1">
                         <div className="flex min-w-0 items-center gap-1.5">
                           {selectField ? (
-                            <button type="button" className="min-w-0 truncate text-left text-sm hover:underline focus-visible:underline" title={tr("record-columns-go-to", { column: name })}
+                            <button type="button" className="min-w-0 truncate text-left text-sm hover:underline focus-visible:underline [@media(pointer:coarse)]:min-h-11" title={tr("record-columns-go-to", { column: name })}
                               onClick={() => selectField(index)}>
                               {name}
                             </button>
@@ -355,14 +390,14 @@ export function RecordColumnsMenu({
                       </div>
                     )}
                     {onToggleColumn && selectField && (
-                      <Button type="button" variant="ghost" size="icon-xs" className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground max-md:size-8"
+                      <Button type="button" variant="ghost" size="icon-xs" className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground max-md:size-8 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                         aria-label={tr("record-columns-go-to", { column: name })}
                         title={tr("record-columns-go-to", { column: name })}
                         onClick={() => selectField(index)}>
                         <LocateFixed />
                       </Button>
                     )}
-                    <Button type="button" variant="ghost" size="icon-sm" className="h-6 w-6 shrink-0 max-md:size-8" aria-expanded={isExpanded}
+                    <Button type="button" variant="ghost" size="icon-sm" className="h-6 w-6 shrink-0 max-md:size-8 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11" aria-expanded={isExpanded}
                       aria-label={isExpanded ? tr("record-columns-hide-details", { column: name }) : tr("record-columns-show-details", { column: name })}
                       title={isExpanded ? tr("record-columns-hide-details", { column: name }) : tr("record-columns-show-details", { column: name })}
                       onClick={() => setExpanded(isExpanded ? null : key)}>
@@ -386,8 +421,8 @@ export function RecordColumnsMenu({
               );
             })}
           </ul>
-        </PopoverContent>
-      </Popover>
+        </ColumnsMenuContent>
+      </MenuRoot>
       {hasActiveFilter && savedFilter?.enabled && (
         <Button
           type="button"
