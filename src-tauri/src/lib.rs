@@ -23,14 +23,14 @@ pub fn run() {
             ));
         })
         .setup(|app| {
-            let handle = app.handle().clone();
-            // load persisted auth / window state
-            let _ = storage::ensure_state_dir();
+            storage::init(app.handle())?;
+            storage::ensure_state_dir()?;
+            storage::ensure_shared_config_dir()?;
+            app.manage(state::AppState::new());
             app.manage(commands::ui_guide::start());
             app.manage(commands::ai_helper::start());
             Ok(())
         })
-        .manage(state::AppState::new())
         .manage(commands::scheme_lsp::SchemeLspSessions::default())
         .manage(commands::buffers::RecordBuffers::default())
         .manage(commands::record_form::RecordForms::default())

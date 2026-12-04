@@ -35,6 +35,7 @@ fn default_output_dir() -> PathBuf {
     dirs::download_dir()
         .or_else(dirs::document_dir)
         .or_else(dirs::home_dir)
+        .or_else(|| crate::storage::state_dir().ok())
         .unwrap_or_else(std::env::temp_dir)
         .join("komp_ac_exports")
 }

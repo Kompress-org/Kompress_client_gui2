@@ -30,11 +30,6 @@ android {
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false
-            packaging {                jniLibs.keepDebugSymbols.add("*/arm64-v8a/*.so")
-                jniLibs.keepDebugSymbols.add("*/armeabi-v7a/*.so")
-                jniLibs.keepDebugSymbols.add("*/x86/*.so")
-                jniLibs.keepDebugSymbols.add("*/x86_64/*.so")
-            }
         }
         getByName("release") {
             isMinifyEnabled = true
@@ -69,3 +64,18 @@ dependencies {
 }
 
 apply(from = "tauri.build.gradle.kts")
+
+// Force fresh APK packaging so zipflinger doesn't leave dead-space holes across incremental debug rebuilds.
+val apkOutputDir = layout.buildDirectory.dir("outputs/apk")
+tasks.matching {
+    it.name.startsWith("package") && (it.name.endsWith("Debug") || it.name.endsWith("Release"))
+}.configureEach {
+    doFirst {
+        val dir = apkOutputDir.get().asFile
+        if (dir.exists()) {
+            dir.walkTopDown()
+                .filter { it.isFile && it.extension == "apk" }
+                .forEach { it.delete() }
+        }
+    }
+}
