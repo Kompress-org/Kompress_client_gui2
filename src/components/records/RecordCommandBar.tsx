@@ -1,10 +1,15 @@
 import { keysFor } from "@/lib/keybindings";
 import { commandLineLabel, typedCommandValue, useCommandLine, type CommandLineAction } from "@/lib/commandLine";
-import type { ReactNode } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, MoreHorizontal } from "lucide-react";
 
 import { translate as tr } from "@/i18n";
+import { Button } from "@/components/ui/button";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command";
+import { Input } from "@/components/ui/input";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+
+export type RecordCommandGroup = "record" | "navigate" | "view" | "tabs" | "danger";
 
 export type RecordCommand = {
   id: string;
@@ -14,6 +19,8 @@ export type RecordCommand = {
   inBar?: boolean;
   primary?: boolean;
   blocked?: string;
+  /** Where the phone command sheet lists it; ungrouped commands go with the record ones. */
+  group?: RecordCommandGroup;
   run: () => void;
 };
 
@@ -28,8 +35,39 @@ export type RecordBarConfirm = {
   onKeep: () => void;
 };
 
-export function RecordCommandBar({ busy = false, mode, badge, status, tone, noticeCount, confirm, commands, commandsOpen, onCommandsOpenChange, onNotices, onRun, onRunCommandLine }: {
+/** Phones only: record navigation (or, while editing, field steps) within thumb reach in the bar. */
+export type RecordPhoneNav = {
+  editing: boolean;
+  /** Short place shown on the pill, e.g. `12/340`. */
+  position: string;
+  /** The full place, e.g. `3/12 matches`. */
+  positionLabel: string;
+  /** What the jump box takes: a record ID, or a match number while filtered. */
+  jumpLabel: string;
+  canCreate: boolean;
+};
+
+const commandGroups: RecordCommandGroup[] = ["record", "navigate", "view", "tabs", "danger"];
+
+function groupLabel(group: RecordCommandGroup): string {
+  switch (group) {
+    case "record": return tr("record-command-group-record");
+    case "navigate": return tr("record-command-group-navigate");
+    case "view": return tr("record-command-group-view");
+    case "tabs": return tr("record-command-group-tabs");
+    case "danger": return tr("record-command-group-danger");
+  }
+}
+
+// Blocked commands stay tappable so a tap can say why they are blocked.
+function blockedProps(command: RecordCommand | undefined) {
+  return { "aria-disabled": !!command?.blocked || undefined, "data-blocked": command?.blocked ? "" : undefined, title: command?.blocked };
+}
+
+export function RecordCommandBar({ busy = false, isPhone = false, phoneNav, mode, badge, status, tone, noticeCount, confirm, commands, commandsOpen, onCommandsOpenChange, onNotices, onRun, onRunCommandLine }: {
   busy?: boolean;
+  isPhone?: boolean;
+  phoneNav?: RecordPhoneNav;
   mode: RecordBarMode;
   badge: string;
   status: string;
@@ -45,6 +83,23 @@ export function RecordCommandBar({ busy = false, mode, badge, status, tone, noti
 }) {
   const commandLine = useCommandLine(commandsOpen);
   const barCommands = commands.filter((command) => command.inBar);
+  const [jumpOpen, setJumpOpen] = useState(false);
+  useEffect(() => {
+    if (phoneNav?.editing) setJumpOpen(false);
+  }, [phoneNav?.editing]);
+  const byId = (id: string) => commands.find((command) => command.id === id);
+  // Keeps the field editor focused, so stepping between fields leaves the keyboard up.
+  const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
+  const navButton = (id: string, label: string, icon: ReactNode, holdFocus = false) => {
+    const command = byId(id);
+    if (!command) return null;
+    return (
+      <button type="button" className="record-command record-bar-step" aria-label={label} {...blockedProps(command)} title={command.blocked ?? label}
+        onMouseDown={holdFocus ? keepFocus : undefined} onPointerDown={holdFocus ? keepFocus : undefined} onClick={() => onRun(id)}>
+        {icon}
+      </button>
+    );
+  };
   return (
     <>
       <div className="record-bar" data-mode={mode} data-busy={busy || undefined} aria-busy={busy}>
@@ -63,17 +118,39 @@ export function RecordCommandBar({ busy = false, mode, badge, status, tone, noti
               <span className="record-bar-status" data-tone={tone} role="status" title={status}>{status}</span>
             )}
             {noticeCount > 0 && <button type="button" className="record-bar-notices" onClick={onNotices}>{tr("record-notices", { count: noticeCount })}</button>}
-            {/* Takes no box of its own on wide screens; phones turn it into a row of commands that scrolls sideways. */}
+            {/* Takes no box of its own on wide screens; phones make it the second row, whose
+                commands scroll sideways between the navigation and the pinned More button. */}
+            <div className="record-bar-row contents">
+            {phoneNav && (
+              <div className="record-bar-nav">
+                {phoneNav.editing ? (
+                  <>
+                    {navButton("previousField", tr("keybindings-action-move-up"), <ChevronUp className="size-5" />, true)}
+                    {navButton("nextField", tr("keybindings-action-move-down"), <ChevronDown className="size-5" />, true)}
+                  </>
+                ) : (
+                  <>
+                    {navButton("previous", tr("record-command-previous"), <ChevronLeft className="size-5" />)}
+                    <button type="button" className="record-command record-bar-position" aria-haspopup="dialog"
+                      aria-label={`${tr("record-command-go-to")}: ${phoneNav.positionLabel}`} title={phoneNav.positionLabel} onClick={() => setJumpOpen(true)}>
+                      <span className="min-w-0 truncate">{phoneNav.position}</span>
+                    </button>
+                    {navButton("next", tr("record-command-next"), <ChevronRight className="size-5" />)}
+                  </>
+                )}
+              </div>
+            )}
             <div className="record-bar-commands contents">
             {barCommands.map((command) => (
               <button key={command.id} type="button" className="record-command" data-primary={command.primary || undefined}
-                disabled={!!command.blocked} title={command.blocked} onClick={() => onRun(command.id)}>
+                {...blockedProps(command)} onClick={() => onRun(command.id)}>
                 {command.icon}
                 {command.label}
                 {command.keys && <kbd>{command.keys}</kbd>}
               </button>
             ))}
-            <button type="button" className="record-command" aria-label={tr("record-all-commands")} title={tr("record-all-commands")} onClick={() => onCommandsOpenChange(true)}>
+            </div>
+            <button type="button" className="record-command record-bar-more" aria-label={tr("record-all-commands")} title={tr("record-all-commands")} aria-haspopup="dialog" onClick={() => onCommandsOpenChange(true)}>
               <MoreHorizontal className="size-4" />
               {keysFor("enter_command_mode") && <kbd>{keysFor("enter_command_mode")}</kbd>}
             </button>
@@ -81,6 +158,12 @@ export function RecordCommandBar({ busy = false, mode, badge, status, tone, noti
           </>
         )}
       </div>
+      {phoneNav && (
+        <RecordJumpSheet open={jumpOpen && !phoneNav.editing} onOpenChange={setJumpOpen} nav={phoneNav} byId={byId} onRun={onRun} onRunCommandLine={onRunCommandLine} />
+      )}
+      {isPhone ? (
+        <RecordCommandSheet open={commandsOpen} onOpenChange={onCommandsOpenChange} commands={commands} commandLine={commandLine} onRun={onRun} onRunCommandLine={onRunCommandLine} />
+      ) : (
       <CommandDialog open={commandsOpen} onOpenChange={onCommandsOpenChange} title={tr("record-all-commands")} description={tr("record-all-commands")}
         commandProps={{ value: commandLine.selection, onValueChange: commandLine.setSelection }}>
         <CommandInput placeholder={tr("record-all-commands")} value={commandLine.input} onValueChange={commandLine.changeInput} />
@@ -109,6 +192,130 @@ export function RecordCommandBar({ busy = false, mode, badge, status, tone, noti
           </CommandGroup>
         </CommandList>
       </CommandDialog>
+      )}
     </>
+  );
+}
+
+/** Phones: First, Last, New and a jump box, opened from the position pill. */
+function RecordJumpSheet({ open, onOpenChange, nav, byId, onRun, onRunCommandLine }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  nav: RecordPhoneNav;
+  byId: (id: string) => RecordCommand | undefined;
+  onRun: (id: string) => void;
+  onRunCommandLine: (action: CommandLineAction) => void;
+}) {
+  const [target, setTarget] = useState("");
+  const value = target.trim();
+  const valid = /^\d+$/.test(value) && Number(value) > 0;
+  const run = (id: string) => { onOpenChange(false); onRun(id); };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!valid) return;
+    onOpenChange(false);
+    setTarget("");
+    // The same path as typing `:n`: the n-th match while filtered, otherwise record n.
+    onRunCommandLine({ kind: "jump_to_row", id: value });
+  };
+  const quick = (id: string) => {
+    const command = byId(id);
+    if (!command) return null;
+    return (
+      <Button type="button" variant="outline" className="h-auto min-h-11 flex-col gap-0.5 whitespace-normal text-base aria-disabled:opacity-60"
+        {...blockedProps(command)} onClick={() => run(id)}>
+        <span>{command.label}</span>
+        {command.blocked && <span className="text-xs font-normal text-muted-foreground">{command.blocked}</span>}
+      </Button>
+    );
+  };
+  return (
+    <Sheet open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) setTarget(""); }}>
+      {/* No field takes focus on open: the keyboard comes up only when the jump box is tapped. */}
+      <SheetContent side="bottom" className="gap-3 px-4" onOpenAutoFocus={(event) => event.preventDefault()}>
+        <SheetHeader className="p-0 pt-2 pr-12">
+          <SheetTitle>{tr("record-command-go-to")}</SheetTitle>
+          <SheetDescription className="font-mono tabular-nums">{nav.positionLabel}</SheetDescription>
+        </SheetHeader>
+        <div className="grid grid-cols-2 gap-2">
+          {quick("first")}
+          {quick("last")}
+          {nav.canCreate && <div className="col-span-2 grid">{quick("new")}</div>}
+        </div>
+        <form className="grid gap-1.5" onSubmit={submit}>
+          <label htmlFor="record-jump-target" className="text-sm font-medium">{nav.jumpLabel}</label>
+          <div className="flex gap-2">
+            <Input id="record-jump-target" inputMode="numeric" pattern="[0-9]*" enterKeyHint="go" autoComplete="off"
+              className="h-11 text-[max(1rem,16px)] md:text-[max(1rem,16px)]" value={target} aria-invalid={value !== "" && !valid ? true : undefined}
+              onChange={(event) => setTarget(event.target.value)} />
+            <Button type="submit" className="h-11 min-w-16 text-base" disabled={!valid}>{tr("ui-go")}</Button>
+          </div>
+        </form>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/** Phones: every command in a bottom sheet, grouped, with rows big enough to tap. */
+function RecordCommandSheet({ open, onOpenChange, commands, commandLine, onRun, onRunCommandLine }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  commands: RecordCommand[];
+  commandLine: ReturnType<typeof useCommandLine>;
+  onRun: (id: string) => void;
+  onRunCommandLine: (action: CommandLineAction) => void;
+}) {
+  const query = commandLine.input.trim().replace(/^:/, "").toLowerCase();
+  const shown = query ? commands.filter((command) => command.label.toLowerCase().includes(query)) : commands;
+  const runTyped = () => {
+    if (!commandLine.action) return;
+    onOpenChange(false);
+    onRunCommandLine(commandLine.action);
+  };
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      {/* Nothing is focused on open, so the keyboard stays down for a plain tap on a command. */}
+      <SheetContent side="bottom" className="gap-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onOpenAutoFocus={(event) => event.preventDefault()}>
+        <SheetHeader className="px-4 pt-2 pb-2 pr-14">
+          <SheetTitle>{tr("record-all-commands")}</SheetTitle>
+          <SheetDescription className="sr-only">{tr("record-all-commands")}</SheetDescription>
+        </SheetHeader>
+        <form className="px-4 pb-2" onSubmit={(event) => { event.preventDefault(); runTyped(); }}>
+          <Input type="search" enterKeyHint="go" autoComplete="off" autoCapitalize="off" spellCheck={false}
+            className="h-11 text-[max(1rem,16px)] md:text-[max(1rem,16px)]" aria-label={tr("record-all-commands")} placeholder={tr("record-all-commands")}
+            value={commandLine.input} onChange={(event) => commandLine.changeInput(event.target.value)} />
+        </form>
+        {commandLine.message && <div className="px-4 py-2 text-sm text-muted-foreground" role="status">{commandLine.message}</div>}
+        <div className="px-2">
+          {commandLine.action && (
+            <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-left text-base hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring" onClick={runTyped}>
+              <span className="min-w-0 truncate">{commandLineLabel(commandLine.action)}</span>
+              <span className="min-w-0 truncate text-muted-foreground">{commandLine.input}</span>
+            </button>
+          )}
+          {!commandLine.action && shown.length === 0 && <div className="px-3 py-6 text-center text-sm text-muted-foreground">{tr("msg-no-results")}</div>}
+          {commandGroups.map((group) => {
+            const items = shown.filter((command) => (command.group ?? "record") === group);
+            if (!items.length) return null;
+            return (
+              <section key={group} aria-label={groupLabel(group)} className="py-1">
+                <h3 className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">{groupLabel(group)}</h3>
+                {items.map((command) => (
+                  <button key={command.id} type="button" {...blockedProps(command)}
+                    className={`flex min-h-11 w-full flex-col items-start justify-center rounded-md px-3 py-2 text-left text-base hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring aria-disabled:hover:bg-transparent ${group === "danger" && !command.blocked ? "text-destructive-text" : ""}`}
+                    onClick={() => { onOpenChange(false); onRun(command.id); }}>
+                    <span className={`flex w-full min-w-0 items-center gap-2 ${command.blocked ? "opacity-60" : ""}`}>
+                      {command.icon}
+                      <span className="min-w-0 truncate">{command.label}</span>
+                    </span>
+                    {command.blocked && <span className="text-xs text-muted-foreground">{command.blocked}</span>}
+                  </button>
+                ))}
+              </section>
+            );
+          })}
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }

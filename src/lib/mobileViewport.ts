@@ -92,40 +92,82 @@ export function revealField(field: HTMLElement) {
   }
 }
 
+type Orientation = "portrait" | "landscape";
+
+function currentOrientation(): Orientation {
+  const type = window.screen.orientation?.type;
+  if (type) return type.startsWith("landscape") ? "landscape" : "portrait";
+  return window.innerWidth > window.innerHeight ? "landscape" : "portrait";
+}
+
 /**
- * Publishes the keyboard-free viewport while an on-screen keyboard overlays the page (iOS, or
- * browsers ignoring `interactive-widget`). Where the keyboard resizes the page instead (Android
- * WebView, Chrome), nothing is set and `100dvh` already describes the visible area.
+ * Marks `html[data-keyboard="open"]` while an on-screen keyboard is up. Where the keyboard overlays
+ * the page (iOS, or browsers ignoring `interactive-widget`), the keyboard-free viewport is published
+ * too. Where it resizes the page instead (Android WebView, Chrome), `100dvh` already describes the
+ * visible area, so only the marker is set: the page counts as resized by a keyboard while a text field
+ * has focus and the layout viewport is clearly shorter than the tallest one seen in this orientation.
  */
 function trackKeyboard(coarse: MediaQueryList) {
   const viewport = window.visualViewport;
   const root = document.documentElement;
+  // The keyboard leaves the width alone, so a different width (rotation, split screen) starts over.
+  const fullHeights = new Map<Orientation, { width: number; height: number }>();
   let published = "";
   return () => {
-    if (!viewport) return;
-    const zoomed = (viewport.scale ?? 1) > 1.01;
-    const inset = zoomed ? 0 : Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
-    const open = coarse.matches && inset >= KEYBOARD_MIN_HEIGHT;
-    const height = Math.round(viewport.height);
-    const offset = Math.round(viewport.offsetTop);
-    const state = open ? `${height}:${offset}:${inset}` : "";
+    const width = Math.round(window.innerWidth);
+    const height = Math.round(window.innerHeight);
+    const orientation = currentOrientation();
+    const known = fullHeights.get(orientation);
+    const fullHeight = known && known.width === width ? Math.max(known.height, height) : height;
+    fullHeights.set(orientation, { width, height: fullHeight });
+
+    let state = "";
+    let overlay: { height: number; offset: number; inset: number } | null = null;
+    if (coarse.matches && viewport) {
+      const zoomed = (viewport.scale ?? 1) > 1.01;
+      const inset = zoomed ? 0 : Math.max(0, Math.round(height - viewport.height - viewport.offsetTop));
+      if (inset >= KEYBOARD_MIN_HEIGHT) {
+        overlay = { height: Math.round(viewport.height), offset: Math.round(viewport.offsetTop), inset };
+        state = `overlay:${overlay.height}:${overlay.offset}:${overlay.inset}`;
+      }
+    }
+    if (!overlay && coarse.matches && isTextEntry(document.activeElement) && fullHeight - height >= KEYBOARD_MIN_HEIGHT) {
+      state = "resized";
+    }
     if (state === published) return;
     published = state;
-    if (open) {
-      root.style.setProperty("--visual-viewport-height", `${height}px`);
-      root.style.setProperty("--visual-viewport-top", `${offset}px`);
-      root.style.setProperty("--keyboard-inset", `${inset}px`);
-      root.dataset.keyboard = "open";
+    if (overlay) {
+      root.style.setProperty("--visual-viewport-height", `${overlay.height}px`);
+      root.style.setProperty("--visual-viewport-top", `${overlay.offset}px`);
+      root.style.setProperty("--keyboard-inset", `${overlay.inset}px`);
     } else {
       root.style.removeProperty("--visual-viewport-height");
       root.style.removeProperty("--visual-viewport-top");
       root.style.removeProperty("--keyboard-inset");
-      delete root.dataset.keyboard;
     }
+    if (state) root.dataset.keyboard = "open";
+    else delete root.dataset.keyboard;
   };
 }
 
-/** Lets the Android Back button close the topmost dialog, search panel, or menu before leaving. */
+// Page-level Back steps (leave edit mode, close a panel), newest first.
+const androidBackHandlers: Array<() => boolean> = [];
+
+/**
+ * Lets a page undo its own state on Android Back before the app navigates away. The handler returns
+ * `true` when it handled the press. Handlers registered later are asked first; the returned function
+ * unregisters this one.
+ */
+export function registerAndroidBackHandler(handler: () => boolean): () => void {
+  const entry = () => handler();
+  androidBackHandlers.push(entry);
+  return () => {
+    const index = androidBackHandlers.indexOf(entry);
+    if (index >= 0) androidBackHandlers.splice(index, 1);
+  };
+}
+
+/** Lets the Android Back button close the topmost dialog, search panel, menu, or page state before leaving. */
 function handleAndroidBack(canGoBack: boolean): boolean {
   if (document.querySelector(OPEN_LAYER)) {
     const target = document.activeElement instanceof HTMLElement ? document.activeElement : document.body;
@@ -136,6 +178,9 @@ function handleAndroidBack(canGoBack: boolean): boolean {
   if (searchBackdrop) {
     searchBackdrop.click();
     return true;
+  }
+  for (const handler of [...androidBackHandlers].reverse()) {
+    if (handler()) return true;
   }
   if (canGoBack) {
     void confirmDiscardUnsavedChanges().then((leave) => { if (leave) window.history.back(); });
@@ -180,6 +225,7 @@ export function installMobileViewport(): () => void {
   const viewport = window.visualViewport;
   const syncKeyboard = trackKeyboard(coarse);
   let revealTimer = 0;
+  let keyboardFrame = 0;
 
   const scheduleReveal = (delay: number) => {
     window.clearTimeout(revealTimer);
@@ -188,7 +234,13 @@ export function installMobileViewport(): () => void {
       if (coarse.matches && isTextEntry(active)) revealField(active);
     }, delay);
   };
+  // Focus moving between two fields passes through `body`; checking a frame later avoids a flicker.
+  const syncKeyboardSoon = () => {
+    window.cancelAnimationFrame(keyboardFrame);
+    keyboardFrame = window.requestAnimationFrame(syncKeyboard);
+  };
   const onFocusIn = (event: FocusEvent) => {
+    syncKeyboardSoon();
     if (coarse.matches && isTextEntry(event.target)) scheduleReveal(REVEAL_AFTER_FOCUS_MS);
   };
   // The keyboard can also reopen for a field that kept focus, which fires no focus event.
@@ -198,6 +250,7 @@ export function installMobileViewport(): () => void {
   };
 
   document.addEventListener("focusin", onFocusIn);
+  document.addEventListener("focusout", syncKeyboardSoon);
   window.addEventListener("resize", onResize);
   viewport?.addEventListener("resize", onResize);
   viewport?.addEventListener("scroll", syncKeyboard);
@@ -209,7 +262,9 @@ export function installMobileViewport(): () => void {
 
   return () => {
     window.clearTimeout(revealTimer);
+    window.cancelAnimationFrame(keyboardFrame);
     document.removeEventListener("focusin", onFocusIn);
+    document.removeEventListener("focusout", syncKeyboardSoon);
     window.removeEventListener("resize", onResize);
     viewport?.removeEventListener("resize", onResize);
     viewport?.removeEventListener("scroll", syncKeyboard);

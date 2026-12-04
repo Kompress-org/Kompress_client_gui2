@@ -65,10 +65,10 @@ export function PriceFieldTools({ label, pricing, binding, row, baseline, existi
       {selected && <p className="text-sm">{tr(selected === PricingChoiceKind.Suggestion ? "pricing-selected-suggestion" : selected === PricingChoiceKind.Keep ? "pricing-selected-keep" : "pricing-selected-manual")}</p>}
       {preview?.rule && <details><summary className="cursor-pointer text-sm">{tr("pricing-why")}</summary><PriceExplanation rule={preview.rule} conversion={preview.conversion} /></details>}
       <div className="flex flex-wrap gap-2">
-        {preview?.suggested_price && <Button type="button" size="sm" variant="outline" disabled={!actionable} onClick={() => pricing.choose(binding, PricingChoiceKind.Suggestion)}>{tr("pricing-use-suggestion")}</Button>}
-        {manualAllowed && <Button type="button" size="sm" variant="outline" disabled={!actionable || !amount} onClick={() => pricing.choose(binding, PricingChoiceKind.Manual)}>{tr("pricing-use-entered")}</Button>}
-        {manualAllowed && existing && savedAmount && history.length > 0 && <Button type="button" size="sm" variant="outline" disabled={!actionable} onClick={() => pricing.choose(binding, PricingChoiceKind.Keep)}>{tr("pricing-keep-agreed")}</Button>}
-        <Button type="button" size="sm" variant="ghost" disabled={disabled || pricing.previewLoading} onClick={pricing.refresh}>{tr("msg-refresh")}</Button>
+        {preview?.suggested_price && <Button type="button" size="sm" variant="outline" className="[@media(pointer:coarse)]:min-h-11" disabled={!actionable} onClick={() => pricing.choose(binding, PricingChoiceKind.Suggestion)}>{tr("pricing-use-suggestion")}</Button>}
+        {manualAllowed && <Button type="button" size="sm" variant="outline" className="[@media(pointer:coarse)]:min-h-11" disabled={!actionable || !amount} onClick={() => pricing.choose(binding, PricingChoiceKind.Manual)}>{tr("pricing-use-entered")}</Button>}
+        {manualAllowed && existing && savedAmount && history.length > 0 && <Button type="button" size="sm" variant="outline" className="[@media(pointer:coarse)]:min-h-11" disabled={!actionable} onClick={() => pricing.choose(binding, PricingChoiceKind.Keep)}>{tr("pricing-keep-agreed")}</Button>}
+        <Button type="button" size="sm" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" disabled={disabled || pricing.previewLoading} onClick={pricing.refresh}>{tr("msg-refresh")}</Button>
       </div>
       {manualAllowed && <Input aria-label={tr("pricing-reason")} placeholder={tr(binding.require_manual_reason ? "pricing-reason-required" : "pricing-reason-optional")}
         disabled={disabled} value={pricing.reasons[binding.id] ?? ""} onChange={(event) => pricing.setReason(binding.id, event.target.value)} />}

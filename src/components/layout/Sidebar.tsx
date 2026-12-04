@@ -10,9 +10,10 @@ import { HiddenChip, type HiddenEntry } from "@/components/layout/HiddenChip";
 import { moduleScope } from "@/lib/modules";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { ProfileSelector } from "@/components/layout/ProfileSelector";
 import {
   Sidebar as SidebarRoot, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
-  SidebarGroupLabel, SidebarMenu, SidebarMenuButton,
+  SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton,
   SidebarMenuItem, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -229,6 +230,13 @@ export function Sidebar() {
 
   return (
     <SidebarRoot variant="sidebar">
+      {/* Narrow phones leave the profile out of the top bar on the record page, so it is always here. */}
+      <SidebarHeader className="gap-1 border-b sm:hidden">
+        <SidebarGroupLabel className="h-6">{t("analytics-profile")}</SidebarGroupLabel>
+        <div className="flex min-w-0 items-center px-2">
+          <ProfileSelector />
+        </div>
+      </SidebarHeader>
       <SidebarContent className="gap-1 overflow-x-hidden py-1">
         <SidebarGroup className="shrink-0 py-1">
           <SidebarGroupContent>

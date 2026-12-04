@@ -30,13 +30,16 @@ import { recordBuffersSettled, useAuth, useCarryRulesUpdate, useWorkspace, type 
 import { LinkPicker } from "@/components/picker/LinkPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Search, TriangleAlert, CircleAlert, ExternalLink, Maximize2, Minimize2, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Search, TriangleAlert, CircleAlert, ExternalLink, Info, Maximize2, Minimize2, Plus, X } from "lucide-react";
 import "@/styles/mobile-record.css";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { toast } from "sonner";
 
 import { diagnosticsFor, semanticKindFor, dataFactsFor, rustChecksVersion, storeDateHint, subscribeRustChecks } from "@/lib/forms/semantics";
@@ -63,7 +66,7 @@ import {
 import { type FormTableScript, clearDependentScriptFields, isStrictScript } from "@/lib/forms/scripts";
 import { fieldSummaryInfo, fieldTagInfo, linkedFieldSource } from "@/lib/forms/fieldInfo";
 import { FieldSummary } from "@/components/records/FieldSummary";
-import { FieldDetailsPopover } from "@/components/records/FieldInspectorCard";
+import { FieldDetailsPopover, FieldInspectorCard } from "@/components/records/FieldInspectorCard";
 import { RecordColumnsMenu } from "@/components/records/RecordColumnsMenu";
 import { useComputedScripts } from "@/lib/forms/useComputedScripts";
 import { SCRIPT_RECOMPUTE_DELAY } from "@/lib/forms/computedScripts";
@@ -73,6 +76,7 @@ import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, get
 import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
 import { adjacentEditableField, firstEditableField } from "@/lib/forms/keyboard";
+import { isMultilineField, mobileInputProps } from "@/lib/forms/mobileInput";
 import { activeRecordFilterFromCarry, normalizeRecordFilterQuery } from "@/lib/forms/recordFilter";
 import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/lib/unsaved";
 import { recordTabCanClose } from "@/lib/forms/recordTabStatus";
@@ -84,9 +88,9 @@ import { saveVersionGuard, recordMutationGuard } from "@/lib/forms/recordArchive
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { acceptLinkVersionData, applyHydratedLinkResponse, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordResolvedLinks, type HydratedLinkResult } from "@/lib/forms/linkVersions";
 import { linkSelectedValue } from "@/lib/forms/linkSuggestions";
-import { RecordCommandBar, type RecordBarConfirm, type RecordCommand } from "@/components/records/RecordCommandBar";
+import { RecordCommandBar, type RecordBarConfirm, type RecordCommand, type RecordPhoneNav } from "@/components/records/RecordCommandBar";
 import type { CommandLineAction } from "@/lib/commandLine";
-import { RecordTabs } from "@/components/records/RecordTabs";
+import { RecordTabs, type RecordTabSwitcher } from "@/components/records/RecordTabs";
 import { RecordSearch, type SearchMode, type SearchOpenKind } from "@/components/records/RecordSearch";
 import { AccountNumberInput } from "@/components/records/AccountNumberInput";
 import { fxHelpKey, revaluationChoices } from "@/lib/forms/revaluation";
@@ -106,17 +110,20 @@ import { useCurrencyCodes } from "@/hooks/useCurrencyCodes";
 import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { parseRecordCommandError } from "@/lib/forms/recordCommandError";
 import { PERIOD_OPEN } from "@/lib/accounting";
-import { postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/lib/accountingWorkspace";
+import { accountingLocation, postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/lib/accountingWorkspace";
 import { tableCapabilities } from "@/lib/authz";
 import { uiText } from "@/lib/uiText";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 import { fetchTableMetadata, loadOrJoinTableOpen, peekPrefetchedTableOpen, type PrefetchedTableOpen, type RecordMetadata } from "@/lib/forms/recordPrefetch";
 import { useDeferredLoading } from "@/hooks/useDeferredLoading";
+import { isTextEntry, registerAndroidBackHandler } from "@/lib/mobileViewport";
 import type { RecordGridMetadata } from "@/components/records/grid/RecordGridView";
 
 /** Phone layouts from `styles/mobile-record.css`: portrait phones and short landscape phones. */
-const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 52.5rem) and (max-height: 30rem) and (pointer: coarse)";
+const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse)";
+/** Touch screens, where one tap on a value opens its editor; mice and trackpads keep the read-mode click. */
+const coarsePointer = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 const RecordGridView = lazy(() => import("@/components/records/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
 
 // ── local field view (derived from FormStateShape + display helpers) ───────
@@ -321,9 +328,11 @@ type RecordEditorProps = {
   onFind: () => void;
   onFindTables: () => void;
   onReady?: (bufferKey: string) => void;
+  /** Opens the sheet listing every tab; phones show it in place of the tab strip. */
+  tabSwitcher?: RecordTabSwitcher;
 };
 
-function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables, onReady }: RecordEditorProps) {
+function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables, onReady, tabSwitcher }: RecordEditorProps) {
   useKeybindingSettings();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const ws = useWorkspace();
@@ -451,8 +460,24 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const [confirmSaveVersion, setConfirmSaveVersion] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
+  // Phones: the field whose details and problems the bottom sheet shows, in place of the desktop hint box.
+  const [fieldInfo, setFieldInfo] = useState<number | null>(null);
+  const [isPhone, setIsPhone] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(RECORD_PHONE_MEDIA).matches);
   // Phones show the side panel instead of the fields, so it starts closed there; wider screens keep it beside them.
-  const [panelOpen, setPanelOpen] = useState(() => typeof window === "undefined" || !window.matchMedia?.(RECORD_PHONE_MEDIA).matches);
+  const [panelOpen, setPanelOpen] = useState(() => !isPhone);
+  useEffect(() => {
+    const query = typeof window === "undefined" ? undefined : window.matchMedia?.(RECORD_PHONE_MEDIA);
+    if (!query) return;
+    setIsPhone(query.matches);
+    // Rotating into the phone layout closes the panel so it does not cover the fields, and rotating out
+    // brings it back beside them. A keyboard that shrinks the page into the phone layout leaves it alone.
+    const update = () => {
+      setIsPhone(query.matches);
+      if (!isTextEntry(document.activeElement)) setPanelOpen(!query.matches);
+    };
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   const [advanceAfterSave, setAdvanceAfterSave] = useState(false);
   const [retreatAfterRevert, setRetreatAfterRevert] = useState(false);
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
@@ -489,9 +514,19 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const pendingCarryRef = useRef<InitialCarry | undefined>(undefined);
   const handledRequestRef = useRef(0);
   const pendingFieldEditorRef = useRef<number | null>(null);
+  // A phone field opens as a textarea or an input and keeps it while typed in, so growing past
+  // the long-text length never swaps the element (and the keyboard) out from under the user.
+  const multilineEditorRef = useRef<{ index: number; multiline: boolean } | null>(null);
   const activeLabelRef = useRef<HTMLDivElement>(null);
   const runCommandRef = useRef<(id: string) => void>(() => undefined);
   const barConfirmRef = useRef<RecordBarConfirm | null>(null);
+  const sidePanelRef = useRef<HTMLElement>(null);
+  // Android Back unwinds this record's state before the app navigates; set during render like `runCommandRef`.
+  const androidBackRef = useRef<() => boolean>(() => false);
+  useEffect(() => {
+    if (!isActive) return;
+    return registerAndroidBackHandler(() => androidBackRef.current());
+  }, [isActive]);
   // The confirm bar blocks keys through a ref set during render, which nothing else announces.
   useEffect(() => notifyGuideSurface());
   const handledNarrow = useRef(0);
@@ -562,6 +597,18 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     setViewMode("form");
     nav("/record?view=form", { replace: true });
     void loadRecord(id);
+  }
+
+  // The grid's New on phones opens a new entry in the form. Loading it as a requested new row,
+  // as opening a new entry of this table does, brings back a kept new entry and the current row count.
+  function openGridNewRecord() {
+    if (gridDirty) { setStatusHint(tr("msg-unsaved-changes-save-or-discard-first")); return; }
+    if (!recordAccess.canInsert) { setStatusHint(tr("record-permission-insert-required")); return; }
+    setViewMode("form");
+    nav("/record?view=form", { replace: true });
+    pendingNewRowRef.current = `${profile}/${table}`;
+    pendingCarryRef.current = undefined;
+    void loadRecord(undefined);
   }
 
   async function setRecordView(nextView: RecordViewMode) {
@@ -1169,11 +1216,12 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eshopAvailable, profile, table]);
 
-  // Price choices live in the side panel, so editing a priced table brings it back.
+  // Price choices live in the side panel, so editing a priced table brings it back. Not on phones,
+  // where it would take the fields' room above the keyboard; the panel toggle opens it there.
   const hasPriceTools = pricing.bindings.length > 0;
   useEffect(() => {
-    if (editing && hasPriceTools) setPanelOpen(true);
-  }, [editing, hasPriceTools]);
+    if (editing && hasPriceTools && !isPhone) setPanelOpen(true);
+  }, [editing, hasPriceTools, isPhone]);
 
   const visitedRow = form ? `${form.profileName}/${form.tableName}/${form.id}` : "";
   useEffect(() => {
@@ -1401,7 +1449,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   }
 
   function insertInput() {
-    return recordFieldsRef.current?.querySelector<HTMLInputElement>('[data-active="true"] [data-record-field-editor] input');
+    return recordFieldsRef.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>('[data-active="true"] [data-record-field-editor] :is(input, textarea)');
   }
 
   function setEditing(next: boolean) {
@@ -1464,6 +1512,24 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     return true;
   }
 
+  // Touch: one tap on a writable value enters edit mode with that field's editor open. Rendering it inside the tap
+  // lets the editor take focus within the gesture, which phones require before they raise the keyboard.
+  function editFieldByTouch(field: FieldView) {
+    const current = formRef.current;
+    if (editing || busy || viewingSavedVersion || !current || field.def.isComputed || field.filterLocked || field.def.childReference
+      || (current.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return false;
+    flushSync(() => {
+      flushComputedScripts();
+      pendingFieldEditorRef.current = null;
+      insertCaret.current = null;
+      setActive(field.index);
+      setStatusHint("");
+      setEditing(true);
+      setFieldEditing(field.index);
+    });
+    return true;
+  }
+
   // An open choice list keeps its keys to itself, except that the record's exit and save still apply: Esc closes it and leaves edit mode in one press.
   function fieldChoiceKeyDown(event: ReactKeyboardEvent) {
     event.stopPropagation();
@@ -1495,8 +1561,13 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     const editable = fieldViews.map((field) => ({ computed: field.def.isComputed || extensionHiddenWhenActive(field.index), filterLocked: field.filterLocked }));
     const next = adjacentEditableField(active, editable, direction) ?? adjacentEditableField(direction > 0 ? -1 : editable.length, editable, direction);
     if (next === null || next === active) return;
-    finishFieldEdit();
-    beginFieldEdit(fieldViews[next]);
+    const step = () => {
+      finishFieldEdit();
+      beginFieldEdit(fieldViews[next]);
+    };
+    // On touch screens, mounting and focusing the next editor inside the tap keeps the keyboard up.
+    if (coarsePointer()) flushSync(step);
+    else step();
   }
 
   useEffect(() => {
@@ -1505,6 +1576,10 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   }, [editing]);
 
   useEffect(() => {
+    // A focused phone field is scrolled clear of the keyboard by `revealField` once the keyboard is
+    // up; scrolling it here first would measure the viewport the keyboard is about to cover.
+    const focused = document.activeElement;
+    if (isTextEntry(focused) && window.matchMedia?.("(pointer: coarse)").matches && activeLabelRef.current?.closest(".record-fields-scroll")?.contains(focused)) return;
     activeLabelRef.current?.scrollIntoView({ block: "nearest" });
   }, [active, filterActive]);
 
@@ -2218,6 +2293,49 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     void handlePrevNext(dir);
   }
 
+  /** Leaving for a row that is not a neighbour keeps the edits as a draft too. */
+  function keepDraftBeforeLeaving(): boolean {
+    if (!form?.hasUnsavedChanges) return true;
+    if (!keepDraft(form)) { setError(tr("msg-unsaved-changes-save-or-discard-first")); return false; }
+    clearDraft();
+    return true;
+  }
+
+  async function jumpToEdge(edge: "first" | "last") {
+    setSaveConfirmation(null);
+    if (!form || !profile || !table) return;
+    if (viewingSavedVersion) { setError(tr("msg-saved-version-open-current-to-navigate")); return; }
+    if (!keepDraftBeforeLeaving()) return;
+    if (recordFilter) {
+      if (form.totalCount > 0) await loadFilteredRecord(recordFilter, edge === "first" ? 0 : form.totalCount - 1);
+      return;
+    }
+    // The last row is the one opening the table shows.
+    if (edge === "last") { await loadRecord(undefined); return; }
+    // Rows are ordered by ID, so position 1 is the first row in either navigation mode;
+    // loading it by ID then counts its place the way the current mode does.
+    const loadGeneration = ++loadGenerationRef.current;
+    setBusy(true);
+    setError("");
+    try {
+      const response: any = await api.getRecordAtPosition(profile, table, 1);
+      if (loadGeneration !== loadGenerationRef.current) return;
+      const row = response?.row ?? response;
+      const id = normalizeRecordId((row?.data ?? response?.data ?? {}).id ?? row?.id);
+      if (!id) { setStatusHint(tr("record-no-rows")); return; }
+      await loadRecord(id);
+    } catch (e: any) {
+      if (loadGeneration === loadGenerationRef.current) setError(translateError(e));
+    } finally {
+      if (loadGeneration === loadGenerationRef.current) setBusy(false);
+    }
+  }
+
+  function startNewRecord() {
+    if (!form || !keepDraftBeforeLeaving()) return;
+    startNewRow(form);
+  }
+
   async function handlePrevNext(dir: -1 | 1) {
     setSaveConfirmation(null);
     if (!form || !profile || !table) return;
@@ -2629,17 +2747,33 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     ? form.totalCount === 0 || !form.id
     : positionUnavailable || !form.id);
 
+  function closeCurrentTab() {
+    void (async () => {
+      const current = useWorkspace.getState().recordBuffers.find((candidate) => candidate.key === buffer.key);
+      if (!current || !recordTabCanClose(current) || !await confirmUnsavedChanges(current.dirty || current.kept.length > 0)) return;
+      discardRecordBuffer(current.key);
+      ws.closeRecordBuffer(current.key);
+    })();
+  }
+
   function buildCommands(): RecordCommand[] {
     const hasUnsaved = viewMode === "grid" ? gridDirty : dirty;
     const unsavedBlock = hasUnsaved ? tr("msg-unsaved-changes-save-or-discard-first") : undefined;
     const findBlocked = viewMode === "grid" ? unsavedBlock : (dirty && !form?.hasUnsavedChanges ? unsavedBlock : undefined);
-    const findTables: RecordCommand = { id: "findTables", label: tr("record-search-tables"), keys: keysFor("picker_toggle"), run: onFindTables };
-    const find: RecordCommand = { id: "find", label: tr("record-command-find"), keys: keysFor("picker_toggle_current"), inBar: !editing && !hasUnsaved, blocked: findBlocked, run: onFind };
+    const findTables: RecordCommand = { id: "findTables", label: tr("record-search-tables"), keys: keysFor("picker_toggle"), group: "navigate", run: onFindTables };
+    const find: RecordCommand = { id: "find", label: tr("record-command-find"), keys: keysFor("picker_toggle_current"), inBar: !editing && !hasUnsaved, blocked: findBlocked, group: "navigate", run: onFind };
+    // The typed :print, :bn, :bp and :bc, listed so they need not be known by heart.
+    const appCommands: RecordCommand[] = [
+      { id: "print", label: tr("msg-print"), group: "record", run: () => void leaveRecord("/print") },
+      { id: "nextTab", label: tr("keybindings-action-next-buffer"), keys: keysFor("next_buffer"), group: "tabs", run: () => ws.switchRecordBuffer(true) },
+      { id: "previousTab", label: tr("keybindings-action-previous-buffer"), keys: keysFor("previous_buffer"), group: "tabs", run: () => ws.switchRecordBuffer(false) },
+      { id: "closeTab", label: tr("keybindings-action-close-buffer"), keys: keysFor("close_buffer"), group: "tabs", run: closeCurrentTab },
+    ];
     if (viewMode === "grid") {
-      return [find, findTables, { id: "view", label: tr("record-view-form"), keys: keysFor("toggle_grid_view"), inBar: true,
-        run: () => gridSelectedIdRef.current && !gridDirty ? openGridRecord(gridSelectedIdRef.current) : void setRecordView("form") }];
+      return [find, findTables, { id: "view", label: tr("record-view-form"), keys: keysFor("toggle_grid_view"), inBar: true, group: "view",
+        run: () => gridSelectedIdRef.current && !gridDirty ? openGridRecord(gridSelectedIdRef.current) : void setRecordView("form") }, ...appCommands];
     }
-    if (!form) return [find, findTables];
+    if (!form) return [find, findTables, ...appCommands];
     const working = busy ? tr("gui-working") : undefined;
     const savedVersionBlock = viewingSavedVersion ? tr("gui-saved-version-read-only") : undefined;
     if (filterEntry) return [
@@ -2650,27 +2784,46 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     const nothingToSave = !dirty ? tr("record-nothing-changed") : undefined;
     const editingBlock = unsavedBlock ?? (editing ? tr("record-finish-editing-first") : undefined);
     const noRow = !recordId ? tr("record-no-saved-row") : undefined;
+    // Leaving the row keeps its edits as a draft; edits only the pricing tools hold cannot be kept.
+    const leaveBlock = dirty && !form.hasUnsavedChanges ? tr("msg-unsaved-changes-save-or-discard-first") : undefined;
+    const noRows = (recordFilter ? form.totalCount === 0 : !form.id && form.totalCount === 0) ? tr("record-no-rows") : undefined;
+    const edgeBlock = working ?? savedVersionBlock ?? leaveBlock ?? noRows;
+    const newBlock = working ?? savedVersionBlock ?? (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined)
+      ?? (!form.id && form.hasUnsavedChanges ? tr("msg-unsaved-changes-save-or-discard-first") : undefined) ?? leaveBlock ?? (editing ? tr("record-finish-editing-first") : undefined);
+    const fieldSteps: RecordCommand[] = editing ? [
+      { id: "previousField", label: tr("keybindings-action-move-up"), group: "navigate", blocked: working, run: () => moveFieldEditor(-1) },
+      { id: "nextField", label: tr("keybindings-action-move-down"), group: "navigate", blocked: working, run: () => moveFieldEditor(1) },
+    ] : [];
     return [
-      { id: "edit", label: tr("gui-edit"), keys: keysFor("enter_edit_mode_before"), inBar: !editing, primary: !dirty, blocked: writeBlock, run: enterEditMode },
-      { id: "refresh", label: tr("common-refresh"), keys: keysFor("refresh"), icon: <RefreshIcon busy={busy} />, inBar: !editing && !dirty, blocked: working ?? savedVersionBlock ?? editingBlock, run: refreshRecord },
-      { id: "done", label: tr("record-command-done"), keys: keysFor("exit"), inBar: editing, run: leaveEditMode },
-      { id: "save", label: conflictReady ? tr("gui-retry-save") : tr("common-save"), keys: keysFor("save"), inBar: editing || dirty, primary: editing || dirty, blocked: writeBlock ?? nothingToSave, run: () => { setConflictReady(false); void handleSave(); } },
-      { id: "saveNext", label: tr("gui-save-next"), keys: editing ? undefined : keysFor("save_and_next_entry"), inBar: dirty, blocked: writeBlock ?? nothingToSave, run: () => void saveAndNext() },
-      { id: "discard", label: tr("common-discard"), keys: editing ? undefined : keysFor("revert"), inBar: dirty && !editing, blocked: working ?? savedVersionBlock, run: () => void discardInline() },
-      { id: "discardPrevious", label: tr("keybindings-action-revert-and-previous-entry"), keys: editing ? undefined : keysFor("revert_and_previous_entry"), blocked: working ?? savedVersionBlock, run: () => void discardInline(true) },
+      { id: "edit", label: tr("gui-edit"), keys: keysFor("enter_edit_mode_before"), inBar: !editing, primary: !dirty, blocked: writeBlock, group: "record", run: enterEditMode },
+      { id: "refresh", label: tr("common-refresh"), keys: keysFor("refresh"), icon: <RefreshIcon busy={busy} />, inBar: !editing && !dirty, blocked: working ?? savedVersionBlock ?? editingBlock, group: "record", run: refreshRecord },
+      { id: "done", label: tr("record-command-done"), keys: keysFor("exit"), inBar: editing, group: "record", run: leaveEditMode },
+      { id: "save", label: conflictReady ? tr("gui-retry-save") : tr("common-save"), keys: keysFor("save"), inBar: editing || dirty, primary: editing || dirty, blocked: writeBlock ?? nothingToSave, group: "record", run: () => { setConflictReady(false); void handleSave(); } },
+      { id: "saveNext", label: tr("gui-save-next"), keys: editing ? undefined : keysFor("save_and_next_entry"), inBar: dirty, blocked: writeBlock ?? nothingToSave, group: "record", run: () => void saveAndNext() },
+      { id: "discard", label: tr("common-discard"), keys: editing ? undefined : keysFor("revert"), inBar: dirty && !editing, blocked: working ?? savedVersionBlock, group: "record", run: () => void discardInline() },
+      { id: "discardPrevious", label: tr("keybindings-action-revert-and-previous-entry"), keys: editing ? undefined : keysFor("revert_and_previous_entry"), blocked: working ?? savedVersionBlock, group: "record", run: () => void discardInline(true) },
+      // One tap away on phones in read mode; the wide bar stays as it was.
+      { id: "new", label: tr("record-command-new"), icon: <Plus className="size-4" />, inBar: isPhone && !editing && !dirty && recordAccess.canInsert && !viewingSavedVersion,
+        blocked: newBlock, group: "record", run: startNewRecord },
       find,
       findTables,
       { id: "filter", label: recordFilter || form.activeFilter ? tr("record-filter-off") : tr("record-filter-on"), keys: keysFor("toggle_filter"),
-        blocked: working ?? savedVersionBlock ?? (filterDirty ? tr("msg-unsaved-changes-save-or-discard-first") : undefined), run: toggleRecordFilter },
-      { id: "definition", label: tr("keybindings-action-go-to-definition"), keys: keysFor("go_to_definition"), run: () => { const view = fieldViews[active]; if (view) handleGoToDefinition(view); } },
-      { id: "view", label: tr("record-view-grid"), keys: keysFor("toggle_grid_view"), inBar: !editing && !userDirty, blocked: working ?? (userDirty ? tr("msg-unsaved-changes-save-or-discard-first") : undefined), run: () => void setRecordView("grid") },
-      { id: "previous", label: tr("record-command-previous"), keys: keysFor("previous_entry"), blocked: previousRecordDisabled ? (working ?? savedVersionBlock ?? tr("record-no-previous-row")) : undefined, run: () => moveKeepingDraft(-1) },
-      { id: "next", label: tr("record-command-next"), keys: keysFor("next_entry"), blocked: nextRecordDisabled ? (working ?? savedVersionBlock ?? tr("record-last-row")) : undefined, run: () => moveKeepingDraft(1) },
-      ...(tableHasLedger || accountingTable || pricing.bindings.length > 0 ? [{ id: "panel", label: panelOpen ? tr("record-panel-hide") : tr("record-panel-show"), keys: keysFor("record_panel"), run: () => setPanelOpen((open) => !open) }] : []),
+        blocked: working ?? savedVersionBlock ?? (filterDirty ? tr("msg-unsaved-changes-save-or-discard-first") : undefined), group: "view", run: toggleRecordFilter },
+      { id: "definition", label: tr("keybindings-action-go-to-definition"), keys: keysFor("go_to_definition"), group: "navigate", run: () => { const view = fieldViews[active]; if (view) handleGoToDefinition(view); } },
+      { id: "view", label: tr("record-view-grid"), keys: keysFor("toggle_grid_view"), inBar: !editing && !userDirty, blocked: working ?? (userDirty ? tr("msg-unsaved-changes-save-or-discard-first") : undefined), group: "view", run: () => void setRecordView("grid") },
+      { id: "previous", label: tr("record-command-previous"), keys: keysFor("previous_entry"), blocked: previousRecordDisabled ? (working ?? savedVersionBlock ?? tr("record-no-previous-row")) : undefined, group: "navigate", run: () => moveKeepingDraft(-1) },
+      { id: "next", label: tr("record-command-next"), keys: keysFor("next_entry"), blocked: nextRecordDisabled ? (working ?? savedVersionBlock ?? tr("record-last-row")) : undefined, group: "navigate", run: () => moveKeepingDraft(1) },
+      { id: "first", label: tr("record-command-first"), group: "navigate",
+        blocked: edgeBlock ?? (recordFilter && form.id && form.currentPosition === 1 ? tr("record-no-previous-row") : undefined), run: () => void jumpToEdge("first") },
+      { id: "last", label: tr("record-command-last"), group: "navigate",
+        blocked: edgeBlock ?? (recordFilter && form.id && form.currentPosition === form.totalCount ? tr("record-last-row") : undefined), run: () => void jumpToEdge("last") },
+      ...fieldSteps,
+      ...(tableHasLedger || accountingTable || pricing.bindings.length > 0 ? [{ id: "panel", label: panelOpen ? tr("record-panel-hide") : tr("record-panel-show"), keys: keysFor("record_panel"), group: "view" as const, run: () => setPanelOpen((open) => !open) }] : []),
       ...(viewingSavedVersion ? [] : [
-        { id: "saveVersion", label: tr("gui-save-version"), blocked: working ?? noRow ?? (!recordAccess.canSaveVersion ? tr("record-permission-save-version-required") : undefined) ?? saveVersionBlockedReason ?? editingBlock, run: () => setConfirmSaveVersion(true) },
-        { id: "delete", label: tr("td-tab-delete"), blocked: working ?? noRow ?? (!recordAccess.canDelete ? tr("record-permission-delete-required") : undefined) ?? (dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined) ?? editingBlock, run: () => setConfirmDelete(true) },
+        { id: "saveVersion", label: tr("gui-save-version"), blocked: working ?? noRow ?? (!recordAccess.canSaveVersion ? tr("record-permission-save-version-required") : undefined) ?? saveVersionBlockedReason ?? editingBlock, group: "record" as const, run: () => setConfirmSaveVersion(true) },
+        { id: "delete", label: tr("td-tab-delete"), blocked: working ?? noRow ?? (!recordAccess.canDelete ? tr("record-permission-delete-required") : undefined) ?? (dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined) ?? editingBlock, group: "danger" as const, run: () => setConfirmDelete(true) },
       ]),
+      ...appCommands,
     ];
   }
 
@@ -2698,14 +2851,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       case "toggle_filter": runCommand("filter"); return;
       case "next_buffer": ws.switchRecordBuffer(true); return;
       case "previous_buffer": ws.switchRecordBuffer(false); return;
-      case "close_buffer":
-        void (async () => {
-          const current = useWorkspace.getState().recordBuffers.find((candidate) => candidate.key === buffer.key);
-          if (!current || !recordTabCanClose(current) || !await confirmUnsavedChanges(current.dirty || current.kept.length > 0)) return;
-          discardRecordBuffer(current.key);
-          ws.closeRecordBuffer(current.key);
-        })();
-        return;
+      case "close_buffer": closeCurrentTab(); return;
       case "jump_to_row":
         if (viewMode === "grid" ? gridDirty : (dirty && !form?.hasUnsavedChanges)) {
           setStatusHint(tr("msg-unsaved-changes-save-or-discard-first"));
@@ -2729,6 +2875,14 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     }
   }
   runCommandRef.current = runCommand;
+  androidBackRef.current = () => {
+    if (barConfirmRef.current) { barConfirmRef.current.onKeep(); return true; }
+    if (tableHasLedger && ledgerFullscreen) { setLedgerFullscreen(false); return true; }
+    if (isPhone && panelOpen && (sidePanelRef.current?.childElementCount ?? 0) > 0) { setPanelOpen(false); return true; }
+    if (filterEntry) { cancelFilterEntry(); return true; }
+    if (editing && viewMode === "form") { runCommand("done"); return true; }
+    return false;
+  };
   barConfirmRef.current = null;
 
   if (!table) {
@@ -2742,11 +2896,28 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const carrySettings = form?.carry.defaults_changed && (
     <div className="record-carry-settings flex min-w-0 flex-wrap items-center gap-x-2">
       <span className="text-xs font-medium">{tr("carry-default-changes")}</span>
-      <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => {
+      <Button type="button" size="sm" variant="outline" className="h-7 max-md:min-h-9" onClick={() => {
         void leaveRecord(`/table-settings/data-entry?${new URLSearchParams({ profile, table })}`);
       }}>{tr("carry-review-defaults")}</Button>
     </div>
   );
+
+  // On phones the title doubles as the tab switcher, since the tab strip is hidden there.
+  const recordTitle = (text: string) => isPhone && tabSwitcher ? (
+    <h1 className="min-w-0 text-sm font-semibold">
+      <button type="button" aria-haspopup="dialog" className="-ml-1 flex min-h-10 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1 text-left focus-visible:outline-2 focus-visible:outline-ring" onClick={tabSwitcher.open}>
+        <span className="min-w-0 truncate">{text}</span>
+        {tabSwitcher.count > 1 && <span className="shrink-0 rounded-full bg-muted px-1.5 text-xs font-medium text-muted-foreground tabular-nums">{tabSwitcher.count}</span>}
+        {(tabSwitcher.hasError || tabSwitcher.hasDirty) && (
+          <span className={`h-2 w-2 shrink-0 rounded-full ${tabSwitcher.hasError ? "bg-destructive-text" : "bg-current"}`}>
+            <span className="sr-only">{tr(tabSwitcher.hasError ? "record-buffer-save-failed" : "record-buffer-unsaved")}</span>
+          </span>
+        )}
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="sr-only">{tr("record-buffers-label")}</span>
+      </button>
+    </h1>
+  ) : <h1 className="min-w-0 truncate text-sm font-semibold">{text}</h1>;
 
   if (viewMode === "grid") {
     // The grid starts from the metadata the form already has, when both read the same profile.
@@ -2758,7 +2929,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     return (
       <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"}>
         <div className="record-topline">
-          <h1 className="min-w-0 truncate text-sm font-semibold">{table}</h1>
+          {recordTitle(table)}
           {carrySettings}
         </div>
         <div className="record-grid-pane">
@@ -2779,11 +2950,13 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
             onHeldRowChange={rememberGridHeldRow}
             kept={buffer.kept}
             onOpenForm={openGridRecord}
+            onNewRecord={openGridNewRecord}
             initialMetadata={gridMetadata}
+            isPhone={isPhone}
           />
           </Suspense>
         </div>
-        <RecordCommandBar mode={gridDirty ? "unsaved" : "read"} badge={gridDirty ? tr("record-badge-unsaved") : tr("record-badge-read")} status={statusHint || (gridDirty ? tr("record-unsaved-grid") : "")} tone={statusHint ? "warning" : "plain"} noticeCount={0} confirm={null}
+        <RecordCommandBar isPhone={isPhone} mode={gridDirty ? "unsaved" : "read"} badge={gridDirty ? tr("record-badge-unsaved") : tr("record-badge-read")} status={statusHint || (gridDirty ? tr("record-unsaved-grid") : "")} tone={statusHint ? "warning" : "plain"} noticeCount={0} confirm={null}
           commands={commands} commandsOpen={isActive && commandsOpen} onCommandsOpenChange={setCommandsOpen} onNotices={() => undefined} onRun={runCommand} onRunCommandLine={runCommandLine} />
       </div>
     );
@@ -2792,6 +2965,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   if (!form) {
     return (
       <div className="record-shell" data-mode="read">
+        {isPhone && tabSwitcher && <div className="record-topline">{recordTitle(table)}</div>}
         <div className="record-grid-pane space-y-4 p-4">
           {accountingTools}
           {carrySettings}
@@ -2821,6 +2995,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       : tr("record-filter-new-row", { count: form.totalCount })
     : "";
   const titleText = form?.activeFilter ? tr("record-title-filtered", { table }) : (table ?? "");
+  const accountingContext = buffer.accountingContext;
   const changedCount = fieldViews.filter((field) => field.modified).length;
   const modeIndex = form.fields.findIndex((field) => field.dataKey === "mode");
   const fxHelp = fxHelpKey(table ?? "", form.fields[active], modeIndex < 0 ? "" : form.values[modeIndex] ?? "");
@@ -2832,7 +3007,10 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const barMode = confirmDelete || confirmSaveVersion ? "confirm" : (filterEntry ? filterEditing : editing) ? "edit" : dirty ? "unsaved" : "read";
   const barStatus = barError ? barError
     : statusHint ? statusHint
-    : filterEntry ? tr("record-filter-entry-hint", { save: keysFor("save") ?? "", cancel: keysFor("cancel_form_search") ?? "" })
+    // Touch screens name the bar's Save and Cancel buttons instead of keyboard shortcuts.
+    : filterEntry ? (isPhone || coarsePointer()
+      ? tr("record-filter-entry-hint", { save: tr("common-save"), cancel: tr("common-cancel") })
+      : tr("record-filter-entry-hint", { save: keysFor("save") ?? "", cancel: keysFor("cancel_form_search") ?? "" }))
     : saveConfirmation ? tr("gui-saved")
     : conflictReady && !viewingSavedVersion ? tr("gui-draft-rebased")
     : editing ? (dirty ? tr("record-changes", { count: changedCount }) : tr("record-edit-hint"))
@@ -2857,15 +3035,27 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     onKeep: () => setConfirmSaveVersion(false),
   } : null;
   barConfirmRef.current = barConfirm;
+  // Phones move between rows from the bar, within thumb reach, instead of the title line.
+  const phoneNav: RecordPhoneNav | undefined = isPhone && !filterEntry ? {
+    editing,
+    position: recordFilter && form.id ? `${form.currentPosition > 0 ? form.currentPosition : "—"}/${form.totalCount}` : recordFilter ? filterPositionText : positionText,
+    positionLabel: recordFilter ? filterPositionText : positionText,
+    jumpLabel: recordFilter ? tr("record-go-to-match") : tr("record-go-to-id"),
+    canCreate: recordAccess.canInsert && !viewingSavedVersion,
+  } : undefined;
   const activeField = fieldViews[active];
   const activeOverride = activeField && form.scriptOverrides?.[activeField.def.dataKey];
-  const activeLinkColumn = activeField && (activeField.def.isLink ? activeField.def.dataKey : activeField.def.linkedValue?.linkColumn);
-  const activeSummary = activeField && fieldSummaryInfo(activeField.def, {
-    override: hasVisibleScriptOverride(activeOverride) ? activeOverride : null,
-    resolvedLink: activeField.def.isLink ? form.resolvedLinks?.[activeField.def.dataKey] : null,
-    hasNewerLink: !!activeLinkColumn && staleLinkColumns.has(activeLinkColumn),
-    filterLocked: activeField.filterLocked,
-  });
+  const summaryFor = (field: FieldView) => {
+    const override = form.scriptOverrides?.[field.def.dataKey];
+    const linkColumn = field.def.isLink ? field.def.dataKey : field.def.linkedValue?.linkColumn;
+    return fieldSummaryInfo(field.def, {
+      override: hasVisibleScriptOverride(override) ? override : null,
+      resolvedLink: field.def.isLink ? form.resolvedLinks?.[field.def.dataKey] : null,
+      hasNewerLink: !!linkColumn && staleLinkColumns.has(linkColumn),
+      filterLocked: field.filterLocked,
+    });
+  };
+  const activeSummary = activeField && summaryFor(activeField);
   const canResetOverride = (f: FieldView) => hasVisibleScriptOverride(form.scriptOverrides?.[f.def.dataKey])
     && !viewingSavedVersion && (form.id ? recordAccess.canUpdate : recordAccess.canInsert) && !f.filterLocked;
   const resetFieldOverride = (index: number) => {
@@ -2895,6 +3085,32 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const modifiedFieldKeys = new Set(fieldViews.filter((f) => f.modified).map((f) => f.def.dataKey));
   const newerLinksByColumn = Object.fromEntries(newerLinks.map((link) => [link.linkColumn, link]));
   const activeNewerLinkColumn = activeField && (activeField.def.isLink ? activeField.def.dataKey : linkedFieldSource(activeField.def)?.linkColumn);
+  const touch = coarsePointer();
+  if (fieldEditing === null) multilineEditorRef.current = null;
+  const multilineEditor = (f: FieldView) => {
+    const current = multilineEditorRef.current;
+    if (current?.index === f.index) return current.multiline;
+    const multiline = isPhone && isMultilineField(f.def, f.value);
+    multilineEditorRef.current = { index: f.index, multiline };
+    return multiline;
+  };
+  const infoField = isPhone && fieldInfo !== null ? fieldViews[fieldInfo] : undefined;
+  const infoOverride = infoField && form.scriptOverrides?.[infoField.def.dataKey];
+  const infoNewerLinkColumn = infoField && (infoField.def.isLink ? infoField.def.dataKey : linkedFieldSource(infoField.def)?.linkColumn);
+  // Moves the cursor to the field without opening its editor, which would raise the keyboard behind the sheet.
+  const openFieldInfo = (index: number) => {
+    if (document.activeElement instanceof HTMLElement && isTextEntry(document.activeElement)) document.activeElement.blur();
+    if (fieldEditing !== null && fieldEditing !== index) finishFieldEdit();
+    setActive(index);
+    setStatusHint("");
+    setFieldInfo(index);
+  };
+  // Phones name what the side panel holds instead of a generic toggle.
+  const sidePanelSections = [
+    accountingContext && tr("accounting-title"),
+    (pricing.bindings.length > 0 || (form.id && (pricing.history.length > 0 || pricing.historyError))) && tr("nav-pricing"),
+    tableHasLedger && tr("gui-ledger-2"),
+  ].filter(Boolean).join(" · ");
   const position = !editing && canvasPosition?.rowId === canvasRowId ? canvasPosition : null;
   const selection = position?.field === active ? position.selection : null;
   const anchorField = selection?.anchorField ?? active;
@@ -2909,9 +3125,11 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     <div className="record-shell" data-mode={barMode}>
       <div className="record-topline">
         {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && <Button variant="ghost" size="sm" className="h-7 max-md:h-9 max-md:min-w-0 max-md:max-w-full" onClick={() => leaveRecord(-1)}><ArrowLeft /><span className="max-md:truncate">{tr("reports-back-report", { report: reportReturn.title })}</span></Button>}
-        <h1 className="min-w-0 truncate text-sm font-semibold">{titleText}</h1>
+        {/* The Accounting strip sits in the side panel, which starts closed on phones. */}
+        {isPhone && accountingContext && <Button variant="ghost" size="sm" className="h-9 min-w-0 max-w-full" onClick={() => leaveRecord(accountingLocation(accountingContext.returnProfile ?? profile, accountingPeriod?.id || accountingContext.periodId || "", accountingContext.view ?? "journal", accountingContext.account, accountingContext.closing, accountingContext.kind === "journal" ? accountingContext.journalId : ""))}><ArrowLeft /><span className="truncate">{tr("accounting-back")}</span></Button>}
+        {recordTitle(titleText)}
         {carrySettings}
-        <RecordColumnsMenu fields={form.fields}
+        <RecordColumnsMenu fields={form.fields} isPhone={isPhone}
           activeDataKey={activeField?.def.dataKey} onSelectField={selectFieldAt}
           valuesByKey={fieldValuesByKey} linkDisplayByKey={fieldLinkDisplayByKey} modifiedKeys={modifiedFieldKeys}
           resolvedLinks={form.resolvedLinks} newerLinksByColumn={newerLinksByColumn} scriptOverrides={form.scriptOverrides} carry={form.carry}
@@ -2932,11 +3150,15 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
               {tablePosition.current > 0 ? tablePosition.current : "—"}/{tablePosition.total}
             </span>
           )}
+          {!phoneNav && (
+            <>
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="h-7 w-7 max-md:h-9 max-md:w-9" disabled={previousRecordDisabled} aria-label={tr("record-command-previous")} title={tr("record-command-previous")} onClick={() => runCommand("previous")}><ChevronLeft /></Button>
           <span className="whitespace-nowrap px-1 font-mono text-xs text-muted-foreground tabular-nums" title={recordFilter ? filterPositionText : positionText}>
             {recordFilter ? filterPositionText : positionText}
           </span>
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="h-7 w-7 max-md:h-9 max-md:w-9" disabled={nextRecordDisabled} aria-label={tr("record-command-next")} title={tr("record-command-next")} onClick={() => runCommand("next")}><ChevronRight /></Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -2959,7 +3181,12 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                   const field = form!.fields[slot.fieldIndex];
                   return (
                   <div key={slot.id} data-active={index === filterActive || undefined} className="record-field-row group"
-                    onClick={() => setFilterActive(index)}>
+                    onClick={() => {
+                      if (filterEditing && index === filterActive) return;
+                      // Touch screens have no key to start typing, so a tap opens the slot's input right away.
+                      if ((isPhone || touch) && !busy) flushSync(() => { setFilterActive(index); setFilterEditing(true); });
+                      else setFilterActive(index);
+                    }}>
                     <div ref={index === filterActive ? activeLabelRef : undefined} className="record-field-label">
                       <span className="min-w-0 truncate" title={field.originalDisplayName}>{field.originalDisplayName}</span>
                     </div>
@@ -2971,12 +3198,13 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                             onClearSelection={() => updateFilterSlot(slot, "")}
                             onQueryChange={(text) => updateFilterSlot(slot, text)}
                             onSelect={(id, displayValues) => updateFilterSlot(slot, id, linkSelectedValue(displayValues) || id)}
-                            placeholder={field.originalDisplayName} autoFocus />
+                            placeholder={field.originalDisplayName} autoFocus isPhone={isPhone} />
                         </div>
                       ) : filterEditing && index === filterActive ? (
                         <div data-record-field-editor>
                           <Input type="text" autoFocus disabled={busy} value={slot.field.value}
                             placeholder={field.originalDisplayName} className="h-7 text-sm md:text-sm"
+                            enterKeyHint="search" autoComplete="off"
                             onChange={(event) => updateFilterSlot(slot, event.target.value)} />
                         </div>
                       ) : (
@@ -3014,18 +3242,26 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                       key={f.def.dataKey}
                       data-active={isActive || undefined}
                       data-line-selected={selected && selection?.kind === "lines" || undefined}
-                      onClick={() => {
+                      onClick={(event) => {
                         if (editing && fieldEditing !== null && (f.def.isComputed || f.filterLocked)) return;
-                        if (fieldEditing !== null && fieldEditing !== f.index) finishFieldEdit();
-                        setActive(f.index);
-                        setStatusHint("");
-                        if (editing) beginFieldEdit(f);
+                        if (!editing && coarsePointer() && event.target instanceof Element
+                          && event.target.closest(".record-field-value") && !event.target.closest("button, a[href]")
+                          && editFieldByTouch(f)) return;
+                        const switchField = () => {
+                          if (fieldEditing !== null && fieldEditing !== f.index) finishFieldEdit();
+                          setActive(f.index);
+                          setStatusHint("");
+                          if (editing) beginFieldEdit(f);
+                        };
+                        // Switching fields on touch focuses the next editor inside the tap so the keyboard stays up.
+                        if (editing && fieldEditing !== f.index && coarsePointer()) flushSync(switchField);
+                        else switchField();
                       }}
                       onDoubleClick={() => { if (!editing && !viewingSavedVersion) setStatusHint(tr("record-read-only-hint")); }}
                       className="record-field-row group"
                     >
                       <div ref={isActive ? activeLabelRef : undefined} className="record-field-label">
-                        <span className="min-w-0 truncate" title={f.def.originalDisplayName}>
+                        <span className="record-field-name min-w-0 truncate" title={f.def.originalDisplayName}>
                           {f.def.originalDisplayName}
                           {(fieldValidations[f.index]?.required || (fieldValidations[f.index]?.required_by?.length ?? 0) > 0) && <span className="ml-1 font-normal">*{(fieldValidations[f.index]?.required_by?.length ?? 0) > 0 && ` (${tr("column-required-by", { columns: fieldValidations[f.index]!.required_by!.join(", ") })})`}</span>}
                         </span>
@@ -3054,7 +3290,16 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                             title={tr("gui-modified")}
                           />
                         )}
-                        {shownDiagnostic && (
+                        {shownDiagnostic && isPhone ? (
+                          <button type="button" className="record-field-touch inline-flex shrink-0 items-center justify-center rounded"
+                            aria-label={tr("field-inspector-details-title", { column: f.def.originalDisplayName })}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openFieldInfo(f.index);
+                            }}>
+                            {f.diagnosticLevel === "warning" ? <TriangleAlert className="size-4 text-warning-text" /> : <CircleAlert className="size-4 text-destructive-text" />}
+                          </button>
+                        ) : shownDiagnostic && (
                           <Tooltip delayDuration={0}>
                             <TooltipTrigger asChild>
                               <span className="inline-flex h-5 w-5 shrink-0 cursor-help items-center justify-center rounded hover:bg-muted">
@@ -3068,6 +3313,17 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                               {f.diagnostic}
                             </TooltipContent>
                           </Tooltip>
+                        )}
+                        {isPhone && isActive && (
+                          <button type="button" className="record-field-touch ml-auto inline-flex shrink-0 items-center justify-center rounded"
+                            aria-label={tr("field-inspector-details-title", { column: f.def.originalDisplayName })}
+                            title={tr("field-inspector-details-title", { column: f.def.originalDisplayName })}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openFieldInfo(f.index);
+                            }}>
+                            <Info className="size-4" />
+                          </button>
                         )}
                       </div>
 
@@ -3156,6 +3412,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                                 placeholder={f.def.originalDisplayName}
                                 autoFocus
                                 problem={problem}
+                                isPhone={isPhone}
                               />
                               }
                               {f.def.linkTargetTable && !isCompanyTable(f.def.linkTargetTable) && (
@@ -3163,7 +3420,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                                   type="button"
                                   variant="outline"
                                   size="sm"
-                                  className="h-6 shrink-0 [@media(pointer:coarse)]:min-h-10"
+                                  className="h-6 shrink-0 [@media(pointer:coarse)]:min-h-11"
                                   onClick={() => {
                                     setLinkPickerField(f.def.dataKey);
                                     setLinkPickerTarget(f.def.linkTargetTable!);
@@ -3176,7 +3433,29 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                             </div>
                           ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
                             <div className="space-y-1.5" data-record-field-editor>
-                              <Input
+                              {(isPhone || touch) && temporalInputType(f.def.dataType) === "date" ? (
+                                <DatePicker
+                                  id={`record-field-${buffer.key}-${f.def.dataKey}`}
+                                  label={f.def.originalDisplayName}
+                                  value={f.value}
+                                  onValueChange={(value) => {
+                                    updateField(f.def.dataKey, value);
+                                    fillTodayWord(f.def.dataKey, value);
+                                  }}
+                                  inputClassName="h-7 text-sm md:text-sm"
+                                  inputProps={{ ...mobileInputProps(f.def), autoFocus: isActive }}
+                                />
+                              ) : multilineEditor(f) ? (
+                                <Textarea
+                                  value={f.value}
+                                  onChange={(e) => updateField(f.def.dataKey, e.target.value)}
+                                  placeholder={f.def.originalDisplayName}
+                                  rows={3}
+                                  className="max-h-[40dvh] text-sm md:text-sm"
+                                  autoFocus={isActive}
+                                />
+                              ) : <Input
+                                {...(isPhone || touch ? mobileInputProps(f.def) : {})}
                                 value={f.value}
                                 onChange={(e) => {
                                   updateField(f.def.dataKey, e.target.value);
@@ -3188,7 +3467,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                                   ? "text"
                                   : f.def.dataType.toLowerCase().includes("password") ? "password" : "text")}
                                 autoFocus={isActive}
-                              />
+                              />}
                             </div>
                           ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.isBoolean ? (
                             <div className="flex gap-1.5" data-record-field-editor>
@@ -3234,12 +3513,12 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                                 <Button
                                   type="button"
                                   tabIndex={isActive ? (editing ? -1 : undefined) : -1}
-                                  aria-hidden={!isActive}
+                                  aria-hidden={!isActive && !isPhone && !touch}
                                   aria-label={tr("gui-open")}
                                   title={tr("gui-open")}
                                   variant="outline"
                                   size="icon-sm"
-                                  className={`h-6 w-6 shrink-0 p-0 ${isActive ? "" : "invisible pointer-events-none"}`}
+                                  className={`record-field-touch h-6 w-6 shrink-0 p-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11 ${isActive || isPhone || touch ? "" : "invisible pointer-events-none"}`}
                                   onClick={(event) => {
                                     event.stopPropagation();
                                     handleGoToDefinition(f);
@@ -3251,7 +3530,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                             </div>
                           )}
                       </div>
-                      {isActive && problem}
+                      {/* Phones list every visited field's problem so the whole form can be checked at a glance. */}
+                      {(isActive || isPhone) && problem}
                     </div>
                   );
                 })}
@@ -3275,9 +3555,43 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
               {form.id && pricing.bindings.filter((binding) => priceColumn(binding) === activeField.def.dataKey).map((binding) => <PriceDecisionDetails key={binding.id} pricing={pricing} binding={binding} />)}
             </div>
           )}
+          {/* Phones hide the hint box above; the field's Info button and problem icon open the same details here. */}
+          <Sheet open={isActive && !!infoField} onOpenChange={(open) => { if (!open) setFieldInfo(null); }}>
+            <SheetContent side="bottom" aria-describedby={undefined} className="record-field-info-sheet gap-3 px-4"
+              onOpenAutoFocus={(event) => { event.preventDefault(); (event.currentTarget as HTMLElement | null)?.focus(); }}>
+              {infoField && (
+                <>
+                  <SheetHeader className="p-0 pt-2 pr-12">
+                    <SheetTitle className="[overflow-wrap:anywhere]">{infoField.def.originalDisplayName}</SheetTitle>
+                  </SheetHeader>
+                  {infoField.diagnostic && (
+                    <div role="status" data-level={infoField.diagnosticLevel}
+                      className={`flex items-start gap-2 rounded-md border px-3 py-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere] ${infoField.diagnosticLevel === "warning" ? "border-warning/40 text-warning-text" : "border-destructive/40 text-destructive-text"}`}>
+                      {infoField.diagnosticLevel === "warning" ? <TriangleAlert className="mt-0.5 size-4 shrink-0" /> : <CircleAlert className="mt-0.5 size-4 shrink-0" />}
+                      <span className="min-w-0">{infoField.diagnostic}</span>
+                    </div>
+                  )}
+                  <FieldSummary name={infoField.def.originalDisplayName} summary={summaryFor(infoField)} script={infoField.def.columnInfo?.script?.script}
+                    className="text-sm text-muted-foreground" />
+                  <FieldInspectorCard field={infoField.def} fields={form.fields}
+                    valuesByKey={fieldValuesByKey} linkDisplayByKey={fieldLinkDisplayByKey} modifiedKeys={modifiedFieldKeys}
+                    override={hasVisibleScriptOverride(infoOverride) ? infoOverride : null}
+                    resolvedLink={infoField.def.isLink ? form.resolvedLinks?.[infoField.def.dataKey] ?? null : null}
+                    newerLink={infoNewerLinkColumn ? newerLinksByColumn[infoNewerLinkColumn] ?? null : null}
+                    filterLocked={infoField.filterLocked}
+                    carry={form.carry} facts={infoField.facts}
+                    onJumpToField={(dataKey) => { setFieldInfo(null); selectFieldByKey(dataKey); }}
+                    onResetOverride={canResetOverride(infoField) && !busy ? () => resetFieldOverride(infoField.index) : undefined} />
+                  {form.id && pricing.bindings.filter((binding) => priceColumn(binding) === infoField.def.dataKey).map((binding) => (
+                    <div key={binding.id} className="text-sm text-muted-foreground"><PriceDecisionDetails pricing={pricing} binding={binding} /></div>
+                  ))}
+                </>
+              )}
+            </SheetContent>
+          </Sheet>
         </section>
 
-        <aside className="record-side" hidden={!panelOpen}>
+        <aside ref={sidePanelRef} className="record-side" hidden={!panelOpen}>
           {accountingTools}
           <SalesRecordTools form={form} disabled={busy || editing || dirty || gridDirty || viewingSavedVersion}
             onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
@@ -3334,7 +3648,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                         type="button"
                         variant="ghost"
                         size="icon-sm"
-                        className="h-7 w-7"
+                        className="h-7 w-7 [@media(pointer:coarse)]:size-11"
                         aria-label={ledgerFullscreen ? tr("record-ledger-exit-fullscreen") : tr("record-ledger-fullscreen")}
                         title={ledgerFullscreen ? tr("record-ledger-exit-fullscreen") : tr("record-ledger-fullscreen")}
                         onClick={() => setLedgerFullscreen((open) => !open)}
@@ -3396,14 +3710,14 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         </aside>
         {/* Phones only, and only while the panel has something to show: switches between the fields and the panel. */}
         <div className="record-side-bar hidden">
-          <Button type="button" variant="ghost" size="sm" className="w-full" aria-expanded={panelOpen} onClick={() => setPanelOpen((open) => !open)}>
+          <Button type="button" variant="ghost" size="sm" className="w-full [@media(pointer:coarse)]:min-h-11" aria-expanded={panelOpen} onClick={() => setPanelOpen((open) => !open)}>
             {panelOpen ? <ChevronDown /> : <ChevronUp />}
-            {panelOpen ? tr("record-panel-hide") : tr("record-panel-show")}
+            <span className="min-w-0 truncate">{panelOpen ? tr("record-panel-hide") : sidePanelSections || tr("record-panel-show")}</span>
           </Button>
         </div>
       </div>
 
-      <RecordCommandBar busy={busy} mode={barMode} badge={barBadge} status={barStatus} tone={barTone} noticeCount={noticeCount} confirm={barConfirm}
+      <RecordCommandBar busy={busy} isPhone={isPhone} phoneNav={phoneNav} mode={barMode} badge={barBadge} status={barStatus} tone={barTone} noticeCount={noticeCount} confirm={barConfirm}
         commands={commands} commandsOpen={isActive && commandsOpen} onCommandsOpenChange={setCommandsOpen} onNotices={() => setNoticesOpen(true)} onRun={runCommand} onRunCommandLine={runCommandLine} />
 
       <CurrencySourceNotice notice={isActive ? currencyNotice : null} onClose={() => setCurrencyNotice(null)} />
@@ -3481,6 +3795,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         onOpenChange={setLinkPickerOpen}
         fieldName={linkPickerField}
         targetTable={linkPickerTarget}
+        isPhone={isPhone}
         onSelect={(id, displayValues) => {
           const fieldIndex = form?.fields.findIndex((field) => field.dataKey === linkPickerField) ?? -1;
           if (fieldIndex >= 0) updateLinkField(fieldIndex, id, displayValues);
@@ -3546,6 +3861,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                           <span className="mr-1 text-xs text-muted-foreground">{tr("gui-keep-2")}</span>
                           <Button
                             size="xs"
+                            className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3"
                             variant={conflictState.choices[field.dataKey] === "mine" ? "default" : "outline"}
                             onClick={() => setConflictState((previous) => previous ? { ...previous, choices: { ...previous.choices, [field.dataKey]: "mine" } } : previous)}
                           >
@@ -3553,6 +3869,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                           </Button>
                           <Button
                             size="xs"
+                            className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3"
                             variant={conflictState.choices[field.dataKey] === "server" ? "default" : "outline"}
                             onClick={() => setConflictState((previous) => previous ? { ...previous, choices: { ...previous.choices, [field.dataKey]: "server" } } : previous)}
                           >
@@ -3667,15 +3984,15 @@ export default function RecordPage({ routeActive = true }: { routeActive?: boole
       }}>
         {/* On phones the panel can cover the whole page, leaving no backdrop to tap. */}
         <div className="pointer-events-none sticky top-0 z-10 flex h-0 justify-end md:hidden">
-          <Button type="button" variant="ghost" size="icon" className="pointer-events-auto -mt-1 -mr-1" aria-label={tr("common-dismiss")} title={tr("common-dismiss")} onClick={() => setSearchOpen(false)}>
+          <Button type="button" variant="ghost" size="icon" className="pointer-events-auto -mt-1 -mr-1 [@media(pointer:coarse)]:size-11" aria-label={tr("common-dismiss")} title={tr("common-dismiss")} onClick={() => setSearchOpen(false)}>
             <X />
           </Button>
         </div>
         <RecordSearch key={JSON.stringify([catalogProfile, profile])} profile={profile} catalogProfile={catalogProfile} initialTable={activeBuffer?.table ?? ""} requestedMode={requestedSearchMode} open={searchOpen} onRecordOpened={handleRecordOpened}
           narrowTable={activeBuffer?.profile === profile ? activeBuffer.table : ""} onNarrow={handleNarrow} activeFilter={activeBuffer ? bufferFilters[activeBuffer.key] ?? null : null} />
       </div>
-      <RecordTabs routeActive={routeActive} renderEditor={(buffer, isActive, onReady) => (
-        <RecordEditor buffer={buffer} isActive={isActive} onReady={onReady} searchOpen={searchOpen} openedRecord={openedRecord} narrowRequest={narrowRequest}
+      <RecordTabs routeActive={routeActive} renderEditor={(buffer, isActive, onReady, tabSwitcher) => (
+        <RecordEditor buffer={buffer} isActive={isActive} onReady={onReady} tabSwitcher={tabSwitcher} searchOpen={searchOpen} openedRecord={openedRecord} narrowRequest={narrowRequest}
           onFilterChange={handleFilterChange} onFind={() => setSearchOpen(!searchOpen, "data")} onFindTables={() => setSearchOpen(!searchOpen, "tables")} />
       )} />
     </div>

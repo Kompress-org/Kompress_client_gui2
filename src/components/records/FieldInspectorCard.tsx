@@ -93,14 +93,14 @@ function FormulaCodeBox({ script, readableFormula, resetKey }: { script: string;
   const shown = readable && !showRaw ? readable : script;
   return (
     <div className="relative">
-      <pre className={`max-h-48 overflow-auto rounded border bg-muted px-2.5 py-2 font-mono text-sm leading-normal whitespace-pre ${readable ? "pr-32" : "pr-10"}`}><code>{shown}</code></pre>
+      <pre className={`max-h-48 overflow-auto rounded border bg-muted px-2.5 py-2 font-mono text-sm leading-normal whitespace-pre ${readable ? "pr-32 [@media(pointer:coarse)]:pr-40" : "pr-10 [@media(pointer:coarse)]:pr-14"}`}><code>{shown}</code></pre>
       <div className="absolute right-1 top-1 flex items-center gap-0.5">
         {readable && (
-          <Button type="button" variant="ghost" size="xs" className="h-7 px-2 text-sm" aria-pressed={showRaw} onClick={() => setShowRaw(!showRaw)}>
+          <Button type="button" variant="ghost" size="xs" className="h-7 px-2 text-sm [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3" aria-pressed={showRaw} onClick={() => setShowRaw(!showRaw)}>
             {showRaw ? tr("field-inspector-show-readable") : tr("field-inspector-show-raw")}
           </Button>
         )}
-        <Button type="button" variant="ghost" size="icon-sm" className="h-7 w-7" aria-label={tr("field-inspector-copy-script")} title={tr("field-inspector-copy-script")}
+        <Button type="button" variant="ghost" size="icon-sm" className="h-7 w-7 [@media(pointer:coarse)]:size-11" aria-label={tr("field-inspector-copy-script")} title={tr("field-inspector-copy-script")}
           onClick={() => copyScript(shown)}>
           <Copy className="size-4" />
         </Button>
@@ -131,7 +131,7 @@ function SourceFormulaDisclosure({ source, resetKey, showColumnName = false }: {
     : (open ? tr("field-inspector-hide-source-formula") : tr("field-inspector-show-source-formula"));
   return (
     <div className="space-y-1.5">
-      <Button type="button" variant="outline" size="xs" className="h-7 gap-1 px-2 text-sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button type="button" variant="outline" size="xs" className="h-7 gap-1 px-2 text-sm [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         {label}
       </Button>
@@ -332,7 +332,7 @@ export function FieldInspectorCard({
             <span>{tr("field-inspector-calculated")} <span className="font-mono">{override!.expected}</span></span>
             <span className="text-warning-text">{tr("field-inspector-current")} <span className="font-mono">{override!.actual ?? valuesByKey?.[field.dataKey] ?? ""}</span></span>
             {onResetOverride && (
-              <Button type="button" size="sm" variant="outline" className="ml-auto h-7 px-2 text-sm" onClick={onResetOverride}>{tr("record-script-reset")}</Button>
+              <Button type="button" size="sm" variant="outline" className="ml-auto h-7 px-2 text-sm [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3" onClick={onResetOverride}>{tr("record-script-reset")}</Button>
             )}
           </div>
         )}
@@ -363,7 +363,7 @@ export function FieldInspectorCard({
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono">{linked.linkColumn} → {linked.source}</span>
           {jump && hasField(linked.linkColumn) && (
-            <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-sm" onClick={() => jump(linked.linkColumn)}>{tr("field-inspector-go-to-link")}</Button>
+            <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-sm [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3" onClick={() => jump(linked.linkColumn)}>{tr("field-inspector-go-to-link")}</Button>
           )}
         </div>
         <p>{linked.mode === LinkMode.Copied ? tr("field-inspector-from-copied-explain")

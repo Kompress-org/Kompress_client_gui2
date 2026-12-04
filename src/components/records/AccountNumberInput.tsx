@@ -10,7 +10,7 @@ import {
   formatAccountNumberDisplay,
 } from "@/lib/forms/accountNumberInput";
 import { accountSuggestionsFromResponse, type AccountSuggestion } from "@/lib/forms/accountSuggestions";
-import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
+import { keepInputFocusOnTouch, nextPickerIndex } from "@/lib/forms/pickerNavigation";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 
@@ -172,8 +172,14 @@ export function AccountNumberInput({
           }}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
-          className="h-8 min-w-0 flex-1 text-sm"
+          className="h-8 min-w-0 flex-1 text-sm [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:text-[max(1rem,16px)]"
           autoFocus={autoFocus}
+          // Account numbers (`311`, `311/100`) and account names are typed as written: the keyboard must not rewrite them.
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          autoComplete="off"
+          enterKeyHint="search"
           aria-invalid={!!error}
           role="combobox"
           aria-autocomplete="list"
@@ -199,6 +205,7 @@ export function AccountNumberInput({
               value={String(index)}
               onSelect={() => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && menuRef.current?.contains(selection.anchorNode)) return; choose(suggestion); }}
               className="gap-3 max-md:min-h-11"
+              onPointerDown={keepInputFocusOnTouch}
               onPointerMove={() => setHighlighted(index)}
               tabIndex={-1}
             >

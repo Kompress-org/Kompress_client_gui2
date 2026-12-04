@@ -5,9 +5,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { linkSelectedValue, linkSuggestionsFromResponse, type LinkSuggestion } from "@/lib/forms/linkSuggestions";
-import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
+import { keepInputFocusOnTouch, nextPickerIndex } from "@/lib/forms/pickerNavigation";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 export function RecordLinkInput({
   profile,
@@ -21,6 +22,7 @@ export function RecordLinkInput({
   placeholder,
   autoFocus,
   problem,
+  isPhone,
 }: {
   profile: string;
   targetTable: string;
@@ -33,8 +35,12 @@ export function RecordLinkInput({
   placeholder?: string;
   autoFocus?: boolean;
   problem?: ReactNode;
+  /** Phones list each suggestion as two stacked lines instead of side-by-side columns; without it the viewport width decides. */
+  isPhone?: boolean;
 }) {
   const recordFormatting = useRecordFormatting(profile);
+  const compactViewport = useIsMobile();
+  const stacked = isPhone ?? compactViewport;
   const [listId, setListId] = useState<string>();
   const [query, setQuery] = useState(selectedDisplay);
   const [focused, setFocused] = useState(false);
@@ -145,8 +151,10 @@ export function RecordLinkInput({
           onBlur={() => window.setTimeout(() => { if (!menuRef.current?.contains(document.activeElement)) setFocused(false); }, 0)}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
-          className="h-8 min-w-0 flex-1 text-sm"
+          className="h-8 min-w-0 flex-1 text-sm [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:text-[max(1rem,16px)]"
           autoFocus={autoFocus}
+          enterKeyHint="search"
+          autoComplete="off"
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={open}
@@ -164,7 +172,7 @@ export function RecordLinkInput({
         {problem}
         <Command ref={menuRef} shouldFilter={false} value={current === null ? "none" : String(current)}>
           <CommandList className="max-h-72 overflow-auto max-md:max-h-[min(18rem,40dvh)] max-md:overscroll-contain">
-          {columns.length > 0 && suggestions.length > 0 && (
+          {!stacked && columns.length > 0 && suggestions.length > 0 && (
             <div
               className="sticky top-0 grid border-b bg-muted text-xs font-semibold uppercase tracking-wide text-muted-foreground"
               style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(9rem, 1fr))` }}
@@ -174,13 +182,33 @@ export function RecordLinkInput({
               ))}
             </div>
           )}
-          {suggestions.map((suggestion, index) => (
+          {stacked && suggestions.map((suggestion, index) => {
+            const values = (suggestion.values.length > 0 ? suggestion.values : [suggestion.display])
+              .map((value, valueIndex) => recordFormatting.field(targetTable, columns[valueIndex], value))
+              .filter((value) => value.trim());
+            return (
+              <CommandItem
+                key={suggestion.id}
+                value={String(index)}
+                onSelect={() => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && menuRef.current?.contains(selection.anchorNode)) return; choose(suggestion); }}
+                className="flex min-h-11 w-full flex-col items-stretch gap-0.5 px-3 py-2 text-left"
+                onPointerDown={keepInputFocusOnTouch}
+                onPointerMove={() => setHighlighted(index)}
+                tabIndex={-1}
+              >
+                <span className="truncate font-medium">{values[0] || "—"}</span>
+                {values.length > 1 && <span className="truncate text-xs text-muted-foreground">{values.slice(1).join(" · ")}</span>}
+              </CommandItem>
+            );
+          })}
+          {!stacked && suggestions.map((suggestion, index) => (
             <CommandItem
               key={suggestion.id}
               value={String(index)}
               onSelect={() => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && menuRef.current?.contains(selection.anchorNode)) return; choose(suggestion); }}
               className="grid w-full"
               style={{ gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(9rem, 1fr))` }}
+              onPointerDown={keepInputFocusOnTouch}
               onPointerMove={() => setHighlighted(index)}
               tabIndex={-1}
             >

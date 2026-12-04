@@ -720,13 +720,14 @@ html {
   background: var(--muted-foreground);
 }
 
-/* Toasts sit above the bar, the field hint and the ledger totals. */
-body:has(.record-bar) [data-sonner-toaster][data-y-position="bottom"] {
-  bottom: 5.5rem !important;
+/* Toasts sit above the bar, the field hint and the ledger totals, and above an overlaying keyboard.
+   Only while the record page is shown: it stays mounted, hidden, on every other page. */
+body:has([data-record-page]:not([hidden]) .record-bar) [data-sonner-toaster][data-y-position="bottom"] {
+  bottom: calc(5.5rem + var(--keyboard-inset, 0px)) !important;
 }
 
-body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
-  bottom: 8.5rem !important;
+body:has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
+  bottom: calc(8.5rem + var(--keyboard-inset, 0px)) !important;
 }
 
 /* Shown only when loading is slow enough to notice, and takes no space. */
@@ -817,12 +818,14 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
   margin-right: 0.25rem;
 }
 
-.record-command:hover:not(:disabled) {
+.record-command:hover:not(:disabled, [data-blocked]) {
   background: var(--accent);
   color: var(--accent-foreground);
 }
 
-.record-command:disabled {
+/* A blocked command looks disabled but still takes a tap, which says why it is blocked. */
+.record-command:disabled,
+.record-command[data-blocked] {
   cursor: not-allowed;
   opacity: 0.45;
 }
@@ -833,20 +836,20 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
   font-weight: 500;
 }
 
-.record-command[data-primary]:hover:not(:disabled) {
+.record-command[data-primary]:hover:not(:disabled, [data-blocked]) {
   background: var(--primary);
   color: var(--primary-foreground);
   text-decoration: underline;
 }
 
 .record-command[data-danger],
-.record-command[data-danger]:hover:not(:disabled) {
+.record-command[data-danger]:hover:not(:disabled, [data-blocked]) {
   background: var(--destructive);
   color: var(--destructive-foreground);
   font-weight: 500;
 }
 
-.record-command[data-danger]:hover:not(:disabled) {
+.record-command[data-danger]:hover:not(:disabled, [data-blocked]) {
   text-decoration: underline;
 }
 
@@ -912,15 +915,17 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
   }
 }
 
+/* On phones it stays clear of notches and of an overlaying keyboard; elsewhere the insets and
+   the visual-viewport variables are unset and resolve to the plain 12px margin. */
 .record-ledger-panel[data-fullscreen="true"] {
   position: fixed;
-  inset: 12px auto auto 12px;
+  inset: calc(12px + var(--visual-viewport-top, 0px) + env(safe-area-inset-top, 0px)) auto auto calc(12px + env(safe-area-inset-left, 0px));
   z-index: 60;
   align-self: auto;
-  width: calc(100dvw - 24px);
-  height: calc(100dvh - 24px);
+  width: calc(100dvw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  height: calc(var(--visual-viewport-height, 100dvh) - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   min-height: 0 !important;
-  max-height: calc(100dvh - 24px) !important;
+  max-height: calc(var(--visual-viewport-height, 100dvh) - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
   border: 1px solid var(--border);
   border-radius: 0.75rem;
   overflow: hidden;
@@ -1156,6 +1161,21 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
 
   .toaster[data-sonner-toaster][data-y-position="bottom"] {
     bottom: calc(var(--mobile-offset-bottom, 16px) + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px));
+  }
+}
+
+/* While a keyboard is up, the app shell covers only the part of the screen it leaves visible, so
+   bottom bars such as the record commands sit right above it. Its height comes from
+   `--visual-viewport-height` (App.tsx); iOS also pans the page under its keyboard, which
+   `--visual-viewport-top` follows. Where the keyboard resizes the page, both are unset and the shell
+   keeps `100dvh` at the top. The keyboard covers the home indicator, so no bottom inset is kept. */
+@media (pointer: coarse) {
+  html[data-keyboard="open"] [data-app-shell] {
+    position: fixed;
+    top: var(--visual-viewport-top, 0px);
+    left: 0;
+    right: 0;
+    padding-bottom: 0;
   }
 }
 

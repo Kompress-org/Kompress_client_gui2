@@ -13,7 +13,7 @@ import {
   type RowClickedEvent,
   type SuppressKeyboardEventParams,
 } from "ag-grid-community";
-import { ExternalLink, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { AlertCircle, ExternalLink, LayoutList, Plus, Search, SlidersHorizontal, Table2, X } from "lucide-react";
 
 import { linkDisplayValue } from "@/lib/forms/linkSuggestions";
 import { recordResolvedLinks } from "@/lib/forms/linkVersions";
@@ -35,7 +35,7 @@ import { RecordConversionDialog } from "@/components/modules/RecordConversionDia
 import { allowedFieldValues } from "@/lib/forms/fieldChoices";
 import { catalogReferenceChoices } from "@/lib/forms/catalogReferences";
 import { usePricingCatalog } from "@/hooks/usePricingCatalog";
-import { RefreshButton } from "@/components/layout/RefreshButton";
+import { RefreshButton, RefreshIcon } from "@/components/layout/RefreshButton";
 import { fetchTableMetadata } from "@/lib/forms/recordPrefetch";
 import { clearDependentScriptFields, type FormTableScript } from "@/lib/forms/scripts";
 import { applyScriptUpdates, ComputedScriptRunner, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, scriptPreviewInput, type ScriptOverrideState } from "@/lib/forms/computedScripts";
@@ -47,6 +47,7 @@ import { fieldSummaryInfo, fieldTagInfo, type FieldTagInfo } from "@/lib/forms/f
 import { FieldSummary } from "@/components/records/FieldSummary";
 import { FieldDetailsPopover } from "@/components/records/FieldInspectorCard";
 import { RecordColumnsMenu } from "@/components/records/RecordColumnsMenu";
+import { RecordCardList, RecordSortSheet, type RecordCardItem, type RecordCardSort } from "@/components/records/grid/RecordCardList";
 import {
   buildFormValidationSet,
   validateFieldValue,
@@ -118,9 +119,30 @@ type Props = {
   bufferKey: string;
   isActive: boolean;
   initialMetadata?: RecordGridMetadata;
+  /** Phones get the columns menu as a bottom sheet, and the rows as cards unless the table is chosen. */
+  isPhone?: boolean;
+  /** Opens a new record in the form; the card list's New button. */
+  onNewRecord?: () => void;
 };
 
 const GRID_LIMIT = 2000;
+/** Cards rendered per batch on phones; Load more adds the next batch. */
+const CARD_BATCH = 50;
+const PHONE_GRID_STYLE = { position: "absolute", inset: 0 } as const;
+/** Values shown on a card under its title. */
+const CARD_FIELDS = 4;
+const cardCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const PLAIN_NUMBER = /^[-+]?\d+(?:\.\d+)?$/;
+
+/** Orders two stored values: numbers by size, canonical dates as written, text by collation; empty last. */
+function compareCanonical(a: string, b: string, dataType: string): number {
+  if (a === b) return 0;
+  if (a === "") return 1;
+  if (b === "") return -1;
+  if (temporalInputType(dataType)) return a < b ? -1 : 1;
+  if (PLAIN_NUMBER.test(a.trim()) && PLAIN_NUMBER.test(b.trim())) return Number(a) - Number(b) || cardCollator.compare(a, b);
+  return cardCollator.compare(a, b);
+}
 
 const lightGridTheme = themeQuartz.withParams({
   accentColor: "var(--ring)",
@@ -248,7 +270,7 @@ function fieldError(field: FieldDefinition, value: string, validation?: FieldVal
   return diagnosticsFor(semanticKindFor(field.dataType), value).find((diagnostic) => diagnostic.level === "error")?.message ?? null;
 }
 
-export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, onHeldRowChange, kept, canInsert, canUpdate, checkingAccess = false, bufferKey, isActive, initialMetadata }: Props) {
+export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, onHeldRowChange, kept, canInsert, canUpdate, checkingAccess = false, bufferKey, isActive, initialMetadata, isPhone = false, onNewRecord }: Props) {
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const auth = useAuth();
   const gridRef = useRef<AgGridReact<GridRow>>(null);
@@ -265,6 +287,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     scripts: FormTableScript[];
     currencySources: CurrencySource[];
     hasConversion: boolean;
+    displayColumns: string[];
   } | null>(null);
   const initialMetadataRef = useRef(initialMetadata);
   const recordDataRevision = useWorkspace((state) => state.recordDataRevision);
@@ -285,6 +308,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const discardRef = useRef<() => void>(() => {});
   const [rows, setRows] = useState<GridRow[]>([]);
   const [fields, setFields] = useState<FieldDefinition[]>([]);
+  // The table's row display columns, which title each card.
+  const [displayColumns, setDisplayColumns] = useState<string[]>([]);
   const [tableScripts, setTableScripts] = useState<FormTableScript[]>([]);
   const scriptRunners = useRef(new Map<string, { runner: ComputedScriptRunner; key: string }>());
   const [scriptErrors, setScriptErrors] = useState<Map<string, string>>(new Map());
@@ -335,7 +360,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const handleResetSavedColumns = useCallback(() => {
     writeGridColumnsPreference(columnsStorageKey, null);
   }, [columnsStorageKey]);
-  const [density, setDensity] = useState<"compact" | "comfortable">("compact");
+  // Touch rows on phones start tall enough to tap; the desktop keeps its compact start.
+  const [density, setDensity] = useState<"compact" | "comfortable">(() => isPhone ? "comfortable" : "compact");
+  // Phones show the rows as cards; the table stays one tap away.
+  const [mobileMode, setMobileMode] = useState<"cards" | "table">("cards");
+  const cardsMode = isPhone && mobileMode === "cards";
+  const [cardSort, setCardSort] = useState<RecordCardSort | null>(null);
+  const [cardLimit, setCardLimit] = useState(CARD_BATCH);
   const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains("dark"));
 
   rowsRef.current = rows;
@@ -481,7 +512,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           ? { ...field, isComputed: true, displayName: `${field.originalDisplayName} ${tr("gui-auto")}` }
           : field), structure);
         const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;
-        return { profile, table, complete, fields: nextFields, validations: nextValidations, scripts, hasConversion: hasMoneyConversion(columns), currencySources: currencySourcesOf(structure) };
+        const displayColumns: string[] = tableDetail?.row_display_columns ?? tableDetail?.rowDisplayColumns ?? [];
+        return { profile, table, complete, fields: nextFields, validations: nextValidations, scripts, hasConversion: hasMoneyConversion(columns), currencySources: currencySourcesOf(structure), displayColumns };
       };
       const [metadata, searchResponse] = await Promise.all([
         loadMetadata(),
@@ -502,6 +534,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       metadataRef.current = metadata.complete ? metadata : null;
       baselineRef.current = nextBaselines;
       setFields(nextFields);
+      setDisplayColumns(metadata.displayColumns);
+      // A new search starts the cards from the top; a silent reload keeps how many are shown.
+      if (!silent) setCardLimit(CARD_BATCH);
       setTableScripts(metadata.scripts);
       setScriptErrors(new Map());
       setValidations(nextValidations);
@@ -607,6 +642,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       resizable: false,
       width: 52,
       suppressMovable: true,
+      // Phones give its width to the data columns.
+      hide: isPhone,
       valueGetter: (params) => params.node?.rowIndex == null ? "" : String(params.node.rowIndex + 1),
       cellClass: "record-grid-row-number",
     };
@@ -615,8 +652,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       headerName: "ID",
       pinned: "left",
       editable: false,
-      width: 92,
-      minWidth: 76,
+      width: isPhone ? 68 : 92,
+      minWidth: isPhone ? 56 : 76,
       cellClass: "record-grid-id",
     };
     const dataColumns = fields.map((field): ColDef<GridRow> => {
@@ -672,7 +709,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       };
     });
     return [rowNumber, idColumn, ...dataColumns];
-  }, [canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes]);
+  }, [canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes, isPhone]);
 
   function handleCellChange(event: CellValueChangedEvent<GridRow>) {
     const row = event.data;
@@ -1001,12 +1038,225 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     ? tr("record-grid-loaded-of", { loaded: rows.length, total: totalCount })
     : tr("record-grid-records", { count: rows.length });
 
+  // A touch screen has no hover for a cell's tooltip, so the selected row's cell errors are listed above the grid.
+  const coarse = useMemo(() => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches, []);
+  const selectedCellErrors = selectedRow && (isPhone || coarse)
+    ? [...cellErrors].flatMap(([key, message]) => key.startsWith(`${selectedRow.__key}:`)
+      ? [{ dataKey: key.slice(selectedRow.__key.length + 1), message }]
+      : [])
+    : [];
+  const focusCellError = (dataKey: string) => {
+    const api = gridRef.current?.api;
+    const rowIndex = selectedRow ? api?.getRowNode(selectedRow.__key)?.rowIndex : null;
+    if (!api || rowIndex == null) return;
+    if (hiddenColumns.has(dataKey)) handleToggleColumn(dataKey, true);
+    window.setTimeout(() => {
+      api.ensureIndexVisible(rowIndex);
+      api.ensureColumnVisible(dataKey);
+      api.setFocusedCell(rowIndex, dataKey);
+    });
+  };
+
+  // Cards: the same rows, sorted on their stored values and formatted only for display.
+  const fieldByKey = useMemo(() => new Map(fields.map((field) => [field.dataKey, field])), [fields]);
+  const sortedCardRows = useMemo(() => {
+    if (!cardsMode || !cardSort) return rows;
+    const field = fieldByKey.get(cardSort.key);
+    const dataType = cardSort.key === "__id" ? "integer" : field?.dataType ?? "text";
+    // A link sorts by what its row is called, as the cards show it.
+    const valueOf = (row: GridRow) => cardSort.key === "__id" ? row.__id
+      : field?.isLink ? row[linkLabelKey(field.dataKey)] || row[field.dataKey] || ""
+      : field?.fixedCurrency ?? row[cardSort.key] ?? "";
+    return [...rows].sort((a, b) => {
+      if ((a.__new === "true") !== (b.__new === "true")) return a.__new === "true" ? -1 : 1;
+      const left = valueOf(a);
+      const right = valueOf(b);
+      const order = compareCanonical(left, right, dataType);
+      // Empty values stay last in either direction.
+      return left === "" || right === "" || cardSort.direction === "asc" ? order : -order;
+    });
+  }, [cardsMode, cardSort, rows, fieldByKey]);
+  const keptNew = kept.find((edits) => edits.row.kind === "new");
+  const cardItems = useMemo<RecordCardItem[]>(() => {
+    if (!cardsMode) return [];
+    const references = (field: FieldDefinition) => field.catalogReference ? catalogReferenceChoices(pricingCatalog.tables, field.catalogReference) : null;
+    // What the grid's cell shows for the value.
+    const cardValue = (row: GridRow, field: FieldDefinition): string => {
+      const raw = field.fixedCurrency ?? row[field.dataKey] ?? "";
+      if (field.dataType === "exchange_rate_mode") return raw ? rateModeLabel(raw) : "";
+      const choices = references(field);
+      if (choices) return raw ? choices.find((choice) => choice.value === raw)?.label ?? tr("pricing-selection-unavailable") : "";
+      if (field.isLink) {
+        const baseline = baselineRef.current.get(row.__key);
+        return (baseline?.[field.dataKey] === raw && baseline?.[linkLabelKey(field.dataKey)]) || raw;
+      }
+      return formatFieldValue(raw, field.dataType);
+    };
+    const shownFields = fields.filter((field) => !hiddenColumns.has(field.dataKey) && !field.dataKey.startsWith("__"));
+    const titleFields = displayColumns.flatMap((column) => fieldByKey.get(column) ?? []);
+    const cellErrorByRow = new Map<string, string>();
+    for (const [key, message] of cellErrors) {
+      const rowKey = key.slice(0, key.indexOf(":"));
+      if (!cellErrorByRow.has(rowKey)) cellErrorByRow.set(rowKey, message);
+    }
+    const describe = (row: GridRow, unsaved: boolean, error: string | undefined): RecordCardItem => {
+      const titled = titleFields.map((field) => ({ field, value: cardValue(row, field) })).filter((entry) => entry.value.trim() !== "");
+      const fallback = titled.length > 0 ? undefined
+        : shownFields.map((field) => ({ field, value: cardValue(row, field) })).find((entry) => entry.value.trim() !== "");
+      const inTitle = new Set((fallback ? [fallback] : titled).map((entry) => entry.field.dataKey));
+      const body: RecordCardItem["fields"] = [];
+      for (const field of shownFields) {
+        if (body.length >= CARD_FIELDS) break;
+        if (inTitle.has(field.dataKey)) continue;
+        const value = cardValue(row, field);
+        if (value.trim() !== "") body.push({ key: field.dataKey, label: field.originalDisplayName, value });
+      }
+      const id = row.__new === "true" ? "" : row.__id;
+      const title = titled.length > 0 ? titled.map((entry) => entry.value).join(" · ")
+        : fallback?.value ?? (id ? `#${id}` : tr("record-state-new"));
+      return { key: row.__key, id, title, fields: body, unsaved, error };
+    };
+    const items = sortedCardRows.slice(0, cardLimit).map((row) => describe(row,
+      dirtyKeys.has(row.__key) || kept.some((edits) => sameRow(edits.row, rowKeyOf(row))),
+      rowErrors.get(row.__key) ?? scriptErrors.get(row.__key) ?? cellErrorByRow.get(row.__key)));
+    // The table's one kept new entry waits in the form; its card leads the list.
+    if (keptNew && !rows.some((row) => row.__new === "true")) {
+      const draft = { ...blankRow("__kept-new", fields), ...keptNew.draft.values };
+      items.unshift(describe(draft, true, undefined));
+    }
+    return items;
+  }, [cardsMode, sortedCardRows, cardLimit, rows, fields, fieldByKey, hiddenColumns, displayColumns, dirtyKeys, kept, keptNew, rowErrors, scriptErrors, cellErrors, pricingCatalog.tables, dateOrder]);
+  const cardShown = Math.min(cardLimit, sortedCardRows.length);
+  const cardTotal = Math.max(totalCount, rows.length);
+  const cardCountLabel = (cardTotal > cardShown
+    ? tr("record-grid-loaded-of", { loaded: cardShown, total: cardTotal })
+    : tr("record-grid-records", { count: cardShown }))
+    + (totalCount > GRID_LIMIT ? ` · ${tr("record-grid-first-limit", { limit: GRID_LIMIT.toLocaleString() })}` : "");
+  const cardSortOptions = useMemo(() => [
+    { key: "__id", label: "ID" },
+    ...fields.filter((field) => !field.dataKey.startsWith("__") && !field.fixedCurrency).map((field) => ({ key: field.dataKey, label: field.originalDisplayName })),
+  ], [fields]);
+  const openCard = (item: RecordCardItem) => {
+    if (item.id) onOpenForm(item.id);
+    else onNewRecord?.();
+  };
+  // The cards cannot show a row's edits, so an edited row keeps the table until it is saved or discarded.
+  const switchMobileMode = (next: "cards" | "table") => {
+    if (next === mobileMode) return;
+    const blocked = tr("msg-unsaved-changes-save-or-discard-first");
+    if (next === "cards") {
+      gridRef.current?.api?.stopEditing();
+      if (dirtyKeysRef.current.size > 0 || heldEdits()) { setError(blocked); return; }
+    }
+    setError((current) => current === blocked ? "" : current);
+    setMobileMode(next);
+  };
+  const submitSearch = () => {
+    if (loading || dirtyKeys.size > 0) return;
+    // The keyboard goes away so the results have the screen.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    void loadRows(query);
+  };
+  const clearSearch = () => {
+    setQuery("");
+    if (loadedQueryRef.current !== "" && !loading && dirtyKeys.size === 0) void loadRows("");
+  };
+
   return (
     <section
-      className="flex min-h-[640px] flex-col overflow-hidden rounded-lg border bg-card shadow-sm max-md:min-h-0 max-md:rounded-none max-md:border-x-0 max-md:shadow-none"
+      className={isPhone
+        // Phones: the pane's whole height, with the cards or the grid as its one scrolling area.
+        ? "record-grid-view flex min-h-0 flex-1 flex-col overflow-hidden bg-card"
+        : "record-grid-view flex min-h-[640px] flex-col overflow-hidden rounded-lg border bg-card shadow-sm max-md:min-h-0 max-md:rounded-none max-md:border-x-0 max-md:shadow-none"}
       data-dirty={dirtyKeys.size > 0 ? "true" : undefined}
     >
       <CurrencySourceNotice notice={currencyNotice} onClose={() => setCurrencyNotice(null)} />
+      {isPhone ? (
+        <div className="flex shrink-0 flex-col gap-2 border-b bg-card px-3 py-2">
+          <form
+            role="search"
+            className="relative"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitSearch();
+            }}
+          >
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              enterKeyHint="search"
+              className="h-11 pl-9 pr-11 text-[max(1rem,16px)]"
+              placeholder={tr("record-grid-search-placeholder")}
+              aria-label={tr("record-grid-search")}
+            />
+            {query && (
+              <Button type="button" variant="ghost" size="icon" className="absolute right-0 top-0 size-11 text-muted-foreground"
+                aria-label={tr("record-columns-clear-search")} title={tr("record-columns-clear-search")}
+                disabled={loading || dirtyKeys.size > 0} onClick={clearSearch}>
+                <X />
+              </Button>
+            )}
+          </form>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {cardsMode ? (
+              <RecordSortSheet className="h-11 shrink-0" options={cardSortOptions} sort={cardSort}
+                onSortChange={(next) => { setCardSort(next); setCardLimit(CARD_BATCH); }} />
+            ) : (
+              <Button
+                variant="outline"
+                size="icon"
+                className="size-11 shrink-0"
+                aria-label={density === "compact" ? tr("record-grid-compact") : tr("record-grid-comfortable")}
+                title={density === "compact" ? tr("record-grid-compact") : tr("record-grid-comfortable")}
+                onClick={() => setDensity((value) => value === "compact" ? "comfortable" : "compact")}
+              >
+                <SlidersHorizontal />
+              </Button>
+            )}
+            <RecordColumnsMenu fields={fields} triggerClassName="h-11" isPhone
+              hiddenColumns={hiddenColumns}
+              onToggleColumn={handleToggleColumn}
+              onSetColumnsVisible={handleSetColumnsVisible}
+              onShowOnlyColumns={handleShowOnlyColumns}
+              savedFilter={savedColumnsSummary ? {
+                enabled: savedColumnsSummary.enabled,
+                visibleCount: savedColumnsSummary.visibleCount,
+                onEnabledChange: handleSavedFilterEnabled,
+                onReset: handleResetSavedColumns,
+              } : null}
+              activeDataKey={cardsMode ? undefined : focusedField?.dataKey}
+              onSelectField={cardsMode ? undefined : (index) => { const field = fields[index]; if (field) focusGridColumn(field.dataKey); }} />
+            <div role="group" className="inline-flex shrink-0 overflow-hidden rounded-md border">
+              {(["cards", "table"] as const).map((mode) => (
+                <Button key={mode} type="button" variant={mobileMode === mode ? "secondary" : "ghost"} size="icon" className="size-11 rounded-none"
+                  aria-pressed={mobileMode === mode}
+                  aria-label={mode === "cards" ? tr("record-grid-mode-cards") : tr("record-grid-mode-table")}
+                  title={mode === "cards" ? tr("record-grid-mode-cards") : tr("record-grid-mode-table")}
+                  onClick={() => switchMobileMode(mode)}>
+                  {mode === "cards" ? <LayoutList /> : <Table2 />}
+                </Button>
+              ))}
+            </div>
+            <Button type="button" variant="outline" size="icon" className="ml-auto size-11 shrink-0"
+              aria-label={tr("record-grid-refresh")} title={tr("record-grid-refresh")} aria-busy={loading || saving}
+              disabled={loading || saving || dirtyKeys.size > 0}
+              onClick={() => void loadRows(query, true)}>
+              <RefreshIcon busy={loading || saving} />
+            </Button>
+            <Button
+              size="sm"
+              className="h-11 shrink-0"
+              onClick={cardsMode ? onNewRecord : addRow}
+              disabled={loading || saving || !canInsert || dirtyKeys.size > 0 || (cardsMode && !onNewRecord)}
+              title={!checkingAccess && !canInsert ? tr("record-permission-insert-required") : undefined}
+            >
+              <Plus />
+              <span className="max-[22rem]:sr-only">{tr("record-grid-new-row")}</span>
+            </Button>
+          </div>
+        </div>
+      ) : (
       <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2 max-md:px-2">
         <form
           className="flex min-w-[220px] flex-1 items-center gap-1.5 max-md:min-w-0 max-md:basis-full"
@@ -1036,7 +1286,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           </Button>
         </form>
 
-        <RecordColumnsMenu fields={fields} triggerClassName="h-8 max-md:h-10"
+        <RecordColumnsMenu fields={fields} triggerClassName="h-8 max-md:h-10" isPhone={isPhone}
           hiddenColumns={hiddenColumns}
           onToggleColumn={handleToggleColumn}
           onSetColumnsVisible={handleSetColumnsVisible}
@@ -1072,31 +1322,62 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           {tr("record-grid-new-row")}
         </Button>
       </div>
+      )}
 
       {error && (<ErrorAlert>{error}</ErrorAlert>
       )}
-      {!checkingAccess && (!canInsert || !canUpdate) && (
+      {!cardsMode && !checkingAccess && (!canInsert || !canUpdate) && (
         <div className="border-b bg-warning-surface px-3 py-2 text-xs text-warning-surface-foreground">
           {[!canInsert ? tr("record-permission-insert-required") : "", !canUpdate ? tr("record-permission-update-required") : ""].filter(Boolean).join(
             " "
           )}
         </div>
       )}
-      {selectedError && (
+      {!cardsMode && (selectedError || selectedCellErrors.length > 0) && (
         <div className="border-b bg-warning-surface px-3 py-2 text-xs text-warning-surface-foreground">
-          {tr("record-grid-row-error", { row: selectedRow?.__id || tr("record-state-new"), message: selectedError })}
+          {selectedError && tr("record-grid-row-error", { row: selectedRow?.__id || tr("record-state-new"), message: selectedError })}
+          {selectedCellErrors.length > 0 && (
+            <ul className="max-h-[7.5rem] overflow-y-auto overscroll-contain">
+              {selectedCellErrors.map((cellError) => (
+                <li key={cellError.dataKey}>
+                  <button type="button" className="flex min-h-11 w-full min-w-0 items-center gap-1.5 text-left active:underline"
+                    onClick={() => focusCellError(cellError.dataKey)}>
+                    <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="shrink-0 font-medium">{fieldByKey.get(cellError.dataKey)?.originalDisplayName ?? cellError.dataKey}</span>
+                    <span className="min-w-0 truncate">{cellError.message}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
-      <div className="h-[calc(100dvh-15rem)] min-h-[360px] flex-1 max-md:h-[calc(100dvh-17rem)] max-md:min-h-[16rem]">
+      {cardsMode ? (
+        <RecordCardList
+          key={`${loadedQueryRef.current}|${cardSort?.key ?? ""}:${cardSort?.direction ?? ""}`}
+          items={cardItems}
+          openedId={openedRecordId}
+          loading={loading}
+          emptyLabel={loadedQueryRef.current ? tr("msg-no-results") : tr("record-no-rows")}
+          countLabel={cardCountLabel}
+          hasMore={sortedCardRows.length > cardLimit}
+          onLoadMore={() => setCardLimit((limit) => limit + CARD_BATCH)}
+          onOpen={openCard}
+        />
+      ) : (
+      <div className={isPhone ? "relative min-h-0 flex-1" : "h-[calc(100dvh-15rem)] min-h-[360px] flex-1 max-md:h-[calc(100dvh-17rem)] max-md:min-h-[16rem]"}>
         <AgGridReact<GridRow>
           ref={gridRef}
+          // On phones the grid fills its flexed box exactly, so the page itself never scrolls.
+          containerStyle={isPhone ? PHONE_GRID_STYLE : undefined}
           // Column names such as "C.Skladu" are plain keys, not paths into nested objects.
           suppressFieldDotNotation
           theme={gridTheme}
           rowData={rows}
           columnDefs={columnDefs}
-          defaultColDef={{ resizable: true, suppressHeaderMenuButton: false,
+          // Touch drags scroll the grid instead of moving or resizing columns.
+          defaultColDef={{ resizable: !isPhone, suppressHeaderMenuButton: false, ...(isPhone ? { suppressMovable: true } : {}),
             suppressKeyboardEvent: (params: SuppressKeyboardEventParams<GridRow>) => {
               // Like the form, a letter never starts typing into a value: editing begins with the edit keys.
               const event = params.event;
@@ -1107,7 +1388,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
               params.api.stopEditing(false);
               return true;
             } }}
-          enableCellTextSelection
+          // A long press on a phone scrolls rather than starting a text selection.
+          enableCellTextSelection={!isPhone}
           ensureDomOrder
           getRowId={(params) => params.data.__key}
           animateRows={false}
@@ -1156,7 +1438,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           }}
         />
       </div>
+      )}
 
+      {!cardsMode && (
       <footer className="flex min-h-11 flex-wrap items-center gap-2 border-t bg-muted px-3 py-2 text-xs max-md:px-2">
         <span className="text-muted-foreground">
           {loadedLabel}
@@ -1169,7 +1453,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         )}
         {focusedField && focusedSummary && (
           <>
-            <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground max-md:order-first max-md:basis-full max-md:border-l-0 max-md:pl-0" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.columnInfo?.script?.script} />
+            {/* Phones keep the footer one height as cells are tapped; the details button holds the summary. */}
+            {!isPhone && <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.columnInfo?.script?.script} />}
             <FieldDetailsPopover field={focusedField} fields={fields}
               valuesByKey={selectedValuesByKey} linkDisplayByKey={selectedLinkLabels} modifiedKeys={selectedModifiedKeys}
               override={hasVisibleScriptOverride(focusedOverride) ? focusedOverride : null}
@@ -1177,16 +1462,18 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           </>
         )}
         <div className="ml-auto flex items-center gap-1.5 max-md:flex-wrap max-md:justify-end">
-          <RefreshButton
-            label={tr("record-grid-refresh")}
-            loading={loading || saving}
-            disabled={dirtyKeys.size > 0}
-            onRefresh={() => loadRows(query, true)}
-          />
+          {!isPhone && (
+            <RefreshButton
+              label={tr("record-grid-refresh")}
+              loading={loading || saving}
+              disabled={dirtyKeys.size > 0}
+              onRefresh={() => loadRows(query, true)}
+            />
+          )}
           <Button
             variant="outline"
             size="sm"
-            className="h-7 max-md:h-9"
+            className={isPhone ? "h-11" : "h-7 max-md:h-9"}
             disabled={!selectedRow?.__id || dirtyKeys.size > 0}
             onClick={() => selectedRow?.__id && onOpenForm(selectedRow.__id)}
           >
@@ -1195,7 +1482,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             {tr("record-grid-open-form")}
           </Button>
           {dirtyKeys.size > 0 && (
-            <Button variant="ghost" size="sm" className="h-7 max-md:h-9" disabled={saving} onClick={discardChanges}>
+            <Button variant="ghost" size="sm" className={isPhone ? "h-11" : "h-7 max-md:h-9"} disabled={saving} onClick={discardChanges}>
               {tr("common-discard")}
             </Button>
           )}
@@ -1205,7 +1492,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           )}
           <Button
             size="sm"
-            className="h-7 max-md:h-9"
+            className={isPhone ? "h-11" : "h-7 max-md:h-9"}
             disabled={dirtyKeys.size === 0 || saving}
             onClick={() => void saveChanges()}
           >
@@ -1213,6 +1500,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           </Button>
         </div>
       </footer>
+      )}
     </section>
   );
 }

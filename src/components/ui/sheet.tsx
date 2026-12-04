@@ -59,6 +59,7 @@ function SheetContent({
       <SheetOverlay />
       <SheetPrimitive.Content
         data-slot="sheet-content"
+        data-side={side}
         className={cn(
           "fixed z-50 flex flex-col gap-4 bg-popover text-popover-foreground shadow-lg transition ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:animate-in data-[state=open]:duration-500",
           side === "right" &&
@@ -68,14 +69,27 @@ function SheetContent({
           side === "top" &&
             "inset-x-0 top-0 h-auto border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
           side === "bottom" &&
-            "inset-x-0 bottom-0 h-auto border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+            "inset-x-0 bottom-[var(--keyboard-inset,0px)] h-auto max-h-[calc(var(--visual-viewport-height,100dvh)-2rem)] overflow-y-auto overscroll-contain rounded-t-xl border-t pb-[max(0.75rem,env(safe-area-inset-bottom))] data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
           className
         )}
         {...props}
       >
+        {side === "bottom" && (
+          <div
+            aria-hidden="true"
+            className="mx-auto mt-2.5 -mb-2 h-1 w-10 shrink-0 rounded-full bg-muted-foreground/30"
+          />
+        )}
         {children}
         {showCloseButton && (
-          <SheetPrimitive.Close className="absolute top-[calc(1rem+env(safe-area-inset-top))] right-[calc(1rem+env(safe-area-inset-right))] rounded-xs ring-offset-background focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary data-[state=open]:text-secondary-foreground max-sm:top-[calc(0.5rem+env(safe-area-inset-top))] max-sm:right-[calc(0.5rem+env(safe-area-inset-right))] max-sm:flex max-sm:size-9 max-sm:items-center max-sm:justify-center">
+          <SheetPrimitive.Close
+            className={cn(
+              "absolute rounded-xs ring-offset-background focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary data-[state=open]:text-secondary-foreground",
+              side === "bottom"
+                ? "top-3 right-3 flex items-center justify-center max-sm:top-2 max-sm:right-2 max-sm:size-10 [@media(pointer:coarse)]:size-11"
+                : "top-[calc(1rem+env(safe-area-inset-top))] right-[calc(1rem+env(safe-area-inset-right))] max-sm:top-[calc(0.5rem+env(safe-area-inset-top))] max-sm:right-[calc(0.5rem+env(safe-area-inset-right))] max-sm:flex max-sm:size-9 max-sm:items-center max-sm:justify-center"
+            )}
+          >
             <XIcon className="size-4" />
             <span className="sr-only">{tr("import-progress-done-close")}</span>
           </SheetPrimitive.Close>
