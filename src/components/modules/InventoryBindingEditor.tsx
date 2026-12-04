@@ -79,7 +79,7 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
     catch (cause) { if (alive.current) setError(translateError(cause)); }
     finally { saving.current = false; if (alive.current) setBusy(false); }
   }
-  return <form className="space-y-3 rounded-lg border p-4" data-dirty={dirty ? "true" : undefined} onSubmit={event => { event.preventDefault(); void save(); }}>
+  return <form className="space-y-3 rounded-lg border p-4 max-sm:p-3" data-dirty={dirty ? "true" : undefined} onSubmit={event => { event.preventDefault(); void save(); }}>
     <h3 className="flex items-center gap-1.5 font-semibold">{tr("inventory-document-workflow")}<Hint id={["inventory-document-workflow-help", draft.effect === Effect.Opening && "inventory-opening-document-help"]} /></h3>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <fieldset disabled={busy} className="grid gap-3 md:grid-cols-2">

@@ -209,7 +209,7 @@ function LedgerPicker({ value, options, disabled, onPick }: {
   const [open, setOpen] = useState(false);
   const selected = options.find((option) => option.key === value);
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger asChild><Button type="button" variant="outline" className="w-auto min-w-48 justify-start" disabled={disabled}
+    <PopoverTrigger asChild><Button type="button" variant="outline" className="w-auto min-w-48 justify-start max-sm:h-auto max-sm:min-h-9 max-sm:max-w-full max-sm:min-w-0 max-sm:whitespace-normal max-sm:text-left" disabled={disabled}
       role="combobox" aria-expanded={open}>
       {selected?.label ?? tr("builder-posting-target")}
     </Button></PopoverTrigger>

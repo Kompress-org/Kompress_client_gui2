@@ -207,8 +207,8 @@ export function SteelEditor(props: SteelEditorProps) {
     <div className="min-w-0 max-w-full space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="text-sm font-medium" htmlFor={editorId}>{tr("msg-steel-source")}</label>
-        <div className="flex items-center gap-3">
-          <span className={uiText.hint}>{tr("msg-complete-with")} <kbd className="rounded border bg-muted px-1 font-mono">{tr("msg-ctrl-space")}</kbd></span>
+        <div className="flex items-center gap-3 max-sm:flex-wrap">
+          <span className={`${uiText.hint} max-sm:hidden`}>{tr("msg-complete-with")} <kbd className="rounded border bg-muted px-1 font-mono">{tr("msg-ctrl-space")}</kbd></span>
           <Button type="button" variant="ghost" size="sm" aria-pressed={expanded} aria-controls={editorId} onClick={() => setExpanded((current) => !current)}>
             {expanded ? <Minimize2 /> : <Maximize2 />}
             {tr(expanded ? "steel-editor-collapse" : "steel-editor-expand")}
@@ -216,7 +216,7 @@ export function SteelEditor(props: SteelEditorProps) {
         </div>
       </div>
       <div ref={host} className="min-w-0 overflow-hidden rounded-md border bg-background focus-within:ring-2 focus-within:ring-ring" />
-      <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
+      <div className="flex items-center gap-2 text-xs text-muted-foreground max-sm:flex-wrap" role="status">
         {tr(lspStatus)}
         {lspStatus === "steel-lsp-unavailable" && <Button type="button" variant="ghost" size="sm" onClick={() => setRetry((current) => current + 1)}>{tr("steel-lsp-retry")}</Button>}
       </div>

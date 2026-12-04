@@ -46,7 +46,7 @@ export function InventoryLocationSetup({ profile, pool, tables, documents, disab
     catch (cause) { if (alive.current) setError(translateError(cause)); }
     finally { saving.current = false; if (alive.current) { setBusy(false); onBusy(false); } }
   }
-  return <details className="rounded-lg border p-4" data-dirty={dirty ? "true" : undefined}>
+  return <details className="rounded-lg border p-4 max-sm:p-3" data-dirty={dirty ? "true" : undefined}>
     <summary className="cursor-pointer font-semibold">{tr("inventory-location-setup")}<Hint id="inventory-location-setup-help" /></summary>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <fieldset disabled={locked} className="grid gap-3 md:grid-cols-2" onChangeCapture={() => setDirty(true)}>

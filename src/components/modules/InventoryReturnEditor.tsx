@@ -68,7 +68,7 @@ export function InventoryReturnEditor({ profile, pool, position, accountingEnabl
       if (target) update(target.location);
     }}><option value="">—</option>{pool.locations.map(target => <option key={target.id} value={inventoryLocationKey(target.location)}>{target.table_name ? `${target.table_name} #${target.location.record?.row_id}` : tr("inventory-unlocated")}</option>)}</select></label>;
   }
-  return <section className="space-y-3 rounded-lg border p-4" data-dirty={dirty ? "true" : undefined}>
+  return <section className="space-y-3 rounded-lg border p-4 max-sm:p-3" data-dirty={dirty ? "true" : undefined}>
     <h3 className="flex items-center gap-1.5 font-medium">{tr("inventory-record-return")}<Hint id="inventory-return-help" /></h3>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <fieldset disabled={locked} className="grid gap-3 md:grid-cols-2" onChangeCapture={() => setDirty(true)}>

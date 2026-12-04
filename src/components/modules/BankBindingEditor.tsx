@@ -64,7 +64,7 @@ export function BankBindingEditor({ profile, initial, tables, busy, onSave, onCa
   const updateSource = (index: number, patch: Partial<SourceBinding>) => update({ sources: draft.sources.map((source, i) => i === index ? { ...source, ...patch } : source) });
   const addSource = (kind: SourceKind) => update({ sources: [...draft.sources, { id: "", revision: "", kind, table_id: "", amount_column_id: "", date_column_id: "", reference_column_id: "",
     counterparty_column_id: "", account_column_id: "", currency_column_id: "", credit_column_id: "", flow: kind === SourceKind.Invoice ? Flow.Incoming : Flow.Signed }] });
-  return <form className="grid gap-4 rounded-md border p-4" data-dirty={dirty ? "true" : undefined} onSubmit={(event) => { event.preventDefault(); onSave(draft, openingBalance); }}>
+  return <form className="grid gap-4 rounded-md border p-4 max-sm:p-3" data-dirty={dirty ? "true" : undefined} onSubmit={(event) => { event.preventDefault(); onSave(draft, openingBalance); }}>
     <fieldset disabled={busy} className="grid gap-4">
       <legend className="mb-3 font-medium">{tr("bank-binding")}</legend>
       <div className="grid gap-3 md:grid-cols-2">
@@ -79,7 +79,7 @@ export function BankBindingEditor({ profile, initial, tables, busy, onSave, onCa
         <label className="grid gap-1 text-sm"><span className="flex items-center gap-1.5">{tr("bank-ledger-opening")}<Hint id="bank-opening-help" /></span><Input required inputMode="decimal" value={openingBalance} onChange={(event) => setOpeningBalance(event.target.value)} /></label>
       </div>
       {draft.sources.map((source, index) => <div key={index} className="grid gap-3 rounded-md border p-3">
-        <div className="flex items-center justify-between"><strong>{tr(`bank-kind-${source.kind}`)}</strong><Button type="button" variant="outline" onClick={() => update({ sources: draft.sources.filter((_, i) => i !== index) })}>{tr("bank-remove")}</Button></div>
+        <div className="flex items-center justify-between max-sm:flex-wrap max-sm:gap-2"><strong>{tr(`bank-kind-${source.kind}`)}</strong><Button type="button" variant="outline" onClick={() => update({ sources: draft.sources.filter((_, i) => i !== index) })}>{tr("bank-remove")}</Button></div>
         <div className="grid gap-3 md:grid-cols-3">
           <BankSelect label={tr("bank-table")} value={source.table_id} options={tableOptions} onChange={(table_id) => updateSource(index, { table_id, amount_column_id: "", date_column_id: "", reference_column_id: "", counterparty_column_id: "", account_column_id: "", currency_column_id: "", credit_column_id: "" })} />
           {([['amount_column_id', 'bank-amount'], ['credit_column_id', 'bank-credit-column'], ['date_column_id', 'bank-booking-date'], ['reference_column_id', 'bank-reference'], ['counterparty_column_id', 'bank-counterparty'], ['account_column_id', 'bank-account-link'], ['currency_column_id', 'bank-currency']] as const).filter(([key]) => key !== "credit_column_id" || source.flow === Flow.DebitCredit).map(([key, label]) =>

@@ -148,7 +148,7 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
         description: fields.description ?? "", quantity_unit: fields.quantity_unit ?? "", quantity: "0", value_accounting: moneyIn("0", accounting) } });
     }
   }
-  return <form className="rounded-lg border p-4" data-dirty={dirty ? "true" : "false"} onChange={() => setDirty(true)} onSubmit={(event) => { event.preventDefault(); void onSave(submit); }}>
+  return <form className="rounded-lg border p-4 max-sm:p-3" data-dirty={dirty ? "true" : "false"} onChange={() => setDirty(true)} onSubmit={(event) => { event.preventDefault(); void onSave(submit); }}>
     <h2 className="mb-4 flex items-center gap-1.5 font-semibold">{tr(`single-entry-editor-${editor.kind}`)}{editor.kind === "category" && <Hint id="single-entry-category-help" />}{editor.kind === "class" && <Hint id="single-entry-class-help" />}{editor.kind === "line" && <Hint id="single-entry-line-help" />}{editor.kind === "rule" && <Hint id="single-entry-rule-help" />}{editor.kind === "obligation" && !editor.obligation && <Hint id="single-entry-obligation-posting-help" />}{editor.kind === "revalue" && <Hint id={automatic ? "single-entry-revalue-automatic-help" : "single-entry-revalue-help"} />}</h2>
     <fieldset disabled={busy} className="grid gap-4 md:grid-cols-2">
       {editor.kind === "period" && <>{field("starts_on", "single-entry-start", { type: "date" })}{field("ends_on", "single-entry-end", { type: "date" })}</>}

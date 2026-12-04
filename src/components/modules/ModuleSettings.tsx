@@ -110,7 +110,7 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
             onChange={(event) => { setCurrency(event.target.value.toUpperCase()); setSaved(false); }} />
           {!configuration.accounting_currency && suggestedCurrency && /^[A-Z]{3}$/.test(suggestedCurrency) && <FeedbackAlert tone="info" descriptionClassName="space-y-2">
               <p>{tr("modules-blueprint-currency-hint", { currency: suggestedCurrency, profile: scope.profile_name })}</p>
-              <Button variant="outline" disabled={saving || modules.loading} onClick={() => { setCurrency(suggestedCurrency); setSaved(false); setError(""); }}>
+              <Button variant="outline" className="max-sm:h-auto max-sm:whitespace-normal" disabled={saving || modules.loading} onClick={() => { setCurrency(suggestedCurrency); setSaved(false); setError(""); }}>
                 {tr("modules-use-blueprint-currency", { currency: suggestedCurrency })}
               </Button>
             </FeedbackAlert>}
@@ -142,7 +142,7 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
                 {scope.kind === "profile" ? <>
                   <p>{tr(request.granted ? "modules-data-granted" : "modules-data-pending", { profile: scope.profile_name })}</p>
                   {!selected.includes(request.data_export.id.providing_module) && <p>{tr("modules-data-provider-required", { provider: moduleLabel(request.data_export.id.providing_module) })}</p>}
-                  <Button variant={request.granted ? "outline" : "default"}
+                  <Button variant={request.granted ? "outline" : "default"} className="max-sm:h-auto max-sm:whitespace-normal"
                     disabled={saving || modules.loading || !!modules.error || (!request.granted && !selected.includes(request.data_export.id.providing_module))}
                     onClick={() => void save([{ requesting_module: request.requesting_module, export_id: request.data_export.id,
                       decision: request.granted ? ModuleDataAccessDecision.Revoke : ModuleDataAccessDecision.Allow }])}>
@@ -154,7 +154,7 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
           ))}
         </div>
         {configuration.available_modules.length === 0 && <p className={uiText.help}>{tr("modules-none-available")}</p>}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-sm:flex-wrap">
           <Button disabled={!dirty || saving || modules.loading || !!modules.error} onClick={() => void save()}>{tr(saving ? "msg-working" : "modules-save")}</Button>
           <Hint id="modules-save-hint" />
           <RefreshButton label={tr("msg-refresh")} loading={saving || modules.loading} onRefresh={async () => { if (!await confirmDiscardUnsavedChanges(dirty)) return; setError(""); setSaved(false); modules.refresh(); }} />
