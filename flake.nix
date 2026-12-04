@@ -290,13 +290,20 @@
             };
           in
           {
-            android = pkgs.mkShell {
+            android = pkgs.mkShell ({
+              nativeBuildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+                pkgs.wrapGAppsHook3
+              ];
+
               packages = [
                 rustAndroid
                 androidSdk
                 pkgsAndroid.jdk21
                 (mkServeApk pkgs)
-              ] ++ commonPackages
+                pkgs.typst
+                pkgs.llvmPackages.clang
+                pkgs.llvmPackages.libclang.lib
+              ] ++ commonPackages ++ tauriLibraries
                 ++ pkgsAndroid.lib.optional emulatorSupport emulatorWrapper;
 
               ANDROID_HOME = androidSdkRoot;
@@ -305,23 +312,28 @@
               ANDROID_NDK_HOME = androidNdkHome;
               JAVA_HOME = pkgsAndroid.jdk21.home;
               PROTOC = "${pkgs.protobuf}/bin/protoc";
+              PKG_CONFIG_PATH = pkgs.lib.makeSearchPathOutput "dev" "lib/pkgconfig" tauriLibraries;
+              LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
               # Skip massive DWARF debug info in Android debug Rust builds so dev APKs stay small and link fast.
               CARGO_PROFILE_DEV_DEBUG = "0";
 
               shellHook = ''
                 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/${androidBuildToolsVersion}:$PATH"
+                ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+                  export XDG_DATA_DIRS="''${GSETTINGS_SCHEMAS_PATH}:''${XDG_DATA_DIRS:-}"
+                ''}
                 case " ''${GRADLE_OPTS:-} " in
                   *"android.builder.sdkDownload=false"*) ;;
                   *) export GRADLE_OPTS="${gradleFlags}''${GRADLE_OPTS:+ $GRADLE_OPTS}" ;;
                 esac
 
-                echo "komp_ac Tauri Android development shell"
+                echo "komp_ac Tauri Desktop + Android development shell"
                 echo "  ANDROID_HOME = $ANDROID_HOME"
                 echo "  NDK_HOME     = $NDK_HOME"
                 echo "  JAVA_HOME    = $JAVA_HOME"
-                echo "Run: yarn install && yarn tauri android init"
-                echo "APK: yarn tauri android build --apk --target aarch64"
-                echo "All: yarn tauri android build --apk"
+                echo "Desktop: yarn cache clean && yarn install && yarn tauri dev"
+                echo "APK: yarn tauri android build --debug --apk --target aarch64"
+                echo "Release APK: yarn tauri android build --apk --target aarch64"
                 echo "Phone: serve-apk  # serves APK on wt0:50052 via miniserve (--release)"
                 ${pkgsAndroid.lib.optionalString emulatorSupport ''
                   export PATH="$ANDROID_HOME/cmdline-tools/${androidCmdLineToolsVersion}/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH:$ANDROID_HOME/emulator"
@@ -362,7 +374,18 @@
                   echo "Install: adb install src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk"
                 ''}
               '';
-            };
+            } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
+              let
+                hostTarget = builtins.replaceStrings [ "-" ] [ "_" ] pkgs.stdenv.hostPlatform.rust.rustcTarget;
+              in
+              {
+                # Scope host C/C++ linker to the Linux target so Android NDK cross-compiles aren't overridden.
+                "CC_${hostTarget}" = "${pkgs.llvmPackages.clang}/bin/clang";
+                "CXX_${hostTarget}" = "${pkgs.llvmPackages.clang}/bin/clang++";
+                "CARGO_TARGET_${pkgs.lib.toUpper hostTarget}_LINKER" = "${pkgs.llvmPackages.clang}/bin/clang";
+                LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath tauriLibraries;
+              }
+            ));
           }
         )
       );
