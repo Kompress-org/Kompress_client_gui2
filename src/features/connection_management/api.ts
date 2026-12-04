@@ -22,6 +22,8 @@ export const connectionsApi = {
   connect: createConnectionOpener(() => invoke<ConnectReply>("connect_saved", { intent: "startup" })),
   retry: createConnectionOpener(() => invoke<ConnectReply>("connect_saved", { intent: "retry" })),
   test: (id: string) => invoke<void>("test_saved_connection", { id }),
+  /** Passive reachability check that does not block connection switches while in flight. */
+  probe: (id: string) => rawInvoke<void>("test_saved_connection", { id }),
   detectLocal: () => invoke<Connection>("detect_local_connection"),
   trustIdentity: (id: string, expected: string, actual: string, endpoint: string) => invoke<void>("trust_server_identity", { id, expected, actual, endpoint }),
   active: () => invoke<Connection | null>("active_connection"),
@@ -35,6 +37,7 @@ export const connectionsApi = {
   sessions: (userId?: string) => invoke<DeviceSession[]>("device_sessions", { userId }),
   revoke: (id: string) => invoke<void>("revoke_device_session", { id }),
   revokeAll: () => invoke<void>("revoke_all_device_sessions"),
+  selectUnauthenticated: (id: string) => invoke<string>("select_connection", { id }),
   async select(id: string) {
     return switchSavedConnection({
       check: async () => {
