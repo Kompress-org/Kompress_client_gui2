@@ -731,7 +731,7 @@ export default function PrintPage() {
             )}
             {pdfUrl && (
               <div className="overflow-hidden rounded-lg border bg-muted">
-                <object data={pdfUrl} type="application/pdf" className="h-[clamp(28rem,60vh,50rem)] w-full">
+                <object data={pdfUrl} type="application/pdf" className="h-[clamp(28rem,60vh,50rem)] w-full max-sm:h-[70dvh]">
                   <p className="p-4 text-sm text-muted-foreground">
                     {tr("print-invoice-preview-unavailable")}
                   </p>

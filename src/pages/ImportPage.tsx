@@ -744,7 +744,7 @@ export default function ImportPage() {
                           onClick={() => assignSources(orderedSelectedSources, index)}
                           onDragOver={allowSourceDrop}
                           onDrop={(event) => dropSources(event, index)}
-                          className={`grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_2rem] items-center gap-x-2 gap-y-1 rounded-md border px-2 py-1 ${chosen ? "border-ring" : ""}`}
+                          className={`grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_2rem] items-center gap-x-2 gap-y-1 rounded-md border px-2 py-1 max-sm:grid-cols-[2rem_minmax(0,1fr)_2rem] ${chosen ? "border-ring" : ""}`}
                         >
                           <Button
                             type="button"
@@ -794,7 +794,7 @@ export default function ImportPage() {
                               )}
                             </div>
                           </div>
-                          <div className="flex min-w-0 items-center gap-2" onClick={(event) => event.stopPropagation()}>
+                          <div className="flex min-w-0 items-center gap-2 max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2" onClick={(event) => event.stopPropagation()}>
                             <Select
                               value={chosen == null ? "unmapped" : String(chosen)}
                               onValueChange={(value) => setDestination(destination.key, value)}
@@ -820,7 +820,7 @@ export default function ImportPage() {
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8"
+                            className="h-8 w-8 max-sm:col-start-3 max-sm:row-start-1"
                             title={tr("import-clear-mapping")}
                             aria-label={tr("import-clear-mapping")}
                             disabled={chosen == null}
@@ -828,7 +828,7 @@ export default function ImportPage() {
                           >
                             <X />
                           </Button>
-                          <div id={`import-options-${destination.key}`} hidden={!expanded} className={`col-span-4 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 ${expanded ? "flex" : "hidden"}`} onClick={(event) => event.stopPropagation()}>
+                          <div id={`import-options-${destination.key}`} hidden={!expanded} className={`col-span-4 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:col-span-3 ${expanded ? "flex" : "hidden"}`} onClick={(event) => event.stopPropagation()}>
                             <label className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs" title={tr("import-use-default-value")}>
                               <Checkbox
                                 className="shrink-0"
@@ -909,7 +909,7 @@ export default function ImportPage() {
                     <Select value={rowOrder.kind} disabled={busy} onValueChange={(value) => {
                       if (value === "file" || value === "reversed") changeRowOrder({ kind: value });
                     }}>
-                      <SelectTrigger id="import-row-order" className="w-56">
+                      <SelectTrigger id="import-row-order" className="w-56 max-sm:w-full">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

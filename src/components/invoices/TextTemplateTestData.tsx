@@ -70,12 +70,12 @@ export function TextTemplateTestData(props: Props) {
       return (
         <div key={key} className="space-y-2">
           <div className="font-mono">{key}</div>
-          <div className="space-y-2 pl-4">
-            {columns.length > 0 && <div className="grid gap-2 pr-10" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}>{columns.map((field) => <label key={field.path} htmlFor={`${id}-${field.path}`} className="truncate font-mono text-muted-foreground">{field.label}</label>)}</div>}
+          <div className="space-y-2 pl-4 max-sm:pl-2">
+            {columns.length > 0 && <div className="grid gap-2 pr-10 max-sm:hidden" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}>{columns.map((field) => <label key={field.path} htmlFor={`${id}-${field.path}`} className="truncate font-mono text-muted-foreground">{field.label}</label>)}</div>}
             {child.map((row, index) => (
               <div key={index} className="space-y-2">
                 <div className="flex items-center gap-2">
-                  <div className="grid min-w-0 flex-1 gap-2" style={{ gridTemplateColumns: `repeat(${Math.max(1, columns.length)}, minmax(0, 1fr))` }}>{fields(row, `${childPath}/${index}`, listSchema).map((field) => <div key={field.path}>{input(field)}</div>)}</div>
+                  <div className="grid min-w-0 flex-1 gap-2 max-sm:grid-cols-[repeat(auto-fill,minmax(7rem,1fr))]!" style={{ gridTemplateColumns: `repeat(${Math.max(1, columns.length)}, minmax(0, 1fr))` }}>{fields(row, `${childPath}/${index}`, listSchema).map((field) => <div key={field.path} className="min-w-0"><label htmlFor={`${id}-${field.path}`} className="mb-1 hidden truncate font-mono text-xs text-muted-foreground max-sm:block">{field.label}</label>{input(field)}</div>)}</div>
                   <Button type="button" variant="ghost" size="icon-sm" disabled={props.disabled} aria-label={`− ${key} ${index + 1}`} onClick={() => remove(listSchema, index)}>×</Button>
                 </div>
                 {lists(row, `${childPath}/${index}`, listSchema)}
@@ -88,11 +88,11 @@ export function TextTemplateTestData(props: Props) {
     });
   };
   return (
-    <section className="space-y-3 rounded-lg border p-4 text-sm">
+    <section className="space-y-3 rounded-lg border p-4 text-sm max-sm:p-3">
       <h3 className="font-semibold">{tr("text-template-test-data-heading")}</h3>
       <div className="grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
         {tables.map((table) => <div key={table} className="contents"><label htmlFor={`${id}-table-${table}`} className="font-mono">{table}</label><div className="flex items-center gap-2"><span>{tr("text-template-row")}</span><Input id={`${id}-table-${table}`} type="number" min={1} step={1} className="h-8 w-20 text-sm" disabled={props.disabled} value={props.positions[table] ?? 1} onChange={(event) => { const value = Number(event.target.value); if (Number.isSafeInteger(value) && value >= 1) props.setPositions((current) => ({ ...current, [table]: value })); }} /></div></div>)}
-        {fields(sample, "", "").map((field) => <div key={field.path} className="contents"><label htmlFor={`${id}-${field.path}`} className="font-mono">{field.label}</label>{input(field)}</div>)}
+        {fields(sample, "", "").map((field) => <div key={field.path} className="contents"><label htmlFor={`${id}-${field.path}`} className="font-mono max-sm:break-all">{field.label}</label>{input(field)}</div>)}
       </div>
       {lists(sample)}
     </section>

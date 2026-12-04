@@ -232,7 +232,7 @@ function OperationCard({ operation }: { operation: Operation }) {
           </div>
         )}
         {operation.output && (
-          <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">
+          <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs max-md:[overflow-wrap:anywhere]">
             {translateSystemMessage(operation.output)}
           </pre>
         )}
@@ -603,7 +603,7 @@ export default function ServerPage() {
                       <div>{tr("server-companies-data-date")}: {feed.data_date ? formatTemporal(feed.data_date) : "—"}</div>
                       <div>{tr("server-companies-last-success")}: {feed.succeeded_at ? formatLocalDateTime(feed.succeeded_at) : "—"}</div>
                       <div>{tr("server-companies-last-failure")}: {feed.failed_at ? formatLocalDateTime(feed.failed_at) : "—"}</div>
-                      {feed.error && <pre className="whitespace-pre-wrap break-words">{feed.error}</pre>}
+                      {feed.error && <pre className="whitespace-pre-wrap break-words max-md:[overflow-wrap:anywhere]">{feed.error}</pre>}
                       <div>{tr(feed.feed === "rpo" ? "server-companies-records" : "server-companies-items", { count: feed.records })}</div>
                       <div>{tr(feed.feed === "rpo" ? "server-companies-search" : "server-companies-lookup", { count: feed.lookup_rows })}</div>
                       {feed.feed === "rpo" ? <>
@@ -636,7 +636,7 @@ export default function ServerPage() {
                       {feed.feed === "cz_changes" && <div>{tr("server-companies-last-batch")}: {feed.last_batch ?? "—"}</div>}
                       <div>{tr("server-companies-last-success")}: {feed.succeeded_at ? formatLocalDateTime(feed.succeeded_at) : "—"}</div>
                       <div>{tr("server-companies-last-failure")}: {feed.failed_at ? formatLocalDateTime(feed.failed_at) : "—"}</div>
-                      {feed.error && <pre className="whitespace-pre-wrap break-words">{feed.error}</pre>}
+                      {feed.error && <pre className="whitespace-pre-wrap break-words max-md:[overflow-wrap:anywhere]">{feed.error}</pre>}
                       {feed.feed === "cz_file" && <>
                         <div>{tr("server-companies-records", { count: feed.records })}</div>
                         <div>{tr("server-companies-search", { count: feed.lookup_rows })}</div>
@@ -679,7 +679,7 @@ export default function ServerPage() {
                                 }
                               )}
                             </div>
-                            <pre className="mt-2 overflow-auto whitespace-pre-wrap break-words">
+                            <pre className="mt-2 overflow-auto whitespace-pre-wrap break-words max-md:[overflow-wrap:anywhere]">
                               {searchError.last_error}
                             </pre>
                           </div>
@@ -776,7 +776,7 @@ export default function ServerPage() {
                     className="flex flex-wrap gap-3 rounded-md border p-3 sm:items-center"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="font-medium">{database.database_name}</div>
+                      <div className="font-medium max-md:break-all">{database.database_name}</div>
                       <div className={uiText.hint}>
                         {tr("server-migration-counts", { applied: database.applied_migrations, pending: database.pending_migrations })}
                         {" · "}
@@ -896,7 +896,7 @@ export default function ServerPage() {
                   <CardTitle className="text-base">{uiMessage("ui-final-3879165d72a5")}</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">
+                  <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs max-md:[overflow-wrap:anywhere]">
                     {translateSystemMessage(health.backup_output)}
                   </pre>
                 </CardContent>

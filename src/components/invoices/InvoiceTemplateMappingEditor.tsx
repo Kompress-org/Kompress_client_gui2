@@ -232,7 +232,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                             if (!props.busy && draggedSource) selectFieldSource(binding.fieldPath, draggedSource.table, draggedSource.column);
                             setDraggedSource(null);
                           }}
-                          className={`${mappingStyles.destinationRow} ${mapped || binding.moduleRole ? "border-ring" : ""}`}
+                          className={`${mappingStyles.destinationRow} max-sm:grid-cols-[minmax(0,1fr)_2rem] ${mapped || binding.moduleRole ? "border-ring" : ""}`}
                         >
                           <Button
                             type="button"
@@ -246,7 +246,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                           >
                             <code className="block min-w-0 truncate text-xs">{binding.fieldPath}</code>
                           </Button>
-                          <div className="flex min-w-0 items-center gap-2">
+                          <div className="flex min-w-0 items-center gap-2 max-sm:col-span-2 max-sm:row-start-2">
                             <Select
                               value={mapped ? `source:${selectedOption}` : binding.moduleRole ? `module:${binding.moduleRole.module_id}:${binding.moduleRole.name}` : ""}
                               disabled={props.busy}
@@ -274,7 +274,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8"
+                            className="h-8 w-8 max-sm:col-start-2 max-sm:row-start-1"
                             title={tr("invoice-mapping-clear-field")}
                             aria-label={tr("invoice-mapping-clear-field")}
                             disabled={props.busy || (!mapped && !binding.moduleRole)}

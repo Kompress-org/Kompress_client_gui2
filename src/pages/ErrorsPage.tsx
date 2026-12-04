@@ -177,8 +177,8 @@ export default function ErrorsPage() {
           </form>
           {lookupError && <ErrorAlert>{lookupError}</ErrorAlert>}
           {lookup && <div>
-            <p className="mb-2 font-mono text-xs">{lookup.reference_id}</p>
-            <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md border p-3 text-xs">{lookup.detail}</pre>
+            <p className="mb-2 font-mono text-xs max-md:break-all">{lookup.reference_id}</p>
+            <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md border p-3 text-xs max-md:[overflow-wrap:anywhere]">{lookup.detail}</pre>
           </div>}
         </CardContent>
       </Card>
@@ -302,18 +302,18 @@ export default function ErrorsPage() {
                         <TableCell>
                           {formatLocalDateTime(entry.occurred_at)}
                         </TableCell>
-                        <TableCell className="font-mono text-xs">{entry.reference_id}</TableCell>
+                        <TableCell className="font-mono text-xs max-md:break-all">{entry.reference_id}</TableCell>
                         <TableCell>{entry.username || "—"}</TableCell>
-                        <TableCell className="font-mono text-xs">{entry.grpc_method || "—"}</TableCell>
+                        <TableCell className="font-mono text-xs max-md:break-all">{entry.grpc_method || "—"}</TableCell>
                       </TableRow>
                       {open && (
                         <TableRow>
-                          <TableCell colSpan={5} className="whitespace-normal bg-muted p-4">
+                          <TableCell colSpan={5} className="whitespace-normal bg-muted p-4 max-sm:p-3">
                             <div className="layout-fields mb-2 grid gap-1 text-xs text-muted-foreground">
                               <div>
                                 <span className="font-medium text-foreground">{t("errors-user-id")}:</span>
                                 {" "}
-                                <span className="font-mono">{entry.user_id || "—"}</span>
+                                <span className="font-mono max-md:break-all">{entry.user_id || "—"}</span>
                               </div>
                               <div>
                                 <span className="font-medium text-foreground">
@@ -321,11 +321,11 @@ export default function ErrorsPage() {
                                   :
                                 </span>
                                 {" "}
-                                <span className="font-mono">{entry.reference_id}</span>
+                                <span className="font-mono max-md:break-all">{entry.reference_id}</span>
                               </div>
                             </div>
                             <div className="mb-1 text-xs font-medium">{t("errors-detail")}</div>
-                            <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-background p-3 text-xs">
+                            <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-background p-3 text-xs max-md:[overflow-wrap:anywhere]">
                               {entry.detail}
                             </pre>
                           </TableCell>
