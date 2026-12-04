@@ -707,6 +707,7 @@ record-search-rows = Rows
 record-search-links-to = Links to
 record-search-linked-from = Linked from
 record-search-newest-rows = Newest rows
+record-search-open-number = Open record { $number }
 gui-search-workspace = Search workspace…
 gui-k-2 = k
 gui-collapsed = : collapsed ?

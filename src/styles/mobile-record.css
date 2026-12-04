@@ -306,6 +306,17 @@
   }
 }
 
+/* Search panel on narrow phones: a column no taller than the space the keyboard leaves,
+   where only the result list scrolls (RecordSearch lets the list take the free height). */
+@media (max-width: 47.9375rem) {
+  .record-page .record-search-panel:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    max-height: min(100%, calc(var(--visual-viewport-height, 100dvh) - 1rem));
+    overflow: hidden;
+  }
+}
+
 /* Field list on narrow phones: labels above values, origin tags wrapping instead of
    clipping, and room to scroll the edited field clear of the on-screen keyboard. */
 @media (max-width: 47.9375rem) {

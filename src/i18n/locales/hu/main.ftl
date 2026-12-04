@@ -654,6 +654,7 @@ record-search-rows = Sorok
 record-search-links-to = Hivatkozik
 record-search-linked-from = Hivatkoznak rá
 record-search-newest-rows = Legújabb sorok
+record-search-open-number = Rekord megnyitása: { $number }
 gui-search-workspace = Keresés a munkaterületen…
 gui-k-2 = k
 gui-collapsed = : összecsukva ?

@@ -3972,7 +3972,7 @@ export default function RecordPage({ routeActive = true }: { routeActive?: boole
       }}>
         {/* On phones the panel can cover the whole page, leaving no backdrop to tap. */}
         <div className="pointer-events-none sticky top-0 z-10 flex h-0 justify-end md:hidden">
-          <Button type="button" variant="ghost" size="icon" className="pointer-events-auto -mt-1 -mr-1" aria-label={tr("common-dismiss")} title={tr("common-dismiss")} onClick={() => setSearchOpen(false)}>
+          <Button type="button" variant="ghost" size="icon" className="pointer-events-auto -mt-1 -mr-1 [@media(pointer:coarse)]:size-11" aria-label={tr("common-dismiss")} title={tr("common-dismiss")} onClick={() => setSearchOpen(false)}>
             <X />
           </Button>
         </div>

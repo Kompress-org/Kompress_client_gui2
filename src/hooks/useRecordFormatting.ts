@@ -14,10 +14,13 @@ export function useRecordFormatting(profile: string) {
     const type = tables.find((item) => item.name === table)?.columns?.find((item) => item.name === column)?.field_type ?? "text";
     return formatFieldValue(value, type);
   };
+  /** The columns a search hit's display values come from. */
+  const displayColumns = (hit: any, table = hit.table_name ?? hit.tableName ?? ""): string[] =>
+    hit.row_display_columns ?? hit.rowDisplayColumns ?? tables.find((item) => item.name === table)?.row_display_columns ?? [];
   /** A search hit's display columns, each formatted for its column type. */
   const labelParts = (hit: any, table = hit.table_name ?? hit.tableName ?? "") => {
     const values: string[] = hit.row_display_values ?? hit.rowDisplayValues ?? [];
-    const columns: string[] = hit.row_display_columns ?? hit.rowDisplayColumns ?? tables.find((item) => item.name === table)?.row_display_columns ?? [];
+    const columns = displayColumns(hit, table);
     return values.map((value, index) => field(table, columns[index], String(value)));
   };
   const label = (hit: any, fallback: string, table = hit.table_name ?? hit.tableName ?? "") => {
@@ -25,5 +28,5 @@ export function useRecordFormatting(profile: string) {
     return parts.length ? parts.join(" · ") : fallback;
   };
   const columns = (table: string) => tables.find((item) => item.name === table)?.columns?.map((column) => column.name) ?? [];
-  return { field, label, labelParts, columns };
+  return { field, label, labelParts, displayColumns, columns };
 }

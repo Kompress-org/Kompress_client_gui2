@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, Table2 } from "lucide-react";
+import { ArrowRight, ChevronRight, Search, Table2, X } from "lucide-react";
 import { directRecordNumber, recordIdFromResponse } from "@/lib/forms/openExactRecord";
 import { assessSearchHit, responseMatchesSearchHit, type SearchHitAssessment } from "@/lib/forms/searchHit";
 import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
@@ -26,6 +26,8 @@ export type SearchOpenKind = "table" | "record";
 type TableResult = { name: string; profile: string; error: string; linksTo: string[] };
 // Newest rows shown for the selected table, so a table is recognised by what it holds.
 const TABLE_SAMPLE_ROWS = 8;
+// On phones a result's second line also shows this many filled columns beyond its display values.
+const PHONE_SNIPPET_FIELDS = 2;
 export type SearchQuery = { profile: string; query: string; table: string; fields: SearchField[] };
 type SearchResult = {
   key: string;
@@ -170,6 +172,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     return () => clearTimeout(timer);
   }, [open, mode, selectedResult, session, catalogProfile]);
   const selectedContent = selectedResult ? hitContent(selectedResult.raw) : {};
+  const resultContents = useMemo(() => new Map(results.map((result) => [result.key, hitContent(result.raw)])), [results]);
   // Columns in the table's order, like the form; before the schema arrives, the hit's own keys.
   const schemaColumns = selectedResult ? recordFormatting.columns(selectedResult.table_name) : [];
   const previewColumns = schemaColumns.length
@@ -450,22 +453,47 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     }
   }
 
+  // On phones the preview pane is hidden, so a result shows its first display value as a title and
+  // the other display values, plus a few more filled columns, on a second line.
+  function phoneResultCard(result: SearchResult, fallback: string) {
+    const table = result.table_name;
+    const parts = recordFormatting.labelParts(result.raw, table).filter(Boolean);
+    const content = resultContents.get(result.key) ?? {};
+    const shown = new Set(recordFormatting.displayColumns(result.raw, table));
+    const schema = recordFormatting.columns(table);
+    const extra = (schema.length ? schema.filter((column) => column in content) : Object.keys(content).sort())
+      .filter((column) => column !== "id" && !shown.has(column) && content[column])
+      .map((column) => recordFormatting.field(table, column, content[column]))
+      .filter(Boolean)
+      .slice(0, PHONE_SNIPPET_FIELDS);
+    return { title: parts[0] ?? fallback, detail: [...parts.slice(1), ...extra].join(" · ") };
+  }
+
+  // A table's newest row on phones: its first filled column as a title, the next few under it.
+  function phoneSampleRow(hit: SearchHit) {
+    const content = hitContent(hit);
+    const values = sampleColumns.map((column) => formatFieldValue(content[column.name] ?? "", column.fieldType)).filter(Boolean);
+    return { title: values[0] ?? `#${String(hit.id)}`, detail: values.slice(1, 4).join(" · ") };
+  }
+
+  const navigationNumber = mode === "data" ? directRecordNumber(q) : null;
+
   return (
-    <div className="space-y-4" data-record-search>
-      <div role="group" className="inline-flex rounded-md border bg-muted p-0.5" aria-label={tr("record-search-mode-label")}>
-        <Button type="button" size="sm" variant={mode === "tables" ? "default" : "ghost"} aria-pressed={mode === "tables"} onClick={() => changeMode("tables")}>
+    <div className="space-y-4 max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col" data-record-search>
+      <div role="group" className="inline-flex rounded-md border bg-muted p-0.5 max-md:self-start" aria-label={tr("record-search-mode-label")}>
+        <Button type="button" size="sm" variant={mode === "tables" ? "default" : "ghost"} aria-pressed={mode === "tables"} className="[@media(pointer:coarse)]:min-h-11" onClick={() => changeMode("tables")}>
           <Table2 />
           {tr("record-search-tables")}
         </Button>
-        <Button type="button" size="sm" variant={mode === "data" ? "default" : "ghost"} aria-pressed={mode === "data"} onClick={() => changeMode("data")}>
+        <Button type="button" size="sm" variant={mode === "data" ? "default" : "ghost"} aria-pressed={mode === "data"} className="[@media(pointer:coarse)]:min-h-11" onClick={() => changeMode("data")}>
           <Search />
           {tr("record-search-data")}
         </Button>
       </div>
       {mode === "tables" ? (
-        <div className="space-y-2">
+        <div className="space-y-2 max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col">
           <div className="relative min-w-0">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground max-md:top-1/2 max-md:-translate-y-1/2" />
             <Input
               ref={tableInputRef}
               value={tableQuery}
@@ -473,7 +501,9 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
               onKeyDown={handleTableKeyDown}
               placeholder={tr("gui-filter-tables")}
               aria-label={tr("record-search-tables")}
-              className="pl-9"
+              className="pl-9 max-md:h-11 max-md:text-[max(1rem,16px)]"
+              autoComplete="off"
+              enterKeyHint="go"
               role="combobox"
               aria-autocomplete="list"
               aria-expanded={!tableLoading && visibleTables.length > 0}
@@ -489,13 +519,13 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
               </Button>
             </p>
           )}
-          <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col">
             <div
               id={`${resultsId}-tables`}
               role="listbox"
               aria-label={tr("record-search-tables")}
               aria-busy={tableLoading}
-              className="max-h-[min(60dvh,560px)] overflow-y-auto overscroll-contain rounded-md border"
+              className="max-h-[min(60dvh,560px)] overflow-y-auto overscroll-contain rounded-md border max-md:max-h-none max-md:min-h-0 max-md:flex-1"
             >
               {!tableLoading && visibleTables.map((table, index) => (
                 <div
@@ -505,10 +535,17 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                   aria-selected={tableCurrent === index}
                   onMouseEnter={() => setTableHighlight(index)}
                   onClick={() => void openTable(table)}
-                  className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm max-md:py-2.5 ${tableCurrent === index ? "bg-accent text-accent-foreground" : ""}`}
+                  className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:flex-col max-md:items-stretch max-md:justify-center max-md:gap-0.5 max-md:py-2.5 max-md:active:bg-accent ${tableCurrent === index ? "bg-accent text-accent-foreground" : ""}`}
                 >
-                  <span className="min-w-0 flex-1 truncate" title={table.name}>{table.name}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground">{table.profile}</span>
+                  <span className="min-w-0 flex-1 truncate max-md:flex-none max-md:whitespace-normal max-md:font-medium max-md:[overflow-wrap:anywhere]" title={table.name}>{table.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground max-md:hidden">{table.profile}</span>
+                  <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere] md:hidden">
+                    {[
+                      table.profile,
+                      tableCurrent === index && tableRowCount !== null ? `${tr("record-search-rows")}: ${tableRowCount}` : "",
+                      table.linksTo.length ? `${tr("record-search-links-to")}: ${table.linksTo.join(", ")}` : "",
+                    ].filter(Boolean).join(" · ")}
+                  </span>
                 </div>
               ))}
               {(tableLoading || !visibleTables.length) && (
@@ -573,13 +610,38 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                 {showPreviewLoading && <p className="text-muted-foreground">{tr("common-loading")}</p>}
               </div>
             )}
+            {/* Phones have no preview pane: the selected table's newest rows fold under the list instead. */}
+            {!tableLoading && selectedTable && sampleRows && sampleRows.length > 0 && (
+              <details className="group shrink-0 rounded-md border text-sm md:hidden">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 active:bg-accent [&::-webkit-details-marker]:hidden">
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
+                  <span className="min-w-0 flex-1 truncate">{tr("record-search-newest-rows")} · {selectedTable.name}</span>
+                </summary>
+                <div className="max-h-[min(40dvh,18rem)] overflow-y-auto overscroll-contain border-t">
+                  {sampleRows.map((hit, index) => {
+                    const row = phoneSampleRow(hit);
+                    return (
+                      <button
+                        key={`${String(hit.id)}:${index}`}
+                        type="button"
+                        className="flex min-h-12 w-full min-w-0 flex-col justify-center gap-0.5 border-b px-3 py-2.5 text-left last:border-b-0 active:bg-accent"
+                        onClick={() => openSampleRow(selectedTable, hit)}
+                      >
+                        <span className="w-full truncate font-medium">{row.title}</span>
+                        {row.detail && <span className="line-clamp-2 w-full text-xs text-muted-foreground [overflow-wrap:anywhere]">{row.detail}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </details>
+            )}
           </div>
         </div>
       ) : (
-        <div className="space-y-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <div className="relative min-w-0 flex-1">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+        <div className="space-y-2 max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col">
+          <div className="flex min-w-0 items-center gap-2 max-md:flex-wrap">
+            <div className="relative min-w-0 flex-1 max-md:basis-full">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground max-md:top-1/2 max-md:-translate-y-1/2" />
               <Input
                 ref={inputRef}
                 aria-label={tr("nav-search")}
@@ -587,7 +649,9 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                 onChange={(e) => setQ(e.target.value)}
                 placeholder={tr("gui-search-e-g-acme-status-active-or-6")}
                 onKeyDown={handleSearchKeyDown}
-                className="pl-9"
+                className={`pl-9 max-md:h-11 max-md:text-[max(1rem,16px)] ${q ? "max-md:pr-11" : ""}`}
+                autoComplete="off"
+                enterKeyHint="search"
                 role="combobox"
                 aria-autocomplete="list"
                 aria-expanded={results.length > 0}
@@ -595,6 +659,19 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                 aria-activedescendant={current === null ? undefined : `${resultsId}-result-${current}`}
                 aria-describedby={`${resultsId}-selection-status`}
               />
+              {q && (
+                <button
+                  type="button"
+                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-md text-muted-foreground active:bg-accent md:hidden"
+                  aria-label={tr("record-columns-clear-search")}
+                  title={tr("record-columns-clear-search")}
+                  // Keeps the input focused, so the keyboard stays up.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => { setQ(""); inputRef.current?.focus(); }}
+                >
+                  <X className="size-4" />
+                </button>
+              )}
               <p id={`${resultsId}-selection-status`} className="sr-only" aria-live="polite">
                 {current === null
                   ? ""
@@ -616,7 +693,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                 clearDataResults();
               }}
             >
-              <SelectTrigger className="w-auto max-w-[40%]" aria-label={tr("record-search-scope")} disabled={catalogLoading}>
+              <SelectTrigger className="w-auto max-w-[40%] max-md:min-w-0 max-md:max-w-none max-md:flex-1 [@media(pointer:coarse)]:min-h-11" aria-label={tr("record-search-scope")} disabled={catalogLoading}>
                 <SelectValue placeholder={tr("grants-label-all-tables")} />
               </SelectTrigger>
               <SelectContent data-record-search>
@@ -627,7 +704,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
               </SelectContent>
             </Select>
             {results.length > 0 && submittedSearch && (submittedSearch.query || submittedSearch.fields.length > 0) && submittedSearch.table === narrowTable && (
-              <Button type="button" size="sm" variant="ghost" onClick={() => onNarrow({ query: submittedSearch.query, fields: submittedSearch.fields })}>
+              <Button type="button" size="sm" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" onClick={() => onNarrow({ query: submittedSearch.query, fields: submittedSearch.fields })}>
                 {tr("record-search-show-only")}
               </Button>
             )}
@@ -652,13 +729,25 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
               </Button>
             </p>
           )}
-          <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          {navigationNumber && (
+            // Phones have no Enter key hint for `:number`, so opening it is a row of its own.
+            <button
+              type="button"
+              className="flex min-h-12 w-full shrink-0 items-center gap-2 rounded-md border px-3 py-2.5 text-left text-sm font-medium active:bg-accent md:hidden"
+              onClick={() => void openNavigationNumber(navigationNumber)}
+            >
+              <ArrowRight className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{tr("record-search-open-number", { number: navigationNumber })}</span>
+              {tableFilter !== "__all__" && <span className="shrink-0 font-mono text-xs text-muted-foreground">{tableFilter}</span>}
+            </button>
+          )}
+          <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col">
             <div
               id={`${resultsId}-results`}
               role="listbox"
               aria-label={tr("gui-search-results")}
               aria-busy={loading}
-              className="max-h-[min(60dvh,560px)] overflow-y-auto overscroll-contain rounded-md border"
+              className="max-h-[min(60dvh,560px)] overflow-y-auto overscroll-contain rounded-md border max-md:max-h-none max-md:min-h-0 max-md:flex-1"
               onScroll={(event) => {
                 const list = event.currentTarget;
                 if (list.scrollTop + list.clientHeight >= list.scrollHeight - 80) loadMoreNear(results.length);
@@ -667,6 +756,14 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
               {results.map((r, index) => {
                 const label = recordFormatting.label(r.raw, r.label, r.table_name);
                 const stale = r.stale || r.assessment.kind === "stale";
+                const card = phoneResultCard(r, label);
+                const status = validatingKey === r.key
+                  ? <span className="shrink-0 text-xs text-muted-foreground">{tr("msg-checking")}</span>
+                  : (stale || r.assessment.kind === "saved_version") && (
+                    <Badge variant={stale ? "destructive" : "secondary"} className="shrink-0 text-xs">
+                      {r.stale ? tr("msg-stale-unavailable") : r.assessment.label}
+                    </Badge>
+                  );
                 return (
                   <div
                     key={r.key}
@@ -675,17 +772,23 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                     aria-selected={current === index}
                     onMouseEnter={() => setHighlightedIndex(index)}
                     onClick={() => void openResult(r)}
-                    className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm max-md:py-2.5 ${current === index ? "bg-accent text-accent-foreground" : ""}`}
+                    className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:items-center max-md:border-b max-md:py-2.5 max-md:last:border-b-0 max-md:active:bg-accent ${current === index ? "bg-accent text-accent-foreground" : ""}`}
                   >
-                    <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
-                    {tableFilter === "__all__" && <span className="shrink-0 font-mono text-xs text-muted-foreground">{r.table_name}</span>}
-                    {validatingKey === r.key
-                      ? <span className="shrink-0 text-xs text-muted-foreground">{tr("msg-checking")}</span>
-                      : (stale || r.assessment.kind === "saved_version") && (
-                        <Badge variant={stale ? "destructive" : "secondary"} className="shrink-0 text-xs">
-                          {r.stale ? tr("msg-stale-unavailable") : r.assessment.label}
-                        </Badge>
-                      )}
+                    <div className="contents max-md:hidden">
+                      <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
+                      {tableFilter === "__all__" && <span className="shrink-0 font-mono text-xs text-muted-foreground">{r.table_name}</span>}
+                      {status}
+                    </div>
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5 md:hidden">
+                      <div className="flex min-w-0 items-baseline gap-2">
+                        <span className="min-w-0 flex-1 truncate font-medium">{card.title}</span>
+                        {tableFilter === "__all__"
+                          ? <span className="max-w-[40%] shrink-0 truncate rounded bg-muted px-1.5 font-mono text-xs text-muted-foreground">{r.table_name}</span>
+                          : r.assessment.id && <span className="shrink-0 font-mono text-xs text-muted-foreground">#{r.assessment.id}</span>}
+                        {status}
+                      </div>
+                      {card.detail && <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{card.detail}</span>}
+                    </div>
                   </div>
                 );
               })}

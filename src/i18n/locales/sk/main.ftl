@@ -707,6 +707,7 @@ record-search-rows = Riadky
 record-search-links-to = Odkazuje na
 record-search-linked-from = Odkazujú sem
 record-search-newest-rows = Najnovšie riadky
+record-search-open-number = Otvoriť záznam { $number }
 gui-search-workspace = Hľadať v pracovnom priestore…
 gui-k-2 = k
 gui-collapsed = : collapsed ?
