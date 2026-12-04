@@ -4,9 +4,10 @@
    the two stylesheets load in.
 
    The media list matches RECORD_PHONE_MEDIA in pages/RecordPage.tsx: portrait
-   phones, and landscape phones whose height leaves no room for two stacked panes. */
+   phones, and landscape phones (up to 60rem wide, e.g. 932px Pro Max models)
+   whose height leaves no room for two stacked panes. */
 
-@media (max-width: 47.9375rem), (max-width: 52.5rem) and (max-height: 30rem) and (pointer: coarse) {
+@media (max-width: 47.9375rem), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse) {
   /* Top line: title, column menu and record navigation share one row; the carry
      notice and the filter chip move to their own row instead of squeezing the title. */
   .record-page .record-topline {
@@ -67,7 +68,8 @@
     max-height: 38%;
   }
 
-  .record-page .record-shell:not([data-mode="edit"]) .record-body:has(> .record-side:not(:empty):not([hidden])) > .record-fields-pane {
+  /* Not while a keyboard is up: the panel then folds away (below) and the fields come back. */
+  html:not([data-keyboard="open"]) .record-page .record-shell:not([data-mode="edit"]) .record-body:has(> .record-side:not(:empty):not([hidden])) > .record-fields-pane {
     display: none;
   }
 
@@ -136,12 +138,12 @@
   }
 
   /* The two-row bar is taller than the one index.css lifts toasts above. */
-  body:has(.record-page .record-bar) [data-sonner-toaster][data-y-position="bottom"] {
-    bottom: 7rem !important;
+  body:has([data-record-page]:not([hidden]) .record-page .record-bar) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(7rem + var(--keyboard-inset, 0px)) !important;
   }
 
-  body:has(.record-page .record-bar):has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
-    bottom: 10rem !important;
+  body:has([data-record-page]:not([hidden]) .record-page .record-bar):has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(10rem + var(--keyboard-inset, 0px)) !important;
   }
 
   /* Search panel: tighter padding; its close button sits in the corner. */
@@ -149,11 +151,42 @@
     padding: 0.75rem;
     overscroll-behavior: contain;
   }
+
+  /* While the keyboard is up, the fields get every row it leaves: the app top bar, the
+     buffer tabs, the record title line and the side panel fold away (unless they hold
+     the focused field), and the command bar keeps a single compact row. */
+  html[data-keyboard="open"] body:has([data-record-page]:not([hidden])) :is([data-app-topbar], [data-app-breadcrumbs]):not(:focus-within),
+  html[data-keyboard="open"] .record-page :is(.record-bufferline, .record-topline, .record-side, .record-side-bar):not(:focus-within) {
+    display: none;
+  }
+
+  html[data-keyboard="open"] .record-page .record-shell[data-mode="edit"] .record-fields-scroll {
+    padding-bottom: 2rem;
+  }
+
+  html[data-keyboard="open"] .record-page .record-bar:not([data-mode="confirm"]) {
+    flex-wrap: nowrap;
+    padding-block: 0.125rem;
+  }
+
+  html[data-keyboard="open"] .record-page .record-bar-badge,
+  html[data-keyboard="open"] .record-page .record-bar-status:empty {
+    display: none;
+  }
+
+  html[data-keyboard="open"] .record-page .record-bar-status {
+    flex: 1 1 4rem;
+  }
+
+  html[data-keyboard="open"] .record-page .record-bar-commands {
+    flex: 0 1 auto;
+    max-width: none;
+  }
 }
 
 /* Landscape phones have height to spare for only one bar row: the commands scroll
    beside the status instead of below it. */
-@media (max-width: 52.5rem) and (max-height: 30rem) and (pointer: coarse) {
+@media (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse) {
   .record-page .record-bar-status {
     flex: 1 1 6rem;
   }

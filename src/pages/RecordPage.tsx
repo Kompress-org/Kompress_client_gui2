@@ -113,10 +113,11 @@ import { Placeholder } from "@/components/layout/Placeholder";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 import { fetchTableMetadata, loadOrJoinTableOpen, peekPrefetchedTableOpen, type PrefetchedTableOpen, type RecordMetadata } from "@/lib/forms/recordPrefetch";
 import { useDeferredLoading } from "@/hooks/useDeferredLoading";
+import { isTextEntry, registerAndroidBackHandler } from "@/lib/mobileViewport";
 import type { RecordGridMetadata } from "@/components/records/grid/RecordGridView";
 
 /** Phone layouts from `styles/mobile-record.css`: portrait phones and short landscape phones. */
-const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 52.5rem) and (max-height: 30rem) and (pointer: coarse)";
+const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse)";
 const RecordGridView = lazy(() => import("@/components/records/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
 
 // ── local field view (derived from FormStateShape + display helpers) ───────
@@ -451,8 +452,22 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const [confirmSaveVersion, setConfirmSaveVersion] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
+  const [isPhone, setIsPhone] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(RECORD_PHONE_MEDIA).matches);
   // Phones show the side panel instead of the fields, so it starts closed there; wider screens keep it beside them.
-  const [panelOpen, setPanelOpen] = useState(() => typeof window === "undefined" || !window.matchMedia?.(RECORD_PHONE_MEDIA).matches);
+  const [panelOpen, setPanelOpen] = useState(() => !isPhone);
+  useEffect(() => {
+    const query = typeof window === "undefined" ? undefined : window.matchMedia?.(RECORD_PHONE_MEDIA);
+    if (!query) return;
+    setIsPhone(query.matches);
+    // Rotating into the phone layout closes the panel so it does not cover the fields, and rotating out
+    // brings it back beside them. A keyboard that shrinks the page into the phone layout leaves it alone.
+    const update = () => {
+      setIsPhone(query.matches);
+      if (!isTextEntry(document.activeElement)) setPanelOpen(!query.matches);
+    };
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   const [advanceAfterSave, setAdvanceAfterSave] = useState(false);
   const [retreatAfterRevert, setRetreatAfterRevert] = useState(false);
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
@@ -492,6 +507,13 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const activeLabelRef = useRef<HTMLDivElement>(null);
   const runCommandRef = useRef<(id: string) => void>(() => undefined);
   const barConfirmRef = useRef<RecordBarConfirm | null>(null);
+  const sidePanelRef = useRef<HTMLElement>(null);
+  // Android Back unwinds this record's state before the app navigates; set during render like `runCommandRef`.
+  const androidBackRef = useRef<() => boolean>(() => false);
+  useEffect(() => {
+    if (!isActive) return;
+    return registerAndroidBackHandler(() => androidBackRef.current());
+  }, [isActive]);
   // The confirm bar blocks keys through a ref set during render, which nothing else announces.
   useEffect(() => notifyGuideSurface());
   const handledNarrow = useRef(0);
@@ -1169,11 +1191,12 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eshopAvailable, profile, table]);
 
-  // Price choices live in the side panel, so editing a priced table brings it back.
+  // Price choices live in the side panel, so editing a priced table brings it back. Not on phones,
+  // where it would take the fields' room above the keyboard; the panel toggle opens it there.
   const hasPriceTools = pricing.bindings.length > 0;
   useEffect(() => {
-    if (editing && hasPriceTools) setPanelOpen(true);
-  }, [editing, hasPriceTools]);
+    if (editing && hasPriceTools && !isPhone) setPanelOpen(true);
+  }, [editing, hasPriceTools, isPhone]);
 
   const visitedRow = form ? `${form.profileName}/${form.tableName}/${form.id}` : "";
   useEffect(() => {
@@ -1505,6 +1528,10 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   }, [editing]);
 
   useEffect(() => {
+    // A focused phone field is scrolled clear of the keyboard by `revealField` once the keyboard is
+    // up; scrolling it here first would measure the viewport the keyboard is about to cover.
+    const focused = document.activeElement;
+    if (isTextEntry(focused) && window.matchMedia?.("(pointer: coarse)").matches && activeLabelRef.current?.closest(".record-fields-scroll")?.contains(focused)) return;
     activeLabelRef.current?.scrollIntoView({ block: "nearest" });
   }, [active, filterActive]);
 
@@ -2729,6 +2756,14 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     }
   }
   runCommandRef.current = runCommand;
+  androidBackRef.current = () => {
+    if (barConfirmRef.current) { barConfirmRef.current.onKeep(); return true; }
+    if (tableHasLedger && ledgerFullscreen) { setLedgerFullscreen(false); return true; }
+    if (isPhone && panelOpen && (sidePanelRef.current?.childElementCount ?? 0) > 0) { setPanelOpen(false); return true; }
+    if (filterEntry) { cancelFilterEntry(); return true; }
+    if (editing && viewMode === "form") { runCommand("done"); return true; }
+    return false;
+  };
   barConfirmRef.current = null;
 
   if (!table) {
@@ -3277,7 +3312,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           )}
         </section>
 
-        <aside className="record-side" hidden={!panelOpen}>
+        <aside ref={sidePanelRef} className="record-side" hidden={!panelOpen}>
           {accountingTools}
           <SalesRecordTools form={form} disabled={busy || editing || dirty || gridDirty || viewingSavedVersion}
             onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}

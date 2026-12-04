@@ -477,7 +477,7 @@ export default function App() {
     && (onRecordPage || (recordPageVisited && hasRecordBuffers));
   const recordPageShown = recordPageMounted && onRecordPage;
   const breadcrumbBar = topBarHidden && (
-    <div className={`flex min-w-0 shrink-0 items-center gap-2 pr-10 ${fillsViewport ? "py-3 pl-4 max-sm:pl-3" : "mb-4"}`}>
+    <div data-app-breadcrumbs="" className={`flex min-w-0 shrink-0 items-center gap-2 pr-10 ${fillsViewport ? "py-3 pl-4 max-sm:pl-3" : "mb-4"}`}>
       <SidebarTrigger className="-ml-1 shrink-0" />
       <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4 max-sm:mr-0" />
       <div className="min-w-0 flex-1 overflow-hidden">
@@ -526,12 +526,13 @@ export default function App() {
         onOpenChange={(open) => {
           if (open !== !useUi.getState().sidebarCollapsed) useUi.getState().toggleSidebar();
         }}
-        className="safe-area-inset h-dvh min-h-0 max-w-full overflow-hidden bg-background"
+        data-app-shell=""
+        className="safe-area-inset h-[var(--visual-viewport-height,100dvh)] min-h-0 max-w-full overflow-hidden bg-background"
       >
         <KeybindingShell />
         <Sidebar />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <Collapsible open={!topBarHidden} onOpenChange={(open) => setTopBarHidden(!open)} className="relative shrink-0 bg-background">
+          <Collapsible data-app-topbar="" open={!topBarHidden} onOpenChange={(open) => setTopBarHidden(!open)} className="relative shrink-0 bg-background">
             <CollapsibleContent forceMount className="data-[state=closed]:hidden">
               <div data-slot="topbar" className="mx-auto flex h-14 w-full min-w-0 max-w-none items-center gap-2 border-b py-0 pr-14 pl-4 sm:pr-16 sm:pl-6 max-sm:h-auto max-sm:min-h-14 max-sm:flex-wrap max-sm:gap-y-2 max-sm:py-2 max-sm:pr-12 max-sm:pl-3">
                 <SidebarTrigger className="-ml-1 shrink-0" />
