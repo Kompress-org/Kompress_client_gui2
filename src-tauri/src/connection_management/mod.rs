@@ -262,11 +262,13 @@ pub async fn detect_local_connection(state: State<'_, AppState>) -> Result<Conne
 
 #[tauri::command]
 pub async fn test_saved_connection(state: State<'_, AppState>, id: Uuid) -> Result<(), String> {
-    let _manager = state.connections.lock().await;
-    let connection = store()
-        .and_then(|s| s.load())
-        .and_then(|r| r.get(id).cloned())
-        .map_err(error)?;
+    let connection = {
+        let _manager = state.connections.lock().await;
+        store()
+            .and_then(|s| s.load())
+            .and_then(|r| r.get(id).cloned())
+            .map_err(error)?
+    };
     match probe(&connection).await {
         Ok(_) => Ok(()),
         Err(failure) if failure.downcast_ref::<ServerIdentityChanged>().is_some() => {

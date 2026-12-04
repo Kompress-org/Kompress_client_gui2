@@ -5,7 +5,9 @@ import { translate as tr, translateError } from "@/i18n";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api, type AuthSession } from "@/api/tauri";
-import { connectionsApi } from "@/features/connection_management/api";
+import { connectionsApi, type Connection } from "@/features/connection_management/api";
+import { defaultDeviceLabel, isAndroidPlatform, summarizeConnectionError } from "@/features/connection_management/errors";
+import { ServerPicker } from "@/features/connection_management/ServerPicker";
 import { openSavedConnection } from "@/features/connection_management/workflow";
 import { twoFactor, type CodeKind } from "@/features/two_factor/api";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
@@ -15,13 +17,10 @@ import { Hint } from "@/components/ui/hint";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
-import { Separator } from "@/components/ui/separator";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useTranslation } from "@/i18n";
-import { Check, CircleAlert, Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { RefreshButton } from "@/components/layout/RefreshButton";
 
 /** Signing back in over the mounted app, so the session goes back to it instead of a new page. */
@@ -31,6 +30,8 @@ type ResumeSignIn = {
   notice: ReactNode;
 };
 
+type ServerTone = "ready" | "busy" | "warning" | "error";
+
 export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   const nav = useNavigate();
   const location = useLocation();
@@ -38,8 +39,9 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   const conn = useConnection();
   const { t } = useTranslation();
   const [sshSelection, setSshSelection] = useState<KeySelection>({ fingerprint: "", agent: { socket: null } });
-  const [username, setUsername] = useState("");
-  const [deviceLabel, setDeviceLabel] = useState("Desktop");
+  const [username, setUsername] = useState(() => useConnection.getState().active?.remembered_username ?? "");
+  const [deviceLabel, setDeviceLabel] = useState(() => defaultDeviceLabel());
+  const [renamingDevice, setRenamingDevice] = useState(false);
   const [remember, setRemember] = useState(false);
   const [allowPersistent, setAllowPersistent] = useState(false);
   const [password, setPassword] = useState("");
@@ -52,17 +54,47 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   const [trustOpen, setTrustOpen] = useState(false);
   const [trustBusy, setTrustBusy] = useState(false);
   const [identifierError, setIdentifierError] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [editingServer, setEditingServer] = useState<Connection | null>(null);
+  const [pickerError, setPickerError] = useState("");
   const identifierRef = useRef<HTMLInputElement>(null);
   const requestInFlight = useRef(false);
+  /** The username last filled in from a saved server, so a server switch only replaces what the user did not type. */
+  const prefilled = useRef<{ id: string | null; value: string }>({ id: conn.active?.id ?? null, value: conn.active?.remembered_username ?? "" });
   const signedIn = () => resume ? !resume.active() : useAuth.getState().authenticated;
   const connectionBusy = conn.busy || conn.status === "connecting";
   const connectionReady = conn.status === "ready" && !connectionBusy;
   const busy = auth.busy || connectionBusy;
-  const requestedReturnTo = (location.state as { returnTo?: unknown } | null)?.returnTo;
+  const sshAvailable = !isAndroidPlatform();
+  const method = sshAvailable ? loginMethod : "password";
+  const locationState = location.state as { returnTo?: unknown; reconnect?: unknown } | null;
+  const requestedReturnTo = locationState?.returnTo;
+  const shouldReconnect = locationState?.reconnect === true;
   const returnTo = typeof requestedReturnTo === "string" && requestedReturnTo.startsWith("/") && !requestedReturnTo.startsWith("//")
     && requestedReturnTo !== "/login" && requestedReturnTo !== "/register"
     ? requestedReturnTo
     : "/home";
+
+  useEffect(() => {
+    if (resume || !shouldReconnect || requestInFlight.current) return;
+    requestInFlight.current = true;
+    nav(location.pathname, { replace: true, state: requestedReturnTo ? { returnTo: requestedReturnTo } : null });
+    void openSavedConnection({
+      connect: connectionsApi.retry,
+      view: useConnection.getState(),
+      acceptSession: finishLogin,
+      formatError: translateError,
+    }).finally(() => { requestInFlight.current = false; });
+  }, [shouldReconnect, resume]);
+
+  useEffect(() => {
+    const id = conn.active?.id ?? null;
+    const remembered = conn.active?.remembered_username ?? "";
+    const last = prefilled.current;
+    if (last.id === id && last.value === remembered) return;
+    setUsername((current) => current === "" || current === last.value ? remembered : current);
+    prefilled.current = { id, value: remembered };
+  }, [conn.active?.id, conn.active?.remembered_username]);
 
   useEffect(() => {
     try { setRemember(localStorage.getItem(`security:remember:${conn.endpoint}:${username.trim()}`) === "yes"); }
@@ -76,9 +108,11 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     return () => { active = false; };
   }, [connectionReady, conn.endpoint]);
 
+  // Re-check a reachable server when the window regains focus. Error and picker screens never
+  // refresh on their own, so they cannot change under the user's cursor; they offer Retry instead.
   useEffect(() => {
     const id = conn.active?.id;
-    if ((!id && conn.status !== "error") || conn.busy || conn.identityChange || secondFactor) return;
+    if (!id || conn.status !== "ready" || conn.busy || conn.identityChange || secondFactor) return;
     let active = true;
     const check = async () => {
       if (!active || requestInFlight.current || signedIn() || useAuth.getState().busy || useConnection.getState().busy) return;
@@ -94,11 +128,11 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
         });
       } finally { requestInFlight.current = false; }
     };
-    void check();
-    const interval = window.setInterval(() => void check(), 15_000);
+    // Over the mounted app the server may already hold a remembered session for this device.
+    if (resume) void check();
     const focus = () => { void check(); };
     window.addEventListener("focus", focus);
-    return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", focus); };
+    return () => { active = false; window.removeEventListener("focus", focus); };
   }, [conn.active?.id, conn.status, conn.busy, conn.identityChange, secondFactor]);
 
   function rememberDevice(checked: boolean) {
@@ -106,7 +140,39 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     try { localStorage.setItem(`security:remember:${conn.endpoint}:${username.trim()}`, checked ? "yes" : "no"); } catch {}
   }
 
-  async function onLogin(e: React.FormEvent, method: "password" | "ssh" = "password") {
+  function openPicker(editing: Connection | null = null) {
+    setEditingServer(editing);
+    setPickerError("");
+    setPickerOpen(true);
+  }
+
+  function closePicker() {
+    setPickerOpen(false);
+    setEditingServer(null);
+    setPickerError("");
+  }
+
+  async function handleSelectServer(server: Connection) {
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
+    setError("");
+    try {
+      await connectionsApi.selectUnauthenticated(server.id);
+      closePicker();
+      await openSavedConnection({
+        connect: connectionsApi.retry,
+        view: useConnection.getState(),
+        acceptSession: finishLogin,
+        formatError: translateError,
+      });
+    } catch (failure) {
+      setPickerError(translateError(failure));
+    } finally {
+      requestInFlight.current = false;
+    }
+  }
+
+  async function onLogin(e: React.FormEvent) {
     e.preventDefault();
     if (requestInFlight.current || auth.busy || conn.busy) return;
     if (!username.trim()) {
@@ -122,15 +188,16 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
         connect: connectionsApi.connect,
         view: useConnection.getState(),
         acceptSession: finishLogin,
-        choose: () => nav("/connections"),
         formatError: translateError,
       });
       if (signedIn() || useConnection.getState().status !== "ready") return;
       const policy = await twoFactor.settings();
       setAllowPersistent(policy.allow_persistent_sign_in);
+      const persistent = remember && policy.allow_persistent_sign_in;
+      const device = deviceLabel.trim() || defaultDeviceLabel();
       const res = method === "ssh"
-        ? await sshAuth.login(username.trim(), sshSelection.fingerprint, sshSelection.agent, remember && policy.allow_persistent_sign_in, deviceLabel)
-        : await api.login(username.trim(), password || "", remember && policy.allow_persistent_sign_in, deviceLabel);
+        ? await sshAuth.login(username.trim(), sshSelection.fingerprint, sshSelection.agent, persistent, device)
+        : await api.login(username.trim(), password || "", persistent, device);
       setPassword("");
       if (res.kind === "second_factor") { setSecondFactor(true); setCode(""); return; }
       await finishLogin(res.session);
@@ -172,7 +239,6 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
         connect: connectionsApi.retry,
         view: useConnection.getState(),
         acceptSession: finishLogin,
-        choose: () => conn.setStatus("choose", uiMessage("ui-message-c72d5e6bc1fc")),
         formatError: translateError,
       });
       if (useConnection.getState().identityChange && !useConnection.getState().active?.managed) setTrustOpen(true);
@@ -193,20 +259,70 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
         connect: connectionsApi.connect,
         view: useConnection.getState(),
         acceptSession: finishLogin,
-        choose: () => nav("/connections"),
         formatError: translateError,
       });
     } catch (failure) { setError(translateError(failure)); }
     finally { setTrustBusy(false); requestInFlight.current = false; }
   }
 
-  const connectionLabel = connectionBusy ? uiMessage("ui-message-7cb17add5d4c")
-    : connectionReady ? uiMessage("ui-message-e2a524866d33")
-    : conn.identityChange ? uiMessage("ui-message-09eab8cc81ee")
-    : conn.error ? uiMessage("ui-message-b0f398a57ea3") : uiMessage("ui-message-89d099e88aef");
+  const shell = (children: ReactNode) => (
+    <div className="h-dvh min-w-0 overflow-y-auto bg-muted">
+      <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center p-3 sm:p-6">{children}</div>
+    </div>
+  );
 
-  if (secondFactor) return <div className="mx-auto max-w-md p-3 sm:p-6">
-    <Card><CardHeader className="max-sm:px-4"><CardTitle className="flex items-center gap-1.5">{uiMessage("ui-message-7c00476e6d90")}<Hint id="ui-message-ee0b98132eca" /></CardTitle></CardHeader>
+  const brand = <div className="break-words text-sm font-medium text-muted-foreground">{tr("gui-komp-ac")}</div>;
+
+  /** The saved server this sign-in goes to; opens the inline picker unless the app is signing back in. */
+  const serverBar = (tone: ServerTone) => {
+    const statusLabel = tone === "busy" ? uiMessage("ui-message-7cb17add5d4c")
+      : tone === "ready" ? uiMessage("ui-message-e2a524866d33")
+      : tone === "warning" ? uiMessage("ui-message-09eab8cc81ee")
+      : uiMessage("ui-message-b0f398a57ea3");
+    const dotColor = tone === "ready" ? "bg-success" : tone === "warning" ? "bg-warning" : "bg-destructive";
+    const content = <>
+      {tone === "busy"
+        ? <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" />
+        : <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${dotColor}`} />}
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block truncate text-sm font-medium">{conn.active?.name ?? uiMessage("ui-message-89d099e88aef")}</span>
+        {conn.endpoint && <span id="login-endpoint" className="block truncate font-mono text-xs text-muted-foreground">{conn.endpoint}</span>}
+      </span>
+      <span id="login-connection-status" role="status" aria-live="polite" aria-atomic="true" className="sr-only">{statusLabel}</span>
+    </>;
+    const frame = "flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg border bg-background px-3 py-2";
+    if (resume) return <div className={frame}>{content}</div>;
+    return (
+      <button type="button" className={`${frame} text-left transition-colors hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-60`}
+        disabled={auth.busy || trustBusy} onClick={() => openPicker()}>
+        {content}
+        <span className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-muted-foreground">
+          {t("conn-switch-server")}
+          <ChevronDown aria-hidden="true" className="size-3.5" />
+        </span>
+      </button>
+    );
+  };
+
+  const confirmTrust = (
+    <ConfirmDialog open={trustOpen && !!conn.identityChange} onOpenChange={setTrustOpen} title={uiMessage("ui-message-7ec91442dee6")}
+      description={uiMessage("connection-trust-description", { endpoint: conn.identityChange?.endpoint ?? conn.endpoint })}
+      confirmLabel={uiMessage("ui-message-ddf01f56f42f")} busy={trustBusy} onConfirm={() => void trustServerIdentity()}>
+      <details className="break-all text-sm">
+        <summary className="cursor-pointer font-medium">{uiMessage("blueprint-detail-technical")}</summary>
+        <div className="mt-2 space-y-2">
+          <p>{uiMessage("connection-address-detail", { value: conn.identityChange?.endpoint ?? "" })}</p>
+          <p>{uiMessage("connection-previous-id", { value: conn.identityChange?.expected ?? "" })}</p>
+          <p>{uiMessage("connection-current-id", { value: conn.identityChange?.actual ?? "" })}</p>
+        </div>
+      </details>
+      {error && <ErrorAlert>{error}</ErrorAlert>}
+    </ConfirmDialog>
+  );
+
+  if (secondFactor) return shell(
+    <Card className="w-full min-w-0">
+      <CardHeader className="max-sm:px-4"><CardTitle className="flex items-center gap-1.5">{uiMessage("ui-message-7c00476e6d90")}<Hint id="ui-message-ee0b98132eca" /></CardTitle></CardHeader>
       <CardContent className="max-sm:px-4"><form onSubmit={verifyCode} className="space-y-4">
         {error && <ErrorAlert>{error}</ErrorAlert>}
         <Label htmlFor="login-factor-code">{codeKind === "recovery" ? uiMessage("ui-message-5bda8302b5ec") : uiMessage("ui-message-eab111732640")}</Label>
@@ -222,155 +338,220 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
           }}>{uiMessage("ui-message-7526ebb7b96c")}</Button></div>
       </form></CardContent>
     </Card>
-  </div>;
+  );
 
-  return (<>
-    <div className="h-dvh min-w-0 overflow-y-auto bg-muted">
-      <div className="mx-auto flex min-h-full w-full max-w-4xl items-start p-3 sm:p-6">
-        <Card className="w-full min-w-0 gap-5 py-5 sm:gap-6 sm:py-6">
-          <CardHeader className="min-w-0 gap-2 px-4 sm:px-6">
-            <div className="break-words text-sm font-medium text-muted-foreground">{tr("gui-komp-ac")}</div>
-            <CardTitle className="flex items-center gap-1.5 break-words text-2xl leading-tight">{t("login-welcome")}<Hint id="login-description" /></CardTitle>
-          </CardHeader>
-          <CardContent className="grid min-w-0 items-start gap-5 px-4 sm:gap-6 sm:px-6 md:grid-cols-2">
-            <section aria-labelledby="login-connection-heading" className="min-w-0 space-y-3 rounded-lg border bg-muted p-3 sm:space-y-4 sm:p-4">
-              <div className="space-y-2">
-                <h2 id="login-connection-heading" className="text-sm font-semibold max-sm:break-words">{conn.active?.name ?? (connectionBusy ? uiMessage("ui-message-0283708306f6") : uiMessage("ui-message-89d099e88aef"))}</h2>
-                {connectionLabel && <div id="login-connection-status" role="status" aria-live="polite" aria-atomic="true">
-                  <Badge variant="outline" className={`h-auto min-h-7 max-w-full gap-1.5 whitespace-normal ${connectionReady ? "border-success-text text-success-text" : ""}`}>
-                    {!connectionBusy && (connectionReady ? <Check aria-hidden="true" className="size-3.5 shrink-0" />
-                      : <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />)}
-                    {connectionLabel}
-                  </Badge>
-                </div>}
-              </div>
-              {conn.endpoint && <p id="login-endpoint" className="break-all text-sm text-muted-foreground">{conn.endpoint}</p>}
-              {conn.identityChange &&
-                <FeedbackAlert tone="warning">
-                  <div className="space-y-2">
-                    <p className="font-semibold">{uiMessage("ui-message-9c3a72a99dab")}</p>
-                    <p>{uiMessage("connection-identity-changed", { endpoint: conn.identityChange.endpoint })}</p>
-                    {conn.active?.managed && <p>{uiMessage("ui-message-f2eabda076f4")}</p>}
-                  </div>
-                </FeedbackAlert>
-              }
-              <form id="login-connection-form" onSubmit={(event) => { event.preventDefault(); void retryConnection(); }} className="flex flex-wrap gap-2 max-sm:[&>button]:min-h-10 max-sm:[&>button]:flex-auto">
-                <RefreshButton type="submit" onRefresh={retryConnection} loading={connectionBusy} disabled={auth.busy || trustBusy} label={uiMessage("ui-message-eccee4ef9458")} />
-                {conn.identityChange && !conn.active?.managed && <Button type="button" disabled={busy || trustBusy} onClick={() => setTrustOpen(true)}>{uiMessage("ui-message-bb9ae67ae5de")}</Button>}
-                {!resume && <Button type="button" variant="outline" disabled={busy || trustBusy} onClick={() => nav("/connections")}>{conn.identityChange ? uiMessage("ui-message-9403bfa5c0bf") : uiMessage("ui-message-b7ee1dabf9b9")}</Button>}
-              </form>
-              {!conn.identityChange && conn.error && <ErrorAlert descriptionClassName="max-h-32 overflow-y-auto break-words leading-normal">{conn.error}</ErrorAlert>}
-            </section>
+  // A first launch without saved servers fails to reach the local default server; that is not an
+  // error worth showing, so it lands on the picker. Only the picker's own failures are shown there.
+  const showPicker = !resume && (pickerOpen || (!connectionBusy && !conn.identityChange && (conn.status === "choose" || !conn.active)));
+  const showRecovery = !showPicker && (!!conn.identityChange || (!connectionBusy && conn.status !== "ready"));
+  // Signing in reconnects first; keep the form while it does instead of flashing the connecting card.
+  const showConnecting = !showPicker && !showRecovery && connectionBusy && !(conn.active && auth.busy);
 
-            <div className="min-w-0 space-y-4">
-              {resume?.notice}
-              <form id="login-form" onSubmit={(event) => void onLogin(event, loginMethod)} aria-busy={auth.busy} className="space-y-4" noValidate>
-                {(error || conn.sessionError) && <ErrorAlert descriptionClassName="break-words leading-normal">{error || conn.sessionError}</ErrorAlert>}
-                <div className="min-w-0 space-y-2">
-                  <Label htmlFor="login-identifier" className="h-auto whitespace-normal break-words leading-normal">{t("login-username-or-email")}</Label>
-                  <Input
-                    ref={identifierRef}
-                    id="login-identifier"
-                    name="username"
-                    className="min-h-11"
-                    placeholder={tr("gui-you-example-com")}
-                    value={username}
-                    onChange={(e) => { setUsername(e.target.value); setIdentifierError(false); setError(""); }}
-                    autoComplete="username"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    disabled={auth.busy}
-                    aria-invalid={identifierError}
-                    aria-describedby={identifierError ? "login-identifier-error" : undefined}
-                    autoFocus
-                  />
-                  {identifierError && <p id="login-identifier-error" role="alert" className="text-sm text-destructive-text">{t("login-error-identifier-required")}</p>}
-                </div>
-                <Tabs value={loginMethod} onValueChange={(value) => { if (value === "password" || value === "ssh") setLoginMethod(value); }} className="min-w-0 gap-4">
-                  <TabsList className="w-full">
-                    <TabsTrigger value="password" className="min-w-0 flex-1">{t("login-password")}</TabsTrigger>
-                    <TabsTrigger value="ssh" className="min-w-0 flex-1">{uiMessage("ui-message-2cd99229deff")}<Hint id="ui-message-9babec3bc58d" /></TabsTrigger>
-                  </TabsList>
-                  <TabsContent value="password" forceMount hidden={loginMethod !== "password"} className="min-w-0 space-y-2">
-                    <Label htmlFor="login-password" className="h-auto whitespace-normal break-words leading-normal">
-                      {t("login-password")}
-                      {" "}
-                      <span className="font-normal text-muted-foreground">{t("login-optional")}</span>
-                    </Label>
-                    <div className="relative">
-                      <Input
-                        id="login-password"
-                        name="password"
-                        className="min-h-11 pr-12"
-                        type={showPassword ? "text" : "password"}
-                        placeholder={t("login-password-placeholder")}
-                        value={password}
-                        onChange={(e) => { setPassword(e.target.value); setError(""); }}
-                        autoComplete="current-password"
-                        disabled={auth.busy}
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="absolute right-0 top-0 h-full w-11 hover:bg-transparent"
-                        aria-label={t(showPassword ? "login-hide-password" : "login-show-password")}
-                        aria-controls="login-password"
-                        aria-pressed={showPassword}
-                        disabled={auth.busy}
-                        onClick={() => setShowPassword((value) => !value)}
-                      >
-                        {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                      </Button>
+  if (showPicker) return shell(
+    <Card className="w-full min-w-0 gap-4 py-5 sm:py-6">
+      <CardHeader className="min-w-0 px-4 sm:px-6">{brand}</CardHeader>
+      <CardContent className="min-w-0 px-4 sm:px-6">
+        <ServerPicker
+          activeId={conn.active?.id}
+          initialEditing={editingServer}
+          onBack={pickerOpen && conn.active ? closePicker : undefined}
+          onSelectServer={handleSelectServer}
+          externalError={pickerError}
+        />
+      </CardContent>
+    </Card>
+  );
+
+  if (showConnecting) return shell(
+    <Card className="w-full min-w-0 gap-4 py-5 sm:py-6">
+      <CardHeader className="min-w-0 px-4 sm:px-6">{brand}</CardHeader>
+      <CardContent className="min-w-0 space-y-4 px-4 sm:px-6">
+        {resume?.notice}
+        {conn.active && serverBar("busy")}
+        <div role="status" aria-live="polite" className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
+          <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+          {t("conn-connecting-action")}
+        </div>
+      </CardContent>
+    </Card>
+  );
+
+  if (showRecovery) {
+    const identity = conn.identityChange;
+    const summary = identity ? null : summarizeConnectionError(conn.error);
+    return (<>
+      {shell(
+        <Card className="w-full min-w-0 gap-4 py-5 sm:py-6">
+          <CardHeader className="min-w-0 px-4 sm:px-6">{brand}</CardHeader>
+          <CardContent className="min-w-0 space-y-4 px-4 sm:px-6">
+            {resume?.notice}
+            {serverBar(identity ? "warning" : "error")}
+            {identity ? (
+              <FeedbackAlert tone="warning">
+                <div className="space-y-2 whitespace-normal">
+                  <p className="font-semibold">{t("conn-err-identity-title")}</p>
+                  <p>{t("conn-err-identity-hint")}</p>
+                  {conn.active?.managed && <p>{uiMessage("ui-message-f2eabda076f4")}</p>}
+                  <details className="break-all text-sm">
+                    <summary className="cursor-pointer font-medium">{uiMessage("blueprint-detail-technical")}</summary>
+                    <div className="mt-2 space-y-1">
+                      <p>{uiMessage("connection-address-detail", { value: identity.endpoint })}</p>
+                      <p>{uiMessage("connection-previous-id", { value: identity.expected })}</p>
+                      <p>{uiMessage("connection-current-id", { value: identity.actual })}</p>
                     </div>
-                  </TabsContent>
-                  <TabsContent value="ssh" forceMount hidden={loginMethod !== "ssh"} className="min-w-0 space-y-3">
-                    <AgentSelector id="ssh-login" value={sshSelection} onChange={setSshSelection} disabled={busy} />
-                  </TabsContent>
-                </Tabs>
-                <div className="space-y-2">
-                  <Label htmlFor="login-device-name">{uiMessage("ui-message-155106be1173")}</Label>
-                  <Input id="login-device-name" className="max-sm:min-h-11" value={deviceLabel} maxLength={120} onChange={(e) => setDeviceLabel(e.target.value)} disabled={busy} />
+                  </details>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Checkbox id="login-remember" checked={remember && allowPersistent} onCheckedChange={(checked) => rememberDevice(checked === true)} disabled={busy || !allowPersistent} />
-                  <Label htmlFor="login-remember" className="max-sm:leading-snug">{uiMessage("ui-message-d9d4d44d70f8")}</Label>
+              </FeedbackAlert>
+            ) : summary && (
+              <ErrorAlert>
+                <div className="space-y-2 whitespace-normal">
+                  <p className="font-semibold">{uiMessage(summary.titleKey)}</p>
+                  <p>{uiMessage(summary.hintKey)}</p>
+                  {summary.detail && <details className="text-sm">
+                    <summary className="cursor-pointer font-medium">{uiMessage("blueprint-detail-technical")}</summary>
+                    <p className="mt-2 max-h-32 overflow-y-auto break-words font-mono text-xs leading-normal">{summary.detail}</p>
+                  </details>}
                 </div>
-                <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={auth.busy || conn.busy || !!conn.identityChange || (loginMethod === "ssh" && !sshSelection.fingerprint)}>
-                  {auth.busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
-                  {auth.busy ? t("login-signing-in") : loginMethod === "ssh" ? uiMessage("ui-message-1199444ef0c7") : t("login-title")}
-                </Button>
-              </form>
-
-              {!resume && <><Separator />
-              <div className="space-y-2">
-                <Button
-                  type="button"
-                  className="h-auto min-h-11 w-full whitespace-normal py-2 text-center"
-                  variant="outline"
-                  disabled={busy || !connectionReady}
-                  onClick={() => nav("/register")}
-                >
-                  {t("login-create-account")}
-                </Button>
-              </div></>}
+              </ErrorAlert>
+            )}
+            {error && <ErrorAlert descriptionClassName="break-words leading-normal">{error}</ErrorAlert>}
+            <div className="flex flex-wrap gap-2 max-sm:flex-col max-sm:[&>button]:min-h-11 max-sm:[&>button]:w-full">
+              {identity && !conn.active?.managed && <Button type="button" disabled={busy || trustBusy} onClick={() => setTrustOpen(true)}>{uiMessage("ui-message-ddf01f56f42f")}</Button>}
+              {identity
+                ? <RefreshButton onRefresh={retryConnection} loading={connectionBusy} disabled={auth.busy || trustBusy} label={uiMessage("ui-message-eccee4ef9458")} />
+                : <Button type="button" disabled={busy} onClick={() => void retryConnection()}>
+                    {connectionBusy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
+                    {uiMessage("ui-message-eccee4ef9458")}
+                  </Button>}
+              {!identity && !resume && conn.active && !conn.active.managed && <Button type="button" variant="outline" disabled={busy} onClick={() => openPicker(conn.active)}>{t("conn-edit-address")}</Button>}
+              {!resume && <Button type="button" variant="outline" disabled={busy || trustBusy} onClick={() => openPicker()}>{identity ? uiMessage("ui-message-9403bfa5c0bf") : t("conn-switch-server")}</Button>}
             </div>
           </CardContent>
         </Card>
-      </div>
-    </div>
-    <ConfirmDialog open={trustOpen && !!conn.identityChange} onOpenChange={setTrustOpen} title={uiMessage("ui-message-7ec91442dee6")}
-      description={uiMessage("connection-trust-description", { endpoint: conn.identityChange?.endpoint ?? conn.endpoint })}
-      confirmLabel={uiMessage("ui-message-ddf01f56f42f")} busy={trustBusy} onConfirm={() => void trustServerIdentity()}>
-      <details className="break-all text-sm">
-        <summary className="cursor-pointer font-medium">{uiMessage("blueprint-detail-technical")}</summary>
-        <div className="mt-2 space-y-2">
-          <p>{uiMessage("connection-address-detail", { value: conn.identityChange?.endpoint ?? "" })}</p>
-          <p>{uiMessage("connection-previous-id", { value: conn.identityChange?.expected ?? "" })}</p>
-          <p>{uiMessage("connection-current-id", { value: conn.identityChange?.actual ?? "" })}</p>
-        </div>
-      </details>
-      {error && <ErrorAlert>{error}</ErrorAlert>}
-    </ConfirmDialog>
+      )}
+      {confirmTrust}
+    </>);
+  }
+
+  return (<>
+    {shell(
+      <Card className="w-full min-w-0 gap-5 py-5 sm:gap-6 sm:py-6">
+        <CardHeader className="min-w-0 gap-2 px-4 sm:px-6">
+          {brand}
+          <CardTitle className="flex items-center gap-1.5 break-words text-2xl leading-tight">{t("login-welcome")}<Hint id="login-description" /></CardTitle>
+        </CardHeader>
+        <CardContent className="min-w-0 space-y-4 px-4 sm:px-6">
+          {resume?.notice}
+          {serverBar(connectionBusy ? "busy" : "ready")}
+          <form id="login-form" onSubmit={(event) => void onLogin(event)} aria-busy={auth.busy} className="space-y-4" noValidate>
+            {(error || conn.sessionError) && <ErrorAlert descriptionClassName="break-words leading-normal">{error || conn.sessionError}</ErrorAlert>}
+            <div className="min-w-0 space-y-2">
+              <Label htmlFor="login-identifier" className="h-auto whitespace-normal break-words leading-normal">{t("login-username-or-email")}</Label>
+              <Input
+                ref={identifierRef}
+                id="login-identifier"
+                name="username"
+                className="min-h-11"
+                placeholder={tr("gui-you-example-com")}
+                value={username}
+                onChange={(e) => { setUsername(e.target.value); setIdentifierError(false); setError(""); }}
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                disabled={auth.busy}
+                aria-invalid={identifierError}
+                aria-describedby={identifierError ? "login-identifier-error" : undefined}
+                autoFocus={!username || method === "ssh"}
+              />
+              {identifierError && <p id="login-identifier-error" role="alert" className="text-sm text-destructive-text">{t("login-error-identifier-required")}</p>}
+            </div>
+            {method === "ssh" ? (
+              <div className="min-w-0 space-y-2">
+                <AgentSelector id="ssh-login" value={sshSelection} onChange={setSshSelection} disabled={busy} autoLoad />
+              </div>
+            ) : (
+              <div className="min-w-0 space-y-2">
+                <Label htmlFor="login-password" className="h-auto whitespace-normal break-words leading-normal">
+                  {t("login-password")}
+                  {" "}
+                  <span className="font-normal text-muted-foreground">{t("login-optional")}</span>
+                </Label>
+                <div className="relative">
+                  <Input
+                    id="login-password"
+                    name="password"
+                    className="min-h-11 pr-12"
+                    type={showPassword ? "text" : "password"}
+                    placeholder={t("login-password-placeholder")}
+                    value={password}
+                    onChange={(e) => { setPassword(e.target.value); setError(""); }}
+                    autoComplete="current-password"
+                    disabled={auth.busy}
+                    autoFocus={!!username}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="absolute right-0 top-0 h-full w-11 hover:bg-transparent"
+                    aria-label={t(showPassword ? "login-hide-password" : "login-show-password")}
+                    aria-controls="login-password"
+                    aria-pressed={showPassword}
+                    disabled={auth.busy}
+                    onClick={() => setShowPassword((value) => !value)}
+                  >
+                    {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                  </Button>
+                </div>
+              </div>
+            )}
+            {allowPersistent && <div className="space-y-2">
+              <div className="flex min-h-11 items-center gap-2 sm:min-h-0">
+                <Checkbox id="login-remember" checked={remember} onCheckedChange={(checked) => rememberDevice(checked === true)} disabled={busy} />
+                <Label htmlFor="login-remember" className="max-sm:leading-snug">{uiMessage("ui-message-d9d4d44d70f8")}</Label>
+              </div>
+              {remember && <div className="rounded-md border bg-muted/50 px-3 py-2 text-sm">
+                {renamingDevice ? (
+                  <div className="space-y-2">
+                    <Label htmlFor="login-device-name">{uiMessage("ui-message-155106be1173")}</Label>
+                    <div className="flex gap-2">
+                      <Input id="login-device-name" autoFocus className="min-h-10 min-w-0 flex-1" value={deviceLabel} maxLength={120} disabled={busy}
+                        onChange={(e) => setDeviceLabel(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setRenamingDevice(false); } }} />
+                      <Button type="button" variant="outline" className="min-h-10" disabled={busy} onClick={() => setRenamingDevice(false)}>{t("login-device-done")}</Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate text-muted-foreground">{t("login-recognized-as", { device: deviceLabel.trim() || defaultDeviceLabel() })}</span>
+                    <Button type="button" variant="link" className="h-auto shrink-0 p-0 max-sm:min-h-10" disabled={busy} onClick={() => setRenamingDevice(true)}>{t("login-device-rename")}</Button>
+                  </div>
+                )}
+              </div>}
+            </div>}
+            <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={auth.busy || conn.busy || !!conn.identityChange || (method === "ssh" && !sshSelection.fingerprint)}>
+              {auth.busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
+              {auth.busy ? t("login-signing-in") : method === "ssh" ? uiMessage("ui-message-1199444ef0c7") : t("login-title")}
+            </Button>
+          </form>
+          {(sshAvailable || !resume) && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-4 text-sm">
+            {sshAvailable && <div className="flex items-center gap-1">
+              <Button type="button" variant="link" className="h-auto p-0 text-muted-foreground max-sm:min-h-11" disabled={auth.busy}
+                onClick={() => { setLoginMethod((value) => value === "ssh" ? "password" : "ssh"); setError(""); }}>
+                {loginMethod === "ssh" ? t("login-use-password") : t("login-use-ssh")}
+              </Button>
+              <Hint id="ui-message-9babec3bc58d" />
+            </div>}
+            {!resume && <div className="ml-auto flex items-center gap-1.5">
+              {!sshAvailable && <span className="text-muted-foreground">{t("login-new-here")}</span>}
+              <Button type="button" variant="link" className="h-auto p-0 max-sm:min-h-11" disabled={busy || !connectionReady} onClick={() => nav("/register")}>
+                {t("login-create-account")}
+              </Button>
+            </div>}
+          </div>}
+        </CardContent>
+      </Card>
+    )}
+    {confirmTrust}
   </>);
 }
