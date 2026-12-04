@@ -56,7 +56,7 @@ export function AuthenticatorPanel() {
         </DialogHeader>
         <p className="text-sm font-medium text-destructive-text">
            {uiMessage("ui-message-57651de0abda")} </p>
-        <pre className="select-text overflow-x-auto rounded border p-3 text-sm">{codes.join("\n")}</pre>
+        <pre className="select-text overflow-x-auto rounded border p-3 text-sm max-sm:max-h-[40dvh] max-sm:overflow-y-auto max-sm:text-center max-sm:text-base max-sm:leading-relaxed">{codes.join("\n")}</pre>
         <DialogFooter>
           <Button disabled={busy} onClick={() => void run(download)}>{uiMessage("ui-message-0688eccda2ca")}</Button>
           <Button variant="outline" onClick={() => setEnrollmentCodes([])}>{uiMessage("ui-message-9fba0361ea67")}</Button>
@@ -78,17 +78,17 @@ export function AuthenticatorPanel() {
         setMessage(uiMessage("ui-message-8ecbc35af61b"));
       }); }}>
         <p>{uiMessage("ui-message-6aaa6b29fb62")}</p>
-        <img alt={uiMessage("ui-message-f154e1f3ccda")} width={256} height={256} src={`data:image/png;base64,${setup.qr_png_base64}`} />
-        <Label htmlFor="totp-secret">{uiMessage("ui-message-5fa7f5f25451")}</Label><Input id="totp-secret" readOnly value={setup.secret} />
+        <img alt={uiMessage("ui-message-f154e1f3ccda")} width={256} height={256} className="max-sm:mx-auto max-sm:block max-sm:h-auto max-sm:max-w-full" src={`data:image/png;base64,${setup.qr_png_base64}`} />
+        <Label htmlFor="totp-secret">{uiMessage("ui-message-5fa7f5f25451")}</Label><Input id="totp-secret" readOnly className="max-sm:font-mono" value={setup.secret} />
         <Label htmlFor="totp-confirm-code">{uiMessage("ui-message-3bcb66ee1a6f")}</Label><Input id="totp-confirm-code" autoComplete="one-time-code" inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(e.target.value)} disabled={busy} />
-        <div className="flex gap-2"><Button disabled={busy || !/^\d{6}$/.test(code)}>{uiMessage("ui-message-378c67b30e24")}</Button><Button type="button" variant="outline" disabled={busy} onClick={() => void run(async () => { await twoFactor.cancelSetup(); setSetup(null); })}>{uiMessage("bank-cancel")}</Button></div>
+        <div className="flex gap-2 max-sm:[&>button]:min-h-10 max-sm:[&>button]:flex-1"><Button disabled={busy || !/^\d{6}$/.test(code)}>{uiMessage("ui-message-378c67b30e24")}</Button><Button type="button" variant="outline" disabled={busy} onClick={() => void run(async () => { await twoFactor.cancelSetup(); setSetup(null); })}>{uiMessage("bank-cancel")}</Button></div>
       </form> : status && <div className="max-w-lg space-y-3">
         {!status.enabled && !status.setup_available && <p>{uiMessage("ui-message-05983afc3c17")}</p>}
         <p className="text-sm">{uiMessage("ui-message-ed4b2df0f9ee")}</p>
         <Label htmlFor="totp-password">{uiMessage("ui-message-9f95762d06e9")}</Label><Input id="totp-password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} disabled={busy} />
         {status.enabled ? <>
           <Label htmlFor="totp-management-code">{kind === "recovery" ? uiMessage("ui-message-5bda8302b5ec") : uiMessage("ui-message-eab111732640")}</Label>
-          <Input id="totp-management-code" autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value)} disabled={busy} maxLength={64} />
+          <Input id="totp-management-code" autoComplete="one-time-code" inputMode={kind === "authenticator" ? "numeric" : "text"} value={code} onChange={e => setCode(e.target.value)} disabled={busy} maxLength={64} />
           <div className="flex items-center gap-2"><Checkbox id="totp-recovery" checked={kind === "recovery"} onCheckedChange={v => { setKind(v === true ? "recovery" : "authenticator"); setCode(""); }} /><Label htmlFor="totp-recovery">{uiMessage("ui-message-883b556c7c47")}</Label></div>
           {status.can_replace_codes_from_recovery_session && <div className="space-y-2 rounded border p-3">
             <p>{uiMessage("ui-message-5a34996ece82")}</p>
@@ -98,7 +98,7 @@ export function AuthenticatorPanel() {
             })}>{uiMessage("ui-message-b30a9babb89c")}</Button>
           </div>}
           <p className="text-sm text-muted-foreground">{uiMessage("ui-message-45bcdd0e3fa2")}</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 max-sm:flex-col max-sm:[&>button]:min-h-10">
             <Button disabled={busy || (!password && !code)} onClick={() => void run(async () => {
               await twoFactor.verifyAction(password, code, kind); setStatus(await twoFactor.status()); setMessage(uiMessage("ui-message-732d3e040231"));
             })}>{uiMessage("ui-message-01c93513bf9a")}</Button>

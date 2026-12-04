@@ -32,8 +32,8 @@ export function SshKeysPanel() {
   }
   async function refresh() { setKeys(await sshAuth.list()); setLoaded(true); }
   return <Card>
-    <CardHeader><CardTitle className="flex items-center gap-1.5">{uiMessage("ui-message-947defa08ef0")}<Hint id="ui-message-dc252c4395ab" /></CardTitle></CardHeader>
-    <CardContent className="space-y-4">
+    <CardHeader className="max-sm:px-4"><CardTitle className="flex items-center gap-1.5">{uiMessage("ui-message-947defa08ef0")}<Hint id="ui-message-dc252c4395ab" /></CardTitle></CardHeader>
+    <CardContent className="space-y-4 max-sm:px-4">
       {error && <p role="alert" className="text-destructive-text">{error}</p>}
       {message && <p role="status">{message}</p>}
       <Label htmlFor="ssh-current-password">{uiMessage("ui-message-e478801c31ae")}</Label>
@@ -41,17 +41,17 @@ export function SshKeysPanel() {
       <AgentSelector id="ssh-register" value={selection} onChange={setSelection} disabled={busy} />
       <Label htmlFor="ssh-key-label">{uiMessage("ui-message-bcb8ed085533")}</Label>
       <Input id="ssh-key-label" maxLength={120} value={label} disabled={busy} onChange={(e) => setLabel(e.target.value)} />
-      <Button disabled={busy || !selection.fingerprint || !label.trim()} onClick={() => void run(async () => {
+      <Button className="max-sm:min-h-10 max-sm:w-full" disabled={busy || !selection.fingerprint || !label.trim()} onClick={() => void run(async () => {
         await sshAuth.register(selection.fingerprint, selection.agent, label.trim(), password);
         setLabel(""); setMessage(uiMessage("security-ssh-registered"));
         await refresh();
       })}>{uiMessage("ui-message-f9364a4d10e7")}</Button>
       <div className="space-y-2 border-t pt-4">
-        <Button variant="outline" disabled={busy} onClick={() => void run(refresh)}>{uiMessage("ui-message-e4dd1bc3a725")}</Button>
+        <Button variant="outline" className="max-sm:min-h-10 max-sm:w-full" disabled={busy} onClick={() => void run(refresh)}>{uiMessage("ui-message-e4dd1bc3a725")}</Button>
         {loaded && !keys.length && <p>{uiMessage("ui-message-e56bc5a16678")}</p>}
         {keys.map((key) => <div key={key.id} className="space-y-2 rounded border p-3">
-          <p>{key.label}</p><p className="break-all font-mono text-sm">{key.fingerprint}</p>
-          <Button variant="destructive" disabled={busy} onClick={() => void run(async () => {
+          <p className="max-sm:break-words">{key.label}</p><p className="break-all font-mono text-sm">{key.fingerprint}</p>
+          <Button variant="destructive" className="max-sm:min-h-10 max-sm:w-full" disabled={busy} onClick={() => void run(async () => {
             if (!await requestConfirm({
               title: uiMessage("connection-remove", { name: key.label }),
               description: uiMessage("ui-message-6db768442bdd"),

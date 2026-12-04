@@ -41,7 +41,7 @@ export function AgentSelector({ value, onChange, disabled = false, id }: {
       </div>
     </div>}
     <details className="rounded border p-3">
-      <summary className="cursor-pointer text-sm">{uiMessage("ui-message-4e1396dc5b30")}</summary>
+      <summary className="cursor-pointer text-sm max-sm:py-1">{uiMessage("ui-message-4e1396dc5b30")}</summary>
       <div className="space-y-2 pt-3">
         <div className="flex items-center gap-1.5"><Label htmlFor={`${id}-socket`}>{uiMessage("ui-message-d335e1cc1a56")}</Label><Hint id="ui-message-18a62d790ecf" /></div>
         <Input id={`${id}-socket`} value={value.agent.socket ?? ""} disabled={disabled || busy}
@@ -50,7 +50,7 @@ export function AgentSelector({ value, onChange, disabled = false, id }: {
         <p id={`${id}-socket-help`} className="sr-only">{uiMessage("ui-message-18a62d790ecf")}</p>
       </div>
     </details>
-    <div className="flex items-center gap-1.5"><Button type="button" variant="outline" disabled={disabled || busy} onClick={() => void load()}>{busy ? uiMessage("ui-message-c902f01addd5") : uiMessage("ui-message-5049238293f8")}</Button><Hint id="ui-message-43bda8f52653" /></div>
+    <div className="flex items-center gap-1.5"><Button type="button" variant="outline" className="max-sm:h-auto max-sm:min-h-10 max-sm:min-w-0 max-sm:flex-1 max-sm:whitespace-normal" disabled={disabled || busy} onClick={() => void load()}>{busy ? uiMessage("ui-message-c902f01addd5") : uiMessage("ui-message-5049238293f8")}</Button><Hint id="ui-message-43bda8f52653" /></div>
     <Label htmlFor={`${id}-key`}>{uiMessage("ui-message-911699c76d4a")}</Label>
     <Select value={value.fingerprint} onValueChange={(fingerprint) => onChange({ ...value, fingerprint })} disabled={disabled || busy || !keys.length}>
       <SelectTrigger id={`${id}-key`} className="w-full min-w-0 [&_[data-slot=select-value]]:truncate" title={value.fingerprint || uiMessage("ui-message-68bb8fb8bfd3")}><SelectValue placeholder={uiMessage("ui-message-68bb8fb8bfd3")} /></SelectTrigger>

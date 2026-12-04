@@ -55,11 +55,11 @@ export default function RegisterPage() {
     <div className="h-dvh min-w-0 overflow-y-auto bg-muted">
       <div className="mx-auto flex min-h-full w-full max-w-[1120px] items-center p-[10px]">
         <Card className="my-auto w-full min-w-0 gap-[16px] py-[16px]">
-          <CardHeader className="min-w-0 gap-[4px] px-[24px]">
+          <CardHeader className="min-w-0 gap-[4px] px-4 sm:px-[24px]">
             <div className="break-words text-sm font-medium text-muted-foreground">{tr("gui-komp-ac")}</div>
             <CardTitle className="flex items-center gap-1.5 break-words text-2xl leading-tight">{t("register-title")}<Hint id="register-description" /></CardTitle>
           </CardHeader>
-          <CardContent className="min-w-0 space-y-[14px] px-[24px]">
+          <CardContent className="min-w-0 space-y-[14px] px-4 sm:px-[24px]">
             {error && (
               <ErrorAlert descriptionClassName="break-words">{error}</ErrorAlert>
             )}
@@ -79,6 +79,8 @@ export default function RegisterPage() {
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder={t("field-username")}
                   autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   autoFocus
                 />
               </div>
@@ -97,6 +99,8 @@ export default function RegisterPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder={tr("gui-you-example-com")}
                   autoComplete="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
                 />
               </div>
               <div className="min-w-0 space-y-[4px]">
@@ -149,6 +153,8 @@ export default function RegisterPage() {
                   onChange={(e) => setTimezone(e.target.value)}
                   placeholder={tr("gui-europe-bratislava")}
                   autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                 />
               </div>
               <div className="min-w-0 space-y-[4px]">

@@ -97,6 +97,7 @@ export function SensitiveActionVerification({ onChanged }: { onChanged?: (settin
         <Input
           id={`${id}-code`}
           autoComplete="one-time-code"
+          inputMode={kind === "authenticator" ? "numeric" : "text"}
           maxLength={64}
           value={code}
           disabled={busy}

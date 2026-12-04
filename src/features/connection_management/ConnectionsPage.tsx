@@ -101,7 +101,7 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
   const page = <PageLayout>
     <PageHeaderRow>
       {embedded ? <p className="text-sm text-muted-foreground">{uiMessage("ui-message-4ace076cb5be")}</p> : <PageHeader title={uiMessage("settings-tab-connection")} hint="ui-message-4ace076cb5be" />}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:min-h-10 max-sm:[&>button:not([aria-haspopup])]:flex-auto">
         {!embedded && <Button variant="outline" disabled={disabled} onClick={async () => { if (await confirmUnsavedChanges(dirty)) nav(authenticated ? "/home" : "/login"); }}>{uiMessage("common-back")}</Button>}
         <Button disabled={disabled} onClick={() => void edit(null)}>{uiMessage("ui-message-1099b2a9965f")}</Button>
         <Button variant="outline" disabled={disabled} onClick={detectLocal}>{uiMessage("ui-message-6b43437e6b59")}</Button>
@@ -127,13 +127,13 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
       {!loading && <Button variant="outline" disabled={disabled} onClick={() => setRepairOpen(true)}>{uiMessage("connection-repair")}</Button>}
     </div>}
 
-    {registry && (registry.connections.length === 0 ? <div className="rounded-lg border border-dashed p-6 text-center">
+    {registry && (registry.connections.length === 0 ? <div className="rounded-lg border border-dashed p-4 text-center sm:p-6">
       <h2 className="flex items-center justify-center gap-1.5 font-medium">{uiMessage("ui-message-b03b0d0fa621")}<Hint id="ui-message-3f80cf52021b" /></h2>
       <div className="mt-4 flex flex-wrap justify-center gap-2">
         <Button disabled={disabled} onClick={() => void edit(null)}>{uiMessage("ui-message-1099b2a9965f")}</Button>
       </div>
     </div> : <ul aria-label={uiMessage("ui-message-4bf08480a33e")} className="divide-y rounded-lg border">
-      {registry.connections.map((server) => <li key={server.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+      {registry.connections.map((server) => <li key={server.id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="break-words font-medium">{server.name}</span>
@@ -143,8 +143,8 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
           </div>
           <p className="break-all text-sm text-muted-foreground">{server.endpoint}</p>
         </div>
-        <div className="flex shrink-0 gap-2">
-          <Button disabled={disabled} onClick={() => {
+        <div className="flex shrink-0 gap-2 max-sm:[&>button]:min-h-10">
+          <Button className="max-sm:flex-1" disabled={disabled} onClick={() => {
             if (authenticated && connection.active?.id === server.id) nav("/home");
             else void run(() => api.select(server.id));
           }}>{authenticated && connection.active?.id === server.id ? uiMessage("ui-message-bf0c05e82f13") : uiMessage("gui-open")}</Button>
@@ -186,7 +186,7 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
         <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void run(() => save(true)); }}>
           <div className="space-y-2">
             <Label htmlFor="connection-endpoint">{uiMessage("ui-message-8be89710b2f1")}</Label>
-            <Input id="connection-endpoint" autoFocus value={endpoint} onChange={(event) => setEndpoint(event.target.value)} placeholder="https://erp.example.com:50051" required autoCapitalize="none" spellCheck={false} disabled={disabled || (authenticated && editing?.id === connection.active?.id)} />
+            <Input id="connection-endpoint" inputMode="url" autoFocus value={endpoint} onChange={(event) => setEndpoint(event.target.value)} placeholder="https://erp.example.com:50051" required autoCapitalize="none" spellCheck={false} disabled={disabled || (authenticated && editing?.id === connection.active?.id)} />
             <p className="text-xs text-muted-foreground">{uiMessage("connection-address-help")}</p>
             {authenticated && editing?.id === connection.active?.id && <p className="text-xs text-muted-foreground">{uiMessage("ui-message-44ab06380f1c")}</p>}
           </div>
