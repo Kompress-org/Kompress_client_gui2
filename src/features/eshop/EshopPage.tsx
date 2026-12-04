@@ -85,7 +85,7 @@ function EshopScope({ profile }: { profile: string }) {
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
     {workspace?.enabled && !blocked && <>
-      {manage && <fieldset disabled={busy} className="space-y-3 rounded-md border p-4" data-dirty={token ? "true" : undefined}>
+      {manage && <fieldset disabled={busy} className="space-y-3 rounded-md border p-4 max-sm:min-w-0 max-sm:p-3" data-dirty={token ? "true" : undefined}>
         <legend>{tr("eshop-connection")}</legend>
         <label className="block">{tr("eshop-url")}<Input value={endpoint} onChange={event => setEndpoint(event.target.value)} placeholder="https://shop.example.com" /></label>
         <label className="block">{tr("eshop-token")}<Input type="password" value={token} autoComplete="new-password" onChange={event => setToken(event.target.value)} /></label>
@@ -122,8 +122,8 @@ function EshopScope({ profile }: { profile: string }) {
             const table = workspace.tables.find(t => t.id === binding?.table_id);
             return <div key={resource.name} className="space-y-2 rounded-md border p-3">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="min-w-48">{resource.name.replaceAll("_", " ")}</span>
-                {table && <Button variant="link" disabled={busy} onClick={() => void open(table.name)}>{table.name}</Button>}
+                <span className="min-w-48 max-sm:min-w-0 max-sm:basis-full max-sm:font-medium">{resource.name.replaceAll("_", " ")}</span>
+                {table && <Button variant="link" disabled={busy} className="max-sm:h-auto max-sm:whitespace-normal max-sm:break-all max-sm:text-left" onClick={() => void open(table.name)}>{table.name}</Button>}
                 <span className="text-sm text-muted-foreground">{!binding ? tr("eshop-not-bound")
                   : binding.enabled ? tr("eshop-binding-enabled", { count: binding.field_count }) : tr("eshop-binding-disabled", { count: binding.field_count })}</span>
                 {table && binding?.enabled && resource.fields.some(f => f.writable) && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
@@ -153,7 +153,7 @@ function EshopScope({ profile }: { profile: string }) {
             })}>{tr(`eshop-order-${operation}`)}</Button>)}</div>
           </div>)}
         </section>}
-        <fieldset disabled={busy} className="space-y-3 rounded-md border p-4"><legend>{tr("eshop-image")}</legend>
+        <fieldset disabled={busy} className="space-y-3 rounded-md border p-4 max-sm:min-w-0 max-sm:p-3"><legend>{tr("eshop-image")}</legend>
           <Input type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label={tr("eshop-image")} onChange={event => {
             const file = event.target.files?.[0]; event.target.value = "";
             if (!file) return;
@@ -175,7 +175,7 @@ function EshopScope({ profile }: { profile: string }) {
 function ShopFields({ resource }: { resource: Resource }) {
   return <details className="text-sm">
     <summary className="cursor-pointer">{tr("eshop-shop-fields")}</summary>
-    <table className="mt-2 w-full">
+    <div className="mt-2 max-md:overflow-x-auto"><table className="w-full">
       <thead><tr><th className="text-left">{tr("eshop-field")}</th><th className="text-left">{tr("eshop-conversion")}</th>
         <th className="text-left">{tr("eshop-required")}</th><th className="text-left">{tr("eshop-writable")}</th><th className="text-left">{tr("eshop-reference")}</th></tr></thead>
       <tbody>{resource.fields.map(field => <tr key={field.name}>
@@ -186,7 +186,7 @@ function ShopFields({ resource }: { resource: Resource }) {
         <td>{field.writable ? "✓" : ""}</td>
         <td>{field.reference.replaceAll("_", " ")}</td>
       </tr>)}</tbody>
-    </table>
+    </table></div>
   </details>;
 }
 
@@ -201,7 +201,7 @@ function ConflictCard({ conflict, busy, resolve }: { conflict: Conflict; busy: b
   return <div className="space-y-2 rounded-md border p-3">
     <p>{conflict.resource.replaceAll("_", " ")} #{conflict.shop_key}</p>
     {conflict.fields.length === 0 && <p>{translateError(conflict.explanation)}</p>}
-    {conflict.fields.length > 0 && <table className="w-full text-sm">
+    {conflict.fields.length > 0 && <div className="max-md:overflow-x-auto"><table className="w-full text-sm">
       <thead><tr><th className="text-left">{tr("eshop-field")}</th><th className="text-left">{tr("eshop-erp-value")}</th><th className="text-left">{tr("eshop-shop-value")}</th></tr></thead>
       <tbody>{conflict.fields.map(field => <tr key={field.name}>
         <td>{field.name}</td>
@@ -212,7 +212,7 @@ function ConflictCard({ conflict, busy, resolve }: { conflict: Conflict; busy: b
             <span className="break-all">{shown(value, empty)}</span>
           </label></td>)}
       </tr>)}</tbody>
-    </table>}
+    </table></div>}
     <div className="flex flex-wrap gap-3">
       {conflict.fields.length > 0 && <Button disabled={busy || !decided}
         onClick={() => resolve(Resolution.UseErp, conflict.fields.map(field => ({ name: field.name, resolution: choices[field.name] })))}>{tr("eshop-apply-choices")}</Button>}

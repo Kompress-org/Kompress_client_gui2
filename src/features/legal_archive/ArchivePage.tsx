@@ -78,7 +78,7 @@ function ArchiveScope({ profile }: { profile: string }) {
     {profile && <ModuleNotice state={modules} module="legal_archive" />}
     {!profile && <p>{tr("modules-choose-profile")}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
-    {profile && !blocked && <div className="grid gap-4">
+    {profile && !blocked && <div className="grid gap-4 max-sm:grid-cols-1">
       <div className="flex flex-wrap items-end gap-3">
         <select className={selectStyle} aria-label={tr("legal-archive-kind")} value={kind} onChange={e => setKind(Number(e.target.value))}>
           {kinds.map(([value, label]) => <option key={value} value={value}>{tr(label)}</option>)}</select>
@@ -87,9 +87,9 @@ function ArchiveScope({ profile }: { profile: string }) {
         <VerifyChainBar profile={profile} revision={chainRevision} disabled={busy} />
       </div>
       {entries.length === 0 && <p className="text-sm text-muted-foreground">{tr("legal-archive-empty")}</p>}
-      <div className="grid gap-1">
+      <div className="grid gap-1 max-sm:grid-cols-1">
         {entries.map(entry => <button key={entry.id} type="button" className="flex flex-wrap items-center gap-3 rounded-md border p-2 text-left text-sm hover:bg-muted" onClick={() => run(() => openEntry(entry.id))}>
-          <span className="font-medium">{entry.title}</span><span className="text-muted-foreground">{kindLabel(entry.kind)}</span>
+          <span className="font-medium max-sm:min-w-0 max-sm:basis-full max-sm:break-all">{entry.title}</span><span className="text-muted-foreground">{kindLabel(entry.kind)}</span>
           <span className="text-muted-foreground">{entry.media_type}</span>
           {entry.source && <span className="text-muted-foreground">{entry.source.table_name} #{entry.source.record_id}</span>}
           {entry.retain_until && <span className="text-muted-foreground">{tr("legal-archive-retain-until", { date: formatTemporal(entry.retain_until) })}</span>}
