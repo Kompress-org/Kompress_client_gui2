@@ -1,6 +1,6 @@
 import { keysFor } from "@/lib/keybindings";
 import { commandLineLabel, typedCommandValue, useCommandLine, type CommandLineAction } from "@/lib/commandLine";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, MoreHorizontal } from "lucide-react";
 
 import { translate as tr } from "@/i18n";
@@ -84,6 +84,9 @@ export function RecordCommandBar({ busy = false, isPhone = false, phoneNav, mode
   const commandLine = useCommandLine(commandsOpen);
   const barCommands = commands.filter((command) => command.inBar);
   const [jumpOpen, setJumpOpen] = useState(false);
+  useEffect(() => {
+    if (phoneNav?.editing) setJumpOpen(false);
+  }, [phoneNav?.editing]);
   const byId = (id: string) => commands.find((command) => command.id === id);
   // Keeps the field editor focused, so stepping between fields leaves the keyboard up.
   const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
@@ -92,7 +95,7 @@ export function RecordCommandBar({ busy = false, isPhone = false, phoneNav, mode
     if (!command) return null;
     return (
       <button type="button" className="record-command record-bar-step" aria-label={label} {...blockedProps(command)} title={command.blocked ?? label}
-        onMouseDown={holdFocus ? keepFocus : undefined} onClick={() => onRun(id)}>
+        onMouseDown={holdFocus ? keepFocus : undefined} onPointerDown={holdFocus ? keepFocus : undefined} onClick={() => onRun(id)}>
         {icon}
       </button>
     );

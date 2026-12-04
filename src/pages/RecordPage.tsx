@@ -1449,7 +1449,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   }
 
   function insertInput() {
-    return recordFieldsRef.current?.querySelector<HTMLInputElement>('[data-active="true"] [data-record-field-editor] input');
+    return recordFieldsRef.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>('[data-active="true"] [data-record-field-editor] :is(input, textarea)');
   }
 
   function setEditing(next: boolean) {
@@ -1561,8 +1561,13 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     const editable = fieldViews.map((field) => ({ computed: field.def.isComputed || extensionHiddenWhenActive(field.index), filterLocked: field.filterLocked }));
     const next = adjacentEditableField(active, editable, direction) ?? adjacentEditableField(direction > 0 ? -1 : editable.length, editable, direction);
     if (next === null || next === active) return;
-    finishFieldEdit();
-    beginFieldEdit(fieldViews[next]);
+    const step = () => {
+      finishFieldEdit();
+      beginFieldEdit(fieldViews[next]);
+    };
+    // On touch screens, mounting and focusing the next editor inside the tap keeps the keyboard up.
+    if (coarsePointer()) flushSync(step);
+    else step();
   }
 
   useEffect(() => {
@@ -3199,6 +3204,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                         <div data-record-field-editor>
                           <Input type="text" autoFocus disabled={busy} value={slot.field.value}
                             placeholder={field.originalDisplayName} className="h-7 text-sm md:text-sm"
+                            enterKeyHint="search" autoComplete="off"
                             onChange={(event) => updateFilterSlot(slot, event.target.value)} />
                         </div>
                       ) : (
@@ -3241,10 +3247,15 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                         if (!editing && coarsePointer() && event.target instanceof Element
                           && event.target.closest(".record-field-value") && !event.target.closest("button, a[href]")
                           && editFieldByTouch(f)) return;
-                        if (fieldEditing !== null && fieldEditing !== f.index) finishFieldEdit();
-                        setActive(f.index);
-                        setStatusHint("");
-                        if (editing) beginFieldEdit(f);
+                        const switchField = () => {
+                          if (fieldEditing !== null && fieldEditing !== f.index) finishFieldEdit();
+                          setActive(f.index);
+                          setStatusHint("");
+                          if (editing) beginFieldEdit(f);
+                        };
+                        // Switching fields on touch focuses the next editor inside the tap so the keyboard stays up.
+                        if (editing && fieldEditing !== f.index && coarsePointer()) flushSync(switchField);
+                        else switchField();
                       }}
                       onDoubleClick={() => { if (!editing && !viewingSavedVersion) setStatusHint(tr("record-read-only-hint")); }}
                       className="record-field-row group"
