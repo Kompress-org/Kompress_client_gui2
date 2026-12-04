@@ -17,8 +17,8 @@ type PageHeaderProps = {
 
 export function PageHeader({ title, description, hint, hintArgs, descriptionClassName, icon, className }: PageHeaderProps) {
   const titleClassName = icon || hint
-    ? "flex items-center gap-2 text-2xl font-semibold tracking-tight"
-    : "text-2xl font-semibold tracking-tight";
+    ? "flex items-center gap-2 text-2xl font-semibold tracking-tight max-sm:text-xl max-sm:break-words"
+    : "text-2xl font-semibold tracking-tight max-sm:text-xl max-sm:break-words";
 
   return (
     <div className={cn("min-w-0 space-y-1.5", className)}>

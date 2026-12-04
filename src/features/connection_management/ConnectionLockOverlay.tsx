@@ -36,7 +36,7 @@ export function ConnectionLockOverlay({ lock, signInActive, onSession, onSignOut
 
   if (!locked) return null;
 
-  const signOut = <Button type="button" variant="outline" size="sm" disabled={leaving} onClick={() => {
+  const signOut = <Button type="button" variant="outline" size="sm" className="max-sm:h-10 max-sm:w-full" disabled={leaving} onClick={() => {
     setLeaving(true);
     void onSignOut().finally(() => setLeaving(false));
   }}>{t("nav-sign-out")}</Button>;
@@ -53,7 +53,7 @@ export function ConnectionLockOverlay({ lock, signInActive, onSession, onSignOut
         >
           <DialogPrimitive.Title className="sr-only">{t("connection-lost-title")}</DialogPrimitive.Title>
           {lock === "waiting" ? (
-            <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center gap-4 p-6">
+            <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center gap-4 p-4 sm:p-6">
               <h2 aria-hidden="true" className="flex items-center gap-1.5 text-xl font-semibold">{t("connection-lost-title")}<Hint id="connection-lost-description" /></h2>
               {endpoint && <p className="break-all text-sm text-muted-foreground">{endpoint}</p>}
               <div role="status" className="flex items-center gap-2 text-sm">

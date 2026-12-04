@@ -50,15 +50,15 @@ export function TextTemplateTables(props: Props) {
   }
 
   return (
-    <section className="space-y-3 rounded-lg border p-4 text-sm">
+    <section className="space-y-3 rounded-lg border p-4 text-sm max-sm:p-3">
       <h3 className="font-semibold">{tr("text-template-tables-heading")}</h3>
       {draft.tables.map((table) => (
         <div key={table.scope} className="space-y-1" style={{ paddingLeft: `${depth(table) * 1.5}rem` }}>
-          <div className="flex items-center gap-2">
-            <span className="font-mono font-medium">{table.tableName}</span>
+          <div className="flex items-center gap-2 max-sm:flex-wrap">
+            <span className="font-mono font-medium max-sm:break-all">{table.tableName}</span>
             <Badge variant="outline" className="text-muted-foreground">{tr("text-template-system")}</Badge>
           </div>
-          <div className="grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] gap-x-6 gap-y-0.5 pl-4 font-mono">
+          <div className="grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] gap-x-6 gap-y-0.5 pl-4 font-mono max-sm:gap-x-3 max-sm:pl-2 max-sm:[overflow-wrap:anywhere]">
             {table.columns.map((column) => (
               <div key={column.id} className="contents">
                 <span>{column.name}</span>

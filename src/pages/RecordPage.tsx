@@ -34,7 +34,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, ChevronLeft, ChevronRight, Search, TriangleAlert, CircleAlert, ExternalLink, Maximize2, Minimize2, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Search, TriangleAlert, CircleAlert, ExternalLink, Maximize2, Minimize2, X } from "lucide-react";
+import "@/styles/mobile-record.css";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 
@@ -114,6 +115,8 @@ import { fetchTableMetadata, loadOrJoinTableOpen, peekPrefetchedTableOpen, type 
 import { useDeferredLoading } from "@/hooks/useDeferredLoading";
 import type { RecordGridMetadata } from "@/components/records/grid/RecordGridView";
 
+/** Phone layouts from `styles/mobile-record.css`: portrait phones and short landscape phones. */
+const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 52.5rem) and (max-height: 30rem) and (pointer: coarse)";
 const RecordGridView = lazy(() => import("@/components/records/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
 
 // ── local field view (derived from FormStateShape + display helpers) ───────
@@ -448,7 +451,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const [confirmSaveVersion, setConfirmSaveVersion] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(true);
+  // Phones show the side panel instead of the fields, so it starts closed there; wider screens keep it beside them.
+  const [panelOpen, setPanelOpen] = useState(() => typeof window === "undefined" || !window.matchMedia?.(RECORD_PHONE_MEDIA).matches);
   const [advanceAfterSave, setAdvanceAfterSave] = useState(false);
   const [retreatAfterRevert, setRetreatAfterRevert] = useState(false);
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
@@ -2736,7 +2740,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   }
 
   const carrySettings = form?.carry.defaults_changed && (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+    <div className="record-carry-settings flex min-w-0 flex-wrap items-center gap-x-2">
       <span className="text-xs font-medium">{tr("carry-default-changes")}</span>
       <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => {
         void leaveRecord(`/table-settings/data-entry?${new URLSearchParams({ profile, table })}`);
@@ -2904,7 +2908,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   return (
     <div className="record-shell" data-mode={barMode}>
       <div className="record-topline">
-        {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && <Button variant="ghost" size="sm" className="h-7" onClick={() => leaveRecord(-1)}><ArrowLeft />{tr("reports-back-report", { report: reportReturn.title })}</Button>}
+        {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && <Button variant="ghost" size="sm" className="h-7 max-md:h-9 max-md:min-w-0 max-md:max-w-full" onClick={() => leaveRecord(-1)}><ArrowLeft /><span className="max-md:truncate">{tr("reports-back-report", { report: reportReturn.title })}</span></Button>}
         <h1 className="min-w-0 truncate text-sm font-semibold">{titleText}</h1>
         {carrySettings}
         <RecordColumnsMenu fields={form.fields}
@@ -2928,11 +2932,11 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
               {tablePosition.current > 0 ? tablePosition.current : "—"}/{tablePosition.total}
             </span>
           )}
-          <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="h-7 w-7" disabled={previousRecordDisabled} aria-label={tr("record-command-previous")} title={tr("record-command-previous")} onClick={() => runCommand("previous")}><ChevronLeft /></Button>
+          <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="h-7 w-7 max-md:h-9 max-md:w-9" disabled={previousRecordDisabled} aria-label={tr("record-command-previous")} title={tr("record-command-previous")} onClick={() => runCommand("previous")}><ChevronLeft /></Button>
           <span className="whitespace-nowrap px-1 font-mono text-xs text-muted-foreground tabular-nums" title={recordFilter ? filterPositionText : positionText}>
             {recordFilter ? filterPositionText : positionText}
           </span>
-          <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="h-7 w-7" disabled={nextRecordDisabled} aria-label={tr("record-command-next")} title={tr("record-command-next")} onClick={() => runCommand("next")}><ChevronRight /></Button>
+          <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="h-7 w-7 max-md:h-9 max-md:w-9" disabled={nextRecordDisabled} aria-label={tr("record-command-next")} title={tr("record-command-next")} onClick={() => runCommand("next")}><ChevronRight /></Button>
         </div>
       </div>
 
@@ -3059,7 +3063,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                             </TooltipTrigger>
                             <TooltipContent
                               side="right"
-                              className="max-w-[320px] whitespace-pre-wrap break-words text-xs"
+                              className="max-w-[min(320px,calc(100vw-1rem))] whitespace-pre-wrap break-words text-xs"
                             >
                               {f.diagnostic}
                             </TooltipContent>
@@ -3310,7 +3314,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                         value={ledgerSearch}
                         onChange={(event) => setLedgerSearch(event.target.value)}
                         placeholder={tr("record-ledger-search")}
-                        className="h-8 min-w-[14rem] flex-1 sm:max-w-md"
+                        className="h-8 min-w-[14rem] flex-1 sm:max-w-md max-md:order-last max-md:min-w-0 max-md:basis-full"
                         autoFocus
                       />
                     )}
@@ -3390,6 +3394,13 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
                 </aside>
               )}
         </aside>
+        {/* Phones only, and only while the panel has something to show: switches between the fields and the panel. */}
+        <div className="record-side-bar hidden">
+          <Button type="button" variant="ghost" size="sm" className="w-full" aria-expanded={panelOpen} onClick={() => setPanelOpen((open) => !open)}>
+            {panelOpen ? <ChevronDown /> : <ChevronUp />}
+            {panelOpen ? tr("record-panel-hide") : tr("record-panel-show")}
+          </Button>
+        </div>
       </div>
 
       <RecordCommandBar busy={busy} mode={barMode} badge={barBadge} status={barStatus} tone={barTone} noticeCount={noticeCount} confirm={barConfirm}
@@ -3427,7 +3438,21 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
             </Button>
           </div>
           <p className={uiText.hint}>{tr("record-link-snapshot-hint")}</p>
-          <Table>
+          {/* Phones list the saved and latest values under each other instead of side by side. */}
+          <dl className="space-y-2 text-sm md:hidden">
+            {link.values.map((value) => (
+              <div key={value.column} className="min-w-0 space-y-1 border-t pt-2">
+                <dt className="font-medium [overflow-wrap:anywhere]">{value.column}</dt>
+                <dd className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5">
+                  <span className="text-muted-foreground">{tr("record-link-saved")}</span>
+                  <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{value.saved || "—"}</span>
+                  <span className="text-muted-foreground">{tr("record-link-latest")}</span>
+                  <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{value.latest || "—"}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <Table className="max-md:hidden">
             <TableHeader>
               <TableRow>
                 <TableHead>{tr("td-column-name")}</TableHead>
@@ -3640,6 +3665,12 @@ export default function RecordPage({ routeActive = true }: { routeActive?: boole
           setSearchOpen(false);
         }
       }}>
+        {/* On phones the panel can cover the whole page, leaving no backdrop to tap. */}
+        <div className="pointer-events-none sticky top-0 z-10 flex h-0 justify-end md:hidden">
+          <Button type="button" variant="ghost" size="icon" className="pointer-events-auto -mt-1 -mr-1" aria-label={tr("common-dismiss")} title={tr("common-dismiss")} onClick={() => setSearchOpen(false)}>
+            <X />
+          </Button>
+        </div>
         <RecordSearch key={JSON.stringify([catalogProfile, profile])} profile={profile} catalogProfile={catalogProfile} initialTable={activeBuffer?.table ?? ""} requestedMode={requestedSearchMode} open={searchOpen} onRecordOpened={handleRecordOpened}
           narrowTable={activeBuffer?.profile === profile ? activeBuffer.table : ""} onNarrow={handleNarrow} activeFilter={activeBuffer ? bufferFilters[activeBuffer.key] ?? null : null} />
       </div>

@@ -47,8 +47,8 @@ export function ThemePreviewCard({
       )}
       title={tr("theme-preview", { theme: label })}
     >
-      <div className="flex items-center gap-2">
-        <span className="flex-1 whitespace-nowrap text-sm font-semibold">{label}</span>
+      <div className="flex items-center gap-2 max-sm:min-w-0">
+        <span className="flex-1 whitespace-nowrap text-sm font-semibold max-sm:min-w-0 max-sm:truncate">{label}</span>
         {selected && (
           <span className="shrink-0 whitespace-nowrap text-xs font-medium px-1.5 py-0.5 rounded bg-primary text-primary-foreground">
             {tr("gui-saved")}
@@ -77,7 +77,7 @@ export function ThemePreviewCard({
         {tr(preview.id === id && preview.status === "error" ? "theme-preview-unavailable" : "common-loading")}
       </span>}
       <span className="min-w-0 whitespace-normal break-words text-xs text-muted-foreground">{blurb}</span>
-      <span className="whitespace-nowrap text-xs font-mono text-muted-foreground">
+      <span className="whitespace-nowrap text-xs font-mono text-muted-foreground max-sm:min-w-0 max-sm:truncate">
         {id}
       </span>
     </Button>

@@ -66,7 +66,7 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
         <option value="">{t("single-entry-select")}</option>{Object.values(choices.choices).map(value => <option key={value} value={value}>{t(`${choices.prefix}-${value}`)}</option>)}
       </select> : references ? <select className={selectClass} required aria-label={t("single-entry-workflow-constant")} value={current.constant} onChange={event => onChange({ ...current, constant: event.target.value })}>
         <option value="">{t("single-entry-select")}</option>{current.constant && !references.some(value => value.id === current.constant) && <option value={current.constant}>{current.constant}</option>}{references.map(value => <option key={value.id} value={value.id}>{value.label}</option>)}
-      </select> : <Input required={field !== undefined && required.includes(field)} className="w-56" aria-label={t("single-entry-workflow-constant")} type={field === F.Date || field === F.DueDate || field === F.IssueDate ? "date" : "text"} value={current.constant} onChange={event => onChange({ ...current, constant: event.target.value })} />)}
+      </select> : <Input required={field !== undefined && required.includes(field)} className="w-56 max-sm:w-full" aria-label={t("single-entry-workflow-constant")} type={field === F.Date || field === F.DueDate || field === F.IssueDate ? "date" : "text"} value={current.constant} onChange={event => onChange({ ...current, constant: event.target.value })} />)}
     </div>;
   }
   const setLine = (index: number, patch: Partial<WorkflowLine>) => update({ lines: draft.lines.map((line, i) => i === index ? { ...line, ...patch } : line) });
@@ -93,7 +93,7 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
     } catch (cause) { if (alive.current) setError(translateError(cause)); }
     finally { saving.current = false; if (alive.current) setBusy(false); }
   }
-  return <form className="space-y-4 rounded-lg border p-4" data-dirty={dirty ? "true" : undefined} onSubmit={event => { event.preventDefault(); void save(); }}>
+  return <form className="space-y-4 rounded-lg border p-4 max-sm:p-3" data-dirty={dirty ? "true" : undefined} onSubmit={event => { event.preventDefault(); void save(); }}>
     <h2 className="flex items-center gap-1.5 font-semibold">{t("single-entry-workflow-title")}<Hint id="single-entry-workflow-help" /></h2>
     {error && <ErrorAlert>{error}</ErrorAlert>}{notice && <p role="status">{notice}</p>}
     <fieldset disabled={busy} className="space-y-4">

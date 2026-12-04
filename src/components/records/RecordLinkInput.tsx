@@ -157,13 +157,13 @@ export function RecordLinkInput({
       <PopoverContent
         align="start"
         sideOffset={4}
-        className="w-auto min-w-[var(--radix-popover-trigger-width)] max-w-[min(48rem,calc(100vw-2rem))] overflow-hidden p-0"
+        className="w-auto min-w-[var(--radix-popover-trigger-width)] max-w-[min(48rem,calc(100vw-2rem))] overflow-hidden p-0 max-md:min-w-[min(var(--radix-popover-trigger-width),calc(100vw-1rem))] max-md:max-w-[calc(100vw-1rem)]"
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
         {problem}
         <Command ref={menuRef} shouldFilter={false} value={current === null ? "none" : String(current)}>
-          <CommandList className="max-h-72 overflow-auto">
+          <CommandList className="max-h-72 overflow-auto max-md:max-h-[min(18rem,40dvh)] max-md:overscroll-contain">
           {columns.length > 0 && suggestions.length > 0 && (
             <div
               className="sticky top-0 grid border-b bg-muted text-xs font-semibold uppercase tracking-wide text-muted-foreground"

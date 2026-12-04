@@ -256,12 +256,12 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
 
         {leftBehind.length > 0 && <div className="space-y-2 rounded-lg border border-dashed p-3">
           <div className="font-semibold">{t("accounting-unassigned-balances")}</div>
-          <table className="w-full text-sm"><tbody>{leftBehind.map((issue) => {
+          <div className="max-md:overflow-x-auto"><table className="w-full text-sm"><tbody>{leftBehind.map((issue) => {
             const key = `assign:${transferId}:${issue.account}`;
             return <tr key={key}><td className="py-0.5 align-top"><AccountNumber value={issue.account} /></td>
               <td className={`${uiTable.numericCell} align-top`}>{issue.amount?.amount} {issue.amount?.currency}{issue.quantity && ` · ${amountOf(issue.quantity)} ${issue.denomination_currency}`}</td>
               {canEdit && <td className="py-0.5 pl-2 text-right align-top">{assigning?.key === key
-                ? <div className="ml-auto max-w-80 space-y-1"><div className="flex items-center gap-2"><AccountNumberInput profile={profile} value={assigning.target} onChange={(target) => setAssigning({ key, target })} autoFocus />
+                ? <div className="ml-auto max-w-80 space-y-1"><div className="flex items-center gap-2 max-sm:flex-wrap max-sm:justify-end"><AccountNumberInput profile={profile} value={assigning.target} onChange={(target) => setAssigning({ key, target })} autoFocus />
                     <Hint id="accounting-carry-to-account-help" />
                     <Button type="button" size="sm" disabled={busy || !assigning.target.trim()} onClick={() => {
                       const plan = assignAccount(own, issue.account, assigning.target);
@@ -270,12 +270,12 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
                     <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setAssigning(null)}>{t("common-cancel")}</Button></div></div>
                 : <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setAssigning({ key, target: issue.account })}>{t("accounting-carry-to-account-action")}</Button>}</td>}
             </tr>;
-          })}</tbody></table>
+          })}</tbody></table></div>
         </div>}
 
         {canEdit && own.length === 0 && <Button type="button" disabled={busy} onClick={() => void run(() => carryBalanceSheet(transferId))}>{t("accounting-carry-balance-sheet-action")}</Button>}
 
-        {opening.allocations.some((allocation) => allocation.transfer_id === transferId && allocation.is_counter) && <table className="w-full text-sm">
+        {opening.allocations.some((allocation) => allocation.transfer_id === transferId && allocation.is_counter) && <div className="max-md:overflow-x-auto"><table className="w-full text-sm">
           <caption className="text-left font-semibold">{t("accounting-carry-allocations")}</caption>
           <thead><tr><th className="text-left">{t("accounting-carry-source")}</th><th className="text-left">{t("accounting-carry-target")}</th><th><span className="sr-only">{t("accounting-carry-counter")}</span></th><th className="text-right">{t("accounting-carry-amount")}</th></tr></thead>
           <tbody>{opening.allocations.filter((allocation) => allocation.transfer_id === transferId).map((allocation, index) => <tr key={index}>
@@ -284,7 +284,7 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
             <td>{allocation.is_counter && <Badge variant="outline">{t("accounting-carry-counter")}</Badge>}</td>
             <td className={uiTable.numericCell}>{amountOf(allocation.amount)} {opening.currency}{allocation.quantity && ` · ${amountOf(allocation.quantity)} ${allocation.denomination_currency}`}</td>
           </tr>)}</tbody>
-        </table>}
+        </table></div>}
 
         {view.streams.map((stream) => box(stream, transferId))}
 
@@ -293,9 +293,9 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
             <span className="font-medium tabular-nums"><MoneySum currency={opening.currency} amounts={view.unchanged.entries.map((entry) => entry.amount)}>
               {(total) => t("accounting-carry-unchanged-count", { count: String(view.unchanged.entries.length), amount: total, currency: opening.currency })}</MoneySum></span></div>
           {view.unchanged.entries.length > 0 && <Button type="button" variant="link" className="h-auto p-0" onClick={() => setShowUnchanged({ ...showUnchanged, [transferId]: !showUnchanged[transferId] })}>{t(showUnchanged[transferId] ? "accounting-carry-hide-accounts" : "accounting-carry-show-accounts")}</Button>}
-          {showUnchanged[transferId] && <table className="w-full text-sm"><tbody>
+          {showUnchanged[transferId] && <div className="max-md:overflow-x-auto"><table className="w-full text-sm"><tbody>
             {view.unchanged.entries.map((entry, index) => <tr key={`${entry.lineId}:${entry.source}:${index}`}><td className="py-0.5">{entry.source}</td><td>{entry.isCounter && <Badge variant="outline">{t("accounting-carry-counter")}</Badge>}</td><td className={uiTable.numericCell}><Amount entry={entry} currency={opening.currency} /></td></tr>)}
-          </tbody></table>}
+          </tbody></table></div>}
           {view.unchanged.lines.length > 0 && <div className="space-y-1 border-t pt-2">{view.unchanged.lines.map((line) => lineRow(line, transferId))}</div>}
           {editor(unchangedKey, transferId)}
           {canEdit && editing?.key !== unchangedKey && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setEditing({ key: unchangedKey, draft: { line: newSource({ kind: "same" }) }, targetEditable: false })}>{t("accounting-carry-add-source")}</Button>}

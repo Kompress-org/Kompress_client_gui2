@@ -118,7 +118,7 @@ function GrantRowView({ row, parent, draft, busy, onStage, onCell }: {
         {presentation.note && <div className="line-clamp-2 break-words text-xs text-muted-foreground" title={presentation.note}>{presentation.note}</div>}
       </div>
       {maxRank > 0 ? (
-        <div role="group" aria-label={presentation.label} className="inline-flex w-fit overflow-hidden rounded-md border">
+        <div role="group" aria-label={presentation.label} className="inline-flex w-fit overflow-hidden rounded-md border max-sm:flex max-sm:w-full">
           {LEVELS.map((level, rank) => {
             const unavailable = rank > maxRank;
             const pressed = !showCustom && state.level === level;
@@ -133,7 +133,7 @@ function GrantRowView({ row, parent, draft, busy, onStage, onCell }: {
                 disabled={busy || unavailable}
                 title={unavailable ? tr("grants-cell-unavailable") : tr(`grants-level-${level}-help`)}
                 onClick={() => onStage(row, { level })}
-                className={`min-w-14 border-r px-3 py-1 text-xs last:border-r-0 disabled:cursor-not-allowed disabled:opacity-50 ${style}`}
+                className={`min-w-14 border-r px-3 py-1 text-xs last:border-r-0 disabled:cursor-not-allowed disabled:opacity-50 max-sm:min-h-9 max-sm:min-w-0 max-sm:flex-1 max-sm:px-1 ${style}`}
               >
                 {tr(`grants-level-${level}`)}
               </button>
@@ -783,8 +783,8 @@ export default function PermissionsPage() {
                       <span className="text-sm text-muted-foreground">
                         {selectedRole.parent ? `${tr("msg-inherits")} ${selectedRole.parent}` : tr("grants-inherits-nothing")}
                       </span>
-                      <div className="ml-auto flex items-center gap-2">
-                        <span className={`text-sm ${draftCount > 0 ? "font-medium" : "text-muted-foreground"}`}>
+                      <div className="ml-auto flex items-center gap-2 max-sm:w-full max-sm:flex-wrap">
+                        <span className={`text-sm max-sm:mr-auto ${draftCount > 0 ? "font-medium" : "text-muted-foreground"}`}>
                           {draftCount > 0 ? tr("grants-unsaved", { count: draftCount }) : tr("grants-no-changes")}
                         </span>
                         <Button variant="outline" size="sm" disabled={savingGrants || draftCount === 0} onClick={() => setDraft({})}>
@@ -899,7 +899,7 @@ export default function PermissionsPage() {
           )}
           <Card>
             <CardContent className="pt-4">
-              <Table>
+              <Table className="max-sm:block max-sm:[&_tbody]:block max-sm:[&_td]:block max-sm:[&_td]:px-0 max-sm:[&_td]:py-1 max-sm:[&_td:empty]:hidden max-sm:[&_thead]:hidden max-sm:[&_tr]:block max-sm:[&_tr]:py-2">
                 <TableHeader>
                   <TableRow>
                     <TableHead>{tr("users-th-user")}</TableHead>
@@ -916,6 +916,7 @@ export default function PermissionsPage() {
                         <div className="break-words text-xs text-muted-foreground">{u.email}</div>
                       </TableCell>
                       <TableCell>
+                        <div className="mb-1 text-xs font-medium text-muted-foreground sm:hidden">{tr("roles-th-role")}</div>
                         <div className="flex min-w-0 flex-wrap gap-2 sm:items-center">
                           <Select
                             value={userRoleDrafts[u.username] ?? u.role}
@@ -963,6 +964,7 @@ export default function PermissionsPage() {
                         </div>
                       </TableCell>
                       <TableCell>
+                        <div className="mb-1 text-xs font-medium text-muted-foreground sm:hidden">{tr("users-sessions")}</div>
                         <Button
                           type="button"
                           size="sm"

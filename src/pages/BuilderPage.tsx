@@ -955,10 +955,11 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                       <Badge variant="secondary">{tr("column-flag-read-only")}</Badge>
                     )}
                   </div>
-                  <div className="flex flex-wrap gap-1">
+                  <div className="flex flex-wrap gap-1 max-sm:ml-auto">
                     <Button
                       size="icon-xs"
                       variant="ghost"
+                      className="max-sm:size-8"
                       disabled={idx === 0}
                       aria-label={tr("builder-move-up", { name: col.name })}
                       onClick={() => setColumns((p) => {
@@ -972,6 +973,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     <Button
                       size="icon-xs"
                       variant="ghost"
+                      className="max-sm:size-8"
                       disabled={idx === columns.length - 1}
                       aria-label={tr("builder-move-down", { name: col.name })}
                       onClick={() => setColumns((p) => {
@@ -982,7 +984,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     >
                       <ArrowDown />
                     </Button>
-                    <Button size="xs" variant="ghost" onClick={() => removeColumn(idx)}>
+                    <Button size="xs" variant="ghost" className="max-sm:h-8" onClick={() => removeColumn(idx)}>
                       {tr("common-remove")}
                     </Button>
                   </div>

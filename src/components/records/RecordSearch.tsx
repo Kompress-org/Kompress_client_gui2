@@ -505,7 +505,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                   aria-selected={tableCurrent === index}
                   onMouseEnter={() => setTableHighlight(index)}
                   onClick={() => void openTable(table)}
-                  className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm ${tableCurrent === index ? "bg-accent text-accent-foreground" : ""}`}
+                  className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm max-md:py-2.5 ${tableCurrent === index ? "bg-accent text-accent-foreground" : ""}`}
                 >
                   <span className="min-w-0 flex-1 truncate" title={table.name}>{table.name}</span>
                   <span className="shrink-0 text-xs text-muted-foreground">{table.profile}</span>
@@ -675,7 +675,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                     aria-selected={current === index}
                     onMouseEnter={() => setHighlightedIndex(index)}
                     onClick={() => void openResult(r)}
-                    className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm ${current === index ? "bg-accent text-accent-foreground" : ""}`}
+                    className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm max-md:py-2.5 ${current === index ? "bg-accent text-accent-foreground" : ""}`}
                   >
                     <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
                     {tableFilter === "__all__" && <span className="shrink-0 font-mono text-xs text-muted-foreground">{r.table_name}</span>}

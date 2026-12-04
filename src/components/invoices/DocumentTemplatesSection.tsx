@@ -337,7 +337,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
   }, [profile]);
 
   const detailsSection = (
-    <section className="space-y-3 rounded-lg border p-4">
+    <section className="space-y-3 rounded-lg border p-4 max-sm:p-3">
       <div>
         <h3 className="flex items-center gap-1.5 font-semibold">{mode === "new" ? tr("invoice-new-details-step-heading") : tr("invoice-details-step-heading")}<Hint id={mode === "new" ? "invoice-new-details-step-description" : "invoice-details-step-description"} /></h3>
       </div>
@@ -389,7 +389,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
         </CardHeader>
         <CardContent className="space-y-5">
           {mode === "published" ? (
-          <section className="space-y-3 rounded-lg border bg-muted p-4">
+          <section className="space-y-3 rounded-lg border bg-muted p-4 max-sm:p-3">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="flex items-center gap-1.5 font-semibold">{tr("invoice-use-published-heading")}<Hint id="invoice-use-published-description" /></h3>
               <Badge variant="secondary">{templateCatalogue.length}</Badge>
@@ -412,7 +412,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
                   clearTemplatePreview();
                 }}
               >
-                <SelectTrigger className="min-w-0 flex-1">
+                <SelectTrigger className="min-w-0 flex-1 max-sm:basis-full">
                   <SelectValue placeholder={tr("invoice-select-published-template")} />
                 </SelectTrigger>
                 <SelectContent>
@@ -477,7 +477,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
 
           {mode === "new" && detailsSection}
 
-          <section className="space-y-3 rounded-lg border p-4">
+          <section className="space-y-3 rounded-lg border p-4 max-sm:p-3">
             {mode === "import" && (
               <div>
                 <h3 className="flex items-center gap-1.5 font-semibold">{tr("invoice-import-step-heading")}<Hint id={documentFormat === "text" ? "invoice-import-text-step-description" : "invoice-import-step-description"} /></h3>
@@ -536,7 +536,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
           )}
 
           {documentFormat === "text" && (mode === "new" || templatePath) && (
-            <Disclosure open={pdfLayoutOpen} onOpenChange={(open) => { setPdfLayoutOpen(open); if (open) setPdfLayoutOpened(true); }} className="rounded-lg border p-4">
+            <Disclosure open={pdfLayoutOpen} onOpenChange={(open) => { setPdfLayoutOpen(open); if (open) setPdfLayoutOpened(true); }} className="rounded-lg border p-4 max-sm:p-3">
               <DisclosureTrigger className="font-semibold">{tr("text-template-pdf-heading")}</DisclosureTrigger>
               <DisclosureContent>
                 <TextPdfLayoutEditor text={pdfPreviewText} layout={pdfLayout} onChange={setPdfLayout} disabled={busy} />
@@ -545,13 +545,13 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
           )}
 
           {documentFormat === "text" ? (
-          <section className="space-y-3 rounded-lg border p-4">
+          <section className="space-y-3 rounded-lg border p-4 max-sm:p-3">
             <Button type="button" onClick={previewInvoiceTemplate} disabled={busy || !templateSource || !templateName.trim() || !templateTable.trim()}>
               {tr("text-template-next")}
             </Button>
           </section>
           ) : (
-          <section className="space-y-3 rounded-lg border p-4">
+          <section className="space-y-3 rounded-lg border p-4 max-sm:p-3">
             <div>
               <h3 className="flex items-center gap-1.5 font-semibold">{tr("invoice-preview-step-heading")}<Hint id="invoice-preview-step-description" /></h3>
             </div>
@@ -594,7 +594,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
                 <object
                   data={templatePreviewUrl}
                   type="application/pdf"
-                  className="h-[clamp(28rem,60vh,50rem)] w-full"
+                  className="h-[clamp(28rem,60vh,50rem)] w-full max-sm:h-[70dvh]"
                 >
                   <p className="p-4 text-sm text-muted-foreground">
                     {tr("print-invoice-preview-unavailable")}

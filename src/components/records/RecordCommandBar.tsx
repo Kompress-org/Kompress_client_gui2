@@ -63,6 +63,8 @@ export function RecordCommandBar({ busy = false, mode, badge, status, tone, noti
               <span className="record-bar-status" data-tone={tone} role="status" title={status}>{status}</span>
             )}
             {noticeCount > 0 && <button type="button" className="record-bar-notices" onClick={onNotices}>{tr("record-notices", { count: noticeCount })}</button>}
+            {/* Takes no box of its own on wide screens; phones turn it into a row of commands that scrolls sideways. */}
+            <div className="record-bar-commands contents">
             {barCommands.map((command) => (
               <button key={command.id} type="button" className="record-command" data-primary={command.primary || undefined}
                 disabled={!!command.blocked} title={command.blocked} onClick={() => onRun(command.id)}>
@@ -75,6 +77,7 @@ export function RecordCommandBar({ busy = false, mode, badge, status, tone, noti
               <MoreHorizontal className="size-4" />
               {keysFor("enter_command_mode") && <kbd>{keysFor("enter_command_mode")}</kbd>}
             </button>
+            </div>
           </>
         )}
       </div>

@@ -92,12 +92,12 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
       setAccount(null);
     });
   }
-  const selectionRows = (rows: CarrySelection[]) => <table className="w-full text-sm"><tbody>{rows.map((row, index) => <tr key={`${row.account}:${index}`}>
+  const selectionRows = (rows: CarrySelection[]) => <div className="max-md:overflow-x-auto"><table className="w-full text-sm"><tbody>{rows.map((row, index) => <tr key={`${row.account}:${index}`}>
     <td className="py-1"><AccountNumber value={row.account} /></td>
     <td><Badge variant="outline" title={row.deciding_rule_id === "0" ? undefined : t("year-closing-deciding-rule", { id: row.deciding_rule_id, rule: data?.closing_rules.find((rule) => rule.id === row.deciding_rule_id)?.label ?? row.deciding_rule_id })}>
       <span aria-hidden="true">{row.status === CarryStatus.NotCovered || row.status === CarryStatus.Conflict ? "⚠" : row.status === CarryStatus.Closed ? "✓" : row.status === CarryStatus.LeftOut ? "−" : row.status === CarryStatus.CarriedDirectly ? "⇄" : "↗"}</span> {t(statusKeys[row.status])}</Badge></td>
     <td className={uiTable.numericCell}><MoneyText value={row.balance} /></td>
-  </tr>)}</tbody></table>;
+  </tr>)}</tbody></table></div>;
   if (!eligible) return <FeedbackAlert tone="info">{t("year-closing-select-year")}</FeedbackAlert>;
   return <div className="space-y-4">
     <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">{t("year-closing-title")}</h2><Button variant="outline" disabled={busy} onClick={() => void run(async () => {})}>{t("msg-refresh")}</Button></div>
@@ -119,7 +119,7 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
           })}>{t("common-save")}</Button>}
         </fieldset></DisclosureContent>
       </Disclosure>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-4 max-md:grid-cols-1 xl:grid-cols-2">
         <div className="space-y-4">
           <section className="space-y-3 rounded-lg border p-3">
             <h3 className="font-semibold">{t("year-closing-rules", { account: data.settings?.closing_account ?? "…" })}</h3>
@@ -129,10 +129,10 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
               <Button size="sm" variant="outline" disabled={disabled || !settings} onClick={() => setAccount("")}>{t("year-closing-add-account")}</Button>
               <Button size="sm" variant="outline" disabled={disabled || !settings || data.closing_rules.length > 0} onClick={() => void run(() => api.copyCarryAccountsClosingRules(period.id))}>{t("year-closing-copy")}</Button>
             </div>}
-            {account !== null && editable && <div className="flex gap-2"><AccountNumberInput profile={data.source?.profile_name ?? ""} value={account} onChange={setAccount} autoFocus /><Button disabled={disabled || !account} onClick={() => void addClosing({ account_number: account })}>{t("accounting-carry-add")}</Button><Button variant="outline" onClick={() => setAccount(null)}>{t("common-cancel")}</Button></div>}
+            {account !== null && editable && <div className="flex gap-2 max-sm:flex-wrap"><AccountNumberInput profile={data.source?.profile_name ?? ""} value={account} onChange={setAccount} autoFocus /><Button disabled={disabled || !account} onClick={() => void addClosing({ account_number: account })}>{t("accounting-carry-add")}</Button><Button variant="outline" onClick={() => setAccount(null)}>{t("common-cancel")}</Button></div>}
             {data.closing_rules.map((rule) => {
               const record = data.records[CLOSING].find((row) => row.id === rule.id);
-              return <div className="flex items-center gap-2" key={rule.id}><span className="mr-auto font-mono">{rule.label}</span>
+              return <div className="flex items-center gap-2 max-sm:flex-wrap" key={rule.id}><span className="mr-auto font-mono">{rule.label}</span>
                 <Button size="sm" variant="outline" disabled={disabled || !record} onClick={() => record && void run(() => api.updateRecord(profile, CLOSING, record.id, { action: nextAction[rule.action] }, record.revision))}>{t(actionKeys[rule.action])}</Button>
                 {editable && <Button size="sm" variant="outline" disabled={disabled || !record} onClick={() => record && void run(() => remove(CLOSING, record))}>{t("year-closing-delete")}</Button>}
               </div>;
@@ -147,8 +147,8 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
           </section>
           <section className="space-y-2 rounded-lg border p-3">
             <h3 className="font-semibold">{t("year-closing-account-rules")}</h3>
-            {data.records[RULES].map((row) => <div className="flex items-center gap-2" key={row.id}><AccountNumber value={row.data.source_root} /><span>→</span><AccountNumber value={row.data.target_root} />{editable && <Button className="ml-auto" size="sm" variant="outline" disabled={disabled} onClick={() => void run(() => remove(RULES, row))}>{t("year-closing-delete")}</Button>}</div>)}
-            {editable && settings && <fieldset disabled={disabled} className="flex items-end gap-2">
+            {data.records[RULES].map((row) => <div className="flex items-center gap-2 max-sm:flex-wrap" key={row.id}><AccountNumber value={row.data.source_root} /><span>→</span><AccountNumber value={row.data.target_root} />{editable && <Button className="ml-auto" size="sm" variant="outline" disabled={disabled} onClick={() => void run(() => remove(RULES, row))}>{t("year-closing-delete")}</Button>}</div>)}
+            {editable && settings && <fieldset disabled={disabled} className="flex items-end gap-2 max-sm:flex-wrap">
               <div className="min-w-0"><Label htmlFor="carry-source-root">{t("accounting-carry-source")}</Label><AccountNumberInput id="carry-source-root" profile={data.source?.profile_name ?? ""} value={sourceRoot} onChange={setSourceRoot} /></div><span>→</span>
               <div className="min-w-0"><Label htmlFor="carry-target-root">{t("accounting-carry-target")}</Label><AccountNumberInput id="carry-target-root" profile={profile} value={targetRoot} onChange={setTargetRoot} /></div>
               <Button disabled={disabled || !sourceRoot || !targetRoot} onClick={() => void run(async () => {
@@ -169,7 +169,7 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
       </div>
       {carrySettings && <section className="space-y-2 rounded-lg border p-3">
         <h3 className="font-semibold">{frozen ? t("year-closing-transfers", { closing: carrySettings.closing_account, opening: carrySettings.opening_account }) : t("year-closing-if-closed-now")}</h3>
-        <table className="w-full text-sm"><thead><tr>
+        <div className="max-md:overflow-x-auto"><table className="w-full text-sm"><thead><tr>
           <th className="text-left">{t("year-closing-old-account")}</th>
           <th className="text-right">{t("year-closing-to-closing", { account: carrySettings.closing_account })}</th>
           <th className="text-left">{t("year-closing-new-account")}</th>
@@ -195,7 +195,7 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
               </>}</td>
             </tr>
           </Fragment>)}</tbody>
-        </table>
+        </table></div>
       </section>}
     </>}
   </div>;

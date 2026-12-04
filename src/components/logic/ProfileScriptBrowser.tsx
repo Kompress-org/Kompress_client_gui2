@@ -102,9 +102,9 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input className="pl-8" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tr("logic-search-scripts")} aria-label={tr("logic-search-scripts")} type="search" />
         </ToolbarField>
-        <ToolbarGroup>
+        <ToolbarGroup className="max-sm:w-full max-sm:shrink">
           <Select value={createTable} onValueChange={setCreateTable} disabled={tables.length === 0}>
-            <SelectTrigger className="w-56" aria-label={tr("gui-select-table")}><SelectValue placeholder={tr("gui-select-table")} /></SelectTrigger>
+            <SelectTrigger className="w-56 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1" aria-label={tr("gui-select-table")}><SelectValue placeholder={tr("gui-select-table")} /></SelectTrigger>
             <SelectContent>
               {tables.map((table, index) => <SelectItem key={JSON.stringify([table.profile, table.table])} value={String(index)}>{table.table}</SelectItem>)}
             </SelectContent>
@@ -139,7 +139,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
               <CollapsibleTrigger asChild>
                 <button type="button" className="group flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" />
-                  <span className="shrink-0 font-mono text-sm">{item.targetColumn}</span>
+                  <span className="shrink-0 font-mono text-sm max-sm:min-w-0 max-sm:shrink max-sm:truncate">{item.targetColumn}</span>
                   {item.targetColumnType && <Badge variant="outline" className="shrink-0 font-normal">{item.targetColumnType}</Badge>}
                   {item.description && <span className="min-w-0 truncate text-xs text-muted-foreground">{item.description}</span>}
                 </button>
@@ -148,7 +148,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
                 <Pencil className="h-3.5 w-3.5" />{tr("gui-edit")}
               </Button>
             </div>
-            <CollapsibleContent className="min-w-0 space-y-2 border-t bg-muted px-3 py-3 pl-9">
+            <CollapsibleContent className="min-w-0 space-y-2 border-t bg-muted px-3 py-3 pl-9 max-sm:pl-3">
               <ScriptDetails item={item} />
             </CollapsibleContent>
           </Collapsible>)}

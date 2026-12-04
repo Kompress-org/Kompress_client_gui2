@@ -32,9 +32,9 @@ import {
 } from "@/lib/inventory";
 
 function Field({ title, children }: { title: ReactNode; children: ReactNode }) {
-  return <label className="grid gap-1 text-sm"><span>{title}</span>{children}</label>;
+  return <label className="grid gap-1 text-sm max-sm:min-w-0"><span>{title}</span>{children}</label>;
 }
-const selectClass = "h-9 rounded-md border border-input bg-background px-2 text-sm";
+const selectClass = "h-9 rounded-md border border-input bg-background px-2 text-sm max-sm:w-full max-sm:min-w-0";
 const noDisplayColumns: string[] = [];
 function Amount({ value }: { value: InventoryAmounts | null }) {
   return value ? <span>{value.carrying} {value.currency}{value.acquisition !== value.carrying ? ` (${tr("inventory-acquisition-value")}: ${value.acquisition} ${value.currency})` : ""}{value.provisional ? ` · ${tr("inventory-provisional")}` : ""}</span> : <span>—</span>;
@@ -63,7 +63,7 @@ function TemporalInput({ kind, value, onChange, disabled = false }: { kind: Inve
   const match = /^(.*T[\d:.]*)(Z|[+-][\d:]{0,5})?$/.exec(value);
   const local = match?.[1] ?? value;
   const offset = match?.[2] ?? "";
-  return <div className="grid grid-cols-[1fr_6rem] gap-1">
+  return <div className="grid grid-cols-[1fr_6rem] gap-1 max-sm:grid-cols-[minmax(0,1fr)_5rem]">
     <Input type="datetime-local" value={local} onChange={event => onChange(event.target.value + offset)} disabled={disabled} />
     <Input aria-label={tr("inventory-offset")} placeholder="+02:00" value={offset} onChange={event => onChange(local + event.target.value)} disabled={disabled || !local} />
   </div>;
@@ -262,29 +262,29 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
     {!workspace && <p role="status">{tr("msg-loading")}</p>}
     {workspace && <>
       {workspace.refresh_state !== InventoryRefreshState.Current && <p role="status">{tr("inventory-refresh-needed")}</p>}
-      {workspace.warnings.map((warning, index) => <div role="alert" key={index} className="rounded-lg border p-4"><p>{translateSystemMessage(warning.problem)}</p><p>{translateSystemMessage(warning.correction)}</p>{warning.records.map((target, targetIndex) => {
+      {workspace.warnings.map((warning, index) => <div role="alert" key={index} className="rounded-lg border p-4 max-sm:p-3"><p>{translateSystemMessage(warning.problem)}</p><p>{translateSystemMessage(warning.correction)}</p>{warning.records.map((target, targetIndex) => {
         const label = tr(target.role === InventoryWarningTargetRole.FailedDocument ? "inventory-warning-failed-document" : target.role === InventoryWarningTargetRole.QuantityRecord ? "inventory-warning-quantity-record" : target.role === InventoryWarningTargetRole.Configuration ? "inventory-warning-configuration" : "inventory-warning-evidence");
         const record = target.record;
         return <div key={targetIndex}>{record && target.availability === InventoryWarningTargetAvailability.Available
           ? <Button variant="link" className="h-auto p-0" onClick={() => openSource(record)}>{label}: {record.table.profile_name} / {record.table.name} #{record.row_id}</Button>
           : <p>{label}: {tr(target.availability === InventoryWarningTargetAvailability.Deleted ? (target.role === InventoryWarningTargetRole.Configuration ? "inventory-warning-configuration-deleted" : "inventory-warning-deleted") : target.availability === InventoryWarningTargetAvailability.Inaccessible ? "inventory-warning-inaccessible" : target.availability === InventoryWarningTargetAvailability.NoRecord ? "inventory-warning-no-record" : "inventory-warning-unavailable")}</p>}</div>;
       })}</div>)}
-      <section className="space-y-2 rounded-lg border p-4">
+      <section className="space-y-2 rounded-lg border p-4 max-sm:p-3">
         <h2 className="font-semibold">{tr("inventory-configuration")}</h2>
         <div className="flex flex-wrap gap-2">{workspace.configuration_tables.map(table => <Button key={table.id} variant="outline" onClick={() => void open(table)}>{tr(table.name === "stock_settings" ? "inventory-settings" : table.name === "stock_inputs" ? "inventory-bindings" : "inventory-accounting-rules")}</Button>)}</div>
         {!workspace.configured && <p>{tr("inventory-configure-first")}</p>}
         {workspace.cutover && <p>{workspace.currency} · {tr("inventory-cutover")}: {formatTemporal(workspace.cutover.value)}</p>}
       </section>
       {workspace.configured && <>
-        <section className="space-y-3 rounded-lg border p-4">
-          <div className="flex items-center justify-between gap-2"><h2 className="flex items-center gap-1.5 font-semibold">{tr("inventory-document-workflows")}<Hint id="inventory-document-workflow-help" /></h2><Button disabled={locked || editingBinding !== null} variant="outline" onClick={() => void editBinding(newInventoryBinding())}>{tr("inventory-add-workflow")}</Button></div>
-          {workspace.bindings.map(binding => <div key={binding.id} className="flex items-center justify-between gap-3">
+        <section className="space-y-3 rounded-lg border p-4 max-sm:p-3">
+          <div className="flex items-center justify-between gap-2 max-sm:flex-wrap"><h2 className="flex items-center gap-1.5 font-semibold">{tr("inventory-document-workflows")}<Hint id="inventory-document-workflow-help" /></h2><Button disabled={locked || editingBinding !== null} variant="outline" onClick={() => void editBinding(newInventoryBinding())}>{tr("inventory-add-workflow")}</Button></div>
+          {workspace.bindings.map(binding => <div key={binding.id} className="flex items-center justify-between gap-3 max-sm:flex-wrap max-sm:gap-2">
             <span>{binding.name} · {tr(inventoryDocumentLabels[binding.effect])} · {tr(binding.enabled ? "inventory-workflow-enabled" : "inventory-workflow-disabled")}</span>
             <Button disabled={locked || editingBinding !== null} variant="outline" onClick={() => void editBinding(binding)}>{tr("inventory-edit-workflow")}</Button>
           </div>)}
           {editingBinding && <InventoryBindingEditor key={`${editingBinding.id}:${editingBinding.revision}`} profile={profile} initial={editingBinding} tables={workspace.document_tables} precision={precision} onSaved={() => { setEditingBinding(null); void load(); }} onCancel={() => setEditingBinding(null)} />}
         </section>
-        <details className="rounded-lg border p-4"><summary className="cursor-pointer font-semibold"><span className="inline-flex items-center gap-1.5">{tr("inventory-add-item")}<Hint id="inventory-adoption-help" /></span></summary>
+        <details className="rounded-lg border p-4 max-sm:p-3"><summary className="cursor-pointer font-semibold"><span className="inline-flex items-center gap-1.5">{tr("inventory-add-item")}<Hint id="inventory-adoption-help" /></span></summary>
           <fieldset disabled={locked} className="grid gap-3 md:grid-cols-2" onChangeCapture={() => setAdoptionDirty(true)}>
             <Field title={tr("inventory-item-table")}><select className={selectClass} value={tableId} onChange={event => { setTableId(event.target.value); setRowId(""); setItemDisplay([]); }}><option value="">—</option>{workspace.item_tables.map(table => <option key={table.id} value={table.id}>{table.profile_name} / {table.name}</option>)}</select></Field>
             {itemTable && <Field title={tr("inventory-item")}><RecordLinkInput key={itemTable.id} profile={itemTable.profile_name} targetTable={itemTable.name} displayColumns={noDisplayColumns} selected={!!rowId} selectedDisplay={itemFormatting.label({ row_display_values: itemDisplay }, rowId, itemTable.name)} onSelect={(id, values) => { if (locked) return; setRowId(id); setItemDisplay(values); setAdoptionDirty(true); }} onClearSelection={() => { if (locked) return; setRowId(""); setItemDisplay([]); setAdoptionDirty(true); }} /></Field>}
@@ -297,7 +297,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
             <Button disabled={!rowId || !tableId || !unit || (columnTarget ? !columnTarget.record.row_id || !columnTarget.column_id : !ledger.trim()) || !adoptionReason} onClick={() => void perform(createPool)}>{tr("inventory-add-item")}</Button>
           </fieldset>
         </details>
-        <section className="space-y-3 rounded-lg border p-4">
+        <section className="space-y-3 rounded-lg border p-4 max-sm:p-3">
           <Field title={<span className="inline-flex items-center gap-1.5">{tr("inventory-item")}{pool && <Hint id="inventory-pool-help" />}</span>}><select className={selectClass} disabled={locked} value={poolId} onChange={event => { const id = event.target.value; void confirmDiscardUnsavedChanges().then(discard => { if (discard && alive.current) setPoolId(id); }); }}><option value="">—</option>{workspace.pools.map(pool => <option key={pool.id} value={pool.id}>{pool.item_table_name} #{pool.item.row_id} · {pool.unit}</option>)}</select></Field>
           {pool && <>
             {!pool.calculation_id && <p>{tr("inventory-no-valuation", { quantity: pool.adopted_quantity, unit: pool.unit })}</p>}
@@ -322,7 +322,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
             {!preview && <Button disabled={busy || !quantity || !reason || (hasCost && !amount) || (kind === "cost" && !receiptId)} onClick={() => void perform(makePreview)}>{tr("inventory-preview")}</Button>}
           </>}
         </section>
-        {preview && <section className="space-y-3 rounded-lg border p-4" aria-live="polite">
+        {preview && <section className="space-y-3 rounded-lg border p-4 max-sm:p-3" aria-live="polite">
           <h2 className="font-semibold">{tr("inventory-review")} #{preview.operation_id}</h2><p>{preview.reason}</p>
           {preview.pools.map(change => <div key={change.pool_id} className="space-y-2">
             <p>{tr("inventory-item")}: #{change.pool_id}</p>
@@ -343,9 +343,9 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
             <Button variant="outline" disabled={busy || !cancelReason.trim()} onClick={() => void perform(cancelPreview)}>{tr("inventory-cancel-preview")}</Button>
           </> : <Button variant="outline" disabled={busy} onClick={() => { setPreview(null); operationRequest.current = null; }}>{tr("inventory-new-operation")}</Button>}
         </section>}
-        {!!workspace.operations.length && <details className="rounded-lg border p-4"><summary>{tr("inventory-recent-operations")}</summary><div className="mt-2 flex flex-wrap gap-2">{workspace.operations.map(operation => <Button key={operation.operation_id} variant="outline" disabled={locked} onClick={() => void perform(async () => { const result = await api.inventoryOperation(profile, operation.operation_id); if (alive.current) setPreview(result); })}>#{operation.operation_id} · {operation.reason} · {tr(operation.state === InventoryOperationState.Ready ? "inventory-pending" : operation.state === InventoryOperationState.Applied ? "inventory-posted" : "inventory-cancelled")}</Button>)}</div></details>}
+        {!!workspace.operations.length && <details className="rounded-lg border p-4 max-sm:p-3"><summary>{tr("inventory-recent-operations")}</summary><div className="mt-2 flex flex-wrap gap-2">{workspace.operations.map(operation => <Button key={operation.operation_id} variant="outline" disabled={locked} className="max-sm:h-auto max-sm:max-w-full max-sm:whitespace-normal max-sm:text-left" onClick={() => void perform(async () => { const result = await api.inventoryOperation(profile, operation.operation_id); if (alive.current) setPreview(result); })}>#{operation.operation_id} · {operation.reason} · {tr(operation.state === InventoryOperationState.Ready ? "inventory-pending" : operation.state === InventoryOperationState.Applied ? "inventory-posted" : "inventory-cancelled")}</Button>)}</div></details>}
         {pool && <InventoryLocationSetup key={pool.id} profile={profile} pool={pool} tables={workspace.item_tables} documents={workspace.document_tables} disabled={locked} onBusy={setLocationBusy} onSaved={() => { void load(); }} />}
-        {pool && <section className="space-y-3 rounded-lg border p-4">
+        {pool && <section className="space-y-3 rounded-lg border p-4 max-sm:p-3">
           <h2 className="font-semibold">{tr("inventory-position")}</h2>
           <div className="grid gap-3 md:grid-cols-3"><Field title={tr("inventory-recorded-calculation")}><Input disabled={busy} value={historicalId} onChange={event => setHistoricalId(event.target.value)} inputMode="numeric" /></Field><Field title={tr("inventory-as-of")}><TemporalInput kind={precision} value={cutoff} onChange={setCutoff} disabled={busy} /></Field><Button disabled={busy} onClick={() => void perform(() => loadPosition(poolId, historicalId, cutoff))}>{tr("inventory-load-history")}</Button></div>
           {position && <>

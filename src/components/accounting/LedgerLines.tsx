@@ -69,7 +69,7 @@ export function LedgerLineTable({ lines, emptyLabel }: { lines: LedgerLine[]; em
 
 export function LedgerTotals({ totalDebit, totalCredit, balance }: { totalDebit: string; totalCredit: string; balance?: string }) {
   return (
-    <div className="border-t bg-muted px-6 py-2.5 text-xs tabular-nums">
+    <div className="border-t bg-muted px-6 py-2.5 text-xs tabular-nums max-sm:px-3">
       <div className={`${columns} items-center`}>
         <div className="font-semibold">{tr("record-ledger-total")}</div>
         <div className="whitespace-nowrap text-right font-semibold">

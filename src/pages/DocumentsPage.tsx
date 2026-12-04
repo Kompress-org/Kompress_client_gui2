@@ -355,7 +355,7 @@ export default function DocumentsPage() {
           hintArgs={{ scope: documentScope }}
           description={documentScope}
         />
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex gap-2 max-sm:ml-0 max-sm:flex-wrap">
           <Button
             variant={scope === "profile" ? "secondary" : "outline"}
             size="sm"
@@ -426,9 +426,9 @@ export default function DocumentsPage() {
                         key={id || d.label}
                         disabled={documentList?.scope !== documentScope}
                         onClick={()=>openDoc(id, version || undefined, version || undefined)}
-                        className={`h-auto min-w-0 w-full justify-start rounded-none px-3 py-2.5 text-left ${isSelected?"bg-accent":""}`}
+                        className={`h-auto min-w-0 w-full justify-start rounded-none px-3 py-2.5 text-left max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-1 ${isSelected?"bg-accent":""}`}
                       >
-                        <span className="flex-1 min-w-0 truncate text-sm font-medium">{documentName(d)}</span>
+                        <span className="flex-1 min-w-0 truncate text-sm font-medium max-sm:basis-full">{documentName(d)}</span>
                         <span className="text-xs text-muted-foreground">v{version}</span>
                         <Badge variant={stored ? "secondary" : "outline"} className="shrink-0">
                           {tr(stored ? "documents-state-archived" : "documents-state-draft")}
@@ -460,12 +460,12 @@ export default function DocumentsPage() {
       ) : (
         <Card className="flex min-w-0 flex-col">
           <CardHeader className="sticky top-0 z-10 rounded-t-xl bg-card pb-3">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 max-sm:flex-wrap">
               <Button size="sm" variant="ghost" onClick={backToList}>
                 <ChevronLeft />
                 {tr("nav-documents")}
               </Button>
-              <CardTitle className="text-base">
+              <CardTitle className="text-base max-sm:min-w-0 max-sm:flex-1 max-sm:break-words">
                 {selectedDocument ? documentName(selectedDocument) : ""}
               </CardTitle>
               {selectedId && (
@@ -520,14 +520,14 @@ export default function DocumentsPage() {
             )}
             {pdfUrl && (
               <div className="overflow-hidden rounded-lg border bg-muted">
-                <object data={pdfUrl} type="application/pdf" className="h-[clamp(28rem,60vh,50rem)] w-full">
+                <object data={pdfUrl} type="application/pdf" className="h-[clamp(28rem,60vh,50rem)] w-full max-sm:h-[70dvh]">
                   <p className="p-4 text-sm text-muted-foreground">
                     {tr("print-invoice-preview-unavailable")}
                   </p>
                 </object>
               </div>
             )}
-            <div className="flex flex-wrap gap-2 border-t bg-card py-2">
+            <div className="flex flex-wrap gap-2 border-t bg-card py-2 max-sm:[&>button]:flex-1">
               {documentFormat === "text" && (
                 <Button variant="outline" disabled={!rendered || opening || rendering} onClick={() => setPdfDraftLayout((current) => current ? null : { ...(textPdfLayout ?? DEFAULT_TEXT_PDF_LAYOUT) })}>
                   <FileText />

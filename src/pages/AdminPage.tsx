@@ -722,7 +722,7 @@ export default function AdminPage() {
       )}
 
       {!loading && (
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5 [&_button]:h-7 [&_button]:px-2 [&_button]:text-xs">
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 [&_button]:h-7 [&_button]:px-2 [&_button]:text-xs max-sm:[&_button]:h-8!">
           <Button size="sm" variant="secondary" disabled={!selectedTable} onClick={() => selectedTable && nav("/record")}>
             {tr("gui-open-record")}
             <ArrowRight />

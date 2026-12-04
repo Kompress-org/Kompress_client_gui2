@@ -220,7 +220,7 @@ export default function HistoryPage() {
                       <TableHead>{tr("gui-label")}</TableHead>
                       <TableHead>{tr("gui-version")}</TableHead>
                       <TableHead>{tr("gui-saved-at")}</TableHead>
-                      <TableHead className="w-[140px] text-right"></TableHead>
+                      <TableHead className="w-[140px] text-right max-sm:w-12"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -228,7 +228,7 @@ export default function HistoryPage() {
                       const target = savedVersionTargetFromHit(r.raw ?? r, profile, table);
                       return (
                         <TableRow key={`${r.id}:${r.version}:${i}`}>
-                          <TableCell className="font-medium max-w-[320px] truncate" title={recordFormatting.label(r.raw, r.label, r.table_name)}>
+                          <TableCell className="font-medium max-w-[320px] truncate max-sm:max-w-[160px]" title={recordFormatting.label(r.raw, r.label, r.table_name)}>
                             {recordFormatting.label(r.raw, r.label, r.table_name)}
                           </TableCell>
                           <TableCell>
@@ -256,7 +256,7 @@ export default function HistoryPage() {
                               onClick={()=>openVersion(r)}
                             >
                               <Eye />
-                              {tr("gui-open-version")}
+                              <span className="max-sm:sr-only">{tr("gui-open-version")}</span>
                             </Button>
                           </TableCell>
                         </TableRow>
@@ -271,7 +271,7 @@ export default function HistoryPage() {
       </Card>
 
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-hidden flex flex-col">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-hidden flex flex-col max-sm:max-w-[calc(100%-2rem)] max-sm:p-4">
           <DialogHeader>
             <DialogTitle>{tr("gui-saved-version-preview")}</DialogTitle>
             <DialogDescription>
@@ -303,7 +303,7 @@ export default function HistoryPage() {
               <p className="font-medium break-words">{formatTemporal(previewMeta?.saved_at || "—")}</p>
             </div>
           </div>
-          <ScrollArea className="flex-1 min-h-0 overscroll-contain pr-3 [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
+          <ScrollArea className="flex-1 min-h-0 overscroll-contain pr-3 max-sm:pr-2 [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
             {previewState.status === "loading" && (
               <div className="space-y-2 py-2">
                 <Skeleton className="h-12 w-full" />
@@ -366,7 +366,7 @@ export default function HistoryPage() {
                     </Button>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
-                    <pre className="mt-2 rounded-lg border bg-muted p-3 font-mono text-xs whitespace-pre-wrap break-words">
+                    <pre className="mt-2 rounded-lg border bg-muted p-3 font-mono text-xs whitespace-pre-wrap break-words max-md:[overflow-wrap:anywhere]">
                       {JSON.stringify(previewState.payload.raw, null, 2)}
                     </pre>
                   </CollapsibleContent>

@@ -73,33 +73,50 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     const actions = slot.parentElement;
     const topbar = slot.closest<HTMLElement>('[data-slot="topbar"]');
     if (!actions || !topbar) return;
+    // Wrappers with `display: contents` take no room of their own; their children are laid out in their place.
+    const laidOut = (parent: Element): Element[] => Array.from(parent.children)
+      .flatMap((child) => getComputedStyle(child).display === "contents" ? laidOut(child) : [child]);
     const measure = () => {
       const required = Math.ceil(measureButton.getBoundingClientRect().width);
       const barStyle = getComputedStyle(topbar);
-      const actionsStyle = getComputedStyle(actions);
       const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      // On phones the selectors wrap onto a full-width row of their own and do not share the trigger's row.
+      const row = laidOut(topbar).filter((child) => getComputedStyle(child).flexBasis !== "100%");
       let available = topbar.clientWidth - parseFloat(barStyle.paddingLeft) - parseFloat(barStyle.paddingRight)
-        - parseFloat(barStyle.columnGap) * (topbar.children.length - 1);
-      for (const child of Array.from(topbar.children)) {
-        if (child === actions) continue;
+        - parseFloat(barStyle.columnGap) * (row.length - 1);
+      for (const child of row) {
+        if (child === slot) continue;
+        if (child === actions) {
+          const items = laidOut(actions);
+          available -= parseFloat(getComputedStyle(actions).columnGap) * (items.length - 1);
+          for (const item of items) {
+            if (item !== slot) available -= item.getBoundingClientRect().width;
+          }
+          continue;
+        }
         available -= child.getAttribute("data-slot") === "topbar-breadcrumbs"
           ? Math.min(8 * rootSize, topbar.clientWidth * 0.2)
           : child.getBoundingClientRect().width;
       }
-      available -= parseFloat(actionsStyle.columnGap) * (actions.children.length - 1);
-      for (const child of Array.from(actions.children)) {
-        if (child !== slot) available -= child.getBoundingClientRect().width;
-      }
       setCompactTrigger(available < required);
     };
     const observer = new ResizeObserver(measure);
-    observer.observe(topbar);
-    observer.observe(measureButton);
-    for (const child of Array.from(actions.children)) {
-      if (child !== slot) observer.observe(child);
-    }
-    measure();
-    return () => observer.disconnect();
+    const attach = () => {
+      observer.disconnect();
+      observer.observe(topbar);
+      observer.observe(measureButton);
+      for (const child of laidOut(actions)) {
+        if (child !== slot) observer.observe(child);
+      }
+      measure();
+    };
+    const phoneQuery = window.matchMedia("(max-width: 39.99rem)");
+    phoneQuery.addEventListener("change", attach);
+    attach();
+    return () => {
+      phoneQuery.removeEventListener("change", attach);
+      observer.disconnect();
+    };
   }, []);
   useKeymapModes(["palette", "command"], open, { text: true });
   const location = useLocation();

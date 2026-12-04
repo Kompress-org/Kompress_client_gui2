@@ -2967,7 +2967,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <Label htmlFor="delete-table-confirmation">
                     {tr("dynamic-type-table-to-confirm-deletion", { table: normalizedDeleteTarget })}
                   </Label>
-                  <code className="block rounded-md border bg-muted px-3 py-2 text-sm font-semibold select-all">
+                  <code className="block rounded-md border bg-muted px-3 py-2 text-sm font-semibold select-all max-sm:break-all">
                     {normalizedDeleteTarget}
                   </code>
                 </div>}
@@ -3010,7 +3010,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <Label htmlFor="delete-profile-confirmation">
                     {tr("dynamic-type-profile-to-confirm-deletion", { profile: normalizedDeleteProfileTarget })}
                   </Label>
-                  <code className="block rounded-md border bg-muted px-3 py-2 text-sm font-semibold select-all">
+                  <code className="block rounded-md border bg-muted px-3 py-2 text-sm font-semibold select-all max-sm:break-all">
                     {normalizedDeleteProfileTarget}
                   </code>
                 </div>

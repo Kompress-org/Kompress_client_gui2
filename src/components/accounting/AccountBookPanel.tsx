@@ -52,7 +52,7 @@ export function AccountBookPanel({ profile, account, journals, summary, currency
     return () => { cancelled = true; };
   }, [profile, account, journals, attempt]);
 
-  return <aside className="sticky top-2 flex max-h-[80vh] flex-col gap-3 overflow-hidden rounded-lg border p-4" aria-label={account}>
+  return <aside className="sticky top-2 flex max-h-[80vh] min-w-0 flex-col gap-3 overflow-hidden rounded-lg border p-4 max-sm:static max-sm:p-3" aria-label={account}>
     <div className="flex items-start justify-between gap-2">
       <div><h3 className="font-semibold"><AccountNumber value={account} /></h3><p className={uiText.help}>{currency}</p></div>
       <Button variant="ghost" size="icon" aria-label={t("financial-close-panel")} onClick={onClose}><X aria-hidden className="size-4" /></Button>

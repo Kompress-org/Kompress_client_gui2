@@ -191,11 +191,15 @@ h1 > svg {
   --sidebar-ring: var(--ring);
 }
 
-@theme inline {
+/* Not inline: the utilities read these variables, so phones can retune them below. */
+@theme {
   --text-xs: 1rem;
   --text-xs--line-height: 1.5;
   --text-sm: 1rem;
   --text-sm--line-height: 1.5;
+}
+
+@theme inline {
   --font-sans: Inter, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", monospace;
   --radius-sm: calc(var(--radius) - 4px);
@@ -1114,12 +1118,86 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
   }
 }
 
-.record-fields-panel {
-  container: record-fields / inline-size;
+/* Phones and other touch screens. Everything below is limited to compact or coarse-pointer
+   viewports, or resolves to the desktop value there (safe-area insets are zero on desktop). */
+
+/* Small type stays readable on a phone held close without blowing every label up to body size. */
+@media (max-width: 47.99rem) {
+  :root {
+    --text-xs: 0.8125rem;
+    --text-xs--line-height: 1.4;
+    --text-sm: 0.9375rem;
+    --text-sm--line-height: 1.45;
+  }
 }
 
-@container record-fields (max-width: 30rem) {
-  .record-field-row {
-    grid-template-columns: minmax(0, 1fr);
+@media (pointer: coarse) {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* iOS zooms into any focused field whose text is smaller than 16px. */
+@supports (-webkit-touch-callout: none) {
+  @media (pointer: coarse) {
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]),
+    select,
+    textarea {
+      font-size: max(1rem, 16px);
+    }
+  }
+}
+
+/* Toasts span the phone width evenly and stay above the home indicator and the keyboard. */
+@media (max-width: 600px) {
+  .toaster[data-sonner-toaster] {
+    width: auto !important;
+  }
+
+  .toaster[data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(var(--mobile-offset-bottom, 16px) + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px));
+  }
+}
+
+@layer components {
+  /* Keeps the app clear of notches and the home indicator in mobile browsers. The Android app pads
+     its window natively, so the insets are zero there. */
+  .safe-area-inset {
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  }
+
+  [data-slot="sidebar"][data-mobile="true"] [data-slot="sidebar-content"] {
+    overscroll-behavior: contain;
+  }
+
+  [data-slot="sidebar"][data-mobile="true"] :is([data-slot="sidebar-menu-button"], [data-slot="sidebar-menu-sub-button"]):not([data-size="lg"]) {
+    min-height: 2.5rem;
+  }
+
+  /* Defaults only: any width, height or overflow a caller sets as a utility still wins. */
+  @media (max-width: 39.99rem) {
+    :is([data-slot="popover-content"], [data-slot="select-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="tooltip-content"]) {
+      max-width: calc(100vw - 2rem);
+    }
+
+    [data-slot="popover-content"] {
+      max-height: var(--radix-popover-content-available-height);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    /* Tabs that do not fit scroll sideways instead of widening the page. */
+    [data-slot="tabs-list"] {
+      max-width: 100%;
+      overflow-x: auto;
+      overflow-y: hidden;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+    }
+
+    [data-slot="table-container"] {
+      overscroll-behavior-x: contain;
+      -webkit-overflow-scrolling: touch;
+    }
   }
 }

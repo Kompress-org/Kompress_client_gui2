@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DeliveryStatus, Protocol, protocolCredentials, Severity, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type ReceivedDocument, type XmlMappingSummary } from "./api";
 
-const selectStyle = "h-9 rounded-md border border-input bg-background px-2";
+const selectStyle = "h-9 rounded-md border border-input bg-background px-2 max-sm:w-full max-sm:min-w-0";
 const emptyChannel = (profile_name: string): Channel =>
   ({ profile_name, name: "", format: "", mapping: "", endpoint: "", headers: {}, protocol: Protocol.SapiSk, credentials: {}, participant_id: "", inbound_mapping: "" });
 const protocols = [[Protocol.SapiSk, "einvoicing-protocol-sapi-sk"], [Protocol.HttpPost, "einvoicing-protocol-http-post"]] as const;
@@ -146,8 +146,8 @@ function EinvoicingScope({ profile }: { profile: string }) {
     {!profile && <p>{tr("modules-choose-profile")}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
-    {profile && !blocked && <div className="grid gap-6">
-      <section className="grid gap-2">
+    {profile && !blocked && <div className="grid gap-6 max-sm:grid-cols-1">
+      <section className="grid gap-2 max-sm:grid-cols-1">
         <h2 className="text-lg font-semibold">{tr("einvoicing-presets")}</h2>
         {presets.map(preset => <div key={preset.name} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
           <div className="min-w-0 flex-1"><p className="font-medium">{preset.name}</p><p className="text-sm text-muted-foreground">{preset.description}</p></div>
@@ -155,16 +155,16 @@ function EinvoicingScope({ profile }: { profile: string }) {
         </div>)}
       </section>
 
-      <section className="grid gap-2">
-        <div className="flex items-center gap-3"><h2 className="text-lg font-semibold">{tr("einvoicing-channels")}</h2>
+      <section className="grid gap-2 max-sm:grid-cols-1">
+        <div className="flex items-center gap-3 max-sm:flex-wrap"><h2 className="text-lg font-semibold">{tr("einvoicing-channels")}</h2>
           <Button size="sm" variant="outline" onClick={() => editChannel(emptyChannel(profile))}>{tr("einvoicing-channel-add")}</Button></div>
         {channels.map(item => <div key={item.name} className="flex flex-wrap items-center gap-3 rounded-md border p-3 text-sm">
-          <span className="font-medium">{item.name}</span><span>{item.format}</span><span>{item.mapping}</span><span className="truncate text-muted-foreground">{item.endpoint}</span>
+          <span className="font-medium">{item.name}</span><span>{item.format}</span><span>{item.mapping}</span><span className="truncate text-muted-foreground max-sm:basis-full">{item.endpoint}</span>
           {item.protocol === Protocol.SapiSk && <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={() => run(() => testChannel(item.name))}>{tr("einvoicing-test")}</Button>}
           <Button size="sm" variant="outline" className={item.protocol === Protocol.SapiSk ? "" : "ml-auto"} onClick={() => editChannel(item)}>{tr("einvoicing-channel-edit")}</Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => deleteChannel(item.name))}>{tr("einvoicing-channel-delete")}</Button>
         </div>)}
-        {draft && <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">
+        {draft && <div className="grid gap-2 rounded-md border p-3 max-sm:grid-cols-1 sm:grid-cols-2">
           <label className="grid gap-1 text-sm">{tr("einvoicing-channel-name")}<Input value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></label>
           <label className="grid gap-1 text-sm">{tr("einvoicing-provider")}<select className={selectStyle} value={providers.find(item => item.endpoint === draft.endpoint)?.name ?? ""} onChange={e => pickProvider(e.target.value)}>
             <option value="">{tr("einvoicing-provider-custom")}</option>{providers.map(provider => <option key={provider.name} value={provider.name}>{provider.name}</option>)}</select>
@@ -190,7 +190,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
         </div>}
       </section>
 
-      <section className="grid gap-2">
+      <section className="grid gap-2 max-sm:grid-cols-1">
         <h2 className="text-lg font-semibold">{tr("einvoicing-send-heading")}</h2>
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1 text-sm">{tr("einvoicing-channel")}<select className={selectStyle} value={channel} onChange={e => { setChannel(e.target.value); setCheck(null); }}>
@@ -202,7 +202,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
             <input type="checkbox" disabled={!archiveEnabled} checked={archive && archiveEnabled} onChange={e => setArchive(e.target.checked)} />{tr("einvoicing-archive")}</label>
           <Button disabled={busy || !channel || (!!check && !check.can_send)} onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
         </div>
-        {check && <div className="grid gap-2">
+        {check && <div className="grid gap-2 max-sm:grid-cols-1">
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
           {check.issues.map((issue, index) => <p key={index} className={issue.severity === Severity.Error ? "text-sm text-destructive-text" : "text-sm text-warning-text"}>
@@ -214,18 +214,18 @@ function EinvoicingScope({ profile }: { profile: string }) {
           {mappings.map(mapping => <Button key={mapping.name} size="sm" variant="outline" disabled={busy} onClick={() => run(() => exportXml(mapping.name))}>{mapping.name}</Button>)}</div>}
       </section>
 
-      {channel && <section className="grid gap-2">
+      {channel && <section className="grid gap-2 max-sm:grid-cols-1">
         <h2 className="text-lg font-semibold">{tr("einvoicing-deliveries")}</h2>
         {deliveries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-deliveries")}</p>}
         {deliveries.map(delivery => <div key={delivery.id} className="flex flex-wrap gap-3 rounded-md border p-2 text-sm">
           <span>{formatLocalDateTime(delivery.created_at)}</span><span>#{delivery.record_id}</span>
           <span className={delivery.status === DeliveryStatus.Accepted ? "" : "text-destructive-text"}>{tr(delivery.status === DeliveryStatus.Accepted ? "einvoicing-accepted" : delivery.status === DeliveryStatus.Rejected ? "einvoicing-rejected" : delivery.status === DeliveryStatus.Unconfirmed ? "einvoicing-unconfirmed" : "einvoicing-failed")} {delivery.http_status || ""}</span>
           {delivery.provider_document_id && <span>{delivery.provider_document_id}</span>}
-          <span className="truncate text-muted-foreground">{delivery.response}</span>
+          <span className="truncate text-muted-foreground max-sm:basis-full">{delivery.response}</span>
         </div>)}
       </section>}
 
-      {channel && receives && <section className="grid gap-2">
+      {channel && receives && <section className="grid gap-2 max-sm:grid-cols-1">
         <div className="flex flex-wrap items-center gap-3"><h2 className="text-lg font-semibold">{tr("einvoicing-received")}</h2>
           <Button size="sm" disabled={busy} onClick={() => run(receiveDocuments)}>{tr("einvoicing-receive")}</Button></div>
         {received.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-received")}</p>}

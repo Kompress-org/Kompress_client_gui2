@@ -15,6 +15,9 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
+/** Phones wrap cells instead of scrolling every column sideways. */
+const compactTable = "max-sm:[&_td]:whitespace-normal max-sm:[&_td]:break-words max-sm:[&_th]:whitespace-normal";
+
 function commandIssueText(issue: CommandIssue): string {
   return issue.rename_to ? tr("keybindings-command-issue-rename", { name: issue.rename_to }) : tr(`keybindings-command-issue-${issue.kind}`);
 }
@@ -65,8 +68,8 @@ export default function KeybindingDiagnosticsPage() {
       </Card>
       {problemCount > 0 && <Card>
         <CardHeader className="pb-2"><CardTitle className="text-base">{tr("keybindings-issues")}</CardTitle></CardHeader>
-        <CardContent>
-          <Table>
+        <CardContent className="max-sm:px-4">
+          <Table className={compactTable}>
             <TableHeader><TableRow>
               <TableHead>{tr("keybindings-column-mode")}</TableHead><TableHead>{tr("keybindings-column-function")}</TableHead><TableHead>{tr("keybindings-column-reason")}</TableHead>
             </TableRow></TableHeader>
@@ -95,8 +98,8 @@ export default function KeybindingDiagnosticsPage() {
       </Card>}
       {report.conflicts.length > 0 && <Card>
         <CardHeader className="pb-2"><CardTitle className="text-base">{tr("keybindings-conflicts")}</CardTitle></CardHeader>
-        <CardContent>
-          <Table>
+        <CardContent className="max-sm:px-4">
+          <Table className={compactTable}>
             <TableHeader><TableRow>
               <TableHead>{tr("keybindings-column-mode")}</TableHead><TableHead>{tr("keybindings-column-keys")}</TableHead><TableHead>{tr("keybindings-column-first-function")}</TableHead><TableHead>{tr("keybindings-column-second-function")}</TableHead>
             </TableRow></TableHeader>
@@ -109,8 +112,8 @@ export default function KeybindingDiagnosticsPage() {
       </Card>}
       <Card>
         <CardHeader className="pb-2"><CardTitle className="flex items-center gap-1.5 text-base">{tr("keybindings-commands")}<Hint id="keybindings-commands-help" /></CardTitle></CardHeader>
-        <CardContent className="space-y-3">
-          <Table>
+        <CardContent className="space-y-3 max-sm:px-4">
+          <Table className={compactTable}>
             <TableHeader><TableRow>
               <TableHead>{tr("keybindings-column-function")}</TableHead><TableHead>{tr("keybindings-column-name")}</TableHead><TableHead>{tr("keybindings-column-aliases")}</TableHead>
             </TableRow></TableHeader>
@@ -124,9 +127,9 @@ export default function KeybindingDiagnosticsPage() {
       </Card>
       <Card>
         <CardHeader className="pb-2"><CardTitle className="text-base">{tr("keybindings-all-bindings")}</CardTitle></CardHeader>
-        <CardContent className="space-y-3">
-          <Input aria-label={tr("keybindings-search")} placeholder={tr("keybindings-search")} value={search} onChange={(event) => setSearch(event.target.value)} />
-          <Table>
+        <CardContent className="space-y-3 max-sm:px-4">
+          <Input enterKeyHint="search" className="max-sm:min-h-11" aria-label={tr("keybindings-search")} placeholder={tr("keybindings-search")} value={search} onChange={(event) => setSearch(event.target.value)} />
+          <Table className={compactTable}>
             <TableHeader><TableRow>
               <TableHead>{tr("keybindings-column-mode")}</TableHead><TableHead>{tr("keybindings-column-function")}</TableHead><TableHead>{tr("keybindings-column-keys")}</TableHead><TableHead>{tr("keybindings-column-source")}</TableHead>
             </TableRow></TableHeader>
@@ -141,8 +144,8 @@ export default function KeybindingDiagnosticsPage() {
       </Card>
       <Card>
         <CardHeader className="pb-2"><CardTitle className="text-base">{tr("keybindings-unavailable")}</CardTitle></CardHeader>
-        <CardContent>
-          <Table>
+        <CardContent className="max-sm:px-4">
+          <Table className={compactTable}>
             <TableHeader><TableRow><TableHead>{tr("keybindings-column-function")}</TableHead><TableHead>{tr("keybindings-column-reason")}</TableHead></TableRow></TableHeader>
             <TableBody>{report.unavailable.map((item) => <TableRow key={item.action}>
               <TableCell>{keybindingLabel(item.action)}</TableCell><TableCell>{tr(`keybindings-unavailable-${item.reason}`)}</TableCell>

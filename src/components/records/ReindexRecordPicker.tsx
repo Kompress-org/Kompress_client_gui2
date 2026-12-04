@@ -84,7 +84,7 @@ export function ReindexRecordPicker({ open, onOpenChange, profile, table, select
         <DialogTitle>{tr("admin-reindex-pick-records")}</DialogTitle>
         <DialogDescription>{profile} / {table} · {tr("admin-reindex-grid-help")}</DialogDescription>
       </DialogHeader>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 max-md:flex-wrap">
         <span className="text-sm">{tr("admin-reindex-selection-count", { count: selectionCount })}</span>
         <Button variant="ghost" disabled={!selectionCount} onClick={() => setSelection({})}>{tr("admin-reindex-clear-selection")}</Button>
       </div>
@@ -108,7 +108,7 @@ export function ReindexRecordPicker({ open, onOpenChange, profile, table, select
           </TableBody>
         </Table>}
       </div>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 max-md:flex-wrap">
         <Button variant="outline" disabled={busy || page === 0} onClick={() => setPage((current) => current - 1)}>{tr("admin-reindex-previous-page")}</Button>
         <span className={uiText.help}>{tr("admin-reindex-page", { page: page + 1, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) })}</span>
         <Button variant="outline" disabled={busy || (page + 1) * PAGE_SIZE >= total} onClick={() => setPage((current) => current + 1)}>{tr("admin-reindex-next-page")}</Button>

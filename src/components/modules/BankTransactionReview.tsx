@@ -59,11 +59,11 @@ export function BankTransactionReview({ profile, item, binding, tables, issues, 
     } catch (error) { setError(translateError(error)); }
   }
 
-  return <article className="grid gap-4 rounded-xl border bg-card p-5" data-dirty={dirty ? "true" : undefined}>
+  return <article className="grid gap-4 rounded-xl border bg-card p-5 max-sm:p-3" data-dirty={dirty ? "true" : undefined}>
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div><h3 className="font-semibold">{item.entry.counterparty || item.entry.reference || (fee ? tr("bank-fee-title") : tr("bank-transaction"))}</h3>
         <p className="text-sm text-muted-foreground">{formatTemporal(item.entry.booking_date)} · {item.entry.reference || item.entry.bank_reference}</p></div>
-      <strong className="text-lg tabular-nums">{item.entry.amount.amount} {item.entry.amount.currency}</strong>
+      <strong className="text-lg tabular-nums max-sm:break-all">{item.entry.amount.amount} {item.entry.amount.currency}</strong>
     </div>
     {item.entry.description && <p className="text-sm">{item.entry.description}</p>}
     {conflict && <p className="text-sm text-destructive-text">{tr("bank-changed-records")}</p>}
@@ -71,7 +71,7 @@ export function BankTransactionReview({ profile, item, binding, tables, issues, 
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <fieldset disabled={busy || searching} className="grid gap-4">
       {item.groups.map((group) => <div key={group.kind} className="grid gap-2 rounded-lg bg-muted p-3">
-        <div className="flex items-center justify-between"><span className="font-medium">{tr(`bank-kind-${group.kind}`)}</span><span className="text-sm">{tr(item.matches.some((match) => match.kind === group.kind && match.state === MatchState.Confirmed && match.purpose === MatchPurpose.NoInvoice) ? "bank-no-invoice" : `bank-state-${group.state}`)}</span></div>
+        <div className="flex items-center justify-between max-sm:flex-wrap max-sm:gap-x-2"><span className="font-medium">{tr(`bank-kind-${group.kind}`)}</span><span className="text-sm">{tr(item.matches.some((match) => match.kind === group.kind && match.state === MatchState.Confirmed && match.purpose === MatchPurpose.NoInvoice) ? "bank-no-invoice" : `bank-state-${group.state}`)}</span></div>
         {group.state !== EntryState.Matched && group.state !== EntryState.Conflict && <>
           {group.proposed_purpose === MatchPurpose.LinkedInvoice ? <p className="text-sm text-muted-foreground">{tr("bank-linked-invoice-help")}</p> : <>
             <p className="text-sm">{tr(group.certain ? "bank-existing-evidence" : "bank-choose-records")} · {group.remaining_amount.amount} {item.entry.amount.currency}</p>

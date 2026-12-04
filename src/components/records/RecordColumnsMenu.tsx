@@ -151,9 +151,9 @@ export function RecordColumnsMenu({
   };
 
   const triggerButton = (
-    <Button type="button" variant={hasActiveFilter ? "secondary" : "outline"} size="sm" className={triggerClassName ?? "h-7"}>
+    <Button type="button" variant={hasActiveFilter ? "secondary" : "outline"} size="sm" className={triggerClassName ?? "h-7 max-md:h-9"}>
       <Columns3 />
-      <span>{tr("record-grid-columns")}</span>
+      <span className="max-md:sr-only">{tr("record-grid-columns")}</span>
       {hasActiveFilter && (
         <span className="tabular-nums text-xs opacity-75">{visibleCount}/{fields.length}</span>
       )}
@@ -171,7 +171,7 @@ export function RecordColumnsMenu({
         }
       }}>
         <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
-        <PopoverContent align="end" className="flex max-h-[min(36rem,80vh)] w-[min(28rem,calc(100vw-2rem))] flex-col gap-2 p-2"
+        <PopoverContent align="end" className="flex max-h-[min(36rem,80vh)] w-[min(28rem,calc(100vw-2rem))] flex-col gap-2 p-2 max-md:max-h-[min(36rem,70dvh)]"
           aria-label={tr("record-columns-title")}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
@@ -355,14 +355,14 @@ export function RecordColumnsMenu({
                       </div>
                     )}
                     {onToggleColumn && selectField && (
-                      <Button type="button" variant="ghost" size="icon-xs" className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+                      <Button type="button" variant="ghost" size="icon-xs" className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground max-md:size-8"
                         aria-label={tr("record-columns-go-to", { column: name })}
                         title={tr("record-columns-go-to", { column: name })}
                         onClick={() => selectField(index)}>
                         <LocateFixed />
                       </Button>
                     )}
-                    <Button type="button" variant="ghost" size="icon-sm" className="h-6 w-6 shrink-0" aria-expanded={isExpanded}
+                    <Button type="button" variant="ghost" size="icon-sm" className="h-6 w-6 shrink-0 max-md:size-8" aria-expanded={isExpanded}
                       aria-label={isExpanded ? tr("record-columns-hide-details", { column: name }) : tr("record-columns-show-details", { column: name })}
                       title={isExpanded ? tr("record-columns-hide-details", { column: name }) : tr("record-columns-show-details", { column: name })}
                       onClick={() => setExpanded(isExpanded ? null : key)}>
@@ -393,7 +393,7 @@ export function RecordColumnsMenu({
           type="button"
           variant="outline"
           size="icon-sm"
-          className={triggerClassName ? `${triggerClassName} w-8 px-0` : "h-7 w-7 px-0"}
+          className={triggerClassName ? `${triggerClassName} w-8 px-0 max-md:w-10` : "h-7 w-7 px-0 max-md:h-9 max-md:w-9"}
           aria-label={tr("record-columns-disable")}
           title={tr("record-columns-disable")}
           onClick={() => savedFilter.onEnabledChange(false)}

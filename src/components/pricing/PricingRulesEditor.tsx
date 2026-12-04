@@ -24,7 +24,7 @@ export function PricingRulesEditor({ profile, binding, disabled, onSaved }: {
     } catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
   }
 
-  return <div className="space-y-3 rounded-md border p-4">
+  return <div className="space-y-3 rounded-md border p-4 max-sm:p-3">
     <fieldset disabled={disabled || busy} className="grid gap-3 sm:grid-cols-2">
       <label className="grid gap-1 text-sm">
         <span className="flex items-center gap-1.5">{tr("pricing-setup-missing")}<Hint id="pricing-rules-missing-help" /></span>

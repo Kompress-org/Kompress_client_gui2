@@ -51,7 +51,7 @@ function RequirementGroup({ id, index, group, disabled, onChange, onRemove }: {
     <div className="grid gap-2 sm:grid-cols-3">
       {allMethods.map(method => {
         const checkboxId = `${id}-group-${index}-${method}`;
-        return <div key={method} className="flex items-center gap-2">
+        return <div key={method} className="flex items-center gap-2 max-sm:min-h-9">
           <Checkbox
             id={checkboxId}
             checked={group.methods.includes(method)}

@@ -14,5 +14,5 @@ export function ToolbarField({ grow = false, className, ...props }: ComponentPro
 }
 
 export function ToolbarGroup({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("flex shrink-0 items-center gap-2", className)} {...props} />;
+  return <div className={cn("flex shrink-0 items-center gap-2 max-sm:min-w-0 max-sm:shrink max-sm:flex-wrap", className)} {...props} />;
 }

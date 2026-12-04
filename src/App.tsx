@@ -31,6 +31,7 @@ import { GuideReporter } from "@/components/GuideReporter";
 import { AiHelperDrawer, AiHelperTrigger } from "@/features/ai_helper/AiHelperDrawer";
 import { loadTheme } from "@/lib/theme";
 import { applyTypography, typographyFromSettings } from "@/lib/typography";
+import { installMobileViewport } from "@/lib/mobileViewport";
 import { themeFromSettings } from "@/lib/settings/config";
 import {
   isAdminRole,
@@ -230,6 +231,7 @@ export default function App() {
   }, [auth.authenticated, onRecordPage]);
   const [applicationError, setApplicationError] = useState<ApplicationError | null>(null);
   const { t } = useTranslation();
+  useEffect(() => installMobileViewport(), []);
   const authRecoveryInFlight = useRef(false);
   const wasAuthenticated = useRef(auth.authenticated);
   useEffect(() => {
@@ -475,9 +477,9 @@ export default function App() {
     && (onRecordPage || (recordPageVisited && hasRecordBuffers));
   const recordPageShown = recordPageMounted && onRecordPage;
   const breadcrumbBar = topBarHidden && (
-    <div className={`flex min-w-0 shrink-0 items-center gap-2 pr-10 ${fillsViewport ? "py-3 pl-4" : "mb-4"}`}>
+    <div className={`flex min-w-0 shrink-0 items-center gap-2 pr-10 ${fillsViewport ? "py-3 pl-4 max-sm:pl-3" : "mb-4"}`}>
       <SidebarTrigger className="-ml-1 shrink-0" />
-      <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+      <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4 max-sm:mr-0" />
       <div className="min-w-0 flex-1 overflow-hidden">
         <AdminBreadcrumbs />
       </div>
@@ -524,22 +526,25 @@ export default function App() {
         onOpenChange={(open) => {
           if (open !== !useUi.getState().sidebarCollapsed) useUi.getState().toggleSidebar();
         }}
-        className="h-dvh min-h-0 max-w-full overflow-hidden bg-background"
+        className="safe-area-inset h-dvh min-h-0 max-w-full overflow-hidden bg-background"
       >
         <KeybindingShell />
         <Sidebar />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <Collapsible open={!topBarHidden} onOpenChange={(open) => setTopBarHidden(!open)} className="relative shrink-0 bg-background">
             <CollapsibleContent forceMount className="data-[state=closed]:hidden">
-              <div data-slot="topbar" className="mx-auto flex h-14 w-full min-w-0 max-w-none items-center gap-2 border-b py-0 pr-14 pl-4 sm:pr-16 sm:pl-6">
+              <div data-slot="topbar" className="mx-auto flex h-14 w-full min-w-0 max-w-none items-center gap-2 border-b py-0 pr-14 pl-4 sm:pr-16 sm:pl-6 max-sm:h-auto max-sm:min-h-14 max-sm:flex-wrap max-sm:gap-y-2 max-sm:py-2 max-sm:pr-12 max-sm:pl-3">
                 <SidebarTrigger className="-ml-1 shrink-0" />
-                <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+                <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4 max-sm:mr-0" />
                 <div data-slot="topbar-breadcrumbs" className="min-w-0 flex-1 overflow-hidden">
                   <AdminBreadcrumbs />
                 </div>
-                <div className="ml-auto flex min-w-0 shrink items-center gap-2 sm:gap-3">
-                  <ProfileSelector />
-                  {!onRecordPage && <TableSelector />}
+                {/* On phones the selectors take their own full-width row below the breadcrumbs and actions. */}
+                <div className="ml-auto flex min-w-0 shrink items-center gap-2 sm:gap-3 max-sm:contents">
+                  <div className="contents max-sm:order-last max-sm:-mr-9 max-sm:flex max-sm:min-w-0 max-sm:grow max-sm:basis-full max-sm:items-center max-sm:gap-2">
+                    <ProfileSelector />
+                    {!onRecordPage && <TableSelector />}
+                  </div>
                   <SidebarSearch />
                   <AiHelperTrigger />
                 </div>
@@ -549,7 +554,7 @@ export default function App() {
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="group absolute right-3 top-3 z-40 transition-colors motion-reduce:transition-none data-[state=closed]:top-6 sm:right-4"
+                className="group absolute right-3 top-3 z-40 transition-colors motion-reduce:transition-none data-[state=closed]:top-6 sm:right-4 max-sm:right-2 max-sm:top-2 max-sm:data-[state=closed]:top-3"
                 aria-label={t(topBarHidden ? "nav-show-top-bar" : "nav-hide-top-bar")}
                 title={t(topBarHidden ? "nav-show-top-bar" : "nav-hide-top-bar")}
               >

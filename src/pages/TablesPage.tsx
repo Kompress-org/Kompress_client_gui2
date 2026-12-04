@@ -247,7 +247,7 @@ export default function TablesPage() {
 
       {!emptyProfiles && (
         <Card>
-          <CardHeader className="flex flex-wrap items-stretch gap-2 space-y-0 sm:items-center sm:justify-between">
+          <CardHeader className="flex flex-wrap items-stretch gap-2 space-y-0 max-sm:px-4 sm:items-center sm:justify-between">
             <div className="min-w-0">
               <CardTitle className="text-base">{tr("gui-catalog")}</CardTitle>
               <CardDescription>
@@ -259,10 +259,10 @@ export default function TablesPage() {
               </CardDescription>
             </div>
             <Toolbar className="basis-full items-center">
-              <ToolbarGroup>
+              <ToolbarGroup className="max-sm:min-h-9 max-sm:shrink">
                 <Switch checked={showSystem} onCheckedChange={updateShowSystem} />
                 <span
-                  className="cursor-pointer select-text whitespace-nowrap text-sm text-muted-foreground"
+                  className="cursor-pointer select-text whitespace-nowrap text-sm text-muted-foreground max-sm:whitespace-normal"
                   onClick={() => updateShowSystem(!showSystem)}
                 >
                   {tr("gui-show-system-tables")}
@@ -274,12 +274,13 @@ export default function TablesPage() {
                   placeholder={tr("gui-filter-tables")}
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  className="w-full min-w-0"
+                  enterKeyHint="search"
+                  className="w-full min-w-0 max-sm:min-h-11"
                 />
               </ToolbarField>
             </Toolbar>
           </CardHeader>
-          <CardContent>
+          <CardContent className="max-sm:px-4">
             {firstLoad ? showCatalogSkeleton && (
               <div className="space-y-2">
                 <Skeleton className="h-10 w-full" />
@@ -325,7 +326,7 @@ export default function TablesPage() {
               </div>
             ) : (
               <>
-                <div className="space-y-2 md:hidden">
+                <ul className="space-y-2 md:hidden" aria-label={tr("admin-tables-heading")}>
                   {filtered.map((t, i) => {
                     const tableName = workspaceTableName(t);
                     const name = tableName || `table-${i}`;
@@ -338,14 +339,23 @@ export default function TablesPage() {
                     const isGlobal = !!t.global;
                     const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === profile;
                     return (
-                      <div
+                      <li
                         key={`${profile}.${name}`}
                         onMouseEnter={warmOpen}
-                        className={`rounded-md border p-3 ${isSelected ? "bg-muted" : ""}`}
+                        className={`min-w-0 rounded-lg border p-3 ${isSelected ? "border-ring bg-muted" : "bg-card"}`}
                       >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2 font-medium">
-                            <span className="break-all">{name}</span>
+                        <div className="flex min-w-0 items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <p className="break-all text-sm font-medium leading-snug">{name}</p>
+                            <p className="mt-0.5 break-all text-xs text-muted-foreground">{profile}</p>
+                          </div>
+                          <div className="max-w-[45%] shrink-0 text-right">
+                            <p className="text-sm font-medium tabular-nums">{renderRowCount(resolution, name)}</p>
+                            <p className="text-[11px] leading-tight text-muted-foreground">{tr("tables-row-count")}</p>
+                          </div>
+                        </div>
+                        {(isGlobal || tableKind !== ManagedTableKind.Dynamic || isLocked) && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
                             {isGlobal && (
                               <Badge variant="secondary" className="text-xs">{tr("gui-global")}</Badge>
                             )}
@@ -360,16 +370,14 @@ export default function TablesPage() {
                               </Badge>
                             )}
                           </div>
-                          <p className="mt-1 break-all text-xs text-muted-foreground">{profile}</p>
-                          <p className="mt-1 text-xs tabular-nums">{tr("tables-row-count")}: {renderRowCount(resolution, name)}</p>
-                        </div>
+                        )}
                         <div
-                          className="layout-cards mt-3 grid gap-1.5"
+                          role="group"
+                          className="mt-3 grid grid-cols-3 gap-1.5"
                           aria-label={tr("table-actions-for", { table: name })}
                         >
                           <Button
-                            className="w-full"
-                            size="sm"
+                            className="h-auto min-h-11 w-full min-w-0 flex-col gap-0.5 whitespace-normal px-1 py-1.5 text-xs leading-tight has-[>svg]:px-1"
                             variant="ghost"
                             onMouseEnter={warmMetadata}
                             onFocus={warmMetadata}
@@ -377,22 +385,32 @@ export default function TablesPage() {
                             title={tr("gui-configure-how-this-table-behaves-in-record-carry-rules")}
                           >
                             <Settings2 />
-                            {" "}
-                            {tr("nav-settings")}
+                            <span className="max-w-full break-words">{tr("nav-settings")}</span>
                           </Button>
-                          <Button className="w-full" size="sm" variant="secondary" onMouseEnter={warmMetadata} onFocus={warmMetadata} onClick={() => openInspection(t)}>
+                          <Button
+                            className="h-auto min-h-11 w-full min-w-0 flex-col gap-0.5 whitespace-normal px-1 py-1.5 text-xs leading-tight has-[>svg]:px-1"
+                            variant="secondary"
+                            onMouseEnter={warmMetadata}
+                            onFocus={warmMetadata}
+                            onClick={() => openInspection(t)}
+                          >
                             <Eye />
-                            {tr("gui-inspect")}
+                            <span className="max-w-full break-words">{tr("gui-inspect")}</span>
                           </Button>
-                          <Button className="w-full" size="sm" onMouseEnter={warmOpen} onFocus={warmOpen} onClick={() => openRecord(t)}>
+                          <Button
+                            className="h-auto min-h-11 w-full min-w-0 flex-col gap-0.5 whitespace-normal px-1 py-1.5 text-xs leading-tight has-[>svg]:px-1"
+                            onMouseEnter={warmOpen}
+                            onFocus={warmOpen}
+                            onClick={() => openRecord(t)}
+                          >
                             <ExternalLink />
-                            {tr("gui-open")}
+                            <span className="max-w-full break-words">{tr("gui-open")}</span>
                           </Button>
                         </div>
-                      </div>
+                      </li>
                     );
                   })}
-                </div>
+                </ul>
                 <div className="hidden rounded-md border overflow-hidden md:block">
                   <Table className="min-w-[52rem] table-fixed">
                     <TableHeader>

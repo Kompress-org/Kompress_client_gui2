@@ -75,7 +75,7 @@ export function TextPdfLayoutEditor({ text, layout, onChange, disabled }: {
       <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => onChange(() => ({ ...DEFAULT_TEXT_PDF_LAYOUT }))}>{tr("text-template-pdf-reset")}</Button>
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(pages) })}</FeedbackAlert>}
-      {url && <object data={url} type="application/pdf" className="h-[clamp(24rem,55vh,46rem)] w-full"><p>{tr("print-invoice-preview-unavailable")}</p></object>}
+      {url && <object data={url} type="application/pdf" className="h-[clamp(24rem,55vh,46rem)] w-full max-sm:h-[70dvh]"><p>{tr("print-invoice-preview-unavailable")}</p></object>}
     </div>
   );
 }

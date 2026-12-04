@@ -209,7 +209,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
       </DropdownMenuContent></DropdownMenu>}
       <Button variant="outline" disabled={busy} onClick={cancel}><X aria-hidden="true" />{t(dirty ? "common-discard" : "common-cancel")}</Button>
     </div>
-    {!definition && <p className="rounded-lg border border-dashed p-8 text-sm text-muted-foreground">{t("reports-author-empty")}</p>}
+    {!definition && <p className="rounded-lg border border-dashed p-8 text-sm text-muted-foreground max-sm:p-4">{t("reports-author-empty")}</p>}
     {asset && definition && <>
       {history && <section className="space-y-2 rounded-lg border p-4"><h3 className="font-medium">{t("reports-history")}</h3>{versions.length === 0 && <p className="text-sm">{t("reports-no-versions")}</p>}{versions.map((version) => <div key={version.version} className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <span>{version.version} · {version.title} · {version.created_by} · {formatTemporal(version.created_at)}</span>
@@ -227,7 +227,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
       }}>
         <DialogContent className="overflow-y-auto sm:max-w-4xl">
         <DialogHeader><DialogTitle className="flex items-center gap-1.5">{t(source.section === SourceSection.Report ? "reports-edit-definition" : "reports-edit-charts")}<Hint id="reports-source-help" /></DialogTitle></DialogHeader>
-        <Textarea disabled={busy} aria-label={t("reports-edit-definition")} aria-invalid={!!source.error} aria-describedby={source.error ? "report-source-error" : undefined} className="min-h-[28rem] font-mono text-sm" spellCheck={false} value={source.text} onChange={(event) => setSource({ ...source, text: event.target.value, error: "" })} />
+        <Textarea disabled={busy} aria-label={t("reports-edit-definition")} aria-invalid={!!source.error} aria-describedby={source.error ? "report-source-error" : undefined} className="min-h-[28rem] font-mono text-sm max-sm:min-h-[16rem]" spellCheck={false} value={source.text} onChange={(event) => setSource({ ...source, text: event.target.value, error: "" })} />
         {source.error && <p id="report-source-error" role="alert" className="text-sm text-destructive-text">{source.error}</p>}
         <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={applySource}>{t("reports-apply-definition")}</Button><Button variant="outline" disabled={busy} onClick={async () => { if (await confirmUnsavedChanges(sourceDirty)) setSource(null); }}>{t("reports-discard-source")}</Button></div>
         </DialogContent>
@@ -294,16 +294,16 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
             const cached = data[panel.dataset_id];
             return dataset && cached?.key === dataKey(dataset)
               ? <ReportPanelView key={panel.id} panel={panel} dataset={dataset} selectionKey={dataKey(dataset)} state={{ status: "ready", result: cached.result }} />
-              : <div key={panel.id} className="flex min-h-80 flex-col items-center justify-center gap-3 rounded-xl border border-dashed bg-muted p-8 text-center"><p className="font-medium">{panel.title}</p><p className="max-w-sm text-sm text-muted-foreground">{t(busy ? "reports-loading-data" : "reports-preview-empty")}</p><Button variant="outline" disabled={busy} onClick={() => { setQueryKey(panel.dataset_id); setTab(EditorTab.Sql); }}>{t("reports-step-sql")}</Button></div>;
+              : <div key={panel.id} className="flex min-h-80 flex-col items-center justify-center gap-3 rounded-xl border border-dashed bg-muted p-8 text-center max-sm:min-h-56 max-sm:p-4"><p className="font-medium">{panel.title}</p><p className="max-w-sm text-sm text-muted-foreground">{t(busy ? "reports-loading-data" : "reports-preview-empty")}</p><Button variant="outline" disabled={busy} onClick={() => { setQueryKey(panel.dataset_id); setTab(EditorTab.Sql); }}>{t("reports-step-sql")}</Button></div>;
           })}
         </section>
         </div>
         </SectionSwitcher>
-      <div className="sticky bottom-0 z-20 space-y-2 rounded-lg border bg-background p-3 shadow-sm">
+      <div className="sticky bottom-0 z-20 space-y-2 rounded-lg border bg-background p-3 shadow-sm max-sm:static max-sm:p-2">
         {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}
         {notice && <p className={uiText.help} role="status">{notice}</p>}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-auto text-sm" role="status">{t(!asset.summary.id ? "reports-temporary" : dirty ? "reports-unsaved" : asset.summary.published_version ? "reports-status-published" : "reports-status-unpublished", { version: asset.summary.published_version })}</span>
+          <span className="mr-auto text-sm max-sm:w-full" role="status">{t(!asset.summary.id ? "reports-temporary" : dirty ? "reports-unsaved" : asset.summary.published_version ? "reports-status-published" : "reports-status-unpublished", { version: asset.summary.published_version })}</span>
           <Button variant="outline" disabled={busy} onClick={cancel}><X aria-hidden="true" />{t(dirty ? "common-discard" : "common-cancel")}</Button>
           <Button variant="outline" disabled={busy || source !== null} onClick={exportDefinition}>{t("reports-export-definition")}</Button>
           <Button variant="outline" disabled={busy || source !== null || !selectedDataset} onClick={() => void perform(async () => {

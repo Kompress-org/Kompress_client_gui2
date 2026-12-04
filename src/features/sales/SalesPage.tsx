@@ -45,15 +45,15 @@ function SalesScope({ profile }: { profile: string }) {
         const table = setup.tables.find(table => table.id === binding.table_id);
         return <div key={binding.table_id} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
           <span>{tr(binding.kind === DocumentKind.Quote ? "sales-quotes" : "sales-orders")}</span>
-          <Button variant="link" onClick={() => table && void open(table.name)}>{table?.name}</Button>
+          <Button variant="link" className="max-sm:h-auto max-sm:whitespace-normal max-sm:break-all max-sm:text-left" onClick={() => table && void open(table.name)}>{table?.name}</Button>
           {table && businessSetupIssues(binding, table).map(issue => <span key={issue} className="text-sm text-destructive-text">{tr(issue)}</span>)}
           {table && businessSetupWarnings(binding, table).map(warning => <FeedbackAlert key={warning} tone="warning">{tr(warning)}</FeedbackAlert>)}
         </div>;
       })}</div>
       {!setup.bindings.length && <p>{tr("sales-empty")}</p>}
-      {!!setup.configuration_tables.length && <div className="space-y-3 rounded-md border p-4">
+      {!!setup.configuration_tables.length && <div className="space-y-3 rounded-md border p-4 max-sm:p-3">
         <div className="flex flex-wrap gap-2">
-          {setup.configuration_tables.map(name => <Button key={name} variant="outline" onClick={() => void open(name)}>{tr(name === "sales_rules" ? "sales-open-workflows" : "sales-open-line-links")}{(name === "sales_rules" || setup.configuration_tables.length === 1) && <Hint id={["sales-setup-help", "sales-business-setup-help"]} />}</Button>)}
+          {setup.configuration_tables.map(name => <Button key={name} variant="outline" className="max-sm:h-auto max-sm:whitespace-normal max-sm:text-left" onClick={() => void open(name)}>{tr(name === "sales_rules" ? "sales-open-workflows" : "sales-open-line-links")}{(name === "sales_rules" || setup.configuration_tables.length === 1) && <Hint id={["sales-setup-help", "sales-business-setup-help"]} />}</Button>)}
           <Button variant="outline" onClick={() => void load()}>{tr("sales-refresh-setup")}</Button>
         </div>
       </div>}

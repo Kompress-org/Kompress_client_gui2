@@ -205,16 +205,16 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     : conn.identityChange ? uiMessage("ui-message-09eab8cc81ee")
     : conn.error ? uiMessage("ui-message-b0f398a57ea3") : uiMessage("ui-message-89d099e88aef");
 
-  if (secondFactor) return <div className="mx-auto max-w-md p-6">
-    <Card><CardHeader><CardTitle className="flex items-center gap-1.5">{uiMessage("ui-message-7c00476e6d90")}<Hint id="ui-message-ee0b98132eca" /></CardTitle></CardHeader>
-      <CardContent><form onSubmit={verifyCode} className="space-y-4">
+  if (secondFactor) return <div className="mx-auto max-w-md p-3 sm:p-6">
+    <Card><CardHeader className="max-sm:px-4"><CardTitle className="flex items-center gap-1.5">{uiMessage("ui-message-7c00476e6d90")}<Hint id="ui-message-ee0b98132eca" /></CardTitle></CardHeader>
+      <CardContent className="max-sm:px-4"><form onSubmit={verifyCode} className="space-y-4">
         {error && <ErrorAlert>{error}</ErrorAlert>}
         <Label htmlFor="login-factor-code">{codeKind === "recovery" ? uiMessage("ui-message-5bda8302b5ec") : uiMessage("ui-message-eab111732640")}</Label>
         <Input id="login-factor-code" autoFocus autoComplete="one-time-code" inputMode={codeKind === "authenticator" ? "numeric" : "text"}
-          value={code} onChange={e => setCode(e.target.value)} disabled={busy} maxLength={64} />
+          className="max-sm:min-h-11" value={code} onChange={e => setCode(e.target.value)} disabled={busy} maxLength={64} />
         <div className="flex items-center gap-2"><Checkbox id="login-recovery-code" checked={codeKind === "recovery"} disabled={busy}
-          onCheckedChange={checked => { setCodeKind(checked === true ? "recovery" : "authenticator"); setCode(""); }} /><Label htmlFor="login-recovery-code">{uiMessage("ui-message-883b556c7c47")}</Label></div>
-        <div className="flex gap-2"><Button disabled={busy || !code.trim()}>{uiMessage("ui-message-7a970cb4533f")}</Button>
+          onCheckedChange={checked => { setCodeKind(checked === true ? "recovery" : "authenticator"); setCode(""); }} /><Label htmlFor="login-recovery-code" className="max-sm:leading-snug">{uiMessage("ui-message-883b556c7c47")}</Label></div>
+        <div className="flex gap-2 max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-1"><Button disabled={busy || !code.trim()}>{uiMessage("ui-message-7a970cb4533f")}</Button>
           <Button type="button" variant="outline" disabled={busy} onClick={async () => {
             auth.setBusy(true);
             try { await twoFactor.cancel(); } catch {}
@@ -226,16 +226,16 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
 
   return (<>
     <div className="h-dvh min-w-0 overflow-y-auto bg-muted">
-      <div className="mx-auto flex min-h-full w-full max-w-4xl items-start p-4 sm:p-6">
-        <Card className="w-full min-w-0 gap-6 py-6">
-          <CardHeader className="min-w-0 gap-2 px-6">
+      <div className="mx-auto flex min-h-full w-full max-w-4xl items-start p-3 sm:p-6">
+        <Card className="w-full min-w-0 gap-5 py-5 sm:gap-6 sm:py-6">
+          <CardHeader className="min-w-0 gap-2 px-4 sm:px-6">
             <div className="break-words text-sm font-medium text-muted-foreground">{tr("gui-komp-ac")}</div>
             <CardTitle className="flex items-center gap-1.5 break-words text-2xl leading-tight">{t("login-welcome")}<Hint id="login-description" /></CardTitle>
           </CardHeader>
-          <CardContent className="grid min-w-0 items-start gap-6 px-6 md:grid-cols-2">
-            <section aria-labelledby="login-connection-heading" className="min-w-0 space-y-4 rounded-lg border bg-muted p-4">
+          <CardContent className="grid min-w-0 items-start gap-5 px-4 sm:gap-6 sm:px-6 md:grid-cols-2">
+            <section aria-labelledby="login-connection-heading" className="min-w-0 space-y-3 rounded-lg border bg-muted p-3 sm:space-y-4 sm:p-4">
               <div className="space-y-2">
-                <h2 id="login-connection-heading" className="text-sm font-semibold">{conn.active?.name ?? (connectionBusy ? uiMessage("ui-message-0283708306f6") : uiMessage("ui-message-89d099e88aef"))}</h2>
+                <h2 id="login-connection-heading" className="text-sm font-semibold max-sm:break-words">{conn.active?.name ?? (connectionBusy ? uiMessage("ui-message-0283708306f6") : uiMessage("ui-message-89d099e88aef"))}</h2>
                 {connectionLabel && <div id="login-connection-status" role="status" aria-live="polite" aria-atomic="true">
                   <Badge variant="outline" className={`h-auto min-h-7 max-w-full gap-1.5 whitespace-normal ${connectionReady ? "border-success-text text-success-text" : ""}`}>
                     {!connectionBusy && (connectionReady ? <Check aria-hidden="true" className="size-3.5 shrink-0" />
@@ -254,7 +254,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
                   </div>
                 </FeedbackAlert>
               }
-              <form id="login-connection-form" onSubmit={(event) => { event.preventDefault(); void retryConnection(); }} className="flex flex-wrap gap-2">
+              <form id="login-connection-form" onSubmit={(event) => { event.preventDefault(); void retryConnection(); }} className="flex flex-wrap gap-2 max-sm:[&>button]:min-h-10 max-sm:[&>button]:flex-auto">
                 <RefreshButton type="submit" onRefresh={retryConnection} loading={connectionBusy} disabled={auth.busy || trustBusy} label={uiMessage("ui-message-eccee4ef9458")} />
                 {conn.identityChange && !conn.active?.managed && <Button type="button" disabled={busy || trustBusy} onClick={() => setTrustOpen(true)}>{uiMessage("ui-message-bb9ae67ae5de")}</Button>}
                 {!resume && <Button type="button" variant="outline" disabled={busy || trustBusy} onClick={() => nav("/connections")}>{conn.identityChange ? uiMessage("ui-message-9403bfa5c0bf") : uiMessage("ui-message-b7ee1dabf9b9")}</Button>}
@@ -330,11 +330,11 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
                 </Tabs>
                 <div className="space-y-2">
                   <Label htmlFor="login-device-name">{uiMessage("ui-message-155106be1173")}</Label>
-                  <Input id="login-device-name" value={deviceLabel} maxLength={120} onChange={(e) => setDeviceLabel(e.target.value)} disabled={busy} />
+                  <Input id="login-device-name" className="max-sm:min-h-11" value={deviceLabel} maxLength={120} onChange={(e) => setDeviceLabel(e.target.value)} disabled={busy} />
                 </div>
                 <div className="flex items-center gap-2">
                   <Checkbox id="login-remember" checked={remember && allowPersistent} onCheckedChange={(checked) => rememberDevice(checked === true)} disabled={busy || !allowPersistent} />
-                  <Label htmlFor="login-remember">{uiMessage("ui-message-d9d4d44d70f8")}</Label>
+                  <Label htmlFor="login-remember" className="max-sm:leading-snug">{uiMessage("ui-message-d9d4d44d70f8")}</Label>
                 </div>
                 <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={auth.busy || conn.busy || !!conn.identityChange || (loginMethod === "ssh" && !sshSelection.fingerprint)}>
                   {auth.busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}

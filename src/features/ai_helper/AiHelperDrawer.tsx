@@ -117,9 +117,10 @@ export function AiHelperDrawer() {
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetContent
         side="right"
-        className="w-full gap-0 p-0 sm:max-w-md flex flex-col"
+        className="w-full gap-0 p-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] sm:max-w-md flex flex-col max-sm:border-l-0"
         onOpenAutoFocus={(event) => {
-          if (!inputRef.current) return;
+          // On touch phones focusing the field would raise the keyboard over the conversation.
+          if (!inputRef.current || window.matchMedia?.("(pointer: coarse)").matches) return;
           event.preventDefault();
           inputRef.current.focus();
         }}
@@ -129,11 +130,11 @@ export function AiHelperDrawer() {
             <Sparkles className="size-4 shrink-0 text-primary-text" aria-hidden />
             <SheetTitle className="min-w-0 flex-1 truncate">{t("ai-helper-title")}</SheetTitle>
             {configured && (
-              <Button variant="ghost" size="icon-sm" aria-label={t("ai-helper-clear")} title={t("ai-helper-clear")} disabled={messages.length === 0} onClick={clear}>
+              <Button variant="ghost" size="icon-sm" className="max-sm:size-9" aria-label={t("ai-helper-clear")} title={t("ai-helper-clear")} disabled={messages.length === 0} onClick={clear}>
                 <Eraser />
               </Button>
             )}
-            <Button variant="ghost" size="icon-sm" aria-label={t("ai-helper-settings")} title={t("ai-helper-settings")} onClick={() => void openSettings()}>
+            <Button variant="ghost" size="icon-sm" className="max-sm:size-9" aria-label={t("ai-helper-settings")} title={t("ai-helper-settings")} onClick={() => void openSettings()}>
               <Settings />
             </Button>
           </div>
@@ -149,13 +150,13 @@ export function AiHelperDrawer() {
         ) : (
           <>
             <ScrollArea className="min-h-0 flex-1">
-              <div className="space-y-4 p-4">
+              <div className="space-y-4 p-4 max-sm:px-3">
                 {messages.length === 0 ? (
                   <div className="space-y-3">
                     <p className="text-sm">{t("ai-helper-greeting")}</p>
                     <div className="flex flex-col gap-2">
                       {starterPrompts.map((prompt) => (
-                        <Button key={prompt.labelKey} variant="outline" size="sm" className="h-auto justify-start whitespace-normal py-2 text-left font-normal" onClick={() => send(t(prompt.labelKey))}>
+                        <Button key={prompt.labelKey} variant="outline" size="sm" className="h-auto justify-start whitespace-normal py-2 text-left font-normal max-sm:min-h-11" onClick={() => send(t(prompt.labelKey))}>
                           {t(prompt.labelKey)}
                         </Button>
                       ))}
@@ -170,7 +171,7 @@ export function AiHelperDrawer() {
             </ScrollArea>
 
             <form
-              className="space-y-2 border-t p-3"
+              className="space-y-2 border-t p-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
               onSubmit={(event) => {
                 event.preventDefault();
                 send(input);
@@ -180,7 +181,8 @@ export function AiHelperDrawer() {
                 <Textarea
                   ref={inputRef}
                   rows={2}
-                  className="max-h-40 min-h-10 flex-1 resize-none"
+                  enterKeyHint="send"
+                  className="max-h-40 min-h-10 flex-1 resize-none max-sm:max-h-[30dvh] max-sm:min-h-11"
                   value={input}
                   placeholder={t("ai-helper-input-placeholder")}
                   onChange={(event) => setInput(event.target.value)}
@@ -191,11 +193,11 @@ export function AiHelperDrawer() {
                   }}
                 />
                 {streaming ? (
-                  <Button type="button" variant="outline" size="icon" aria-label={t("ai-helper-stop")} title={t("ai-helper-stop")} onClick={stop}>
+                  <Button type="button" variant="outline" size="icon" className="max-sm:size-11" aria-label={t("ai-helper-stop")} title={t("ai-helper-stop")} onClick={stop}>
                     <Square />
                   </Button>
                 ) : (
-                  <Button type="submit" size="icon" aria-label={t("ai-helper-send")} title={t("ai-helper-send")} disabled={!input.trim()}>
+                  <Button type="submit" size="icon" className="max-sm:size-11" aria-label={t("ai-helper-send")} title={t("ai-helper-send")} disabled={!input.trim()}>
                     <Send />
                   </Button>
                 )}

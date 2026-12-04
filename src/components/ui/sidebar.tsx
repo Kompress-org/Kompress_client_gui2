@@ -30,7 +30,7 @@ const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
 const SIDEBAR_EXPANDED_WIDTH = "clamp(200px, 12.5rem, 320px)"
 const SIDEBAR_WIDTH = `min(${SIDEBAR_EXPANDED_WIDTH}, 50vw)`
-const SIDEBAR_WIDTH_MOBILE = `min(${SIDEBAR_EXPANDED_WIDTH}, calc(100vw - 2rem))`
+const SIDEBAR_WIDTH_MOBILE = "min(85vw, 18rem)"
 const SIDEBAR_WIDTH_ICON = "3rem"
 
 type SidebarContextProps = {
@@ -172,7 +172,7 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
-          className="w-(--sidebar-width) max-w-full bg-sidebar p-0 text-sidebar-foreground sm:max-w-full [&>button]:hidden"
+          className="w-(--sidebar-width) max-w-full bg-sidebar p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-sidebar-foreground sm:max-w-full max-sm:w-(--sidebar-width) max-sm:max-w-full [&>button]:hidden"
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH_MOBILE,

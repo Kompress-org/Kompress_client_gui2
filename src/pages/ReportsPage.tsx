@@ -252,7 +252,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
       <CardContent className="space-y-4"><div className="flex flex-wrap items-center gap-1.5"><Button disabled={working} onClick={() => void importDefinition()}><FileInput />{t(working ? "reports-author-working" : "reports-import-choose-file")}</Button><Hint id="reports-import-next" /></div>
         <div className="space-y-2 border-t pt-4">
           <h3 className="text-sm font-medium">{t("reports-import-other-profile")}</h3>
-          <select className="h-9 rounded-md border border-input bg-background px-2" aria-label={t("reports-import-other-profile")} value={sourceProfile} onChange={(event) => setSourceProfile(event.target.value)}>
+          <select className="h-9 rounded-md border border-input bg-background px-2 max-sm:w-full" aria-label={t("reports-import-other-profile")} value={sourceProfile} onChange={(event) => setSourceProfile(event.target.value)}>
             <option value="">{t("reports-import-pick-profile")}</option>
             {profiles.filter((name) => name !== profile).map((name) => <option key={name} value={name}>{name}</option>)}
           </select>

@@ -132,10 +132,10 @@ export function AiHelperSettingsTab() {
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="max-sm:px-4">
         <CardTitle>{t("ai-helper-title")}</CardTitle>
       </CardHeader>
-      <CardContent className="max-w-xl space-y-5">
+      <CardContent className="max-w-xl space-y-5 max-sm:px-4">
         <FeedbackAlert tone="info">{t("ai-helper-privacy")}</FeedbackAlert>
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
@@ -159,6 +159,9 @@ export function AiHelperSettingsTab() {
           <Label htmlFor="ai-helper-base-url">{t("ai-helper-base-url")}</Label>
           <Input
             id="ai-helper-base-url"
+            inputMode="url"
+            autoCapitalize="none"
+            spellCheck={false}
             value={draft.base_url}
             placeholder={preset?.default_base_url}
             onChange={(event) => update({ base_url: event.target.value })}
@@ -192,6 +195,8 @@ export function AiHelperSettingsTab() {
             <Input
               id="ai-helper-model"
               className="min-w-0 flex-1"
+              autoCapitalize="none"
+              spellCheck={false}
               value={draft.model}
               placeholder={preset?.default_model}
               onChange={(event) => update({ model: event.target.value })}
@@ -214,8 +219,8 @@ export function AiHelperSettingsTab() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-          <div className="min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 max-sm:flex-nowrap">
+          <div className="min-w-0 max-sm:flex-1">
             <Label htmlFor="ai-helper-admin-tools">{t("ai-helper-admin-tools")}</Label>
             <div className={uiText.hint}>{t("ai-helper-admin-tools-description")}</div>
           </div>
@@ -232,7 +237,7 @@ export function AiHelperSettingsTab() {
             ? <FeedbackAlert tone="success">{t("ai-helper-test-ok", { model: test.result.model, latency: test.result.latency_ms })}</FeedbackAlert>
             : <ErrorAlert>{test.result.message}</ErrorAlert>)}
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 max-sm:[&>button]:min-h-10 max-sm:[&>button]:flex-1">
           <Button variant="outline" disabled={busy !== ""} onClick={testConnection}>
             {busy === "test" ? t("ai-helper-testing") : t("ai-helper-test")}
           </Button>
