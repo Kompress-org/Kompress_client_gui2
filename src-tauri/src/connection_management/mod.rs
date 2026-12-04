@@ -23,9 +23,9 @@ pub struct Manager {
     discovery_endpoint: Option<String>,
 }
 pub fn store() -> Result<Store> {
-    Ok(Store::new(
-        crate::storage::shared_config_dir()?.join("connection_management"),
-    ))
+    let dir = crate::storage::shared_config_dir()?.join("connection_management");
+    komp_app::ssh_tunnel::configure_storage_dir(dir.clone());
+    Ok(Store::new(dir))
 }
 impl Manager {
     fn initialize(&mut self, endpoint: &str) -> Result<()> {
@@ -383,6 +383,8 @@ pub async fn save_connection(
         komp_app::connection_management::model::normalize_endpoint(&connection.endpoint)
             .map_err(error)?;
     connection.name = connection.name.trim().to_owned();
+    let endpoint = connection.endpoint.clone();
+    let mut previous_endpoint: Option<String> = None;
     store()
         .and_then(|s| {
             s.update(|r| {
@@ -402,6 +404,9 @@ pub async fn save_connection(
                             || existing.endpoint == connection.endpoint,
                         "Disconnect before changing the active server address"
                     );
+                    if existing.endpoint != connection.endpoint {
+                        previous_endpoint = Some(existing.endpoint.clone());
+                    }
                     existing.name = connection.name;
                     existing.endpoint = connection.endpoint;
                 } else {
@@ -417,7 +422,16 @@ pub async fn save_connection(
                 Ok(())
             })
         })
-        .map_err(error)
+        .map_err(error)?;
+    if let Some(previous) = previous_endpoint {
+        if komp_app::ssh_tunnel::is_ssh_endpoint(&previous) {
+            komp_app::ssh_tunnel::invalidate_tunnel(&previous).await;
+        }
+    }
+    if komp_app::ssh_tunnel::is_ssh_endpoint(&endpoint) {
+        komp_app::ssh_tunnel::invalidate_tunnel(&endpoint).await;
+    }
+    Ok(())
 }
 #[tauri::command]
 pub async fn remove_connection(state: State<'_, AppState>, id: Uuid) -> Result<(), String> {
@@ -436,6 +450,7 @@ pub async fn remove_connection(state: State<'_, AppState>, id: Uuid) -> Result<(
     if saved.managed {
         return Err("Connection is managed by your administrator".into());
     }
+    let endpoint = saved.endpoint.clone();
     let lease = store.exclusive_lease(id).map_err(error)?;
     if let Some(server) = saved.server_id {
         let credential_store = store.clone();
@@ -450,6 +465,14 @@ pub async fn remove_connection(state: State<'_, AppState>, id: Uuid) -> Result<(
     store.update(|r| r.remove(id)).map_err(error)?;
     if manager.selected == Some(id) {
         manager.selected = None;
+    }
+    if komp_app::ssh_tunnel::is_ssh_endpoint(&endpoint) {
+        let clear_target = endpoint.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            let _ = komp_app::ssh_tunnel::clear_tunnel_auth(&clear_target);
+        })
+        .await;
+        komp_app::ssh_tunnel::invalidate_tunnel(&endpoint).await;
     }
     Ok(())
 }
@@ -790,6 +813,68 @@ pub async fn active_connection(state: State<'_, AppState>) -> Result<Option<Conn
                 .map_err(error)
         })
         .transpose()
+}
+
+#[tauri::command]
+pub async fn ssh_tunnel_auth_status(
+    endpoint: String,
+) -> Result<komp_app::ssh_tunnel::SshTunnelAuthStatus, String> {
+    store().map_err(error)?;
+    tokio::task::spawn_blocking(move || komp_app::ssh_tunnel::tunnel_auth_status(&endpoint))
+        .await
+        .map_err(|_| "SSH tunnel credential worker failed".to_string())?
+        .map_err(error)
+}
+
+#[tauri::command]
+pub async fn save_ssh_tunnel_auth(
+    endpoint: String,
+    auth: komp_app::ssh_tunnel::SshTunnelAuth,
+) -> Result<komp_app::ssh_tunnel::SshTunnelAuthStatus, String> {
+    store().map_err(error)?;
+    let target = endpoint.clone();
+    let status = tokio::task::spawn_blocking(move || {
+        komp_app::ssh_tunnel::save_tunnel_auth(&target, auth)
+    })
+    .await
+    .map_err(|_| "SSH tunnel credential worker failed".to_string())?
+    .map_err(error)?;
+    komp_app::ssh_tunnel::invalidate_tunnel(&endpoint).await;
+    Ok(status)
+}
+
+#[tauri::command]
+pub async fn clear_ssh_tunnel_auth(endpoint: String) -> Result<(), String> {
+    store().map_err(error)?;
+    let target = endpoint.clone();
+    tokio::task::spawn_blocking(move || komp_app::ssh_tunnel::clear_tunnel_auth(&target))
+        .await
+        .map_err(|_| "SSH tunnel credential worker failed".to_string())?
+        .map_err(error)?;
+    komp_app::ssh_tunnel::invalidate_tunnel(&endpoint).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn trust_ssh_host_key(
+    endpoint: String,
+    expected_fingerprint: Option<String>,
+    new_fingerprint: String,
+) -> Result<(), String> {
+    store().map_err(error)?;
+    let target = endpoint.clone();
+    tokio::task::spawn_blocking(move || {
+        komp_app::ssh_tunnel::trust_host_key(
+            &target,
+            expected_fingerprint.as_deref(),
+            &new_fingerprint,
+        )
+    })
+    .await
+    .map_err(|_| "SSH host key worker failed".to_string())?
+    .map_err(error)?;
+    komp_app::ssh_tunnel::invalidate_tunnel(&endpoint).await;
+    Ok(())
 }
 
 #[cfg(test)]
