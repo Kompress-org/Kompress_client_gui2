@@ -52,7 +52,7 @@ export function PostingTemplatesAdmin({ profile }: { profile: string }) {
     {!error && tables.length === 0 && <p className="text-sm text-muted-foreground">{tr("posting-templates-admin-none")}</p>}
     {tables.map(({ table, templates }) => <Card key={table}>
       <CardHeader className="flex-row items-center justify-between gap-2">
-        <CardTitle className="text-base">{table}</CardTitle>
+        <CardTitle className="text-base max-sm:break-words">{table}</CardTitle>
         <PostingTemplateEditor profile={profile} table={table} disabled={false} onSaved={() => void load()} />
       </CardHeader>
       <CardContent>

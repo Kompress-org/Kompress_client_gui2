@@ -51,9 +51,9 @@ export function TrialBalanceSection({ rows, totals, currency, query, unbalanced,
 
   return <div className="space-y-2">
     {error && <ErrorAlert>{error}</ErrorAlert>}
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex items-center justify-between gap-3 max-sm:flex-wrap max-sm:gap-1">
       <p className={uiText.help}>{currency}</p>
-      <div className="flex gap-2">
+      <div className="flex gap-2 max-sm:flex-wrap">
         <Button variant="ghost" size="sm" onClick={() => setAll(true)}>{t("financial-expand-all")}</Button>
         <Button variant="ghost" size="sm" onClick={() => setAll(false)}>{t("financial-collapse-all")}</Button>
       </div>

@@ -87,7 +87,7 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
   const sources = detail ? journalSources(detail.lines) : [];
   const readableSources = sources.filter((source) => permitsTable(auth.permissions, profile, source.table, "read"));
 
-  const detailPanel = <section className="space-y-3 rounded-lg border p-4 lg:sticky lg:top-2 lg:max-h-[80vh] lg:overflow-auto" aria-busy={detailLoading}>
+  const detailPanel = <section className="space-y-3 rounded-lg border p-4 max-sm:min-w-0 max-sm:p-3 lg:sticky lg:top-2 lg:max-h-[80vh] lg:overflow-auto" aria-busy={detailLoading}>
       {detailLoading && <LoadingStatus label={t("accounting-loading")} />}
       {detailError && <ErrorAlert>{detailError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={detailLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>}
       {detail?.id === selected && <>
@@ -116,7 +116,7 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
       <Input className="max-w-xs" type="search" aria-label={t("accounting-find-document")} placeholder={t("accounting-find-document")} value={query} onChange={(event) => setQuery(event.target.value)} />
       <Select value={filter} onValueChange={(value) => {
         if (value === "all" || value === "open" || value === "closed" || value === "unbalanced" || value === "closing") setFilter(value);
-      }}><SelectTrigger aria-label={t("accounting-show")} className="w-56"><SelectValue /></SelectTrigger><SelectContent>
+      }}><SelectTrigger aria-label={t("accounting-show")} className="w-56 max-sm:w-full max-sm:flex-1"><SelectValue /></SelectTrigger><SelectContent>
         {(["all", "open", "unbalanced", "closed", "closing"] as const).map((value) => <SelectItem key={value} value={value}>{t(`accounting-filter-${value}`)}</SelectItem>)}
       </SelectContent></Select>
       <Button variant="outline" onClick={() => setAscending((value) => !value)}><ArrowDownUp aria-hidden className="size-4" />{t(ascending ? "accounting-sort-oldest" : "accounting-sort-newest")}</Button>
@@ -127,7 +127,7 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
     {listError ? <ErrorAlert>{listError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={listLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>
       : listLoading && items.length === 0 ? <LoadingStatus className="p-6" label={t(account ? "accounting-loading-account" : "accounting-loading")} />
         : <>
-          <div className={selected ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_32rem]" : undefined}>
+          <div className={selected ? "grid items-start gap-4 max-md:grid-cols-1 lg:grid-cols-[minmax(0,1fr)_32rem]" : undefined}>
           <div className="min-w-0 rounded-lg border [&_[data-slot=table-container]]:max-h-[calc(100dvh-13rem)] [&_[data-slot=table-container]]:overflow-y-auto"><Table><TableHeader className="sticky top-0 z-10 bg-background"><TableRow>
             <TableHead className="w-48">{t("accounting-date")}</TableHead><TableHead className="w-56">{t("accounting-document")}</TableHead><TableHead>{t("accounting-description-column")}</TableHead>
             <TableHead className="w-44 text-right">{t("accounting-amount")}</TableHead><TableHead className="w-36">{t("accounting-status")}</TableHead>
@@ -143,7 +143,7 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
           </TableBody></Table></div>
           {selected && detailPanel}
           </div>
-          {(page > 0 || nextCursor) && <div className="flex items-center justify-end gap-3 text-sm"><Button variant="outline" disabled={page === 0 || listLoading} onClick={() => setCursors((current) => current.slice(0, -1))}>{t("gui-prev")}</Button><span>{page + 1} / {Math.max(1, Math.ceil(total / PAGE_SIZE))}</span><Button variant="outline" disabled={!nextCursor || listLoading} onClick={() => setCursors((current) => [...current, nextCursor])}>{t("gui-next")}</Button></div>}
+          {(page > 0 || nextCursor) && <div className="flex flex-wrap items-center justify-end gap-3 text-sm"><Button variant="outline" disabled={page === 0 || listLoading} onClick={() => setCursors((current) => current.slice(0, -1))}>{t("gui-prev")}</Button><span>{page + 1} / {Math.max(1, Math.ceil(total / PAGE_SIZE))}</span><Button variant="outline" disabled={!nextCursor || listLoading} onClick={() => setCursors((current) => [...current, nextCursor])}>{t("gui-next")}</Button></div>}
         </>}
   </div>;
 }

@@ -114,18 +114,18 @@ export function PostingTemplateEditor({ profile, table, disabled, onSaved }: {
         {advanced && <ErrorAlert>{tr("posting-template-advanced")}</ErrorAlert>}
         <div className="grid gap-2">
           <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("posting-template-lines")}</h3>
-          {template.lines.map((line, index) => <div key={index} className="grid items-end gap-2 md:grid-cols-[minmax(0,2fr)_8rem_minmax(0,2fr)_auto]">
-            <label className="grid gap-1 text-sm">{index === 0 ? tr("posting-template-account") : <span className="sr-only">{tr("posting-template-account")}</span>}
+          {template.lines.map((line, index) => <div key={index} className="grid items-end gap-2 max-md:rounded-md max-md:border max-md:p-2 md:grid-cols-[minmax(0,2fr)_8rem_minmax(0,2fr)_auto]">
+            <label className="grid gap-1 text-sm">{index === 0 ? tr("posting-template-account") : <span className="md:sr-only">{tr("posting-template-account")}</span>}
               <AccountNumberInput profile={profile} value={line.account} onChange={(account) => changeLine(index, { account })} />
             </label>
-            <label className="grid gap-1 text-sm">{index === 0 ? tr("posting-template-side") : <span className="sr-only">{tr("posting-template-side")}</span>}
+            <label className="grid gap-1 text-sm">{index === 0 ? tr("posting-template-side") : <span className="md:sr-only">{tr("posting-template-side")}</span>}
               <Select value={line.side} onValueChange={(side) => changeLine(index, { side: side as PostingSide })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{SIDES.map((side) => <SelectItem key={side} value={side}>{tr(`posting-template-side-${side}`)}</SelectItem>)}</SelectContent>
               </Select>
             </label>
-            <div className="grid gap-1 text-sm">{index === 0 ? tr("posting-template-amount") : <span className="sr-only">{tr("posting-template-amount")}</span>}
-              <div className="flex items-center gap-2">
+            <div className="grid gap-1 text-sm">{index === 0 ? tr("posting-template-amount") : <span className="md:sr-only">{tr("posting-template-amount")}</span>}
+              <div className="flex items-center gap-2 max-md:[&>button]:flex-1">
                 <Select value={line.amount.kind} onValueChange={(kind) => changeAmountKind(index, kind as EditorAmount["kind"])}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{AMOUNT_KINDS.map((kind) => <SelectItem key={kind} value={kind}>{tr(`posting-template-amount-${kind}`)}</SelectItem>)}</SelectContent>
@@ -134,7 +134,7 @@ export function PostingTemplateEditor({ profile, table, disabled, onSaved }: {
                   value={line.amount.rate} onChange={(event) => changeLine(index, { amount: { kind: "rate", rate: event.target.value } })} />}
               </div>
             </div>
-            <Button variant="ghost" size="sm" aria-label={tr("posting-template-remove-line")} disabled={template.lines.length <= 2}
+            <Button variant="ghost" size="sm" className="max-md:justify-self-end" aria-label={tr("posting-template-remove-line")} disabled={template.lines.length <= 2}
               onClick={() => setTemplate((current) => ({ ...current, lines: current.lines.filter((_, position) => position !== index) }))}>×</Button>
           </div>)}
           <div><Button variant="outline" size="sm" onClick={() => setTemplate((current) => ({ ...current, lines: [...current.lines, emptyEditorLine("debit")] }))}>{tr("posting-template-add-line")}</Button></div>
