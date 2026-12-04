@@ -156,6 +156,7 @@
               pkgs.typst
               pkgs.llvmPackages.clang
               pkgs.llvmPackages.libclang.lib
+              pkgs.llvmPackages.lld
             ] ++ commonPackages ++ tauriLibraries;
 
             PKG_CONFIG_PATH = pkgs.lib.makeSearchPathOutput "dev" "lib/pkgconfig" tauriLibraries;
@@ -303,6 +304,7 @@
                 pkgs.typst
                 pkgs.llvmPackages.clang
                 pkgs.llvmPackages.libclang.lib
+                pkgs.llvmPackages.lld
               ] ++ commonPackages ++ tauriLibraries
                 ++ pkgsAndroid.lib.optional emulatorSupport emulatorWrapper;
 
