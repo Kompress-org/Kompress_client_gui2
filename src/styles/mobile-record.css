@@ -371,7 +371,7 @@
 
 /* Touch phones: values readable without the browser zooming in on focus (iOS zooms
    below 16px), and field editors tall enough to hit. */
-@media (max-width: 47.9375rem) and (pointer: coarse) {
+@media (max-width: 47.9375rem) and (pointer: coarse), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse) {
   .record-page .record-field-value :is(input, textarea, select),
   .record-page .record-field-text,
   .record-page .record-search-panel input {

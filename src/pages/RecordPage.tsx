@@ -3094,6 +3094,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const infoNewerLinkColumn = infoField && (infoField.def.isLink ? infoField.def.dataKey : linkedFieldSource(infoField.def)?.linkColumn);
   // Moves the cursor to the field without opening its editor, which would raise the keyboard behind the sheet.
   const openFieldInfo = (index: number) => {
+    if (document.activeElement instanceof HTMLElement && isTextEntry(document.activeElement)) document.activeElement.blur();
     if (fieldEditing !== null && fieldEditing !== index) finishFieldEdit();
     setActive(index);
     setStatusHint("");
