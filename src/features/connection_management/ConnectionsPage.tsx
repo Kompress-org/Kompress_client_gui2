@@ -5,12 +5,12 @@ import { useNavigate } from "react-router-dom";
 import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Hint } from "@/components/ui/hint";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
@@ -20,10 +20,43 @@ import { useAuth, useConnection } from "@/stores/app";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { translateError } from "@/i18n";
 import { connectionsApi as api, type Connection, type Registry } from "./api";
+import { isAndroidPlatform } from "./errors";
+import { ConnectionErrorSummary, ServerEditorForm } from "./ServerEditorForm";
+import { isStartupDefault, ServerPicker, StatusDot, useServerProbes } from "./ServerPicker";
 
 export default function ConnectionsPage({ embedded = false }: { embedded?: boolean }) {
   useUiLanguage();
   const authenticated = useAuth((s) => s.authenticated);
+  if (!embedded && !authenticated) return <StandaloneServerPicker />;
+  return <ConnectionSettings embedded={embedded} authenticated={authenticated} />;
+}
+
+/** `/connections` before sign-in: the same calm picker the login card uses. */
+function StandaloneServerPicker() {
+  useUiLanguage();
+  const connection = useConnection();
+  const nav = useNavigate();
+  async function select(server: Connection) {
+    await api.selectUnauthenticated(server.id);
+    nav("/login", { replace: true, state: { reconnect: true } });
+  }
+  return <PageViewport standalone>
+    <div className="mx-auto w-full min-w-0 max-w-md sm:pt-[8vh]">
+      <Card className="w-full min-w-0 py-5 sm:py-6">
+        <CardContent className="px-4 sm:px-6">
+          <ServerPicker activeId={connection.active?.id ?? null}
+            onBack={connection.active ? () => nav("/login") : undefined}
+            onSelectServer={select}
+            externalError={connection.status === "error" && connection.error ? translateError(connection.error) : undefined} />
+        </CardContent>
+      </Card>
+    </div>
+  </PageViewport>;
+}
+
+/** Settings → Connection (and `/connections` while signed in). */
+function ConnectionSettings({ embedded, authenticated }: { embedded: boolean; authenticated: boolean }) {
+  useUiLanguage();
   const connection = useConnection();
   const nav = useNavigate();
   const [registry, setRegistry] = useState<Registry | null>(null);
@@ -31,9 +64,8 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
   const [repairOpen, setRepairOpen] = useState(false);
   const [editing, setEditing] = useState<Connection | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
-  const [draftId, setDraftId] = useState("");
-  const [name, setName] = useState("");
-  const [endpoint, setEndpoint] = useState("");
+  const [editorKey, setEditorKey] = useState(0);
+  const [editorDirty, setEditorDirty] = useState(false);
   const [document, setDocument] = useState("");
   const [transfer, setTransfer] = useState<"import" | "export" | null>(null);
   const [error, setError] = useState("");
@@ -41,9 +73,11 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const [forgetting, setForgetting] = useState<Connection | null>(null);
-  const dirty = editorOpen && (name !== (editing?.name ?? "") || endpoint !== (editing?.endpoint ?? ""));
+  const { statuses, setStatus, check } = useServerProbes(registry?.connections);
+  const dirty = editorOpen && editorDirty;
   const disabled = busy || connection.busy;
   const settingsError = error || connection.error;
+  const editingActive = authenticated && editing !== null && editing.id === connection.active?.id;
 
   async function reload() {
     setLoading(true);
@@ -70,25 +104,17 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
 
   async function edit(value: Connection | null) {
     if (!await confirmUnsavedChanges(dirty)) return;
-    setEditing(value); setDraftId(value?.id ?? crypto.randomUUID()); setName(value?.name ?? "");
-    setEndpoint(value?.endpoint ?? "");
+    setEditing(value); setEditorKey((key) => key + 1);
     setEditorOpen(true); setError(""); setNotice("");
   }
-  async function save(open: boolean) {
-    const value: Connection = {
-      id: draftId, name: name.trim() || endpoint.trim(), endpoint: endpoint.trim(),
-      server_id: editing?.server_id ?? null, last_connected_at: editing?.last_connected_at ?? null,
-      remembered_username: editing?.remembered_username ?? null, managed: false,
-    };
-    await api.save(value);
-    setEditing(value); setName(value.name); setEndpoint(value.endpoint); setEditorOpen(false);
-    await reload();
-    setNotice(uiMessage("ui-message-17b95cdbbfd1"));
-    if (open && !(authenticated && connection.active?.id === value.id)) await api.select(value.id);
-  }
-
   async function closeEditor() {
     if (!inFlight.current && !useConnection.getState().busy && await confirmUnsavedChanges(dirty)) setEditorOpen(false);
+  }
+  async function saved(value: Connection, { online }: { online: boolean }) {
+    setStatus(value.id, online ? "online" : "offline");
+    setEditorOpen(false); setEditing(value);
+    await reload();
+    setNotice(online ? uiMessage("connection-verified", { name: value.name }) : uiMessage("ui-message-17b95cdbbfd1"));
   }
   function detectLocal() {
     void run(async () => {
@@ -104,7 +130,7 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
       <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:min-h-10 max-sm:[&>button:not([aria-haspopup])]:flex-auto">
         {!embedded && <Button variant="outline" disabled={disabled} onClick={async () => { if (await confirmUnsavedChanges(dirty)) nav(authenticated ? "/home" : "/login"); }}>{uiMessage("common-back")}</Button>}
         <Button disabled={disabled} onClick={() => void edit(null)}>{uiMessage("ui-message-1099b2a9965f")}</Button>
-        <Button variant="outline" disabled={disabled} onClick={detectLocal}>{uiMessage("ui-message-6b43437e6b59")}</Button>
+        {!isAndroidPlatform() && <Button variant="outline" disabled={disabled} onClick={detectLocal}>{uiMessage("ui-message-6b43437e6b59")}</Button>}
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button variant="outline" size="icon" disabled={disabled} aria-label={uiMessage("ui-message-b4ddb3c1ca6c")}><MoreHorizontal /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -113,11 +139,13 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
               setDocument(""); setTransfer("export");
               void run(async () => setDocument(await api.export()));
             }}>{uiMessage("ui-message-b7049e01a4f0")}</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={disabled || loading} onSelect={() => { setError(""); setRepairOpen(true); }}>{uiMessage("connection-repair")}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
     </PageHeaderRow>
-    {!editorOpen && !transfer && !repairOpen && settingsError && <ErrorAlert>{error || translateError(connection.error)}</ErrorAlert>}
+    {!editorOpen && !transfer && !repairOpen && settingsError && <ConnectionErrorSummary raw={error || translateError(connection.error)} />}
     <div className="h-5 min-w-0">
       {notice && <p role="status" className="truncate text-sm text-success-text" title={notice}>{notice}</p>}
     </div>
@@ -132,32 +160,45 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
       <div className="mt-4 flex flex-wrap justify-center gap-2">
         <Button disabled={disabled} onClick={() => void edit(null)}>{uiMessage("ui-message-1099b2a9965f")}</Button>
       </div>
-    </div> : <ul aria-label={uiMessage("ui-message-4bf08480a33e")} className="divide-y rounded-lg border">
-      {registry.connections.map((server) => <li key={server.id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="break-words font-medium">{server.name}</span>
-            {connection.active?.id === server.id && <Badge variant="secondary">{uiMessage("accounting-current")}</Badge>}
-            <Badge variant="outline" className={registry.startup !== "ask" && registry.default_connection === server.id ? undefined : "invisible"} aria-hidden={registry.startup === "ask" || registry.default_connection !== server.id}>{uiMessage("ui-message-9ea01526bad5")}</Badge>
-            {server.managed && <Badge variant="outline">{uiMessage("ui-message-8f2de600bf94")}</Badge>}
+    </div> : <ul role="list" aria-label={uiMessage("ui-message-4bf08480a33e")} className="space-y-2">
+      {registry.connections.map((server) => {
+        const current = connection.active?.id === server.id;
+        const returnToWork = authenticated && current;
+        const isDefault = isStartupDefault(registry, server);
+        return <li key={server.id} className="flex flex-col gap-3 rounded-lg border bg-card p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="mt-1.5 flex"><StatusDot status={statuses[server.id]} /></span>
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="break-words font-medium">{server.name}</span>
+                {current && <Badge variant="secondary">{uiMessage("accounting-current")}</Badge>}
+              </div>
+              <p className="break-all font-mono text-xs text-muted-foreground">{server.endpoint}</p>
+              {server.remembered_username && <p className="truncate text-xs text-muted-foreground">{uiMessage("conn-last-user", { username: server.remembered_username })}</p>}
+            </div>
           </div>
-          <p className="break-all text-sm text-muted-foreground">{server.endpoint}</p>
-        </div>
-        <div className="flex shrink-0 gap-2 max-sm:[&>button]:min-h-10">
-          <Button className="max-sm:flex-1" disabled={disabled} onClick={() => {
-            if (authenticated && connection.active?.id === server.id) nav("/home");
-            else void run(() => api.select(server.id));
-          }}>{authenticated && connection.active?.id === server.id ? uiMessage("ui-message-bf0c05e82f13") : uiMessage("gui-open")}</Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="outline" size="icon" disabled={disabled} aria-label={uiMessage("connection-options", { name: server.name })}><MoreHorizontal /></Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {!server.managed && <DropdownMenuItem disabled={disabled} onSelect={() => void edit(server)}>{uiMessage("reports-edit-report")}</DropdownMenuItem>}
-              <DropdownMenuItem disabled={disabled} onSelect={() => void run(async () => { await api.test(server.id); setNotice(uiMessage("connection-verified", { name: server.name })); })}>{uiMessage("ui-message-7ff0135b6394")}</DropdownMenuItem>
-              {!server.managed && <DropdownMenuItem variant="destructive" disabled={disabled || (authenticated && connection.active?.id === server.id)} onSelect={() => { setError(""); setForgetting(server); }}>{uiMessage("bank-remove")}</DropdownMenuItem>}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </li>)}
+          <div className="flex shrink-0 gap-2 max-sm:[&>button]:min-h-10">
+            <Button className="max-sm:flex-1" disabled={disabled} onClick={() => {
+              if (returnToWork) nav("/home");
+              else void run(() => api.select(server.id));
+            }}>{returnToWork ? uiMessage("ui-message-bf0c05e82f13") : uiMessage("gui-open")}</Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button variant="outline" size="icon" disabled={disabled} aria-label={uiMessage("connection-options", { name: server.name })}><MoreHorizontal /></Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {!server.managed && <DropdownMenuItem disabled={disabled} onSelect={() => void edit(server)}>{uiMessage("reports-edit-report")}</DropdownMenuItem>}
+                <DropdownMenuItem disabled={disabled} onSelect={() => void run(async () => {
+                  await api.startup(isDefault ? null : server.id, "default_connection"); await reload();
+                })}>{isDefault ? uiMessage("conn-clear-default") : uiMessage("conn-set-default")}</DropdownMenuItem>
+                <DropdownMenuItem disabled={disabled} onSelect={() => void run(async () => { await check(server.id); setNotice(uiMessage("connection-verified", { name: server.name })); })}>{uiMessage("ui-message-7ff0135b6394")}</DropdownMenuItem>
+                {!server.managed && <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" disabled={disabled || returnToWork} onSelect={() => { setError(""); setForgetting(server); }}>{uiMessage("bank-remove")}</DropdownMenuItem>
+                </>}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </li>;
+      })}
     </ul>)}
 
     {registry && <div className="flex flex-wrap items-center justify-between gap-4">
@@ -177,26 +218,13 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
     </div>}
 
     <Dialog open={editorOpen} onOpenChange={(open) => { if (!open) void closeEditor(); }}>
-      <DialogContent data-dirty={dirty ? "true" : undefined} className="max-h-[85vh] overflow-y-auto" showCloseButton={!disabled}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto" showCloseButton={!disabled}>
         <DialogHeader>
           <DialogTitle>{editing ? uiMessage("ui-message-84744e63095c") : uiMessage("ui-message-1099b2a9965f")}</DialogTitle>
           <DialogDescription>{uiMessage("ui-message-c30659620d5f")}</DialogDescription>
         </DialogHeader>
-        {error && <ErrorAlert>{error}</ErrorAlert>}
-        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void run(() => save(true)); }}>
-          <div className="space-y-2">
-            <Label htmlFor="connection-endpoint">{uiMessage("ui-message-8be89710b2f1")}</Label>
-            <Input id="connection-endpoint" inputMode="url" autoFocus value={endpoint} onChange={(event) => setEndpoint(event.target.value)} placeholder="https://erp.example.com:50051" required autoCapitalize="none" spellCheck={false} disabled={disabled || (authenticated && editing?.id === connection.active?.id)} />
-            <p className="text-xs text-muted-foreground">{uiMessage("connection-address-help")}</p>
-            {authenticated && editing?.id === connection.active?.id && <p className="text-xs text-muted-foreground">{uiMessage("ui-message-44ab06380f1c")}</p>}
-          </div>
-          <div className="space-y-2"><Label htmlFor="connection-name">{uiMessage("ui-message-e09b37bcc4f3")}</Label><Input id="connection-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={120} disabled={disabled} placeholder={uiMessage("ui-message-9e380d9991e6")} /></div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" disabled={disabled} onClick={() => void closeEditor()}>{uiMessage("bank-cancel")}</Button>
-            <Button type="button" variant="outline" disabled={disabled || !endpoint.trim()} onClick={() => void run(() => save(false))}>{uiMessage("ui-message-ce3cf1fbf050")}</Button>
-            <Button type="submit" disabled={disabled || !endpoint.trim()}>{authenticated && editing?.id === connection.active?.id ? uiMessage("reports-save-changes") : uiMessage("ui-message-97cf4e8986a1")}</Button>
-          </DialogFooter>
-        </form>
+        {editorOpen && <ServerEditorForm key={editorKey} initial={editing} authenticatedActive={editingActive}
+          onCancel={() => void closeEditor()} onSaved={saved} onDirtyChange={setEditorDirty} />}
       </DialogContent>
     </Dialog>
 
