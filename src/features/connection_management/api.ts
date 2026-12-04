@@ -12,6 +12,18 @@ async function invoke<T>(command: string, args?: Record<string, unknown>): Promi
 export type Connection = { id: string; name: string; endpoint: string; server_id: string | null; last_connected_at: string | null; remembered_username: string | null; managed: boolean };
 export type Registry = { version: number; connections: Connection[]; default_connection: string | null; startup: "default_connection" | "ask" };
 export type DeviceSession = { id: string; user_id: string; device_label: string; kind: number; client_version: string; created_at: string; last_activity_at: string; expires_at: string; current: boolean; revoked: boolean };
+export type SshTunnelAuth =
+  | { kind: "auto" }
+  | { kind: "private_key"; private_key_pem: string; passphrase?: string | null }
+  | { kind: "password"; password: string }
+  | { kind: "agent"; socket?: string | null };
+export type SshTunnelAuthKind = "auto" | "private_key" | "password" | "agent";
+export type SshTunnelAuthStatus = {
+  kind: SshTunnelAuthKind;
+  has_passphrase: boolean;
+  agent_socket: string | null;
+  key_fingerprint: string | null;
+};
 export type ConnectReply =
   | { state: "choose" }
   | { state: "unavailable"; connection: Connection | null; message: string }
@@ -34,6 +46,10 @@ export const connectionsApi = {
   startup: (defaultConnection: string | null, startup: Registry["startup"]) => invoke<void>("connection_startup", { defaultConnection, startup }),
   export: () => invoke<string>("export_connections"),
   import: (document: string) => invoke<void>("import_connections", { document }),
+  sshTunnelAuthStatus: (endpoint: string) => invoke<SshTunnelAuthStatus>("ssh_tunnel_auth_status", { endpoint }),
+  saveSshTunnelAuth: (endpoint: string, auth: SshTunnelAuth) => invoke<SshTunnelAuthStatus>("save_ssh_tunnel_auth", { endpoint, auth }),
+  clearSshTunnelAuth: (endpoint: string) => invoke<void>("clear_ssh_tunnel_auth", { endpoint }),
+  trustSshHostKey: (endpoint: string, expectedFingerprint: string | null, newFingerprint: string) => invoke<void>("trust_ssh_host_key", { endpoint, expectedFingerprint, newFingerprint }),
   sessions: (userId?: string) => invoke<DeviceSession[]>("device_sessions", { userId }),
   revoke: (id: string) => invoke<void>("revoke_device_session", { id }),
   revokeAll: () => invoke<void>("revoke_all_device_sessions"),

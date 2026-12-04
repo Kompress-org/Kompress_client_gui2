@@ -6,7 +6,7 @@ import { useState, useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api, type AuthSession } from "@/api/tauri";
 import { connectionsApi, type Connection } from "@/features/connection_management/api";
-import { defaultDeviceLabel, isAndroidPlatform, summarizeConnectionError } from "@/features/connection_management/errors";
+import { defaultDeviceLabel, isAndroidPlatform, parseSshHostKeyMismatch, summarizeConnectionError } from "@/features/connection_management/errors";
 import { ServerPicker } from "@/features/connection_management/ServerPicker";
 import { openSavedConnection } from "@/features/connection_management/workflow";
 import { twoFactor, type CodeKind } from "@/features/two_factor/api";
@@ -265,6 +265,20 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     finally { setTrustBusy(false); requestInFlight.current = false; }
   }
 
+  async function trustSshHostKey(endpoint: string, expected: string, actual: string) {
+    if (requestInFlight.current || busy || trustBusy) return;
+    requestInFlight.current = true;
+    setTrustBusy(true);
+    setError("");
+    let trusted = false;
+    try {
+      await connectionsApi.trustSshHostKey(endpoint, expected, actual);
+      trusted = true;
+    } catch (failure) { setError(translateError(failure)); }
+    finally { setTrustBusy(false); requestInFlight.current = false; }
+    if (trusted) await retryConnection();
+  }
+
   const shell = (children: ReactNode) => (
     <div className="h-dvh min-w-0 overflow-y-auto bg-muted">
       <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center p-3 sm:p-6">{children}</div>
@@ -379,13 +393,16 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   if (showRecovery) {
     const identity = conn.identityChange;
     const summary = identity ? null : summarizeConnectionError(conn.error);
+    const isSshHostKey = !identity && summary?.kind === "ssh_host_key";
+    const sshMismatch = isSshHostKey ? parseSshHostKeyMismatch(conn.error) : null;
+    const canTrustSshHostKey = Boolean(isSshHostKey && sshMismatch && conn.active && !conn.active.managed);
     return (<>
       {shell(
         <Card className="w-full min-w-0 gap-4 py-5 sm:py-6">
           <CardHeader className="min-w-0 px-4 sm:px-6">{brand}</CardHeader>
           <CardContent className="min-w-0 space-y-4 px-4 sm:px-6">
             {resume?.notice}
-            {serverBar(identity ? "warning" : "error")}
+            {serverBar(identity || isSshHostKey ? "warning" : "error")}
             {identity ? (
               <FeedbackAlert tone="warning">
                 <div className="space-y-2 whitespace-normal">
@@ -403,27 +420,37 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
                 </div>
               </FeedbackAlert>
             ) : summary && (
-              <ErrorAlert>
+              <FeedbackAlert tone={isSshHostKey ? "warning" : "error"}>
                 <div className="space-y-2 whitespace-normal">
                   <p className="font-semibold">{uiMessage(summary.titleKey)}</p>
                   <p>{uiMessage(summary.hintKey)}</p>
-                  {summary.detail && <details className="text-sm">
+                  {(sshMismatch || summary.detail) && <details className="break-all text-sm">
                     <summary className="cursor-pointer font-medium">{uiMessage("blueprint-detail-technical")}</summary>
-                    <p className="mt-2 max-h-32 overflow-y-auto break-words font-mono text-xs leading-normal">{summary.detail}</p>
+                    {sshMismatch && <div className="mt-2 space-y-1 font-mono text-xs">
+                      <p>{uiMessage("conn-ssh-expected-key", { value: sshMismatch.expected })}</p>
+                      <p>{uiMessage("conn-ssh-actual-key", { value: sshMismatch.actual })}</p>
+                    </div>}
+                    {summary.detail && <p className="mt-2 max-h-32 overflow-y-auto break-words font-mono text-xs leading-normal">{summary.detail}</p>}
                   </details>}
                 </div>
-              </ErrorAlert>
+              </FeedbackAlert>
             )}
             {error && <ErrorAlert descriptionClassName="break-words leading-normal">{error}</ErrorAlert>}
             <div className="flex flex-wrap gap-2 max-sm:flex-col max-sm:[&>button]:min-h-11 max-sm:[&>button]:w-full">
               {identity && !conn.active?.managed && <Button type="button" disabled={busy || trustBusy} onClick={() => setTrustOpen(true)}>{uiMessage("ui-message-ddf01f56f42f")}</Button>}
+              {canTrustSshHostKey && conn.active && sshMismatch && (
+                <Button type="button" disabled={busy || trustBusy} onClick={() => void trustSshHostKey(conn.active!.endpoint, sshMismatch.expected, sshMismatch.actual)}>
+                  {trustBusy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
+                  {t("conn-ssh-trust-host-key")}
+                </Button>
+              )}
               {identity
                 ? <RefreshButton onRefresh={retryConnection} loading={connectionBusy} disabled={auth.busy || trustBusy} label={uiMessage("ui-message-eccee4ef9458")} />
-                : <Button type="button" disabled={busy} onClick={() => void retryConnection()}>
+                : <Button type="button" variant={canTrustSshHostKey ? "outline" : "default"} disabled={busy || trustBusy} onClick={() => void retryConnection()}>
                     {connectionBusy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
                     {uiMessage("ui-message-eccee4ef9458")}
                   </Button>}
-              {!identity && !resume && conn.active && !conn.active.managed && <Button type="button" variant="outline" disabled={busy} onClick={() => openPicker(conn.active)}>{t("conn-edit-address")}</Button>}
+              {!identity && !resume && conn.active && !conn.active.managed && <Button type="button" variant="outline" disabled={busy || trustBusy} onClick={() => openPicker(conn.active)}>{t("conn-edit-address")}</Button>}
               {!resume && <Button type="button" variant="outline" disabled={busy || trustBusy} onClick={() => openPicker()}>{identity ? uiMessage("ui-message-9403bfa5c0bf") : t("conn-switch-server")}</Button>}
             </div>
           </CardContent>

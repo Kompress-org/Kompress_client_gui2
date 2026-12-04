@@ -6,6 +6,8 @@ export type ConnectionErrorKind =
   | "https_required"
   | "invalid_url"
   | "identity_changed"
+  | "ssh_auth"
+  | "ssh_host_key"
   | "generic";
 
 export type ConnectionErrorSummary = {
@@ -15,7 +17,89 @@ export type ConnectionErrorSummary = {
   detail: string;
 };
 
+export type SshEndpointParts = {
+  username: string;
+  host: string;
+  port: string;
+  remoteTarget: string;
+};
+
+export type SshHostKeyMismatch = {
+  hostPort: string;
+  expected: string;
+  actual: string;
+};
+
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+const DEFAULT_SSH_PORT = "22";
+const DEFAULT_SSH_REMOTE_TARGET = "127.0.0.1:50051";
+const SSH_HOST_KEY_MISMATCH_RE =
+  /ssh host key changed for\s+(.+?):\s*expected\s+([^\s,]+),\s*got\s+([^\s,;()]+)/i;
+
+export function isSshEndpoint(endpoint: string): boolean {
+  return /^ssh:\/\//i.test(endpoint.trim());
+}
+
+export function parseSshEndpointParts(endpoint: string): SshEndpointParts {
+  const defaults: SshEndpointParts = {
+    username: "",
+    host: "",
+    port: DEFAULT_SSH_PORT,
+    remoteTarget: DEFAULT_SSH_REMOTE_TARGET,
+  };
+  const trimmed = endpoint.trim();
+  if (!isSshEndpoint(trimmed)) return defaults;
+  try {
+    const url = new URL(trimmed);
+    const rawHost = url.hostname;
+    if (!rawHost) return defaults;
+    const host =
+      rawHost.startsWith("[") && rawHost.endsWith("]")
+        ? rawHost.slice(1, -1)
+        : rawHost;
+    let username = url.username;
+    try {
+      username = decodeURIComponent(username);
+    } catch {
+      // Keep the raw username if it is not valid percent-encoding.
+    }
+    const port = url.port || DEFAULT_SSH_PORT;
+    const remoteTarget = url.pathname.replace(/^\/+/, "") || DEFAULT_SSH_REMOTE_TARGET;
+    return { username, host, port, remoteTarget };
+  } catch {
+    return defaults;
+  }
+}
+
+export function buildSshEndpoint(parts: SshEndpointParts): string {
+  const username = parts.username.trim();
+  const host = parts.host.trim();
+  if (!username || !host) return "";
+  const port = parts.port.trim();
+  const remoteTarget = parts.remoteTarget.trim().replace(/^\/+/, "");
+  const formattedHost =
+    host.startsWith("[") && host.endsWith("]")
+      ? host
+      : host.includes(":")
+        ? `[${host}]`
+        : host;
+  const portSuffix = port && port !== DEFAULT_SSH_PORT ? `:${port}` : "";
+  const targetSuffix =
+    remoteTarget && remoteTarget !== DEFAULT_SSH_REMOTE_TARGET
+      ? `/${remoteTarget}`
+      : "";
+  return `ssh://${encodeURIComponent(username)}@${formattedHost}${portSuffix}${targetSuffix}`;
+}
+
+export function parseSshHostKeyMismatch(raw: string): SshHostKeyMismatch | null {
+  const match = SSH_HOST_KEY_MISMATCH_RE.exec(raw);
+  if (!match) return null;
+  const hostPort = match[1].trim();
+  const expected = match[2].trim();
+  const actual = match[3].trim().replace(/\.+$/, "");
+  if (!hostPort || !expected || !actual) return null;
+  return { hostPort, expected, actual };
+}
 
 export function isAndroidPlatform(): boolean {
   if (typeof window === "undefined") return false;
@@ -43,7 +127,7 @@ function addressHost(address: string): string {
 export function normalizeServerAddress(input: string): string {
   const trimmed = input.trim();
   if (trimmed === "") return "";
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^https?:\/\//i.test(trimmed) || isSshEndpoint(trimmed)) return trimmed;
   const host = addressHost(trimmed);
   const bareIpv6 = !host.startsWith("[") && host.includes(":");
   // A bare IPv6 literal must be bracketed to form a valid URL.
@@ -53,16 +137,23 @@ export function normalizeServerAddress(input: string): string {
 }
 
 export function deriveServerName(endpoint: string): string {
+  const trimmed = endpoint.trim();
+  if (isSshEndpoint(trimmed)) {
+    const { host } = parseSshEndpointParts(trimmed);
+    return host || trimmed;
+  }
   try {
-    const url = new URL(normalizeServerAddress(endpoint));
+    const url = new URL(normalizeServerAddress(trimmed));
     if (LOOPBACK_HOSTS.has(url.hostname.toLowerCase())) return "Local server";
     return url.hostname;
   } catch {
-    return endpoint.trim();
+    return trimmed;
   }
 }
 
 const SUMMARIES: Record<ConnectionErrorKind, Omit<ConnectionErrorSummary, "detail">> = {
+  ssh_host_key: { kind: "ssh_host_key", titleKey: "conn-err-ssh-host-key-title", hintKey: "conn-err-ssh-host-key-hint" },
+  ssh_auth: { kind: "ssh_auth", titleKey: "conn-err-ssh-auth-title", hintKey: "conn-err-ssh-auth-hint" },
   identity_changed: { kind: "identity_changed", titleKey: "conn-err-identity-title", hintKey: "conn-err-identity-hint" },
   https_required: { kind: "https_required", titleKey: "conn-err-https-title", hintKey: "conn-err-https-hint" },
   invalid_url: { kind: "invalid_url", titleKey: "conn-err-url-title", hintKey: "conn-err-url-hint" },
@@ -78,6 +169,8 @@ function includesAny(text: string, needles: readonly string[]): boolean {
 }
 
 function classify(text: string): ConnectionErrorKind {
+  if (includesAny(text, ["ssh host key", "host key changed", "host key mismatch"])) return "ssh_host_key";
+  if (includesAny(text, ["ssh authentication", "ssh auth", "permission denied (publickey", "passphrase", "private key"])) return "ssh_auth";
   if (includesAny(text, ["identity", "no longer matches"])) return "identity_changed";
   if (text.includes("requires an https") || (text.includes("https") && text.includes("loopback"))) return "https_required";
   if (includesAny(text, ["invalid uri", "relative url", "empty host", "invalid port", "invalid url"])) return "invalid_url";
