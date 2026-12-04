@@ -8,6 +8,11 @@
    whose height leaves no room for two stacked panes. */
 
 @media (max-width: 47.9375rem), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse) {
+  /* The tab strip gives way to the sheet the record title opens (RecordTabs). */
+  .record-page .record-bufferline {
+    display: none;
+  }
+
   /* Top line: title, column menu and record navigation share one row; the carry
      notice and the filter chip move to their own row instead of squeezing the title. */
   .record-page .record-topline {
@@ -260,6 +265,18 @@
 
   .record-page .record-field-row input,
   .record-page .record-field-row button {
+    min-height: 2.75rem;
+  }
+}
+
+/* Touch phones: the filter chip's clear button big enough to hit. */
+@media (max-width: 47.9375rem) and (pointer: coarse), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse) {
+  .record-page .record-filter-chip {
+    min-height: 2.75rem;
+  }
+
+  .record-page .record-filter-chip > button {
+    min-width: 2.75rem;
     min-height: 2.75rem;
   }
 }

@@ -1,10 +1,10 @@
 import { PageLayout } from "@/components/layout/PageLayout";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { CircleAlert, LoaderCircle, Table2, X } from "lucide-react";
+import { CircleAlert, LoaderCircle, Plus, Table2, X } from "lucide-react";
 
 import { translate as tr } from "@/i18n";
-import { confirmUnsavedChanges, discardRecordBuffer } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer } from "@/lib/unsaved";
 import { recordTabCanClose, recordTabStatus } from "@/lib/forms/recordTabStatus";
 import { useWorkspace, type RecordBuffer } from "@/stores/app";
 import type { KeptEdits } from "@/api/buffers";
@@ -12,12 +12,26 @@ import { sameRow } from "@/lib/forms/rowKey";
 import { Button } from "@/components/ui/button";
 import { useDeferredLoading } from "@/hooks/useDeferredLoading";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
+
+/** What the record title needs on phones, where the tab strip is replaced by a sheet. */
+export type RecordTabSwitcher = {
+  count: number;
+  hasDirty: boolean;
+  hasError: boolean;
+  open: () => void;
+};
 
 type RecordTabsProps = {
   /** False while the record page is kept hidden behind another page. */
   routeActive?: boolean;
-  renderEditor: (buffer: RecordBuffer, isActive: boolean, onReady: (bufferKey: string) => void) => ReactNode;
+  renderEditor: (buffer: RecordBuffer, isActive: boolean, onReady: (bufferKey: string) => void, tabSwitcher: RecordTabSwitcher) => ReactNode;
 };
+
+type RecordTabEntry =
+  | { kind: "buffer"; buffer: RecordBuffer }
+  | { kind: "kept"; buffer: RecordBuffer; kept: KeptEdits; label: string };
 
 function bufferLabel(buffer: RecordBuffer): string {
   return buffer.table;
@@ -43,6 +57,22 @@ export function RecordTabs({ routeActive = true, renderEditor }: RecordTabsProps
     ? displayedKey : activeKey;
   const showEmpty = useDeferredLoading(ws.buffersPending > 0, 150);
   const bufferlineRef = useRef<HTMLDivElement>(null);
+  const [tabsSheetOpen, setTabsSheetOpen] = useState(false);
+  const openTabsSheet = useCallback(() => setTabsSheetOpen(true), []);
+  // Tabs come in the order they were opened, as in helix; hidden profiles' tabs are left out.
+  const tabEntries = ws.recordTabs.flatMap((tab): RecordTabEntry[] => {
+    const buffer = buffers.find((candidate) => candidate.key === String(tab.key));
+    if (!buffer) return [];
+    if (tab.kind !== "kept") return [{ kind: "buffer", buffer }];
+    const kept = buffer.kept.find((candidate) => sameRow(candidate.row, tab.row));
+    return kept ? [{ kind: "kept", buffer, kept, label: keptLabel(buffer, kept) }] : [];
+  });
+  const tabSwitcher: RecordTabSwitcher = {
+    count: tabEntries.length,
+    hasDirty: tabEntries.some((entry) => entry.kind === "kept" || recordTabStatus(entry.buffer) === "dirty"),
+    hasError: tabEntries.some((entry) => entry.kind === "buffer" && recordTabStatus(entry.buffer) === "error"),
+    open: openTabsSheet,
+  };
 
   const markReady = useCallback((key: string) => {
     setReadyKeys((current) => current.has(key) ? current : new Set(current).add(key));
@@ -93,6 +123,10 @@ export function RecordTabs({ routeActive = true, renderEditor }: RecordTabsProps
     }
   }, [routeActive, ws]);
 
+  useEffect(() => {
+    if (!routeActive) setTabsSheetOpen(false);
+  }, [routeActive]);
+
   async function closeBuffer(buffer: RecordBuffer) {
     if (!recordTabCanClose(buffer)) return;
     if (!await confirmUnsavedChanges(buffer.dirty || buffer.kept.length > 0)) return;
@@ -116,14 +150,10 @@ export function RecordTabs({ routeActive = true, renderEditor }: RecordTabsProps
     <Tabs value={activeKey ?? ""} onValueChange={ws.activateRecordBuffer} className="min-h-0 min-w-0 flex-1 gap-0">
       <div ref={bufferlineRef} className="record-bufferline shrink-0 border-b px-4 py-1 max-md:overflow-x-auto max-md:overscroll-x-contain max-md:px-2 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
         <TabsList aria-label={tr("record-buffers-label")} className="w-fit max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto max-md:max-w-none max-md:flex-nowrap">
-        {ws.recordTabs.flatMap((tab) => {
-          // Tabs come in the order they were opened, as in helix; hidden profiles' tabs are left out.
-          const buffer = buffers.find((candidate) => candidate.key === String(tab.key));
-          if (!buffer) return [];
-          if (tab.kind === "kept") {
-            const kept = buffer.kept.find((candidate) => sameRow(candidate.row, tab.row));
-            if (!kept) return [];
-            const label = keptLabel(buffer, kept);
+        {tabEntries.flatMap((entry) => {
+          const buffer = entry.buffer;
+          if (entry.kind === "kept") {
+            const { kept, label } = entry;
             return [
               <button
                 key={`${buffer.key}:${kept.row.kind === "record" ? kept.row.id : "new"}`}
@@ -194,9 +224,92 @@ export function RecordTabs({ routeActive = true, renderEditor }: RecordTabsProps
       {ws.recordBuffers.map((buffer) => {
         const paneShown = buffer.key === shownKey;
         return (
-          <TabsContent key={buffer.key} value={buffer.key} forceMount hidden={!paneShown} className={paneShown ? "flex min-h-0 flex-1 flex-col" : "hidden"}>{renderEditor(buffer, routeActive && paneShown && buffer.key === activeKey, markReady)}</TabsContent>
+          <TabsContent key={buffer.key} value={buffer.key} forceMount hidden={!paneShown} className={paneShown ? "flex min-h-0 flex-1 flex-col" : "hidden"}>{renderEditor(buffer, routeActive && paneShown && buffer.key === activeKey, markReady, tabSwitcher)}</TabsContent>
         );
       })}
+      {/* Phones hide the tab strip; the record title opens this sheet instead. */}
+      <Sheet open={tabsSheetOpen} onOpenChange={setTabsSheetOpen}>
+        <SheetContent side="bottom" aria-describedby={undefined} className="gap-0">
+          <SheetHeader className="pb-2 pr-14">
+            <SheetTitle>{tr("record-buffers-label")}</SheetTitle>
+          </SheetHeader>
+          <ul className="flex flex-col gap-1 px-2">
+            {tabEntries.map((entry) => {
+              const buffer = entry.buffer;
+              const kept = entry.kind === "kept";
+              const status = kept ? "dirty" : recordTabStatus(buffer);
+              const current = !kept && buffer.key === activeKey;
+              const label = kept ? entry.label : `${buffer.table}${buffer.id ? ` #${buffer.id}` : ""}`;
+              const statusLabel = status === "saving" ? tr("record-buffer-saving")
+                : status === "error" ? tr("record-buffer-save-failed")
+                : status === "dirty" ? tr("record-buffer-unsaved") : undefined;
+              return (
+                <li
+                  key={kept ? `${buffer.key}:${entry.kept.row.kind === "record" ? entry.kept.row.id : "new"}` : buffer.key}
+                  className={cn("flex min-h-12 items-stretch gap-1 rounded-md", current && "bg-accent text-accent-foreground")}
+                >
+                  <button
+                    type="button"
+                    aria-current={current ? "page" : undefined}
+                    className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-ring"
+                    onClick={() => {
+                      setTabsSheetOpen(false);
+                      if (entry.kind === "kept") ws.openKeptRow(buffer.key, entry.kept.row);
+                      else ws.activateRecordBuffer(buffer.key);
+                    }}
+                  >
+                    <span className={cn("flex w-4 shrink-0 items-center justify-center", status === "error" && "text-destructive-text")}>
+                      {status === "saving" ? (
+                        <LoaderCircle className="h-4 w-4 animate-spin" aria-label={statusLabel} />
+                      ) : status === "error" ? (
+                        <CircleAlert className="h-4 w-4" aria-label={statusLabel} />
+                      ) : status === "dirty" ? (
+                        <span className="h-2 w-2 rounded-full bg-current" aria-label={statusLabel} />
+                      ) : (
+                        <Table2 className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className={cn("truncate text-sm", current ? "font-semibold" : "font-medium")}>{label}</span>
+                      {buffer.profile !== ws.selectedProfile && <span className="truncate text-xs text-muted-foreground">{buffer.profile}</span>}
+                      {!kept && buffer.saveError && (
+                        <span className="text-xs whitespace-pre-wrap break-words text-destructive-text">{tr("record-buffer-save-failed")}: {buffer.saveError}</span>
+                      )}
+                    </span>
+                  </button>
+                  {!kept && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-11 shrink-0 self-center"
+                      disabled={!recordTabCanClose(buffer)}
+                      aria-label={tr("record-buffer-close", { record: bufferLabel(buffer) })}
+                      onClick={() => void closeBuffer(buffer)}
+                    >
+                      <X className="size-4" />
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <SheetFooter className="pt-3">
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              onClick={async () => {
+                setTabsSheetOpen(false);
+                if (await confirmDiscardUnsavedChanges()) nav("/tables");
+              }}
+            >
+              <Plus />
+              {tr("td-choose-table")}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </Tabs>
   );
 }

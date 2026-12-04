@@ -86,7 +86,7 @@ import { acceptLinkVersionData, applyHydratedLinkResponse, applyLinkedSourceValu
 import { linkSelectedValue } from "@/lib/forms/linkSuggestions";
 import { RecordCommandBar, type RecordBarConfirm, type RecordCommand } from "@/components/records/RecordCommandBar";
 import type { CommandLineAction } from "@/lib/commandLine";
-import { RecordTabs } from "@/components/records/RecordTabs";
+import { RecordTabs, type RecordTabSwitcher } from "@/components/records/RecordTabs";
 import { RecordSearch, type SearchMode, type SearchOpenKind } from "@/components/records/RecordSearch";
 import { AccountNumberInput } from "@/components/records/AccountNumberInput";
 import { fxHelpKey, revaluationChoices } from "@/lib/forms/revaluation";
@@ -106,7 +106,7 @@ import { useCurrencyCodes } from "@/hooks/useCurrencyCodes";
 import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { parseRecordCommandError } from "@/lib/forms/recordCommandError";
 import { PERIOD_OPEN } from "@/lib/accounting";
-import { postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/lib/accountingWorkspace";
+import { accountingLocation, postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/lib/accountingWorkspace";
 import { tableCapabilities } from "@/lib/authz";
 import { uiText } from "@/lib/uiText";
 import { Placeholder } from "@/components/layout/Placeholder";
@@ -322,9 +322,11 @@ type RecordEditorProps = {
   onFind: () => void;
   onFindTables: () => void;
   onReady?: (bufferKey: string) => void;
+  /** Opens the sheet listing every tab; phones show it in place of the tab strip. */
+  tabSwitcher?: RecordTabSwitcher;
 };
 
-function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables, onReady }: RecordEditorProps) {
+function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables, onReady, tabSwitcher }: RecordEditorProps) {
   useKeybindingSettings();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const ws = useWorkspace();
@@ -2777,11 +2779,28 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const carrySettings = form?.carry.defaults_changed && (
     <div className="record-carry-settings flex min-w-0 flex-wrap items-center gap-x-2">
       <span className="text-xs font-medium">{tr("carry-default-changes")}</span>
-      <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => {
+      <Button type="button" size="sm" variant="outline" className="h-7 max-md:min-h-9" onClick={() => {
         void leaveRecord(`/table-settings/data-entry?${new URLSearchParams({ profile, table })}`);
       }}>{tr("carry-review-defaults")}</Button>
     </div>
   );
+
+  // On phones the title doubles as the tab switcher, since the tab strip is hidden there.
+  const recordTitle = (text: string) => isPhone && tabSwitcher ? (
+    <h1 className="min-w-0 text-sm font-semibold">
+      <button type="button" aria-haspopup="dialog" className="-ml-1 flex min-h-10 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1 text-left focus-visible:outline-2 focus-visible:outline-ring" onClick={tabSwitcher.open}>
+        <span className="min-w-0 truncate">{text}</span>
+        {tabSwitcher.count > 1 && <span className="shrink-0 rounded-full bg-muted px-1.5 text-xs font-medium text-muted-foreground tabular-nums">{tabSwitcher.count}</span>}
+        {(tabSwitcher.hasError || tabSwitcher.hasDirty) && (
+          <span className={`h-2 w-2 shrink-0 rounded-full ${tabSwitcher.hasError ? "bg-destructive-text" : "bg-current"}`}>
+            <span className="sr-only">{tr(tabSwitcher.hasError ? "record-buffer-save-failed" : "record-buffer-unsaved")}</span>
+          </span>
+        )}
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="sr-only">{tr("record-buffers-label")}</span>
+      </button>
+    </h1>
+  ) : <h1 className="min-w-0 truncate text-sm font-semibold">{text}</h1>;
 
   if (viewMode === "grid") {
     // The grid starts from the metadata the form already has, when both read the same profile.
@@ -2793,7 +2812,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     return (
       <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"}>
         <div className="record-topline">
-          <h1 className="min-w-0 truncate text-sm font-semibold">{table}</h1>
+          {recordTitle(table)}
           {carrySettings}
         </div>
         <div className="record-grid-pane">
@@ -2827,6 +2846,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   if (!form) {
     return (
       <div className="record-shell" data-mode="read">
+        {isPhone && tabSwitcher && <div className="record-topline">{recordTitle(table)}</div>}
         <div className="record-grid-pane space-y-4 p-4">
           {accountingTools}
           {carrySettings}
@@ -2856,6 +2876,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       : tr("record-filter-new-row", { count: form.totalCount })
     : "";
   const titleText = form?.activeFilter ? tr("record-title-filtered", { table }) : (table ?? "");
+  const accountingContext = buffer.accountingContext;
   const changedCount = fieldViews.filter((field) => field.modified).length;
   const modeIndex = form.fields.findIndex((field) => field.dataKey === "mode");
   const fxHelp = fxHelpKey(table ?? "", form.fields[active], modeIndex < 0 ? "" : form.values[modeIndex] ?? "");
@@ -2944,7 +2965,9 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     <div className="record-shell" data-mode={barMode}>
       <div className="record-topline">
         {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && <Button variant="ghost" size="sm" className="h-7 max-md:h-9 max-md:min-w-0 max-md:max-w-full" onClick={() => leaveRecord(-1)}><ArrowLeft /><span className="max-md:truncate">{tr("reports-back-report", { report: reportReturn.title })}</span></Button>}
-        <h1 className="min-w-0 truncate text-sm font-semibold">{titleText}</h1>
+        {/* The Accounting strip sits in the side panel, which starts closed on phones. */}
+        {isPhone && accountingContext && <Button variant="ghost" size="sm" className="h-9 min-w-0 max-w-full" onClick={() => leaveRecord(accountingLocation(accountingContext.returnProfile ?? profile, accountingPeriod?.id || accountingContext.periodId || "", accountingContext.view ?? "journal", accountingContext.account, accountingContext.closing, accountingContext.kind === "journal" ? accountingContext.journalId : ""))}><ArrowLeft /><span className="truncate">{tr("accounting-back")}</span></Button>}
+        {recordTitle(titleText)}
         {carrySettings}
         <RecordColumnsMenu fields={form.fields}
           activeDataKey={activeField?.def.dataKey} onSelectField={selectFieldAt}
@@ -3709,8 +3732,8 @@ export default function RecordPage({ routeActive = true }: { routeActive?: boole
         <RecordSearch key={JSON.stringify([catalogProfile, profile])} profile={profile} catalogProfile={catalogProfile} initialTable={activeBuffer?.table ?? ""} requestedMode={requestedSearchMode} open={searchOpen} onRecordOpened={handleRecordOpened}
           narrowTable={activeBuffer?.profile === profile ? activeBuffer.table : ""} onNarrow={handleNarrow} activeFilter={activeBuffer ? bufferFilters[activeBuffer.key] ?? null : null} />
       </div>
-      <RecordTabs routeActive={routeActive} renderEditor={(buffer, isActive, onReady) => (
-        <RecordEditor buffer={buffer} isActive={isActive} onReady={onReady} searchOpen={searchOpen} openedRecord={openedRecord} narrowRequest={narrowRequest}
+      <RecordTabs routeActive={routeActive} renderEditor={(buffer, isActive, onReady, tabSwitcher) => (
+        <RecordEditor buffer={buffer} isActive={isActive} onReady={onReady} tabSwitcher={tabSwitcher} searchOpen={searchOpen} openedRecord={openedRecord} narrowRequest={narrowRequest}
           onFilterChange={handleFilterChange} onFind={() => setSearchOpen(!searchOpen, "data")} onFindTables={() => setSearchOpen(!searchOpen, "tables")} />
       )} />
     </div>

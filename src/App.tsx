@@ -61,6 +61,8 @@ import { ConfirmDialogProvider } from "@/components/layout/ConfirmDialogProvider
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 import { FeedbackAlert } from "@/components/layout/FeedbackAlert";
 
+const TOP_BAR_HIDDEN_KEY = "ui:topBarHidden";
+
 const pageLoaders = {
   TablesPage: () => import("@/pages/TablesPage"),
   DataEntrySettingsPage: () => import("@/pages/DataEntrySettingsPage"),
@@ -219,7 +221,17 @@ export default function App() {
   const nav = useNavigate();
   const loc = useLocation();
   const [ready, setReady] = useState(false);
-  const [topBarHidden, setTopBarHidden] = useState(false);
+  const [topBarHidden, setTopBarHidden] = useState(() => {
+    try {
+      return localStorage.getItem(TOP_BAR_HIDDEN_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+  const toggleTopBar = (hidden: boolean) => {
+    setTopBarHidden(hidden);
+    try { localStorage.setItem(TOP_BAR_HIDDEN_KEY, String(hidden)); } catch {}
+  };
   const onRecordPage = loc.pathname === "/record";
   const fillsViewport = onRecordPage;
   // Open record buffers keep their page mounted behind other pages once visited, avoiding eager loads on sign-in.
@@ -532,17 +544,18 @@ export default function App() {
         <KeybindingShell />
         <Sidebar />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <Collapsible data-app-topbar="" open={!topBarHidden} onOpenChange={(open) => setTopBarHidden(!open)} className="relative shrink-0 bg-background">
+          <Collapsible data-app-topbar="" open={!topBarHidden} onOpenChange={(open) => toggleTopBar(!open)} className="relative shrink-0 bg-background">
             <CollapsibleContent forceMount className="data-[state=closed]:hidden">
-              <div data-slot="topbar" className="mx-auto flex h-14 w-full min-w-0 max-w-none items-center gap-2 border-b py-0 pr-14 pl-4 sm:pr-16 sm:pl-6 max-sm:h-auto max-sm:min-h-14 max-sm:flex-wrap max-sm:gap-y-2 max-sm:py-2 max-sm:pr-12 max-sm:pl-3">
+              <div data-slot="topbar" className={`mx-auto flex h-14 w-full min-w-0 max-w-none items-center gap-2 border-b py-0 pr-14 pl-4 sm:pr-16 sm:pl-6 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-2 max-sm:pr-12 max-sm:pl-3 ${onRecordPage ? "max-sm:min-h-12 max-sm:py-1.5" : "max-sm:min-h-14 max-sm:py-2"}`}>
                 <SidebarTrigger className="-ml-1 shrink-0" />
                 <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4 max-sm:mr-0" />
                 <div data-slot="topbar-breadcrumbs" className="min-w-0 flex-1 overflow-hidden">
                   <AdminBreadcrumbs />
                 </div>
-                {/* On phones the selectors take their own full-width row below the breadcrumbs and actions. */}
+                {/* On phones the selectors take their own full-width row below the breadcrumbs and actions;
+                    the record page keeps a single row and leaves the profile to the sidebar. */}
                 <div className="ml-auto flex min-w-0 shrink items-center gap-2 sm:gap-3 max-sm:contents">
-                  <div className="contents max-sm:order-last max-sm:-mr-9 max-sm:flex max-sm:min-w-0 max-sm:grow max-sm:basis-full max-sm:items-center max-sm:gap-2">
+                  <div className={onRecordPage ? "contents max-sm:hidden" : "contents max-sm:order-last max-sm:-mr-9 max-sm:flex max-sm:min-w-0 max-sm:grow max-sm:basis-full max-sm:items-center max-sm:gap-2"}>
                     <ProfileSelector />
                     {!onRecordPage && <TableSelector />}
                   </div>
