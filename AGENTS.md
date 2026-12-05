@@ -1,7 +1,12 @@
 # Repository instructions
 
-- Do not run checks, type-checkers, linters, or builds in this repository.
+- Do not run checks, type-checkers, linters, or desktop builds in this repository.
 - Run a test only when it is genuinely necessary for the requested change; think twice before running it and prefer the narrowest relevant test.
+
+## Mobile / Android builds
+
+- Always build the **release** Android APK — never `--debug`.
+- Whenever working on mobile/Android UI or behavior, finish by compiling the release APK in the `#android` flake shell (`nix develop .#android --command yarn tauri android build --apk --target aarch64`) and serving it (`serve-apk --release`, or leaving it built and ready to serve) so the user can download and test it on their phone without having to ask for build commands.
 
 ## Blueprint compatibility
 

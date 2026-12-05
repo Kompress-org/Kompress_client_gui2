@@ -1,7 +1,7 @@
 import { keysFor } from "@/lib/keybindings";
 import { commandLineLabel, typedCommandValue, useCommandLine, type CommandLineAction } from "@/lib/commandLine";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, MoreHorizontal } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsLeft, ChevronsRight, FileText, MoreHorizontal, Pencil, Plus, Search, Table2, Trash2 } from "lucide-react";
 
 import { translate as tr } from "@/i18n";
 import { Button } from "@/components/ui/button";
@@ -35,16 +35,21 @@ export type RecordBarConfirm = {
   onKeep: () => void;
 };
 
-/** Phones only: record navigation (or, while editing, field steps) within thumb reach in the bar. */
+/** Phones only: state for the click-only bottom bar (no clipped horizontal command scroll). */
 export type RecordPhoneNav = {
+  kind: "form-read" | "form-edit" | "form-unsaved" | "filter" | "grid";
   editing: boolean;
+  dirty?: boolean;
   /** Short place shown on the pill, e.g. `12/340`. */
-  position: string;
+  position?: string;
   /** The full place, e.g. `3/12 matches`. */
-  positionLabel: string;
+  positionLabel?: string;
   /** What the jump box takes: a record ID, or a match number while filtered. */
-  jumpLabel: string;
-  canCreate: boolean;
+  jumpLabel?: string;
+  canCreate?: boolean;
+  canEdit?: boolean;
+  canDelete?: boolean;
+  viewingSavedVersion?: boolean;
 };
 
 const commandGroups: RecordCommandGroup[] = ["record", "navigate", "view", "tabs", "danger"];
@@ -85,8 +90,8 @@ export function RecordCommandBar({ busy = false, isPhone = false, phoneNav, mode
   const barCommands = commands.filter((command) => command.inBar);
   const [jumpOpen, setJumpOpen] = useState(false);
   useEffect(() => {
-    if (phoneNav?.editing) setJumpOpen(false);
-  }, [phoneNav?.editing]);
+    if (phoneNav?.editing || (phoneNav?.kind !== "form-read" && phoneNav?.kind !== "form-unsaved")) setJumpOpen(false);
+  }, [phoneNav?.editing, phoneNav?.kind]);
   const byId = (id: string) => commands.find((command) => command.id === id);
   // Keeps the field editor focused, so stepping between fields leaves the keyboard up.
   const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
@@ -100,15 +105,130 @@ export function RecordCommandBar({ busy = false, isPhone = false, phoneNav, mode
       </button>
     );
   };
+  const phoneActionButton = (id: string, options?: { label?: string; icon?: ReactNode; primary?: boolean; iconOnly?: boolean; grow?: boolean; className?: string }) => {
+    const command = byId(id);
+    if (!command) return null;
+    const label = options?.label ?? command.label;
+    const icon = options?.icon !== undefined ? options.icon : command.icon;
+    return (
+      <button
+        key={id}
+        type="button"
+        className={`record-command ${options?.iconOnly ? "record-bar-step" : "record-phone-btn"} ${options?.grow ? "record-phone-grow" : ""} ${options?.className ?? ""}`}
+        data-primary={options?.primary ? "" : undefined}
+        aria-label={options?.iconOnly ? label : undefined}
+        {...blockedProps(command)}
+        title={command.blocked ?? label}
+        onClick={() => onRun(id)}
+      >
+        {icon}
+        {!options?.iconOnly && <span className="min-w-0 truncate">{label}</span>}
+      </button>
+    );
+  };
+  const moreButton = (
+    <button type="button" className="record-command record-bar-more" aria-label={tr("record-all-commands")} title={tr("record-all-commands")} aria-haspopup="dialog" onClick={() => onCommandsOpenChange(true)}>
+      <MoreHorizontal className="size-4" />
+      {!isPhone && keysFor("enter_command_mode") && <kbd>{keysFor("enter_command_mode")}</kbd>}
+    </button>
+  );
+
+  const phoneShowStatus = Boolean(
+    isPhone && phoneNav && (
+      tone === "error"
+      || noticeCount > 0
+      || phoneNav.viewingSavedVersion
+      || (status && status !== tr("record-edit-hint"))
+    )
+  );
+  const canJump = Boolean(phoneNav && (phoneNav.kind === "form-read" || phoneNav.kind === "form-unsaved") && phoneNav.position);
+
   return (
     <>
-      <div className="record-bar" data-mode={mode} data-busy={busy || undefined} aria-busy={busy}>
+      <div className="record-bar" data-mode={mode} data-busy={busy || undefined} data-phone-bar={isPhone && phoneNav ? "" : undefined} aria-busy={busy}>
         {confirm ? (
           <>
             <span className="record-bar-status" role="status">{confirm.text}</span>
             <button type="button" className="record-command" data-danger onClick={confirm.onYes}>{confirm.yesLabel}<kbd>y</kbd></button>
             <button type="button" className="record-command" autoFocus onClick={confirm.onKeep}>{confirm.keepLabel}<kbd>n</kbd></button>
           </>
+        ) : isPhone && phoneNav ? (
+          <div className="record-phone-stack">
+            {phoneShowStatus && (
+              <div className="record-phone-status" data-tone={tone}>
+                {phoneNav.viewingSavedVersion && <span className="record-bar-badge">{badge}</span>}
+                {tone === "error" ? (
+                  <button type="button" className="record-bar-status" data-tone={tone} title={status} onClick={onNotices}>{status}</button>
+                ) : status ? (
+                  <span className="record-bar-status" data-tone={tone} role="status" title={status}>{status}</span>
+                ) : null}
+                {noticeCount > 0 && <button type="button" className="record-bar-notices" onClick={onNotices}>{tr("record-notices", { count: noticeCount })}</button>}
+              </div>
+            )}
+            {canJump && (
+              <div className="record-phone-nav">
+                {navButton("first", tr("record-command-first"), <ChevronsLeft className="size-4" />)}
+                {navButton("previous", tr("record-command-previous"), <ChevronLeft className="size-5" />)}
+                <button type="button" className="record-command record-bar-position record-phone-grow" aria-haspopup="dialog"
+                  aria-label={`${tr("record-command-go-to")}: ${phoneNav.positionLabel ?? phoneNav.position}`} title={phoneNav.positionLabel ?? phoneNav.position} onClick={() => setJumpOpen(true)}>
+                  <span className="min-w-0 truncate">{phoneNav.position}</span>
+                  <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden="true" />
+                </button>
+                {navButton("next", tr("record-command-next"), <ChevronRight className="size-5" />)}
+                {navButton("last", tr("record-command-last"), <ChevronsRight className="size-4" />)}
+              </div>
+            )}
+            <div className="record-phone-actions">
+              {phoneNav.kind === "form-read" && (
+                <>
+                  {phoneNav.canEdit && phoneActionButton("edit", { icon: <Pencil className="size-4 shrink-0" />, primary: true, grow: true })}
+                  {phoneNav.canCreate && phoneActionButton("new", { icon: <Plus className="size-4 shrink-0" />, grow: true })}
+                  {!phoneNav.canEdit && !phoneNav.canCreate && phoneActionButton("refresh", { grow: true })}
+                  {!phoneNav.canEdit && !phoneNav.canCreate && phoneActionButton("view", { grow: true })}
+                  {(phoneNav.canEdit || phoneNav.canCreate) && phoneActionButton("refresh", { iconOnly: true })}
+                  {phoneNav.canDelete && phoneActionButton("delete", { icon: <Trash2 className="size-4 shrink-0" />, iconOnly: true })}
+                  {moreButton}
+                </>
+              )}
+              {phoneNav.kind === "form-edit" && (
+                <>
+                  {navButton("previousField", tr("keybindings-action-move-up"), <ChevronUp className="size-5" />, true)}
+                  {navButton("nextField", tr("keybindings-action-move-down"), <ChevronDown className="size-5" />, true)}
+                  {phoneNav.dirty
+                    ? phoneActionButton("discard", { label: tr("common-discard") })
+                    : phoneActionButton("done", { label: tr("common-cancel") })}
+                  {phoneActionButton("save", { primary: true, grow: true })}
+                  {phoneNav.dirty && phoneActionButton("saveNext", { className: "record-phone-save-next" })}
+                  {moreButton}
+                </>
+              )}
+              {phoneNav.kind === "form-unsaved" && (
+                <>
+                  {phoneActionButton("edit", { icon: <Pencil className="size-4 shrink-0" />, iconOnly: true })}
+                  {phoneActionButton("discard")}
+                  {phoneActionButton("save", { primary: true, grow: true })}
+                  {phoneActionButton("saveNext", { className: "record-phone-save-next" })}
+                  {moreButton}
+                </>
+              )}
+              {phoneNav.kind === "filter" && (
+                <>
+                  {navButton("previousField", tr("keybindings-action-move-up"), <ChevronUp className="size-5" />, true)}
+                  {navButton("nextField", tr("keybindings-action-move-down"), <ChevronDown className="size-5" />, true)}
+                  {phoneActionButton("cancelFilter")}
+                  {phoneActionButton("applyFilter", { label: tr("record-filter-on"), primary: true, grow: true })}
+                </>
+              )}
+              {phoneNav.kind === "grid" && (
+                <>
+                  {phoneActionButton("view", { icon: <FileText className="size-4 shrink-0" />, grow: true })}
+                  {phoneActionButton("find", { icon: <Search className="size-4 shrink-0" />, grow: true })}
+                  {phoneActionButton("findTables", { icon: <Table2 className="size-4 shrink-0" />, grow: true })}
+                  {moreButton}
+                </>
+              )}
+            </div>
+          </div>
         ) : (
           <>
             <span className="record-bar-badge">{badge}</span>
@@ -118,28 +238,8 @@ export function RecordCommandBar({ busy = false, isPhone = false, phoneNav, mode
               <span className="record-bar-status" data-tone={tone} role="status" title={status}>{status}</span>
             )}
             {noticeCount > 0 && <button type="button" className="record-bar-notices" onClick={onNotices}>{tr("record-notices", { count: noticeCount })}</button>}
-            {/* Takes no box of its own on wide screens; phones make it the second row, whose
-                commands scroll sideways between the navigation and the pinned More button. */}
+            {/* Takes no box of its own on wide screens; phones use the dedicated phone stack above. */}
             <div className="record-bar-row contents">
-            {phoneNav && (
-              <div className="record-bar-nav">
-                {phoneNav.editing ? (
-                  <>
-                    {navButton("previousField", tr("keybindings-action-move-up"), <ChevronUp className="size-5" />, true)}
-                    {navButton("nextField", tr("keybindings-action-move-down"), <ChevronDown className="size-5" />, true)}
-                  </>
-                ) : (
-                  <>
-                    {navButton("previous", tr("record-command-previous"), <ChevronLeft className="size-5" />)}
-                    <button type="button" className="record-command record-bar-position" aria-haspopup="dialog"
-                      aria-label={`${tr("record-command-go-to")}: ${phoneNav.positionLabel}`} title={phoneNav.positionLabel} onClick={() => setJumpOpen(true)}>
-                      <span className="min-w-0 truncate">{phoneNav.position}</span>
-                    </button>
-                    {navButton("next", tr("record-command-next"), <ChevronRight className="size-5" />)}
-                  </>
-                )}
-              </div>
-            )}
             <div className="record-bar-commands contents">
             {barCommands.map((command) => (
               <button key={command.id} type="button" className="record-command" data-primary={command.primary || undefined}
@@ -150,15 +250,12 @@ export function RecordCommandBar({ busy = false, isPhone = false, phoneNav, mode
               </button>
             ))}
             </div>
-            <button type="button" className="record-command record-bar-more" aria-label={tr("record-all-commands")} title={tr("record-all-commands")} aria-haspopup="dialog" onClick={() => onCommandsOpenChange(true)}>
-              <MoreHorizontal className="size-4" />
-              {keysFor("enter_command_mode") && <kbd>{keysFor("enter_command_mode")}</kbd>}
-            </button>
+            {moreButton}
             </div>
           </>
         )}
       </div>
-      {phoneNav && (
+      {canJump && phoneNav && (
         <RecordJumpSheet open={jumpOpen && !phoneNav.editing} onOpenChange={setJumpOpen} nav={phoneNav} byId={byId} onRun={onRun} onRunCommandLine={onRunCommandLine} />
       )}
       {isPhone ? (

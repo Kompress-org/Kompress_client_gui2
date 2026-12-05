@@ -246,6 +246,91 @@
     min-height: 2.5rem;
   }
 
+  /* Click-only phone bar (RecordCommandBar with phoneNav): stacked rows of status,
+     record navigation and full-size actions, with no Helix badge or key hints. */
+  .record-page .record-bar[data-phone-bar] {
+    gap: 0;
+    padding: 0.375rem 0.5rem;
+  }
+
+  .record-page .record-phone-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .record-page .record-phone-status {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+    padding-inline: 0.25rem;
+    font-size: 0.8125rem;
+  }
+
+  .record-page .record-phone-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .record-page .record-phone-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .record-page .record-phone-grow {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .record-page .record-phone-btn {
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: 2.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding-inline: 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+
+  .record-page .record-phone-btn > svg {
+    margin-right: 0;
+  }
+
+  /* The primary fill carries the button on its own. */
+  .record-page .record-phone-btn[data-primary] {
+    border-color: transparent;
+  }
+
+  /* Plain square icon buttons: no divider rule and no push to the right edge. */
+  .record-page .record-bar[data-phone-bar] :is(.record-bar-step, .record-bar-more) {
+    flex-shrink: 0;
+    justify-content: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    margin-left: 0;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 0;
+  }
+
+  .record-page .record-bar[data-phone-bar] .record-bar-position {
+    justify-content: center;
+    gap: 0.25rem;
+    max-width: none;
+    min-height: 2.75rem;
+    border-radius: 0.5rem;
+  }
+
   /* The two-row bar is taller than the one index.css lifts toasts above. */
   body:has([data-record-page]:not([hidden]) .record-page .record-bar) [data-sonner-toaster][data-y-position="bottom"] {
     bottom: calc(7rem + var(--keyboard-inset, 0px)) !important;
@@ -253,6 +338,23 @@
 
   body:has([data-record-page]:not([hidden]) .record-page .record-bar):has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
     bottom: calc(10rem + var(--keyboard-inset, 0px)) !important;
+  }
+
+  /* The phone bar is one action row, or up to three with status and record navigation. */
+  body:has([data-record-page]:not([hidden]) .record-page .record-bar[data-phone-bar]) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(5rem + var(--keyboard-inset, 0px)) !important;
+  }
+
+  body:has([data-record-page]:not([hidden]) .record-page .record-bar[data-phone-bar] :is(.record-phone-status, .record-phone-nav)) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(8.5rem + var(--keyboard-inset, 0px)) !important;
+  }
+
+  body:has([data-record-page]:not([hidden]) .record-page .record-bar[data-phone-bar] .record-phone-status):has([data-record-page]:not([hidden]) .record-page .record-bar[data-phone-bar] .record-phone-nav) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(10.5rem + var(--keyboard-inset, 0px)) !important;
+  }
+
+  body:has([data-record-page]:not([hidden]) .record-page .record-bar[data-phone-bar]):has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(11.5rem + var(--keyboard-inset, 0px)) !important;
   }
 
   /* Search panel: tighter padding; its close button sits in the corner. */
@@ -273,9 +375,19 @@
     padding-bottom: 2rem;
   }
 
-  html[data-keyboard="open"] .record-page .record-bar:not([data-mode="confirm"]) {
+  html[data-keyboard="open"] .record-page .record-bar:not([data-mode="confirm"]):not([data-phone-bar]) {
     flex-wrap: nowrap;
     padding-block: 0.125rem;
+  }
+
+  /* Phone bar above the keyboard: only an error keeps its own line, and Save and
+     Next fold into More, so the editing actions always get the full row. */
+  html[data-keyboard="open"] .record-page .record-bar[data-phone-bar] {
+    padding-block: 0.25rem;
+  }
+
+  html[data-keyboard="open"] .record-page .record-bar[data-phone-bar] :is(.record-phone-status:not([data-tone="error"]), .record-phone-save-next) {
+    display: none;
   }
 
   html[data-keyboard="open"] .record-page .record-bar-badge,
@@ -290,6 +402,82 @@
   html[data-keyboard="open"] .record-page .record-bar-row {
     flex: 0 1 auto;
     max-width: none;
+  }
+
+  /* Fields read as tappable form inputs rather than Helix's cursorline: the active row
+     gets a light tint and keeps the normal text colours, so bordered editors, toggle
+     buttons and links stay readable. */
+  .record-page .record-field-row[data-active="true"] :is(.record-field-label, .record-field-value) {
+    --foreground: inherit;
+    --muted-foreground: inherit;
+    --primary-text: inherit;
+    --success-text: inherit;
+    --warning-text: inherit;
+    --destructive-text: inherit;
+    background: transparent;
+    color: var(--foreground);
+  }
+
+  .record-page .record-field-row[data-active="true"] .record-field-label {
+    color: var(--foreground);
+    font-weight: 500;
+  }
+
+  .record-page .record-field-row[data-active="true"] .record-field-label::before {
+    content: "";
+    flex-shrink: 0;
+    align-self: stretch;
+    width: 3px;
+    margin-block: 0.25rem;
+    border-radius: 999px;
+    background: var(--ring);
+  }
+
+  .record-page .record-field-row[data-editable="true"] .record-field-value {
+    min-height: 2.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--background);
+    padding: 0.375rem 0.625rem;
+    cursor: pointer;
+  }
+
+  /* The box is the touch target, so its inner input/select need not add double borders or height. */
+  .record-page .record-field-row[data-editable="true"] .record-field-value input[data-slot="input"] {
+    min-height: 2rem;
+  }
+
+  .record-page .record-field-row[data-editable="true"] .record-field-value :is(button[data-slot="select-trigger"], [data-record-field-editor] > button[role="combobox"]) {
+    min-height: 2rem;
+    border: 0;
+    background: transparent;
+    padding-inline: 0;
+    box-shadow: none;
+  }
+
+  .record-page .record-shell[data-mode="edit"] .record-field-row[data-active="true"][data-editable="true"]:not([data-bool-inline="true"]) .record-field-value {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 25%, transparent);
+  }
+
+  .record-page .record-field-row:not([data-editable="true"]) .record-field-value {
+    min-height: 2.5rem;
+    border-radius: 0.5rem;
+    background: color-mix(in srgb, var(--muted) 45%, transparent);
+    padding: 0.25rem 0.5rem;
+  }
+
+  /* Inline yes/no buttons carry their own borders, so the value box steps back (including in edit mode). */
+  .record-page .record-shell .record-field-row[data-bool-inline="true"] .record-field-value,
+  .record-page .record-shell[data-mode="edit"] .record-field-row[data-active="true"][data-bool-inline="true"] .record-field-value {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .record-page .record-phone-bool-group button {
+    min-height: 2.75rem;
   }
 }
 
@@ -327,6 +515,10 @@
 
   .record-page .record-shell[data-mode="edit"] .record-fields-scroll {
     padding-bottom: min(45dvh, 20rem);
+  }
+
+  .record-page .record-fields {
+    row-gap: 0.25rem;
   }
 
   .record-page .record-field-value {
@@ -369,9 +561,10 @@
   }
 }
 
-/* Touch phones: values readable without the browser zooming in on focus (iOS zooms
-   below 16px), and field editors tall enough to hit. */
-@media (max-width: 47.9375rem) and (pointer: coarse), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse) {
+/* Phones (emulators and WebViews included, whatever pointer they report): values
+   readable without the browser zooming in on focus (iOS zooms below 16px), and field
+   editors tall enough to hit. */
+@media (max-width: 47.9375rem), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse) {
   .record-page .record-field-value :is(input, textarea, select),
   .record-page .record-field-text,
   .record-page .record-search-panel input {

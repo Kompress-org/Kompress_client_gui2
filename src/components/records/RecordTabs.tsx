@@ -140,7 +140,7 @@ export function RecordTabs({ routeActive = true, renderEditor }: RecordTabsProps
       <div className="p-4">
         <PageLayout>
           <div className="text-sm text-muted-foreground">{tr("msg-no-record-loaded")}</div>
-          <Button variant="outline" onClick={() => nav("/tables")}>{tr("td-choose-table")}</Button>
+          <Button variant="outline" className="max-md:min-h-11" onClick={() => nav("/tables")}>{tr("td-choose-table")}</Button>
         </PageLayout>
       </div>
     );
