@@ -180,13 +180,13 @@ mod tests {
                 vec!["3000".into(), "-1400".into(), "500".into()]
             )
             .unwrap(),
-            "2100"
+            "2100.00"
         );
         assert_eq!(
             money_sum("EUR".into(), vec!["900".into(), "50.5".into()]).unwrap(),
-            "950.5"
+            "950.50"
         );
-        assert_eq!(money_sum("EUR".into(), vec![]).unwrap(), "0");
+        assert_eq!(money_sum("EUR".into(), vec![]).unwrap(), "0.00");
         assert!(money_sum("EUR".into(), vec![" 1".into()]).is_err());
         assert!(money_sum("eur".into(), vec!["1".into()]).is_err());
         let minimum =

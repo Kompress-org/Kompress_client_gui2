@@ -4,7 +4,7 @@ use tauri::State;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ModuleScopeInput {
-    Defaults,
+    Defaults {},
     Profile { profile_name: String },
 }
 
@@ -13,7 +13,7 @@ impl ModuleScopeInput {
         use common::proto::komp_ac::table_definition::{ModuleScope, module_scope::Target};
         ModuleScope {
             target: Some(match self {
-                Self::Defaults => Target::Defaults(common::proto::komp_ac::common::Empty {}),
+                Self::Defaults {} => Target::Defaults(common::proto::komp_ac::common::Empty {}),
                 Self::Profile { profile_name } => Target::ProfileName(profile_name),
             }),
         }
@@ -25,7 +25,7 @@ fn module_configuration_json(
 ) -> Result<serde_json::Value, String> {
     use common::proto::komp_ac::table_definition::module_scope::Target;
     let scope = match response.scope.and_then(|scope| scope.target) {
-        Some(Target::Defaults(_)) => ModuleScopeInput::Defaults,
+        Some(Target::Defaults(_)) => ModuleScopeInput::Defaults {},
         Some(Target::ProfileName(profile_name)) => ModuleScopeInput::Profile { profile_name },
         None => return Err("Server omitted the module scope".into()),
     };
