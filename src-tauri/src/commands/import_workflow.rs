@@ -43,7 +43,7 @@ enum ImportOutcome {
     },
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ImportProblem {
     title: String,
@@ -63,7 +63,7 @@ impl ImportProblem {
     }
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ImportRowReference {
     profile_name: String,
@@ -79,7 +79,7 @@ impl From<common::proto::komp_ac::tables_data::ImportRowReference> for ImportRow
     }
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ImportScriptInput {
     table: String,
@@ -90,7 +90,7 @@ struct ImportScriptInput {
     aggregated_rows: i64,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct FailedImportValue {
     column: String,
@@ -115,6 +115,7 @@ pub struct ImportProgress {
     failed_data: Vec<FailedImportValue>,
 }
 
+#[derive(Debug)]
 struct ImportValidationError {
     csv_row: usize,
     problem: ImportProblem,

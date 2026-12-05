@@ -693,7 +693,10 @@ pub fn set_default_record_navigation(mode: String) -> Result<serde_json::Value, 
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_settings_patch, defaults, settings_from_document};
+    use super::{
+        DEFAULT_GRPC_ENDPOINT, DEFAULT_LANGUAGE, apply_settings_patch, defaults,
+        settings_from_document,
+    };
     use serde_json::json;
     use toml_edit::DocumentMut;
 
