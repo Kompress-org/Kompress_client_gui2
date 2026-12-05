@@ -1394,7 +1394,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           getRowId={(params) => params.data.__key}
           animateRows={false}
           undoRedoCellEditing
-          singleClickEdit={false}
+          // Phones have no Helix keys to start an edit, so a tap edits the cell directly;
+          // on desktop a click only selects, leaving editing to the keybindings.
+          singleClickEdit={isPhone}
           stopEditingWhenCellsLoseFocus
           rowSelection={{ mode: "singleRow", checkboxes: false, enableClickSelection: true }}
           loading={loading}
