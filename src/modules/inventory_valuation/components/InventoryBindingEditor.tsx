@@ -27,8 +27,7 @@ export const inventoryDocumentLabels: Record<Effect, string> = {
   [Effect.Opening]: "inventory-opening", [Effect.Receipt]: "inventory-receipt", [Effect.Delivery]: "inventory-delivery", [Effect.Scrap]: "inventory-scrap",
   [Effect.CustomerReturn]: "inventory-customer-return", [Effect.SupplierReturn]: "inventory-supplier-return",
   [Effect.Transfer]: "inventory-transfer", [Effect.Dispatch]: "inventory-dispatch", [Effect.Arrival]: "inventory-arrival",
-  [Effect.StockCount]: "inventory-count", [Effect.AcquisitionInvoice]: "inventory-purchase-cost-invoice",
-  [Effect.SalesInvoice]: "inventory-sales-invoice", [Effect.SalesCredit]: "inventory-sales-credit", [Effect.NoInventoryEffect]: "inventory-no-stock-effect",
+  [Effect.StockCount]: "inventory-count",
 };
 
 type Option = { value: string; label: string };
