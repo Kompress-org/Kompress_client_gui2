@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { canManage, STRUCT_PROFILE, type Permission } from "@/lib/authz";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
-import { ModuleSettings } from "@/components/modules/ModuleSettings";
+import { ModuleSettings } from "@/modules/shared/ModuleSettings";
 import { TabsContent } from "@/shared/ui/tabs";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";

@@ -6,7 +6,7 @@ import { ChoiceField, ChoiceOption } from "./EditorFields";
 import { Label } from "@/shared/ui/label";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { PERIOD_CLOSED, type AccountingPeriod } from "@/lib/accounting";
+import { PERIOD_CLOSED, type AccountingPeriod } from "@/modules/accounting/lib/accounting";
 import { DataType, PeriodBoundary, type ParameterBinding, type ReportPeriod } from "@/lib/reporting/contracts";
 import { inputScalar } from "@/lib/reporting/runtime";
 import { bindingText, CalendarUnit, calendarRange, offsetDate, rangeBindings, rangeUnit, readRange, shiftRange } from "@/lib/reporting/viewer";

@@ -1,4 +1,4 @@
-import { useCustomEshopAvailability } from "@/features/eshop/useCustomEshopAvailability";
+import { useCustomEshopAvailability } from "@/modules/eshop/useCustomEshopAvailability";
 import { NavLink, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { initials } from "@/shared/utils/utils";
 import { useAuth, useWorkspace } from "@/stores/app";
@@ -7,7 +7,7 @@ import { api, type Availability, type NavFacts } from "@/api/tauri";
 import { useEnabledModules, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { allModuleNavItems, type NavItem } from "@/components/layout/moduleNav";
 import { HiddenChip, type HiddenEntry } from "@/shared/layout/HiddenChip";
-import { moduleScope } from "@/lib/modules";
+import { moduleScope } from "@/modules/shared/modules";
 import { Button } from "@/shared/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
 import { ProfileSelector } from "@/components/layout/ProfileSelector";

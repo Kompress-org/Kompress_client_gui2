@@ -7,7 +7,7 @@ import {
   INVENTORY_VALUATION_MODULE,
   POSTING_TEMPLATES_MODULE,
   PRICING_MODULE,
-} from "@/lib/modules";
+} from "@/modules/shared/modules";
 
 export type NavItem = {
   to: string;

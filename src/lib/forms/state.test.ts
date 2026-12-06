@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildRecordFieldDefinitions } from "./recordFields.ts";
-import { CompanionRole, conversionInputLocked } from "../currencyConversion.ts";
+import { CompanionRole, conversionInputLocked } from "../../modules/exchange_rates/currencyConversion.ts";
 import { carrySourceFromSavedRow } from "./carrySource.ts";
 import { applyCarryMappings, beginNewRow, createEmptyFormState, hasUnsavedChangesBeyondFilterLock, hasUserEdits, markAutofilled, nextRowFromCommitted, recomputeUnsavedChanges, resetToEmpty, setFieldValue, type FormStateShape } from "./state.ts";
 import { currencySourcesOf, layOutMoneyFields } from "./moneyLayout.ts";

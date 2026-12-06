@@ -9,10 +9,10 @@ import messagesSk from "./locales/sk/messages.ftl?raw";
 import messagesCs from "./locales/cs/messages.ftl?raw";
 import messagesHu from "./locales/hu/messages.ftl?raw";
 
-import salesEn from "../features/sales/locales/en.ftl?raw";
-import salesSk from "../features/sales/locales/sk.ftl?raw";
-import salesCs from "../features/sales/locales/cs.ftl?raw";
-import salesHu from "../features/sales/locales/hu.ftl?raw";
+import salesEn from "../modules/sales/locales/en.ftl?raw";
+import salesSk from "../modules/sales/locales/sk.ftl?raw";
+import salesCs from "../modules/sales/locales/cs.ftl?raw";
+import salesHu from "../modules/sales/locales/hu.ftl?raw";
 import serverEn from "../../../server/locales/en/main.ftl?raw";
 import serverSk from "../../../server/locales/sk/main.ftl?raw";
 import serverCs from "../../../server/locales/cs/main.ftl?raw";

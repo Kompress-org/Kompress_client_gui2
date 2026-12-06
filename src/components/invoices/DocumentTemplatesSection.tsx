@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, DEFAULT_TEXT_PDF_LAYOUT, type TextPdfLayout, type InvoiceTemplateFormat, type TextTemplateOutline } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { translate as tr, translateError } from "@/i18n";
-import { moduleAllowsFieldType, moduleScope } from "@/lib/modules";
+import { moduleAllowsFieldType, moduleScope } from "@/modules/shared/modules";
 import { useModuleConfiguration, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
 import { linkTargetsFromCatalog } from "@/lib/linkProjections";

@@ -13,7 +13,7 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { useModuleConfiguration, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
-import { ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, moduleAllowsFieldType, moduleScope } from "@/lib/modules";
+import { ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, moduleAllowsFieldType, moduleScope } from "@/modules/shared/modules";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";

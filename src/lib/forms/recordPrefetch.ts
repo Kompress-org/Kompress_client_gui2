@@ -1,6 +1,6 @@
 import { api, type ColumnInfo } from "@/api/tauri";
-import { accountingTables, type AccountingTable } from "@/lib/accountingWorkspace";
-import { hasMoneyConversion } from "@/lib/currencyConversion";
+import { accountingTables, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
+import { hasMoneyConversion } from "@/modules/exchange_rates/currencyConversion";
 import type { WorkspaceSession } from "@/lib/workspaceCache";
 import { useWorkspace } from "@/stores/app";
 import { hydrateSavedLinks, recordResolvedLinks } from "./linkVersions";

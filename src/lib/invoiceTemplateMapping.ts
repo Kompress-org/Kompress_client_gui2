@@ -2,7 +2,7 @@ import { translate as uiMessage } from "../i18n";
 import { canonicalTableName, hasValidTableNameSyntax } from "./tableNames.ts";
 import { hasValidColumnDisplayNameBoundary } from "./columnDisplayNames.ts";
 
-import type { ModuleColumnRole, ModuleDescriptor } from "./modules.ts";
+import type { ModuleColumnRole, ModuleDescriptor } from "../modules/shared/modules.ts";
 
 export type TemplateColumnTypeMetadata = Record<string, { compound?: boolean; requires_currency?: boolean }>;
 export type TemplateModuleMapping = { modules: readonly ModuleDescriptor[]; columnTypes: TemplateColumnTypeMetadata };

@@ -4,7 +4,7 @@ import { api } from "@/api/tauri";
 import { translateError } from "@/i18n";
 import { canManage, STRUCT_PROFILE } from "@/lib/authz";
 import { clearRecordPrefetch } from "@/lib/forms/recordPrefetch";
-import { enabledModulesInTree, moduleScopeKey, validModuleScope, type ModuleConfiguration, type ModuleScope } from "@/lib/modules";
+import { enabledModulesInTree, moduleScopeKey, validModuleScope, type ModuleConfiguration, type ModuleScope } from "@/modules/shared/modules";
 import { createWorkspaceCache, workspaceProfileNames, workspaceSharedProfile, type ProfileTree, type WorkspaceResource } from "@/lib/workspaceCache";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 

@@ -1,6 +1,6 @@
 import { isOverridableScript, isStrictScript } from "./scripts";
 import type { LinkMode } from "../linkMode.ts";
-import { parseCompanionRole } from "../currencyConversion";
+import { parseCompanionRole } from "../../modules/exchange_rates/currencyConversion";
 import { parseCompanyDirectory } from "./companies.ts";
 import type { FieldDefinition } from "./state";
 import type { FormTableScript } from "./scripts";

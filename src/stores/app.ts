@@ -1,4 +1,4 @@
-import type { AccountingRecordContext } from "@/lib/accountingWorkspace";
+import type { AccountingRecordContext } from "@/modules/accounting/lib/accountingWorkspace";
 import { buffersApi, type BuffersSnapshot, type KeptEdits, type RecordBufferView, type RecordTab } from "@/api/buffers";
 import { sameRow, type RowKey } from "@/lib/forms/rowKey";
 import { showErrorDialog } from "@/shared/utils/errorDialog";

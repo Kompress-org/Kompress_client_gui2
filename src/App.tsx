@@ -10,8 +10,8 @@ import { ConnectionLockOverlay } from "@/features/connection_management/Connecti
 import { PageLayout, PageViewport } from "@/shared/layout/PageLayout";
 import { configureDateOrder, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { useSyncExternalStore } from "react";
-import { useCustomEshopAvailability } from "@/features/eshop/useCustomEshopAvailability";
-import { useEshopSyncNotices } from "@/features/eshop/useEshopSyncNotices";
+import { useCustomEshopAvailability } from "@/modules/eshop/useCustomEshopAvailability";
+import { useEshopSyncNotices } from "@/modules/eshop/useEshopSyncNotices";
 import { translate as tr, translateError } from "@/i18n";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -76,23 +76,23 @@ const pageLoaders = {
   PrintPage: () => import("@/pages/PrintPage"),
   PermissionsPage: () => import("@/pages/PermissionsPage"),
   AdminPage: () => import("@/pages/AdminPage"),
-  PostingTemplatesPage: () => import("@/pages/PostingTemplatesPage"),
+  PostingTemplatesPage: () => import("@/modules/accounting/PostingTemplatesPage"),
   DesignPage: () => import("@/pages/DesignPage"),
   BuilderPage: () => import("@/pages/BuilderPage"),
   LogicPage: () => import("@/pages/LogicPage"),
   ValidationPage: () => import("@/pages/ValidationPage"),
-  RatesPage: () => import("@/pages/RatesPage"),
-  EshopPage: () => import("@/features/eshop/EshopPage"),
-  EinvoicingPage: () => import("@/features/einvoicing/EinvoicingPage"),
-  ArchivePage: () => import("@/features/legal_archive/ArchivePage"),
-  SalesPage: () => import("@/features/sales/SalesPage"),
-  BankReconciliationPage: () => import("@/pages/BankReconciliationPage"),
-  PricingPage: () => import("@/pages/PricingPage"),
-  InventoryPage: () => import("@/pages/InventoryPage"),
+  RatesPage: () => import("@/modules/exchange_rates/RatesPage"),
+  EshopPage: () => import("@/modules/eshop/EshopPage"),
+  EinvoicingPage: () => import("@/modules/einvoicing/EinvoicingPage"),
+  ArchivePage: () => import("@/modules/legal_archive/ArchivePage"),
+  SalesPage: () => import("@/modules/sales/SalesPage"),
+  BankReconciliationPage: () => import("@/modules/bank_reconciliation/BankReconciliationPage"),
+  PricingPage: () => import("@/modules/pricing/PricingPage"),
+  InventoryPage: () => import("@/modules/inventory_valuation/InventoryPage"),
   AnalyticsPage: () => import("@/pages/ReportsPage"),
   ServerPage: () => import("@/pages/ServerPage"),
   ErrorsPage: () => import("@/pages/ErrorsPage"),
-  AccountingPage: () => import("@/pages/AccountingPage"),
+  AccountingPage: () => import("@/modules/accounting/AccountingPage"),
 };
 
 const TablesPage = lazy(pageLoaders.TablesPage);

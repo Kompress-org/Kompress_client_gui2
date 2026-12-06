@@ -1,7 +1,7 @@
 import type { ColumnInfo } from "@/api/tauri";
 import type { ScriptOverrideState } from "./computedScripts";
 import type { LinkMode } from "../linkMode.ts";
-import type { CompanionRole } from "../currencyConversion";
+import type { CompanionRole } from "../../modules/exchange_rates/currencyConversion";
 import { translate as uiMessage } from "../../i18n";
 import { hasCompanyDraft } from "./companies.ts";
 // Port of `client/src/pages/forms/state.rs` core + `behaviour.rs` glue.

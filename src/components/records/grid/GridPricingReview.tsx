@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
-import { useRecordPricing } from "@/hooks/useRecordPricing";
-import { priceColumn, pricingReviewSignature, type PricingReview, type PricingRow } from "@/lib/forms/pricingState";
-import { ManualPricePolicy, type PricingBinding } from "@/lib/pricing";
-import { PriceFieldTools } from "../PriceFieldTools";
+import { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
+import { priceColumn, pricingReviewSignature, type PricingReview, type PricingRow } from "@/modules/pricing/lib/pricingState";
+import { ManualPricePolicy, type PricingBinding } from "@/modules/pricing/lib/pricing";
+import { PriceFieldTools } from "../../../modules/pricing/components/PriceFieldTools";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";

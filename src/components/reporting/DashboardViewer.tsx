@@ -18,7 +18,7 @@ import { Hint } from "@/shared/ui/hint";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
-import type { AccountingPeriod } from "@/lib/accounting";
+import type { AccountingPeriod } from "@/modules/accounting/lib/accounting";
 import { ReportPanelView } from "./ReportPanelView";
 import { ReportFilterInput } from "./ReportFilterInput";
 import { ReportPeriodInput } from "./ReportPeriodInput";

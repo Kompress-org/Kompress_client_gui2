@@ -1,6 +1,6 @@
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import type { KeybindingsSettings } from "@/lib/settings/config";
-import { AccountingTransferSettings } from "@/components/modules/AccountingTransferSettings";
+import { AccountingTransferSettings } from "@/modules/accounting/components/AccountingTransferSettings";
 import { SecurityPolicyPanel } from "@/features/two_factor/SecurityPolicyPanel";
 import { SshKeysPanel } from "@/features/ssh_auth/SshKeysPanel";
 import { AuthenticatorPanel } from "@/features/two_factor/AuthenticatorPanel";

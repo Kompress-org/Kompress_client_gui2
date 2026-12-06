@@ -141,36 +141,36 @@ export type ScriptOverrideWarning = {
   overridden_at: string;
 };
 
-import type { CarryAccounts } from "@/lib/carryAccounts";
+import type { CarryAccounts } from "@/modules/accounting/lib/carryAccounts";
 import { applyKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import type { GuideSurface } from "@/shared/keybindings/keybindings";
-import { eshopApi } from "@/features/eshop/api";
-import { einvoicingApi } from "@/features/einvoicing/api";
-import { legalArchiveApi } from "@/features/legal_archive/api";
-import * as singleEntry from "@/lib/singleEntryAccounting";
-import { salesApi } from "@/features/sales/api";
-import { parseAccountReview, parseTransactionResolution, type ResolutionGroup, parseBankMatch, parseBankSavedBinding, parseBankWorkspace, parseBankPreview, parseBankDetail, parseBankSuggestions, parseBankReconciliation, type BankBinding, type BankAllocation, type DuplicateDecision, type SourceKind } from "@/lib/bankReconciliation";
+import { eshopApi } from "@/modules/eshop/api";
+import { einvoicingApi } from "@/modules/einvoicing/api";
+import { legalArchiveApi } from "@/modules/legal_archive/api";
+import * as singleEntry from "@/modules/accounting/lib/singleEntryAccounting";
+import { salesApi } from "@/modules/sales/api";
+import { parseAccountReview, parseTransactionResolution, type ResolutionGroup, parseBankMatch, parseBankSavedBinding, parseBankWorkspace, parseBankPreview, parseBankDetail, parseBankSuggestions, parseBankReconciliation, type BankBinding, type BankAllocation, type DuplicateDecision, type SourceKind } from "@/modules/bank_reconciliation/bankReconciliation";
 import type { CompanyDirectory, CompanySuggestion, CompanySearch, CompanySelection } from "@/lib/forms/companies";
-import type { InventoryWorkspace, InventoryPool, InventoryPoolRequest, InventoryRequest, InventoryPreview, InventoryApplied, InventoryPosition, InventoryTime, InventoryLocationRequest } from "@/lib/inventory";
+import type { InventoryWorkspace, InventoryPool, InventoryPoolRequest, InventoryRequest, InventoryPreview, InventoryApplied, InventoryPosition, InventoryTime, InventoryLocationRequest } from "@/modules/inventory_valuation/inventory";
 import { beginRequest, advanceGeneration, currentGeneration, isCurrentGeneration, isSwitching } from "@/features/connection_management/context";
 import { ConnectionErrorCode, createOutageMonitor, grpcErrorCode, isReadCommand, retryReadCommand } from "@/features/connection_management/recovery";
 import { useAuth } from "@/stores/app";
 import type { SaveOperation } from "@/lib/forms/saveOperation";
 import type { ReferenceContext, ReferenceCompletion } from "@/lib/forms/steelReferences";
 import type * as Reports from "@/lib/reporting/contracts";
-import { parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, type FinancialReportRequest } from "@/lib/financialReports";
+import { parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, type FinancialReportRequest } from "@/modules/accounting/lib/financialReports";
 import type { CarryDefaultChange, CarryRuleKind, CarryRules, CarryScope, CarryTransfer, EffectiveCarryRules } from "@/lib/forms/carryMappings";
 import type { TableCreationDraft } from "@/lib/blueprintDraft";
-import { parseModuleConfiguration, type ModuleScope, type ModuleDataAccessUpdate } from "@/lib/modules";
-import { parsePostingTemplateApplied, parsePostingTemplateDescription, parsePostingTemplatePreview, type PostingTemplateRequest } from "@/lib/postingTemplates";
-import type { ConversionPreviewRequest, ConversionPreviewResult } from "@/lib/currencyConversion";
-import { parsePricingSetup, parsePricingPreview, parsePricingHistory, parseCreatedPricingTables, parsePricingCatalog, type PricingChoice, type PricingBindingConversion, type CreatePricingTables } from "@/lib/pricing";
+import { parseModuleConfiguration, type ModuleScope, type ModuleDataAccessUpdate } from "@/modules/shared/modules";
+import { parsePostingTemplateApplied, parsePostingTemplateDescription, parsePostingTemplatePreview, type PostingTemplateRequest } from "@/modules/accounting/lib/postingTemplates";
+import type { ConversionPreviewRequest, ConversionPreviewResult } from "@/modules/exchange_rates/currencyConversion";
+import { parsePricingSetup, parsePricingPreview, parsePricingHistory, parseCreatedPricingTables, parsePricingCatalog, type PricingChoice, type PricingBindingConversion, type CreatePricingTables } from "@/modules/pricing/lib/pricing";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { SettingsPatch, SettingsResponse } from "@/lib/settings/config";
 import type {
   AccountingPeriod, AccountingStatus, CarryForward, JournalPageQuery, JournalSummary,
   PeriodBalance, PeriodDenominationBalance, ProfileApproval, TrialBalance, UnbalancedJournal,
-} from "@/lib/accounting";
+} from "@/modules/accounting/lib/accounting";
 
 export type TableDeletionRemovalKind = "script" | "validationRule";
 export type TableDeletionBlockerKind = "hasRows" | "rowHistory" | "incomingLink" | "linkedValueSource" | "scriptReads" | "ledgerPosting" | "carriedTable" | "module";
