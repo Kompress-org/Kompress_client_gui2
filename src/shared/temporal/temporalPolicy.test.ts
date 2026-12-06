@@ -6,7 +6,7 @@ import test from "node:test";
 import ts from "typescript";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const guidance = "Use Input type=\"date\"/\"datetime-local\" and lib/temporal.ts; see docs/temporal-data.md.";
+const guidance = "Use Input type=\"date\"/\"datetime-local\" and shared/temporal/temporal.ts; see docs/temporal-data.md.";
 const temporalProperty = /(?:_date|_at|_timestamp)$|^(?:period_start|period_end)$|(?:Date|At|Timestamp)$/;
 const displayFunctions = new Set(["formatTemporal", "formatLocalDateTime", "formatFieldValue", "accountingRangeLabel"]);
 

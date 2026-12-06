@@ -13,8 +13,8 @@ the display boundary. Never sort formatted day-first strings.
 Use the existing shared input, with canonical values and ordinary change handlers:
 
 ```tsx
-import { Input } from "@/components/ui/input";
-import { formatTemporal } from "@/lib/temporal";
+import { Input } from "@/shared/ui/input";
+import { formatTemporal } from "@/shared/temporal/temporal";
 
 <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
 <Input type="datetime-local" value={timestamp} onChange={(event) => setTimestamp(event.target.value)} />
