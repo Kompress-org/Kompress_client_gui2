@@ -6,15 +6,15 @@ import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { moduleScope } from "@/lib/modules";
 import { canManage, STRUCT_TABLE } from "@/lib/authz";
-import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Hint } from "@/components/ui/hint";
-import { formatLocalDateTime } from "@/lib/temporal";
+import { PageLayout } from "@/shared/layout/PageLayout";
+import { PageHeader } from "@/shared/layout/PageHeader";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Hint } from "@/shared/ui/hint";
+import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Resolution, type Conflict, type Resource, type SyncResult, type Workspace } from "./api";
 
 /** Bindings and their field rows are records of these module tables. */

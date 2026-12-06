@@ -4,12 +4,12 @@ import { LedgerPushTargets } from "@/components/design/LedgerPostingFields";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Plus, Save } from "lucide-react";
 import { translate as tr } from "@/i18n";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Hint } from "@/components/ui/hint";
+import { Button } from "@/shared/ui/button";
+import { Badge } from "@/shared/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Hint } from "@/shared/ui/hint";
 import type { PhysicalEntry } from "@/lib/physicalDefinition";
-import { uiText } from "@/lib/uiText";
+import { uiText } from "@/shared/utils/uiText";
 
 type Props = {
   ledgerLinks: ProjectionLink[];

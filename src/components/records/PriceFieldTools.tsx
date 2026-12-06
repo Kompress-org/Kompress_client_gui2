@@ -2,15 +2,15 @@ import { useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import { translate as tr } from "@/i18n";
 import { useWorkspace } from "@/stores/app";
-import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
-import { formatLocalDateTime, formatTemporal, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
+import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
+import { formatLocalDateTime, formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { ManualPricePolicy, MissingPricePolicy, PriceOrigin, PricingChoiceKind, PricingFieldRole, PricingOutcome,
   type PricingBinding, type PricingDecision, type PricingRecord, type PricingRule, type PricingConversion } from "@/lib/pricing";
 import { priceColumn, pricingInputKey, type PricingRow } from "@/lib/forms/pricingState";
 import type { RecordPricingState } from "@/hooks/useRecordPricing";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 
 function PriceExplanation({ rule, conversion }: { rule: PricingRule | null; conversion: PricingConversion | null }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);

@@ -1,15 +1,15 @@
-import { keybindingLabel, keybindingModeLabel } from "@/lib/keybindingLabels";
+import { keybindingLabel, keybindingModeLabel } from "@/shared/keybindings/keybindingLabels";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { translate as tr } from "@/i18n";
-import { formatStep, installKeymapListener, registerActions, showKeyHints, subscribePending, type PendingKeybindings } from "@/lib/keybindings";
-import { useKeybindingSettings } from "@/lib/keybindingSettings";
+import { formatStep, installKeymapListener, registerActions, showKeyHints, subscribePending, type PendingKeybindings } from "@/shared/keybindings/keybindings";
+import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { useAuth, useWorkspace } from "@/stores/app";
-import { useSidebar } from "@/components/ui/sidebar";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useSidebar } from "@/shared/ui/sidebar";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { useEnabledModules } from "@/hooks/useModuleConfiguration";
 import { canOpenAccounting } from "@/lib/authz";
-import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer } from "@/shared/utils/unsaved";
 import { recordTabCanClose } from "@/lib/forms/recordTabStatus";
 
 export function KeybindingShell() {

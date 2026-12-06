@@ -1,14 +1,14 @@
-import { amountOf, moneyIn } from "@/lib/money";
+import { amountOf, moneyIn } from "@/shared/utils/money";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr } from "@/i18n";
-import { Hint } from "@/components/ui/hint";
+import { Hint } from "@/shared/ui/hint";
 import * as book from "@/lib/singleEntryAccounting";
 import { categorySections, classSections, lineCurrency, newPosting, retryKey, revaluationRule, sectionLines, selectedChoice, standardBankLine, standardCashLine, standardLineId, standardLineLabel, standardOverdraftLine, type BookEditor } from "@/lib/singleEntryDrafts";
 import { SingleEntryPostingLines } from "@/components/accounting/SingleEntryPostingLines";
-import { Button } from "@/components/ui/button";
-import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/shared/ui/button";
+import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { Input } from "@/shared/ui/input";
 
 const selectClass = "h-9 w-full rounded-md border bg-background px-3 text-sm";
 export function BookChoice<T extends number>({ label, choices, prefix, value, onChange }: {

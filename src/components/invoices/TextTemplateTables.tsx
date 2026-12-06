@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
 import type { InvoiceSourceTable } from "@/components/invoices/InvoiceTemplateMappingEditor";
 import {
   buildInvoiceTemplateMapping,

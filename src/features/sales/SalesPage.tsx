@@ -5,13 +5,13 @@ import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { moduleScope } from "@/lib/modules";
-import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
-import { Button } from "@/components/ui/button";
-import { Hint } from "@/components/ui/hint";
+import { PageLayout } from "@/shared/layout/PageLayout";
+import { PageHeader } from "@/shared/layout/PageHeader";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { Button } from "@/shared/ui/button";
+import { Hint } from "@/shared/ui/hint";
 import { type Setup, DocumentKind, businessSetupIssues, businessSetupWarnings } from "./contracts";
 
 export default function SalesPage() {

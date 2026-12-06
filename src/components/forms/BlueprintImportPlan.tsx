@@ -1,11 +1,11 @@
-import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
 import { Fragment, useMemo, type ReactNode } from "react";
 import { translate as tr, translateSystemMessage, useTranslation } from "@/i18n";
 import { blueprintImportSummary, type BlueprintImportAction, type BlueprintTableDifferences } from "@/lib/blueprintImportPlan";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { FeedbackAlert } from "@/components/layout/FeedbackAlert";
-import { Card } from "@/components/ui/card";
+import { Button } from "@/shared/ui/button";
+import { Badge } from "@/shared/ui/badge";
+import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { Card } from "@/shared/ui/card";
 
 function moduleName(id: string) {
   const labels: Record<string, string> = {

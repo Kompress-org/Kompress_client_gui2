@@ -1,17 +1,17 @@
 import { useTranslation as useUiLanguage } from "@/i18n";
 import { translate as uiMessage } from "@/i18n";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Hint } from "@/components/ui/hint";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
+import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Hint } from "@/shared/ui/hint";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
+import { ConfirmDialog } from "@/shared/layout/ConfirmDialog";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { translateError } from "@/i18n";
 import { connectionsApi as api, type DeviceSession } from "./api";
-import { confirmLeaveWorkspace } from "@/lib/unsaved";
+import { confirmLeaveWorkspace } from "@/shared/utils/unsaved";
 import { twoFactor } from "@/features/two_factor/api";
 import { deviceSessionStatus } from "./workflow";
 

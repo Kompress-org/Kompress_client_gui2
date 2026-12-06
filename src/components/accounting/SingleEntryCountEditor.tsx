@@ -1,11 +1,11 @@
-import { amountOf, moneyIn } from "@/lib/money";
+import { amountOf, moneyIn } from "@/shared/utils/money";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { useTranslation } from "@/i18n";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Hint } from "@/components/ui/hint";
-import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
+import { Input } from "@/shared/ui/input";
+import { Button } from "@/shared/ui/button";
+import { Hint } from "@/shared/ui/hint";
+import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import type { Period, RegisterItem } from "@/lib/singleEntryAccounting";
 import { retryKey } from "@/lib/singleEntryDrafts";
 

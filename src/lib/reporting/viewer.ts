@@ -1,6 +1,6 @@
 import { DataType, ExecutionPurpose, PeriodBoundary, type DashboardDefinition, type DateRange, type PanelPreference, type ParameterBinding, type PersonalView, type ReportPeriod, type Scalar } from "./contracts.ts";
 import { defaultValues, inputScalar, scalarText } from "./runtime.ts";
-import { calendarDate, calendarDaysBetween, calendarYearStart, shiftCalendarDay, shiftCalendarMonth } from "../temporalCalendar.ts";
+import { calendarDate, calendarDaysBetween, calendarYearStart, shiftCalendarDay, shiftCalendarMonth } from "../../shared/temporal/temporalCalendar.ts";
 
 export const CalendarUnit = { Month: 1, Quarter: 2, Year: 3, Custom: 4 } as const;
 export type CalendarUnit = typeof CalendarUnit[keyof typeof CalendarUnit];

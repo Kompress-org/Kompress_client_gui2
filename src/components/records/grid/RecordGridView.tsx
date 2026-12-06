@@ -1,5 +1,5 @@
 import { AccountNumber } from "@/components/accounting/AccountNumber";
-import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/lib/temporal";
+import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/shared/temporal/temporal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AgGridReact, type CustomInnerHeaderProps } from "ag-grid-react";
 import {
@@ -20,10 +20,10 @@ import { recordResolvedLinks } from "@/lib/forms/linkVersions";
 import { saveOperation, type SaveOperation } from "@/lib/forms/saveOperation";
 import { api, type ColumnInfo } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Alert, AlertDescription } from "@/shared/ui/alert";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { CurrencySourceNotice } from "@/components/records/CurrencySourceNotice";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/lib/forms/moneyLayout";
@@ -35,7 +35,7 @@ import { RecordConversionDialog } from "@/components/modules/RecordConversionDia
 import { allowedFieldValues } from "@/lib/forms/fieldChoices";
 import { catalogReferenceChoices } from "@/lib/forms/catalogReferences";
 import { usePricingCatalog } from "@/hooks/usePricingCatalog";
-import { RefreshButton, RefreshIcon } from "@/components/layout/RefreshButton";
+import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
 import { fetchTableMetadata } from "@/lib/forms/recordPrefetch";
 import { clearDependentScriptFields, type FormTableScript } from "@/lib/forms/scripts";
 import { applyScriptUpdates, ComputedScriptRunner, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, scriptPreviewInput, type ScriptOverrideState } from "@/lib/forms/computedScripts";
@@ -54,11 +54,11 @@ import {
   validateFormBeforeSave,
   type FieldValidation,
 } from "@/lib/forms/validation";
-import { confirmUnsavedChanges, registerRecordBufferDiscardHandler } from "@/lib/unsaved";
+import { confirmUnsavedChanges, registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { sameRow, type RowKey } from "@/lib/forms/rowKey";
 import type { KeptEdits } from "@/api/buffers";
-import { actionIn, claimsKey, registerActions } from "@/lib/keybindings";
+import { actionIn, claimsKey, registerActions } from "@/shared/keybindings/keybindings";
 import { gridCanRefresh } from "@/lib/forms/recordRefresh";
 import {
   gridColumnsStorageKey,

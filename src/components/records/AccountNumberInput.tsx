@@ -1,5 +1,5 @@
-import { listAction } from "@/lib/keybindings";
-import { Command, CommandItem, CommandList } from "@/components/ui/command";
+import { listAction } from "@/shared/keybindings/keybindings";
+import { Command, CommandItem, CommandList } from "@/shared/ui/command";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { api } from "@/api/tauri";
@@ -11,8 +11,8 @@ import {
 } from "@/lib/forms/accountNumberInput";
 import { accountSuggestionsFromResponse, type AccountSuggestion } from "@/lib/forms/accountSuggestions";
 import { keepInputFocusOnTouch, nextPickerIndex } from "@/lib/forms/pickerNavigation";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { Input } from "@/shared/ui/input";
+import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
 
 export function AccountNumberInput({
   profile,

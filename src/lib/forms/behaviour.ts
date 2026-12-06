@@ -1,5 +1,5 @@
 import { translate as tr } from "@/i18n";
-import { calendarToday } from "../temporalCalendar.ts";
+import { calendarToday } from "../../shared/temporal/temporalCalendar.ts";
 // ── cursor policy ──────────────────────────────────────────────────────────
 export type FormCursorRowKeyword = "preserve" | "start" | "end";
 export type FormCursorColumnKeyword = "preserve" | "start" | "end";

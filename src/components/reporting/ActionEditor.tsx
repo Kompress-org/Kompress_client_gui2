@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/api/tauri";
 import { useTranslation, translateError } from "@/i18n";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/shared/ui/button";
 import { DataType, ReadMode, type AssetSummary, type DashboardDefinition, type DatasetColumn, type PanelAction, type Parameter } from "@/lib/reporting/contracts";
 import { replaceAt } from "@/lib/reporting/designer";
 import { ChoiceOption, ChoiceField, TextField } from "./EditorFields";

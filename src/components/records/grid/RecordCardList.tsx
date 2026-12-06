@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronRight } from "lucide-react";
 
 import { translate as tr } from "@/i18n";
-import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Button } from "@/shared/ui/button";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/shared/ui/sheet";
 
 /** One row as a card: every text in it is already formatted for display. */
 export type RecordCardItem = {

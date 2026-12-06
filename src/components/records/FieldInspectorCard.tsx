@@ -2,8 +2,8 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Copy, Info } from "lucide-react";
 import { toast } from "sonner";
 import { translate as tr } from "@/i18n";
-import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Button } from "@/shared/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import {
   carryRuleSummary, classifyFieldOrigin, coupledLinkedColumns, downstreamScriptTargets, fieldDetails, fieldTagInfo,
   linkedFieldSource, scriptInputEntries, validationRuleLines,

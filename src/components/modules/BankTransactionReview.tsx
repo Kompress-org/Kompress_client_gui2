@@ -2,12 +2,12 @@ import { translateSystemMessage } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
-import { formatTemporal } from "@/lib/temporal";
+import { formatTemporal } from "@/shared/temporal/temporal";
 import { SourceKind, EntryState, MatchState, MatchPurpose, candidateKey, selectedAllocations,
   type BankBinding, type BankCandidate, type BankTable, type ReviewItem, type ResolutionGroup, type SourceBinding, type BankIssue } from "@/lib/bankReconciliation";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
+import { Input } from "@/shared/ui/input";
+import { Button } from "@/shared/ui/button";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 
 export function BankTransactionReview({ profile, item, binding, tables, issues, busy, canConfirm, canUndo, canCreate, onResolve, onUndo, onCreate }: {
   profile: string; item: ReviewItem; binding: BankBinding; tables: BankTable[]; issues: BankIssue[]; busy: boolean; canConfirm: boolean; canUndo: boolean;

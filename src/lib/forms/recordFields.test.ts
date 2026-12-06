@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ColumnInfo } from "../../api/tauri.ts";
-import { loadSource } from "../../test/loadSource.ts";
+import { loadSource } from "../../shared/test/loadSource.ts";
 
 const { buildRecordFieldDefinitions } = loadSource("lib/forms/recordFields") as typeof import("./recordFields.ts");
 

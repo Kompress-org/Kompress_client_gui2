@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Hint } from "@/components/ui/hint";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { formatTemporal } from "@/lib/temporal";
-import { registerUnsavedDiscardHandler } from "@/lib/unsaved";
+import { Input } from "@/shared/ui/input";
+import { Button } from "@/shared/ui/button";
+import { Hint } from "@/shared/ui/hint";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { formatTemporal } from "@/shared/temporal/temporal";
+import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import {
   InventoryEntryKind as Kind, InventoryMovementKind, InventoryOperationKind, InventoryOpeningAccounting,
   inventoryLocationKey, inventoryMovementLabels,

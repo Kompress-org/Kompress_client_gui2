@@ -3,12 +3,12 @@ import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { BANK_BINDINGS_TABLE, Bank, Flow, SourceKind, bankNames,
   type BankBinding, type BankTable, type SourceBinding } from "@/lib/bankReconciliation";
-import { amountOf } from "@/lib/money";
+import { amountOf } from "@/shared/utils/money";
 import { assessSearchHit } from "@/lib/forms/searchHit";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Hint } from "@/components/ui/hint";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Hint } from "@/shared/ui/hint";
 
 const selectClass = "h-9 w-full rounded-md border bg-background px-3 text-sm";
 export function BankSelect({ label, value, options, onChange, optional = false, disabled = false }: {

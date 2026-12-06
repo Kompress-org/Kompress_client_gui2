@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useState } from "react";
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/shared/ui/breadcrumb";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "@/i18n";
 import { useWorkspace } from "@/stores/app";
-import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 
 const LAST_ADMIN_TOOL_KEY = "admin:lastTool";
 

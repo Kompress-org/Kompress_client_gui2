@@ -1,21 +1,21 @@
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/stores/app";
 import SignInRequirementsSection from "@/features/two_factor/SignInRequirementsSection";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageLayout } from "@/shared/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/tauri";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { TabsContent } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
-import { Hint } from "@/components/ui/hint";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Toggle } from "@/components/ui/toggle";
+import { Button } from "@/shared/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Input } from "@/shared/ui/input";
+import { TabsContent } from "@/shared/ui/tabs";
+import { Badge } from "@/shared/ui/badge";
+import { Hint } from "@/shared/ui/hint";
+import { Alert, AlertDescription } from "@/shared/ui/alert";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { Toggle } from "@/shared/ui/toggle";
 import {
   inspectablePermissionObjects,
   permissionObjectLabel,
@@ -24,9 +24,9 @@ import {
   type PermissionAction,
   type PermissionSubject,
 } from "@/lib/forms/permissionExplain";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
-import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
+import { PageHeader } from "@/shared/layout/PageHeader";
+import { SectionSwitcher } from "@/shared/layout/SectionSwitcher";
+import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
 
 const ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
 const GRANT_ACTIONS = [...ACTIONS, "deny_read"] as const;

@@ -1,5 +1,5 @@
-import type { ScriptEnforcement } from "../lib/protocolEnums";
-export { ScriptEnforcement, parseScriptEnforcement } from "../lib/protocolEnums";
+import type { ScriptEnforcement } from "@/shared/utils/protocolEnums";
+export { ScriptEnforcement, parseScriptEnforcement } from "@/shared/utils/protocolEnums";
 
 /** Mirrors `komp_app::field_info::FieldOriginKind`. */
 export type ColumnOriginKind =
@@ -142,8 +142,8 @@ export type ScriptOverrideWarning = {
 };
 
 import type { CarryAccounts } from "@/lib/carryAccounts";
-import { applyKeybindingSettings } from "@/lib/keybindingSettings";
-import type { GuideSurface } from "@/lib/keybindings";
+import { applyKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
+import type { GuideSurface } from "@/shared/keybindings/keybindings";
 import { eshopApi } from "@/features/eshop/api";
 import { einvoicingApi } from "@/features/einvoicing/api";
 import { legalArchiveApi } from "@/features/legal_archive/api";

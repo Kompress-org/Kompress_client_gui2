@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadSource } from "../test/loadSource.ts";
+import { loadSource } from "../shared/test/loadSource.ts";
 
 const { FINANCIAL_REPORTS_MODULE, ModuleRole, accountingEngine, enabledModulesInTree, selectModule, moduleDataDescription, moduleDataExportKey, moduleAllowsFieldType, moduleScope, moduleScopeKey, parseModuleConfiguration, sameModuleSelection, validModuleScope } = loadSource("lib/modules") as typeof import("./modules.ts");
 

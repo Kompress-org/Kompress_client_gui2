@@ -8,21 +8,21 @@ import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { BANK_RECONCILIATION_MODULE, moduleScope } from "@/lib/modules";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { permissionsPermit } from "@/lib/authz";
-import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
-import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
+import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
+import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { BANK_BINDINGS_TABLE, BANK_BINDING_SOURCES_TABLE, ReviewState, bankNames, emptyBinding, canCommitPreview, needsAttention,
   type DuplicateDecision, type BankWorkspace, type BankBinding, type BankPreview, type BankDetail, type BankEntry,
   type AccountReview, type ResolutionGroup, type SourceBinding } from "@/lib/bankReconciliation";
 import { BankBindingEditor, BankSelect, saveBankBinding } from "@/components/modules/BankBindingEditor";
 import { BankTransactionReview } from "@/components/modules/BankTransactionReview";
 import { BankRecordDraft } from "@/components/modules/BankRecordDraft";
-import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Hint } from "@/components/ui/hint";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
+import { PageHeader } from "@/shared/layout/PageHeader";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Hint } from "@/shared/ui/hint";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 
 export default function BankReconciliationPage() {
   const profile = useWorkspace((state) => state.selectedProfile);

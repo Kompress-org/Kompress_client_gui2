@@ -1,6 +1,6 @@
 import { useTranslation } from "@/i18n";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
 import { DataType, NullPolicy, Orientation, PanelKind, SortOrder, type AssetSummary, type DashboardDefinition, type DatasetSnapshot, type Panel } from "@/lib/reporting/contracts";
 import { EditorTab } from "@/lib/reporting/authoring";
 import { newPanel, nextKey, replaceAt } from "@/lib/reporting/designer";

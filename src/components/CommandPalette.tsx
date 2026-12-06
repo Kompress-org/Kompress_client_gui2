@@ -1,4 +1,4 @@
-import { registerActions, useKeymapModes } from "@/lib/keybindings";
+import { registerActions, useKeymapModes } from "@/shared/keybindings/keybindings";
 import { translate as tr } from "@/i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -11,8 +11,8 @@ import {
   CommandItem,
   CommandList,
   CommandSeparator,
-} from "@/components/ui/command";
-import { Button } from "@/components/ui/button";
+} from "@/shared/ui/command";
+import { Button } from "@/shared/ui/button";
 import {
   House,
   Table2,
@@ -49,8 +49,8 @@ import {
   STRUCT_PROFILE,
   STRUCT_VALIDATION,
 } from "@/lib/authz";
-import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
-import { commandLineLabel, typedCommandValue, useCommandLine } from "@/lib/commandLine";
+import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
+import { commandLineLabel, typedCommandValue, useCommandLine } from "@/shared/keybindings/commandLine";
 import { useAiHelper } from "@/features/ai_helper/store";
 
 type Entry = { label: string; to: string; icon: any; needPerm?: (p: { object: string; action: string }[]) => boolean };

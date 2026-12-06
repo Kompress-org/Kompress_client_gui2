@@ -6,10 +6,10 @@ import { moduleScope } from "@/lib/modules";
 import { permitsTable } from "@/lib/authz";
 import type { FormStateShape } from "@/lib/forms/state";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
-import { Button } from "@/components/ui/button";
-import { Hint } from "@/components/ui/hint";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/shared/ui/button";
+import { Hint } from "@/shared/ui/hint";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { type Setup, type SaleState, transitions, businessSetupIssues } from "./contracts";
 
 export function SalesRecordTools({ form, disabled, onBusyChange, onReload }: {

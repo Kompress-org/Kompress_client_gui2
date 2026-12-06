@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { CanvasOutcome, Step } from "@/lib/keybindings";
+import type { CanvasOutcome, Step } from "@/shared/keybindings/keybindings";
 
 export type RecordFormMode = "nor" | "ins" | "sel";
 export type RecordFormSelection = null | { kind: "chars"; anchorField: number; anchorCursor: number } | { kind: "lines"; anchorField: number };

@@ -1,10 +1,10 @@
 import { useState, type KeyboardEvent } from "react";
 import { translate as tr } from "@/i18n";
 import type { CatalogChoice } from "@/lib/forms/catalogReferences";
-import { Button } from "@/components/ui/button";
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { listAction } from "@/lib/keybindings";
+import { Button } from "@/shared/ui/button";
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/shared/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+import { listAction } from "@/shared/keybindings/keybindings";
 
 const coarsePointer = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 

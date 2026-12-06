@@ -1,14 +1,14 @@
-import { listAction } from "@/lib/keybindings";
-import { Command, CommandItem, CommandList } from "@/components/ui/command";
+import { listAction } from "@/shared/keybindings/keybindings";
+import { Command, CommandItem, CommandList } from "@/shared/ui/command";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { linkSelectedValue, linkSuggestionsFromResponse, type LinkSuggestion } from "@/lib/forms/linkSuggestions";
 import { keepInputFocusOnTouch, nextPickerIndex } from "@/lib/forms/pickerNavigation";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { Input } from "@/shared/ui/input";
+import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
+import { useIsMobile } from "@/shared/utils/use-mobile";
 
 export function RecordLinkInput({
   profile,

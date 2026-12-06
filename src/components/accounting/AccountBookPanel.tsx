@@ -6,14 +6,14 @@ import { translateError, useTranslation } from "@/i18n";
 import { normalizeJournalResponse, type JournalSide } from "@/lib/forms/journalPreview";
 import { accountContains } from "@/lib/accountingWorkspace";
 import type { JournalSummary, TrialBalanceRow } from "@/lib/accounting";
-import { amountOf } from "@/lib/money";
-import { uiText } from "@/lib/uiText";
-import { Button } from "@/components/ui/button";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { LoadingStatus } from "@/components/layout/LoadingStatus";
-import { formatTemporal } from "@/lib/temporal";
-import { uiTable } from "@/lib/uiTable";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { amountOf } from "@/shared/utils/money";
+import { uiText } from "@/shared/utils/uiText";
+import { Button } from "@/shared/ui/button";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { formatTemporal } from "@/shared/temporal/temporal";
+import { uiTable } from "@/shared/utils/uiTable";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 
 type Props = {
   profile: string;

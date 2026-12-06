@@ -1,5 +1,5 @@
 import { translate as uiMessage } from "../../i18n";
-import { formatTemporal } from "../temporal.ts";
+import { formatTemporal } from "../../shared/temporal/temporal.ts";
 import type { EChartsOption, SeriesOption } from "echarts";
 import { DataType, NullPolicy, Orientation, PanelKind, SortOrder, cellText, type Cell, type DatasetDefinition, type Panel, type QueryResult } from "./contracts.ts";
 import { chartNumber, compareExactDecimals, formatNumericCell, numericText } from "./numbers.ts";

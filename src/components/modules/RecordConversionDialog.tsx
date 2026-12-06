@@ -3,9 +3,9 @@ import { translate as tr, translateError } from "@/i18n";
 import { api } from "@/api/tauri";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { EXCHANGE_RATES_MODULE, moduleScope } from "@/lib/modules";
-import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { Button } from "@/shared/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { ModuleNotice, moduleUnavailable } from "./ModuleNotice";
 
 export function RecordConversionDialog({ profile, table, recordId, disabled, saveError, openRequest, onSave }: {

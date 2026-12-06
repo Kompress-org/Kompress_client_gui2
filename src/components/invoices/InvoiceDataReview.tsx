@@ -1,6 +1,6 @@
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@/shared/ui/badge";
 import { translate as tr } from "@/i18n";
-import { uiText } from "@/lib/uiText";
+import { uiText } from "@/shared/utils/uiText";
 
 const MAX_VISIBLE_ITEMS = 50;
 

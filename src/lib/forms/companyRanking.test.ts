@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { loadSource } from "../../test/loadSource.ts";
+import { loadSource } from "../../shared/test/loadSource.ts";
 
 const { initialCompanyHighlight, rankCompanySuggestions } = loadSource("lib/forms/companies") as typeof import("./companies.ts");
 

@@ -1,10 +1,10 @@
 import { Link } from "react-router-dom";
 import { translate as tr } from "@/i18n";
 import { type useModuleConfiguration } from "@/hooks/useModuleConfiguration";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { useWorkspace } from "@/stores/app";
 import { moduleLabel } from "./ModuleSettings";
-import { RefreshButton } from "@/components/layout/RefreshButton";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 
 export function moduleUnavailable(state: ReturnType<typeof useModuleConfiguration>, module: string): boolean {
   return state.loading || !!state.error || (!!state.configuration && !state.configuration.effective_modules.includes(module));

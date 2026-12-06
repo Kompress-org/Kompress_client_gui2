@@ -1,5 +1,5 @@
 import type { CarryForwardAllocation } from "./accounting.ts";
-import { amountOf } from "./money.ts";
+import { amountOf } from "../shared/utils/money.ts";
 
 /** One stored carry-forward line, as the record API returns it. */
 export type CarryLineRow = {

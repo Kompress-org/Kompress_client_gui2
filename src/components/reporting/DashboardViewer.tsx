@@ -1,5 +1,5 @@
-import { Toolbar } from "@/components/layout/Toolbar";
-import { formatTemporal } from "@/lib/temporal";
+import { Toolbar } from "@/shared/layout/Toolbar";
+import { formatTemporal } from "@/shared/temporal/temporal";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -10,14 +10,14 @@ import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { useTranslation, translateError } from "@/i18n";
 import { ChoiceField, ChoiceOption, ToggleField } from "./EditorFields";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Hint } from "@/components/ui/hint";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
+import { Card, CardContent } from "@/shared/ui/card";
+import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Hint } from "@/shared/ui/hint";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+import { Alert, AlertDescription } from "@/shared/ui/alert";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import type { AccountingPeriod } from "@/lib/accounting";
 import { ReportPanelView } from "./ReportPanelView";
 import { ReportFilterInput } from "./ReportFilterInput";
@@ -28,9 +28,9 @@ import { ExecutionPurpose, ReadMode, type Asset, type Cell, type DashboardFilter
 import { datasetViewPeriod } from "@/lib/reporting/viewPeriod";
 import { actionFilters, lookupChoices, mergeFilters, resultCsv, scalarText } from "@/lib/reporting/runtime";
 import { bindingText, inheritedPeriod, periodKeys, readRange, resolvedFilters, restoreView, sameFilters, selectionValid, type ViewerSelection } from "@/lib/reporting/viewer";
-import { uiText } from "@/lib/uiText";
-import { Placeholder } from "@/components/layout/Placeholder";
-import { RefreshButton } from "@/components/layout/RefreshButton";
+import { uiText } from "@/shared/utils/uiText";
+import { Placeholder } from "@/shared/layout/Placeholder";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 
 type Props = { asset: Asset; refresh: number; refreshing?: boolean; refreshContainer?: HTMLElement | null; preview?: boolean; initialFilters?: ParameterBinding[]; initialSelection?: ViewerSelection; onSelectionChange?: (selection: ViewerSelection) => void; onViewPeriodChange?: (period: ViewPeriod | null) => void; onRefresh: () => void; onOpen: (asset: Asset, filters: ParameterBinding[]) => void };
 

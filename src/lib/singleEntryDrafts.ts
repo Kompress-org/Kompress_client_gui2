@@ -1,4 +1,4 @@
-import { amountOf, moneyIn } from "./money";
+import { amountOf, moneyIn } from "@/shared/utils/money";
 import { CategoryKind, ClassBook, LineSection, LineTarget, Statement, type BookClass, type Category, type Comparatives, type FormLine, type Statements, type CashAccount, type Obligation, type Posting, type PostingKind, type PostingLine, type RegisterItem, type RevaluationRule, type Workspace } from "./singleEntryAccounting";
 
 /** The current detail lines of the statement of assets and liabilities, in form order; comparative balances are entered for these. */

@@ -5,16 +5,16 @@ import { toast } from "sonner";
 import { ChevronDown, CircleCheck, Eraser, LoaderCircle, Send, Settings, Sparkles, Square, TriangleAlert } from "lucide-react";
 import type { AiHelperStreamEnvelope, AiHelperToolTrace } from "@/api/tauri";
 import { translateError, useTranslation } from "@/i18n";
-import { useKeymapModes } from "@/lib/keybindings";
-import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
-import { cn } from "@/lib/utils";
-import { uiText } from "@/lib/uiText";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useKeymapModes } from "@/shared/keybindings/keybindings";
+import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
+import { cn } from "@/shared/utils/utils";
+import { uiText } from "@/shared/utils/uiText";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/shared/ui/sheet";
+import { Button } from "@/shared/ui/button";
+import { Textarea } from "@/shared/ui/textarea";
+import { ScrollArea } from "@/shared/ui/scroll-area";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 import { useAiHelper, type AiHelperMessage } from "./store";
 
 const starterPrompts = [

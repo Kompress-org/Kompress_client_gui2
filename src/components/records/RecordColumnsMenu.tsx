@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Columns3, LocateFixed, Search, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { Switch } from "@/components/ui/switch";
+import { Button } from "@/shared/ui/button";
+import { Checkbox } from "@/shared/ui/checkbox";
+import { Input } from "@/shared/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/shared/ui/sheet";
+import { Switch } from "@/shared/ui/switch";
 import { FieldInspectorCard, type NewerLinkInfo } from "@/components/records/FieldInspectorCard";
 import { fieldFilterCategory, fieldSummaryInfo, fieldTagInfo, linkedFieldSource, type FieldFilterCategory } from "@/lib/forms/fieldInfo";
 import type { EffectiveCarryRules } from "@/lib/forms/carryMappings";

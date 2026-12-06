@@ -4,7 +4,7 @@ import type { FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
 import { applyScriptPreview, hasVisibleScriptOverride, initializeScriptOverrides, keepCleanAfterPreview, markScriptOverride, resetScriptOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, scriptPreviewInput } from "./computedScripts.ts";
 
-import { loadSource } from "../../test/loadSource.ts";
+import { loadSource } from "../../shared/test/loadSource.ts";
 import { ScriptEnforcement } from "../scriptEnforcement.ts";
 
 const { clearDependentScriptFields } = loadSource("lib/forms/scripts") as typeof import("./scripts.ts");

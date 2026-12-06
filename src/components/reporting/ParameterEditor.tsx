@@ -1,5 +1,5 @@
 import { useTranslation } from "@/i18n";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/shared/ui/button";
 import { DataType, DefaultKind, FilterControl, type DatasetSnapshot, type Parameter } from "@/lib/reporting/contracts";
 import { replaceAt, scalarDraft } from "@/lib/reporting/designer";
 import { scalarText } from "@/lib/reporting/runtime";

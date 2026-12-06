@@ -3,13 +3,13 @@ import type { InventoryColumnTarget, InventoryDocumentTable } from "@/lib/invent
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Hint } from "@/components/ui/hint";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Hint } from "@/shared/ui/hint";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
-import { registerUnsavedDiscardHandler } from "@/lib/unsaved";
+import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { InventoryQuantityType, type InventoryLocationRequest, type InventoryPool, type InventoryTable } from "@/lib/inventory";
 
 const displayColumns: string[] = [];

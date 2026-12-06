@@ -1,13 +1,13 @@
-import { keysFor } from "@/lib/keybindings";
-import { commandLineLabel, typedCommandValue, useCommandLine, type CommandLineAction } from "@/lib/commandLine";
+import { keysFor } from "@/shared/keybindings/keybindings";
+import { commandLineLabel, typedCommandValue, useCommandLine, type CommandLineAction } from "@/shared/keybindings/commandLine";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsLeft, ChevronsRight, FileText, MoreHorizontal, Pencil, Plus, Search, Table2, Trash2 } from "lucide-react";
 
 import { translate as tr } from "@/i18n";
-import { Button } from "@/components/ui/button";
-import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command";
-import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Button } from "@/shared/ui/button";
+import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/shared/ui/command";
+import { Input } from "@/shared/ui/input";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/shared/ui/sheet";
 
 export type RecordCommandGroup = "record" | "navigate" | "view" | "tabs" | "danger";
 

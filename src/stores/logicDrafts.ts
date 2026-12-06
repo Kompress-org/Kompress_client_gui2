@@ -1,4 +1,4 @@
-import { ScriptEnforcement } from "@/lib/protocolEnums";
+import { ScriptEnforcement } from "@/shared/utils/protocolEnums";
 import { create } from "zustand";
 
 export type LogicDraft = {

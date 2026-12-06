@@ -1,7 +1,7 @@
 import { useTranslation } from "@/i18n";
 import { DataType, PeriodBoundary, type DashboardDefinition, type ReportPeriod } from "@/lib/reporting/contracts";
 import { ChoiceOption, ChoiceField, EnumField, TextField } from "./EditorFields";
-import { Hint } from "@/components/ui/hint";
+import { Hint } from "@/shared/ui/hint";
 
 const PeriodMode = { None: 0, DateRange: 1, Accounting: 2, AsOf: 3 } as const;
 

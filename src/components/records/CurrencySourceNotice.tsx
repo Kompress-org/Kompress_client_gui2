@@ -1,7 +1,7 @@
-import { MessageDialog } from "@/components/layout/MessageDialog";
-import { Button } from "@/components/ui/button";
+import { MessageDialog } from "@/shared/layout/MessageDialog";
+import { Button } from "@/shared/ui/button";
 import { translate as tr } from "@/i18n";
-import { actionIn } from "@/lib/keybindings";
+import { actionIn } from "@/shared/keybindings/keybindings";
 
 type CurrencySourceNoticeProps = {
   notice: { source: string; currency: string; selected: string } | null;

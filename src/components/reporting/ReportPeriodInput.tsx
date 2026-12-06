@@ -1,16 +1,16 @@
-import { formatTemporal } from "@/lib/temporal";
+import { formatTemporal } from "@/shared/temporal/temporal";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { ChoiceField, ChoiceOption } from "./EditorFields";
-import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Label } from "@/shared/ui/label";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
 import { PERIOD_CLOSED, type AccountingPeriod } from "@/lib/accounting";
 import { DataType, PeriodBoundary, type ParameterBinding, type ReportPeriod } from "@/lib/reporting/contracts";
 import { inputScalar } from "@/lib/reporting/runtime";
 import { bindingText, CalendarUnit, calendarRange, offsetDate, rangeBindings, rangeUnit, readRange, shiftRange } from "@/lib/reporting/viewer";
-import { uiText } from "@/lib/uiText";
+import { uiText } from "@/shared/utils/uiText";
 
 type Props = { period: ReportPeriod; filters: ParameterBinding[]; periods: AccountingPeriod[]; loading: boolean; error: string; disabled: boolean; onChange: (bindings: ParameterBinding[]) => void; onValidityChange: (valid: boolean) => void };
 

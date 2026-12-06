@@ -1,19 +1,19 @@
-import { listAction } from "@/lib/keybindings";
+import { listAction } from "@/shared/keybindings/keybindings";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { translate as tr } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/api/tauri";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/shared/ui/sheet";
+import { Input } from "@/shared/ui/input";
+import { Button } from "@/shared/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
+import { Badge } from "@/shared/ui/badge";
 import { useWorkspace } from "@/stores/app";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsMobile } from "@/shared/utils/use-mobile";
 import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
 import { assessSearchHit, responseMatchesSearchHit } from "@/lib/forms/searchHit";
-import { uiText } from "@/lib/uiText";
+import { uiText } from "@/shared/utils/uiText";
 import { XIcon } from "lucide-react";
 
 const coarsePointer = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;

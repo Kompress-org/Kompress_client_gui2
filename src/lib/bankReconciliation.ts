@@ -1,4 +1,4 @@
-import type { Money } from "./money";
+import type { Money } from "@/shared/utils/money";
 export const SourceKind = { Payment: 1, Invoice: 2, Ledger: 3 } as const;
 export type SourceKind = typeof SourceKind[keyof typeof SourceKind];
 export const Flow = { Signed: 1, Incoming: 2, Outgoing: 3, DebitCredit: 4 } as const;

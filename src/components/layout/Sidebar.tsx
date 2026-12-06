@@ -1,25 +1,25 @@
 import { useCustomEshopAvailability } from "@/features/eshop/useCustomEshopAvailability";
 import { NavLink, useLocation, useMatch, useNavigate } from "react-router-dom";
-import { initials } from "@/lib/utils";
+import { initials } from "@/shared/utils/utils";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { ActiveConnection } from "@/features/connection_management/ActiveConnection";
 import { api, type Availability, type NavFacts } from "@/api/tauri";
 import { useEnabledModules, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { allModuleNavItems, type NavItem } from "@/components/layout/moduleNav";
-import { HiddenChip, type HiddenEntry } from "@/components/layout/HiddenChip";
+import { HiddenChip, type HiddenEntry } from "@/shared/layout/HiddenChip";
 import { moduleScope } from "@/lib/modules";
-import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Button } from "@/shared/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
 import { ProfileSelector } from "@/components/layout/ProfileSelector";
 import {
   Sidebar as SidebarRoot, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
   SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton,
   SidebarMenuItem, SidebarRail, useSidebar,
-} from "@/components/ui/sidebar";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+} from "@/shared/ui/sidebar";
+import { Avatar, AvatarFallback } from "@/shared/ui/avatar";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@/shared/ui/dropdown-menu";
 import {
   House, Table2, Database, FileInput, FileOutput, Files, History, Printer,
   ShieldCheck, SlidersHorizontal, TableProperties, Workflow, ListChecks, ChartNoAxesCombined, ServerCog, CircleAlert,
@@ -35,7 +35,7 @@ import {
   STRUCT_PROFILE,
   STRUCT_VALIDATION,
 } from "@/lib/authz";
-import { confirmDiscardUnsavedChanges, confirmDiscardWorkspaceChanges } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges, confirmDiscardWorkspaceChanges } from "@/shared/utils/unsaved";
 import { useTranslation } from "@/i18n";
 
 const primary: NavItem[] = [

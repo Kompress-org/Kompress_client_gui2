@@ -1,8 +1,8 @@
 import { useTranslation } from "@/i18n";
 import { PERIOD_OPEN, type AccountingPeriod } from "@/lib/accounting";
 import { accountingRangeLabel } from "@/lib/accountingWorkspace";
-import { Badge } from "@/components/ui/badge";
-import { Hint } from "@/components/ui/hint";
+import { Badge } from "@/shared/ui/badge";
+import { Hint } from "@/shared/ui/hint";
 
 export function ProfileAccountingPeriod({ period, approved = false }: { period: AccountingPeriod; approved?: boolean }) {
   const { t, language } = useTranslation();

@@ -1,4 +1,4 @@
-import { isCanonicalDate } from "../temporal.ts";
+import { isCanonicalDate } from "../../shared/temporal/temporal.ts";
 import type { DatasetDefinition, ViewPeriod } from "./contracts.ts";
 
 export function validViewPeriod(period: ViewPeriod): boolean {

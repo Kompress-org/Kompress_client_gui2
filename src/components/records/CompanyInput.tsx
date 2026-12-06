@@ -1,12 +1,12 @@
-import { actionIn, listAction } from "@/lib/keybindings";
+import { actionIn, listAction } from "@/shared/keybindings/keybindings";
 import { translate as uiMessage } from "@/i18n";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api } from "@/api/tauri";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { Button } from "@/components/ui/button";
-import { Hint } from "@/components/ui/hint";
-import { LoadingStatus } from "@/components/layout/LoadingStatus";
+import { Input } from "@/shared/ui/input";
+import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
+import { Button } from "@/shared/ui/button";
+import { Hint } from "@/shared/ui/hint";
+import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { moduleScope } from "@/lib/modules";

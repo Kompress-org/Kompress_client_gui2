@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { useTranslation, translateError } from "@/i18n";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Textarea } from "@/shared/ui/textarea";
 import { DataType, NumberFormat, type DatasetDefinition } from "@/lib/reporting/contracts";
 import { newColumn, newParameter, nextKey, replaceAt } from "@/lib/reporting/designer";
 import { Aggregate, Comparison, guidedSql, readGuidedQuery, type GuidedQuery } from "@/lib/reporting/guidedQuery";
@@ -11,8 +11,8 @@ import { tableQuery } from "@/lib/reporting/queryColumns";
 import { ParameterEditor } from "./ParameterEditor";
 import { ViewPeriodSettings } from "./ViewPeriodSettings";
 import { EditorSection, ChoiceOption, ChoiceField, EnumField, TextField } from "./EditorFields";
-import { Hint } from "@/components/ui/hint";
-import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
+import { Hint } from "@/shared/ui/hint";
+import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
 
 type CatalogColumn = { name: string; field_type: string; currency?: string };
 type CatalogTable = { name: string; columns: CatalogColumn[] };

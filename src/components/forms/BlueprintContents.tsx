@@ -1,11 +1,11 @@
-import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { translate as tr } from "@/i18n";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@/shared/ui/badge";
 import { ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Hint } from "@/components/ui/hint";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/shared/ui/button";
+import { Hint } from "@/shared/ui/hint";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { blueprintContents, blueprintContentRows, blueprintValidationRules, type BlueprintContentKind, type BlueprintContentRow } from "@/lib/blueprintContents";
 import { blueprintTableStatus, type BlueprintCreatedTable, type BlueprintSource } from "@/lib/blueprintDraft";
 import type { BlueprintImportTableStatus } from "@/lib/blueprintImportPlan";

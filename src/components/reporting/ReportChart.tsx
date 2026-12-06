@@ -1,9 +1,9 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { getDateOrder, subscribeDateOrder } from "@/lib/temporal";
+import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { translateError, useTranslation } from "@/i18n";
 import { buildReportChart, chartRowIndex, defaultChartTheme, reportChartMinimumSize, type ChartTheme } from "@/lib/reporting/charts";
 import type { DatasetDefinition, Panel, QueryResult } from "@/lib/reporting/contracts";
-import { cn } from "@/lib/utils";
+import { cn } from "@/shared/utils/utils";
 
 type Props = {
   panel: Panel;

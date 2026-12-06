@@ -1,8 +1,8 @@
 import { invoke as rawInvoke } from "@tauri-apps/api/core";
 import { beginRequest } from "./context";
 import { createConnectionOpener, switchSavedConnection } from "./workflow";
-import { confirmLeaveWorkspace, discardWorkspaceChanges } from "@/lib/unsaved";
-import { waitForWindowTheme } from "@/lib/theme";
+import { confirmLeaveWorkspace, discardWorkspaceChanges } from "@/shared/utils/unsaved";
+import { waitForWindowTheme } from "@/shared/theme/theme";
 import type { AuthSession } from "@/api/tauri";
 async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const request = beginRequest();

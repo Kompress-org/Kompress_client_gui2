@@ -1,5 +1,5 @@
 import { AccountNumber } from "@/components/accounting/AccountNumber";
-import { formatTemporal } from "@/lib/temporal";
+import { formatTemporal } from "@/shared/temporal/temporal";
 import { useEffect, useState } from "react";
 import { ArrowDownUp, X } from "lucide-react";
 import { api } from "@/api/tauri";
@@ -7,19 +7,19 @@ import { useTranslation, translateError, translateAccountingDescription } from "
 import { journalSideLabel, normalizeJournalResponse, type JournalPreview } from "@/lib/forms/journalPreview";
 import { accountContains, isBalanced, journalSources, type AccountingSourceRecord } from "@/lib/accountingWorkspace";
 import type { AccountingPeriod, JournalSummary } from "@/lib/accounting";
-import { amountOf } from "@/lib/money";
+import { amountOf } from "@/shared/utils/money";
 import { permitsTable } from "@/lib/authz";
 import { useAuth } from "@/stores/app";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { uiText } from "@/lib/uiText";
-import { uiTable } from "@/lib/uiTable";
-import { RefreshButton } from "@/components/layout/RefreshButton";
-import { LoadingStatus } from "@/components/layout/LoadingStatus";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
+import { uiText } from "@/shared/utils/uiText";
+import { uiTable } from "@/shared/utils/uiTable";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
+import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 
 const PAGE_SIZE = 25;
 type JournalFilter = "all" | "open" | "unbalanced" | "closed" | "closing";

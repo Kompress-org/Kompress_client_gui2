@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadSource } from "../../test/loadSource.ts";
+import { loadSource } from "../../shared/test/loadSource.ts";
 import { LinkMode } from "../linkMode.ts";
 import type { ColumnInfo, ColumnValidationRules, ScriptInputKind } from "../../api/tauri.ts";
 import type { FieldDefinition } from "./state.ts";

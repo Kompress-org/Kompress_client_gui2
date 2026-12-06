@@ -3,15 +3,15 @@ import { useTranslation } from "@/i18n";
 import { BalanceSheetSection } from "./BalanceSheetSection";
 import { TrialBalanceSection } from "./TrialBalanceSection";
 import { ReportIssue, StatementClass, isZeroReportAmount, type FinancialReportBundle } from "@/lib/financialReports";
-import { uiTable } from "@/lib/uiTable";
-import { amountOf, type Money } from "@/lib/money";
-import { uiText } from "@/lib/uiText";
-import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
-import { TabsContent } from "@/components/ui/tabs";
-import { TableCell, TableRow } from "@/components/ui/table";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Hint } from "@/components/ui/hint";
+import { uiTable } from "@/shared/utils/uiTable";
+import { amountOf, type Money } from "@/shared/utils/money";
+import { uiText } from "@/shared/utils/uiText";
+import { SectionSwitcher } from "@/shared/layout/SectionSwitcher";
+import { TabsContent } from "@/shared/ui/tabs";
+import { TableCell, TableRow } from "@/shared/ui/table";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { Hint } from "@/shared/ui/hint";
 
 export type ReportView = "balance" | "trial" | "profit";
 type Props = {

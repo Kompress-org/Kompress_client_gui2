@@ -1,8 +1,8 @@
 import { translate as tr } from "@/i18n";
 import { PricingFieldRole, type PricingBinding, type PricingSource, type PricingTable } from "@/lib/pricing";
 import { PricingRulesEditor } from "@/components/pricing/PricingRulesEditor";
-import { Button } from "@/components/ui/button";
-import { Hint } from "@/components/ui/hint";
+import { Button } from "@/shared/ui/button";
+import { Hint } from "@/shared/ui/hint";
 
 const roleLabels: Record<PricingFieldRole, string> = {
   [PricingFieldRole.Item]: "pricing-role-item", [PricingFieldRole.Customer]: "pricing-role-customer", [PricingFieldRole.Quantity]: "pricing-role-quantity",

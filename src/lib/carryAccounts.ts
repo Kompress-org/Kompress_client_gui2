@@ -1,5 +1,5 @@
 import type { AccountingPeriod } from "./accounting";
-import type { Money } from "./money";
+import type { Money } from "@/shared/utils/money";
 
 export type CarryRecord = { id: string; revision: number; data: Record<string, string> };
 export const CarryStatus = { Closed: 1, LeftOut: 2, NotCovered: 3, ProfitLoss: 4, Conflict: 5, CarriedDirectly: 6 } as const;

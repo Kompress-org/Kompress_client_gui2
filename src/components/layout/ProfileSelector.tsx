@@ -2,11 +2,11 @@ import { prefetchProfileMetadata } from "@/lib/forms/recordPrefetch";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useCallback, useEffect } from "react";
 import { toast } from "sonner";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
-import { returnFocusToKeymap } from "@/lib/keybindings";
+import { returnFocusToKeymap } from "@/shared/keybindings/keybindings";
 import { translateError, useTranslation } from "@/i18n";
-import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { workspaceSharedProfile } from "@/lib/workspaceCache";
 import { useWorkspace } from "@/stores/app";
 

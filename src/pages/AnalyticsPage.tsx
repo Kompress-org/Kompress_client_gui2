@@ -1,24 +1,24 @@
-import { PageLayout } from "@/components/layout/PageLayout";
-import { moneyRoundingLabel, parseMoneyRounding } from "@/lib/protocolEnums";
+import { PageLayout } from "@/shared/layout/PageLayout";
+import { moneyRoundingLabel, parseMoneyRounding } from "@/shared/utils/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { cellText } from "@/lib/reporting/contracts";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Button } from "@/shared/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Textarea } from "@/shared/ui/textarea";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { Alert, AlertDescription } from "@/shared/ui/alert";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
+import { Badge } from "@/shared/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { Separator } from "@/shared/ui/separator";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
 import { Copy, Check, ChevronDown, Database, Search, Sparkles } from "lucide-react";
-import { uiText } from "@/lib/uiText";
-import { Hint } from "@/components/ui/hint";
+import { uiText } from "@/shared/utils/uiText";
+import { Hint } from "@/shared/ui/hint";
 
 // ── mirrors web/src/pages/analytics/loader.rs helpers ───────────────────────
 function quoteIdentifier(identifier: string): string {

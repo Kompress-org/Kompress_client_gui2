@@ -1,15 +1,15 @@
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageLayout } from "@/shared/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useState } from "react";
 import { api } from "@/api/tauri";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Hint } from "@/components/ui/hint";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { Button } from "@/shared/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Hint } from "@/shared/ui/hint";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { Alert, AlertDescription } from "@/shared/ui/alert";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { PageHeader } from "@/shared/layout/PageHeader";
 
 export default function ChangePasswordPage() {
   const [current, setCurrent] = useState("");

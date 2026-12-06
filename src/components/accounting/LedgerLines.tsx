@@ -2,7 +2,7 @@ import { AccountNumber } from "@/components/accounting/AccountNumber";
 import type { ReactNode } from "react";
 import { translate as tr } from "@/i18n";
 import type { JournalSide } from "@/lib/forms/journalPreview";
-import { uiTable } from "@/lib/uiTable";
+import { uiTable } from "@/shared/utils/uiTable";
 
 export type LedgerLine = {
   key: string;

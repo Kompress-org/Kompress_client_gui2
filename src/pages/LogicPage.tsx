@@ -1,8 +1,8 @@
-import { useDeferredLoading } from "@/hooks/useDeferredLoading";
+import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
 import { fetchTableMetadata, peekTableMetadata } from "@/lib/forms/recordPrefetch";
 import { translateSystemMessage } from "@/i18n";
-import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
-import { CatalogFeature, supportsCatalogFeature, ScriptEnforcement, parseScriptEnforcement } from "@/lib/protocolEnums";
+import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
+import { CatalogFeature, supportsCatalogFeature, ScriptEnforcement, parseScriptEnforcement } from "@/shared/utils/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -16,21 +16,21 @@ import { useLogicDrafts, logicDraft, type LogicDraft } from "@/stores/logicDraft
 import { useAuth, useWorkspace } from "@/stores/app";
 import { formScriptsFromResponse, type FormTableScript } from "@/lib/forms/scripts";
 import { diagnoseSteel, type SteelColumn } from "@/lib/forms/steelEditor";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
+import { Button } from "@/shared/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { Badge } from "@/shared/ui/badge";
+import { Separator } from "@/shared/ui/separator";
 import { Code2, FileCode, Plus, SearchX } from "lucide-react";
-import { uiText } from "@/lib/uiText";
-import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Hint } from "@/components/ui/hint";
-import { RefreshButton } from "@/components/layout/RefreshButton";
-import { LoadingStatus } from "@/components/layout/LoadingStatus";
+import { uiText } from "@/shared/utils/uiText";
+import { ConfirmDialog } from "@/shared/layout/ConfirmDialog";
+import { PageHeader } from "@/shared/layout/PageHeader";
+import { Hint } from "@/shared/ui/hint";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
+import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 
 type EditorColumn = SteelColumn;
 

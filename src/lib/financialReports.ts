@@ -1,5 +1,5 @@
 import { PERIOD_OPEN, PERIOD_CLOSED, type AccountingPeriod, type TrialBalance } from "./accounting.ts";
-import type { Money } from "./money.ts";
+import type { Money } from "../shared/utils/money.ts";
 
 export const ReportBasis = { Posted: 1, BeforeClosing: 2, IncludeOpen: 3 } as const;
 export type ReportBasis = typeof ReportBasis[keyof typeof ReportBasis];

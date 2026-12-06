@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
-import { loadSource } from "../test/loadSource.ts";
+import { loadSource } from "../shared/test/loadSource.ts";
 
 const { carryAccountsMode, parseModuleConfiguration, ModuleRole, moduleScope, selectModule } = loadSource("lib/modules") as typeof import("./modules.ts");
 const { accountingView, accountingLocation } = loadSource("lib/accountingWorkspace") as typeof import("./accountingWorkspace.ts");

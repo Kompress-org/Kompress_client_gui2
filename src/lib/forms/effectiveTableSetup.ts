@@ -1,4 +1,4 @@
-import { ManagedTableKind, parseManagedTableKind } from "../protocolEnums.ts";
+import { ManagedTableKind, parseManagedTableKind } from "../../shared/utils/protocolEnums.ts";
 
 export type SetupSourceState = "available" | "unavailable" | "malformed" | "not-found";
 

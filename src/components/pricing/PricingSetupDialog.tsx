@@ -4,11 +4,11 @@ import { usePricingCatalog } from "@/hooks/usePricingCatalog";
 import type { CreatedPricingTables, PricingTable } from "@/lib/pricing";
 import { ManualPrice, MissingPrice, saleChoices, saleTables, setupIssue, type SetupColumn } from "@/lib/pricingSetup";
 import { setUpPricing } from "@/lib/pricingSetupRecords";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { LoadingStatus } from "@/components/layout/LoadingStatus";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { Button } from "@/shared/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 
 const NONE = "none";
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import type * as SingleEntry from "./singleEntryAccounting.ts";
-import { loadSource } from "../test/loadSource.ts";
+import { loadSource } from "../shared/test/loadSource.ts";
 const singleEntry = loadSource("lib/singleEntryAccounting.ts") as typeof SingleEntry;
 
 const cash = { target: singleEntry.LineTarget.CashAccount, item_id: "2", transfer_reference: "", category_id: "", amount_accounting: { amount: "100.01", currency: "EUR" }, amount: null, quantity: "" } as const;

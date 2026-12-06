@@ -1,5 +1,5 @@
 import type { InputHTMLAttributes } from "react";
-import { temporalInputType } from "../temporal.ts";
+import { temporalInputType } from "../../shared/temporal/temporal.ts";
 import { semanticKindFor } from "./semantics.ts";
 import type { FieldDefinition } from "./state.ts";
 

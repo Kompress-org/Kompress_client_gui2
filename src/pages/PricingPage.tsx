@@ -7,17 +7,17 @@ import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { moduleScope, PRICING_MODULE } from "@/lib/modules";
 import type { PricingBinding, PricingSetup, PricingTable } from "@/lib/pricing";
 import { canManage, STRUCT_TABLE } from "@/lib/authz";
-import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { PricingCard } from "@/components/pricing/PricingCard";
 import { PricingSetupDialog } from "@/components/pricing/PricingSetupDialog";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
-import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { RefreshButton } from "@/components/layout/RefreshButton";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Hint } from "@/components/ui/hint";
+import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
+import { PageHeader } from "@/shared/layout/PageHeader";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Alert, AlertDescription } from "@/shared/ui/alert";
+import { Button } from "@/shared/ui/button";
+import { Hint } from "@/shared/ui/hint";
 
 const configurationLabels: Record<string, string> = {
   price_lists: "pricing-lists", sources: "pricing-sources", price_links: "pricing-bindings",

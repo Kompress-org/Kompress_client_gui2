@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { api, DEFAULT_TEXT_PDF_LAYOUT, type TextPdfLayout } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 
 /** Real paper sizes in millimetres, portrait. */
 const PAPER_MM = { a4: [210, 297], letter: [215.9, 279.4] } as const;

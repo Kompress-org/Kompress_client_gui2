@@ -2,12 +2,12 @@ import { prefetchTableMetadata, prefetchTableOpen } from "@/lib/forms/recordPref
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
-import { returnFocusToKeymap } from "@/lib/keybindings";
+import { returnFocusToKeymap } from "@/shared/keybindings/keybindings";
 import { translateError, useTranslation } from "@/i18n";
 import { tableProfile, profileMetadataError } from "@/lib/forms/tableTarget";
-import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { workspaceTableName } from "@/lib/workspaceCache";
 import { useWorkspace } from "@/stores/app";
 

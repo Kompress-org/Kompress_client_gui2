@@ -1,5 +1,5 @@
-import { formatTemporal, isCanonicalDate } from "./temporal.ts";
-import { shiftCalendarDay, shiftCalendarMonth } from "./temporalCalendar.ts";
+import { formatTemporal, isCanonicalDate } from "../shared/temporal/temporal.ts";
+import { shiftCalendarDay, shiftCalendarMonth } from "../shared/temporal/temporalCalendar.ts";
 import { PERIOD_YEAR, PERIOD_MONTH, PERIOD_PARTIAL, type AccountingPeriod } from "./accounting.ts";
 import { normalizeRecordId } from "./forms/openExactRecord.ts";
 

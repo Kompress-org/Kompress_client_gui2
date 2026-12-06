@@ -3,12 +3,12 @@ import { translate as tr } from "@/i18n";
 import type { LedgerPostingDefinition } from "@/api/tauri";
 import type { LedgerTarget, LedgerTargetTable, ProjectionLink } from "@/lib/linkProjections";
 import { X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Button } from "@/shared/ui/button";
+import { Checkbox } from "@/shared/ui/checkbox";
+import { Label } from "@/shared/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/shared/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 
 /** Column types whose value can post into a ledger. */
 export const POSTABLE_TYPES = new Set(["int", "bigint", "numeric", "money", "boolean", "text"]);

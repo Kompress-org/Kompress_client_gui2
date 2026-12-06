@@ -3,7 +3,7 @@ import test from "node:test";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
-import { loadSource } from "../test/loadSource.ts";
+import { loadSource } from "../shared/test/loadSource.ts";
 import type { CashAccount, FormLine, Obligation, Workspace, Period, PostingLine } from "./singleEntryAccounting";
 
 const require = createRequire(import.meta.url);
@@ -11,7 +11,7 @@ const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const { SingleEntryEditor } = loadSource("components/modules/SingleEntryEditor.tsx") as typeof import("../components/modules/SingleEntryEditor");
 const { SingleEntryComparativesEditor } = loadSource("components/accounting/SingleEntryComparativesEditor.tsx") as typeof import("../components/accounting/SingleEntryComparativesEditor");
-const { configureDateOrder } = loadSource("lib/temporal.ts") as typeof import("./temporal");
+const { configureDateOrder } = loadSource("shared/temporal/temporal.ts") as typeof import("../shared/temporal/temporal");
 const period: Period = { id: "1", starts_on: "2026-01-01", ends_on: "2026-12-31", state: 1, closed_at: "" };
 const obligation: Obligation = { id: "2", revision: "3", kind: 1, class_id: "9", document_number: "2025/1", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2026-11-01", description: "Opening loan", currency: "USD", outstanding: { amount: "100", currency: "USD" }, outstanding_accounting: { amount: "90", currency: "EUR" }, source: null, line_id: "15" };
 const payable: Obligation = { ...obligation, id: "4", kind: 2, class_id: "10", document_number: "SUPPLIER/2", counterparty: "Supplier", currency: "EUR", outstanding: { amount: "100", currency: "EUR" }, line_id: "" };

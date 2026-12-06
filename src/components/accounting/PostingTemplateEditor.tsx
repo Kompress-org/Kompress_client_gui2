@@ -8,12 +8,12 @@ import { blankEditorTemplate, editorIssue, emptyEditorLine, type EditorAmount, t
 import { createTemplate, loadEditableTemplate } from "@/lib/postingTemplateRecords";
 import { moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { AccountNumberInput } from "@/components/records/AccountNumberInput";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { LoadingStatus } from "@/components/layout/LoadingStatus";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { Button } from "@/shared/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
+import { Input } from "@/shared/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 
 const BLANK = "blank";
 const SIDES: PostingSide[] = ["debit", "credit"];

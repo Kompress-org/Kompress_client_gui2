@@ -1,5 +1,5 @@
-import { formatTemporal, isCanonicalDate } from "../temporal.ts";
-import { calendarToday, calendarYearStart, shiftCalendarMonth } from "../temporalCalendar.ts";
+import { formatTemporal, isCanonicalDate } from "../../shared/temporal/temporal.ts";
+import { calendarToday, calendarYearStart, shiftCalendarMonth } from "../../shared/temporal/temporalCalendar.ts";
 import { DataType, DefaultKind, cellText, type ActionBinding, type Cell, type DashboardDefinition, type Parameter, type ParameterBinding, type ParameterChoice, type QueryResult, type Scalar } from "./contracts.ts";
 
 export function scalarText(scalar: Scalar): string {

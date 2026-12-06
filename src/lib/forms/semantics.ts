@@ -1,5 +1,5 @@
-import { isCanonicalDate } from "../temporal.ts";
-import { calendarDate, calendarDayOfYear } from "../temporalCalendar.ts";
+import { isCanonicalDate } from "../../shared/temporal/temporal.ts";
+import { calendarDate, calendarDayOfYear } from "../../shared/temporal/temporalCalendar.ts";
 import { getLanguage, translate as tr } from "@/i18n";
 // Port of `client/src/pages/forms/state.rs` (ClientFieldSemantic) +
 // `client/src/pages/forms/decimal.rs` + `client/src/pages/forms/phone.rs` +

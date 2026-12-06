@@ -1,4 +1,4 @@
-import type { Money } from "./money";
+import type { Money } from "@/shared/utils/money";
 export const PERIOD_OPEN = 1;
 export const PERIOD_CLOSED = 2;
 export const PERIOD_MONTH = 1;

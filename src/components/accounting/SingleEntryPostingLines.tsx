@@ -1,12 +1,12 @@
-import { amountOf, moneyIn, type Money } from "@/lib/money";
+import { amountOf, moneyIn, type Money } from "@/shared/utils/money";
 import { useEffect, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr } from "@/i18n";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
 import { LineTarget, type PostingLine, type Workspace } from "@/lib/singleEntryAccounting";
 import { lineCurrency, newLine, selectedChoice } from "@/lib/singleEntryDrafts";
-import { Hint } from "@/components/ui/hint";
+import { Hint } from "@/shared/ui/hint";
 
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
 

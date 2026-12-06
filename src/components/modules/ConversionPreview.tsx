@@ -1,15 +1,15 @@
-import { formatTemporal, isCanonicalDate } from "@/lib/temporal";
+import { formatTemporal, isCanonicalDate } from "@/shared/temporal/temporal";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { defaultRateSelection, exchangeRateSelection, type ConversionPreviewResult } from "@/lib/currencyConversion";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Hint } from "@/components/ui/hint";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Alert, AlertDescription } from "@/shared/ui/alert";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Button } from "@/shared/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Hint } from "@/shared/ui/hint";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
 import { RateSelectionFields } from "./RateSelectionFields";
 import { ConversionEvidence } from "./ConversionEvidence";
 

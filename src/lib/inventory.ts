@@ -1,4 +1,4 @@
-import type { Money } from "./money";
+import type { Money } from "@/shared/utils/money";
 export type InventoryColumnTarget = { record: { table_id: string; row_id: string }; column_id: string };
 export enum InventoryTimeKind { Date = 1, Instant = 2 }
 export enum InventoryOpeningMode { CreateQuantity = 1, AttachExisting = 2 }

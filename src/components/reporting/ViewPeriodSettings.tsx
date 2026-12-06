@@ -3,7 +3,7 @@ import { api } from "@/api/tauri";
 import { useTranslation, translateError } from "@/i18n";
 import type { DatasetDefinition } from "@/lib/reporting/contracts";
 import { ChoiceField, ChoiceOption, ToggleField } from "./EditorFields";
-import { Hint } from "@/components/ui/hint";
+import { Hint } from "@/shared/ui/hint";
 
 type DateTable = { name: string; columns: { name: string; field_type: string }[] };
 

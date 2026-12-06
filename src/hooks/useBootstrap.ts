@@ -1,9 +1,9 @@
-import { configureDateOrder } from "@/lib/temporal";
+import { configureDateOrder } from "@/shared/temporal/temporal";
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { api } from "@/api/tauri";
-import { loadTheme } from "@/lib/theme";
+import { loadTheme } from "@/shared/theme/theme";
 import { themeFromSettings } from "@/lib/settings/config";
 
 export function useBootstrap() {

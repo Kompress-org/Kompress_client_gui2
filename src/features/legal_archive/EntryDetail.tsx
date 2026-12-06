@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { translate as tr, useTranslation } from "@/i18n";
-import { formatLocalDateTime, formatTemporal } from "@/lib/temporal";
-import { Button } from "@/components/ui/button";
+import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
+import { Button } from "@/shared/ui/button";
 import type { Entry } from "./api";
 
 const textual = (mediaType: string) => mediaType.startsWith("text/") || mediaType.endsWith("/xml") || mediaType.endsWith("+xml");

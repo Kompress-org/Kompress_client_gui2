@@ -1,18 +1,18 @@
 import { translate as uiMessage } from "../../i18n";
-import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
 import { X } from "lucide-react";
-import { mappingStyles } from "@/lib/mappingStyles";
+import { mappingStyles } from "@/shared/utils/mappingStyles";
 import { useState } from "react";
 import { translate as tr } from "@/i18n";
-import { showErrorDialog } from "@/lib/errorDialog";
-import { Badge } from "@/components/ui/badge";
-import { Hint } from "@/components/ui/hint";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { showErrorDialog } from "@/shared/utils/errorDialog";
+import { Badge } from "@/shared/ui/badge";
+import { Hint } from "@/shared/ui/hint";
+import { Button } from "@/shared/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Checkbox } from "@/shared/ui/checkbox";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import {
   buildInvoiceTemplateMapping,
   createSourceMappedInvoiceDraft,

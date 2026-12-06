@@ -3,14 +3,14 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Hint } from "@/components/ui/hint";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Separator } from "@/components/ui/separator";
+import { Button } from "@/shared/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Hint } from "@/shared/ui/hint";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { Alert, AlertDescription } from "@/shared/ui/alert";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Separator } from "@/shared/ui/separator";
 import { useTranslation } from "@/i18n";
 
 export default function RegisterPage() {

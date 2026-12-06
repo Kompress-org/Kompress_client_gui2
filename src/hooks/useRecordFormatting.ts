@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
-import { formatFieldValue, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
+import { formatFieldValue, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 
 export function useRecordFormatting(profile: string) {
   const session = useWorkspaceSession();

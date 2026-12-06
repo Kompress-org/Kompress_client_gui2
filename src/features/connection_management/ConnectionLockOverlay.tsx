@@ -3,9 +3,9 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { LoaderCircle } from "lucide-react";
 
 import type { AuthSession } from "@/api/tauri";
-import { FeedbackAlert } from "@/components/layout/FeedbackAlert";
-import { Button } from "@/components/ui/button";
-import { Hint } from "@/components/ui/hint";
+import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { Button } from "@/shared/ui/button";
+import { Hint } from "@/shared/ui/hint";
 import { useTranslation } from "@/i18n";
 import LoginPage from "@/pages/LoginPage";
 import { useConnection } from "@/stores/app";

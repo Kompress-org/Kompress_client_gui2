@@ -1,9 +1,9 @@
-import { ToolbarField } from "@/components/layout/Toolbar";
+import { ToolbarField } from "@/shared/layout/Toolbar";
 import { useEffect, useId, useState } from "react";
 import { useTranslation, translateError } from "@/i18n";
-import { Input } from "@/components/ui/input";
+import { Input } from "@/shared/ui/input";
 import { ChoiceField, ChoiceOption } from "./EditorFields";
-import { Label } from "@/components/ui/label";
+import { Label } from "@/shared/ui/label";
 import { DataType, FilterControl, type Parameter, type ParameterChoice, type Scalar } from "@/lib/reporting/contracts";
 import { inputScalar, scalarText } from "@/lib/reporting/runtime";
 

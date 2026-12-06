@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "@/api/tauri";
-import { guideSurface, subscribeGuideSurface, type GuideSurface } from "@/lib/keybindings";
+import { guideSurface, subscribeGuideSurface, type GuideSurface } from "@/shared/keybindings/keybindings";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { useAiHelper } from "@/features/ai_helper/store";
 

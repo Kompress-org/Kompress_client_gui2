@@ -3,17 +3,17 @@ import { api } from "@/api/tauri";
 import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { useWorkspace } from "@/stores/app";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
-import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
+import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { loadCashRounding, paidColumns, roundingData, sameRounding, saveCashRounding,
   type CashRoundingDraft, type CashRoundingSetup } from "@/lib/forms/cashRounding";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Hint } from "@/components/ui/hint";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Hint } from "@/shared/ui/hint";
+import { Checkbox } from "@/shared/ui/checkbox";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 
 function message(cause: unknown): string {
   return cause instanceof Error && cause.message.startsWith("cash-rounding-") ? tr(cause.message) : translateError(cause);

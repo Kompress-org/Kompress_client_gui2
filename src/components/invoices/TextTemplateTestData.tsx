@@ -1,8 +1,8 @@
 import { useId, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import type { TextTemplateOutline } from "@/api/tauri";
 import { translate as tr } from "@/i18n";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
 
 type Props = {
   outline: TextTemplateOutline;

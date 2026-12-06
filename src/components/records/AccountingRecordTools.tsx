@@ -8,12 +8,12 @@ import { accountingLocation, isBalanced, journalSources, periodLabel, profilePer
 import { openAccountingRecords } from "@/lib/accountingNavigation";
 import { normalizeJournalResponse, type JournalPreview } from "@/lib/forms/journalPreview";
 import { useAuth } from "@/stores/app";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Button } from "@/components/ui/button";
-import { uiText } from "@/lib/uiText";
-import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
-import { LoadingStatus } from "@/components/layout/LoadingStatus";
+import { Alert, AlertDescription } from "@/shared/ui/alert";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Button } from "@/shared/ui/button";
+import { uiText } from "@/shared/utils/uiText";
+import { ConfirmDialog } from "@/shared/layout/ConfirmDialog";
+import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 
 type Action = { kind: "close-journal" } | { kind: "reopen-journal" };
 

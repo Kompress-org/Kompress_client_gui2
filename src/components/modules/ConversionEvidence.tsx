@@ -1,4 +1,4 @@
-import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
 import { translate as tr } from "@/i18n";
 import { moduleLabel } from "./ModuleSettings";
 

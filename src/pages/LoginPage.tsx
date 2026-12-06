@@ -11,17 +11,17 @@ import { ServerPicker } from "@/features/connection_management/ServerPicker";
 import { openSavedConnection } from "@/features/connection_management/workflow";
 import { twoFactor, type CodeKind } from "@/features/two_factor/api";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Hint } from "@/components/ui/hint";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
-import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
+import { Button } from "@/shared/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Hint } from "@/shared/ui/hint";
+import { Checkbox } from "@/shared/ui/checkbox";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { ConfirmDialog } from "@/shared/layout/ConfirmDialog";
 import { useTranslation } from "@/i18n";
 import { ChevronDown, Eye, EyeOff, LoaderCircle } from "lucide-react";
-import { RefreshButton } from "@/components/layout/RefreshButton";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 
 /** Signing back in over the mounted app, so the session goes back to it instead of a new page. */
 type ResumeSignIn = {

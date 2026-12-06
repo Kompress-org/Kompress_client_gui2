@@ -13,14 +13,14 @@ import { InventoryBindingEditor, inventoryDocumentLabels, newInventoryBinding } 
 import { InventoryLocationSetup } from "@/components/modules/InventoryLocationSetup";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
-import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Hint } from "@/components/ui/hint";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { formatTemporal } from "@/lib/temporal";
-import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
+import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
+import { PageHeader } from "@/shared/layout/PageHeader";
+import { Hint } from "@/shared/ui/hint";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { formatTemporal } from "@/shared/temporal/temporal";
+import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import {
   InventoryWarningTargetRole, InventoryWarningTargetAvailability, InventoryRefreshState, InventoryAccountingState, InventoryCorrectionMode, InventoryEntryKind, InventoryFinality, InventoryMovementKind,
   InventoryOpeningAccounting, InventoryOperationKind, InventoryOperationState, InventoryTimeKind, InventoryQuantityType,

@@ -1,6 +1,6 @@
 import { translate as tr } from "../i18n";
-import type { Money } from "./money";
-import { isCanonicalDate } from "./temporalCalendar.ts";
+import type { Money } from "@/shared/utils/money";
+import { isCanonicalDate } from "../shared/temporal/temporalCalendar.ts";
 
 export const RateDateRule = { PreviousPublication: 1, OnOrBefore: 2, SpecificDate: 3 } as const;
 export type RateDateRule = typeof RateDateRule[keyof typeof RateDateRule];

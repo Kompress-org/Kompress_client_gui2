@@ -6,11 +6,11 @@ import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { formScriptsFromResponse } from "@/lib/forms/scripts";
 import type { FieldDefinition } from "@/lib/forms/state";
 import type { BankBinding, BankEntry, BankTable, SourceBinding } from "@/lib/bankReconciliation";
-import { temporalInputType } from "@/lib/temporal";
+import { temporalInputType } from "@/shared/temporal/temporal";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
+import { Input } from "@/shared/ui/input";
+import { Button } from "@/shared/ui/button";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 
 export function BankRecordDraft({ profile, binding, source, table, entry, amount, onSaved, onCancel, onBusy }: {
   profile: string; binding: BankBinding; source: SourceBinding; table: BankTable; entry: BankEntry; amount: string;

@@ -1,8 +1,8 @@
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@/shared/ui/badge";
 import { translate as tr } from "@/i18n";
-import { aggregateOperationLabel, ledgerEffectOperationLabel } from "@/lib/protocolEnums";
+import { aggregateOperationLabel, ledgerEffectOperationLabel } from "@/shared/utils/protocolEnums";
 import type { FormScriptDependency, FormTableScript } from "@/lib/forms/scripts";
-import { uiText } from "@/lib/uiText";
+import { uiText } from "@/shared/utils/uiText";
 
 function dependencyLabel(dependency: FormScriptDependency): string {
   if (dependency.kind.kind === "columnAccess") return tr("ui-value1-column", { value1: dependency.targetTable ? `${dependency.targetTable}.` : "", column: dependency.kind.column });

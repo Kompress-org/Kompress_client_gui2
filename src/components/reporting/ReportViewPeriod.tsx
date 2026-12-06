@@ -1,14 +1,14 @@
 import { useId, useState, useSyncExternalStore } from "react";
 import { CalendarDays, X } from "lucide-react";
 import { useTranslation } from "@/i18n";
-import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
+import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import type { ViewPeriod } from "@/lib/reporting/contracts";
 import { validViewPeriod } from "@/lib/reporting/viewPeriod";
-import { Button } from "@/components/ui/button";
-import { Hint } from "@/components/ui/hint";
-import { DatePicker } from "@/components/ui/date-picker";
-import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Button } from "@/shared/ui/button";
+import { Hint } from "@/shared/ui/hint";
+import { DatePicker } from "@/shared/ui/date-picker";
+import { Label } from "@/shared/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 
 export function ReportViewPeriod({ value, disabled, onChange }: { value: ViewPeriod | null; disabled: boolean; onChange: (period: ViewPeriod | null) => void }) {
   const { t } = useTranslation();

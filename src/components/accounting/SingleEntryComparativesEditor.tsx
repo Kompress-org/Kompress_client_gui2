@@ -1,15 +1,15 @@
-import { amountOf, moneyIn } from "@/lib/money";
+import { amountOf, moneyIn } from "@/shared/utils/money";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import * as book from "@/lib/singleEntryAccounting";
 import { comparativeLines, importedComparatives, preparedComparatives } from "@/lib/singleEntryDrafts";
-import { formatTemporal } from "@/lib/temporal";
-import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Hint } from "@/components/ui/hint";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
+import { formatTemporal } from "@/shared/temporal/temporal";
+import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Hint } from "@/shared/ui/hint";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
 export function SingleEntryComparativesEditor({ profile, profiles, period, current, lines, currency, busy, onSave, onCancel }: {

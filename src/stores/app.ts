@@ -1,7 +1,7 @@
 import type { AccountingRecordContext } from "@/lib/accountingWorkspace";
 import { buffersApi, type BuffersSnapshot, type KeptEdits, type RecordBufferView, type RecordTab } from "@/api/buffers";
 import { sameRow, type RowKey } from "@/lib/forms/rowKey";
-import { showErrorDialog } from "@/lib/errorDialog";
+import { showErrorDialog } from "@/shared/utils/errorDialog";
 import type { CarryFields, EffectiveCarryRules } from "@/lib/forms/carryMappings";
 import type { FormFilter } from "@/lib/forms/state";
 import { create } from "zustand";

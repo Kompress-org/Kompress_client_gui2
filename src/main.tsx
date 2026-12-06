@@ -3,11 +3,11 @@ import ReactDOM from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import App from "./App";
 import "./index.css";
-import { applyCachedTheme } from "./lib/theme";
+import { applyCachedTheme } from "@/shared/theme/theme";
 import { DEFAULT_SETTINGS } from "./lib/settings/config";
-import { Toaster } from "@/components/ui/sonner";
+import { Toaster } from "@/shared/ui/sonner";
 import { initializeLanguage } from "@/i18n";
-import { showStartupError } from "./lib/startupError";
+import { showStartupError } from "@/shared/utils/startupError";
 
 applyCachedTheme(DEFAULT_SETTINGS.theme);
 

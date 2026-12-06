@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
 import { ClosingKind, ReportBasis, ReportIssue, SavedPeriodState, defaultReportBasis, finalizationBlock, financialRequestKey, isZeroReportAmount, reportHasActivity, parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, validFinancialRequest, type FinancialReportBundle, type FinancialReportRequest } from "./financialReports.ts";
 import { accountingLocation, accountingView } from "./accountingWorkspace.ts";
-import { configureDateOrder, formatTemporal } from "./temporal.ts";
+import { configureDateOrder, formatTemporal } from "../shared/temporal/temporal.ts";
 
 const period = { id: "9007199254740993", profile_name: "books", period_start: "2026-01-01", period_end: "2026-12-31", status: 2, previous_period_id: "0", closed_at: "2027-01-10T10:00:00Z", closed_by_user_id: "actor", period_type: 2 };
 const eur = (amount: string) => ({ amount, currency: "EUR" });

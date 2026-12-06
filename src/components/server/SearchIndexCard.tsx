@@ -4,15 +4,15 @@ import { api } from "@/api/tauri";
 import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { translate as tr, translateError } from "@/i18n";
 import { useWorkspace } from "@/stores/app";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Hint } from "@/components/ui/hint";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
-import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
+import { Button } from "@/shared/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Hint } from "@/shared/ui/hint";
+import { Label } from "@/shared/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
 import { ReindexRecordPicker } from "@/components/records/ReindexRecordPicker";
-import { uiText } from "@/lib/uiText";
+import { uiText } from "@/shared/utils/uiText";
 
 type ProfileTables = { name: string; tables: { name: string; global: boolean }[] };
 

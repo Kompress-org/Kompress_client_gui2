@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { actionIn, registerActions, useKeymapModes, type KeymapMode } from "@/lib/keybindings";
+import { actionIn, registerActions, useKeymapModes, type KeymapMode } from "@/shared/keybindings/keybindings";
 
 /** What a screen of fields does when its NOR/INS keys are pressed. */
 export type FieldModesScreen = {

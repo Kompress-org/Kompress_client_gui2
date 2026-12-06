@@ -5,9 +5,9 @@ import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
 import { accountingTables } from "@/lib/accountingWorkspace";
 import { POSTING_TEMPLATES_TABLE, postingTemplatesFromHits, type PostingTemplateSummary } from "@/lib/postingTemplates";
 import { PostingTemplateEditor } from "@/components/accounting/PostingTemplateEditor";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { LoadingStatus } from "@/components/layout/LoadingStatus";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 
 type PostingTableTemplates = { table: string; templates: PostingTemplateSummary[] };
 

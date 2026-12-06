@@ -5,16 +5,16 @@ import type { AccountingPeriod, CarryForward, PeriodBalance } from "@/lib/accoun
 import { CARRY_FORWARD_TABLES, PERIOD_OPEN } from "@/lib/accounting";
 import { isBalanced, periodLabel } from "@/lib/accountingWorkspace";
 import { isZeroReportAmount } from "@/lib/financialReports";
-import { amountOf } from "@/lib/money";
+import { amountOf } from "@/shared/utils/money";
 import { CarryForwardStreams } from "@/components/accounting/CarryForwardStreams";
-import { FeedbackAlert } from "@/components/layout/FeedbackAlert";
-import { Button } from "@/components/ui/button";
-import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
-import { Input } from "@/components/ui/input";
+import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { Button } from "@/shared/ui/button";
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
+import { Input } from "@/shared/ui/input";
 import { BalanceSheetSection, type AmountRow } from "@/components/accounting/BalanceSheetSection";
-import { uiText } from "@/lib/uiText";
-import { uiTable } from "@/lib/uiTable";
-import { Badge } from "@/components/ui/badge";
+import { uiText } from "@/shared/utils/uiText";
+import { uiTable } from "@/shared/utils/uiTable";
+import { Badge } from "@/shared/ui/badge";
 
 const TABLE_LABELS = {
   carryovers: "accounting-carry-table-transfers",

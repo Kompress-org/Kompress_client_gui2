@@ -6,7 +6,7 @@ import type { FormStateShape } from "./state";
 import {
   AggregateOperation, LedgerEffectOperation, ScriptDependencyKind, ScriptEnforcement, parseScriptEnforcement,
   parseAggregateOperation, parseLedgerEffectOperation, parseScriptDependencyKind,
-} from "../protocolEnums.ts";
+} from "../../shared/utils/protocolEnums.ts";
 
 export type FormScriptDependencyKind =
   | { kind: "columnAccess"; column: string }

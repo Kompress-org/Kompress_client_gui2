@@ -16,7 +16,7 @@ export type SettingsResponse = {
     font_size: number;
     gpu_renderer: boolean;
   };
-  i18n: { language: SettingsLanguage; date_order: import("../temporal").DateOrder };
+  i18n: { language: SettingsLanguage; date_order: import("@/shared/temporal/temporal").DateOrder };
   connection: { grpc_endpoint: string };
   keybindings: KeybindingsSettings;
   commands: CommandsReport;
@@ -41,7 +41,7 @@ export type CommandIssue = {
 };
 
 export type CommandsReport = {
-  commands: Array<{ name: string; action: import("../commandLine").CommandLineAction; aliases: string[] }>;
+  commands: Array<{ name: string; action: import("@/shared/keybindings/commandLine").CommandLineAction; aliases: string[] }>;
   issues: CommandIssue[];
 };
 

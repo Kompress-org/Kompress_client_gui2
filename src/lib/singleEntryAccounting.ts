@@ -1,5 +1,5 @@
-import type { Money } from "./money";
-import { isCanonicalDate } from "./temporal";
+import type { Money } from "@/shared/utils/money";
+import { isCanonicalDate } from "@/shared/temporal/temporal";
 export const PeriodState = { Open: 1, Closed: 2 } as const;
 export type PeriodState = typeof PeriodState[keyof typeof PeriodState];
 export const CashAccountKind = { Cash: 1, Bank: 2 } as const;

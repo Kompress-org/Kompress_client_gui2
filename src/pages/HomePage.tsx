@@ -1,25 +1,25 @@
 import { prefetchProfileMetadata, prefetchTableOpen } from "@/lib/forms/recordPrefetch";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageLayout } from "@/shared/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { recordBuffersSettled, useWorkspace } from "@/stores/app";
 import { reconcileWorkspaceProfile, useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Hint } from "@/components/ui/hint";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Badge } from "@/components/ui/badge";
+import { Button } from "@/shared/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Hint } from "@/shared/ui/hint";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { Alert, AlertDescription } from "@/shared/ui/alert";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Badge } from "@/shared/ui/badge";
 import { exactResponseMatchesTarget } from "@/lib/forms/recentRecords";
 import type { ExactRecordTarget } from "@/lib/forms/openExactRecord";
-import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession } from "@/lib/workspaceCache";
 import { Database, Table2, ArrowRight, Layers, History } from "lucide-react";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { RefreshButton } from "@/components/layout/RefreshButton";
+import { PageHeader } from "@/shared/layout/PageHeader";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 
 function recentKey(target: ExactRecordTarget): string {
   return `${target.profile}\0${target.table}\0${target.id}\0${target.version ?? "current"}`;

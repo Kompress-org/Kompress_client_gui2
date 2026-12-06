@@ -4,9 +4,9 @@ import { ManualPricePolicy, MissingPricePolicy, type PricingBinding } from "@/li
 import { rulesOf, type PricingRules } from "@/lib/pricingRules";
 import { savePricingRules } from "@/lib/pricingRulesRecords";
 import { ManualPrice, MissingPrice, type ManualPrice as ManualPriceValue, type MissingPrice as MissingPriceValue } from "@/lib/pricingSetup";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Hint } from "@/components/ui/hint";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Hint } from "@/shared/ui/hint";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 
 export function PricingRulesEditor({ profile, binding, disabled, onSaved }: {
   profile: string; binding: PricingBinding; disabled: boolean; onSaved: () => void;

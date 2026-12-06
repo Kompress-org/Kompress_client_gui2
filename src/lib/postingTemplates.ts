@@ -1,4 +1,4 @@
-import type { Money } from "./money";
+import type { Money } from "@/shared/utils/money";
 
 export const POSTING_TEMPLATES_TABLE = "post_templates";
 

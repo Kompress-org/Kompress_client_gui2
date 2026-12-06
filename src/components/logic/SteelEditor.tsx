@@ -12,11 +12,11 @@ import { LSPClient, serverCompletionSource, hoverTooltips, signatureHelp, server
 import { Maximize2, Minimize2 } from "lucide-react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/shared/ui/button";
 import { completeSteelReference } from "@/lib/forms/steelReferences";
 import { connectSchemeLsp } from "@/lib/forms/schemeLspTransport";
 import type { SteelColumn, SteelEditorContext } from "@/lib/forms/steelEditor";
-import { uiText } from "@/lib/uiText";
+import { uiText } from "@/shared/utils/uiText";
 
 export type SteelEditorProps = {
   value: string;

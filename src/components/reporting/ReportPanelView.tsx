@@ -1,19 +1,19 @@
-import { formatTemporal } from "@/lib/temporal";
+import { formatTemporal } from "@/shared/temporal/temporal";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { BarChart3, Download, Maximize2, Table2 } from "lucide-react";
 import { useTranslation, translateError } from "@/i18n";
-import { FullscreenView } from "@/components/layout/FullscreenView";
+import { FullscreenView } from "@/shared/layout/FullscreenView";
 import { ReportChart } from "./ReportChart";
-import { Button } from "@/components/ui/button";
-import { Hint } from "@/components/ui/hint";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
-import { LoadingStatus } from "@/components/layout/LoadingStatus";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/shared/ui/button";
+import { Hint } from "@/shared/ui/hint";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { panelRows } from "@/lib/reporting/charts";
 import { DataType, PanelKind, cellText, type Cell, type DatasetDefinition, type Panel, type QueryResult } from "@/lib/reporting/contracts";
 import { formatNumericCell } from "@/lib/reporting/numbers";
-import { uiText } from "@/lib/uiText";
+import { uiText } from "@/shared/utils/uiText";
 
 export type PanelDataState = { status: "loading" } | { status: "error"; error: string } | { status: "ready"; result: QueryResult };
 type Props = {

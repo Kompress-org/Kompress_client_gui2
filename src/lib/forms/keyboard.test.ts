@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { loadSource } from "../../test/loadSource.ts";
+import { loadSource } from "../../shared/test/loadSource.ts";
 const { adjacentEditableField, firstEditableField } = loadSource("lib/forms/keyboard") as typeof import("./keyboard.ts");
 
 const fields = [

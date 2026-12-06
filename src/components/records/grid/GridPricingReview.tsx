@@ -4,11 +4,11 @@ import { useRecordPricing } from "@/hooks/useRecordPricing";
 import { priceColumn, pricingReviewSignature, type PricingReview, type PricingRow } from "@/lib/forms/pricingState";
 import { ManualPricePolicy, type PricingBinding } from "@/lib/pricing";
 import { PriceFieldTools } from "../PriceFieldTools";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 
 export function GridPricingReview({ profile, table, recordId, revision, row, baseline, previous, onClose, onApply }: {
   profile: string; table: string; recordId: string; revision: string; row: PricingRow; baseline: PricingRow; previous?: PricingReview;

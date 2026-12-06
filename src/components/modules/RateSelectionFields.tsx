@@ -1,11 +1,11 @@
 import { useId } from "react";
 import { translate as tr } from "@/i18n";
 import { parseRateDateRule, parseRateSource, RateDateRule, type RateSelectionDraft } from "@/lib/currencyConversion";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { uiText } from "@/lib/uiText";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { Textarea } from "@/shared/ui/textarea";
+import { uiText } from "@/shared/utils/uiText";
 
 export function RateSelectionFields({ value, onChange, disabled = false }: {
   value: RateSelectionDraft; onChange: (value: RateSelectionDraft) => void; disabled?: boolean;

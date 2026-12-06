@@ -2,11 +2,11 @@ import { useTranslation as useUiLanguage } from "@/i18n";
 import { translate as uiMessage } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Check, LoaderCircle } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Hint } from "@/components/ui/hint";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Button } from "@/shared/ui/button";
+import { Hint } from "@/shared/ui/hint";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { translateError } from "@/i18n";
 import { sshAuth, type AgentKey, type AgentKeys, type AgentOptions } from "./api";
 

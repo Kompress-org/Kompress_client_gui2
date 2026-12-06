@@ -1,19 +1,19 @@
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageLayout } from "@/shared/layout/PageLayout";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { CircleAlert, LoaderCircle, Plus, Table2, X } from "lucide-react";
 
 import { translate as tr } from "@/i18n";
-import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer } from "@/shared/utils/unsaved";
 import { recordTabCanClose, recordTabStatus } from "@/lib/forms/recordTabStatus";
 import { useWorkspace, type RecordBuffer } from "@/stores/app";
 import type { KeptEdits } from "@/api/buffers";
 import { sameRow } from "@/lib/forms/rowKey";
-import { Button } from "@/components/ui/button";
-import { useDeferredLoading } from "@/hooks/useDeferredLoading";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { cn } from "@/lib/utils";
+import { Button } from "@/shared/ui/button";
+import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
+import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/shared/ui/sheet";
+import { cn } from "@/shared/utils/utils";
 
 /** What the record title needs on phones, where the tab strip is replaced by a sheet. */
 export type RecordTabSwitcher = {

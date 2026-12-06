@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
 import { needsAttention, proposedResolution, type ReviewItem, candidateKey, selectedAllocations, parseBankSuggestions, parseBankSavedBinding, parseBankWorkspace, parseBankReconciliation, parseBankMatch, SourceKind, canCommitPreview, emptyBinding, type BankPreview, type DuplicateDecision } from "./bankReconciliation.ts";
-import { configureDateOrder, formatTemporal } from "./temporal.ts";
+import { configureDateOrder, formatTemporal } from "../shared/temporal/temporal.ts";
 
 const record = { kind: SourceKind.Invoice, table_id: "9007199254740993", row_id: "9007199254740995", revision: "2" };
 const candidate = { record, amount: { amount: "12.34567890123456789012345678", currency: "EUR" }, remaining_amount: { amount: "12.34567890123456789012345678", currency: "EUR" }, reference: "0000123", counterparty: "A", date: "2026-09-27", evidence: ["Payment reference agrees"], evidence_codes: [1] };

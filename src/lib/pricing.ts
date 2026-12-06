@@ -1,7 +1,7 @@
-import type { Money } from "./money";
+import type { Money } from "@/shared/utils/money";
 import type { CurrencyConversionOptions } from "./currencyConversion.ts";
 import type { CarryFields } from "./forms/carryMappings.ts";
-import { parseMoneyRounding, type MoneyRounding } from "./protocolEnums.ts";
+import { parseMoneyRounding, type MoneyRounding } from "../shared/utils/protocolEnums.ts";
 
 export const PricingFieldRole = { Item: 1, Customer: 2, Quantity: 3, Date: 4, Price: 5 } as const;
 export type PricingFieldRole = typeof PricingFieldRole[keyof typeof PricingFieldRole];
