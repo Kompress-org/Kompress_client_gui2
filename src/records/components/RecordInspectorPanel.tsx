@@ -1,0 +1,261 @@
+import type { ReactNode, RefObject } from "react";
+import { ChevronDown, ChevronUp, Maximize2, Minimize2 } from "lucide-react";
+import { translate as tr } from "@/i18n";
+import { LedgerLineTable, LedgerTotals, type LedgerLine } from "@/modules/accounting/components/LedgerLines";
+import { PostingTemplateDialog } from "@/modules/accounting/components/PostingTemplateDialog";
+import type { AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
+import type { JournalPreview } from "@/modules/accounting/lib/journalPreview";
+import { RecordConversionDialog } from "@/modules/exchange_rates/components/RecordConversionDialog";
+import { PriceFieldTools, SavedPricingHistory } from "@/modules/pricing/components/PriceFieldTools";
+import type { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
+import { priceColumn } from "@/modules/pricing/lib/pricingState";
+import { SalesRecordTools } from "@/modules/sales/SalesRecordTools";
+import type { FieldView } from "@/records/lib/recordEditorHelpers";
+import type { FormStateShape } from "@/records/lib/state";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Placeholder } from "@/shared/layout/Placeholder";
+import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+
+export type RecordInspectorPanelProps = {
+  profile: string;
+  table: string;
+  form: FormStateShape;
+  fieldViews: FieldView[];
+  panelOpen: boolean;
+  sidePanelRef: RefObject<HTMLElement | null>;
+  sidePanelSections: string;
+  accountingTools: ReactNode;
+  accountingTable: AccountingTable | null;
+  busy: boolean;
+  editing: boolean;
+  dirty: boolean;
+  gridDirty: boolean;
+  viewingSavedVersion: boolean;
+  mutationGuard: string;
+  recordAccess: { canInsert: boolean; canUpdate: boolean };
+  error: string;
+  rateChoiceRequest: number;
+  tableHasLedger: boolean;
+  tableHasConversion: boolean;
+  pricing: ReturnType<typeof useRecordPricing>;
+  pricingRow: Record<string, string>;
+  pricingBaseline: Record<string, string>;
+  ledgerFullscreen: boolean;
+  ledgerSearch: string;
+  normalizedLedgerSearch: string;
+  journalLoading: boolean;
+  journalError: string;
+  journalPreview: JournalPreview | null;
+  ledgerNotPosted: boolean;
+  ledgerMatchesCurrent: boolean;
+  ledgerBalanced: boolean;
+  visibleJournalLines: LedgerLine[];
+  onSetPanelOpen: (updater: (open: boolean) => boolean) => void;
+  onSetLedgerFullscreen: (updater: (open: boolean) => boolean) => void;
+  onSetLedgerSearch: (value: string) => void;
+  onSalesBusyChange: (saving: boolean) => void;
+  onSalesReload: () => Promise<void>;
+  onPostingApplied: (id?: string) => Promise<void>;
+  onConversionSave: () => Promise<void>;
+};
+
+export function RecordInspectorPanel({
+  profile,
+  table,
+  form,
+  fieldViews,
+  panelOpen,
+  sidePanelRef,
+  sidePanelSections,
+  accountingTools,
+  accountingTable,
+  busy,
+  editing,
+  dirty,
+  gridDirty,
+  viewingSavedVersion,
+  mutationGuard,
+  recordAccess,
+  error,
+  rateChoiceRequest,
+  tableHasLedger,
+  tableHasConversion,
+  pricing,
+  pricingRow,
+  pricingBaseline,
+  ledgerFullscreen,
+  ledgerSearch,
+  normalizedLedgerSearch,
+  journalLoading,
+  journalError,
+  journalPreview,
+  ledgerNotPosted,
+  ledgerMatchesCurrent,
+  ledgerBalanced,
+  visibleJournalLines,
+  onSetPanelOpen,
+  onSetLedgerFullscreen,
+  onSetLedgerSearch,
+  onSalesBusyChange,
+  onSalesReload,
+  onPostingApplied,
+  onConversionSave,
+}: RecordInspectorPanelProps) {
+  return (
+    <>
+      <aside ref={sidePanelRef} className="record-side" hidden={!panelOpen}>
+        {accountingTools}
+        <SalesRecordTools
+          form={form}
+          disabled={busy || editing || dirty || gridDirty || viewingSavedVersion}
+          onBusyChange={onSalesBusyChange}
+          onReload={onSalesReload}
+        />
+        {accountingTable?.kind === "posting" && !viewingSavedVersion && (
+          <div className="flex flex-wrap justify-end gap-2">
+            <PostingTemplateDialog
+              profile={profile}
+              table={table}
+              disabled={busy || editing || dirty || gridDirty || !!mutationGuard || !recordAccess.canInsert}
+              onApplied={onPostingApplied}
+            />
+          </div>
+        )}
+        {(tableHasLedger || tableHasConversion) && editing && !viewingSavedVersion && (
+          <div className="flex justify-end">
+            <RecordConversionDialog
+              key={`${form.id}:${form.rowRevision}`}
+              profile={profile}
+              table={table}
+              recordId={form.id}
+              disabled={busy || !!mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)}
+              saveError={error}
+              openRequest={rateChoiceRequest}
+              onSave={onConversionSave}
+            />
+          </div>
+        )}
+        {pricing.bindings.map((binding) => {
+          const priceField = fieldViews.find((f) => f.def.dataKey === priceColumn(binding));
+          return priceField && (
+            <PriceFieldTools
+              key={binding.id}
+              label={pricing.bindings.length > 1 ? priceField.def.originalDisplayName : undefined}
+              pricing={pricing}
+              binding={binding}
+              row={pricingRow}
+              baseline={pricingBaseline}
+              existing={!!form.id}
+              editing={editing && !viewingSavedVersion}
+              disabled={busy || priceField.def.isComputed || priceField.filterLocked}
+            />
+          );
+        })}
+        {form.id && !pricing.bindings.length && (pricing.history.length > 0 || pricing.historyError) && <SavedPricingHistory pricing={pricing} />}
+        {tableHasLedger && (
+          <aside
+            data-fullscreen={ledgerFullscreen || undefined}
+            className={`record-ledger-panel flex min-h-0 flex-col border-t bg-card ${journalLoading ? "[&>*:not(:first-child)]:opacity-50" : ""}`}
+            aria-label={tr("gui-ledger-2")}
+          >
+            <div className="flex min-h-9 flex-wrap items-center gap-2 border-b bg-muted px-4 py-2">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                {tr("gui-ledger-2")}
+              </h2>
+              {ledgerFullscreen && (
+                <Input
+                  value={ledgerSearch}
+                  onChange={(event) => onSetLedgerSearch(event.target.value)}
+                  placeholder={tr("record-ledger-search")}
+                  className="h-8 min-w-[14rem] flex-1 sm:max-w-md max-md:order-last max-md:min-w-0 max-md:basis-full"
+                  autoFocus
+                />
+              )}
+              <div className="ml-auto flex items-center gap-1.5">
+                {dirty && journalPreview && (
+                  <Badge variant="outline" className="text-xs">{tr("record-ledger-saved")}</Badge>
+                )}
+                {ledgerBalanced && (
+                  <Badge
+                    variant="secondary"
+                    className="text-xs text-success-text"
+                  >
+                    {tr("record-ledger-balanced")}
+                  </Badge>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="h-7 w-7 [@media(pointer:coarse)]:size-11"
+                  aria-label={ledgerFullscreen ? tr("record-ledger-exit-fullscreen") : tr("record-ledger-fullscreen")}
+                  title={ledgerFullscreen ? tr("record-ledger-exit-fullscreen") : tr("record-ledger-fullscreen")}
+                  onClick={() => onSetLedgerFullscreen((open) => !open)}
+                >
+                  {ledgerFullscreen ? <Minimize2 /> : <Maximize2 />}
+                </Button>
+              </div>
+            </div>
+
+            <div className="record-ledger-content min-h-0 flex-1 p-4">
+              {journalLoading && !journalPreview ? (
+                <Placeholder className="text-xs">
+                  {tr("gui-loading-journal")}
+                </Placeholder>
+              ) : journalError ? (
+                <ErrorAlert descriptionClassName="break-words text-xs">{journalError}</ErrorAlert>
+              ) : ledgerNotPosted ? (
+                <div className="py-10 text-center">
+                  <Badge variant="secondary">{tr("gui-not-posted")}</Badge>
+                </div>
+              ) : !ledgerMatchesCurrent || !journalPreview ? (
+                <Placeholder className="text-xs">
+                  {tr("record-ledger-after-save")}
+                </Placeholder>
+              ) : (
+                <div className="space-y-4 text-xs">
+                  {(journalPreview.name || journalPreview.periodStart || journalPreview.currency) && (
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+                      {journalPreview.name && (
+                        <span className="truncate font-medium text-foreground">
+                          {journalPreview.name}
+                        </span>
+                      )}
+                      {journalPreview.periodStart && (
+                        <span>{journalPreview.periodStart} – {journalPreview.periodEnd}</span>
+                      )}
+                      {journalPreview.currency && (
+                        <span>{journalPreview.currency}</span>
+                      )}
+                      {journalPreview.closed && (
+                        <Badge variant="outline" className="text-xs">{tr("msg-closed")}</Badge>
+                      )}
+                    </div>
+                  )}
+
+                  <LedgerLineTable
+                    lines={visibleJournalLines}
+                    emptyLabel={normalizedLedgerSearch ? tr("record-ledger-no-search-results") : tr("gui-no-active-lines")}
+                  />
+                </div>
+              )}
+            </div>
+
+            {journalPreview && ledgerMatchesCurrent && !journalError && (
+              <LedgerTotals totalDebit={journalPreview.totalDebit} totalCredit={journalPreview.totalCredit} balance={journalPreview.balance} />
+            )}
+          </aside>
+        )}
+      </aside>
+      {/* Phones only, and only while the panel has something to show: switches between the fields and the panel. */}
+      <div className="record-side-bar hidden">
+        <Button type="button" variant="ghost" size="sm" className="w-full [@media(pointer:coarse)]:min-h-11" aria-expanded={panelOpen} onClick={() => onSetPanelOpen((open) => !open)}>
+          {panelOpen ? <ChevronDown /> : <ChevronUp />}
+          <span className="min-w-0 truncate">{panelOpen ? tr("record-panel-hide") : sidePanelSections || tr("record-panel-show")}</span>
+        </Button>
+      </div>
+    </>
+  );
+}
