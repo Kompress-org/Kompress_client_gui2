@@ -7,6 +7,7 @@ import type { CarryFields, EffectiveCarryRules } from "@/tables/lib/carryMapping
 import type { FormFilter } from "@/records/lib/state";
 import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId } from "@/records/lib/openExactRecord";
 import { parseRecentRecords, reconcileRecentRecords, rememberRecentRecord } from "@/records/lib/recentRecords";
+import { navigationHistoryStore } from "@/workspace/navigationHistory";
 
 export type CarryRulesUpdate = {
   serverId: string;
@@ -50,12 +51,12 @@ export type WorkspaceState = {
   forgetShownRow: (key: string) => void;
   openKeptRow: (key: string, row: RowKey) => void;
   dropKeptRows: () => void;
-  updateRecordBuffer: (key: string, update: Partial<Pick<RecordBuffer, "id" | "version" | "dirty" | "newRecord" | "saving" | "saveError" | "accountingContext" | "request">>) => void;
+  updateRecordBuffer: (key: string, update: Partial<Pick<RecordBuffer, "id" | "version" | "label" | "dirty" | "newRecord" | "saving" | "saveError" | "accountingContext" | "request">>) => void;
   closeRecordBuffer: (key: string) => void;
   clearRecordBuffers: () => void;
   resumeRecordBuffers: (serverId: string, username: string) => void;
   consumeExactRecord: (profile: string, table: string) => RecordId | null;
-  rememberRecord: (profile: string, table: string, id: RecordId, version?: unknown) => void;
+  rememberRecord: (profile: string, table: string, id: RecordId, version?: unknown, label?: string) => void;
   reconcileRecentRecords: (availableProfiles: ReadonlySet<string>, availableTablesByProfile: ReadonlyMap<string, ReadonlySet<string>>) => void;
   clearRememberedRecord: (profile: string, table: string) => void;
 };
@@ -74,6 +75,7 @@ export type RecordBuffer = {
   table: string;
   id?: RecordId;
   version?: number;
+  label?: string;
   dirty: boolean;
   newRecord: boolean;
   saving: boolean;
@@ -148,6 +150,9 @@ const WS_TABLE_PROFILE_KEY = "workspace:selectedProfileForTable";
 const WS_RECORD_KEY = "workspace:lastRecord";
 const WS_RECENT_RECORDS_KEY = "workspace:recentRecords";
 let workspaceOwner = "signed-out";
+export function workspaceOwnerKey(serverId: string, userId: string): string {
+  return serverId && userId ? JSON.stringify([serverId, userId]) : "signed-out";
+}
 const scopedWorkspaceKey = (key: string) => `${key}:${workspaceOwner}`;
 function wsStored(key: string): string {
   try {
@@ -167,7 +172,7 @@ function wsStoredRecord(): ExactRecordTarget | null {
     const raw = localStorage.getItem(scopedWorkspaceKey(WS_RECORD_KEY));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ExactRecordTarget>;
-    return exactRecordTarget(String(parsed.profile ?? ""), String(parsed.table ?? ""), parsed.id, parsed.version);
+    return exactRecordTarget(String(parsed.profile ?? ""), String(parsed.table ?? ""), parsed.id, parsed.version, parsed.label);
   } catch {
     return null;
   }
@@ -227,6 +232,12 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   openExactRecord: (selectedProfileForTable, selectedTable, id, version, accountingContext) => {
     const pendingExactRecord = exactRecordTarget(selectedProfileForTable, selectedTable, id, version);
     if (!pendingExactRecord) return false;
+    navigationHistoryStore.getState().push({
+      profile: selectedProfileForTable,
+      table: selectedTable,
+      recordId: pendingExactRecord.id,
+      version: pendingExactRecord.version,
+    });
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
     wsPersistRecord(pendingExactRecord);
@@ -244,6 +255,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
   openRecordBuffer: (selectedProfileForTable, selectedTable, newRecord = false, initialCarry, accountingContext) => {
     if (!selectedProfileForTable || !selectedTable) return false;
+    navigationHistoryStore.getState().push({ profile: selectedProfileForTable, table: selectedTable });
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
     set({ selectedTable, selectedProfileForTable, pendingExactRecord: null });
@@ -259,6 +271,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   activateRecordBuffer: (key) => {
     const buffer = get().recordBuffers.find((candidate) => candidate.key === key);
     if (!buffer) return;
+    navigationHistoryStore.getState().push({
+      profile: buffer.profile,
+      table: buffer.table,
+      recordId: buffer.id,
+      version: buffer.version,
+      label: buffer.label,
+    });
     persistRecordBufferSelection(buffer);
     set({ activeRecordBufferKey: key, selectedTable: buffer.table, selectedProfileForTable: buffer.profile, pendingExactRecord: null });
     changeBuffers(() => buffersApi.activate(Number(key)));
@@ -317,6 +336,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     changeBuffers(() => buffersApi.close(Number(key), [profile, "global"]));
   },
   clearRecordBuffers: () => {
+    navigationHistoryStore.getState().reset();
     set({ recordBuffers: [], recordTabs: [], activeRecordBufferKey: "", recordBufferServerId: "", recordBufferUsername: "" });
     changeBuffers(buffersApi.clear);
   },
@@ -325,7 +345,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       && state.recordBufferUsername === recordBufferUsername;
     if (sameOwner) return { recordBufferServerId, recordBufferUsername };
     changeBuffers(buffersApi.clear);
-    workspaceOwner = JSON.stringify([recordBufferServerId, recordBufferUsername]);
+    navigationHistoryStore.getState().reset();
+    workspaceOwner = workspaceOwnerKey(recordBufferServerId, recordBufferUsername);
     return { recordBuffers: [], recordTabs: [], activeRecordBufferKey: "", recordBufferServerId, recordBufferUsername,
       profiles: [], tables: [], selectedProfile: wsStored(WS_PROFILE_KEY), selectedTable: wsStored(WS_TABLE_KEY),
       selectedProfileForTable: wsStored(WS_TABLE_PROFILE_KEY), pendingExactRecord: null,
@@ -340,9 +361,15 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     });
     return id;
   },
-  rememberRecord: (profile, table, id, version) => {
-    const target = exactRecordTarget(profile, table, id, version);
+  rememberRecord: (profile, table, id, version, label) => {
+    const target = exactRecordTarget(profile, table, id, version, label);
     if (target) {
+      if (target.label) {
+        navigationHistoryStore.getState().updateCurrentLabel(
+          { profile: target.profile, table: target.table, recordId: target.id, version: target.version },
+          target.label,
+        );
+      }
       wsPersistRecord(target);
       set((state) => {
         const recentRecords = rememberRecentRecord(state.recentRecords, target);

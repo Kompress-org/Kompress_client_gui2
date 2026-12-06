@@ -54,14 +54,30 @@ const archiveKey = (documentId: unknown, version: unknown) => `${documentId}:${v
 export default function DocumentsPage() {
   const ws = useWorkspace();
   const auth = useAuth();
-  const [section, setSection] = useState("documents");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedSection = searchParams.get("section");
+  const validSection = requestedSection === "templates" || requestedSection === "new-template" || requestedSection === "import-template" || requestedSection === "documents"
+    ? requestedSection
+    : null;
+  const [section, setSection] = useState(validSection ?? "documents");
+  useEffect(() => {
+    if (validSection) setSection(validSection);
+  }, [validSection]);
+  const switchSection = (next: string) => {
+    setSection(next);
+    setSearchParams((current) => {
+      const updated = new URLSearchParams(current);
+      if (next === "documents") updated.delete("section");
+      else updated.set("section", next);
+      return updated;
+    }, { replace: true });
+  };
   const canManageTemplates = canManage(auth.permissions, STRUCT_TABLE);
   // Only text templates can be written in the app; Typst ones are imported.
   const templateModules = useModuleConfiguration(moduleScope(ws.selectedProfile));
   const canWriteTemplates = canManageTemplates && !!templateModules.configuration?.effective_modules.includes("documents_text");
   const visibleSection = (section === "new-template" ? canWriteTemplates : section === "documents" || canManageTemplates) ? section : "documents";
   const nav = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
   const requestedDocumentId = searchParams.get("document") ?? "";
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
   const rendererVersion = useRef("");
@@ -340,7 +356,7 @@ export default function DocumentsPage() {
     <PageLayout>
       <SectionSwitcher
         value={visibleSection}
-        onSwitch={setSection}
+        onSwitch={switchSection}
         label={tr("nav-documents")}
         sections={[
           { value: "documents", label: tr("nav-documents"), icon: <Files /> },

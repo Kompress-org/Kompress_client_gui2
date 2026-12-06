@@ -59,6 +59,54 @@ export function AdminBreadcrumbs() {
     try { sessionStorage.setItem(LAST_ADMIN_TOOL_KEY, location.pathname); } catch {}
   }, [currentTool, location.pathname]);
 
+  async function go(path: string) {
+    if (path !== `${location.pathname}${location.search}` && !await confirmDiscardUnsavedChanges()) return;
+    navigate(path);
+  }
+
+  if (location.pathname === "/record") {
+    const visibleBuffers = ws.recordBuffers.filter((buffer) => buffer.profile === "global" || buffer.profile === ws.selectedProfile);
+    const activeBuffer = visibleBuffers.find((buffer) => buffer.key === ws.activeRecordBufferKey) ?? visibleBuffers[0];
+    if (activeBuffer) {
+      const recordPart = activeBuffer.id
+        ? activeBuffer.version
+          ? `#${activeBuffer.id} · v${activeBuffer.version}`
+          : activeBuffer.label
+            ? `#${activeBuffer.id} · ${activeBuffer.label}`
+            : `#${activeBuffer.id}`
+        : t("record-grid-new-row");
+      const recordItems = [
+        { label: activeBuffer.profile, path: "/tables", active: false, className: "max-w-36 truncate", title: activeBuffer.profile },
+        { label: activeBuffer.table, path: "/record", active: false, className: "max-w-44 truncate", title: activeBuffer.table },
+        { label: recordPart, path: `${activeBuffer.key}:${recordPart}`, active: true, className: "max-w-64 truncate font-mono text-xs sm:text-sm", title: recordPart },
+      ];
+      return (
+        <Breadcrumb className="min-w-0">
+          <BreadcrumbList className="flex-nowrap overflow-hidden">
+            {recordItems.map((item, index) => (
+              <Fragment key={item.path}>
+                {index > 0 && <BreadcrumbSeparator className={index < recordItems.length - 1 ? "shrink-0 max-sm:hidden" : "shrink-0"} />}
+                <BreadcrumbItem className={index < recordItems.length - 2 ? "min-w-0 max-sm:hidden" : "min-w-0"}>
+                  {item.active ? (
+                    <BreadcrumbPage className={item.className} title={item.title}>
+                      {item.label}
+                    </BreadcrumbPage>
+                  ) : (
+                    <BreadcrumbLink asChild>
+                      <button type="button" className={item.className} title={item.title} onClick={() => void go(item.path)}>
+                        {item.label}
+                      </button>
+                    </BreadcrumbLink>
+                  )}
+                </BreadcrumbItem>
+              </Fragment>
+            ))}
+          </BreadcrumbList>
+        </Breadcrumb>
+      );
+    }
+  }
+
   if (location.pathname !== "/admin" && !currentTool) {
     const labelKey = PAGE_LABELS[location.pathname];
     if (!labelKey) return null;
@@ -83,11 +131,6 @@ export function AdminBreadcrumbs() {
   const activeTable = location.pathname === "/admin" && adminParams.has("table");
   const activeAdmin = location.pathname === "/admin" && !activeProfile && !activeTable;
 
-  async function go(path: string) {
-    if (path !== `${location.pathname}${location.search}` && !await confirmDiscardUnsavedChanges()) return;
-    navigate(path);
-  }
-
   const profilePath = `/admin?profile=${encodeURIComponent(profile)}`;
   const tablePath = `${profilePath}&table=${encodeURIComponent(ws.selectedTable)}`;
   const items: { label: string; path: string; active: boolean; className?: string; title?: string }[] = [
@@ -111,7 +154,7 @@ export function AdminBreadcrumbs() {
                 </BreadcrumbPage>
               ) : (
                 <BreadcrumbLink asChild>
-                  <button type="button" className={item.className ?? "truncate"} title={item.title} onClick={() => go(item.path)}>
+                  <button type="button" className={item.className ?? "truncate"} title={item.title} onClick={() => void go(item.path)}>
                     {item.label}
                   </button>
                 </BreadcrumbLink>

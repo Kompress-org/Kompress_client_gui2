@@ -10,7 +10,7 @@ import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { workspaceSharedProfile } from "@/workspace/workspaceCache";
 import { useWorkspace } from "@/workspace/store";
 
-export function ProfileSelector() {
+export function ProfileSelector({ fullWidth = false }: { fullWidth?: boolean } = {}) {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
@@ -50,7 +50,9 @@ export function ProfileSelector() {
     >
       <SelectTrigger
         size="sm"
-        className="w-max min-w-0 max-w-[min(16rem,20vw)] shrink max-sm:w-auto max-sm:max-w-none max-sm:flex-1 [&_[data-slot=select-value]]:truncate"
+        className={fullWidth
+          ? "w-full min-w-0 max-w-none [&_[data-slot=select-value]]:truncate"
+          : "w-max min-w-0 max-w-[min(16rem,20vw)] shrink max-sm:w-auto max-sm:max-w-none max-sm:flex-1 [&_[data-slot=select-value]]:truncate"}
         aria-label={t("analytics-profile")}
         title={selectedProfile || t("gui-choose-profile")}
       >

@@ -2,16 +2,18 @@ import { useCustomEshopAvailability } from "@/modules/eshop/useCustomEshopAvaila
 import { NavLink, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { initials } from "@/shared/utils/utils";
 import { useAuth } from "@/auth/store";
-import { useWorkspace } from "@/workspace/store";
+import { recordBuffersSettled, useWorkspace, workspaceOwnerKey } from "@/workspace/store";
+import { usePinnedTables } from "@/workspace/usePinnedTables";
 import { ActiveConnection } from "@/connection_management/ActiveConnection";
 import { appApi, type NavFacts } from "@/app/api";
 import { authApi } from "@/auth/api";
 import type { Availability } from "@/shared/api/transport";
-import { useEnabledModules, useModuleConfiguration } from "@/workspace/useModuleConfiguration";
+import { useEnabledModules, useModuleConfiguration, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { allModuleNavItems, type NavItem } from "@/app/moduleNav";
 import { HiddenChip, type HiddenEntry } from "@/shared/layout/HiddenChip";
 import { moduleScope } from "@/modules/shared/modules";
 import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
 import { ProfileSelector } from "@/workspace/ProfileSelector";
 import {
@@ -24,9 +26,9 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
 import {
-  House, Table2, Database, FileInput, FileOutput, Files, History, Printer,
+  House, Table2, Database, FileInput, FileOutput, Files, FileText, History, Printer,
   ShieldCheck, SlidersHorizontal, TableProperties, Workflow, ListChecks, ChartNoAxesCombined, ServerCog, CircleAlert,
-  Settings, LogOut, ChevronDown, ChevronsUpDown, LayoutDashboard,
+  Settings, LogOut, ChevronDown, ChevronsUpDown, LayoutDashboard, Plus, Star,
 } from "lucide-react";
 import { useEffect, useState, useMemo } from "react";
 import {
@@ -40,10 +42,13 @@ import {
 } from "@/auth/authz";
 import { confirmDiscardUnsavedChanges, confirmDiscardWorkspaceChanges } from "@/shared/utils/unsaved";
 import { useTranslation } from "@/i18n";
+import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
+import { tableProfile } from "@/tables/lib/tableTarget";
+import { workspaceTableName, type WorkspaceTable } from "@/workspace/workspaceCache";
+import { prefetchTableOpen } from "@/records/lib/recordPrefetch";
 
 const primary: NavItem[] = [
   { to: "/home", labelKey: "nav-home", icon: House },
-  { to: "/tables", labelKey: "nav-tables", icon: Table2 },
   {
     to: "/record", labelKey: "nav-record", icon: Database,
     settingsTo: ({ table, profile }) => table && profile ? `/table-settings/data-entry?${new URLSearchParams({ profile, table })}` : null,
@@ -69,6 +74,7 @@ const diagnostics: NavItem[] = [
 const admin: NavItem[] = [
   { to: "/admin", labelKey: "nav-admin", icon: LayoutDashboard },
   { to: "/permissions", labelKey: "nav-permissions", icon: ShieldCheck, needPerm: canOpenPermissions },
+  { to: "/documents?section=templates", labelKey: "nav-document-templates", icon: FileText, needPerm: (p) => canManage(p, STRUCT_TABLE) },
   { to: "/table-settings", labelKey: "nav-design", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_TABLE) },
   { to: "/profile-settings", labelKey: "nav-profile-settings", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_PROFILE) },
   { to: "/create-table", labelKey: "nav-create-table", icon: TableProperties, needPerm: (p) => canManage(p, STRUCT_TABLE) },
@@ -78,11 +84,19 @@ const admin: NavItem[] = [
   { to: "/server", labelKey: "nav-server", icon: ServerCog },
 ];
 
+function isLockedSidebarTable(table: WorkspaceTable): boolean {
+  return parseManagedTableKind(table.table_kind ?? table.tableKind) === ManagedTableKind.SystemLocked;
+}
+
 function NavRow({ item, onNavigate }: { item: NavItem; onNavigate: () => void }) {
   const ws = useWorkspace();
   const nav = useNavigate();
   const location = useLocation();
-  const isActive = !!useMatch({ path: item.to, end: false });
+  const [pathname, search] = item.to.split("?");
+  const pathMatch = !!useMatch({ path: pathname, end: false });
+  const isActive = search
+    ? pathMatch && location.search === `?${search}`
+    : pathMatch && !(pathname === "/documents" && location.search.includes("section=templates"));
   const disabled = !!item.needTable && !ws.selectedTable;
   const Icon = item.icon;
   const { t } = useTranslation();
@@ -182,6 +196,254 @@ function NavSection({ label, storageKey, items, hidden = [], onNavigate }: {
   );
 }
 
+type SidebarTableEntry = {
+  name: string;
+  profile: string;
+};
+
+function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
+  const auth = useAuth();
+  const ws = useWorkspace();
+  const nav = useNavigate();
+  const location = useLocation();
+  const { t } = useTranslation();
+  const session = useWorkspaceSession();
+  const profile = ws.selectedProfile;
+  const owner = workspaceOwnerKey(auth.serverId, auth.userId);
+  const { pinned, isPinned, toggle, reconcile } = usePinnedTables(owner, profile);
+  const catalog = useMemo(() => (profile ? session?.tableCatalog(profile) : undefined), [session, profile]);
+  const catalogTables = useWorkspaceResource(catalog);
+  const [filter, setFilter] = useState("");
+  const [tablesOpen, setTablesOpen] = useState(() => {
+    try {
+      const saved = localStorage.getItem("ui:sidebarTablesOpen");
+      return saved === null || saved === "true";
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    if (!catalog) return;
+    void catalog.fetch().catch(() => {});
+  }, [catalog]);
+
+  const entries = useMemo((): SidebarTableEntry[] => {
+    if (!catalogTables || !profile) return [];
+    const seen = new Set<string>();
+    const list: SidebarTableEntry[] = [];
+    for (const table of catalogTables) {
+      if (isLockedSidebarTable(table)) continue;
+      const name = workspaceTableName(table);
+      if (!name || seen.has(name)) continue;
+      const resolution = tableProfile(table, profile);
+      if (resolution.conflict || resolution.malformed) continue;
+      seen.add(name);
+      list.push({ name, profile: resolution.profile });
+    }
+    return list.sort((a, b) => a.name.localeCompare(b.name));
+  }, [catalogTables, profile]);
+
+  useEffect(() => {
+    if (!catalogTables || !profile) return;
+    reconcile(new Set(entries.map((entry) => entry.name)));
+  }, [catalogTables, entries, profile, reconcile]);
+
+  const entryByName = useMemo(() => new Map(entries.map((entry) => [entry.name, entry])), [entries]);
+  const pinnedEntries = useMemo(
+    () => pinned.map((name) => entryByName.get(name) ?? { name, profile }).filter((entry) => entry.name && entry.profile),
+    [entryByName, pinned, profile],
+  );
+
+  const normalizedFilter = filter.trim().toLocaleLowerCase();
+  const filteredEntries = useMemo(
+    () => normalizedFilter ? entries.filter((entry) => entry.name.toLocaleLowerCase().includes(normalizedFilter)) : entries,
+    [entries, normalizedFilter],
+  );
+
+  const onRecordPage = location.pathname === "/record";
+  const onTablesPage = location.pathname === "/tables";
+
+  async function openTable(entry: SidebarTableEntry, newRecord = false) {
+    if (!entry.profile || !entry.name) return;
+    if (!onRecordPage && !await confirmDiscardUnsavedChanges()) return;
+    ws.openRecordBuffer(entry.profile, entry.name, newRecord);
+    await recordBuffersSettled();
+    nav("/record");
+    onNavigate();
+  }
+
+  function warmTable(entry: SidebarTableEntry) {
+    prefetchTableOpen(session, entry.profile, entry.profile === "global" ? profile || "global" : entry.profile, entry.name);
+  }
+
+  if (!profile) {
+    return (
+      <SidebarGroup className="shrink-0 py-1">
+        <SidebarGroupContent>
+          <SidebarMenu className="gap-0.5">
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                isActive={onTablesPage}
+                tooltip={t("nav-tables")}
+                onClick={async () => {
+                  if (await confirmDiscardUnsavedChanges()) {
+                    nav("/tables");
+                    onNavigate();
+                  }
+                }}
+              >
+                <Table2 />
+                <span>{t("nav-tables")}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarGroupContent>
+      </SidebarGroup>
+    );
+  }
+
+  return (
+    <>
+      {pinnedEntries.length > 0 && (
+        <SidebarGroup className="shrink-0 py-1">
+          <SidebarGroupLabel className="h-7 gap-1.5">
+            <Star className="size-3.5 fill-current text-warning-text" />
+            <span>{t("nav-pinned-tables")}</span>
+          </SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu className="gap-0.5">
+              {pinnedEntries.map((entry) => {
+                const isActive = onRecordPage && ws.selectedTable === entry.name && ws.selectedProfileForTable === entry.profile;
+                return (
+                  <SidebarMenuItem key={`pinned:${entry.profile}:${entry.name}`} className="group/table-row flex items-center gap-0.5">
+                    <SidebarMenuButton
+                      isActive={isActive}
+                      tooltip={entry.name}
+                      className="min-w-0 flex-1"
+                      onMouseEnter={() => warmTable(entry)}
+                      onClick={() => void openTable(entry, false)}
+                    >
+                      <Table2 />
+                      <span className="truncate">{entry.name}</span>
+                    </SidebarMenuButton>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      className="size-6 shrink-0 text-sidebar-foreground opacity-0 transition-opacity group-hover/table-row:opacity-100 focus-visible:opacity-100 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground max-md:opacity-100"
+                      aria-label={t("nav-new-record-in-table", { table: entry.name })}
+                      title={t("nav-new-record-in-table", { table: entry.name })}
+                      onClick={() => void openTable(entry, true)}
+                    >
+                      <Plus className="size-3.5" />
+                    </Button>
+                  </SidebarMenuItem>
+                );
+              })}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      )}
+
+      <Collapsible
+        open={tablesOpen}
+        onOpenChange={(next) => {
+          setTablesOpen(next);
+          try { localStorage.setItem("ui:sidebarTablesOpen", String(next)); } catch {}
+        }}
+        className="group/collapsible shrink-0"
+      >
+        <SidebarGroup className="py-1">
+          <SidebarGroupLabel asChild className="h-7">
+            <CollapsibleTrigger>
+              {t("nav-tables")}
+              <ChevronDown className="ml-auto transition-transform group-data-[state=open]/collapsible:rotate-180" />
+            </CollapsibleTrigger>
+          </SidebarGroupLabel>
+          <CollapsibleContent>
+            <SidebarGroupContent className="space-y-1">
+              {entries.length > 5 && (
+                <div className="px-2 pt-0.5 pb-1">
+                  <Input
+                    value={filter}
+                    onChange={(event) => setFilter(event.target.value)}
+                    placeholder={t("nav-sidebar-filter-tables")}
+                    aria-label={t("nav-sidebar-filter-tables")}
+                    className="h-7 text-xs"
+                  />
+                </div>
+              )}
+              <SidebarMenu className="gap-0.5">
+                {filteredEntries.map((entry) => {
+                  const isActive = onRecordPage && ws.selectedTable === entry.name && ws.selectedProfileForTable === entry.profile;
+                  const pinnedNow = isPinned(entry.name);
+                  return (
+                    <SidebarMenuItem key={`table:${entry.profile}:${entry.name}`} className="group/table-row flex items-center gap-0.5">
+                      <SidebarMenuButton
+                        isActive={isActive}
+                        tooltip={entry.name}
+                        className="min-w-0 flex-1"
+                        onMouseEnter={() => warmTable(entry)}
+                        onClick={() => void openTable(entry, false)}
+                      >
+                        <Table2 />
+                        <span className="truncate">{entry.name}</span>
+                      </SidebarMenuButton>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        className={`size-6 shrink-0 text-sidebar-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground ${pinnedNow ? "opacity-100 text-warning-text" : "opacity-0 group-hover/table-row:opacity-100 focus-visible:opacity-100 max-md:opacity-100"}`}
+                        aria-label={t(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: entry.name })}
+                        title={t(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: entry.name })}
+                        aria-pressed={pinnedNow}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          toggle(entry.name);
+                        }}
+                      >
+                        <Star className={`size-3.5 ${pinnedNow ? "fill-current" : ""}`} />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        className="size-6 shrink-0 text-sidebar-foreground opacity-0 transition-opacity group-hover/table-row:opacity-100 focus-visible:opacity-100 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground max-md:opacity-100"
+                        aria-label={t("nav-new-record-in-table", { table: entry.name })}
+                        title={t("nav-new-record-in-table", { table: entry.name })}
+                        onClick={() => void openTable(entry, true)}
+                      >
+                        <Plus className="size-3.5" />
+                      </Button>
+                    </SidebarMenuItem>
+                  );
+                })}
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={onTablesPage}
+                    tooltip={t("nav-all-tables")}
+                    className="text-muted-foreground"
+                    onClick={async () => {
+                      if (await confirmDiscardUnsavedChanges()) {
+                        nav("/tables");
+                        onNavigate();
+                      }
+                    }}
+                  >
+                    <TableProperties />
+                    <span>{t("nav-all-tables")}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </CollapsibleContent>
+        </SidebarGroup>
+      </Collapsible>
+    </>
+  );
+}
+
 export function Sidebar() {
   const auth = useAuth();
   const { setOpenMobile, isMobile } = useSidebar();
@@ -233,11 +495,10 @@ export function Sidebar() {
 
   return (
     <SidebarRoot variant="sidebar">
-      {/* Narrow phones leave the profile out of the top bar on the record page, so it is always here. */}
-      <SidebarHeader className="gap-1 border-b sm:hidden">
-        <SidebarGroupLabel className="h-6">{t("analytics-profile")}</SidebarGroupLabel>
+      <SidebarHeader className="gap-1.5 border-b py-2.5">
+        <SidebarGroupLabel className="h-5 px-2">{t("analytics-profile")}</SidebarGroupLabel>
         <div className="flex min-w-0 items-center px-2">
-          <ProfileSelector />
+          <ProfileSelector fullWidth />
         </div>
       </SidebarHeader>
       <SidebarContent className="gap-1 overflow-x-hidden py-1">
@@ -248,6 +509,7 @@ export function Sidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        <SidebarTablesSection onNavigate={onClose} />
         <NavSection label={t("nav-workspace")} storageKey="ui:sidebarMoreOpen" items={visibleTools} onNavigate={onClose} />
         <NavSection label={t("nav-data-reports")} storageKey="ui:sidebarDataOpen" items={dataSection.items} hidden={dataSection.hidden} onNavigate={onClose} />
         <NavSection label={t("nav-diagnostics")} storageKey="ui:sidebarDiagnosticsOpen" items={diagnostics} onNavigate={onClose} />

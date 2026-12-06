@@ -6,18 +6,20 @@ import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocol
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
+import { useAuth } from "@/auth/store";
+import { recordBuffersSettled, useWorkspace, workspaceOwnerKey } from "@/workspace/store";
+import { usePinnedTables } from "@/workspace/usePinnedTables";
 import { reconcileWorkspaceProfile, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Badge } from "@/shared/ui/badge";
 import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Switch } from "@/shared/ui/switch";
-import { Table2, Database, SearchX, Eye, ExternalLink, Settings2 } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
+import { Table2, Database, SearchX, Eye, ExternalLink, Settings2, Star, Plus, MoreHorizontal } from "lucide-react";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
 import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession, type WorkspaceTable } from "@/workspace/workspaceCache";
@@ -50,9 +52,12 @@ function RowCount({ session, profile, name, error }: { session: WorkspaceSession
 }
 
 export default function TablesPage() {
+  const auth = useAuth();
   const ws = useWorkspace();
   const nav = useNavigate();
   const profile = ws.selectedProfile;
+  const owner = workspaceOwnerKey(auth.serverId, auth.userId);
+  const { pinned, isPinned, toggle: togglePin, reconcile: reconcilePinned } = usePinnedTables(owner, profile);
   const session = useWorkspaceSession();
   const tree = useWorkspaceResource(session?.profileTree);
   const sharedProfile = workspaceSharedProfile(tree);
@@ -67,6 +72,11 @@ export default function TablesPage() {
   const [countRefresh, setCountRefresh] = useState(0);
   const countRequests = useMemo(() => new Map<string, Promise<number>>(), [catalog, countRefresh]);
   const [countFailures, setCountFailures] = useState<{ requests: typeof countRequests; errors: Record<string, string> }>();
+
+  useEffect(() => {
+    if (!tables || !profile) return;
+    reconcilePinned(new Set(tables.map(workspaceTableName).filter(Boolean)));
+  }, [profile, reconcilePinned, tables]);
 
   function updateShowSystem(next: boolean) {
     setShowSystem(next);
@@ -170,27 +180,37 @@ export default function TablesPage() {
     nav(`${tab === "settings" ? "/table-settings/data-entry" : "/admin"}?${params}`);
   }
 
-  async function openRecord(table: WorkspaceTable) {
+  async function openRecord(table: WorkspaceTable, newRecord = false) {
     const name = workspaceTableName(table);
     const profileResolution = tableProfile(table, ws.selectedProfile);
     if (profileResolution.conflict || profileResolution.malformed) {
       setError(profileMetadataError(name, profileResolution));
       return;
     }
-    const profile = profileResolution.profile;
+    const targetProfile = profileResolution.profile;
     if (!await confirmDiscardUnsavedChanges() || !session?.isCurrent()) return;
-    ws.setSelectedTable(name, profile);
-    ws.openRecordBuffer(profile, name);
+    ws.setSelectedTable(name, targetProfile);
+    ws.openRecordBuffer(targetProfile, name, newRecord);
     await recordBuffersSettled();
     if (!session?.isCurrent()) return;
     nav("/record");
   }
 
   const hiddenSystemCount = (tables?.length ?? 0) - visible.length;
-  const filtered = visible.filter((t) => {
-    const name = workspaceTableName(t).toLowerCase();
-    return !q || name.includes(q.toLowerCase());
-  });
+  const filtered = useMemo(() => {
+    const query = q.toLowerCase();
+    const list = visible.filter((t) => !query || workspaceTableName(t).toLowerCase().includes(query));
+    return [...list].sort((left, right) => {
+      const leftName = workspaceTableName(left);
+      const rightName = workspaceTableName(right);
+      const leftPinIndex = pinned.indexOf(leftName);
+      const rightPinIndex = pinned.indexOf(rightName);
+      if (leftPinIndex !== -1 && rightPinIndex !== -1) return leftPinIndex - rightPinIndex;
+      if (leftPinIndex !== -1) return -1;
+      if (rightPinIndex !== -1) return 1;
+      return leftName.localeCompare(rightName);
+    });
+  }, [pinned, q, visible]);
 
   const catalogError = catalogFailure?.catalog === catalog ? catalogFailure?.error : undefined;
   const firstLoad = !!catalog && tables === undefined && !catalogError;
@@ -331,31 +351,46 @@ export default function TablesPage() {
                     const tableName = workspaceTableName(t);
                     const name = tableName || `table-${i}`;
                     const resolution = tableProfile(t, ws.selectedProfile);
-                    const profile = resolution.profile;
+                    const targetProfile = resolution.profile;
                     const warmOpen = () => prefetch(tableName, resolution, true);
                     const warmMetadata = () => prefetch(tableName, resolution, false);
                     const tableKind = parseManagedTableKind(t.table_kind ?? t.tableKind);
                     const isLocked = tableKind === ManagedTableKind.SystemLocked;
                     const isGlobal = !!t.global;
-                    const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === profile;
+                    const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === targetProfile;
+                    const pinnedNow = isPinned(tableName);
                     return (
                       <li
-                        key={`${profile}.${name}`}
+                        key={`${targetProfile}.${name}`}
                         onMouseEnter={warmOpen}
                         className={`min-w-0 rounded-lg border p-3 ${isSelected ? "border-ring bg-muted" : "bg-card"}`}
                       >
-                        <div className="flex min-w-0 items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
                             <p className="break-all text-sm font-medium leading-snug">{name}</p>
-                            <p className="mt-0.5 break-all text-xs text-muted-foreground">{profile}</p>
+                            <p className="mt-0.5 break-all text-xs text-muted-foreground">{targetProfile}</p>
                           </div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className={`size-9 shrink-0 ${pinnedNow ? "text-warning-text" : "text-muted-foreground"}`}
+                            aria-label={tr(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: name })}
+                            aria-pressed={pinnedNow}
+                            onClick={() => togglePin(tableName)}
+                          >
+                            <Star className={`size-4 ${pinnedNow ? "fill-current" : ""}`} />
+                          </Button>
                           <div className="max-w-[45%] shrink-0 text-right">
                             <p className="text-sm font-medium tabular-nums">{renderRowCount(resolution, name)}</p>
                             <p className="text-[11px] leading-tight text-muted-foreground">{tr("tables-row-count")}</p>
                           </div>
                         </div>
-                        {(isGlobal || tableKind !== ManagedTableKind.Dynamic || isLocked) && (
+                        {(pinnedNow || isGlobal || tableKind !== ManagedTableKind.Dynamic || isLocked) && (
                           <div className="mt-2 flex flex-wrap gap-1.5">
+                            {pinnedNow && (
+                              <Badge variant="secondary" className="text-xs text-warning-text">{tr("tables-pinned-badge")}</Badge>
+                            )}
                             {isGlobal && (
                               <Badge variant="secondary" className="text-xs">{tr("gui-global")}</Badge>
                             )}
@@ -401,7 +436,7 @@ export default function TablesPage() {
                             className="h-auto min-h-11 w-full min-w-0 flex-col gap-0.5 whitespace-normal px-1 py-1.5 text-xs leading-tight has-[>svg]:px-1"
                             onMouseEnter={warmOpen}
                             onFocus={warmOpen}
-                            onClick={() => openRecord(t)}
+                            onClick={() => void openRecord(t)}
                           >
                             <ExternalLink />
                             <span className="max-w-full break-words">{tr("gui-open")}</span>
@@ -412,13 +447,13 @@ export default function TablesPage() {
                   })}
                 </ul>
                 <div className="hidden rounded-md border overflow-hidden md:block">
-                  <Table className="min-w-[52rem] table-fixed">
+                  <Table className="min-w-[46rem] table-fixed">
                     <TableHeader>
                       <TableRow>
                         <TableHead>{tr("td-col-table")}</TableHead>
                         <TableHead className="w-40">{tr("analytics-profile")}</TableHead>
-                        <TableHead className="w-36 text-right">{tr("tables-row-count")}</TableHead>
-                        <TableHead className="w-96 text-right">{tr("gui-actions")}</TableHead>
+                        <TableHead className="w-32 text-right">{tr("tables-row-count")}</TableHead>
+                        <TableHead className="w-60 text-right">{tr("gui-actions")}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -426,18 +461,32 @@ export default function TablesPage() {
                         const tableName = workspaceTableName(t);
                         const name = tableName || `table-${i}`;
                         const resolution = tableProfile(t, ws.selectedProfile);
-                        const profile = resolution.profile;
+                        const targetProfile = resolution.profile;
                         const warmOpen = () => prefetch(tableName, resolution, true);
                         const warmMetadata = () => prefetch(tableName, resolution, false);
                         const tableKind = parseManagedTableKind(t.table_kind ?? t.tableKind);
                         const isLocked = tableKind === ManagedTableKind.SystemLocked;
                         const isGlobal = !!t.global;
-                        const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === profile;
+                        const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === targetProfile;
+                        const pinnedNow = isPinned(tableName);
                         return (
-                          <TableRow key={`${profile}.${name}`} onMouseEnter={warmOpen} className={isSelected ? "bg-muted" : ""}>
+                          <TableRow
+                            key={`${targetProfile}.${name}`}
+                            onMouseEnter={warmOpen}
+                            onClick={(event) => {
+                              if (event.target instanceof Element && event.target.closest("button, a, [role='menu'], [role='menuitem']")) return;
+                              void openRecord(t);
+                            }}
+                            className={`cursor-pointer ${isSelected ? "bg-muted" : ""}`}
+                          >
                             <TableCell className="break-all font-medium whitespace-normal">
                               <span className="flex flex-wrap items-center gap-2 break-all">
                                 <span className="break-all">{name}</span>
+                                {pinnedNow && (
+                                  <Badge variant="secondary" className="text-xs text-warning-text">
+                                    {tr("tables-pinned-badge")}
+                                  </Badge>
+                                )}
                                 {isGlobal && (
                                   <Badge variant="secondary" className="text-xs">
                                     {tr("gui-global")}
@@ -456,33 +505,81 @@ export default function TablesPage() {
                               </span>
                             </TableCell>
                             <TableCell className="break-all text-muted-foreground text-xs whitespace-normal">
-                              {profile}
+                              {targetProfile}
                             </TableCell>
                             <TableCell className={uiTable.numericCell}>
                               {renderRowCount(resolution, name)}
                             </TableCell>
                             <TableCell className="text-right">
-                              <div className="flex justify-end gap-1.5">
+                              <div className="flex items-center justify-end gap-1">
                                 <Button
-                                  size="sm"
+                                  type="button"
+                                  size="icon-sm"
                                   variant="ghost"
-                                  onMouseEnter={warmMetadata}
-                                  onFocus={warmMetadata}
-                                  onClick={() => openInspection(t, "settings")}
-                                  title={tr("gui-configure-how-this-table-behaves-in-record-carry-rules")}
+                                  className={pinnedNow ? "text-warning-text" : "text-muted-foreground"}
+                                  aria-label={tr(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: name })}
+                                  title={tr(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: name })}
+                                  aria-pressed={pinnedNow}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    togglePin(tableName);
+                                  }}
                                 >
-                                  <Settings2 />
-                                  {" "}
-                                  {tr("nav-settings")}
+                                  <Star className={`size-4 ${pinnedNow ? "fill-current" : ""}`} />
                                 </Button>
-                                <Button size="sm" variant="secondary" onMouseEnter={warmMetadata} onFocus={warmMetadata} onClick={() => openInspection(t)}>
-                                  <Eye />
-                                  {tr("gui-inspect")}
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onMouseEnter={warmOpen}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void openRecord(t, true);
+                                  }}
+                                  title={tr("nav-new-record-in-table", { table: name })}
+                                >
+                                  <Plus />
+                                  {tr("tables-new-record")}
                                 </Button>
-                                <Button size="sm" onMouseEnter={warmOpen} onFocus={warmOpen} onClick={() => openRecord(t)}>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onMouseEnter={warmOpen}
+                                  onFocus={warmOpen}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void openRecord(t, false);
+                                  }}
+                                >
                                   <ExternalLink />
                                   {tr("gui-open")}
                                 </Button>
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button
+                                      type="button"
+                                      size="icon-sm"
+                                      variant="ghost"
+                                      onMouseEnter={warmMetadata}
+                                      onFocus={warmMetadata}
+                                      onClick={(event) => event.stopPropagation()}
+                                      aria-label={tr("tables-more-actions", { table: name })}
+                                      title={tr("tables-more-actions", { table: name })}
+                                    >
+                                      <MoreHorizontal className="size-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    <DropdownMenuItem onSelect={() => void openInspection(t)}>
+                                      <Eye />
+                                      {tr("gui-inspect")}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onSelect={() => void openInspection(t, "settings")}>
+                                      <Settings2 />
+                                      {tr("nav-settings")}
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
                               </div>
                             </TableCell>
                           </TableRow>
@@ -496,7 +593,6 @@ export default function TablesPage() {
           </CardContent>
         </Card>
       )}
-
     </PageLayout>
   );
 }

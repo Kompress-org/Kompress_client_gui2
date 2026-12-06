@@ -31,7 +31,9 @@ import { authRecoveryEvent, connectionOutage, type AuthRecoveryDetail, type Auth
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
 import { useUi } from "@/app/uiStore";
-import { useWorkspace } from "@/workspace/store";
+import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
+import { useNavigationHistory } from "@/workspace/useNavigationHistory";
+import type { NavigationHistoryEntry } from "@/workspace/navigationHistory";
 import { GuideReporter } from "@/app/GuideReporter";
 import { AiHelperDrawer, AiHelperTrigger } from "@/ai_helper/AiHelperDrawer";
 import { loadTheme } from "@/shared/theme/theme";
@@ -53,11 +55,11 @@ import {
 import LoginPage from "@/auth/LoginPage";
 import RegisterPage from "@/auth/RegisterPage";
 import HomePage from "@/workspace/HomePage";
-import { ChevronDown } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { configProblemCount, isKeyIssue } from "@/diagnostics/settings/configIssues";
 import { setLanguage, useTranslation } from "@/i18n";
-import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/shared/utils/unsaved";
+import { confirmDiscardUnsavedChanges, hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/shared/utils/unsaved";
 import { applicationErrorEvent, type ApplicationError } from "@/shared/utils/errorDialog";
 import { uiText } from "@/shared/utils/uiText";
 import { MessageDialog } from "@/shared/layout/MessageDialog";
@@ -203,6 +205,73 @@ function Require({ allowWhileSecurityPending = false, check, fallback = "/home",
 // permissions, design/logic/validation are web's /admin — gated on struct:*.
 // Exchange-rates is its own capability; analytics is read on data:*; import/export
 // are separate transfer grants, not implied by read.
+
+function HistoryNavButtons() {
+  const nav = useNavigate();
+  const { t } = useTranslation();
+  const history = useNavigationHistory();
+
+  function entryLabel(entry: NavigationHistoryEntry | null): string {
+    if (!entry) return "";
+    if (entry.label) return `${entry.table} · ${entry.label}`;
+    return entry.recordId ? `${entry.table} #${entry.recordId}` : entry.table;
+  }
+
+  async function navigateEntry(entry: NavigationHistoryEntry | null) {
+    if (!entry) return;
+    if (!await confirmDiscardUnsavedChanges()) return;
+    const workspace = useWorkspace.getState();
+    history.withoutRecording(() => {
+      if (entry.recordId) {
+        workspace.openExactRecord(entry.profile, entry.table, entry.recordId, entry.version);
+      } else {
+        workspace.openRecordBuffer(entry.profile, entry.table);
+      }
+    });
+    await recordBuffersSettled();
+    nav("/record");
+  }
+
+  const backTitle = history.previousEntry
+    ? t("nav-history-back-to", { target: entryLabel(history.previousEntry) })
+    : t("nav-history-back");
+  const forwardTitle = history.nextEntry
+    ? t("nav-history-forward-to", { target: entryLabel(history.nextEntry) })
+    : t("nav-history-forward");
+
+  return (
+    <div className="flex shrink-0 items-center gap-0.5 max-sm:hidden">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        disabled={!history.canBack}
+        aria-label={backTitle}
+        title={backTitle}
+        onClick={() => {
+          const target = history.back();
+          void navigateEntry(target);
+        }}
+      >
+        <ArrowLeft className="size-4" />
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        disabled={!history.canForward}
+        aria-label={forwardTitle}
+        title={forwardTitle}
+        onClick={() => {
+          const target = history.forward();
+          void navigateEntry(target);
+        }}
+      >
+        <ArrowRight className="size-4" />
+      </Button>
+    </div>
+  );
+}
 
 function SidebarSearch() {
   const { openMobile, setOpenMobile, isMobile } = useSidebar();
@@ -496,6 +565,7 @@ export default function App() {
   const breadcrumbBar = topBarHidden && (
     <div data-app-breadcrumbs="" className={`flex min-w-0 shrink-0 items-center gap-2 pr-10 ${fillsViewport ? "py-3 pl-4 max-sm:pl-3" : "mb-4"}`}>
       <SidebarTrigger className="-ml-1 shrink-0" />
+      <HistoryNavButtons />
       <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4 max-sm:mr-0" />
       <div className="min-w-0 flex-1 overflow-hidden">
         <AdminBreadcrumbs />
@@ -553,15 +623,17 @@ export default function App() {
             <CollapsibleContent forceMount className="data-[state=closed]:hidden">
               <div data-slot="topbar" className={`mx-auto flex h-14 w-full min-w-0 max-w-none items-center gap-2 border-b py-0 pr-14 pl-4 sm:pr-16 sm:pl-6 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-2 max-sm:pr-12 max-sm:pl-3 ${onRecordPage ? "max-sm:min-h-12 max-sm:py-1.5" : "max-sm:min-h-14 max-sm:py-2"}`}>
                 <SidebarTrigger className="-ml-1 shrink-0" />
+                <HistoryNavButtons />
                 <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4 max-sm:mr-0" />
                 <div data-slot="topbar-breadcrumbs" className="min-w-0 flex-1 overflow-hidden">
                   <AdminBreadcrumbs />
                 </div>
-                {/* On phones the selectors take their own full-width row below the breadcrumbs and actions;
-                    the record page keeps a single row and leaves the profile to the sidebar. */}
+                {/* Desktop keeps workspace profile switching in the sidebar header; phones keep their compact selector row on non-record pages. */}
                 <div className="ml-auto flex min-w-0 shrink items-center gap-2 sm:gap-3 max-sm:contents">
                   <div className={onRecordPage ? "contents max-sm:hidden" : "contents max-sm:order-last max-sm:-mr-9 max-sm:flex max-sm:min-w-0 max-sm:grow max-sm:basis-full max-sm:items-center max-sm:gap-2"}>
-                    <ProfileSelector />
+                    <div className="hidden max-sm:contents">
+                      <ProfileSelector />
+                    </div>
                     {!onRecordPage && <TableSelector />}
                   </div>
                   <SidebarSearch />

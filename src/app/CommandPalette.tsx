@@ -3,7 +3,11 @@ import { translate as tr } from "@/i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/store";
-import { useWorkspace } from "@/workspace/store";
+import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
+import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
+import { tableProfile } from "@/tables/lib/tableTarget";
+import { workspaceTableName } from "@/workspace/workspaceCache";
 import {
   CommandDialog,
   CommandEmpty,
@@ -13,6 +17,7 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/shared/ui/command";
+import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import {
   House,
@@ -20,6 +25,7 @@ import {
   Database,
   Search,
   Files,
+  FileText,
   History,
   Printer,
   FileInput,
@@ -37,6 +43,8 @@ import {
   Settings,
   BookOpenCheck,
   Sparkles,
+  Clock,
+  Layers,
 } from "lucide-react";
 import {
   canManage,
@@ -123,8 +131,17 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const location = useLocation();
   const nav = useNavigate();
   const permissions = useAuth((state) => state.permissions);
-  const activeBuffer = useWorkspace((state) => state.activeRecordBufferKey);
+  const ws = useWorkspace();
+  const session = useWorkspaceSession();
+  const activeBuffer = ws.activeRecordBufferKey;
   const role = useAuth((state) => state.role);
+  const selectedProfile = ws.selectedProfile;
+  const catalog = useMemo(() => (selectedProfile ? session?.tableCatalog(selectedProfile) : undefined), [session, selectedProfile]);
+  const catalogTables = useWorkspaceResource(catalog);
+
+  useEffect(() => {
+    if (open && catalog) void catalog.fetch().catch(() => {});
+  }, [open, catalog]);
 
   useEffect(() => {
     if (shortcutDisabled) setOpen(false);
@@ -135,6 +152,27 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     const openPalette = () => setOpen(true);
     return registerActions(location.pathname !== "/record" || !activeBuffer ? { enter_command_mode: openPalette } : {});
   }, [shortcutDisabled, location.pathname, activeBuffer]);
+
+  const openTabs = useMemo(
+    () => ws.recordBuffers.filter((buffer) => buffer.profile === "global" || buffer.profile === selectedProfile),
+    [ws.recordBuffers, selectedProfile],
+  );
+
+  const profileTables = useMemo(() => {
+    if (!catalogTables || !selectedProfile) return [];
+    const seen = new Set<string>();
+    const list: Array<{ name: string; profile: string }> = [];
+    for (const table of catalogTables) {
+      if (parseManagedTableKind(table.table_kind ?? table.tableKind) === ManagedTableKind.SystemLocked) continue;
+      const name = workspaceTableName(table);
+      if (!name || seen.has(name)) continue;
+      const resolution = tableProfile(table, selectedProfile);
+      if (resolution.conflict || resolution.malformed) continue;
+      seen.add(name);
+      list.push({ name, profile: resolution.profile });
+    }
+    return list.sort((a, b) => a.name.localeCompare(b.name));
+  }, [catalogTables, selectedProfile]);
 
   const core: Entry[] = [
     { label: tr("msg-home"), to: "/home", icon: House },
@@ -157,6 +195,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const manage: Entry[] = [
     { label: tr("msg-admin"), to: "/admin", icon: LayoutDashboard },
     { label: tr("msg-permissions"), to: "/permissions", icon: ShieldCheck, needPerm: (p) => role === "superadmin" || canOpenPermissions(p) },
+    { label: tr("nav-document-templates"), to: "/documents?section=templates", icon: FileText, needPerm: (p) => canManage(p, STRUCT_TABLE) },
     { label: tr("msg-design"), to: "/table-settings", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_TABLE) },
     { label: tr("nav-profile-settings"), to: "/profile-settings", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_PROFILE) },
     { label: tr("msg-create-table"), to: "/create-table", icon: TableProperties, needPerm: (p) => canManage(p, STRUCT_TABLE) },
@@ -178,6 +217,30 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     if (!stayingOnRecords && !await confirmDiscardUnsavedChanges()) return;
     setOpen(false);
     nav(to);
+  };
+
+  const openBufferTab = async (key: string) => {
+    if (location.pathname !== "/record" && !await confirmDiscardUnsavedChanges()) return;
+    setOpen(false);
+    ws.activateRecordBuffer(key);
+    await recordBuffersSettled();
+    nav("/record");
+  };
+
+  const openTable = async (tableProfileName: string, tableName: string) => {
+    if (location.pathname !== "/record" && !await confirmDiscardUnsavedChanges()) return;
+    setOpen(false);
+    ws.openRecordBuffer(tableProfileName, tableName);
+    await recordBuffersSettled();
+    nav("/record");
+  };
+
+  const openRecent = async (profileName: string, tableName: string, id: string, version?: number) => {
+    if (location.pathname !== "/record" && !await confirmDiscardUnsavedChanges()) return;
+    setOpen(false);
+    ws.openExactRecord(profileName, tableName, id, version);
+    await recordBuffersSettled();
+    nav("/record");
   };
 
   return (
@@ -209,7 +272,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
       </div>
       <CommandDialog open={open} onOpenChange={setOpen} showCloseButton={false}
         commandProps={{ value: commandLine.selection, onValueChange: commandLine.setSelection }}>
-        <CommandInput placeholder={tr("gui-go-to-tables-import-admin")} value={commandLine.input} onValueChange={commandLine.changeInput} />
+        <CommandInput placeholder={tr("omnibar-placeholder")} value={commandLine.input} onValueChange={commandLine.changeInput} />
         {commandLine.message && <div className="px-3 py-2 text-sm text-muted-foreground" role="status">{commandLine.message}</div>}
         <CommandList>
           {commandLine.action ? (
@@ -226,10 +289,80 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
               </CommandItem>
             </CommandGroup>
           ) : <CommandEmpty>{tr("gui-no-results-try-tables-or-settings")}</CommandEmpty>}
+
+          {openTabs.length > 0 && (
+            <>
+              <CommandGroup heading={tr("omnibar-open-tabs")}>
+                {openTabs.map((buffer) => {
+                  const idLabel = buffer.id ? `#${buffer.id}` : tr("record-grid-new-row");
+                  const value = `tab ${buffer.table} ${buffer.id ?? ""} ${buffer.label ?? ""} ${buffer.profile}`;
+                  return (
+                    <CommandItem key={`tab:${buffer.key}`} value={value} onSelect={() => void openBufferTab(buffer.key)}>
+                      <Layers />
+                      <span className="min-w-0 flex-1 truncate">
+                        {buffer.table}
+                        {" · "}
+                        {buffer.label ? `${buffer.label} (${idLabel})` : idLabel}
+                      </span>
+                      {buffer.dirty && <Badge variant="outline" className="text-xs text-warning-text">{tr("record-buffer-unsaved")}</Badge>}
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+              <CommandSeparator />
+            </>
+          )}
+
+          {profileTables.length > 0 && (
+            <>
+              <CommandGroup heading={tr("omnibar-tables")}>
+                {profileTables.map((entry) => (
+                  <CommandItem
+                    key={`table:${entry.profile}:${entry.name}`}
+                    value={`table ${entry.name} ${entry.profile}`}
+                    onSelect={() => void openTable(entry.profile, entry.name)}
+                  >
+                    <Table2 />
+                    <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+                    <span className="text-xs text-muted-foreground">{entry.profile}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+              <CommandSeparator />
+            </>
+          )}
+
+          {ws.recentRecords.length > 0 && (
+            <>
+              <CommandGroup heading={tr("omnibar-recent-records")}>
+                {ws.recentRecords.slice(0, 8).map((target) => {
+                  const key = `${target.profile}:${target.table}:${target.id}:${target.version ?? "cur"}`;
+                  const value = `recent ${target.label ?? ""} ${target.table} #${target.id} ${target.profile}`;
+                  return (
+                    <CommandItem
+                      key={`recent:${key}`}
+                      value={value}
+                      onSelect={() => void openRecent(target.profile, target.table, target.id, target.version)}
+                    >
+                      <Clock />
+                      <span className="min-w-0 flex-1 truncate">
+                        {target.label ? `${target.label} · ${target.table} #${target.id}` : `${target.table} #${target.id}`}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {target.version ? `v${target.version}` : target.profile}
+                      </span>
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+              <CommandSeparator />
+            </>
+          )}
+
           <CommandGroup heading={tr("ui-go")}>
             {core.map((e) => (
               <CommandItem key={e.to} onSelect={() => go(e.to)}>
-                <e.icon  />
+                <e.icon />
                 {e.label}
               </CommandItem>
             ))}
@@ -240,7 +373,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
               <CommandGroup heading={tr("nav-data-reports")}>
                 {dataVisible.map((e) => (
                   <CommandItem key={e.to} onSelect={() => go(e.to)}>
-                    <e.icon  />
+                    <e.icon />
                     {e.label}
                   </CommandItem>
                 ))}
@@ -253,7 +386,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
               <CommandGroup heading={tr("nav-management")}>
                 {manageVisible.map((e) => (
                   <CommandItem key={e.to} onSelect={() => go(e.to)}>
-                    <e.icon  />
+                    <e.icon />
                     {e.label}
                   </CommandItem>
                 ))}
