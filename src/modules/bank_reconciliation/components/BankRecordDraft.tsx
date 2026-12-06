@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
-import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
-import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
-import { formScriptsFromResponse } from "@/lib/forms/scripts";
-import type { FieldDefinition } from "@/lib/forms/state";
+import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { buildRecordFieldDefinitions } from "@/records/lib/recordFields";
+import { formScriptsFromResponse } from "@/records/lib/scripts";
+import type { FieldDefinition } from "@/records/lib/state";
 import type { BankBinding, BankEntry, BankTable, SourceBinding } from "@/modules/bank_reconciliation/bankReconciliation";
 import { temporalInputType } from "@/shared/temporal/temporal";
-import { RecordLinkInput } from "@/components/records/RecordLinkInput";
+import { RecordLinkInput } from "@/records/components/RecordLinkInput";
 import { Input } from "@/shared/ui/input";
 import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";

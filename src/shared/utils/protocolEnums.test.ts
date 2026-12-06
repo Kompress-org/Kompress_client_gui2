@@ -7,7 +7,7 @@ import {
   documentDataChangeKindLabel, moneyRoundingLabel,
   parseAggregateOperation, parseImportBatchStatus, parseLedgerEffectOperation, parseManagedTableKind,
 } from "./protocolEnums.ts";
-import { formScriptsFromResponse } from "../../lib/forms/scripts.ts";
+import { formScriptsFromResponse } from "../../records/lib/scripts.ts";
 
 test("domain enum boundaries reject unspecified, unknown, and textual values", () => {
   for (const parse of [parseAggregateOperation, parseImportBatchStatus, parseLedgerEffectOperation, parseManagedTableKind]) {

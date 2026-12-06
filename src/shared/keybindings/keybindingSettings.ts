@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { configureKeybindings } from "@/shared/keybindings/keybindings";
-import type { KeybindingsSettings, SettingsResponse } from "@/lib/settings/config";
+import type { KeybindingsSettings, SettingsResponse } from "@/diagnostics/settings/config";
 
 export const useKeybindingSettings = create<{ value: KeybindingsSettings | undefined }>(() => ({ value: undefined }));
 

@@ -1,4 +1,4 @@
-export { COMPANY_DIRECTORY_MODULE } from "../../lib/forms/companies";
+export { COMPANY_DIRECTORY_MODULE } from "../../records/lib/companies";
 import { translate as uiMessage } from "../../i18n";
 export type ModuleScope = { kind: "defaults" } | { kind: "profile"; profile_name: string };
 

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { translate as tr } from "@/i18n";
-import { type useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { type useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { useWorkspace } from "@/stores/app";
 import { moduleLabel } from "./ModuleSettings";

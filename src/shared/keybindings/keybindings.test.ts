@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as engine from "./keybindings.ts";
-import type { KeybindingsSettings } from "../../lib/settings/config.ts";
+import type { KeybindingsSettings } from "../../diagnostics/settings/config.ts";
 
 type Step = KeybindingsSettings["modes"][string][number]["sequences"][number][number];
 const step = (key: string, modifiers: Partial<Step> = {}): Step => ({ key, ctrl: false, alt: false, meta: false, shift: false, ...modifiers });

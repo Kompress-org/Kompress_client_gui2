@@ -5,7 +5,7 @@ import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
-import { invalidateModuleConfiguration, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { invalidateModuleConfiguration, useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { moduleScope } from "@/modules/shared/modules";
 import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";

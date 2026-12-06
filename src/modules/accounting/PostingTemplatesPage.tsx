@@ -4,9 +4,9 @@ import { PostingTemplatesAdmin } from "@/modules/accounting/components/PostingTe
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { PageLayout } from "@/shared/layout/PageLayout";
-import { useModuleConfiguration, useWorkspaceResource, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
+import { useModuleConfiguration, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { POSTING_TEMPLATES_MODULE, moduleScope } from "@/modules/shared/modules";
-import { workspaceSharedProfile } from "@/lib/workspaceCache";
+import { workspaceSharedProfile } from "@/workspace/workspaceCache";
 import { useWorkspace } from "@/stores/app";
 
 export default function PostingTemplatesPage() {

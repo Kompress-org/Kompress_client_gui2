@@ -1,0 +1,168 @@
+import { useEffect, useRef, useState } from "react";
+import { api } from "@/api/tauri";
+import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { useWorkspace } from "@/stores/app";
+import { translate as tr, translateError, useTranslation } from "@/i18n";
+import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { loadCashRounding, paidColumns, roundingData, sameRounding, saveCashRounding,
+  type CashRoundingDraft, type CashRoundingSetup } from "@/tables/lib/cashRounding";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Hint } from "@/shared/ui/hint";
+import { Checkbox } from "@/shared/ui/checkbox";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+
+function message(cause: unknown): string {
+  return cause instanceof Error && cause.message.startsWith("cash-rounding-") ? tr(cause.message) : translateError(cause);
+}
+
+export function CashRoundingSettings({ profile, table, revision, disabled = false }: {
+  profile: string; table: string; revision: number; disabled?: boolean;
+}) {
+  useTranslation();
+  const session = useWorkspaceSession();
+  const [setup, setSetup] = useState<CashRoundingSetup | null>(null);
+  const [draft, setDraft] = useState<CashRoundingDraft | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
+  const [needsReload, setNeedsReload] = useState(false);
+  const request = useRef(0);
+  const saved = setup?.record?.enabled ? setup.record.draft : null;
+  const dirty = setup !== null && !sameRounding(saved, draft);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+
+  async function load() {
+    const generation = ++request.current;
+    setBusy(true); setError(""); setSuccess(false);
+    try {
+      const next = await loadCashRounding(api, profile, table);
+      if (generation !== request.current) return;
+      setSetup(next);
+      setDraft(next.record?.enabled ? next.record.draft : null);
+      setNeedsReload(false);
+    } catch (cause) {
+      if (generation === request.current) { setError(message(cause)); setNeedsReload(true); }
+    } finally {
+      if (generation === request.current) setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!dirtyRef.current) void load();
+  }, [profile, table, revision]);
+  useEffect(() => () => { request.current += 1; }, []);
+  useEffect(() => registerUnsavedDiscardHandler(() => {
+    setDraft(saved); setSuccess(false);
+  }), [saved]);
+
+  async function save() {
+    if (!setup || busy || disabled || needsReload || !dirty) return;
+    if (draft) {
+      try { roundingData(setup, draft); }
+      catch (cause) { setError(message(cause)); return; }
+    }
+    const generation = ++request.current;
+    setBusy(true); setError(""); setSuccess(false);
+    let written = false;
+    try {
+      await saveCashRounding(api, profile, setup, draft);
+      written = true;
+      session?.invalidateProfile(profile);
+      useWorkspace.getState().bumpSchemaRevision();
+      if (generation !== request.current) return;
+      const next = await loadCashRounding(api, profile, table);
+      if (generation !== request.current) return;
+      setSetup(next);
+      setDraft(next.record?.enabled ? next.record.draft : null);
+      setSuccess(true);
+    } catch (cause) {
+      if (generation === request.current) {
+        setError(written ? `${tr("cash-rounding-saved-reload")} ${message(cause)}` : message(cause));
+        setNeedsReload(true);
+      }
+    } finally {
+      if (generation === request.current) setBusy(false);
+    }
+  }
+
+  const editable = !busy && !disabled && !needsReload;
+  const methods = setup?.table.columns.filter((column) => column.type === "accounting_payment_method") ?? [];
+  const choices = setup ? paidColumns(setup.table) : [];
+  const dueChoices = setup?.dueOptions.filter((option) => option.columnId !== draft?.paidColumnId) ?? [];
+  const missingPaid = draft && !choices.some((column) => column.id === draft.paidColumnId);
+
+  function change(patch: Partial<CashRoundingDraft>) {
+    setDraft((current) => current ? { ...current, ...patch } : null);
+    setSuccess(false); setError("");
+  }
+
+  return <Card data-dirty={dirty ? "true" : undefined} aria-busy={busy}>
+    <CardHeader>
+      <CardTitle className="flex items-center gap-1.5">{tr("cash-rounding-title")}<Hint id={["cash-rounding-description", !!setup?.table.accounting && "cash-rounding-posting-hint"]} /></CardTitle>
+    </CardHeader>
+    <CardContent className="space-y-4">
+      {!setup && busy && <p className="text-sm text-muted-foreground">{tr("gui-loading")}</p>}
+      {setup && !setup.table.accounting && <p className="text-sm text-muted-foreground">{tr("cash-rounding-requires-accounting")}</p>}
+      {setup?.table.accounting && <>
+        {!choices.length && <p className="text-sm text-muted-foreground">{tr("cash-rounding-requires-money")}</p>}
+        {choices.map((column) => <div key={column.id} className="space-y-3 rounded-lg border p-3">
+          <Label className="flex items-center gap-3">
+            <Checkbox checked={draft?.paidColumnId === column.id} disabled={!editable}
+              onCheckedChange={(checked) => {
+                setDraft(checked === true
+                  ? setup.record?.draft.paidColumnId === column.id ? { ...setup.record.draft }
+                    : { paidColumnId: column.id, dueKey: "", methodColumnId: methods.length === 1 ? methods[0].id : "", increment: "0.05" }
+                  : null);
+                setSuccess(false); setError("");
+              }} />
+            <span className="min-w-0 break-words font-semibold">{column.name}</span>
+            <span className="font-normal text-muted-foreground">{tr("cash-rounding-apply")}</span>
+          </Label>
+          {draft?.paidColumnId === column.id && <div className="grid gap-4 pl-7 md:grid-cols-3">
+            <div className="space-y-2">
+              <Label htmlFor={`rounding-due-${column.id}`}>{tr("cash-rounding-amount-due")}</Label>
+              <Select value={draft.dueKey} disabled={!editable} onValueChange={(dueKey) => change({ dueKey })}>
+                <SelectTrigger id={`rounding-due-${column.id}`} className="w-full"><SelectValue placeholder={tr("cash-rounding-choose-column")} /></SelectTrigger>
+                <SelectContent>{dueChoices.map((option) => <SelectItem key={option.key} value={option.key}>{option.label}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={`rounding-method-${column.id}`}>{tr("cash-rounding-payment-method")}</Label>
+              <Select value={draft.methodColumnId} disabled={!editable || !methods.length} onValueChange={(methodColumnId) => change({ methodColumnId })}>
+                <SelectTrigger id={`rounding-method-${column.id}`} className="w-full"><SelectValue placeholder={tr("cash-rounding-choose-column")} /></SelectTrigger>
+                <SelectContent>{methods.map((method) => <SelectItem key={method.id} value={method.id}>{method.name}</SelectItem>)}</SelectContent>
+              </Select>
+              {!methods.length && <p className="text-xs text-muted-foreground">{tr("cash-rounding-requires-method")}</p>}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={`rounding-increment-${column.id}`}>{tr("cash-rounding-increment")}</Label>
+              <Input id={`rounding-increment-${column.id}`} inputMode="decimal" value={draft.increment} placeholder="0.05"
+                disabled={!editable} onChange={(event) => change({ increment: event.target.value })} />
+            </div>
+          </div>}
+        </div>)}
+        {missingPaid && <div className="flex items-center gap-3">
+          <p className="text-sm">{tr("cash-rounding-missing-column")}</p>
+          <Button variant="outline" disabled={!editable} onClick={() => { setDraft(null); setSuccess(false); }}>{tr("common-remove")}</Button>
+        </div>}
+        <p className="flex items-center gap-1.5 text-sm font-medium">{tr("bank-setup")}<Hint id="cash-rounding-accounts-hint" /></p>
+        {!setup.accountsReady && <p className="text-sm text-muted-foreground">{tr("cash-rounding-accounts-required")}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={!editable || !dirty} onClick={() => void save()}>{tr(busy ? "common-saving" : "cash-rounding-save")}</Button>
+          <Button variant="outline" disabled={busy || !dirty} onClick={() => { setDraft(saved); setError(""); setSuccess(false); }}>{tr("common-discard")}</Button>
+        </div>
+      </>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
+      {needsReload && setup && <p className="text-sm">{tr("cash-rounding-reload-before-save")}</p>}
+      {success && <FeedbackAlert tone="success">{tr("cash-rounding-saved")}</FeedbackAlert>}
+      <Button variant="outline" disabled={busy || disabled} onClick={async () => {
+        if (await confirmUnsavedChanges(dirty)) await load();
+      }}>{tr("cash-rounding-reload")}</Button>
+    </CardContent>
+  </Card>;
+}

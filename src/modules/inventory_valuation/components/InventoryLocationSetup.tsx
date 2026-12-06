@@ -7,8 +7,8 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Hint } from "@/shared/ui/hint";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
-import { RecordLinkInput } from "@/components/records/RecordLinkInput";
-import { useRecordFormatting } from "@/hooks/useRecordFormatting";
+import { RecordLinkInput } from "@/records/components/RecordLinkInput";
+import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { InventoryQuantityType, type InventoryLocationRequest, type InventoryPool, type InventoryTable } from "@/modules/inventory_valuation/inventory";
 

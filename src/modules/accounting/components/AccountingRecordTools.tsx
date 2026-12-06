@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useTranslation, translateError } from "@/i18n";
-import { permissionsPermit, permitsTable } from "@/lib/authz";
+import { permissionsPermit, permitsTable } from "@/auth/authz";
 import { PERIOD_OPEN, type ProfileApproval } from "@/modules/accounting/lib/accounting";
 import { accountingLocation, isBalanced, journalSources, periodLabel, profilePeriod, type ProfilePeriodState, type AccountingRecordContext, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
 import { openAccountingRecords } from "@/modules/accounting/lib/accountingNavigation";

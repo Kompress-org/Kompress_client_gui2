@@ -1,6 +1,6 @@
 import type { Money } from "@/shared/utils/money";
 import type { CurrencyConversionOptions } from "../../exchange_rates/currencyConversion.ts";
-import type { CarryFields } from "../../../lib/forms/carryMappings.ts";
+import type { CarryFields } from "../../../tables/lib/carryMappings.ts";
 import { parseMoneyRounding, type MoneyRounding } from "../../../shared/utils/protocolEnums.ts";
 
 export const PricingFieldRole = { Item: 1, Customer: 2, Quantity: 3, Date: 4, Price: 5 } as const;

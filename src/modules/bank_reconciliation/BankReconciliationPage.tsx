@@ -4,10 +4,10 @@ import { CheckCircle2, CircleAlert, Upload } from "lucide-react";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
-import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { BANK_RECONCILIATION_MODULE, moduleScope } from "@/modules/shared/modules";
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
-import { permissionsPermit } from "@/lib/authz";
+import { permissionsPermit } from "@/auth/authz";
 import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { BANK_BINDINGS_TABLE, BANK_BINDING_SOURCES_TABLE, ReviewState, bankNames, emptyBinding, canCommitPreview, needsAttention,

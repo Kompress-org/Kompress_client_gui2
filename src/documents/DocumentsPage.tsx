@@ -1,0 +1,573 @@
+import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
+import { SectionSwitcher } from "@/shared/layout/SectionSwitcher";
+import { TabsContent } from "@/shared/ui/tabs";
+import { DocumentTemplatesSection } from "@/documents/components/DocumentTemplatesSection";
+import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
+import { moduleScope } from "@/modules/shared/modules";
+import { canManage, STRUCT_TABLE } from "@/auth/authz";
+import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
+import { formatTemporal } from "@/shared/temporal/temporal";
+import { EntryKind, type Entry } from "@/modules/legal_archive/api";
+import { translate as tr, translateError } from "@/i18n";
+import { useEffect, useRef, useState } from "react";
+import { api, DEFAULT_TEXT_PDF_LAYOUT, type InvoiceTemplateFormat, type TextPdfLayout } from "@/api/tauri";
+import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor";
+import { useAuth, useWorkspace } from "@/stores/app";
+import { Button } from "@/shared/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Badge } from "@/shared/ui/badge";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { ScrollArea } from "@/shared/ui/scroll-area";
+import { save } from "@tauri-apps/plugin-dialog";
+import { toast } from "sonner";
+import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import { Files, FileText, FilePlus, FileUp, Archive, SearchX, ChevronLeft, ChevronRight, FileDown, ExternalLink } from "lucide-react";
+import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { uiText } from "@/shared/utils/uiText";
+import { PageHeader } from "@/shared/layout/PageHeader";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
+
+const DocumentState = { Draft: 1, Finalized: 2 } as const;
+type DocumentState = typeof DocumentState[keyof typeof DocumentState];
+
+type DocumentSnapshot = Record<string, any> & { state: DocumentState };
+
+function readDocument(document: Record<string, any>): DocumentSnapshot {
+  switch (document.state) {
+    case DocumentState.Draft:
+    case DocumentState.Finalized:
+      return { ...document, state: document.state };
+    default:
+      throw new Error(`Invalid document state: ${String(document.state)}`);
+  }
+}
+
+const archiveKey = (documentId: unknown, version: unknown) => `${documentId}:${version}`;
+
+export default function DocumentsPage() {
+  const ws = useWorkspace();
+  const auth = useAuth();
+  const [section, setSection] = useState("documents");
+  const canManageTemplates = canManage(auth.permissions, STRUCT_TABLE);
+  // Only text templates can be written in the app; Typst ones are imported.
+  const templateModules = useModuleConfiguration(moduleScope(ws.selectedProfile));
+  const canWriteTemplates = canManageTemplates && !!templateModules.configuration?.effective_modules.includes("documents_text");
+  const visibleSection = (section === "new-template" ? canWriteTemplates : section === "documents" || canManageTemplates) ? section : "documents";
+  const nav = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedDocumentId = searchParams.get("document") ?? "";
+  const profile = ws.selectedProfileForTable || ws.selectedProfile;
+  const rendererVersion = useRef("");
+  const table = ws.selectedTable;
+  const [scope, setScope] = useState<"table" | "profile">(table ? "table" : "profile");
+  const documentScope = scope === "table" && table ? `${profile}/${table}` : profile;
+  const [documentList, setDocumentList] = useState<{ scope: string; docs: DocumentSnapshot[] }>();
+  const docs = documentList?.docs ?? [];
+  const [filter, setFilter] = useState("");
+  const [content, setContent] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
+  const [latestVersion, setLatestVersion] = useState<number | null>(null);
+  const [selectedDocument, setSelectedDocument] = useState<DocumentSnapshot | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const showDocumentsSkeleton = useDeferredLoading(busy);
+  const [opening, setOpening] = useState(false);
+  const [rendering, setRendering] = useState(false);
+  const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
+  const [pdfUrl, setPdfUrl] = useState("");
+  const [previewText, setPreviewText] = useState("");
+  const [textPdfLayout, setTextPdfLayout] = useState<TextPdfLayout | null>(null);
+  const [savingTextPdf, setSavingTextPdf] = useState(false);
+  // Page settings of the text PDF being generated; shown while set.
+  const [pdfDraftLayout, setPdfDraftLayout] = useState<TextPdfLayout | null>(null);
+  const [rendered, setRendered] = useState(false);
+  // A profile uses one document provider, so its templates share one format.
+  const [documentFormat, setDocumentFormat] = useState<InvoiceTemplateFormat>("typst");
+  const loadRequest = useRef(0);
+  const archiveRequest = useRef(0);
+  const [archived, setArchived] = useState<Map<string, Entry> | null>(null);
+  const rowNames = useRef(new Map<string, Promise<string>>());
+  const [names, setNames] = useState<Record<string, string>>({});
+  const renderRequest = useRef(0);
+
+  function firstSource(document: DocumentSnapshot) {
+    return (document.source_records ?? document.sourceRecords ?? [])[0];
+  }
+
+  function sourceKey(source: any) {
+    return JSON.stringify([source?.profile_name ?? source?.profileName ?? profile, source?.table_name ?? source?.tableName, source?.record_id ?? source?.recordId]);
+  }
+
+  async function loadName(document: DocumentSnapshot) {
+    const source = firstSource(document);
+    if (!source) return;
+    const key = sourceKey(source);
+    let name = rowNames.current.get(key);
+    if (!name) {
+      name = api.getRecord(source.profile_name ?? source.profileName ?? profile, source.table_name ?? source.tableName, String(source.record_id ?? source.recordId))
+        .then((row: any) => (row.row_display_values ?? row.rowDisplayValues ?? []).map(String).filter((value: string) => value.trim()).join(" · "))
+        .catch(() => "");
+      rowNames.current.set(key, name);
+    }
+    const value = await name;
+    setNames((current) => ({ ...current, [key]: value }));
+  }
+
+  function documentName(document: DocumentSnapshot) {
+    const source = firstSource(document);
+    const tableName = source?.table_name ?? source?.tableName ?? "";
+    const name = names[sourceKey(source)];
+    return name ? (scope === "profile" ? `${tableName} · ${name}` : name) : `${tableName} · #${source?.record_id ?? source?.recordId ?? document.document_id}`;
+  }
+
+  function isArchived(document: DocumentSnapshot, id: unknown, version: unknown) {
+    return Boolean(document.finalized_at || document.finalizedAt || document.state === DocumentState.Finalized || archived?.has(archiveKey(id, version)));
+  }
+
+  // Archived document entries carry their document id and version in the metadata.
+  async function loadArchive(targetProfile = profile) {
+    const request = ++archiveRequest.current;
+    try {
+      const map = new Map<string, Entry>();
+      for (let before = 0; ;) {
+        const page = await api.archiveEntries(targetProfile, EntryKind.Document, before);
+        for (const entry of page.entries) {
+          try {
+            const meta = JSON.parse(entry.metadata_json);
+            const key = archiveKey(meta.document_id, meta.version_number);
+            if (!map.has(key)) map.set(key, entry);
+          } catch { /* entry without document metadata */ }
+        }
+        if (!page.has_more) break;
+        before = page.next_before_id;
+      }
+      if (request === archiveRequest.current) setArchived(map);
+    } catch { if (request === archiveRequest.current) setArchived(null); }
+  }
+
+  async function archiveSnapshot() {
+    if (!rendered || !selectedId || selectedVersion == null) return;
+    try {
+      const entry = await api.archiveStoreDocument(profile, Number(selectedId), selectedVersion, pdfBytes ?? new Uint8Array(), rendererVersion.current);
+      toast.success(tr("legal-archive-stored", { id: String(entry.id) }));
+      await loadArchive();
+    } catch(e:any){ setError(translateError(e)); }
+  }
+
+  function clearPdfPreview() {
+    setPdfBytes(null);
+    setPreviewText("");
+    setTextPdfLayout(null);
+    setPdfDraftLayout(null);
+    setRendered(false);
+    setPdfUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
+  }
+
+  useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
+
+  async function load(requestedScope: "table" | "profile" = scope, targetProfile = profile, targetTable = table) {
+    const request = ++loadRequest.current;
+    if (!targetProfile) { setError(tr("msg-choose-a-profile")); return; }
+    const scopedTable = requestedScope === "table" && targetTable ? targetTable : null;
+    const targetScope = scopedTable ? `${targetProfile}/${scopedTable}` : targetProfile;
+    setBusy(true); setError("");
+    try {
+      void loadArchive(targetProfile);
+      const res = await api.listDocuments(targetProfile, scopedTable);
+      if (request === loadRequest.current) {
+        const documents = (res.documents ?? res ?? []).map(readDocument);
+        setDocumentList({ scope: targetScope, docs: documents });
+        documents.forEach((document: DocumentSnapshot) => { void loadName(document); });
+      }
+    } catch (e: any) {
+      if (request !== loadRequest.current) return;
+      setDocumentList((current) => current?.scope === targetScope ? current : undefined);
+      setError(translateError(e));
+    } finally {
+      if (request === loadRequest.current) setBusy(false);
+    }
+  }
+
+  function clearDocumentSelection() {
+    setSelectedDocument(null); setSelectedId(""); setSelectedVersion(null); setLatestVersion(null); setContent(""); renderRequest.current += 1; setOpening(false); setRendering(false); clearPdfPreview();
+  }
+
+  function backToList() {
+    clearDocumentSelection();
+  }
+
+  function changeScope(nextScope: "table" | "profile") {
+    if (nextScope === scope) return;
+    setScope(nextScope);
+    clearDocumentSelection();
+    void load(nextScope);
+  }
+
+  useEffect(() => {
+    clearDocumentSelection();
+    setArchived(null);
+    setBusy(false);
+    setError("");
+    const nextScope = table ? "table" : "profile";
+    setScope(nextScope);
+    if (profile) void load(nextScope, profile, table);
+    else setDocumentList(undefined);
+    return () => { loadRequest.current += 1; archiveRequest.current += 1; renderRequest.current += 1; };
+  }, [profile, table]);
+
+  useEffect(() => {
+    if (!profile || !requestedDocumentId) return;
+    void openDoc(requestedDocumentId).then((opened) => { if (opened) setSearchParams({}, { replace: true }); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile, requestedDocumentId]);
+
+  const showDetail = Boolean(selectedId) || opening;
+
+  const filtered = docs.filter((d: any) => {
+    if (!filter.trim()) return true;
+    const q = filter.toLowerCase();
+    const id = d.document_id ?? d.documentId ?? d.id ?? "";
+    const sources = d.source_records ?? d.sourceRecords ?? [];
+    const data = d.data_json ?? d.dataJson ?? "";
+    return documentName(d).toLowerCase().includes(q)
+      || String(id).includes(q)
+      || String(data).toLowerCase().includes(q)
+      || sources.some((source: any) => `${source.table_name ?? source.tableName ?? ""} ${source.record_id ?? source.recordId ?? ""}`.toLowerCase().includes(q));
+  });
+
+  async function openDoc(id: string, version?: number, knownLatestVersion?: number) {
+    const request = ++renderRequest.current;
+    setOpening(true); setRendering(false); setError(""); clearPdfPreview();
+    try {
+      const res = version != null ? await api.getDocumentVersion(profile, id, version) : await api.getDocument(profile, id);
+      const rawDocument = res?.document ?? res;
+      if (!rawDocument || typeof rawDocument !== "object") throw new Error(tr("documents-snapshot-not-found"));
+      const document = readDocument(rawDocument);
+      if (request !== renderRequest.current) return false;
+      const data = document.data_json ?? document.dataJson ?? {};
+      const nextContent = typeof data === "string" ? data : JSON.stringify(data);
+      setContent(nextContent);
+      setSelectedDocument(document);
+      void loadName(document);
+      setSelectedId(String(document.document_id ?? document.documentId ?? id));
+      const openedVersion = Number(document.version_number ?? document.versionNumber ?? version ?? 0) || null;
+      setSelectedVersion(openedVersion);
+      setLatestVersion(knownLatestVersion ?? openedVersion);
+      setOpening(false);
+      setRendering(true);
+      await renderArchivedPdf(document, String(document.document_id ?? document.documentId ?? id), nextContent, request);
+      return true;
+    } catch(e:any){ if (request === renderRequest.current) setError(translateError(e)); return false; } finally { if (request === renderRequest.current) { setOpening(false); setRendering(false); } }
+  }
+
+  function openSourceRecord(source: any) {
+    const sourceProfile = String(source.profile_name ?? source.profileName ?? "");
+    const sourceTable = String(source.table_name ?? source.tableName ?? "");
+    const sourceId = String(source.record_id ?? source.recordId ?? "");
+    if (!ws.openExactRecord(sourceProfile, sourceTable, sourceId)) {
+      setError(tr("documents-source-record-invalid"));
+      return;
+    }
+    nav("/record");
+  }
+
+  async function renderArchivedPdf(document: DocumentSnapshot, id: string, data: string, request: number) {
+    const templateVersionId = String(document.template_version_id ?? document.templateVersionId ?? "");
+    if (!templateVersionId) throw new Error(tr("documents-template-version-missing"));
+    const templateResponse: any = await api.getDocumentTemplate(profile, id, templateVersionId);
+    const template = templateResponse?.template_version ?? templateResponse?.templateVersion;
+    const source = String(template?.source_code ?? template?.sourceCode ?? "");
+    if (!source) throw new Error(tr("documents-template-version-missing"));
+    if (template?.format === "text") {
+      // The server renders text itself when it archives, so nothing is sent.
+      const text = await api.renderTextInvoice(source, data);
+      if (request !== renderRequest.current) return;
+      setDocumentFormat("text");
+      setTextPdfLayout(template.pdf_layout ?? template.pdfLayout ?? null);
+      rendererVersion.current = "";
+      setPreviewText(text);
+      setRendered(true);
+      return;
+    }
+    const response = await api.renderInvoicePdf(source, data);
+    if (request !== renderRequest.current) return;
+    setDocumentFormat("typst");
+    setRendered(true);
+    const bytes = Uint8Array.from(response.pdf);
+    const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    setPdfUrl((current) => { if (current) URL.revokeObjectURL(current); return url; });
+    setPdfBytes(bytes);
+    const expected = String(template?.renderer_version ?? template?.rendererVersion ?? "").trim();
+    rendererVersion.current = expected;
+  }
+
+  async function saveTextPdf(layout: TextPdfLayout) {
+    if (!rendered || !selectedId) return;
+    setSavingTextPdf(true);
+    try {
+      const { pdf, pages } = await api.renderTextPdf(previewText, layout);
+      if (pages > 1) toast.warning(tr("text-pdf-overflow", { pages: String(pages) }));
+      const bytes = Uint8Array.from(pdf);
+      const path = await save({ defaultPath: `${invoiceFileStem("invoice", selectedId, content)}-v${selectedVersion ?? 1}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+      if (path) await writeFile(path, bytes);
+    } catch(e:any){ setError(translateError(e)); } finally { setSavingTextPdf(false); }
+  }
+
+  async function savePdf() {
+    if (documentFormat === "text" && rendered && selectedId) {
+      try {
+        const path = await save({ defaultPath: `${invoiceFileStem("invoice", selectedId, content)}-v${selectedVersion ?? 1}.txt`, filters: [{ name: "Text", extensions: ["txt"] }] });
+        if (path) await writeTextFile(path, previewText);
+      } catch(e:any){ setError(translateError(e)); }
+      return;
+    }
+    if (!pdfBytes || !selectedId) return;
+    try {
+      const path = await save({ defaultPath: `${invoiceFileStem("invoice", selectedId, content)}-v${selectedVersion ?? 1}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+      if (path) await writeFile(path, pdfBytes);
+    } catch(e:any){ setError(translateError(e)); }
+  }
+
+  return (
+    <PageLayout>
+      <SectionSwitcher
+        value={visibleSection}
+        onSwitch={setSection}
+        label={tr("nav-documents")}
+        sections={[
+          { value: "documents", label: tr("nav-documents"), icon: <Files /> },
+          { value: "templates", label: tr("nav-document-templates"), icon: <FileText />, hidden: !canManageTemplates },
+          { value: "new-template", label: tr("nav-new-document-template"), icon: <FilePlus />, hidden: !canWriteTemplates },
+          { value: "import-template", label: tr("nav-import-document-template"), icon: <FileUp />, hidden: !canManageTemplates },
+        ]}
+      >
+      <TabsContent value="documents" className="space-y-4">
+      <PageHeaderRow>
+        <PageHeader
+          icon={<Files className="h-6 w-6 text-primary-text" />}
+          title={tr("nav-documents")}
+          hint="documents-page-description"
+          hintArgs={{ scope: documentScope }}
+          description={documentScope}
+        />
+        <div className="ml-auto flex gap-2 max-sm:ml-0 max-sm:flex-wrap">
+          <Button
+            variant={scope === "profile" ? "secondary" : "outline"}
+            size="sm"
+            disabled={busy}
+            onClick={() => changeScope("profile")}
+          >
+            {tr("documents-whole-profile")}
+          </Button>
+          {table && (
+            <Button
+              variant={scope === "table" ? "secondary" : "outline"}
+              size="sm"
+              disabled={busy}
+              onClick={() => changeScope("table")}
+            >
+              {tr("documents-current-table")}
+            </Button>
+          )}
+          <RefreshButton label={tr("gui-refresh")} loading={busy} onRefresh={load} />
+        </div>
+      </PageHeaderRow>
+      {error && (
+        <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
+      )}
+      {!showDetail ? (
+        <Card className="flex min-w-0 flex-col">
+          <CardHeader className="pb-3">
+            <div className="flex items-center gap-2">
+              <CardTitle className="text-base">{tr("nav-documents")}</CardTitle>
+              <Badge variant="secondary" className="ml-auto">
+                {filtered.length}
+                {" / "}
+                {docs.length}
+                {" "}
+                {tr("msg-item-s")}
+              </Badge>
+            </div>
+            <div className="pt-2">
+              <Label className="sr-only">{tr("gui-filter")}</Label>
+              <Input
+                placeholder={tr("documents-filter-placeholder")}
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                className="h-8"
+              />
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-3 flex-1 flex flex-col min-h-0">
+            {docs.length === 0 && busy ? showDocumentsSkeleton && (
+              <div className="space-y-2">
+                <Skeleton className="h-12 w-full" />
+                <Skeleton className="h-12 w-full" />
+                <Skeleton className="h-12 w-full" />
+              </div>
+            ) : (
+              <ScrollArea className="min-h-0 flex-1">
+                <div className="min-w-0 divide-y rounded-lg border">
+                  {filtered.map((d:any)=>{
+                    const rawId = d.document_id ?? d.documentId ?? d.id;
+                    const id = String(rawId ?? "");
+                    const version = Number(d.version_number ?? d.versionNumber ?? d.version ?? d.row_version ?? 0);
+                    const isSelected = id === selectedId;
+                    const stored = isArchived(d, id, version);
+                    return (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        key={id || d.label}
+                        disabled={documentList?.scope !== documentScope}
+                        onClick={()=>openDoc(id, version || undefined, version || undefined)}
+                        className={`h-auto min-w-0 w-full justify-start rounded-none px-3 py-2.5 text-left max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-1 ${isSelected?"bg-accent":""}`}
+                      >
+                        <span className="flex-1 min-w-0 truncate text-sm font-medium max-sm:basis-full">{documentName(d)}</span>
+                        <span className="text-xs text-muted-foreground">v{version}</span>
+                        <Badge variant={stored ? "secondary" : "outline"} className="shrink-0">
+                          {tr(stored ? "documents-state-archived" : "documents-state-draft")}
+                        </Badge>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {formatTemporal(d.updated_at ?? d.updatedAt ?? d.created_at ?? d.createdAt ?? "")}
+                        </span>
+                      </Button>
+                    );
+                  })}
+                  {filtered.length===0 && !busy && (
+                    <div className="p-8 text-center space-y-2">
+                      <SearchX className="mx-auto h-6 w-6 text-muted-foreground" />
+                      <p className={uiText.help}>
+                        {docs.length===0 ? tr("msg-no-documents-load-to-fetch") : tr("msg-no-documents-match-the-filter")}
+                      </p>
+                      {filter && (
+                        <Button variant="ghost" size="sm" onClick={() => setFilter("")}>
+                          {tr("gui-clear-filter")}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </ScrollArea>
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <Card className="flex min-w-0 flex-col">
+          <CardHeader className="sticky top-0 z-10 rounded-t-xl bg-card pb-3">
+            <div className="flex items-center gap-2 max-sm:flex-wrap">
+              <Button size="sm" variant="ghost" onClick={backToList}>
+                <ChevronLeft />
+                {tr("nav-documents")}
+              </Button>
+              <CardTitle className="text-base max-sm:min-w-0 max-sm:flex-1 max-sm:break-words">
+                {selectedDocument ? documentName(selectedDocument) : ""}
+              </CardTitle>
+              {selectedId && (
+                <div className="ml-auto flex items-center gap-1">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={tr("documents-previous-version")}
+                    disabled={opening || !selectedVersion || selectedVersion <= 1}
+                    onClick={() => openDoc(selectedId, (selectedVersion ?? 1) - 1, latestVersion ?? undefined)}
+                  >
+                    <ChevronLeft />
+                  </Button>
+                  <span className="min-w-14 text-center text-xs text-muted-foreground">
+                    v
+                    {selectedVersion ?? "?"}
+                    {" / "}
+                    {latestVersion ?? "?"}
+                  </span>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={tr("documents-next-version")}
+                    disabled={opening || !selectedVersion || !latestVersion || selectedVersion >= latestVersion}
+                    onClick={() => openDoc(selectedId, (selectedVersion ?? 0) + 1, latestVersion ?? undefined)}
+                  >
+                    <ChevronRight />
+                  </Button>
+                </div>
+              )}
+              {selectedDocument && (
+                <>
+                  <Badge variant={isArchived(selectedDocument, selectedId, selectedVersion) ? "secondary" : "outline"}>
+                    {tr(isArchived(selectedDocument, selectedId, selectedVersion) ? "documents-state-archived" : "documents-state-draft")}
+                  </Badge>
+                  {firstSource(selectedDocument) && (
+                    <Button size="sm" variant="link" onClick={() => openSourceRecord(firstSource(selectedDocument))}>
+                      <ExternalLink />
+                      {tr("documents-open-row")}
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-3 flex-1 flex flex-col min-h-0">
+            {(opening || rendering) && <Skeleton className="h-[420px] w-full" />}
+            {rendered && documentFormat === "text" && (
+              <pre className="max-h-[clamp(28rem,60vh,50rem)] overflow-auto whitespace-pre rounded-lg border bg-muted p-3 font-mono text-xs">
+                {previewText}
+              </pre>
+            )}
+            {pdfUrl && (
+              <div className="overflow-hidden rounded-lg border bg-muted">
+                <object data={pdfUrl} type="application/pdf" className="h-[clamp(28rem,60vh,50rem)] w-full max-sm:h-[70dvh]">
+                  <p className="p-4 text-sm text-muted-foreground">
+                    {tr("print-invoice-preview-unavailable")}
+                  </p>
+                </object>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2 border-t bg-card py-2 max-sm:[&>button]:flex-1">
+              {documentFormat === "text" && (
+                <Button variant="outline" disabled={!rendered || opening || rendering} onClick={() => setPdfDraftLayout((current) => current ? null : { ...(textPdfLayout ?? DEFAULT_TEXT_PDF_LAYOUT) })}>
+                  <FileText />
+                  {tr("documents-generate-pdf")}
+                </Button>
+              )}
+              <Button variant="outline" disabled={!rendered || opening || rendering} onClick={savePdf}>
+                <FileDown />
+                {documentFormat === "text" ? tr("print-invoice-save-text") : tr("print-invoice-save-pdf")}
+              </Button>
+              {selectedDocument && archived && !isArchived(selectedDocument, selectedId, selectedVersion) && (
+                <Button variant="outline" disabled={!rendered || opening || rendering} onClick={archiveSnapshot}>
+                  <Archive />
+                  {tr("legal-archive-store")}
+                </Button>
+              )}
+            </div>
+            {pdfDraftLayout && (
+              <div className="space-y-3 border-t pt-3">
+                <TextPdfLayoutEditor text={previewText} layout={pdfDraftLayout} onChange={(update) => setPdfDraftLayout((current) => current && update(current))} disabled={savingTextPdf} />
+                <Button disabled={savingTextPdf} onClick={() => void saveTextPdf(pdfDraftLayout)}>
+                  <FileDown />
+                  {tr("print-invoice-save-pdf")}
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+      </TabsContent>
+      {canManageTemplates && <TabsContent value="templates" className="space-y-4">
+        <DocumentTemplatesSection mode="published" />
+      </TabsContent>}
+      {canWriteTemplates && <TabsContent value="new-template" className="space-y-4">
+        <DocumentTemplatesSection mode="new" />
+      </TabsContent>}
+      {canManageTemplates && <TabsContent value="import-template" className="space-y-4">
+        <DocumentTemplatesSection mode="import" />
+      </TabsContent>}
+      </SectionSwitcher>
+    </PageLayout>
+  );
+}

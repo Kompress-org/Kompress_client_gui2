@@ -1,6 +1,6 @@
 import { translate as tr } from "@/i18n";
 import { useWorkspace } from "@/stores/app";
-import { hasSavingRecordBuffer, pendingRecordBufferCount } from "@/lib/workspaceUnsaved";
+import { hasSavingRecordBuffer, pendingRecordBufferCount } from "@/workspace/workspaceUnsaved";
 import { showErrorDialog } from "@/shared/utils/errorDialog";
 import { requestConfirm } from "@/shared/utils/confirmService";
 const discardHandlers = new Set<() => void>();

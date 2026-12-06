@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
-import { invalidateModuleConfiguration, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { invalidateModuleConfiguration, useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { BANK_RECONCILIATION_MODULE, COMPANY_DIRECTORY_MODULE, COMPANIES_MODULE, COMPANIES_SK_MODULE, COMPANIES_CZ_MODULE, ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, PRICING_MODULE, INVENTORY_VALUATION_MODULE, FINANCIAL_REPORTS_MODULE, ModuleDataAccessDecision, moduleDataDescription, moduleDataExportKey, moduleScopeKey, sameModuleSelection, selectModule, validModuleScope, type ModuleDataAccessUpdate, type ModuleScope } from "@/modules/shared/modules";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";

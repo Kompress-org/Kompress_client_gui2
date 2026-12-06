@@ -1,13 +1,13 @@
 import type { AccountingRecordContext } from "@/modules/accounting/lib/accountingWorkspace";
-import { buffersApi, type BuffersSnapshot, type KeptEdits, type RecordBufferView, type RecordTab } from "@/api/buffers";
-import { sameRow, type RowKey } from "@/lib/forms/rowKey";
+import { buffersApi, type BuffersSnapshot, type KeptEdits, type RecordBufferView, type RecordTab } from "@/records/buffers";
+import { sameRow, type RowKey } from "@/records/lib/rowKey";
 import { showErrorDialog } from "@/shared/utils/errorDialog";
-import type { CarryFields, EffectiveCarryRules } from "@/lib/forms/carryMappings";
-import type { FormFilter } from "@/lib/forms/state";
+import type { CarryFields, EffectiveCarryRules } from "@/tables/lib/carryMappings";
+import type { FormFilter } from "@/records/lib/state";
 import { create } from "zustand";
-import type { Connection } from "@/features/connection_management/api";
-import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId } from "@/lib/forms/openExactRecord";
-import { parseRecentRecords, reconcileRecentRecords, rememberRecentRecord } from "@/lib/forms/recentRecords";
+import type { Connection } from "@/connection_management/api";
+import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId } from "@/records/lib/openExactRecord";
+import { parseRecentRecords, reconcileRecentRecords, rememberRecentRecord } from "@/records/lib/recentRecords";
 
 type ConnectionState = {
   endpoint: string;

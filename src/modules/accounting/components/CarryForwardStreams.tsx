@@ -7,7 +7,7 @@ import { isBalanced } from "@/modules/accounting/lib/accountingWorkspace";
 import { amountOf } from "@/shared/utils/money";
 import { assignAccount, buildStreams, type CarryLine, type CarryLineShape, type CarrySign, type SimpleLine, type Stream, type StreamEntry, type TypedLine } from "@/modules/accounting/lib/carryForwardStreams";
 import { deleteCarryLine, loadCarryLines, saveCarryLine } from "@/modules/accounting/lib/carryForwardRecords";
-import { AccountNumberInput } from "@/components/records/AccountNumberInput";
+import { AccountNumberInput } from "@/records/components/AccountNumberInput";
 import { MoneySum } from "@/modules/accounting/components/MoneySum";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";

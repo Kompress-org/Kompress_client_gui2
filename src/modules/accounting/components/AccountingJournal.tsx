@@ -8,7 +8,7 @@ import { journalSideLabel, normalizeJournalResponse, type JournalPreview } from 
 import { accountContains, isBalanced, journalSources, type AccountingSourceRecord } from "@/modules/accounting/lib/accountingWorkspace";
 import type { AccountingPeriod, JournalSummary } from "@/modules/accounting/lib/accounting";
 import { amountOf } from "@/shared/utils/money";
-import { permitsTable } from "@/lib/authz";
+import { permitsTable } from "@/auth/authz";
 import { useAuth } from "@/stores/app";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";

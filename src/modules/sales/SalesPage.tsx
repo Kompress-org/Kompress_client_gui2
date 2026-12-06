@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
-import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { moduleScope } from "@/modules/shared/modules";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";

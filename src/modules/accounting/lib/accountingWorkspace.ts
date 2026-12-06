@@ -1,7 +1,7 @@
 import { formatTemporal, isCanonicalDate } from "../../../shared/temporal/temporal.ts";
 import { shiftCalendarDay, shiftCalendarMonth } from "../../../shared/temporal/temporalCalendar.ts";
 import { PERIOD_YEAR, PERIOD_MONTH, PERIOD_PARTIAL, type AccountingPeriod } from "./accounting.ts";
-import { normalizeRecordId } from "../../../lib/forms/openExactRecord.ts";
+import { normalizeRecordId } from "../../../records/lib/openExactRecord.ts";
 
 export type AccountingView = "balances" | "reports" | "journal" | "opening" | "periods";
 export type AccountingTableKind = "catalog" | "posting";

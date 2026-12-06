@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
-import { useModuleConfiguration, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
+import { useModuleConfiguration, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { moduleScope, POSTING_TEMPLATES_MODULE } from "@/modules/shared/modules";
 import { POSTING_TEMPLATES_TABLE, postingTemplatesFromHits, type PostingSide, type PostingTemplateSummary } from "@/modules/accounting/lib/postingTemplates";
 import { blankEditorTemplate, editorIssue, emptyEditorLine, type EditorAmount, type EditorLine, type EditorTemplate } from "@/modules/accounting/lib/postingTemplateEditor";
 import { createTemplate, loadEditableTemplate } from "@/modules/accounting/lib/postingTemplateRecords";
 import { moduleUnavailable } from "@/modules/shared/ModuleNotice";
-import { AccountNumberInput } from "@/components/records/AccountNumberInput";
+import { AccountNumberInput } from "@/records/components/AccountNumberInput";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { Button } from "@/shared/ui/button";

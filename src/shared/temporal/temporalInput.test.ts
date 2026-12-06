@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { temporalInputPattern, temporalInputPlaceholder, temporalInputValue, withTemporalInputValue } from "./temporalInput.ts";
-import { inputScalar } from "../../lib/reporting/runtime.ts";
-import { DataType } from "../../lib/reporting/contracts.ts";
+import { inputScalar } from "../../reporting/lib/runtime.ts";
+import { DataType } from "../../reporting/lib/contracts.ts";
 
 for (const order of ["day-month-year", "year-month-day"] as const) {
   const date = order === "day-month-year" ? "29-02-2024" : "2024-02-29";

@@ -1,5 +1,5 @@
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
-import { AccountNumberInput } from "@/components/records/AccountNumberInput";
+import { AccountNumberInput } from "@/records/components/AccountNumberInput";
 import { translateSystemMessage } from "@/i18n";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -11,7 +11,7 @@ import { PERIOD_CLOSED } from "@/modules/accounting/lib/accounting";
 import { ClosingKind, ReportBasis, ReportIssue, SavedPeriodState, defaultReportBasis, finalizationBlock, financialRequestKey, reportHasActivity, validFinancialRequest, type ClosingSelection, type FinancialReportBundle, type FinancialReportRequest, type FinancialReportSummary, type SavedFinancialReport } from "@/modules/accounting/lib/financialReports";
 import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { FINANCIAL_REPORTS_MODULE } from "@/modules/shared/modules";
-import type { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import type { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Placeholder } from "@/shared/layout/Placeholder";

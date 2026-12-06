@@ -1,4 +1,4 @@
-import { settingsDraftFromResponse } from "@/lib/settings/config";
+import { settingsDraftFromResponse } from "@/diagnostics/settings/config";
 
 const DEFAULT_FONT_SIZE = 14;
 const MIN_FONT_SIZE = 10;

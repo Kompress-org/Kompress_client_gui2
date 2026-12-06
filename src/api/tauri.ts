@@ -150,23 +150,23 @@ import { legalArchiveApi } from "@/modules/legal_archive/api";
 import * as singleEntry from "@/modules/accounting/lib/singleEntryAccounting";
 import { salesApi } from "@/modules/sales/api";
 import { parseAccountReview, parseTransactionResolution, type ResolutionGroup, parseBankMatch, parseBankSavedBinding, parseBankWorkspace, parseBankPreview, parseBankDetail, parseBankSuggestions, parseBankReconciliation, type BankBinding, type BankAllocation, type DuplicateDecision, type SourceKind } from "@/modules/bank_reconciliation/bankReconciliation";
-import type { CompanyDirectory, CompanySuggestion, CompanySearch, CompanySelection } from "@/lib/forms/companies";
+import type { CompanyDirectory, CompanySuggestion, CompanySearch, CompanySelection } from "@/records/lib/companies";
 import type { InventoryWorkspace, InventoryPool, InventoryPoolRequest, InventoryRequest, InventoryPreview, InventoryApplied, InventoryPosition, InventoryTime, InventoryLocationRequest } from "@/modules/inventory_valuation/inventory";
-import { beginRequest, advanceGeneration, currentGeneration, isCurrentGeneration, isSwitching } from "@/features/connection_management/context";
-import { ConnectionErrorCode, createOutageMonitor, grpcErrorCode, isReadCommand, retryReadCommand } from "@/features/connection_management/recovery";
+import { beginRequest, advanceGeneration, currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
+import { ConnectionErrorCode, createOutageMonitor, grpcErrorCode, isReadCommand, retryReadCommand } from "@/connection_management/recovery";
 import { useAuth } from "@/stores/app";
-import type { SaveOperation } from "@/lib/forms/saveOperation";
-import type { ReferenceContext, ReferenceCompletion } from "@/lib/forms/steelReferences";
-import type * as Reports from "@/lib/reporting/contracts";
+import type { SaveOperation } from "@/records/lib/saveOperation";
+import type { ReferenceContext, ReferenceCompletion } from "@/scripts/lib/steelReferences";
+import type * as Reports from "@/reporting/lib/contracts";
 import { parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, type FinancialReportRequest } from "@/modules/accounting/lib/financialReports";
-import type { CarryDefaultChange, CarryRuleKind, CarryRules, CarryScope, CarryTransfer, EffectiveCarryRules } from "@/lib/forms/carryMappings";
-import type { TableCreationDraft } from "@/lib/blueprintDraft";
+import type { CarryDefaultChange, CarryRuleKind, CarryRules, CarryScope, CarryTransfer, EffectiveCarryRules } from "@/tables/lib/carryMappings";
+import type { TableCreationDraft } from "@/tables/lib/blueprintDraft";
 import { parseModuleConfiguration, type ModuleScope, type ModuleDataAccessUpdate } from "@/modules/shared/modules";
 import { parsePostingTemplateApplied, parsePostingTemplateDescription, parsePostingTemplatePreview, type PostingTemplateRequest } from "@/modules/accounting/lib/postingTemplates";
 import type { ConversionPreviewRequest, ConversionPreviewResult } from "@/modules/exchange_rates/currencyConversion";
 import { parsePricingSetup, parsePricingPreview, parsePricingHistory, parseCreatedPricingTables, parsePricingCatalog, type PricingChoice, type PricingBindingConversion, type CreatePricingTables } from "@/modules/pricing/lib/pricing";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
-import type { SettingsPatch, SettingsResponse } from "@/lib/settings/config";
+import type { SettingsPatch, SettingsResponse } from "@/diagnostics/settings/config";
 import type {
   AccountingPeriod, AccountingStatus, CarryForward, JournalPageQuery, JournalSummary,
   PeriodBalance, PeriodDenominationBalance, ProfileApproval, TrialBalance, UnbalancedJournal,
@@ -324,7 +324,7 @@ export type SearchResponse = { hits: SearchHit[]; total_hits?: number; totalHits
 export type SearchTableResponse = { hits: SearchHit[]; total_count: number };
 export type ReindexResponse = { row_count: number; affected_tables: number };
 export type GeneratedColumnAlias = { generated_name: string; alias: string };
-import type { LinkMode } from "@/lib/linkMode";
+import type { LinkMode } from "@/tables/lib/linkMode";
 export type LinkedValueDefinition = { link_column: string; source_column: string; mode: LinkMode };
 export type ChildReferenceDefinition = { profile_name: string; table_name: string; link_column: string };
 export type TableColumnDefinition = {

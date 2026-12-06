@@ -129,7 +129,7 @@ test("startup and the shared input retain the configuration and canonical-input 
     visit(source);
     return found;
   };
-  for (const file of ["App.tsx", "hooks/useBootstrap.ts"]) {
+  for (const file of ["app/App.tsx", "workspace/useBootstrap.ts"]) {
     assert.ok(calls(file).some((call) => call.expression.getText() === "configureDateOrder" && call.arguments[0]?.getText().endsWith("i18n.date_order")), `${file} must apply the Tauri date_order setting`);
   }
   const input = calls("shared/ui/input.tsx");

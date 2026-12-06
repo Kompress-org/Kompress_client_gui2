@@ -1,10 +1,10 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { HashRouter } from "react-router-dom";
-import App from "./App";
+import App from "./app/App";
 import "./index.css";
 import { applyCachedTheme } from "@/shared/theme/theme";
-import { DEFAULT_SETTINGS } from "./lib/settings/config";
+import { DEFAULT_SETTINGS } from "./diagnostics/settings/config";
 import { Toaster } from "@/shared/ui/sonner";
 import { initializeLanguage } from "@/i18n";
 import { showStartupError } from "@/shared/utils/startupError";

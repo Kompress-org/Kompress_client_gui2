@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection } from "@/stores/app";
-import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { moduleScope } from "@/modules/shared/modules";
-import { permitsTable } from "@/lib/authz";
-import type { FormStateShape } from "@/lib/forms/state";
+import { permitsTable } from "@/auth/authz";
+import type { FormStateShape } from "@/records/lib/state";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Hint } from "@/shared/ui/hint";

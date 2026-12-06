@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { api } from "@/api/tauri";
-import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { EXCHANGE_RATES_MODULE, moduleScope } from "@/modules/shared/modules";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";

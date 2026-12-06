@@ -6,7 +6,7 @@ import { PERIOD_CLOSED, PERIOD_YEAR, type AccountingPeriod } from "@/modules/acc
 import { CarryAction, CarryStatus, type CarryAccounts, type CarryRecord, type CarrySelection } from "@/modules/accounting/lib/carryAccounts";
 import { accountId } from "@/modules/accounting/lib/carryForwardRecords";
 import type { Money } from "@/shared/utils/money";
-import { AccountNumberInput } from "@/components/records/AccountNumberInput";
+import { AccountNumberInput } from "@/records/components/AccountNumberInput";
 import { AccountNumber } from "./AccountNumber";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";

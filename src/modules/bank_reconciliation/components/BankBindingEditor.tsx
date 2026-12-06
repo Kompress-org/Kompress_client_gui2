@@ -4,7 +4,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { BANK_BINDINGS_TABLE, Bank, Flow, SourceKind, bankNames,
   type BankBinding, type BankTable, type SourceBinding } from "@/modules/bank_reconciliation/bankReconciliation";
 import { amountOf } from "@/shared/utils/money";
-import { assessSearchHit } from "@/lib/forms/searchHit";
+import { assessSearchHit } from "@/records/lib/searchHit";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";

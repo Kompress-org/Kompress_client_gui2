@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
-import { useModuleConfiguration, useWorkspaceSession } from "@/hooks/useModuleConfiguration";
-import { workspaceTableName } from "@/lib/workspaceCache";
+import { useModuleConfiguration, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { workspaceTableName } from "@/workspace/workspaceCache";
 import { moduleScope, POSTING_TEMPLATES_MODULE } from "@/modules/shared/modules";
-import { todayDateString } from "@/lib/forms/behaviour";
+import { todayDateString } from "@/records/lib/behaviour";
 import { amountOf } from "@/shared/utils/money";
-import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
-import type { FieldDefinition } from "@/lib/forms/state";
+import { buildRecordFieldDefinitions } from "@/records/lib/recordFields";
+import type { FieldDefinition } from "@/records/lib/state";
 import {
   POSTING_TEMPLATES_TABLE, postingTemplateRequest, postingTemplatesFromHits,
   type PostingTemplateDescription, type PostingTemplateInput, type PostingTemplatePreview, type PostingTemplateSummary,
@@ -15,8 +15,8 @@ import {
 import { useAuth } from "@/stores/app";
 import { LedgerLineTable, LedgerTotals, type LedgerLine } from "@/modules/accounting/components/LedgerLines";
 import { moduleUnavailable } from "@/modules/shared/ModuleNotice";
-import { AccountNumberInput } from "@/components/records/AccountNumberInput";
-import { RecordLinkInput } from "@/components/records/RecordLinkInput";
+import { AccountNumberInput } from "@/records/components/AccountNumberInput";
+import { RecordLinkInput } from "@/records/components/RecordLinkInput";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { Badge } from "@/shared/ui/badge";

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { flushSync } from "react-dom";
-import type { KeybindingsSettings } from "@/lib/settings/config";
+import type { KeybindingsSettings } from "@/diagnostics/settings/config";
 
 export type Step = KeybindingsSettings["modes"][string][number]["sequences"][number][number];
 type KeyboardInput = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"> & Partial<Pick<KeyboardEvent, "code">>;

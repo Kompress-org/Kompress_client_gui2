@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
-import { useWorkspaceSession } from "@/hooks/useModuleConfiguration";
+import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { accountingTables } from "@/modules/accounting/lib/accountingWorkspace";
 import { POSTING_TEMPLATES_TABLE, postingTemplatesFromHits, type PostingTemplateSummary } from "@/modules/accounting/lib/postingTemplates";
 import { PostingTemplateEditor } from "@/modules/accounting/components/PostingTemplateEditor";

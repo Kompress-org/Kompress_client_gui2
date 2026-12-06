@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { configureDateOrder, getDateOrder } from "./temporal.ts";
-import { buildReportChart, panelRows } from "../../lib/reporting/charts.ts";
-import { actionFilters, defaultValues, lookupChoices, resultCsv } from "../../lib/reporting/runtime.ts";
-import { datasetViewPeriod, validViewPeriod } from "../../lib/reporting/viewPeriod.ts";
-import { definitionText, parseDefinition } from "../../lib/reporting/authoring.ts";
-import { DataType, DefaultKind, FilterControl, NullPolicy, NumberFormat, Orientation, PanelKind, SortOrder, type DashboardDefinition, type DatasetDefinition, type Panel, type Parameter, type QueryResult } from "../../lib/reporting/contracts.ts";
+import { buildReportChart, panelRows } from "../../reporting/lib/charts.ts";
+import { actionFilters, defaultValues, lookupChoices, resultCsv } from "../../reporting/lib/runtime.ts";
+import { datasetViewPeriod, validViewPeriod } from "../../reporting/lib/viewPeriod.ts";
+import { definitionText, parseDefinition } from "../../reporting/lib/authoring.ts";
+import { DataType, DefaultKind, FilterControl, NullPolicy, NumberFormat, Orientation, PanelKind, SortOrder, type DashboardDefinition, type DatasetDefinition, type Panel, type Parameter, type QueryResult } from "../../reporting/lib/contracts.ts";
 
 const parameter: Parameter = { key: "date", label: "Date", data_type: DataType.Date, control: FilterControl.Date, required: true, multiple: false,
   choices: [], default_kind: DefaultKind.Today, default_values: [], lookup: { dataset_id: "dates", value_field: "date", label_field: "date" } };

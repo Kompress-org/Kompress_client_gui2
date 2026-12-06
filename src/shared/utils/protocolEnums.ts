@@ -191,4 +191,4 @@ export function documentDataChangeKindLabel(value: DocumentDataChangeKind): stri
   }
 }
 
-export { ScriptEnforcement, parseScriptEnforcement } from "@/lib/scriptEnforcement";
+export { ScriptEnforcement, parseScriptEnforcement } from "@/scripts/lib/scriptEnforcement";

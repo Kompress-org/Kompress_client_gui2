@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { api } from "@/api/tauri";
 import { CARRY_FORWARD_CONDITIONS, CARRY_FORWARD_LINES } from "@/modules/accounting/lib/accounting";
-import { accountSuggestionsFromResponse } from "@/lib/forms/accountSuggestions";
-import { recordResolvedLinks } from "@/lib/forms/linkVersions";
+import { accountSuggestionsFromResponse } from "@/records/lib/accountSuggestions";
+import { recordResolvedLinks } from "@/records/lib/linkVersions";
 import { conditionChanges, lineConditions, lineRecord, lineShape, type CarryConditionRow, type CarryLine, type CarryLineRow, type SimpleLine, type TypedLine } from "@/modules/accounting/lib/carryForwardStreams";
 
 type Loaded = { data: Record<string, string>; response: any };

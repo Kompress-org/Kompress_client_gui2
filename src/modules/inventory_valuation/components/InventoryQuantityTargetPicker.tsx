@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { translate as tr } from "@/i18n";
-import { RecordLinkInput } from "@/components/records/RecordLinkInput";
-import { useRecordFormatting } from "@/hooks/useRecordFormatting";
+import { RecordLinkInput } from "@/records/components/RecordLinkInput";
+import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { InventoryFieldKind, type InventoryColumnTarget, type InventoryDocumentTable } from "@/modules/inventory_valuation/inventory";
 
 const displayColumns: string[] = [];
