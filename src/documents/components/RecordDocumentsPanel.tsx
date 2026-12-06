@@ -349,8 +349,9 @@ export function RecordDocumentsPanel({
         previewText = await documentsApi.renderTextInvoice(selectedTemplate.sourceCode, dataJson);
       } else {
         const rendered = await documentsApi.renderInvoicePdf(selectedTemplate.sourceCode, dataJson);
-        pdfBytes = Uint8Array.from(rendered.pdf);
-        pdfUrl = URL.createObjectURL(new Blob([pdfBytes], { type: "application/pdf" }));
+        const bytes = Uint8Array.from(rendered.pdf);
+        pdfBytes = bytes;
+        pdfUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
       }
 
       const generatedRes: any = await documentsApi.generateInvoiceDocument(
