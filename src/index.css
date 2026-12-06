@@ -429,6 +429,11 @@ html {
   flex: 1 1 0;
 }
 
+.record-body:has(.record-row-rail) .record-side {
+  flex: 0 1 24rem;
+  min-width: 18rem;
+}
+
 .record-topline {
   display: flex;
   flex-shrink: 0;

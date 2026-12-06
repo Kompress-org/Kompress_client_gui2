@@ -2714,7 +2714,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     previousRecordDisabled,
     nextRecordDisabled,
     saveVersionBlockedReason,
-    hasSidePanel: tableHasLedger || !!accountingTable || pricing.bindings.length > 0 || tableHasConversion,
+    hasSidePanel: true,
     panelOpen,
     activeField: fieldViews[active],
     refreshIcon: <RefreshIcon busy={busy} />,
@@ -3037,6 +3037,8 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     accountingContext && tr("accounting-title"),
     (pricing.bindings.length > 0 || (form.id && (pricing.history.length > 0 || pricing.historyError))) && tr("nav-pricing"),
     tableHasLedger && tr("gui-ledger-2"),
+    tr("record-inspector-tab-documents"),
+    tr("record-inspector-tab-history"),
   ].filter(Boolean).join(" · ");
   const position = !editing && canvasPosition?.rowId === canvasRowId ? canvasPosition : null;
   const selection = position?.field === active ? position.selection : null;
@@ -3242,6 +3244,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
           sidePanelRef={sidePanelRef}
           sidePanelSections={sidePanelSections}
           accountingTools={accountingTools}
+          accountingContext={accountingContext}
           accountingTable={accountingTable}
           busy={busy}
           editing={editing}
@@ -3249,7 +3252,9 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
           gridDirty={gridDirty}
           viewingSavedVersion={viewingSavedVersion}
           mutationGuard={mutationGuard}
+          saveVersionBlockedReason={saveVersionBlockedReason}
           recordAccess={recordAccess}
+          recordDataRevision={recordDataRevision}
           error={error}
           rateChoiceRequest={rateChoiceRequest}
           tableHasLedger={tableHasLedger}
@@ -3274,6 +3279,9 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
           onSalesReload={async () => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(formRef.current?.id || undefined); }}
           onPostingApplied={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { if (viewMode === "grid") setViewMode(isPhone ? "form" : lastFormViewRef.current); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
           onConversionSave={() => handleSave()}
+          onSaveVersion={() => setConfirmSaveVersion(true)}
+          onOpenVersion={(target) => openExactRecordNow(target)}
+          onOpenRoute={(path) => { void leaveRecord(path); }}
         />
       </div>
 
