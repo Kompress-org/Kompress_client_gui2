@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exactResponseMatchesTarget, normalizeRecentRecords, parseRecentRecords, rememberRecentRecord } from "./recentRecords.ts";
+import { exactResponseMatchesTarget, normalizeRecentRecords, parseRecentRecords, recordDisplayLabel, rememberRecentRecord } from "./recentRecords.ts";
 
 const target = (id: number, version?: number) => ({ profile: "books", table: "entries", id: String(id), ...(version ? { version } : {}) });
 
@@ -29,4 +29,23 @@ test("response validation requires the exact normalized target row", () => {
   assert.equal(exactResponseMatchesTarget({ row: { data: { id: 8 } } }, target(7)), false);
   assert.equal(exactResponseMatchesTarget({ data: { name: "missing id" }, last_id: 7 }, target(7)), false);
   assert.equal(exactResponseMatchesTarget(null, target(7)), false);
+});
+
+test("optional human-readable labels survive serialization while older entries parse without labels", () => {
+  const parsed = parseRecentRecords(JSON.stringify([
+    { profile: "books", table: "invoices", id: "5", label: "INV-2026-005 · Acme" },
+    { profile: "books", table: "invoices", id: "4" },
+  ]));
+  assert.deepEqual(parsed, [
+    { profile: "books", table: "invoices", id: "5", label: "INV-2026-005 · Acme" },
+    { profile: "books", table: "invoices", id: "4" },
+  ]);
+  assert.equal(recordDisplayLabel({ rowDisplayValues: ["INV-001", "Acme", "Extra"] }), "INV-001 · Acme");
+  assert.equal(recordDisplayLabel({
+    fieldValues: [
+      { key: "id", value: "10" },
+      { key: "code", value: "A-10" },
+      { key: "name", display: "Widgets" },
+    ],
+  }), "A-10 · Widgets");
 });

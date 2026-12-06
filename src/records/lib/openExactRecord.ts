@@ -7,6 +7,7 @@ export type ExactRecordTarget = {
   table: string;
   id: RecordId;
   version?: number;
+  label?: string;
 };
 
 export type RecordNavigationBounds = { current: number; total: number };
@@ -86,15 +87,16 @@ export function normalizeRecordId(value: unknown): RecordId | null {
   }
 }
 
-export function exactRecordTarget(profile: string, table: string, id: unknown, version?: unknown): ExactRecordTarget | null {
+export function exactRecordTarget(profile: string, table: string, id: unknown, version?: unknown, label?: unknown): ExactRecordTarget | null {
   const normalizedId = normalizeRecordId(id);
   if (!profile.trim() || !table.trim() || !normalizedId) return null;
+  const normalizedLabel = typeof label === "string" ? label.trim().slice(0, 120) : "";
   if (version !== undefined) {
     const normalizedVersion = normalizeRecordVersion(version);
     if (!normalizedVersion) return null;
-    return { profile, table, id: normalizedId, version: normalizedVersion };
+    return { profile, table, id: normalizedId, version: normalizedVersion, ...(normalizedLabel ? { label: normalizedLabel } : {}) };
   }
-  return { profile, table, id: normalizedId };
+  return { profile, table, id: normalizedId, ...(normalizedLabel ? { label: normalizedLabel } : {}) };
 }
 
 export function takeExactRecordTarget(

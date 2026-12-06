@@ -20,7 +20,7 @@ export type FieldView = {
 };
 
 export type NavigationMode = "id" | "position";
-export type RecordViewMode = "form" | "grid";
+export type RecordViewMode = "form" | "split" | "grid";
 export type ActiveRecordFilter = { query: string; fields: SearchField[]; lockedValues?: Record<string, string> };
 
 /** One row of filter entry; child tables can have several. */

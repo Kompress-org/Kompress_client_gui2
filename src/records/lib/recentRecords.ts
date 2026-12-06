@@ -19,6 +19,7 @@ export function normalizeRecentRecords(value: unknown): ExactRecordTarget[] {
       typeof candidate.table === "string" ? candidate.table : "",
       candidate.id,
       Object.prototype.hasOwnProperty.call(candidate, "version") ? candidate.version : undefined,
+      typeof candidate.label === "string" ? candidate.label : undefined,
     );
     if (!target) continue;
     const key = identity(target);
@@ -28,6 +29,34 @@ export function normalizeRecentRecords(value: unknown): ExactRecordTarget[] {
     if (result.length === RECENT_RECORD_LIMIT) break;
   }
   return result;
+}
+
+export function recordDisplayLabel(input: {
+  rowDisplayValues?: unknown;
+  fieldValues?: ReadonlyArray<{ key?: string; value?: string; display?: string; isComputed?: boolean; isChild?: boolean }>;
+  maxParts?: number;
+}): string {
+  const maxParts = input.maxParts ?? 2;
+  if (Array.isArray(input.rowDisplayValues)) {
+    const parts = input.rowDisplayValues
+      .map((part) => (part == null ? "" : String(part).trim()))
+      .filter(Boolean);
+    if (parts.length > 0) return parts.slice(0, maxParts).join(" · ").slice(0, 120);
+  }
+  if (Array.isArray(input.fieldValues)) {
+    const parts: string[] = [];
+    for (const field of input.fieldValues) {
+      if (field.isChild) continue;
+      const key = (field.key ?? "").toLowerCase();
+      if (key === "id" || key === "row_revision" || key.startsWith("__")) continue;
+      const text = (field.display ?? field.value ?? "").trim();
+      if (!text || text === "—" || text === "none") continue;
+      parts.push(text);
+      if (parts.length >= maxParts) break;
+    }
+    if (parts.length > 0) return parts.join(" · ").slice(0, 120);
+  }
+  return "";
 }
 
 export function parseRecentRecords(raw: string | null): ExactRecordTarget[] {
