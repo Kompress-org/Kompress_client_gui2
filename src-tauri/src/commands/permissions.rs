@@ -463,7 +463,7 @@ mod tests {
 
         let (revokes, grants) = plan_grant_changes(&objects, &direct, &effective, &[change(AccessLevel::None, false)]).unwrap();
         assert_eq!(revokes, vec![(object.to_string(), "delete".to_string()), (object.to_string(), "read".to_string())]);
-        assert!(grants.is_empty());
+        assert_eq!(grants, vec![(object.to_string(), "deny_update".to_string())]);
     }
 
     #[test]

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
-import { parseDefinition, definitionText } from "../../src/lib/reporting/authoring.ts";
-import { buildReportChart } from "../../src/lib/reporting/charts.ts";
-import { DataType, PanelKind, type QueryResult } from "../../src/lib/reporting/contracts.ts";
+import { parseDefinition, definitionText } from "../../src/reporting/lib/authoring.ts";
+import { buildReportChart } from "../../src/reporting/lib/charts.ts";
+import { DataType, PanelKind, type QueryResult } from "../../src/reporting/lib/contracts.ts";
 
 const files = readdirSync(new URL(".", import.meta.url)).filter((name) => name.endsWith(".json"));
 for (const file of files) {

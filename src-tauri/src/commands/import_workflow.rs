@@ -43,7 +43,7 @@ enum ImportOutcome {
     },
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ImportProblem {
     title: String,
@@ -63,7 +63,7 @@ impl ImportProblem {
     }
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ImportRowReference {
     profile_name: String,
@@ -79,7 +79,7 @@ impl From<common::proto::komp_ac::tables_data::ImportRowReference> for ImportRow
     }
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ImportScriptInput {
     table: String,
@@ -90,7 +90,7 @@ struct ImportScriptInput {
     aggregated_rows: i64,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct FailedImportValue {
     column: String,
@@ -115,6 +115,7 @@ pub struct ImportProgress {
     failed_data: Vec<FailedImportValue>,
 }
 
+#[derive(Debug)]
 struct ImportValidationError {
     csv_row: usize,
     problem: ImportProblem,
@@ -1419,15 +1420,25 @@ mod tests {
 
     #[test]
     fn inherited_required_input_is_reported_when_unmapped() {
-        let field = ImportFieldDescriptor {
+        let required_field = ImportFieldDescriptor {
             column_id: 1, name: "Amount".into(), logical_type: "text".into(),
             writable: true, required: true, required_by: vec!["Total".into()],
             may_omit: false, ..Default::default()
         };
+        let optional_field = ImportFieldDescriptor {
+            column_id: 2, name: "Note".into(), logical_type: "text".into(),
+            writable: true, required: false, may_omit: true, ..Default::default()
+        };
+        let mappings = vec![ImportMapping {
+            destination_key: destination_key(&optional_field),
+            source_position: Some(1),
+            default_value: None,
+            link_match: None,
+        }];
         let prepared = prepare_import_rows(
-            ImportSource { header: vec!["ignored".into()], rows: vec![vec!["value".into()]] },
-            GetTableImportDescriptorResponse { table_name: "items".into(), fields: vec![field], ..Default::default() },
-            Default::default(), ImportDateFormat::YyyyMmDd, &[], ImportRowOrder::File,
+            ImportSource { header: vec!["Note".into()], rows: vec![vec!["value".into()]] },
+            GetTableImportDescriptorResponse { table_name: "items".into(), fields: vec![required_field, optional_field], ..Default::default() },
+            Default::default(), ImportDateFormat::YyyyMmDd, &mappings, ImportRowOrder::File,
         ).unwrap();
         assert_eq!(prepared.missing_required, vec!["Amount"]);
     }

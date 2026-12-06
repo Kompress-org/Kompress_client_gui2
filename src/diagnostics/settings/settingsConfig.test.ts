@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  DEFAULT_SETTINGS,
+  settingsDraftFromResponse,
+  themeFromSettings,
+} from "./config.ts";
+
+test("hydrates the typed nested settings response", () => {
+  const settings = settingsDraftFromResponse({
+    colors: { theme: "ayu_light" },
+    gui: { font_family: "serif", font_size: 18, gpu_renderer: false },
+    i18n: { language: "sk" },
+    connection: { grpc_endpoint: "https://example.test:50051" },
+    source: "config",
+  }, "");
+
+  assert.deepEqual(settings, {
+    theme: "ayu_light",
+    language: "sk",
+    fontFamily: "serif",
+    fontSize: 18,
+    gpu: false,
+    endpoint: "https://example.test:50051",
+  });
+});
+
+test("uses the runtime endpoint and ignores alternate renderer response keys", () => {
+  const settings = settingsDraftFromResponse({
+    gui: { use_gpu_renderer: false },
+    connection: { grpc_endpoint: "https://config.example.test:50051" },
+  }, "http://runtime.example.test:50051");
+
+  assert.equal(settings.endpoint, "http://runtime.example.test:50051");
+  assert.equal(settings.gpu, DEFAULT_SETTINGS.gpu);
+});
+
+test("preserves Hungarian when loading saved settings", () => {
+  const settings = settingsDraftFromResponse({ i18n: { language: "hu" } }, "");
+  assert.equal(settings.language, "hu");
+});
+
+test("ignores malformed response values instead of parsing raw TOML", () => {
+  const settings = settingsDraftFromResponse({
+    raw: 'theme = "wrong"\nfont_size = 99',
+    colors: { theme: "" },
+    gui: { font_family: 12, font_size: "18", gpu_renderer: "false" },
+    i18n: { language: "de" },
+    connection: { grpc_endpoint: "" },
+  }, "");
+
+  assert.deepEqual(settings, DEFAULT_SETTINGS);
+  assert.equal(themeFromSettings({ raw: 'theme = "wrong"' }), DEFAULT_SETTINGS.theme);
+});
+
+test("ignores flat settings response fields", () => {
+  const settings = settingsDraftFromResponse({
+    theme: "ayu_light",
+    language: "sk",
+    font_family: "serif",
+    font_size: 18,
+    gpu_renderer: false,
+    grpc_endpoint: "https://ignored.example.test:50051",
+  }, "");
+
+  assert.deepEqual(settings, DEFAULT_SETTINGS);
+});
