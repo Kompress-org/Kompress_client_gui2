@@ -20,7 +20,8 @@ import { recordFormApi, type RecordFormResponse, type RecordFormSync } from "@/r
 import { sameRow, type RowKey } from "@/records/lib/rowKey";
 import type { KeptEdits, RowDraft } from "@/records/buffers";
 import { useCustomEshopAvailability } from "@/modules/eshop/useCustomEshopAvailability";
-import { useCarryRulesUpdate, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/workspace/store";
+import { useCarryRulesUpdate, useWorkspace, workspaceOwnerKey, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/workspace/store";
+import { navigationHistoryStore } from "@/workspace/navigationHistory";
 import { useAuth } from "@/auth/store";
 import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
@@ -102,11 +103,31 @@ import {
 } from "@/records/lib/recordEditorHelpers";
 import { applyHydratedLink, hydrateLoadedRecord, navigationBounds } from "@/records/lib/hydrateRecord";
 import { buildRecordCommands } from "@/records/lib/recordCommands";
-import { RecordTitle, RecordTopBar } from "@/records/components/RecordTopBar";
+import { duplicateRecordForm } from "@/records/lib/recordDuplicate";
+import { recordDisplayLabel } from "@/records/lib/recentRecords";
+import { readRecordViewPreference, resolveInitialRecordView, writeRecordViewPreference } from "@/records/lib/recordViewPreference";
+import { RecordTitle, RecordTopBar, RecordViewSwitcher } from "@/records/components/RecordTopBar";
+import { RecordRowRail } from "@/records/components/RecordRowRail";
 import { RecordFilterFields } from "@/records/components/RecordFilterFields";
 import { RecordFieldDetails, RecordFormFields } from "@/records/components/RecordFormFields";
 import { RecordInspectorPanel } from "@/records/components/RecordInspectorPanel";
 import { RecordModals } from "@/records/components/RecordModals";
+
+function deriveRecordLabel(form: FormStateShape | null, rawResponse?: any): string {
+  if (!form) return "";
+  const row = rawResponse?.row ?? rawResponse;
+  const rowDisplayValues = row?.row_display_values ?? row?.rowDisplayValues ?? rawResponse?.row_display_values ?? rawResponse?.rowDisplayValues;
+  return recordDisplayLabel({
+    rowDisplayValues,
+    fieldValues: form.fields.map((field, index) => ({
+      key: field.dataKey,
+      value: form.values[index] ?? "",
+      display: form.linkDisplayMap[index] ?? form.values[index] ?? "",
+      isComputed: field.isComputed,
+      isChild: Boolean(field.childReference),
+    })),
+  });
+}
 
 /** Phone layouts from `styles/mobile-record.css`: portrait phones and short landscape phones. */
 const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse)";
@@ -157,8 +178,17 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     }
     return { metadata: prefetched?.metadata, navigationMode: prefetched?.navigationMode, hydrated, version: exact?.version };
   });
-  const initialView = searchParams.get("view") === "grid" ? "grid" : "form";
+  const owner = workspaceOwnerKey(auth.serverId, auth.userId);
+  const initialPhone = typeof window !== "undefined" && !!window.matchMedia?.(RECORD_PHONE_MEDIA).matches;
+  const initialWideDesktop = typeof window !== "undefined" && !initialPhone && window.innerWidth >= 1200;
+  const initialView = resolveInitialRecordView({
+    searchParam: searchParams.get("view"),
+    stored: readRecordViewPreference(owner, profile, table),
+    isPhone: initialPhone,
+    isWideDesktop: initialWideDesktop,
+  });
   const [viewMode, setViewMode] = useState<RecordViewMode>(initialView);
+  const lastFormViewRef = useRef<"form" | "split">(initialView === "split" ? "split" : "form");
   const [gridDirty, setGridDirty] = useState(false);
   const gridSelectedIdRef = useRef("");
   const rememberGridSelection = useCallback((id: string) => { gridSelectedIdRef.current = id; }, []);
@@ -168,8 +198,8 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   useEffect(() => {
     if (!isActive || openedRecord?.key !== buffer.key || handledSearchOpen.current === openedRecord.sequence) return;
     handledSearchOpen.current = openedRecord.sequence;
-    if (!gridDirty && !buffer.saving) setViewMode("form");
-  }, [buffer.key, buffer.saving, gridDirty, isActive, openedRecord]);
+    if (!gridDirty && !buffer.saving && viewMode === "grid") setViewMode(lastFormViewRef.current);
+  }, [buffer.key, buffer.saving, gridDirty, isActive, openedRecord, viewMode]);
   const [navigationMode, setNavigationMode] = useState<NavigationMode>(initial.navigationMode ?? "id");
   const [navigationConfigPath, setNavigationConfigPath] = useState(initial.metadata ? `${profile}/${table}` : "");
 
@@ -258,9 +288,9 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   const [noticesOpen, setNoticesOpen] = useState(false);
   // Phones: the field whose details and problems the bottom sheet shows, in place of the desktop hint box.
   const [fieldInfo, setFieldInfo] = useState<number | null>(null);
-  const [isPhone, setIsPhone] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(RECORD_PHONE_MEDIA).matches);
+  const [isPhone, setIsPhone] = useState(initialPhone);
   // Phones show the side panel instead of the fields, so it starts closed there; wider screens keep it beside them.
-  const [panelOpen, setPanelOpen] = useState(() => !isPhone);
+  const [panelOpen, setPanelOpen] = useState(() => !initialPhone);
   useEffect(() => {
     const query = typeof window === "undefined" ? undefined : window.matchMedia?.(RECORD_PHONE_MEDIA);
     if (!query) return;
@@ -269,6 +299,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     // brings it back beside them. A keyboard that shrinks the page into the phone layout leaves it alone.
     const update = () => {
       setIsPhone(query.matches);
+      if (query.matches) setViewMode((current) => current === "split" ? "form" : current);
       if (!isTextEntry(document.activeElement)) setPanelOpen(!query.matches);
     };
     query.addEventListener("change", update);
@@ -336,7 +367,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   const pricingRow = { ...(form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""])) : {}), ...pendingPricingLinks };
   const pricingBaseline = form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])) : {};
   const pricing = useRecordPricing({ profile, table, recordId, revision: form?.rowRevision ? String(form.rowRevision) : null,
-    row: pricingRow, baseline: pricingBaseline, editing: (editing || !!form?.hasUnsavedChanges) && !viewingSavedVersion, enabled: !!form && viewMode === "form",
+    row: pricingRow, baseline: pricingBaseline, editing: (editing || !!form?.hasUnsavedChanges) && !viewingSavedVersion, enabled: !!form && viewMode !== "grid",
     onAmount: (column, amount) => updateField(column, amount) });
   const dirty = !!form?.hasUnsavedChanges || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
   const userDirty = (form ? hasUserEdits(form) : false) || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
@@ -348,7 +379,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   const recordAccess = tableCapabilities(auth.permissions, profile, table);
   const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
     form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]),
-    !!form && isActive && viewMode === "form" && !busy && !viewingSavedVersion,
+    !!form && isActive && viewMode !== "grid" && !busy && !viewingSavedVersion,
     fieldEditing === null ? 0 : SCRIPT_RECOMPUTE_DELAY, setForm,
   );
 
@@ -381,19 +412,24 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     ws.updateRecordBuffer(buffer.key, { dirty: viewMode === "grid" ? gridDirty : userDirty });
   }, [buffer.key, userDirty, gridDirty, viewMode, ws.updateRecordBuffer]);
 
+  const currentRecordLabel = useMemo(() => deriveRecordLabel(form), [form]);
   useEffect(() => {
     if (!form) return;
     ws.updateRecordBuffer(buffer.key, {
       id: recordId || undefined,
       version: viewingSavedVersion ? savedVersion ?? undefined : undefined,
+      label: recordId && currentRecordLabel ? currentRecordLabel : undefined,
       newRecord: !recordId,
     });
-  }, [savedVersion, buffer.key, form, recordId, viewingSavedVersion, ws.updateRecordBuffer]);
+  }, [savedVersion, buffer.key, form, recordId, currentRecordLabel, viewingSavedVersion, ws.updateRecordBuffer]);
 
   // The grid's selected row is the record the form opens on.
   function openGridRecord(id: string) {
-    setViewMode("form");
-    nav("/record?view=form", { replace: true });
+    const nextView: RecordViewMode = isPhone ? "form" : lastFormViewRef.current;
+    setViewMode(nextView);
+    writeRecordViewPreference(owner, profile, table, nextView);
+    nav(`/record?view=${nextView}`, { replace: true });
+    navigationHistoryStore.getState().push({ profile, table, recordId: id });
     void loadRecord(id);
   }
 
@@ -402,20 +438,34 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   function openGridNewRecord() {
     if (gridDirty) { setStatusHint(tr("msg-unsaved-changes-save-or-discard-first")); return; }
     if (!recordAccess.canInsert) { setStatusHint(tr("record-permission-insert-required")); return; }
-    setViewMode("form");
-    nav("/record?view=form", { replace: true });
+    const nextView: RecordViewMode = isPhone ? "form" : lastFormViewRef.current;
+    setViewMode(nextView);
+    writeRecordViewPreference(owner, profile, table, nextView);
+    nav(`/record?view=${nextView}`, { replace: true });
     pendingNewRowRef.current = `${profile}/${table}`;
     pendingCarryRef.current = undefined;
     void loadRecord(undefined);
   }
 
-  async function setRecordView(nextView: RecordViewMode) {
+  async function setRecordView(requestedView: RecordViewMode) {
+    const nextView: RecordViewMode = isPhone && requestedView === "split" ? "form" : requestedView;
     if (nextView === viewMode) return;
+    // Switching between Form and Split keeps the active form and any edits intact.
+    if (viewMode !== "grid" && nextView !== "grid") {
+      lastFormViewRef.current = nextView;
+      setViewMode(nextView);
+      writeRecordViewPreference(owner, profile, table, nextView);
+      nav(`/record?view=${nextView}`, { replace: true });
+      return;
+    }
     const held = gridHeldRowRef.current;
     if (viewMode === "grid" && gridDirty && held) {
       // As in the TUI, the grid's edited row goes on in the form: the grid keeps its edits as it closes, and arriving brings them back.
-      setViewMode("form");
-      nav("/record?view=form", { replace: true });
+      const targetFormView = nextView === "grid" ? "form" : nextView;
+      lastFormViewRef.current = targetFormView;
+      setViewMode(targetFormView);
+      writeRecordViewPreference(owner, profile, table, targetFormView);
+      nav(`/record?view=${targetFormView}`, { replace: true });
       if (held.kind === "new") pendingNewRowRef.current = `${profile}/${table}`;
       void loadRecord(held.kind === "record" ? held.id : undefined);
       return;
@@ -423,18 +473,20 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     const hasUnsaved = viewMode === "grid" ? gridDirty : userDirty;
     if (!await confirmDiscardUnsavedChanges(hasUnsaved)) return;
     if (hasUnsaved) discardRecordBuffer(buffer.key);
-    if (viewMode === "form" && form) {
+    if (viewMode !== "grid" && form) {
       clearDraft();
       ws.updateRecordBuffer(buffer.key, { saveError: "" });
       setEditing(false);
       if (form.hasUnsavedChanges) void loadRecord(form.id || undefined);
-    } else if (viewMode === "grid" && nextView === "form") {
+    } else if (viewMode === "grid" && nextView !== "grid") {
       // Rows saved in the grid show in the form at once; a blank new row stays.
       const current = formRef.current;
       if (current?.id && !current.hasUnsavedChanges) void loadRecord(current.id, true);
       else if (current && !current.id && !current.hasUnsavedChanges) void refreshNavigationTotal();
     }
+    if (nextView !== "grid") lastFormViewRef.current = nextView;
     setViewMode(nextView);
+    writeRecordViewPreference(owner, profile, table, nextView);
     nav(`/record?view=${nextView}`, { replace: true });
   }
 
@@ -755,8 +807,9 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       setSavedVersion(requestedVersion ?? null);
       if (next.id && !requestedVersion) setCommittedRowLedger(loaded, next.id, next.rowRevision);
       else clearCommittedRowLedger();
-      if (next.id && requestedVersion) ws.rememberRecord(profile, table, next.id, requestedVersion);
-      else if (next.id) ws.rememberRecord(profile, table, next.id);
+      const loadedLabel = deriveRecordLabel(next, loaded);
+      if (next.id && requestedVersion) ws.rememberRecord(profile, table, next.id, requestedVersion, loadedLabel);
+      else if (next.id) ws.rememberRecord(profile, table, next.id, undefined, loadedLabel);
       if (!keepCursor) {
         setActive(0);
         forgetVisitedFields();
@@ -849,7 +902,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     const prefetchedForm = initial.hydrated?.form;
     if (prefetchedForm && loadGenerationRef.current === 0
       && initial.metadata?.key === JSON.stringify([profile, metadataProfile, table])) {
-      if (prefetchedForm.id) ws.rememberRecord(profile, table, prefetchedForm.id, initial.version);
+      if (prefetchedForm.id) ws.rememberRecord(profile, table, prefetchedForm.id, initial.version, deriveRecordLabel(prefetchedForm));
       if (!pendingLinkHydrations(prefetchedForm).length) return;
       let cancelled = false;
       void fetchPendingLinks(prefetchedForm).then((links) => {
@@ -902,7 +955,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       pricing.reset();
       setPricingLinks({ key: "", values: {} });
     }
-    setViewMode("form");
+    if (viewMode === "grid") setViewMode(isPhone ? "form" : lastFormViewRef.current);
     pendingNewRowRef.current = request.kind === "new" ? `${profile}/${table}` : "";
     pendingCarryRef.current = request.kind === "new" ? request.initialCarry : undefined;
     void loadRecord(request.kind === "record" ? request.target : undefined, false, { usePrefetch: request.kind === "record" });
@@ -912,7 +965,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   useEffect(() => {
     const held = shownKeptRowRef.current;
     if (!held) return;
-    if (!form || viewMode !== "form" || viewingSavedVersion || !userDirty || !sameRow(rowOf(form), held)) {
+    if (!form || viewMode === "grid" || viewingSavedVersion || !userDirty || !sameRow(rowOf(form), held)) {
       shownKeptRowRef.current = null;
       ws.forgetShownRow(buffer.key);
     }
@@ -921,7 +974,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
 
   // Arriving on a row whose edits were kept brings them back, as in the TUI.
   useEffect(() => {
-    if (busy || !form || viewingSavedVersion || viewMode !== "form") return;
+    if (busy || !form || viewingSavedVersion || viewMode === "grid") return;
     const row = rowOf(form);
     const kept = buffer.kept.find((edits) => sameRow(edits.row, row));
     if (kept && restoreDraft(kept)) {
@@ -934,7 +987,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   // Rows saved in any buffer show here without Refresh. Edits are never replaced:
   // a row with edits refreshes only its counts, and a busy form waits until idle.
   const refreshDecision = recordRefreshDecision({
-    shown: viewMode === "form", editing, fieldEditing: fieldEditing !== null, busy, saving: !!buffer.saving,
+    shown: viewMode !== "grid", editing, fieldEditing: fieldEditing !== null, busy, saving: !!buffer.saving,
     conflict: conflictState !== null, viewingSavedVersion, filterEntry: filterEntry !== null, linkPickerOpen,
     confirmOpen: confirmDelete || confirmSaveVersion, shownKeptRow: shownKeptRowRef.current !== null, unsaved: dirty,
   });
@@ -981,7 +1034,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
 
   // Resting on a saved row fetches the rows before and after it, so Previous and Next show at once.
   const adjacentScope = { profile, table, navigationMode, dataRevision: recordDataRevision };
-  const prefetchAdjacent = isActive && viewMode === "form" && !!form?.id && !editing && !busy && !viewingSavedVersion && !recordFilter
+  const prefetchAdjacent = isActive && viewMode !== "grid" && !!form?.id && !editing && !busy && !viewingSavedVersion && !recordFilter
     && !(navigationMode === "position" && !exactPositionKnown);
   useEffect(() => {
     const shown = formRef.current;
@@ -1403,10 +1456,10 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   useEffect(() => {
     if (!isActive || !narrowRequest || narrowRequest.key !== buffer.key || handledNarrow.current === narrowRequest.sequence || !form) return;
     handledNarrow.current = narrowRequest.sequence;
-    if (viewMode === "grid") void setRecordView("form");
+    if (viewMode === "grid") void setRecordView(isPhone ? "form" : lastFormViewRef.current);
     void applyRecordFilter(narrowRequest.filter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [buffer.key, form, isActive, narrowRequest, viewMode]);
+  }, [buffer.key, form, isActive, isPhone, narrowRequest, viewMode]);
 
   useEffect(() => {
     if (!advanceAfterSave || busy || !form || form.hasUnsavedChanges) return;
@@ -1455,7 +1508,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       handlers.enter_command_mode = () => setCommandsOpen(true);
       handlers.refresh = run("refresh");
       if (dirty && !busy) handlers.save = run("save");
-      if (viewMode === "form" && !filterEntry) handlers.toggle_filter = run("filter");
+      if (viewMode !== "grid" && !filterEntry) handlers.toggle_filter = run("filter");
       if (filterEntry) {
         handlers.save = run("applyFilter");
         delete handlers.refresh;
@@ -1486,12 +1539,12 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     moveEditor: (direction) => setFilterActive((previous) => (previous + direction + (filterEntry?.length ?? 0)) % Math.max(1, filterEntry?.length ?? 0)),
   };
   useFieldModes(filterEntry ? filterFieldModes : recordFieldModes, {
-    modes: isActive, keys: isActive && viewMode === "form" && !confirmDelete && !confirmSaveVersion,
+    modes: isActive, keys: isActive && viewMode !== "grid" && !confirmDelete && !confirmSaveVersion,
     extraModes: filterEntry ? ["form_search"] : [],
-    selecting: !filterEntry && viewMode === "form" && canvasMode === "sel",
+    selecting: !filterEntry && viewMode !== "grid" && canvasMode === "sel",
   });
 
-  const canvasEnabled = isActive && viewMode === "form" && !editing && !filterEntry && !searchOpen && fieldViews.length > 0
+  const canvasEnabled = isActive && viewMode !== "grid" && !editing && !filterEntry && !searchOpen && fieldViews.length > 0
     && !confirmDelete && !confirmSaveVersion && !commandsOpen && !noticesOpen && !conflictState;
   const canvasSync: RecordFormSync | null = form && {
     rowId: canvasRowId,
@@ -1586,7 +1639,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       }
     };
     const stopHint = subscribeUnhandledPlainKeys((event) => {
-      if (event.isComposing || editing || barConfirmRef.current || viewMode !== "form" || viewingSavedVersion) return;
+      if (event.isComposing || editing || barConfirmRef.current || viewMode === "grid" || viewingSavedVersion) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest("input, textarea, select, [contenteditable], [role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], [data-record-search], .ag-root-wrapper")) return;
       setStatusHint(tr("record-read-only-hint"));
@@ -1984,7 +2037,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
           next.baselineValues = [...form.baselineValues];
           syncBaseline(next);
           setForm(next);
-          ws.rememberRecord(profile, table, next.id);
+          ws.rememberRecord(profile, table, next.id, undefined, deriveRecordLabel(next, res));
         }
       }
       announceRecordWrite();
@@ -2080,7 +2133,9 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       if (entering) { setFilterEntry(null); setStatusHint(""); }
       setViewingSavedVersion(false);
       setCommittedRowLedger(response, next.id, next.rowRevision);
-      ws.rememberRecord(profile, table, target);
+      const filteredLabel = deriveRecordLabel(next, response);
+      ws.rememberRecord(profile, table, target, undefined, filteredLabel);
+      navigationHistoryStore.getState().push({ profile, table, recordId: target, label: filteredLabel });
       if (!silent) {
         setActive(0);
         setEditing(false);
@@ -2223,7 +2278,9 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
           setForm(next);
           setViewingSavedVersion(false);
           setCommittedRowLedger(last, next.id, next.rowRevision);
-          ws.rememberRecord(profile, table, next.id);
+          const lastLabel = deriveRecordLabel(next, last);
+          ws.rememberRecord(profile, table, next.id, undefined, lastLabel);
+          navigationHistoryStore.getState().push({ profile, table, recordId: next.id, label: lastLabel });
           setActive(0);
           setEditing(false);
         } catch (e: any) {
@@ -2312,7 +2369,9 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       setForm(next);
       setViewingSavedVersion(false);
       setCommittedRowLedger(r, next.id, next.rowRevision);
-      ws.rememberRecord(profile, table, next.id);
+      const nextLabel = deriveRecordLabel(next, r);
+      ws.rememberRecord(profile, table, next.id, undefined, nextLabel);
+      navigationHistoryStore.getState().push({ profile, table, recordId: next.id, label: nextLabel });
       setActive(0);
       setEditing(false);
     } catch (e: any) {
@@ -2527,6 +2586,47 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     setEditing(edit);
   }
 
+  function handleDuplicate() {
+    const current = formRef.current;
+    if (!current || !current.id || viewingSavedVersion || busy || editing || dirty) return;
+    if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return; }
+    setSaveConfirmation(null);
+    pricing.reset();
+    setPricingLinks({ key: "", values: {} });
+    const next = duplicateRecordForm(current);
+    clearCommittedRowLedger();
+    currencyGeneration.current += 1;
+    seenCurrencySources.current = rowCurrencySources(next, currencySources);
+    setCurrencyNotice(null);
+    setForm(next);
+    setViewingSavedVersion(false);
+    setSavedVersion(null);
+    const firstEditable = firstEditableField(
+      next.fields.map((field, index) => ({ computed: field.isComputed, filterLocked: isFilterLockedField(next, index) })),
+    ) ?? 0;
+    forgetVisitedFields();
+    setActive(firstEditable);
+    pendingFieldEditorRef.current = firstEditable;
+    setEditing(true);
+    if (pendingLinkHydrations(next).length) hydrateFormLinksAsync(next);
+    toast.info(tr("record-duplicated-notice"));
+  }
+
+  function enterEditAtField(index: number) {
+    const current = formRef.current;
+    if (!current || viewingSavedVersion || busy || editing) return;
+    enterEditMode({ field: index, cursor: (current.values[index] ?? "").length });
+  }
+
+  function selectRowFromRail(id: string) {
+    if (!id || busy) return;
+    const current = formRef.current;
+    if (current?.id === id && !viewingSavedVersion) return;
+    if (!keepDraftBeforeLeaving()) return;
+    navigationHistoryStore.getState().push({ profile, table, recordId: id });
+    void loadRecord(id);
+  }
+
   function handleGoToDefinition(view: FieldView) {
     if (!form) return;
     const field = form.fields[view.index];
@@ -2572,7 +2672,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     refreshKey={accountingRefresh + recordDataRevision}
     disabled={busy || editing || dirty || gridDirty || viewingSavedVersion}
     onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
-    onReload={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
+    onReload={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { if (viewMode === "grid") setViewMode(isPhone ? "form" : lastFormViewRef.current); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
     onProfilePeriod={setAccountingPeriodState}
     onReturn={leaveRecord}
   />;
@@ -2626,7 +2726,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       onNextTab: () => ws.switchRecordBuffer(true),
       onPreviousTab: () => ws.switchRecordBuffer(false),
       onCloseTab: closeCurrentTab,
-      onSwitchToForm: () => gridSelectedIdRef.current && !gridDirty ? openGridRecord(gridSelectedIdRef.current) : void setRecordView("form"),
+      onSwitchToForm: () => gridSelectedIdRef.current && !gridDirty ? openGridRecord(gridSelectedIdRef.current) : void setRecordView(isPhone ? "form" : lastFormViewRef.current),
       onSwitchToGrid: () => void setRecordView("grid"),
       onSubmitFilter: submitFilterEntry,
       onCancelFilter: cancelFilterEntry,
@@ -2692,6 +2792,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         }
         else {
           if (form?.hasUnsavedChanges) { keepDraft(form); clearDraft(); }
+          navigationHistoryStore.getState().push({ profile, table, recordId: action.id });
           void loadRecord(action.id);
         }
         return;
@@ -2703,7 +2804,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     if (tableHasLedger && ledgerFullscreen) { setLedgerFullscreen(false); return true; }
     if (isPhone && panelOpen && (sidePanelRef.current?.childElementCount ?? 0) > 0) { setPanelOpen(false); return true; }
     if (filterEntry) { cancelFilterEntry(); return true; }
-    if (editing && viewMode === "form") { runCommand("done"); return true; }
+    if (editing && viewMode !== "grid") { runCommand("done"); return true; }
     return false;
   };
   barConfirmRef.current = null;
@@ -2736,9 +2837,10 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     const checkingGridAccess = busy || (accountingTable?.kind === "posting" && accountingPeriodState === null);
     return (
       <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"}>
-        <div className="record-topline">
+        <div className="record-topline border-b bg-card">
           {recordTitle(table)}
-          {isPhone && (
+          {carrySettings}
+          {isPhone ? (
             <div className="ml-auto flex shrink-0 items-center gap-1">
               <Button type="button" variant="outline" size="sm" className="h-10 shrink-0" onClick={() => runCommand("view")}>
                 <FileText className="size-4" />
@@ -2748,8 +2850,15 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
                 <Search className="size-4" />
               </Button>
             </div>
+          ) : (
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => runCommand("find")}>
+                <Search className="size-3.5" />
+                {tr("record-command-find")}
+              </Button>
+              <RecordViewSwitcher viewMode={viewMode} disabled={busy} onSelectView={(next) => void setRecordView(next)} />
+            </div>
           )}
-          {carrySettings}
         </div>
         <div className="record-grid-pane">
           {accountingTools}
@@ -2946,6 +3055,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         table={table}
         titleText={titleText}
         isPhone={isPhone}
+        viewMode={viewMode}
         tabSwitcher={tabSwitcher}
         carrySettings={carrySettings}
         reportReturn={reportReturn}
@@ -2954,6 +3064,12 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         filterEntryActive={Boolean(filterEntry)}
         busy={busy}
         editing={editing}
+        dirty={dirty}
+        viewingSavedVersion={viewingSavedVersion}
+        conflictReady={conflictReady}
+        saveVersionBlockedReason={saveVersionBlockedReason}
+        recordAccess={recordAccess}
+        panelOpen={panelOpen}
         filterDirty={filterDirty}
         recordFilter={recordFilter}
         form={form}
@@ -2973,6 +3089,11 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         nextRecordDisabled={nextRecordDisabled}
         onLeaveRecord={(path) => { void leaveRecord(path); }}
         onRunCommand={runCommand}
+        onSelectView={(next) => { void setRecordView(next); }}
+        onTogglePanel={() => setPanelOpen((open) => !open)}
+        onDuplicate={handleDuplicate}
+        onJumpToRow={(target) => runCommandLine({ kind: "jump_to_row", id: target })}
+        onOpenDataEntrySettings={() => { void leaveRecord(`/table-settings/data-entry?${new URLSearchParams({ profile, table })}`); }}
         onClearFilterEntry={clearFilterEntry}
         onCancelFilterEntry={cancelFilterEntry}
         onClearRecordFilter={clearRecordFilter}
@@ -2988,6 +3109,20 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       )}
 
       <div className="record-body" data-ledger-fullscreen={ledgerFullscreen || undefined}>
+        {!isPhone && viewMode === "split" && (
+          <RecordRowRail
+            profile={profile}
+            searchProfile={metadataProfile}
+            table={table}
+            currentRecordId={recordId}
+            currentDirty={userDirty}
+            kept={buffer.kept}
+            recordFilter={recordFilter}
+            recordDataRevision={recordDataRevision}
+            disabled={busy}
+            onSelectRow={selectRowFromRail}
+          />
+        )}
         <section className="record-fields-pane">
           <div className="record-fields-scroll">
             {filterEntry ? (
@@ -3008,6 +3143,11 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
             ) : (
               <RecordFormFields
                 profile={profile}
+                table={table}
+                recordTitle={currentRecordLabel}
+                dirty={dirty}
+                savedVersion={savedVersion}
+                filterActive={Boolean(recordFilter || form.activeFilter)}
                 bufferKey={buffer.key}
                 authServerId={auth.serverId}
                 authUserId={auth.userId}
@@ -3068,6 +3208,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
                   setLinkPickerOpen(true);
                 }}
                 onGoToDefinition={handleGoToDefinition}
+                onEnterEditAtField={enterEditAtField}
               />
             )}
           </div>
@@ -3131,7 +3272,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
           onSetLedgerSearch={setLedgerSearch}
           onSalesBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
           onSalesReload={async () => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(formRef.current?.id || undefined); }}
-          onPostingApplied={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
+          onPostingApplied={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { if (viewMode === "grid") setViewMode(isPhone ? "form" : lastFormViewRef.current); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
           onConversionSave={() => handleSave()}
         />
       </div>
@@ -3139,6 +3280,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       <RecordCommandBar
         busy={busy}
         isPhone={isPhone}
+        compactDesktop={!isPhone && !filterEntry}
         phoneNav={phoneNav}
         mode={barMode}
         badge={barBadge}

@@ -26,6 +26,7 @@ export type RecordTabSwitcher = {
 type RecordTabsProps = {
   /** False while the record page is kept hidden behind another page. */
   routeActive?: boolean;
+  onOpenTablePicker?: () => void;
   renderEditor: (buffer: RecordBuffer, isActive: boolean, onReady: (bufferKey: string) => void, tabSwitcher: RecordTabSwitcher) => ReactNode;
 };
 
@@ -34,7 +35,8 @@ type RecordTabEntry =
   | { kind: "kept"; buffer: RecordBuffer; kept: KeptEdits; label: string };
 
 function bufferLabel(buffer: RecordBuffer): string {
-  return buffer.table;
+  if (buffer.id) return `${buffer.table} · #${buffer.id}`;
+  return `${buffer.table} · ${tr("record-grid-new-row")}`;
 }
 
 /** `invoices:5`, like the TUI's tab of a row with kept edits. */
@@ -44,7 +46,7 @@ function keptLabel(buffer: RecordBuffer, kept: KeptEdits): string {
   return `${buffer.table}:${place}`;
 }
 
-export function RecordTabs({ routeActive = true, renderEditor }: RecordTabsProps) {
+export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor }: RecordTabsProps) {
   const ws = useWorkspace();
   const nav = useNavigate();
   const initialized = useRef(false);
@@ -148,7 +150,7 @@ export function RecordTabs({ routeActive = true, renderEditor }: RecordTabsProps
 
   return (
     <Tabs value={activeKey ?? ""} onValueChange={ws.activateRecordBuffer} className="min-h-0 min-w-0 flex-1 gap-0">
-      <div ref={bufferlineRef} className="record-bufferline shrink-0 border-b px-4 py-1 max-md:overflow-x-auto max-md:overscroll-x-contain max-md:px-2 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
+      <div ref={bufferlineRef} className="record-bufferline flex shrink-0 items-center gap-1.5 border-b px-4 py-1 max-md:overflow-x-auto max-md:overscroll-x-contain max-md:px-2 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
         <TabsList aria-label={tr("record-buffers-label")} className="w-fit max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto max-md:max-w-none max-md:flex-nowrap">
         {tabEntries.flatMap((entry) => {
           const buffer = entry.buffer;
@@ -220,6 +222,20 @@ export function RecordTabs({ routeActive = true, renderEditor }: RecordTabsProps
           ];
         })}
         </TabsList>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className="shrink-0 max-md:hidden"
+          aria-label={tr("record-tab-open-table")}
+          title={tr("record-tab-open-table")}
+          onClick={() => {
+            if (onOpenTablePicker) onOpenTablePicker();
+            else nav("/tables");
+          }}
+        >
+          <Plus className="size-3.5" />
+        </Button>
       </div>
       {ws.recordBuffers.map((buffer) => {
         const paneShown = buffer.key === shownKey;

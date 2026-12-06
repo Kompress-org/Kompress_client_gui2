@@ -52,8 +52,9 @@ export default function RecordPage({ routeActive = true }: { routeActive?: boole
       if (!target || target.dirty || target.saving) return;
       setOpenedRecord((current) => ({ key, sequence: (current?.sequence ?? 0) + 1 }));
       setSearchParams((current) => {
+        if (current.get("view") !== "grid") return current;
         const next = new URLSearchParams(current);
-        next.set("view", "form");
+        next.delete("view");
         return next;
       }, { replace: true });
     });
@@ -111,6 +112,7 @@ export default function RecordPage({ routeActive = true }: { routeActive?: boole
       </div>
       <RecordTabs
         routeActive={routeActive}
+        onOpenTablePicker={() => setSearchOpen(true, "tables")}
         renderEditor={(buffer, isActive, onReady, tabSwitcher) => (
           <RecordEditor
             buffer={buffer}

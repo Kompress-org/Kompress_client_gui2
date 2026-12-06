@@ -69,9 +69,10 @@ function blockedProps(command: RecordCommand | undefined) {
   return { "aria-disabled": !!command?.blocked || undefined, "data-blocked": command?.blocked ? "" : undefined, title: command?.blocked };
 }
 
-export function RecordCommandBar({ busy = false, isPhone = false, phoneNav, mode, badge, status, tone, noticeCount, confirm, commands, commandsOpen, onCommandsOpenChange, onNotices, onRun, onRunCommandLine }: {
+export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop = false, phoneNav, mode, badge, status, tone, noticeCount, confirm, commands, commandsOpen, onCommandsOpenChange, onNotices, onRun, onRunCommandLine }: {
   busy?: boolean;
   isPhone?: boolean;
+  compactDesktop?: boolean;
   phoneNav?: RecordPhoneNav;
   mode: RecordBarMode;
   badge: string;
@@ -240,16 +241,18 @@ export function RecordCommandBar({ busy = false, isPhone = false, phoneNav, mode
             {noticeCount > 0 && <button type="button" className="record-bar-notices" onClick={onNotices}>{tr("record-notices", { count: noticeCount })}</button>}
             {/* Takes no box of its own on wide screens; phones use the dedicated phone stack above. */}
             <div className="record-bar-row contents">
-            <div className="record-bar-commands contents">
-            {barCommands.map((command) => (
-              <button key={command.id} type="button" className="record-command" data-primary={command.primary || undefined}
-                {...blockedProps(command)} onClick={() => onRun(command.id)}>
-                {command.icon}
-                {command.label}
-                {command.keys && <kbd>{command.keys}</kbd>}
-              </button>
-            ))}
-            </div>
+            {!compactDesktop && (
+              <div className="record-bar-commands contents">
+              {barCommands.map((command) => (
+                <button key={command.id} type="button" className="record-command" data-primary={command.primary || undefined}
+                  {...blockedProps(command)} onClick={() => onRun(command.id)}>
+                  {command.icon}
+                  {command.label}
+                  {command.keys && <kbd>{command.keys}</kbd>}
+                </button>
+              ))}
+              </div>
+            )}
             {moreButton}
             </div>
           </>

@@ -29,6 +29,7 @@ import type { FieldValidation } from "@/records/lib/validation";
 import type { RecordFormSelection } from "@/records/recordForm";
 import { Placeholder } from "@/shared/layout/Placeholder";
 import { temporalInputType } from "@/shared/temporal/temporal";
+import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { DatePicker } from "@/shared/ui/date-picker";
 import { Input } from "@/shared/ui/input";
@@ -49,6 +50,11 @@ function recordCanvasText(value: string, cursor: number | null, from: number, to
 
 export type RecordFormFieldsProps = {
   profile: string;
+  table?: string;
+  recordTitle?: string;
+  dirty?: boolean;
+  savedVersion?: number | null;
+  filterActive?: boolean;
   bufferKey: string;
   authServerId: string;
   authUserId: string;
@@ -94,10 +100,16 @@ export type RecordFormFieldsProps = {
   onOpenCompanyCreate: () => void;
   onOpenLinkPicker: (dataKey: string, targetTable: string) => void;
   onGoToDefinition: (field: FieldView) => void;
+  onEnterEditAtField?: (index: number) => void;
 };
 
 export function RecordFormFields({
   profile,
+  table,
+  recordTitle,
+  dirty = false,
+  savedVersion = null,
+  filterActive = false,
   bufferKey,
   authServerId,
   authUserId,
@@ -143,19 +155,60 @@ export function RecordFormFields({
   onOpenCompanyCreate,
   onOpenLinkPicker,
   onGoToDefinition,
+  onEnterEditAtField,
 }: RecordFormFieldsProps) {
+  const headerTable = table || form.tableName;
+  const headerHeading = recordTitle || (form.id ? `#${form.id}` : tr("record-grid-new-row"));
+  const canEditRow = !viewingSavedVersion && (form.id ? recordAccess.canUpdate : recordAccess.canInsert);
+
   return (
     fieldViews.length === 0 ? (
       <Placeholder>
         {busy ? tr("common-loading") : tr("msg-no-fields")}
       </Placeholder>
     ) : (
-      <div
-        ref={recordFieldsRef}
-        className="record-fields"
-        data-wide={fieldViews.length > 24 || undefined}
-        style={{ "--record-rows": Math.ceil(fieldViews.filter((f) => !hiddenPhoneExtension(form.fields, form.values, f.index, active, semanticKindFor)).length / 2) } as CSSProperties}
-      >
+      <>
+        {!isPhone && (
+          <div className="mb-2 flex flex-wrap items-center gap-2 border-b px-2 pt-2 pb-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="text-xs text-muted-foreground">{headerTable}</div>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <h2 className="min-w-0 truncate text-base font-semibold" title={headerHeading}>{headerHeading}</h2>
+                {recordTitle && form.id && (
+                  <Badge variant="outline" className="shrink-0 font-mono text-xs">#{form.id}</Badge>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {dirty && (
+                <Badge variant="outline" className="text-xs text-warning-text">
+                  {tr("record-header-unsaved")}
+                </Badge>
+              )}
+              {viewingSavedVersion && (
+                <Badge variant="secondary" className="font-mono text-xs">
+                  {savedVersion ? tr("dynamic-saved-version", { version: savedVersion }) : tr("gui-saved-version")}
+                </Badge>
+              )}
+              {filterActive && (
+                <Badge variant="secondary" className="text-xs">
+                  {tr("record-header-filter-active")}
+                </Badge>
+              )}
+              {!editing && canEditRow && !dirty && (
+                <span className="hidden text-xs text-muted-foreground lg:inline">
+                  {tr("record-header-double-click-hint")}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+        <div
+          ref={recordFieldsRef}
+          className="record-fields"
+          data-wide={fieldViews.length > 24 || undefined}
+          style={{ "--record-rows": Math.ceil(fieldViews.filter((f) => !hiddenPhoneExtension(form.fields, form.values, f.index, active, semanticKindFor)).length / 2) } as CSSProperties}
+        >
           {fieldViews.map((f) => {
             if (form && hiddenPhoneExtension(form.fields, form.values, f.index, active, semanticKindFor)) return null;
             const override = form.scriptOverrides?.[f.def.dataKey];
@@ -212,7 +265,15 @@ export function RecordFormFields({
                   if (editing && fieldEditing !== f.index && (isPhone || coarsePointer())) flushSync(switchField);
                   else switchField();
                 }}
-                onDoubleClick={() => { if (!isPhone && !editing && !viewingSavedVersion) onSetStatusHint(tr("record-read-only-hint")); }}
+                onDoubleClick={(event) => {
+                  if (isPhone || editing || viewingSavedVersion) return;
+                  if (event.target instanceof Element && event.target.closest("button, a[href]")) return;
+                  if (fieldReadOnly) {
+                    onSetStatusHint(tr("record-read-only-hint"));
+                    return;
+                  }
+                  if (onEnterEditAtField) onEnterEditAtField(f.index);
+                }}
                 className="record-field-row group"
               >
                 <div ref={isFieldActive ? activeLabelRef : undefined} className="record-field-label">
@@ -489,6 +550,46 @@ export function RecordFormFields({
                         {tr("grants-clear")}
                       </Button>
                     </div>
+                  ) : !isPhone && (f.def.isLink || (f.def.childReference && form.id)) ? (
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      {(f.linkDisplay || f.value || f.def.childReference) ? (
+                        <button
+                          type="button"
+                          tabIndex={isFieldActive ? (editing ? -1 : undefined) : -1}
+                          title={f.linkDisplay ?? f.displayValue}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onGoToDefinition(f);
+                          }}
+                          className="inline-flex h-6 max-w-full cursor-pointer items-center gap-1.5 rounded-md border bg-secondary px-2 text-sm text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                        >
+                          <span className="min-w-0 truncate">
+                            {form.companyQueries?.[f.def.dataKey] || f.linkDisplay || (f.value === "" && f.displayValue === "—" ? tr("gui-open") : f.displayValue)}
+                          </span>
+                          <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
+                        </button>
+                      ) : (
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                          <span className="record-field-text min-w-0 flex-1 truncate text-sm">{"\u00a0"}</span>
+                          <Button
+                            type="button"
+                            tabIndex={isFieldActive ? (editing ? -1 : undefined) : -1}
+                            aria-hidden={!isFieldActive && !touch}
+                            aria-label={tr("gui-open")}
+                            title={tr("gui-open")}
+                            variant="outline"
+                            size="icon-sm"
+                            className={`h-6 w-6 shrink-0 p-0 ${isFieldActive || touch ? "" : "invisible pointer-events-none"}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onGoToDefinition(f);
+                            }}
+                          >
+                            <ExternalLink className="h-[14px] w-[14px]" />
+                          </Button>
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <div className={f.def.isLink || f.def.childReference ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
                       <div
@@ -524,6 +625,7 @@ export function RecordFormFields({
             );
           })}
         </div>
+      </>
       )
   );
 }
