@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api } from "@/api/tauri";
+import { inventoryValuationApi } from "@/modules/inventory_valuation/api";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { Input } from "@/shared/ui/input";
 import { Button } from "@/shared/ui/button";
@@ -58,7 +58,7 @@ export function InventoryReturnEditor({ profile, pool, position, accountingEnabl
     if (requestKey.current?.input !== input) requestKey.current = { input, key: crypto.randomUUID() };
     request.request_key = requestKey.current.key;
     saving.current = true; setBusy(true); onBusy(true); setError("");
-    try { const result = await api.inventoryPreview(request); if (alive.current) { setDirty(false); onPreview(result); } }
+    try { const result = await inventoryValuationApi.inventoryPreview(request); if (alive.current) { setDirty(false); onPreview(result); } }
     catch (cause) { if (alive.current) setError(translateError(cause)); }
     finally { saving.current = false; if (alive.current) { setBusy(false); onBusy(false); } }
   }

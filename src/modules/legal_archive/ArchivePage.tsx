@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readFile, writeFile } from "@tauri-apps/plugin-fs";
-import { api } from "@/api/tauri";
-import { useAuth, useConnection, useWorkspace } from "@/stores/app";
+import { legalArchiveApi } from "@/modules/legal_archive/api";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
+import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { moduleScope } from "@/modules/shared/modules";
@@ -48,7 +50,7 @@ function ArchiveScope({ profile }: { profile: string }) {
   // A fresh load supersedes every request still in flight; "load older" continues the current one.
   async function load(before = 0) {
     const ticket = before ? request.current : ++request.current;
-    const page = await api.archiveEntries(profile, kind, before, null, query);
+    const page = await legalArchiveApi.archiveEntries(profile, kind, before, null, query);
     if (!alive.current || ticket !== request.current) return;
     const newest = page.entries[0]?.id ?? 0;
     if (newest > maxEntryId.current) { maxEntryId.current = newest; setChainRevision(n => n + 1); }
@@ -63,11 +65,11 @@ function ArchiveScope({ profile }: { profile: string }) {
     if (typeof path !== "string") return;
     const name = path.split(/[\\/]/).pop() ?? path;
     const extension = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
-    const entry = await api.archiveStoreFile(profile, { title: name, media_type: mediaTypes[extension] ?? "application/octet-stream", content: await readFile(path) });
+    const entry = await legalArchiveApi.archiveStoreFile(profile, { title: name, media_type: mediaTypes[extension] ?? "application/octet-stream", content: await readFile(path) });
     maxEntryId.current = Math.max(maxEntryId.current, entry.id); setChainRevision(n => n + 1);
     toast.success(tr("legal-archive-stored", { id: String(entry.id) })); await load();
   }
-  async function openEntry(id: number) { setOpened(await api.archiveEntry(profile, id)); }
+  async function openEntry(id: number) { setOpened(await legalArchiveApi.archiveEntry(profile, id)); }
   async function saveEntry(entry: Entry) {
     const path = await save({ defaultPath: entry.title });
     if (path) await writeFile(path, Uint8Array.from(entry.content));

@@ -1,10 +1,11 @@
 import { amountOf } from "@/shared/utils/money";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "@/api/tauri";
+import { accountingApi } from "@/modules/accounting/api";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { useTranslation, translateError } from "@/i18n";
-import { useAuth, useWorkspace } from "@/stores/app";
+import { useAuth } from "@/auth/store";
+import { useWorkspace } from "@/workspace/store";
 import { permitsTable } from "@/auth/authz";
 import { formatTemporal } from "@/shared/temporal/temporal";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
@@ -31,7 +32,7 @@ function workspacePeriod(workspace: book.Workspace, periodId: string) {
 
 async function loadPreview(profile: string, periodId: string) {
   const request = { profile_name: profile, period_id: periodId };
-  const [statements, summary, checklist] = await Promise.all([api.singleEntryGetStatements(request), api.singleEntryGetBookSummary(request), api.singleEntryGetClosingChecklist(request)]);
+  const [statements, summary, checklist] = await Promise.all([accountingApi.singleEntryGetStatements(request), accountingApi.singleEntryGetBookSummary(request), accountingApi.singleEntryGetClosingChecklist(request)]);
   return { periodId, statements, summary, checklist };
 }
 
@@ -83,7 +84,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
     const isCurrent = () => request === sequence.current && session.isCurrent();
     setPending(true); setError("");
     if (!current) setPreviewData(undefined);
-    void Promise.all([api.singleEntryGetWorkspace({ profile_name: profile, period_id: periodId }), session.tableCatalog(profile).fetch()]).then(async ([workspace, catalog]) => {
+    void Promise.all([accountingApi.singleEntryGetWorkspace({ profile_name: profile, period_id: periodId }), session.tableCatalog(profile).fetch()]).then(async ([workspace, catalog]) => {
       if (!isCurrent()) return;
       setLoaded({ session, profile, periodId, workspace, tables: catalog.flatMap(table => table.id != null && table.name ? [{ id: String(table.id), name: table.name }] : []) });
       const nextPeriod = workspacePeriod(workspace, periodId);
@@ -160,10 +161,10 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
   /** Creates the missing standard lines under the user's language and selects the standard line of money in transit
    * when none is selected; returns the line of every standard key. */
   const addForm = async () => {
-    const ids = await addStandardLines(workspace.form_lines, standardLabel, line => api.singleEntrySaveFormLine({ profile_name: profile, line }));
+    const ids = await addStandardLines(workspace.form_lines, standardLabel, line => accountingApi.singleEntrySaveFormLine({ profile_name: profile, line }));
     const transit = ids.get(standardTransitLine);
     if (workspace.settings && !workspace.settings.transit_line_id && transit && may("periods", "update")) {
-      await api.singleEntrySaveSettings({ profile_name: profile, settings: { ...workspace.settings, transit_line_id: transit } });
+      await accountingApi.singleEntrySaveSettings({ profile_name: profile, settings: { ...workspace.settings, transit_line_id: transit } });
     }
     return ids;
   };
@@ -172,7 +173,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
   const addStandard = () => save(async () => {
     const lines = await addForm();
     for (const value of missingStandard) {
-      await api.singleEntrySaveCategory({ profile_name: profile, category: { id: "", revision: "", name: t(value.label), kind: value.kind, line_id: value.line ? lines.get(value.line)! : "", archived: false } });
+      await accountingApi.singleEntrySaveCategory({ profile_name: profile, category: { id: "", revision: "", name: t(value.label), kind: value.kind, line_id: value.line ? lines.get(value.line)! : "", archived: false } });
     }
   });
   const missingClasses = standardClasses.filter(value => !workspace.classes.some(bookClass => bookClass.name === t(value.label)));
@@ -180,8 +181,8 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
   const addClasses = () => save(async () => {
     const lines = await addForm();
     for (const value of missingClasses) {
-      const created = await api.singleEntrySaveBookClass({ profile_name: profile, book_class: { id: "", revision: "", name: t(value.label), book: value.book, line_id: lines.get(value.line)!, archived: false } });
-      if (value.advance && may("revaluation_rules", "insert")) await api.singleEntrySaveRevaluationRule({ profile_name: profile, rule: { id: "", revision: "", cash_account_id: "", class_id: created.id,
+      const created = await accountingApi.singleEntrySaveBookClass({ profile_name: profile, book_class: { id: "", revision: "", name: t(value.label), book: value.book, line_id: lines.get(value.line)!, archived: false } });
+      if (value.advance && may("revaluation_rules", "insert")) await accountingApi.singleEntrySaveRevaluationRule({ profile_name: profile, rule: { id: "", revision: "", cash_account_id: "", class_id: created.id,
         mode: book.RevaluationMode.NotApplicable, reason: t("single-entry-advance-reason"), rate_policy: 0, rate_source: "", gain_category_id: "", loss_category_id: "" } });
     }
   });
@@ -217,12 +218,12 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
         <summary className="cursor-pointer font-medium">{t("single-entry-settings")}</summary>
         <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy} checked={workspace.settings.allow_reopening} onChange={event => {
           const settings = { ...workspace.settings!, allow_reopening: event.target.checked };
-          void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) void save(() => api.singleEntrySaveSettings({ profile_name: profile, settings })); });
+          void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) void save(() => accountingApi.singleEntrySaveSettings({ profile_name: profile, settings })); });
         }} />{t("single-entry-allow-reopening")}</label>
         <p className="mt-2 text-sm text-muted-foreground">{t("single-entry-allow-reopening-help")}</p>
         <label className="mt-3 grid gap-1 text-sm">{t("single-entry-transit-line")}<select className={selectClass} disabled={busy} value={workspace.settings.transit_line_id} onChange={event => {
           const settings = { ...workspace.settings!, transit_line_id: event.target.value };
-          void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) void save(() => api.singleEntrySaveSettings({ profile_name: profile, settings })); });
+          void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) void save(() => accountingApi.singleEntrySaveSettings({ profile_name: profile, settings })); });
         }}><option value="">{t("single-entry-not-selected")}</option>
           {sectionLines(workspace.form_lines, [book.LineSection.Asset], workspace.settings.transit_line_id).map(line => <option key={line.id} value={line.id}>{line.label}</option>)}</select></label>
       </details>}
@@ -330,12 +331,12 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
                 if (!await confirmDiscardUnsavedChanges()) return;
                 if (statements.final) { setReopen(true); return; }
                 if (await confirm({ title: t("single-entry-close"), description: t("single-entry-close-confirm"), confirmLabel: t("single-entry-close") })) {
-                  await save(() => api.singleEntryClosePeriod({ profile_name: profile, period_id: period.id, expected_fingerprint: statements.fingerprint }));
+                  await save(() => accountingApi.singleEntryClosePeriod({ profile_name: profile, period_id: period.id, expected_fingerprint: statements.fingerprint }));
                 }
               })();
             }}>{t(statements.final ? "single-entry-reopen" : "single-entry-close")}</Button>}
           </>}
-          {reopen && period && statements?.final && <form className="grid gap-3 rounded border p-3" data-dirty={reason ? "true" : undefined} onSubmit={event => { event.preventDefault(); void save(() => api.singleEntryReopenPeriod({ profile_name: profile, period_id: period.id, expected_fingerprint: statements.fingerprint, reason })); }}>
+          {reopen && period && statements?.final && <form className="grid gap-3 rounded border p-3" data-dirty={reason ? "true" : undefined} onSubmit={event => { event.preventDefault(); void save(() => accountingApi.singleEntryReopenPeriod({ profile_name: profile, period_id: period.id, expected_fingerprint: statements.fingerprint, reason })); }}>
             <p>{t("single-entry-reopen-help")}</p><label className="grid gap-1">{t("single-entry-reason")}<Input required value={reason} onChange={event => setReason(event.target.value)} /></label><div className="flex gap-2"><Button type="submit">{t("single-entry-reopen")}</Button><Button type="button" variant="outline" onClick={() => { setReopen(false); setReason(""); }}>{t("common-cancel")}</Button></div>
           </form>}
         </>}

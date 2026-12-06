@@ -11,7 +11,7 @@ import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { translateError } from "@/i18n";
-import { useAuth } from "@/stores/app";
+import { useAuth } from "@/auth/store";
 import { AuthenticationMethod, PolicyScope, describePolicy, methodLabel, twoFactor, type AuthenticationGroup, type AuthenticationPolicy, type CodeKind, type SecuritySettings } from "./api";
 
 const allMethods = [AuthenticationMethod.Password, AuthenticationMethod.Ssh, AuthenticationMethod.Totp];

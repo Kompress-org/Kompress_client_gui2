@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { tablesApi } from "@/tables/api";
+import { scriptsApi } from "@/scripts/api";
+import { bankReconciliationApi } from "@/modules/bank_reconciliation/api";
 import { translate as tr, translateError } from "@/i18n";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { buildRecordFieldDefinitions } from "@/records/lib/recordFields";
@@ -35,7 +37,7 @@ export function BankRecordDraft({ profile, binding, source, table, entry, amount
     if (!session?.isCurrent()) return;
     let cancelled = false;
     const isCurrent = () => !cancelled && session.isCurrent();
-    Promise.all([api.getTableStructure(profile, table.name), session.profileDetails(profile).fetch(), api.getTableScripts(profile, table.name)])
+    Promise.all([tablesApi.getTableStructure(profile, table.name), session.profileDetails(profile).fetch(), scriptsApi.getTableScripts(profile, table.name)])
       .then(([structure, details, scripts]) => {
         if (!isCurrent()) return;
         const definitions = buildRecordFieldDefinitions(structure.columns ?? [], details, table.name, formScriptsFromResponse(scripts)).filter((field) => !field.isComputed);
@@ -63,7 +65,7 @@ export function BankRecordDraft({ profile, binding, source, table, entry, amount
     if (operation.current?.data !== serialized) operation.current = { data: serialized, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
     setBusy(true); onBusy(true); setError("");
     try {
-      await api.bankCreateSourceRecord(profile, table.name, data, operation.current.id, operation.current.createdAt);
+      await bankReconciliationApi.bankCreateSourceRecord(profile, table.name, data, operation.current.id, operation.current.createdAt);
       if (!alive.current) return;
       setSaved(true); setDirty(false);
       await onSaved();

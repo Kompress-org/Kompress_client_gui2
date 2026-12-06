@@ -4,13 +4,16 @@ import { sshAuth } from "@/auth/ssh_auth/api";
 import { translate as tr, translateError } from "@/i18n";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { api, type AuthSession } from "@/api/tauri";
+import { authApi } from "@/auth/api";
+import type { AuthSession } from "@/shared/api/transport";
 import { connectionsApi, type Connection } from "@/connection_management/api";
 import { defaultDeviceLabel, isAndroidPlatform, parseSshHostKeyMismatch, summarizeConnectionError } from "@/connection_management/errors";
 import { ServerPicker } from "@/connection_management/ServerPicker";
 import { openSavedConnection } from "@/connection_management/workflow";
 import { twoFactor, type CodeKind } from "@/auth/two_factor/api";
-import { useAuth, useConnection, useWorkspace } from "@/stores/app";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
+import { useWorkspace } from "@/workspace/store";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
@@ -197,7 +200,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
       const device = deviceLabel.trim() || defaultDeviceLabel();
       const res = method === "ssh"
         ? await sshAuth.login(username.trim(), sshSelection.fingerprint, sshSelection.agent, persistent, device)
-        : await api.login(username.trim(), password || "", persistent, device);
+        : await authApi.login(username.trim(), password || "", persistent, device);
       setPassword("");
       if (res.kind === "second_factor") { setSecondFactor(true); setCode(""); return; }
       await finishLogin(res.session);
@@ -213,7 +216,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
       auth.setUser(res.username, res.role, res.timezone, res.phone_country, res.server_id, res.user_id);
       auth.setPermissions([]);
       try {
-        const snap: any = await api.getAuthorization();
+        const snap: any = await authApi.getAuthorization();
         const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
         auth.setPermissions(perms);
       } catch {}

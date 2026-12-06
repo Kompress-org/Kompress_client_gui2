@@ -1,8 +1,12 @@
-import { api, type ColumnInfo } from "@/api/tauri";
+import { tablesApi, type ColumnInfo } from "@/tables/api";
+import { workspaceApi } from "@/workspace/api";
+import { scriptsApi } from "@/scripts/api";
+import { validationApi } from "@/validation/api";
+import { recordsApi } from "@/records/api";
 import { accountingTables, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
 import { hasMoneyConversion } from "@/modules/exchange_rates/currencyConversion";
 import type { WorkspaceSession } from "@/workspace/workspaceCache";
-import { useWorkspace } from "@/stores/app";
+import { useWorkspace } from "@/workspace/store";
 import { hydrateSavedLinks, recordResolvedLinks } from "./linkVersions";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "./moneyLayout";
 import { buildRecordFieldDefinitions } from "./recordFields";
@@ -69,12 +73,12 @@ function openKey(profile: string, metadataProfile: string, table: string, exact?
 }
 
 function recordNavigation(tablePath: string, session: Session): NavigationMode | Promise<NavigationMode> {
-  if (!session) return api.getRecordNavigation(tablePath).then((config) => config.effective);
+  if (!session) return tablesApi.getRecordNavigation(tablePath).then((config) => config.effective);
   const existing = navigation.get(tablePath);
   if (existing && "pending" in existing) return existing.pending;
   if (existing && existing.expiresAt > Date.now()) return existing.mode;
 
-  const pending = api.getRecordNavigation(tablePath).then(({ effective }) => {
+  const pending = tablesApi.getRecordNavigation(tablePath).then(({ effective }) => {
     if (session.isCurrent() && navigation.get(tablePath) === entry) {
       navigation.set(tablePath, { mode: effective, expiresAt: Date.now() + 60_000 });
     }
@@ -102,13 +106,13 @@ async function loadMetadata(session: Session, profile: string, metadataProfile: 
   requireCurrent(session);
   let complete = true;
   const [structure, details, scripts, validation, columnInfo, carryRules] = await Promise.all([
-    api.getTableStructure(metadataProfile, table).catch(() => { complete = false; return { columns: [] }; }),
-    (session ? session.profileDetails(metadataProfile).fetch({ force }) : api.getProfileDetails(metadataProfile))
+    tablesApi.getTableStructure(metadataProfile, table).catch(() => { complete = false; return { columns: [] }; }),
+    (session ? session.profileDetails(metadataProfile).fetch({ force }) : workspaceApi.getProfileDetails(metadataProfile))
       .catch(() => { complete = false; return null; }),
-    api.getTableScripts(profile, table).catch(() => { complete = false; return { scripts: [] }; }),
-    api.getTableValidation(profile, table).catch(() => { complete = false; return { fields: [] }; }),
-    api.getTableColumnInfo(profile, table, metadataProfile).catch((): ColumnInfo[] => { complete = false; return []; }),
-    api.getCarryRules(profile, table),
+    scriptsApi.getTableScripts(profile, table).catch(() => { complete = false; return { scripts: [] }; }),
+    validationApi.getTableValidation(profile, table).catch(() => { complete = false; return { fields: [] }; }),
+    tablesApi.getTableColumnInfo(profile, table, metadataProfile).catch((): ColumnInfo[] => { complete = false; return []; }),
+    tablesApi.getCarryRules(profile, table),
   ]);
   requireCurrent(session);
   const tableDetail = details?.tables?.find((candidate: { name: string }) => candidate.name === table);
@@ -156,9 +160,9 @@ export function peekTableMetadata(session: Session, schemaRevision: number, prof
 
 async function loadSelectedRecord(session: Session, profile: string, table: string, mode: NavigationMode, exact?: Exact) {
   requireCurrent(session);
-  if (exact?.version) return api.getRecordVersion(profile, table, exact.id, exact.version);
-  if (exact?.id) return api.getRecordForNavigation(profile, table, exact.id, mode);
-  return api.getLastRecord(profile, table, mode);
+  if (exact?.version) return recordsApi.getRecordVersion(profile, table, exact.id, exact.version);
+  if (exact?.id) return recordsApi.getRecordForNavigation(profile, table, exact.id, mode);
+  return recordsApi.getLastRecord(profile, table, mode);
 }
 
 async function loadTableOpen(session: Session, schemaRevision: number, profile: string, metadataProfile: string, table: string, exact?: Exact, options?: FetchOptions): Promise<PrefetchedTableOpen> {
@@ -187,7 +191,7 @@ async function loadTableOpen(session: Session, schemaRevision: number, profile: 
   hydrateSavedLinks(form);
   const links = new Map(pendingLinkHydrations(form).map((link) => [`${link.tableName}\0${link.id}`, link]));
   await Promise.all([...links].map(async ([key, { tableName, id }]) => {
-    try { linkRecords[key] = await api.getRecord(profile, tableName, id); } catch {}
+    try { linkRecords[key] = await recordsApi.getRecord(profile, tableName, id); } catch {}
   }));
   requireCurrent(session);
   const result = { navigationMode, metadata, loaded, linkRecords };

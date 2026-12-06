@@ -1,7 +1,7 @@
 import { InventoryQuantityTargetPicker } from "./InventoryQuantityTargetPicker";
 import type { InventoryColumnTarget, InventoryDocumentTable } from "@/modules/inventory_valuation/inventory";
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { inventoryValuationApi } from "@/modules/inventory_valuation/api";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -42,7 +42,7 @@ export function InventoryLocationSetup({ profile, pool, tables, documents, disab
     if (request.current?.input !== serialized) request.current = { input: serialized, key: crypto.randomUUID() };
     input.request_key = request.current.key;
     saving.current = true; setBusy(true); onBusy(true); setError("");
-    try { await api.inventoryAdoptLocation(input); if (alive.current) { setDirty(false); setRowId(""); setDisplay([]); setReason(""); request.current = null; onSaved(); } }
+    try { await inventoryValuationApi.inventoryAdoptLocation(input); if (alive.current) { setDirty(false); setRowId(""); setDisplay([]); setReason(""); request.current = null; onSaved(); } }
     catch (cause) { if (alive.current) setError(translateError(cause)); }
     finally { saving.current = false; if (alive.current) { setBusy(false); onBusy(false); } }
   }

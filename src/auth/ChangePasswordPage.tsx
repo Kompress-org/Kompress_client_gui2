@@ -1,7 +1,7 @@
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useState } from "react";
-import { api } from "@/api/tauri";
+import { authApi } from "@/auth/api";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
@@ -25,7 +25,7 @@ export default function ChangePasswordPage() {
     if (next !== confirm) { setError(tr("msg-passwords-do-not-match")); return; }
     if (next === current) { setError(tr("msg-new-password-must-differ-from-the-current-password")); return; }
     setBusy(true); setError(""); setOk("");
-    try { await api.changePassword(current, next, confirm); setOk(tr("msg-password-changed")); setCurrent(""); setNext(""); setConfirm(""); } catch(err:any){ setError(translateError(err)); } finally { setBusy(false); }
+    try { await authApi.changePassword(current, next, confirm); setOk(tr("msg-password-changed")); setCurrent(""); setNext(""); setConfirm(""); } catch(err:any){ setError(translateError(err)); } finally { setBusy(false); }
   }
 
   return (

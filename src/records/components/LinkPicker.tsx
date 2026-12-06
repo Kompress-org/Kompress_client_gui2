@@ -2,14 +2,14 @@ import { listAction } from "@/shared/keybindings/keybindings";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { translate as tr } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/shared/ui/sheet";
 import { Input } from "@/shared/ui/input";
 import { Button } from "@/shared/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Badge } from "@/shared/ui/badge";
-import { useWorkspace } from "@/stores/app";
+import { useWorkspace } from "@/workspace/store";
 import { useIsMobile } from "@/shared/utils/use-mobile";
 import { nextPickerIndex } from "@/records/lib/pickerNavigation";
 import { assessSearchHit, responseMatchesSearchHit } from "@/records/lib/searchHit";
@@ -62,7 +62,7 @@ export function LinkPicker({
     setBusy(true);
     try {
       const offset = append ? resultsRef.current.length : 0;
-      const res: any = await api.search(profile, targetTable, q, [], 60, offset);
+      const res: any = await recordsApi.search(profile, targetTable, q, [], 60, offset);
       if (requestId !== requestSequence.current) return;
       const hits: any[] = res.hits ?? res.results ?? [];
       const mapped = hits.map((h: any, index: number) => ({
@@ -129,7 +129,7 @@ export function LinkPicker({
     try {
       const profile = ws.selectedProfileForTable || ws.selectedProfile;
       if (!profile) throw new Error(tr("msg-workspace-unavailable"));
-      const response = await api.getRecord(profile, result.table, result.assessment.id);
+      const response = await recordsApi.getRecord(profile, result.table, result.assessment.id);
       if (validationId !== validationSequence.current || !resultsRef.current.some((item) => item.key === result.key) || !responseMatchesSearchHit(response, result.assessment.id)) throw new Error(tr("msg-stale-search-hit"));
       onSelect(result.assessment.id, result.displayValues);
       onOpenChange(false);

@@ -1,8 +1,10 @@
 import { configureDateOrder } from "@/shared/temporal/temporal";
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth, useWorkspace } from "@/stores/app";
-import { api } from "@/api/tauri";
+import { useAuth } from "@/auth/store";
+import { useWorkspace } from "@/workspace/store";
+import { diagnosticsApi } from "@/diagnostics/api";
+import { authApi } from "@/auth/api";
 import { loadTheme } from "@/shared/theme/theme";
 import { themeFromSettings } from "@/diagnostics/settings/config";
 
@@ -12,13 +14,13 @@ export function useBootstrap() {
 
   useEffect(() => {
     // restore session + theme
-    api.getSettings().then((s) => {
+    diagnosticsApi.getSettings().then((s) => {
       configureDateOrder(s.i18n.date_order);
       const theme = themeFromSettings(s);
-      void loadTheme(theme, api.resolveTheme);
+      void loadTheme(theme, diagnosticsApi.resolveTheme);
     }).catch(() => {});
 
-    api.restoreSession().then((sess) => {
+    authApi.restoreSession().then((sess) => {
       if (sess) {
         useWorkspace.getState().resumeRecordBuffers(sess.server_id, sess.user_id);
         auth.setAuthenticated(true);

@@ -3,7 +3,7 @@ import { beginRequest } from "./context";
 import { createConnectionOpener, switchSavedConnection } from "./workflow";
 import { confirmLeaveWorkspace, discardWorkspaceChanges } from "@/shared/utils/unsaved";
 import { waitForWindowTheme } from "@/shared/theme/theme";
-import type { AuthSession } from "@/api/tauri";
+import { invoke as transportInvoke, type AuthSession } from "@/shared/api/transport";
 async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const request = beginRequest();
   try { const result = await rawInvoke<T>(command, args); request.check(); return result; }
@@ -31,6 +31,9 @@ export type ConnectReply =
   | { state: "sign_in"; connection: Connection; session_error: string | null }
   | { state: "authenticated"; connection: Connection; session: AuthSession };
 export const connectionsApi = {
+  getEndpoint: () => transportInvoke<string>("get_endpoint"),
+  setEndpoint: (endpoint: string) => transportInvoke<string>("set_endpoint", { endpoint }),
+  testConnection: (endpoint: string) => transportInvoke<string>("test_connection", { endpoint }),
   connect: createConnectionOpener(() => invoke<ConnectReply>("connect_saved", { intent: "startup" })),
   retry: createConnectionOpener(() => invoke<ConnectReply>("connect_saved", { intent: "retry" })),
   test: (id: string) => invoke<void>("test_saved_connection", { id }),

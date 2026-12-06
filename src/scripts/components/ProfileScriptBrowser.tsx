@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Code2, Pencil, Plus, Search, SearchX, Table2 } from "lucide-react";
-import { api } from "@/api/tauri";
+import { scriptsApi } from "@/scripts/api";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
@@ -61,7 +61,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
       }
       targets.sort((a, b) => a.table.localeCompare(b.table) || a.profile.localeCompare(b.profile));
       setTables(targets);
-      await loadProfileScripts(targets, async (table) => formScriptsFromResponse(await api.getTableScripts(table.profile, table.table)), (result) => {
+      await loadProfileScripts(targets, async (table) => formScriptsFromResponse(await scriptsApi.getTableScripts(table.profile, table.table)), (result) => {
         if (result.kind === "loaded") {
           setGroups((previous) => [...previous, result.group].sort((a, b) => a.table.localeCompare(b.table) || a.profile.localeCompare(b.profile)));
         } else {

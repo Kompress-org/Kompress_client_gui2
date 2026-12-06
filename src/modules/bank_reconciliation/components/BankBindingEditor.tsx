@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { api } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
+import { bankReconciliationApi } from "@/modules/bank_reconciliation/api";
 import { translate as tr, translateError } from "@/i18n";
 import { BANK_BINDINGS_TABLE, Bank, Flow, SourceKind, bankNames,
   type BankBinding, type BankTable, type SourceBinding } from "@/modules/bank_reconciliation/bankReconciliation";
@@ -29,7 +30,7 @@ function AccountPicker({ profile, table, selected, onSelect }: { profile: string
     setOptions([]); setError("");
     if (!table) return;
     const timeout = setTimeout(() => {
-      api.search(profile, table.name, query, [], 50, 0).then((response) => {
+      recordsApi.search(profile, table.name, query, [], 50, 0).then((response) => {
         if (!current) return;
         setOptions(response.hits.flatMap((hit) => {
           const assessment = assessSearchHit(hit);
@@ -48,8 +49,8 @@ function AccountPicker({ profile, table, selected, onSelect }: { profile: string
 }
 
 export async function saveBankBinding(profile: string, draft: BankBinding, openingBalance: string) {
-  const affected = draft.id ? await api.getRecordUpdateImpact(profile, BANK_BINDINGS_TABLE, draft.id) : [];
-  return api.bankSaveConfiguration(profile, draft, affected, openingBalance);
+  const affected = draft.id ? await recordsApi.getRecordUpdateImpact(profile, BANK_BINDINGS_TABLE, draft.id) : [];
+  return bankReconciliationApi.bankSaveConfiguration(profile, draft, affected, openingBalance);
 }
 
 export function BankBindingEditor({ profile, initial, tables, busy, onSave, onCancel }: {

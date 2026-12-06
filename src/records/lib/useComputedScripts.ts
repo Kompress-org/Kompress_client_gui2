@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { api } from "../../api/tauri";
+import { recordsApi } from "../api";
 import { translateError } from "../../i18n";
 import { recomputeUnsavedChanges, type FormStateShape } from "./state";
 import type { FormTableScript } from "./scripts";
 import { applyScriptPreview, ComputedScriptRunner, keepCleanAfterPreview, scriptPreviewInput, type ScriptPreviewBridge } from "./computedScripts";
 
 export const recordScriptPreviewBridge: ScriptPreviewBridge = {
-  prepare: (input) => api.prepareRecordScriptPreview(input.profileName, input.tableName, input.rowId, input.rowData),
-  calculate: (snapshot, rowData, overridden) => api.calculateRecordScriptPreview(snapshot, rowData, overridden),
+  prepare: (input) => recordsApi.prepareRecordScriptPreview(input.profileName, input.tableName, input.rowId, input.rowData),
+  calculate: (snapshot, rowData, overridden) => recordsApi.calculateRecordScriptPreview(snapshot, rowData, overridden),
 };
 
 export function useComputedScripts(

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useWorkspace } from "@/stores/app";
+import { useWorkspace } from "@/workspace/store";
 import DesignPage from "@/tables/DesignPage";
 
 export default function DataEntrySettingsPage() {

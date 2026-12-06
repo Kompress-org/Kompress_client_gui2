@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "@/api/tauri";
-import { useAuth, useConnection, useWorkspace } from "@/stores/app";
+import { pricingApi } from "@/modules/pricing/api";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
+import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { moduleScope, PRICING_MODULE } from "@/modules/shared/modules";
@@ -59,7 +61,7 @@ export default function PricingPage() {
     const relevant = () => currentContext.current === context && sequence.current === request;
     setState((previous) => ({ context, setup: previous.context === context ? previous.setup : null, error: "", loading: true }));
     try {
-      const setup = await api.getPricingSetup(profile);
+      const setup = await pricingApi.getPricingSetup(profile);
       if (relevant()) setState({ context, setup, error: "", loading: false });
     } catch (error) {
       if (relevant()) setState((previous) => ({ context, setup: previous.context === context ? previous.setup : null, error: translateError(error), loading: false }));

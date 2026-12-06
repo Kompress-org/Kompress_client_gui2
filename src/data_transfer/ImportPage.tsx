@@ -6,7 +6,9 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { CheckCircle2, ChevronRight, Download, FileInput, Upload, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { api, type ImportDateFormat, type ImportDestinationColumn, type ImportLinkMatch, type ImportMapping, type ImportRowReference, type ImportRowOrder, type ImportSourceColumn } from "@/api/tauri";
+import { dataTransferApi, type ImportDateFormat, type ImportDestinationColumn, type ImportLinkMatch, type ImportMapping, type ImportRowReference, type ImportRowOrder, type ImportSourceColumn } from "@/data_transfer/api";
+import { validationApi } from "@/validation/api";
+import { recordsApi } from "@/records/api";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { translate as tr, translateError } from "@/i18n";
 import { permitsTable } from "@/auth/authz";
@@ -14,7 +16,8 @@ import { allowedFieldValues } from "@/records/lib/fieldChoices";
 import type { FieldValidation } from "@/records/lib/validation";
 import { navigationBoundsFromResponse } from "@/records/lib/openExactRecord";
 import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession } from "@/workspace/workspaceCache";
-import { useAuth, useWorkspace } from "@/stores/app";
+import { useAuth } from "@/auth/store";
+import { useWorkspace } from "@/workspace/store";
 import { useImportDraftField, useImportDrafts } from "@/data_transfer/importDrafts";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
@@ -180,7 +183,7 @@ export default function ImportPage() {
     if (!session) return;
     let active = true;
     const progressAtRequest = useImportDrafts.getState().drafts[draftScope]?.progress;
-    void api.getCurrentImportProgress().then((current) => {
+    void dataTransferApi.getCurrentImportProgress().then((current) => {
       if (!active || !session.isCurrent() || !current) return;
       const previous = useImportDrafts.getState().drafts[draftScope]?.progress;
       if (previous !== progressAtRequest && previous?.id !== current.id) return;
@@ -193,7 +196,7 @@ export default function ImportPage() {
         clearImportedData();
       }
       if (current.status === "failed") setErrorDialog("import");
-      if (current.status !== "running") void api.dismissImport(current.id).catch(() => {});
+      if (current.status !== "running") void dataTransferApi.dismissImport(current.id).catch(() => {});
     }).catch(() => {});
     return () => { active = false; };
   }, [session, draftScope]);
@@ -205,11 +208,11 @@ export default function ImportPage() {
       const current = useImportDrafts.getState().drafts[draftScope]?.progress;
       return !cancelled && session.isCurrent() && current?.id === progress.id && current.status === "running";
     };
-    const timer = window.setInterval(() => { if (pending) return; pending = true; void api.getImportProgress(progress.id).then((next) => {
+    const timer = window.setInterval(() => { if (pending) return; pending = true; void dataTransferApi.getImportProgress(progress.id).then((next) => {
       if (!isCurrent()) return;
       setProgress(next);
       if (next.status === "failed") setErrorDialog("import");
-      if (next.status !== "running") void api.dismissImport(next.id).catch(() => {});
+      if (next.status !== "running") void dataTransferApi.dismissImport(next.id).catch(() => {});
       if (next.status === "succeeded") {
         invalidateImportedRecords(session, next.id);
         clearImportedData();
@@ -246,9 +249,9 @@ export default function ImportPage() {
     setBusy(true); setError("");
     try {
       const [inspected, details, validation, columnTypes] = await Promise.all([
-        api.inspectImportCsv(profile, nextTable, nextCsv),
+        dataTransferApi.inspectImportCsv(profile, nextTable, nextCsv),
         session.profileDetails(profile).fetch(),
-        api.getTableValidation(profile, nextTable),
+        validationApi.getTableValidation(profile, nextTable),
         session.columnTypes.fetch(),
       ]);
       if (!isCurrent()) return;
@@ -287,7 +290,7 @@ export default function ImportPage() {
     if (request !== inspectionRequest.current || typeof selected !== "string") return;
     setBusy(true); setError("");
     try {
-      const data = await api.readImportCsv(selected);
+      const data = await dataTransferApi.readImportCsv(selected);
       if (request !== inspectionRequest.current) return;
       setCsvData(data); setFileName(selected.split(/[\\/]/).pop() ?? selected); resetPreparation();
       if (profile && table) await inspectCsv(data, table);
@@ -349,8 +352,8 @@ export default function ImportPage() {
     setBusy(true); setError("");
     try {
       const [prepared, lastRecord] = await Promise.all([
-        api.previewImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), order),
-        api.getLastRecord(profile, table, "position"),
+        dataTransferApi.previewImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), order),
+        recordsApi.getLastRecord(profile, table, "position"),
       ]);
       if (request !== previewRequest.current) return;
       const navigation = navigationBoundsFromResponse(lastRecord);
@@ -368,11 +371,11 @@ export default function ImportPage() {
     if (!session?.isCurrent() || !inspection) return;
     setBusy(true); setError("");
     try {
-      const started = await api.startImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), rowOrder);
+      const started = await dataTransferApi.startImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), rowOrder);
       if (!session.isCurrent()) return;
       importTargets.set(session, { id: started.id, profile, table: started.tableName || table });
       setProgress(started); setProgressOpen(true);
-      if (started.status === "failed") { setErrorDialog("import"); void api.dismissImport(started.id).catch(() => {}); }
+      if (started.status === "failed") { setErrorDialog("import"); void dataTransferApi.dismissImport(started.id).catch(() => {}); }
     } catch (cause) { if (session.isCurrent()) showError(cause); } finally { if (session.isCurrent()) setBusy(false); }
   }
   function changeTable(value: string) {

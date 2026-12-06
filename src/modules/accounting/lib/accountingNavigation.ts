@@ -1,4 +1,4 @@
-import { useWorkspace } from "@/stores/app";
+import { useWorkspace } from "@/workspace/store";
 import type { AccountingRecordContext } from "./accountingWorkspace";
 
 export function openAccountingRecords(profile: string, table: string, context: AccountingRecordContext, id?: string): boolean {

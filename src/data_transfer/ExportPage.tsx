@@ -1,8 +1,8 @@
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useState } from "react";
-import { api } from "@/api/tauri";
-import { useWorkspace } from "@/stores/app";
+import { dataTransferApi } from "@/data_transfer/api";
+import { useWorkspace } from "@/workspace/store";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
@@ -46,7 +46,7 @@ export default function ExportPage() {
     if (!profileName.trim() || !tableName.trim()) { setError(tr("msg-profile-and-table-are-required-for-preview")); return; }
     setBusy(true); setError(""); setSuccess("");
     try {
-      const res: any = await api.previewExport(profileName.trim(), tableName.trim(), includeSystem);
+      const res: any = await dataTransferApi.previewExport(profileName.trim(), tableName.trim(), includeSystem);
       setPreviewHeaders(res.headers ?? res.columns ?? []);
       setPreviewTableHeaders(res.table_headers ?? res.tableHeaders ?? []);
       setPreviewRows(res.rows ?? []);
@@ -67,7 +67,7 @@ export default function ExportPage() {
     if (!filename.trim()) { setError(tr("msg-filename-is-required")); return; }
     setBusy(true); setError(""); setSuccess("");
     try {
-      const res: any = await api.exportCsv(profileName.trim(), tableName.trim(), directory.trim(), filename.trim(), includeSystem);
+      const res: any = await dataTransferApi.exportCsv(profileName.trim(), tableName.trim(), directory.trim(), filename.trim(), includeSystem);
       setSuccess(tr("ui-exported-to-path", { path: res.path }));
       setError("");
     } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }

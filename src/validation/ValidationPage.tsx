@@ -3,9 +3,10 @@ import { PageHeader } from "@/shared/layout/PageHeader";
 import { CatalogFeature, supportsCatalogFeature } from "@/shared/utils/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { validationApi } from "@/validation/api";
+import { tablesApi } from "@/tables/api";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { useWorkspace } from "@/stores/app";
+import { useWorkspace } from "@/workspace/store";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
@@ -67,8 +68,8 @@ export default function ValidationPage() {
       // Real lists via validation service — profile-scoped; empty profile lists global
       const [tree, ruleNames, setNames] = await Promise.all([
         session.profileTree.fetch(),
-        api.listValidationRules("").then((r) => (r.rules ?? r ?? []).map((x: any) => x.name ?? x.rule?.name ?? x).filter(Boolean).sort()).catch(() => []),
-        api.listValidationSets("").then((s) => ["", ...((s.sets ?? s ?? []) as any[]).map((x: any) => x.name ?? x.set?.name ?? x).filter(Boolean).sort()]).catch(() => [""]),
+        validationApi.listValidationRules("").then((r) => (r.rules ?? r ?? []).map((x: any) => x.name ?? x.rule?.name ?? x).filter(Boolean).sort()).catch(() => []),
+        validationApi.listValidationSets("").then((s) => ["", ...((s.sets ?? s ?? []) as any[]).map((x: any) => x.name ?? x.set?.name ?? x).filter(Boolean).sort()]).catch(() => [""]),
       ]);
       if (!isCurrent()) return;
       const tableLists = await Promise.all((tree.profiles ?? []).map(async (p) => {
@@ -166,19 +167,19 @@ export default function ValidationPage() {
     setBusy(true); setError(""); setOk("");
     try {
       const metadataProfile = profile === "global" ? ws.selectedProfile || profile : profile;
-      const structure = await api.getTableStructure(metadataProfile, table);
+      const structure = await tablesApi.getTableStructure(metadataProfile, table);
       if (structure.columns?.some((column: any) => column.name === key && column.child_reference)) {
         throw new Error(tr("msg-choose-a-target-column"));
       }
       if (applySetName.trim()) {
-        const res: any = await api.applySet({ profile_name: profile, table_name: table, data_key: key, set_name: applySetName.trim() });
+        const res: any = await validationApi.applySet({ profile_name: profile, table_name: table, data_key: key, set_name: applySetName.trim() });
         if (res.success && session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
         if (!builderIsActive()) return;
         if (res.success) setOk(tr("ui-validation-saved"));
         else setError(res.message ? translateError(res.message) : tr("ui-the-validation-was-refused"));
       } else {
         const validation = buildValidationPayload();
-        const res: any = await api.updateFieldValidation(profile, table, key, validation);
+        const res: any = await validationApi.updateFieldValidation(profile, table, key, validation);
         if (res.success && session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
         if (!builderIsActive()) return;
         if (res.success) setOk(tr("ui-validation-saved"));
@@ -195,7 +196,7 @@ export default function ValidationPage() {
     try { validation = buildValidationPayload(); validation.data_key = ""; } catch (e: any) { setError(translateError(e)); return; }
     setBusy(true); setError(""); setOk("");
     try {
-      const res: any = await api.upsertRule({ profile_name: "", rule: { name, description: description.trim() || undefined, validation } });
+      const res: any = await validationApi.upsertRule({ profile_name: "", rule: { name, description: description.trim() || undefined, validation } });
       if (res.success && session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
       if (!builderIsActive()) return;
       if (res.success) { setOk(tr("ui-reusable-rule-saved")); await loadBuilder(); }
@@ -210,7 +211,7 @@ export default function ValidationPage() {
     if (!name || ruleNames.length === 0) { setError(tr("msg-enter-a-set-name-and-at-least-one-reusable-rule")); return; }
     setBusy(true); setError(""); setOk("");
     try {
-      const res: any = await api.upsertSet({
+      const res: any = await validationApi.upsertSet({
         profile_name: "",
         set: {
           name,

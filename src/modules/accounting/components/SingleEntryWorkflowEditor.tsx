@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
-import { useWorkspace } from "@/stores/app";
+import { accountingApi } from "@/modules/accounting/api";
+import { useWorkspace } from "@/workspace/store";
 import { formatTemporal } from "@/shared/temporal/temporal";
 import { useTranslation, translateError } from "@/i18n";
 import { Button } from "@/shared/ui/button";
@@ -27,8 +27,8 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   useEffect(() => {
     alive.current = true;
-    void api.singleEntryGetWorkspace({ profile_name: profile, period_id: "" }).then(value => { if (alive.current) setBooks(value); }).catch(() => {});
-    void api.singleEntryGetTableWorkflow({ profile_name: profile, table_id: tableId }).then(value => {
+    void accountingApi.singleEntryGetWorkspace({ profile_name: profile, period_id: "" }).then(value => { if (alive.current) setBooks(value); }).catch(() => {});
+    void accountingApi.singleEntryGetTableWorkflow({ profile_name: profile, table_id: tableId }).then(value => {
       if (!alive.current) return;
       const initial = value.operation ? value : newWorkflow(tableId, O.Post);
       setSaved(initial); setDraft(initial);
@@ -87,7 +87,7 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
     if (!draft || saving.current) return;
     saving.current = true; setBusy(true); setError(""); setNotice("");
     try {
-      const result = await api.singleEntrySaveTableWorkflow({ profile_name: profile, workflow: draft });
+      const result = await accountingApi.singleEntrySaveTableWorkflow({ profile_name: profile, workflow: draft });
       useWorkspace.getState().bumpSchemaRevision();
       if (alive.current) { setDraft(result); setSaved(result); setNotice(t("msg-saved")); }
     } catch (cause) { if (alive.current) setError(translateError(cause)); }

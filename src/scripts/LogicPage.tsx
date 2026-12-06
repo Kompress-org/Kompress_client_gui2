@@ -7,13 +7,15 @@ import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { useSearchParams } from "react-router-dom";
 import { createPortal } from "react-dom";
-import { api } from "@/api/tauri";
+import { tablesApi } from "@/tables/api";
+import { scriptsApi } from "@/scripts/api";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { SteelEditor } from "@/scripts/components/SteelEditor";
 import { ProfileScriptBrowser } from "@/scripts/components/ProfileScriptBrowser";
 import { ScriptDetails } from "@/scripts/components/ScriptDetails";
 import { useLogicDrafts, logicDraft, type LogicDraft } from "@/scripts/logicDrafts";
-import { useAuth, useWorkspace } from "@/stores/app";
+import { useAuth } from "@/auth/store";
+import { useWorkspace } from "@/workspace/store";
 import { formScriptsFromResponse, type FormTableScript } from "@/records/lib/scripts";
 import { diagnoseSteel, type SteelColumn } from "@/scripts/lib/steelEditor";
 import { Button } from "@/shared/ui/button";
@@ -154,7 +156,7 @@ export default function LogicPage() {
     if (!session?.isCurrent() || !selected || requestedReferences.current.has(table)) return;
     requestedReferences.current.add(table);
     const epoch = referenceEpoch.current;
-    void api.getTableStructure(selected.profile, table).then((structure) => {
+    void tablesApi.getTableStructure(selected.profile, table).then((structure) => {
       if (epoch !== referenceEpoch.current || !session.isCurrent()) return;
       const columns = columnsFromResponses(structure, session.profileDetails(selected.profile).get(), table);
       setReferenceTables((current) => ({ ...current, [table]: columns }));
@@ -199,9 +201,9 @@ export default function LogicPage() {
     let loaded = metadata?.scripts ?? [];
     if (!metadata?.complete) {
       const [structureResult, detailsResult, scriptsResult] = await Promise.allSettled([
-        api.getTableStructure(metadataProfile, parts.table),
+        tablesApi.getTableStructure(metadataProfile, parts.table),
         session.profileDetails(metadataProfile).fetch({ force }),
-        api.getTableScripts(parts.profile, parts.table).then(formScriptsFromResponse),
+        scriptsApi.getTableScripts(parts.profile, parts.table).then(formScriptsFromResponse),
       ]);
       if (!isCurrent()) return;
       structure = structureResult.status === "fulfilled" ? structureResult.value : undefined;
@@ -283,11 +285,11 @@ export default function LogicPage() {
       if (definition.columns?.some((candidate: any) => candidate.name === column && candidate.child_reference)) {
         throw new Error(tr("msg-choose-a-target-column"));
       }
-      const expanded = await api.expandLogicReferences(source, parts.table);
+      const expanded = await scriptsApi.expandLogicReferences(source, parts.table);
       if (!isCurrent()) return;
       const expandedIssue = obviousSteelIssue(expanded);
       if (expandedIssue) throw new Error(expandedIssue);
-      const response: any = await api.postTableScript({
+      const response: any = await scriptsApi.postTableScript({
         table_definition_id: definition.id ?? definition.table_definition_id ?? definition.tableDefinitionId,
         target_column: column,
         script: expanded,

@@ -2,7 +2,7 @@ import { listAction } from "@/shared/keybindings/keybindings";
 import { Command, CommandItem, CommandList } from "@/shared/ui/command";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
 import { translate as tr, translateError } from "@/i18n";
 import { linkSelectedValue, linkSuggestionsFromResponse, type LinkSuggestion } from "@/records/lib/linkSuggestions";
 import { keepInputFocusOnTouch, nextPickerIndex } from "@/records/lib/pickerNavigation";
@@ -71,7 +71,7 @@ export function RecordLinkInput({
     const timer = window.setTimeout(async () => {
       try {
         const backendQuery = query.trim().split(/\s+/)[0] ?? "";
-        const response = await api.searchTable(profile, targetTable, backendQuery, 60);
+        const response = await recordsApi.searchTable(profile, targetTable, backendQuery, 60);
         if (requestId !== requestSequence.current) return;
         const normalized = linkSuggestionsFromResponse(response, displayColumns, query);
         setColumns(normalized.columns);

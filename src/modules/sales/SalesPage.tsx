@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "@/api/tauri";
-import { useAuth, useConnection, useWorkspace } from "@/stores/app";
+import { salesApi } from "@/modules/sales/api";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
+import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { moduleScope } from "@/modules/shared/modules";
@@ -27,7 +29,7 @@ function SalesScope({ profile }: { profile: string }) {
   async function load() {
     const request = ++sequence.current;
     if (!profile || blocked) { setSetup(null); return; }
-    try { const value = await api.salesSetup(profile); if (alive.current && request === sequence.current) { setSetup(value); setError(""); } }
+    try { const value = await salesApi.salesSetup(profile); if (alive.current && request === sequence.current) { setSetup(value); setError(""); } }
     catch (error) { if (alive.current && request === sequence.current) setError(translateError(error)); }
   }
   useEffect(() => { void load(); return () => { sequence.current++; }; }, [profile, blocked, modules.revision]);

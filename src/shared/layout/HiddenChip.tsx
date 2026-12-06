@@ -1,5 +1,5 @@
 import { LockKeyhole } from "lucide-react";
-import type { Availability } from "@/api/tauri";
+import type { Availability } from "@/shared/api/transport";
 import { Button } from "@/shared/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { useTranslation } from "@/i18n";

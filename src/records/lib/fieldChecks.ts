@@ -1,4 +1,4 @@
-import { api } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
 import { RUST_CHECKED_KINDS, rustCheckCountry, rustCheckMissing, semanticKindFor, storeRustCheck, type SemanticKind } from "./semantics.ts";
 
 export async function ensureRustChecks(items: Array<{ dataType: string; value: string }>, phoneCountry: string): Promise<void> {
@@ -15,6 +15,6 @@ export async function ensureRustChecks(items: Array<{ dataType: string; value: s
     pending.push({ kind, dataType: item.dataType, value: item.value });
   }
   if (pending.length === 0) return;
-  const errors = await api.fieldValueErrors(pending.map((item) => ({ fieldType: item.dataType, value: item.value })), phoneCountry);
+  const errors = await recordsApi.fieldValueErrors(pending.map((item) => ({ fieldType: item.dataType, value: item.value })), phoneCountry);
   pending.forEach((item, index) => storeRustCheck(item.kind, item.value, errors[index] ?? null, phoneCountry));
 }

@@ -1,6 +1,7 @@
 import { AccountNumber, useAccountLabels } from "@/modules/accounting/components/AccountNumber";
 import { useCallback, useEffect, useState } from "react";
-import { api } from "@/api/tauri";
+import { accountingApi } from "@/modules/accounting/api";
+import { recordsApi } from "@/records/api";
 import { translateError, useTranslation } from "@/i18n";
 import { CARRY_FORWARD_LINES, CARRY_ISSUE_FIXED_FROM_ZERO, CARRY_ISSUE_LEFT_BEHIND, CARRY_ISSUE_MATCHES_NOTHING, CARRY_ISSUE_MISSING_TARGET, CARRY_ISSUE_QUANTITY_NOT_CARRIED, CARRY_ISSUE_REST_CONFLICT, CARRY_ISSUE_UNBALANCED, CARRY_ISSUE_USED_TWICE, OPENING_FINAL, type CarryForward, type CarryForwardIssue } from "@/modules/accounting/lib/accounting";
 import { isBalanced } from "@/modules/accounting/lib/accountingWorkspace";
@@ -91,7 +92,7 @@ function LineEditor({ profile, draft, targetEditable, busy, onSave, onCancel, on
   async function save() {
     if (targetEditable && !target.trim()) return setError(t("accounting-carry-need-target"));
     if (line.kind === "typed") {
-      const amount = await api.decimalParse(line.amount.replace(/\s/g, "").replace(",", ".")).catch(() => null);
+      const amount = await accountingApi.decimalParse(line.amount.replace(/\s/g, "").replace(",", ".")).catch(() => null);
       if (!amount || amount.is_zero) return setError(t("accounting-carry-need-amount"));
       return onSave({ ...line, amount: amount.value, target });
     }
@@ -160,7 +161,7 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
 
   useEffect(() => { setOpening(initial); }, [initial]);
   const reload = useCallback(async (fresh: boolean) => {
-    const [loaded, next] = await Promise.all([loadCarryLines(profile), fresh ? api.listCarryForward(periodId) as Promise<CarryForward> : Promise.resolve(undefined)]);
+    const [loaded, next] = await Promise.all([loadCarryLines(profile), fresh ? accountingApi.listCarryForward(periodId) as Promise<CarryForward> : Promise.resolve(undefined)]);
     setLines(loaded);
     if (next) setOpening(next);
   }, [profile, periodId]);
@@ -177,7 +178,7 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
   const carryBalanceSheet = (transferId: string) => saveCarryLine(profile, transferId, { kind: "simple", source: { kind: "balance-sheet" }, except: [], sign: "any", target: { kind: "same" } });
   /** Starts the transfer from the previous year, with the balance sheet carried over. */
   const startCarryForward = () => run(async () => {
-    const created = await api.createRecord(profile, "carryovers", {});
+    const created = await recordsApi.createRecord(profile, "carryovers", {});
     const transferId = created?.inserted_id == null ? "" : String(created.inserted_id);
     if (!transferId) throw new Error("Carry-forward transfer was saved without an id");
     await carryBalanceSheet(transferId);

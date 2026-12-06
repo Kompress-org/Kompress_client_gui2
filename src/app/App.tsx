@@ -25,8 +25,13 @@ import { AdminBreadcrumbs } from "@/app/AdminBreadcrumbs";
 import { ProfileSelector } from "@/workspace/ProfileSelector";
 import { TableSelector } from "@/workspace/TableSelector";
 import { CommandPalette } from "@/app/CommandPalette";
-import { api, authRecoveryEvent, connectionOutage, type AuthRecoveryDetail, type AuthSession, type ConnectionHealth } from "@/api/tauri";
-import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
+import { authApi } from "@/auth/api";
+import { diagnosticsApi } from "@/diagnostics/api";
+import { authRecoveryEvent, connectionOutage, type AuthRecoveryDetail, type AuthSession, type ConnectionHealth } from "@/shared/api/transport";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
+import { useUi } from "@/app/uiStore";
+import { useWorkspace } from "@/workspace/store";
 import { GuideReporter } from "@/app/GuideReporter";
 import { AiHelperDrawer, AiHelperTrigger } from "@/ai_helper/AiHelperDrawer";
 import { loadTheme } from "@/shared/theme/theme";
@@ -313,7 +318,7 @@ export default function App() {
     auth.setUser(session.username, session.role, session.timezone, session.phone_country, session.server_id, session.user_id);
     // Hydrate effective permissions (Casbin resolved, inheritance included) so
     // nav + route gates match web's authorization_snapshot, not just role name.
-    const snapshot: any = await api.getAuthorization();
+    const snapshot: any = await authApi.getAuthorization();
     if (!isCurrentGeneration(generation)) return;
     const permissions: { object: string; action: string }[] = Array.isArray(snapshot?.permissions) ? snapshot.permissions : [];
     auth.setPermissions(permissions);
@@ -345,18 +350,18 @@ export default function App() {
 
   const signOutFromLock = async () => {
     persistRecordBuffers();
-    await api.logout().catch(() => {});
+    await authApi.logout().catch(() => {});
     leaveToLogin();
     connectionOutage.restore();
   };
 
   useEffect(() => {
     let cancelled = false;
-    api.getSettings().then((s) => {
+    diagnosticsApi.getSettings().then((s) => {
       configureDateOrder(s.i18n.date_order);
       const theme = themeFromSettings(s);
       try { localStorage.setItem("app:theme", theme); } catch {}
-      void loadTheme(theme, api.resolveTheme);
+      void loadTheme(theme, diagnosticsApi.resolveTheme);
       applyTypography(typographyFromSettings(s));
       setLanguage(s?.i18n?.language);
       const problems = configProblemCount(s);
@@ -376,7 +381,7 @@ export default function App() {
     // Re-hydrate on window focus; the snapshot is authoritative.
     const onFocus = () => {
       if (!useAuth.getState().authenticated || isSwitching()) return;
-      api.getAuthorization().then((snap: any) => {
+      authApi.getAuthorization().then((snap: any) => {
         const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
         auth.setPermissions(perms);
       }).catch(() => {});
@@ -407,7 +412,7 @@ export default function App() {
       authRecoveryInFlight.current = true;
       const generation = currentGeneration();
       persistRecordBuffers();
-      const recovery = detail.reason === "endpoint-changed" ? api.restoreSession() : Promise.resolve(detail.session ?? null);
+      const recovery = detail.reason === "endpoint-changed" ? authApi.restoreSession() : Promise.resolve(detail.session ?? null);
       void recovery
         .then(async (session) => {
           if (!isCurrentGeneration(generation) || isSwitching()) return;
@@ -442,7 +447,7 @@ export default function App() {
       if (refreshing) return;
       refreshing = true;
       try {
-        const session = await api.restoreSession(true);
+        const session = await authApi.restoreSession(true);
         if (active && session && !session.requires_security_setup) await applySession(session);
       } catch {} finally { refreshing = false; }
     };

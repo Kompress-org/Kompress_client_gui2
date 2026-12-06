@@ -3,8 +3,10 @@ import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layou
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "@/api/tauri";
-import { useWorkspace } from "@/stores/app";
+import { documentsApi } from "@/documents/api";
+import { recordsApi } from "@/records/api";
+import { legalArchiveApi } from "@/modules/legal_archive/api";
+import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { workspaceProfileNames } from "@/workspace/workspaceCache";
 import { Button } from "@/shared/ui/button";
@@ -127,7 +129,7 @@ export default function PrintPage() {
     setLoadingTemplates(true);
     setError("");
     try {
-      const response = await api.listEnabledDocumentTemplates(targetProfile);
+      const response = await documentsApi.listEnabledDocumentTemplates(targetProfile);
       if (request !== templateRequest.current) return;
       const next = invoiceTemplatesFromResponse(response);
       const tableNames = Array.from(new Set(next.map((template) => template.inputTableName).filter(Boolean))).sort();
@@ -223,7 +225,7 @@ export default function PrintPage() {
     try {
       if (!selectedTemplate) throw new Error(tr("print-invoice-template-required"));
       const [response, details] = await Promise.all([
-        api.getRecord(profile, table, normalizedId),
+        recordsApi.getRecord(profile, table, normalizedId),
         session.profileDetails(profile).fetch(),
       ]);
       if (!session.isCurrent()) return;
@@ -241,7 +243,7 @@ export default function PrintPage() {
         const key = `${targetTable}:${targetId}`;
         const existing = rawCache.get(key);
         if (existing) return existing;
-        const pending = api.getRecord(profile, targetTable, targetId)
+        const pending = recordsApi.getRecord(profile, targetTable, targetId)
           .then(recordDataFromResponse)
           .catch((cause: any) => {
             warnings.push(tr("print-invoice-linked-load-failed", { table: targetTable, id: targetId, error: translateError(cause) }));
@@ -310,7 +312,7 @@ export default function PrintPage() {
           const parentId = String(parent.id ?? "").trim();
           if (!parentId) continue;
           try {
-            const result: any = await api.searchTableByColumn(profile, childTableName, parentColumn, parentId, 501);
+            const result: any = await recordsApi.searchTableByColumn(profile, childTableName, parentColumn, parentId, 501);
             const hits: any[] = result?.hits ?? [];
             const total = Number(result?.total_count ?? result?.totalCount ?? hits.length);
             if (total > 500) warnings.push(tr("print-invoice-child-limit", { table: scope.tableName, count: String(total) }));
@@ -371,7 +373,7 @@ export default function PrintPage() {
     try {
       await compilePdf(JSON.stringify(data));
       if (!selectedTemplate.templateVersionId) throw new Error(tr("print-invoice-template-version-missing"));
-      const response: any = await api.generateInvoiceDocument(profile, table, loadedRecordId, selectedTemplate.templateName, selectedTemplate.templateVersionId, JSON.stringify(data), additionalSources);
+      const response: any = await documentsApi.generateInvoiceDocument(profile, table, loadedRecordId, selectedTemplate.templateName, selectedTemplate.templateVersionId, JSON.stringify(data), additionalSources);
       const documentId = response?.document_id ?? response?.documentId;
       const version = response?.version_number ?? response?.versionNumber;
       setSuccess(tr("print-invoice-generated", { documentId: String(documentId ?? "?"), version: String(version ?? 1) }));
@@ -393,7 +395,7 @@ export default function PrintPage() {
     const document = generated.current;
     if (!document) return;
     try {
-      const entry = await api.archiveStoreDocument(document.profile, document.documentId, document.version, document.pdf, document.rendererVersion);
+      const entry = await legalArchiveApi.archiveStoreDocument(document.profile, document.documentId, document.version, document.pdf, document.rendererVersion);
       setArchivedEntryId(String(entry.id));
       toast.success(tr("legal-archive-stored", { id: String(entry.id) }));
     } catch (cause: any) { setError(translateError(cause)); }
@@ -422,11 +424,11 @@ export default function PrintPage() {
     if (!selectedTemplate) throw new Error(tr("print-invoice-template-required"));
     if (selectedTemplate.format === "text") {
       // The server renders text itself when it archives, so nothing is sent.
-      setPreviewText(await api.renderTextInvoice(selectedTemplate.sourceCode, dataJson));
+      setPreviewText(await documentsApi.renderTextInvoice(selectedTemplate.sourceCode, dataJson));
       lastPdf.current = new Uint8Array();
       return;
     }
-    const response = await api.renderInvoicePdf(selectedTemplate.sourceCode, dataJson);
+    const response = await documentsApi.renderInvoicePdf(selectedTemplate.sourceCode, dataJson);
     const bytes = Uint8Array.from(response.pdf);
     const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
     setPdfUrl((current) => { if (current) URL.revokeObjectURL(current); return url; });

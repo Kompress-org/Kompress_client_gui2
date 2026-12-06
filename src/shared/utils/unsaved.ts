@@ -1,5 +1,5 @@
 import { translate as tr } from "@/i18n";
-import { useWorkspace } from "@/stores/app";
+import { useWorkspace } from "@/workspace/store";
 import { hasSavingRecordBuffer, pendingRecordBufferCount } from "@/workspace/workspaceUnsaved";
 import { showErrorDialog } from "@/shared/utils/errorDialog";
 import { requestConfirm } from "@/shared/utils/confirmService";

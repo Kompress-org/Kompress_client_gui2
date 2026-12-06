@@ -2,8 +2,9 @@ import { actionIn } from "@/shared/keybindings/keybindings";
 import { formatFieldValue } from "@/shared/temporal/temporal";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { translate as tr, translateError } from "@/i18n";
-import { api, type CarryRulesResponse } from "@/api/tauri";
-import { useAuth, useCarryRulesUpdate, useWorkspace } from "@/stores/app";
+import { tablesApi, type CarryRulesResponse } from "@/tables/api";
+import { useAuth } from "@/auth/store";
+import { useCarryRulesUpdate, useWorkspace } from "@/workspace/store";
 import { GripVertical, X } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Hint } from "@/shared/ui/hint";
@@ -101,7 +102,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     void (async () => {
       const remembered = rememberedCarryForm(auth.serverId, auth.userId, profile, viewTable);
       const { form: current, carry } = remembered
-        ? { form: remembered, carry: await api.getCarryRules(profile, viewTable) }
+        ? { form: remembered, carry: await tablesApi.getCarryRules(profile, viewTable) }
         : await loadCarryForm(profile, viewTable, auth.timezone);
       if (cancelled) return;
       current.carry = { effective: carry.effective, defaults_changed: carry.defaults_changed };
@@ -126,7 +127,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     setChanges([]);
     if (!carry?.defaults_changed) return;
     let cancelled = false;
-    api.carryDefaultChanges(carry.rules)
+    tablesApi.carryDefaultChanges(carry.rules)
       .then((changes) => { if (!cancelled) setChanges(changes); })
       .catch((cause) => { if (!cancelled) setError(translateError(cause)); });
     return () => { cancelled = true; };
@@ -146,7 +147,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
       const remembered = rememberedCarryForm(auth.serverId, auth.userId, profile, destination.table);
       const next = remembered ?? (await loadCarryForm(profile, destination.table, auth.timezone)).form;
       if (remembered) {
-        const carry = await api.getCarryRules(profile, destination.table);
+        const carry = await tablesApi.getCarryRules(profile, destination.table);
         next.carry = { effective: carry.effective, defaults_changed: carry.defaults_changed };
       }
       if (targetRequest.current === request) setTarget(next);
@@ -159,7 +160,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     if (!target) return;
     let cancelled = false;
     const fieldTypes = Object.fromEntries(target.fields.flatMap((field) => field.fieldType && !field.childReference ? [[field.dataKey, field.fieldType]] : []));
-    api.carryRuleOptions(fieldTypes)
+    tablesApi.carryRuleOptions(fieldTypes)
       .then((options) => { if (!cancelled) setRuleOptions(options); })
       .catch((cause) => { if (!cancelled) setError(translateError(cause)); });
     return () => { cancelled = true; };
@@ -311,8 +312,8 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     try {
       const ownerProfile = source.ownerProfile;
       const result = update
-        ? await api.saveCarryRules(ownerProfile, viewTable, update.scope, update.transfers, carry.row_version)
-        : { carry: await api.resetMyCarryRules(ownerProfile, viewTable), written_row_version: null };
+        ? await tablesApi.saveCarryRules(ownerProfile, viewTable, update.scope, update.transfers, carry.row_version)
+        : { carry: await tablesApi.resetMyCarryRules(ownerProfile, viewTable), written_row_version: null };
       const { effective, defaults_changed } = result.carry;
       useCarryRulesUpdate.setState({ latest: { serverId: auth.serverId, userId: auth.userId, profile: ownerProfile, table: viewTable, carry: { effective, defaults_changed } } });
       useWorkspace.getState().bumpSchemaRevision();

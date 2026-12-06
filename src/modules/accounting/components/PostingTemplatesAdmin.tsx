@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
 import { translate as tr, translateError } from "@/i18n";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { accountingTables } from "@/modules/accounting/lib/accountingWorkspace";
@@ -32,7 +32,7 @@ export function PostingTemplatesAdmin({ profile }: { profile: string }) {
       const next = await Promise.all(posting.map(async ({ name }) => {
         const target = catalog.find((candidate) => candidate.name === name);
         if (!target) throw new Error(`Table ${name} is not in the catalog`);
-        const response = await api.searchTableByColumn(profile, POSTING_TEMPLATES_TABLE, "target_table_id", String(target.id), 200);
+        const response = await recordsApi.searchTableByColumn(profile, POSTING_TEMPLATES_TABLE, "target_table_id", String(target.id), 200);
         return { table: name, templates: postingTemplatesFromHits(response.hits ?? []) };
       }));
       if (isCurrent()) setTables(next);

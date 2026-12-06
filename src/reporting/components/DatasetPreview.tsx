@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useAuth } from "@/stores/app";
+import { useAuth } from "@/auth/store";
 import { translateError } from "@/i18n";
 import { ExecutionPurpose, type Asset, type ParameterBinding, type ViewPeriod } from "@/reporting/lib/contracts";
 import { newPanel } from "@/reporting/lib/designer";

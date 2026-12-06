@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, DEFAULT_TEXT_PDF_LAYOUT, type TextPdfLayout } from "@/api/tauri";
+import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type TextPdfLayout } from "@/documents/api";
 import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -29,7 +29,7 @@ export function TextPdfLayoutEditor({ text, layout, onChange, disabled }: {
     const timer = setTimeout(() => {
       void (async () => {
         try {
-          const rendered = await api.renderTextPdf(text, layout);
+          const rendered = await documentsApi.renderTextPdf(text, layout);
           if (cancelled) return;
           setPages(rendered.pages);
           setUrl(URL.createObjectURL(new Blob([Uint8Array.from(rendered.pdf)], { type: "application/pdf" })));

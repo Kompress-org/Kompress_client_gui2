@@ -2,7 +2,7 @@ import { listAction } from "@/shared/keybindings/keybindings";
 import { Command, CommandItem, CommandList } from "@/shared/ui/command";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { api } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
 import { translate as tr, translateError } from "@/i18n";
 import {
   accountNumberDraftCanonical,
@@ -74,7 +74,7 @@ export function AccountNumberInput({
     setError("");
     const timer = window.setTimeout(async () => {
       try {
-        const response = await api.searchTable(profile, "ledger_accounts", value.trim(), 50);
+        const response = await recordsApi.searchTable(profile, "ledger_accounts", value.trim(), 50);
         if (requestId !== requestSequence.current) return;
         const found = accountSuggestionsFromResponse(response);
         setSuggestions(found);

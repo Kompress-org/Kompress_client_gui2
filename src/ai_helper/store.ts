@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { api, type AiHelperStreamEnvelope, type AiHelperToolTrace } from "@/api/tauri";
+import { aiHelperApi, type AiHelperStreamEnvelope, type AiHelperToolTrace } from "@/ai_helper/api";
 import { translateError } from "@/i18n";
 
 export type AiHelperMessage = {
@@ -57,7 +57,7 @@ export const useAiHelper = create<AiHelperState>((set, get) => ({
 
   refreshStatus: async () => {
     try {
-      const [view, presets] = await Promise.all([api.aiHelperGetConfig(), api.aiHelperPresets()]);
+      const [view, presets] = await Promise.all([aiHelperApi.aiHelperGetConfig(), aiHelperApi.aiHelperPresets()]);
       const preset = presets.find((item) => item.kind === view.config.provider);
       const enabled = view.config.enabled;
       set({
@@ -87,7 +87,7 @@ export const useAiHelper = create<AiHelperState>((set, get) => ({
       activeTools: [],
     }));
     try {
-      await api.aiHelperSendMessage(requestId, message, language);
+      await aiHelperApi.aiHelperSendMessage(requestId, message, language);
     } catch (error) {
       if (get().activeRequestId !== requestId) return;
       set((state) => ({
@@ -144,12 +144,12 @@ export const useAiHelper = create<AiHelperState>((set, get) => ({
       activeRequestId: null,
       activeTools: [],
     }));
-    await api.aiHelperCancel(requestId);
+    await aiHelperApi.aiHelperCancel(requestId);
   },
 
   clear: async () => {
     await get().stop();
-    await api.aiHelperClearHistory();
+    await aiHelperApi.aiHelperClearHistory();
     set({ messages: [] });
   },
 }));

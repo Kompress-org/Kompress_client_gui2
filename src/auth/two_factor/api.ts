@@ -1,5 +1,5 @@
 import { translate as uiMessage } from "@/i18n";
-import { invoke, type AuthSession } from "@/api/tauri";
+import { invoke, type AuthSession } from "@/shared/api/transport";
 
 export type CodeKind = "authenticator" | "recovery";
 export type Proof = { value: { AuthenticatorCode: string } | { RecoveryCode: string } };

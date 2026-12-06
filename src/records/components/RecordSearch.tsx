@@ -5,8 +5,8 @@ import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { api, type SearchField, type SearchHit } from "@/api/tauri";
-import { useWorkspace } from "@/stores/app";
+import { recordsApi, type SearchField, type SearchHit } from "@/records/api";
+import { useWorkspace } from "@/workspace/store";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Badge } from "@/shared/ui/badge";
@@ -255,7 +255,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     let cancelled = false;
     // A short wait, so moving quickly through the list does not fetch every table passed over.
     const id = setTimeout(() => {
-      api.search(sampleProfile, sampleTable, "", [], TABLE_SAMPLE_ROWS, 0).then((res) => {
+      recordsApi.search(sampleProfile, sampleTable, "", [], TABLE_SAMPLE_ROWS, 0).then((res) => {
         if (!cancelled) setTableSamples((current) => ({ ...current, [selectedTableKey]: res.hits ?? [] }));
       }).catch(() => {
         if (!cancelled) setTableSamples((current) => ({ ...current, [selectedTableKey]: null }));
@@ -327,7 +327,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     setError("");
     try {
       const tableName = submitted.table === "__all__" ? null : submitted.table;
-      const res = await api.search(submitted.profile, tableName, submitted.query, submitted.fields, PAGE_SIZE, nextOffset);
+      const res = await recordsApi.search(submitted.profile, tableName, submitted.query, submitted.fields, PAGE_SIZE, nextOffset);
       if (requestId !== searchSequence.current || !openRef.current) return;
       const hits = res.hits ?? [];
       // Tantivy search is same engine as picker — row_display_values is the label
@@ -375,7 +375,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     const requestId = searchSequence.current;
     setError("");
     try {
-      const response = await api.resolveRecordNavigationNumber(profile, tableFilter, navigationNumber);
+      const response = await recordsApi.resolveRecordNavigationNumber(profile, tableFilter, navigationNumber);
       if (requestId !== searchSequence.current || !openRef.current) return;
       const id = recordIdFromResponse(response);
       if (!id) throw new Error(tr("dynamic-no-record-resolves-from-navigationnumber-with-the-confi", { navigationNumber }));
@@ -403,7 +403,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     try {
       if (!result.profile_name || !result.table_name) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
       if (result.assessment.kind === "current") {
-        const response = await api.getRecord(result.profile_name, result.table_name, result.assessment.id);
+        const response = await recordsApi.getRecord(result.profile_name, result.table_name, result.assessment.id);
         if (validationId !== validationSequence.current || !openRef.current) return;
         if (!responseMatchesSearchHit(response, result.assessment.id)) throw new Error(tr("msg-search-hit-no-longer-matches-the-current-row"));
       }

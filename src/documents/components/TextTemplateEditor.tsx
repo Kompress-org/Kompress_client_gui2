@@ -4,7 +4,8 @@ import { Decoration, EditorView, drawSelection, highlightActiveLine, keymap, lin
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { acceptCompletion, autocompletion, completionKeymap, completionStatus, startCompletion, type Completion, type CompletionSource } from "@codemirror/autocomplete";
 import { setDiagnostics } from "@codemirror/lint";
-import { api, type TextTemplateOutline, type TextTemplatePreviewSegment, type TextTemplateTag } from "@/api/tauri";
+import { documentsApi, type TextTemplateOutline, type TextTemplatePreviewSegment, type TextTemplateTag } from "@/documents/api";
+import { recordsApi } from "@/records/api";
 import { translate as tr } from "@/i18n";
 
 type Props = {
@@ -186,7 +187,7 @@ export function TextTemplateEditor(props: Props) {
     setStale(true);
     const timer = setTimeout(() => {
       void (async () => {
-        const outline = await api.textTemplateOutline(props.value, props.tables.map((table) => ({ name: table.name, columns: table.columns.map((column) => column.name) })));
+        const outline = await documentsApi.textTemplateOutline(props.value, props.tables.map((table) => ({ name: table.name, columns: table.columns.map((column) => column.name) })));
         if (cancelled) return;
         outlineRef.current = outline;
         const view = viewRef.current;
@@ -205,13 +206,13 @@ export function TextTemplateEditor(props: Props) {
           const key = JSON.stringify([props.profile, table, position]);
           let row = rowCache.current.get(key);
           if (!row) {
-            row = api.getRecordAtPosition(props.profile, table, position).then((response) => response?.row?.data ?? response?.data ?? {}).catch(() => ({}));
+            row = recordsApi.getRecordAtPosition(props.profile, table, position).then((response) => response?.row?.data ?? response?.data ?? {}).catch(() => ({}));
             rowCache.current.set(key, row);
           }
           return [table, await row] as const;
         }));
         if (cancelled) return;
-        const json = await api.textTemplateSample(props.value, props.listRows, Object.fromEntries(rows));
+        const json = await documentsApi.textTemplateSample(props.value, props.listRows, Object.fromEntries(rows));
         if (cancelled) return;
         const sample = JSON.parse(json);
         for (const [path, value] of Object.entries(props.values)) {
@@ -234,7 +235,7 @@ export function TextTemplateEditor(props: Props) {
         }
         const sampleJson = JSON.stringify(sample, null, 2);
         latest.current.onSampleChange(sampleJson);
-        const segments = await api.textTemplatePreview(props.value, sampleJson);
+        const segments = await documentsApi.textTemplatePreview(props.value, sampleJson);
         if (cancelled) return;
         setPreview({ segments, tags: outline.tags, source: props.value });
         setStale(false);

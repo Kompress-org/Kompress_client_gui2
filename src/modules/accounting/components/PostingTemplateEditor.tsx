@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
 import { translate as tr, translateError } from "@/i18n";
 import { useModuleConfiguration, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { moduleScope, POSTING_TEMPLATES_MODULE } from "@/modules/shared/modules";
@@ -47,7 +47,7 @@ export function PostingTemplateEditor({ profile, table, disabled, onSaved }: {
       if (!isCurrent()) return;
       const target = catalog.find((candidate) => candidate.name === table);
       if (!target) throw new Error(`Table ${table} is not in the catalog`);
-      const response = await api.searchTableByColumn(profile, POSTING_TEMPLATES_TABLE, "target_table_id", String(target.id), 200);
+      const response = await recordsApi.searchTableByColumn(profile, POSTING_TEMPLATES_TABLE, "target_table_id", String(target.id), 200);
       return { id: String(target.id), templates: postingTemplatesFromHits(response.hits ?? []) };
     })().then((result) => { if (result && isCurrent()) { setTableId(result.id); setSources(result.templates); } })
       .catch((cause) => { if (isCurrent()) setError(translateError(cause)); })

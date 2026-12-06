@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { translate as tr } from "@/i18n";
-import type { LedgerPostingDefinition } from "@/api/tauri";
+import type { LedgerPostingDefinition } from "@/tables/api";
 import type { LedgerTarget, LedgerTargetTable, ProjectionLink } from "@/tables/lib/linkProjections";
 import { X } from "lucide-react";
 import { Button } from "@/shared/ui/button";

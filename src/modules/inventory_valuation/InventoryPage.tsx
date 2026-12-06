@@ -3,8 +3,10 @@ import { InventoryQuantityTargetPicker } from "@/modules/inventory_valuation/com
 import type { InventoryColumnTarget } from "@/modules/inventory_valuation/inventory";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "@/api/tauri";
-import { useAuth, useConnection, useWorkspace } from "@/stores/app";
+import { inventoryValuationApi } from "@/modules/inventory_valuation/api";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
+import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { INVENTORY_VALUATION_MODULE, moduleScope } from "@/modules/shared/modules";
@@ -144,7 +146,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   async function load() {
     const request = ++loadSequence.current;
     try {
-      const result = await api.inventoryWorkspace(profile);
+      const result = await inventoryValuationApi.inventoryWorkspace(profile);
       if (!alive.current || request !== loadSequence.current) return;
       setWorkspace(result);
       setEffective(value => value || result.cutover?.value || "");
@@ -157,7 +159,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
     setPosition(null);
     if (!id) return;
     try {
-      const result = await api.inventoryPosition(profile, id, revision, at ? { kind: precision, value: at } : null);
+      const result = await inventoryValuationApi.inventoryPosition(profile, id, revision, at ? { kind: precision, value: at } : null);
       if (alive.current && request === positionSequence.current) setPosition(result);
     } catch (error) { if (alive.current && request === positionSequence.current) setError(translateError(error)); }
   }
@@ -206,7 +208,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
       existing_quantity: existingQuantity, reason: adoptionReason, quantity_type: quantityType,
     };
     input.request_key = retryKey(adoptionRequest, input);
-    const result = await api.inventoryCreatePool(input);
+    const result = await inventoryValuationApi.inventoryCreatePool(input);
     if (!alive.current) return;
     setPoolId(result.id); setMessage(tr("inventory-pool-created"));
     setAdoptionDirty(false);
@@ -235,12 +237,12 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
       accounting: workspace.accounting_enabled ? { adjustment_date: adjustmentDate, adjustment_reason: adjustmentReason, opening: opening ? openingAccounting : InventoryOpeningAccounting.Unspecified } : null,
     };
     input.request_key = retryKey(operationRequest, input);
-    const result = await api.inventoryPreview(input);
+    const result = await inventoryValuationApi.inventoryPreview(input);
     if (alive.current) { setPreview(result); await load(); }
   }
   async function applyPreview() {
     if (!preview) return;
-    const result = await api.inventoryApply(profile, preview.operation_id, preview.fingerprint);
+    const result = await inventoryValuationApi.inventoryApply(profile, preview.operation_id, preview.fingerprint);
     if (!alive.current) return;
     setPreview({ ...preview, state: InventoryOperationState.Applied });
     setMessage(tr("inventory-applied", { id: result.operation_id }));
@@ -250,13 +252,13 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   }
   async function cancelPreview() {
     if (!preview) return;
-    await api.inventoryCancel(profile, preview.operation_id, cancelReason);
+    await inventoryValuationApi.inventoryCancel(profile, preview.operation_id, cancelReason);
     if (!alive.current) return;
     setPreview(null); operationRequest.current = null; await load();
   }
 
   return <div className="space-y-5" data-dirty={adoptionDirty || movementDirty ? "true" : undefined}>
-    <PageHeaderRow><Button variant="outline" disabled={busy} onClick={() => void perform(async () => { await api.inventoryRefresh(profile); await load(); await loadPosition(poolId, historicalId, cutoff); })}>{tr("inventory-refresh")}</Button></PageHeaderRow>
+    <PageHeaderRow><Button variant="outline" disabled={busy} onClick={() => void perform(async () => { await inventoryValuationApi.inventoryRefresh(profile); await load(); await loadPosition(poolId, historicalId, cutoff); })}>{tr("inventory-refresh")}</Button></PageHeaderRow>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {message && <p role="status">{message}</p>}
     {!workspace && <p role="status">{tr("msg-loading")}</p>}
@@ -343,7 +345,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
             <Button variant="outline" disabled={busy || !cancelReason.trim()} onClick={() => void perform(cancelPreview)}>{tr("inventory-cancel-preview")}</Button>
           </> : <Button variant="outline" disabled={busy} onClick={() => { setPreview(null); operationRequest.current = null; }}>{tr("inventory-new-operation")}</Button>}
         </section>}
-        {!!workspace.operations.length && <details className="rounded-lg border p-4 max-sm:p-3"><summary>{tr("inventory-recent-operations")}</summary><div className="mt-2 flex flex-wrap gap-2">{workspace.operations.map(operation => <Button key={operation.operation_id} variant="outline" disabled={locked} className="max-sm:h-auto max-sm:max-w-full max-sm:whitespace-normal max-sm:text-left" onClick={() => void perform(async () => { const result = await api.inventoryOperation(profile, operation.operation_id); if (alive.current) setPreview(result); })}>#{operation.operation_id} · {operation.reason} · {tr(operation.state === InventoryOperationState.Ready ? "inventory-pending" : operation.state === InventoryOperationState.Applied ? "inventory-posted" : "inventory-cancelled")}</Button>)}</div></details>}
+        {!!workspace.operations.length && <details className="rounded-lg border p-4 max-sm:p-3"><summary>{tr("inventory-recent-operations")}</summary><div className="mt-2 flex flex-wrap gap-2">{workspace.operations.map(operation => <Button key={operation.operation_id} variant="outline" disabled={locked} className="max-sm:h-auto max-sm:max-w-full max-sm:whitespace-normal max-sm:text-left" onClick={() => void perform(async () => { const result = await inventoryValuationApi.inventoryOperation(profile, operation.operation_id); if (alive.current) setPreview(result); })}>#{operation.operation_id} · {operation.reason} · {tr(operation.state === InventoryOperationState.Ready ? "inventory-pending" : operation.state === InventoryOperationState.Applied ? "inventory-posted" : "inventory-cancelled")}</Button>)}</div></details>}
         {pool && <InventoryLocationSetup key={pool.id} profile={profile} pool={pool} tables={workspace.item_tables} documents={workspace.document_tables} disabled={locked} onBusy={setLocationBusy} onSaved={() => { void load(); }} />}
         {pool && <section className="space-y-3 rounded-lg border p-4 max-sm:p-3">
           <h2 className="font-semibold">{tr("inventory-position")}</h2>

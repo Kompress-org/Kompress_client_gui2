@@ -1,4 +1,4 @@
-import type { ColumnInfo } from "@/api/tauri";
+import type { ColumnInfo } from "@/tables/api";
 import type { ScriptOverrideState } from "./computedScripts";
 import type { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { CompanionRole } from "../../modules/exchange_rates/currencyConversion";

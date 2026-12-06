@@ -1,7 +1,7 @@
 import { actionIn, listAction } from "@/shared/keybindings/keybindings";
 import { translate as uiMessage } from "@/i18n";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { api } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
 import { Input } from "@/shared/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
 import { Button } from "@/shared/ui/button";
@@ -62,7 +62,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
     setBusy(true);
     const timer = window.setTimeout(async () => {
       try {
-        const response = await api.searchCompanies(profile, directory, query);
+        const response = await recordsApi.searchCompanies(profile, directory, query);
         if (request !== sequence.current) return;
         const ranked = rankCompanySuggestions(response.suggestions, query);
         setSuggestions(ranked);
@@ -86,7 +86,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
     setBusy(false);
     setMessage(tr("companies-verifying"));
     try {
-      const result = await api.selectCompany(profile, company);
+      const result = await recordsApi.selectCompany(profile, company);
       if (request !== sequence.current) return;
       if (result.preview_changed) {
         setSuggestions([{ key: company.key, details: result.details }]);

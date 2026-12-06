@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "@/api/tauri";
+import { reportingApi } from "@/reporting/api";
 import { useTranslation, translateError } from "@/i18n";
 import type { DatasetDefinition } from "@/reporting/lib/contracts";
 import { ChoiceField, ChoiceOption, ToggleField } from "./EditorFields";
@@ -13,7 +13,7 @@ export function ViewPeriodSettings({ profile, dataset, onChange }: { profile: st
   const [catalogError, setCatalogError] = useState("");
   useEffect(() => {
     let current = true;
-    void api.getAnalyticsCatalog(profile).then((result) => { if (current) { setCatalog(result.tables); setCatalogError(""); } })
+    void reportingApi.getAnalyticsCatalog(profile).then((result) => { if (current) { setCatalog(result.tables); setCatalogError(""); } })
       .catch((error) => { if (current) setCatalogError(translateError(error)); });
     return () => { current = false; };
   }, [profile]);

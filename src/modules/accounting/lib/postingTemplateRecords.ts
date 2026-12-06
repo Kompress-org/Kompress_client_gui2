@@ -1,4 +1,4 @@
-import { api } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
 import { POSTING_TEMPLATES_TABLE } from "@/modules/accounting/lib/postingTemplates";
 import { AMOUNT_INPUT_KEY, editableTemplate, lineRow, needsAmountInput, type EditorTemplate, type StoredInput, type StoredLine } from "@/modules/accounting/lib/postingTemplateEditor";
 
@@ -16,12 +16,12 @@ function rowOf(hit: Hit): Record<string, unknown> {
 }
 
 async function rowsOf(profile: string, table: string, templateId: string): Promise<Record<string, unknown>[]> {
-  const response = await api.searchTableByColumn(profile, table, "template_id", templateId, ROWS);
+  const response = await recordsApi.searchTableByColumn(profile, table, "template_id", templateId, ROWS);
   return ((response.hits ?? []) as Hit[]).map(rowOf);
 }
 
 async function revisionOf(profile: string, table: string, id: string): Promise<number> {
-  const response = await api.getRecord(profile, table, id);
+  const response = await recordsApi.getRecord(profile, table, id);
   const row = response?.row ?? response;
   const revision = Number((row?.data ?? response?.data ?? {}).row_revision);
   if (!Number.isInteger(revision) || revision < 1) throw new Error(`Record ${table}/${id} has no revision`);
@@ -31,7 +31,7 @@ async function revisionOf(profile: string, table: string, id: string): Promise<n
 /** The template as the simple editor shows it, or null when copying it would drop a part. */
 export async function loadEditableTemplate(profile: string, templateId: string): Promise<EditorTemplate | null> {
   const [header, inputRows, lineRows, valueRows] = await Promise.all([
-    api.getRecord(profile, POSTING_TEMPLATES_TABLE, templateId),
+    recordsApi.getRecord(profile, POSTING_TEMPLATES_TABLE, templateId),
     rowsOf(profile, INPUTS, templateId),
     rowsOf(profile, LINES, templateId),
     rowsOf(profile, VALUES, templateId),
@@ -55,7 +55,7 @@ export async function loadEditableTemplate(profile: string, templateId: string):
 export async function createTemplate(profile: string, tableId: string, template: EditorTemplate, inputLabel: string): Promise<string> {
   const created: Array<[string, string]> = [];
   const create = async (table: string, data: Record<string, string | boolean>) => {
-    const id = text((await api.createRecord(profile, table, data))?.inserted_id);
+    const id = text((await recordsApi.createRecord(profile, table, data))?.inserted_id);
     if (!id) throw new Error(`Record in ${table} was saved without an id`);
     created.push([table, id]);
     return id;
@@ -67,11 +67,11 @@ export async function createTemplate(profile: string, tableId: string, template:
       await create(INPUTS, { template_id: templateId, ordinal: "0", key: AMOUNT_INPUT_KEY, label: inputLabel, kind: "money", required: true });
     }
     for (const [index, line] of template.lines.entries()) await create(LINES, lineRow(templateId, line, index));
-    await api.updateRecord(profile, POSTING_TEMPLATES_TABLE, templateId, { name, target_table_id: tableId, active: true }, await revisionOf(profile, POSTING_TEMPLATES_TABLE, templateId));
+    await recordsApi.updateRecord(profile, POSTING_TEMPLATES_TABLE, templateId, { name, target_table_id: tableId, active: true }, await revisionOf(profile, POSTING_TEMPLATES_TABLE, templateId));
     return templateId;
   } catch (cause) {
     for (const [table, id] of created.reverse()) {
-      try { await api.deleteRecord(profile, table, id, await revisionOf(profile, table, id)); } catch { /* the original error is the one to report */ }
+      try { await recordsApi.deleteRecord(profile, table, id, await revisionOf(profile, table, id)); } catch { /* the original error is the one to report */ }
     }
     throw cause;
   }

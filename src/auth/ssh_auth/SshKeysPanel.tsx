@@ -1,7 +1,7 @@
 import { useTranslation as useUiLanguage } from "@/i18n";
 import { translate as uiMessage } from "@/i18n";
 import { useRef, useState } from "react";
-import { authRecoveryEvent } from "@/api/tauri";
+import { authRecoveryEvent } from "@/shared/api/transport";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { advanceGeneration } from "@/connection_management/context";
 import { Button } from "@/shared/ui/button";

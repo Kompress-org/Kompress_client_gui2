@@ -2,14 +2,14 @@ import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { formatTemporal } from "@/shared/temporal/temporal";
 import { useEffect, useState } from "react";
 import { ArrowDownUp, X } from "lucide-react";
-import { api } from "@/api/tauri";
+import { accountingApi } from "@/modules/accounting/api";
 import { useTranslation, translateError, translateAccountingDescription } from "@/i18n";
 import { journalSideLabel, normalizeJournalResponse, type JournalPreview } from "@/modules/accounting/lib/journalPreview";
 import { accountContains, isBalanced, journalSources, type AccountingSourceRecord } from "@/modules/accounting/lib/accountingWorkspace";
 import type { AccountingPeriod, JournalSummary } from "@/modules/accounting/lib/accounting";
 import { amountOf } from "@/shared/utils/money";
 import { permitsTable } from "@/auth/authz";
-import { useAuth } from "@/stores/app";
+import { useAuth } from "@/auth/store";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -61,7 +61,7 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
   useEffect(() => {
     let cancelled = false;
     setListLoading(true); setListError("");
-    void api.searchJournalsPage({
+    void accountingApi.searchJournalsPage({
       profile, text: debounced.trim(), status: filter === "closing" ? "open" : filter,
       periodFrom: filter === "closing" ? "" : period?.period_start ?? "", periodTo: period?.period_end ?? "",
       account, newestFirst: !ascending, pageSize: PAGE_SIZE, pageToken: cursor,
@@ -78,7 +78,7 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
     setDetail(null);
     setDetailError("");
     setDetailLoading(!!selected);
-    if (selected) void api.getJournal(profile, selected).then((response) => {
+    if (selected) void accountingApi.getJournal(profile, selected).then((response) => {
       if (!cancelled) setDetail(normalizeJournalResponse(response));
     }).catch((cause) => { if (!cancelled) setDetailError(translateError(cause)); })
       .finally(() => { if (!cancelled) setDetailLoading(false); });

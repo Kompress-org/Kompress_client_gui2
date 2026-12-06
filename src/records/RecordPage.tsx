@@ -21,12 +21,17 @@ import { translate as tr, translateError, translateAccountingDescription } from 
 import { lazy, Suspense, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { api, type SearchField } from "@/api/tauri";
+import { recordsApi, type SearchField } from "@/records/api";
+import { tablesApi } from "@/tables/api";
+import { eshopApi } from "@/modules/eshop/api";
+import { accountingApi } from "@/modules/accounting/api";
+import { exchangeRatesApi } from "@/modules/exchange_rates/api";
 import { recordFormApi, type RecordFormResponse, type RecordFormSync } from "@/records/recordForm";
 import { sameRow, type RowKey } from "@/records/lib/rowKey";
 import type { KeptEdits, RowDraft } from "@/records/buffers";
 import { useCustomEshopAvailability } from "@/modules/eshop/useCustomEshopAvailability";
-import { recordBuffersSettled, useAuth, useCarryRulesUpdate, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/stores/app";
+import { recordBuffersSettled, useCarryRulesUpdate, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/workspace/store";
+import { useAuth } from "@/auth/store";
 import { LinkPicker } from "@/records/components/LinkPicker";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -503,7 +508,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   const lastSeenDataRevisionRef = useRef(recordDataRevision);
   const childCountRevisionRef = useRef(recordDataRevision);
   const adjacentPrefetchRef = useRef(new AdjacentPrefetch<any>());
-  const linkHydrationCacheRef = useRef(new LinkHydrationCache<Awaited<ReturnType<typeof api.getRecord>>>());
+  const linkHydrationCacheRef = useRef(new LinkHydrationCache<Awaited<ReturnType<typeof recordsApi.getRecord>>>());
   useEffect(() => { linkHydrationCacheRef.current.clear(); }, [session]);
   // Columns, scripts or validations changed in some page since this buffer last loaded its metadata.
   const schemaRevision = ws.schemaRevision;
@@ -738,7 +743,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     };
     apply();
     if (id) {
-      void api.countChildRecords(references[0].profile, references.map((reference) => [reference.table, reference.column, id]))
+      void recordsApi.countChildRecords(references[0].profile, references.map((reference) => [reference.table, reference.column, id]))
         .then(apply, () => apply(references.map(() => ({ error: tr("ui-message-c582f93f4ef0") }))));
     }
     return () => { cancelled = true; };
@@ -750,7 +755,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     const scopeKey = JSON.stringify([profile, recordDataRevision, schemaRevision]);
     if (session && !session.isCurrent()) return [];
     const responses = await Promise.all(pendings.map((p) => linkHydrationCacheRef.current.getOrFetch(
-      scopeKey, p.tableName, p.id, () => session && !session.isCurrent() ? Promise.resolve(null) : api.getRecord(profile, p.tableName, p.id),
+      scopeKey, p.tableName, p.id, () => session && !session.isCurrent() ? Promise.resolve(null) : recordsApi.getRecord(profile, p.tableName, p.id),
     )));
     if (session && !session.isCurrent()) return [];
     return pendings.map((link, index) => ({ link, response: responses[index] }));
@@ -831,12 +836,12 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       const opened = usePrefetch && !silent && !requestedNewRow
         ? await loadOrJoinTableOpen(session, revisionAtStart, schemaRevisionAtStart, profile, metadataProfile, table, target ?? undefined, { force: !!options.reloadMetadata })
         : undefined;
-      const modeForLoad = opened?.navigationMode ?? (navigationConfigPath === path ? navigationMode : api.getRecordNavigation(path).then(({ effective }) => effective));
+      const modeForLoad = opened?.navigationMode ?? (navigationConfigPath === path ? navigationMode : tablesApi.getRecordNavigation(path).then(({ effective }) => effective));
       const loadSelectedRecord = async () => {
-        if (requestedVersion) return api.getRecordVersion(profile, table, exactRecordId!, requestedVersion);
+        if (requestedVersion) return recordsApi.getRecordVersion(profile, table, exactRecordId!, requestedVersion);
         const mode = await modeForLoad;
-        if (!exactRecordId) return api.getLastRecord(profile, table, mode);
-        return api.getRecordForNavigation(profile, table, exactRecordId, mode);
+        if (!exactRecordId) return recordsApi.getLastRecord(profile, table, mode);
+        return recordsApi.getRecordForNavigation(profile, table, exactRecordId, mode);
       };
       const [loaded, metadata, mode] = await Promise.all([
         opened ? opened.loaded : loadSelectedRecord(),
@@ -882,7 +887,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         if (carriedFilter) {
           let matchedTotal = 0;
           try {
-            const matched: any = await api.getFilteredRecord(profile, table, carriedFilter.query, carriedFilter.fields, 0);
+            const matched: any = await recordsApi.getFilteredRecord(profile, table, carriedFilter.query, carriedFilter.fields, 0);
             if (loadGeneration !== loadGenerationRef.current) return;
             matchedTotal = navigationBounds(matched, { current: 1, total: 0 }).total;
           } catch {
@@ -898,11 +903,11 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
             // A saved row may have entered or left the matches: count them again and
             // look for it at its old place, or at the end where a new row lands.
             try {
-              const matched: any = await api.getFilteredRecord(profile, table, filter.query, filter.fields, 0);
+              const matched: any = await recordsApi.getFilteredRecord(profile, table, filter.query, filter.fields, 0);
               if (loadGeneration !== loadGenerationRef.current) return;
               const total = navigationBounds(matched, { current: 1, total: 0 }).total;
               const offset = next.currentPosition > 0 && next.currentPosition <= total ? next.currentPosition - 1 : total - 1;
-              const found: any = offset === 0 ? matched : offset > 0 ? await api.getFilteredRecord(profile, table, filter.query, filter.fields, offset) : null;
+              const found: any = offset === 0 ? matched : offset > 0 ? await recordsApi.getFilteredRecord(profile, table, filter.query, filter.fields, offset) : null;
               if (loadGeneration !== loadGenerationRef.current) return;
               const foundRow = found?.row ?? found;
               const foundData = foundRow?.data ?? found?.data ?? foundRow ?? {};
@@ -987,8 +992,8 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     const generation = loadGenerationRef.current;
     try {
       const response: any = filter
-        ? await api.getFilteredRecord(profile, table, filter.query, filter.fields, 0)
-        : await api.getLastRecord(profile, table, navigationMode);
+        ? await recordsApi.getFilteredRecord(profile, table, filter.query, filter.fields, 0)
+        : await recordsApi.getLastRecord(profile, table, navigationMode);
       if (generation !== loadGenerationRef.current) return;
       const lastId = Number(response?.last_id ?? response?.lastId);
       const total = navigationBoundsFromResponse(response)?.total ?? (!filter && Number.isSafeInteger(lastId) && lastId >= 0 ? lastId : null);
@@ -1008,7 +1013,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       return;
     }
     try {
-      const latest: any = await api.getRecordForNavigation(profile, table, current.id, navigationMode);
+      const latest: any = await recordsApi.getRecordForNavigation(profile, table, current.id, navigationMode);
       const row = latest?.row ?? latest;
       const latestData: Record<string, unknown> = row?.data ?? latest?.data ?? row ?? {};
       const latestRevision = Number(
@@ -1196,7 +1201,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       for (const dir of [-1, 1] as const) {
         if (dir < 0 ? currentPosition <= 1 : currentPosition >= totalCount) continue;
         adjacentPrefetchRef.current.prefetch(scope, { id, position: currentPosition }, dir,
-          () => api.getAdjacentRecord(profile, table, id, dir, navigationMode, currentPosition));
+          () => recordsApi.getAdjacentRecord(profile, table, id, dir, navigationMode, currentPosition));
       }
     }, ADJACENT_PREFETCH_DELAY);
     return () => window.clearTimeout(timer);
@@ -1209,7 +1214,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   useEffect(() => {
     if (!eshopAvailable || !table || !profile) return;
     let cancelled = false;
-    void api.eshopRefreshTable(profile, table).then((result) => {
+    void eshopApi.eshopRefreshTable(profile, table).then((result) => {
       const current = formRef.current;
       if (cancelled || !result.bound || result.received === 0 || current?.hasUnsavedChanges || editingRef.current) return;
       void loadRecord(current?.id ? exactRecordTarget(profile, table, current.id) ?? undefined : undefined);
@@ -1337,7 +1342,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
           if (seen?.link === link) break;
           const paired = shown || (link && seen?.currency) || "";
           const amounts = source.amounts.map((amount) => before.values[before.fields.findIndex((field) => field.dataKey === amount)] ?? "");
-          const followed = await api.followCurrencySource(profile, table, source.currency, link, !!before.fields[linkIndex].isAccountNumber,
+          const followed = await recordsApi.followCurrencySource(profile, table, source.currency, link, !!before.fields[linkIndex].isAccountNumber,
             before.baselineValues[linkIndex] ?? "", before.baselineValues[currencyIndex] ?? "", paired, source.fill, shown, amounts.some((amount) => amount.trim() !== "")).catch(() => null);
           if (cancelled || currencyGeneration.current !== generation) return;
           if (!followed) break;
@@ -1384,7 +1389,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     const requestedKey = committedLedgerKey;
     setJournalError("");
     setJournalLoading(true);
-    void api.getJournal(profile, committedLedger.journalId).then((response) => {
+    void accountingApi.getJournal(profile, committedLedger.journalId).then((response) => {
       const current = formRef.current;
       const activeIdentity = current ? { profile, table, recordId: current.id, rowRevision: current.rowRevision } : null;
       if (request !== journalRequestRef.current || !activeIdentity || recordLedgerKey(activeIdentity) !== requestedKey) return;
@@ -1404,7 +1409,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     const request = journalRequestRef.current;
     setEvidenceOpening(true);
     try {
-      const target = await api.resolveConversionEvidenceTarget(profile, tableDefinitionId, evidenceId);
+      const target = await exchangeRatesApi.resolveConversionEvidenceTarget(profile, tableDefinitionId, evidenceId);
       if (request !== journalRequestRef.current) return;
       if (!tableCapabilities(auth.permissions, target.profile_name, target.table_name).canRead) throw new Error(tr("conversion-evidence-no-access"));
       ws.openExactRecord(target.profile_name, target.table_name, target.record_id);
@@ -1831,7 +1836,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
 
   // A `[date_words]` today word in a date field: Rust turns it into today when the user's timezone is known, otherwise says why not.
   function fillTodayWord(dataKey: string, text: string) {
-    api.todayWordDate(text, auth.timezone ?? "").then((today) => {
+    recordsApi.todayWordDate(text, auth.timezone ?? "").then((today) => {
       const current = formRef.current;
       const index = current?.fields.findIndex((field) => field.dataKey === dataKey) ?? -1;
       if (today && current?.values[index] === text) updateFieldRef.current(dataKey, today);
@@ -1841,7 +1846,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
   // A date typed as only its day and month (`0101`): Rust gives it the year of the profile's accounting period, or says why not.
   // The field was typed while editing, so the date lands even when edit mode was left before Rust answered.
   function fillShortDate(dataKey: string, text: string) {
-    api.shortDate(profile, text).then((date) => {
+    recordsApi.shortDate(profile, text).then((date) => {
       const current = formRef.current;
       const index = current?.fields.findIndex((field) => field.dataKey === dataKey) ?? -1;
       if (date && current && current.values[index] === text) updateFieldsRef.current(current, [{ index, value: date }]);
@@ -2053,7 +2058,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     setError("");
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
-      await api.updateRecord(profile, table, form.id, acceptLinkVersionData(linkColumn, id, version), form.rowRevision);
+      await recordsApi.updateRecord(profile, table, form.id, acceptLinkVersionData(linkColumn, id, version), form.rowRevision);
       announceRecordWrite();
       await loadRecord(form.id, false, { afterWrite: true });
     } catch (error) {
@@ -2084,7 +2089,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       }
     }
     if (table === "fx_rules") {
-      const issue = await api.fxRuleIssue(Object.fromEntries(form.fields.map((field, idx) => [field.dataKey, form.values[idx] ?? ""])));
+      const issue = await recordsApi.fxRuleIssue(Object.fromEntries(form.fields.map((field, idx) => [field.dataKey, form.values[idx] ?? ""])));
       if (issue) { showSaveError(tr(issue)); return; }
     }
     // 1) Server-driven validation first — mirrors `validate_form_before_save` (validation.rs)
@@ -2122,7 +2127,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       if (kind === "decimal") {
         const raw = form.values[i] ?? "";
         if (raw.trim() !== "") {
-          const failure = await api.decimalParse(raw).then(() => null, (error: unknown) => ({ error }));
+          const failure = await accountingApi.decimalParse(raw).then(() => null, (error: unknown) => ({ error }));
           if (failure) {
             showSaveError(tr("dynamic-invalid-value-for-originaldisplayname-error", { originalDisplayName: form.fields[i].originalDisplayName, error: translateError(failure.error) }));
             setActive(i);
@@ -2158,7 +2163,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
       let savedRecordId = form.id;
       const pricingChoices = pricing.choicesForSave();
       if (form.id) {
-        const response = await api.updateRecord(profile, table, form.id, data, form.rowRevision, expectedAffectedProfiles, pricingChoices);
+        const response = await recordsApi.updateRecord(profile, table, form.id, data, form.rowRevision, expectedAffectedProfiles, pricingChoices);
         setForm((current) => {
           if (current?.id !== form.id) return current;
           const next = { ...current };
@@ -2169,7 +2174,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         const createOperation = saveOperation(form.createOperation);
         const keyed: FormStateShape = { ...form, createOperation };
         setForm(keyed);
-        const res: any = await api.createRecord(profile, table, data, pricingChoices, createOperation);
+        const res: any = await recordsApi.createRecord(profile, table, data, pricingChoices, createOperation);
         const insertedId = res.inserted_id ?? res.insertedId ?? res.id ?? 0;
         if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {
           const insertedRecordId = normalizeRecordId(insertedId);
@@ -2233,7 +2238,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     }
     try {
       const filterProfile = filter.fields.some((field) => field.kind === "child") ? metadataProfile : profile;
-      const response: any = await api.getFilteredRecord(filterProfile, table, filter.query, filter.fields, offset);
+      const response: any = await recordsApi.getFilteredRecord(filterProfile, table, filter.query, filter.fields, offset);
       if (loadGeneration !== loadGenerationRef.current) return;
       const row = response?.row ?? response;
       const data: Record<string, string> = row?.data ?? response?.data ?? row ?? {};
@@ -2249,7 +2254,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         throw new Error("Filtered row has no record ID");
       }
       // The match's place in the whole table, shown beside its place among the matches.
-      const tableNavigation: any = await api.getRecordForNavigation(profile, table, target, navigationMode).catch(() => null);
+      const tableNavigation: any = await recordsApi.getRecordForNavigation(profile, table, target, navigationMode).catch(() => null);
       if (loadGeneration !== loadGenerationRef.current) return;
       const tableBounds = tableNavigation ? exactRecordNavigation(target, navigationMode, tableNavigation.navigation ?? tableNavigation.row?.navigation, 0) : null;
       setTablePosition(tableBounds ? { current: tableBounds.current, total: tableBounds.total } : null);
@@ -2339,7 +2344,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     setBusy(true);
     setError("");
     try {
-      const response: any = await api.getRecordAtPosition(profile, table, 1);
+      const response: any = await recordsApi.getRecordAtPosition(profile, table, 1);
       if (loadGeneration !== loadGenerationRef.current) return;
       const row = response?.row ?? response;
       const id = normalizeRecordId((row?.data ?? response?.data ?? {}).id ?? row?.id);
@@ -2386,7 +2391,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
         setBusy(true);
         setError("");
         try {
-          const last: any = await api.getLastRecord(profile, table, navigationMode);
+          const last: any = await recordsApi.getLastRecord(profile, table, navigationMode);
           const row = last.row ?? last.data ?? last;
           const data: Record<string, string> = row?.data ?? row ?? {};
           if (!data || Object.keys(data).length === 0) return;
@@ -2446,7 +2451,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     if (!ready) setBusy(true);
     setError("");
     try {
-      const r: any = ready ?? await pending ?? await api.getAdjacentRecord(profile, table, form.id, dir, navigationMode, form.currentPosition);
+      const r: any = ready ?? await pending ?? await recordsApi.getAdjacentRecord(profile, table, form.id, dir, navigationMode, form.currentPosition);
       if (loadGeneration !== loadGenerationRef.current) return;
       const data: Record<string, string> = r.row?.data ?? r.data ?? {};
       if (!data || Object.keys(data).length === 0) {
@@ -2643,7 +2648,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     if (mutationGuard) { setError(mutationGuard); return; }
     setBusy(true);
     try {
-      await api.deleteRecord(profile, table, recordId, form?.rowRevision ?? 0);
+      await recordsApi.deleteRecord(profile, table, recordId, form?.rowRevision ?? 0);
       announceRecordWrite();
       setConfirmDelete(false);
       await loadRecord();
@@ -2661,7 +2666,7 @@ function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowReques
     if (blocked) { setConfirmSaveVersion(false); setError(blocked); return; }
     setBusy(true);
     try {
-      const response: any = await api.saveRowVersion(profile, table, recordId, form?.rowRevision ?? 0);
+      const response: any = await recordsApi.saveRowVersion(profile, table, recordId, form?.rowRevision ?? 0);
       announceRecordWrite();
       void refreshNavigationTotal();
       setConfirmSaveVersion(false);

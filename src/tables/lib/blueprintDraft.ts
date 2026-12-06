@@ -1,4 +1,4 @@
-import type { ConversionDefinition, LedgerPostingDefinition, RowCurrencyDefinition } from "../../api/tauri";
+import type { ConversionDefinition, LedgerPostingDefinition, RowCurrencyDefinition } from "../api";
 import type { LinkMode } from "./linkMode.ts";
 
 export type TableCreationDraft = {

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
-import { api } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { translate as tr, translateError } from "@/i18n";
-import { useWorkspace } from "@/stores/app";
+import { useWorkspace } from "@/workspace/store";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
@@ -85,10 +85,10 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
     setBusy(kind);
     try {
       const outcome = kind === "rows"
-        ? await api.reindexTableChunk(profile, table, Object.keys(recordChoices))
+        ? await recordsApi.reindexTableChunk(profile, table, Object.keys(recordChoices))
         : kind === "table"
-          ? await api.reindexTable(profile, table)
-          : await api.reindexProfile(profile);
+          ? await recordsApi.reindexTable(profile, table)
+          : await recordsApi.reindexProfile(profile);
       setResult(tr("admin-reindex-complete", {
         rows: outcome.row_count,
         tables: outcome.affected_tables,

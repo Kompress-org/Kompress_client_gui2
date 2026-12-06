@@ -3,8 +3,8 @@ import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { CircleAlert, ChevronDown, ChevronRight } from "lucide-react";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
-import { api, type InternalError, type ListInternalErrorsRequest } from "@/api/tauri";
-import { useAuth } from "@/stores/app";
+import { diagnosticsApi, type InternalError, type ListInternalErrorsRequest } from "@/diagnostics/api";
+import { useAuth } from "@/auth/store";
 import { canListInternalErrors } from "@/auth/authz";
 import { translateError, useTranslation } from "@/i18n";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
@@ -96,7 +96,7 @@ export default function ErrorsPage() {
     setErrors([]);
     setTotalCount(0);
     setExpanded(new Set());
-    api.listInternalErrors(requestFor(applied, page))
+    diagnosticsApi.listInternalErrors(requestFor(applied, page))
       .then((response) => {
         if (!current) return;
         setErrors(response.errors ?? []);
@@ -164,7 +164,7 @@ export default function ErrorsPage() {
             setLookupError("");
             setLookupBusy(true);
             try {
-              setLookup(await api.getInternalError(referenceId.trim()));
+              setLookup(await diagnosticsApi.getInternalError(referenceId.trim()));
             } catch (cause) {
               setLookupError(translateError(cause));
             } finally {

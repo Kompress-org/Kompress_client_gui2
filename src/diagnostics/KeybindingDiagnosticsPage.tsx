@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "@/api/tauri";
+import { diagnosticsApi } from "@/diagnostics/api";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import type { CommandIssue, SettingsResponse } from "@/diagnostics/settings/config";
 import { commandLineLabel } from "@/shared/keybindings/commandLine";
@@ -30,7 +30,7 @@ export default function KeybindingDiagnosticsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    api.getSettings().then((value) => {
+    diagnosticsApi.getSettings().then((value) => {
       if (!cancelled) setSettings(value);
     }).catch((cause) => {
       if (!cancelled) setError(translateError(cause));

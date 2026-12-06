@@ -1,10 +1,10 @@
 import { useSearchParams } from "react-router-dom";
-import { useAuth } from "@/stores/app";
+import { useAuth } from "@/auth/store";
 import SignInRequirementsSection from "@/auth/two_factor/SignInRequirementsSection";
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { authApi } from "@/auth/api";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
@@ -298,7 +298,7 @@ export default function PermissionsPage() {
       return () => { active = false; };
     }
     setPermissionLoadState("loading");
-    api.listGrants(permissionRole).then((payload: unknown) => {
+    authApi.listGrants(permissionRole).then((payload: unknown) => {
       if (!active || requestId !== permissionRequest.current) return;
       setPermissionPayload(payload);
       setPermissionLoadState("ready");
@@ -326,9 +326,9 @@ export default function PermissionsPage() {
     setBusy(true); setError("");
     setCatalogWarning("");
     const [roleResult, userResult, authResult] = await Promise.allSettled([
-      api.listRoles(),
-      api.listUsers(),
-      api.getAuthorization(),
+      authApi.listRoles(),
+      authApi.listUsers(),
+      authApi.getAuthorization(),
     ]);
     if (requestId !== catalogRequest.current) return;
 
@@ -412,7 +412,7 @@ export default function PermissionsPage() {
     }
     setGrantsLoadState("loading");
     try {
-      const res: any = await api.listGrants(role);
+      const res: any = await authApi.listGrants(role);
       if (requestId !== grantsRequest.current) return;
       setGroups(res.groups ?? []);
       setGrantsParent(res.grant_parent ?? "");
@@ -436,7 +436,7 @@ export default function PermissionsPage() {
 
   async function applyGrantShortcut(shortcut: string) {
     try {
-      await api.applyGrantShortcut(selectedGrantsRole, shortcut);
+      await authApi.applyGrantShortcut(selectedGrantsRole, shortcut);
       reloadSelectedGrants();
     } catch (error) {
       setError(translateError(error));
@@ -467,7 +467,7 @@ export default function PermissionsPage() {
     setSavingGrants(true);
     setError("");
     try {
-      await api.applyGrantChanges(
+      await authApi.applyGrantChanges(
         selectedGrantsRole,
         Object.entries(draft).map(([object, change]) => ({ object, level: change.level, export: change.export, import: change.import })),
       );
@@ -481,7 +481,7 @@ export default function PermissionsPage() {
 
   async function toggleGrant(object: string, action: string) {
     try {
-      await api.toggleGrantForRole(selectedGrantsRole, object, action);
+      await authApi.toggleGrantForRole(selectedGrantsRole, object, action);
       reloadSelectedGrants();
     } catch (error) {
       setError(translateError(error));
@@ -490,7 +490,7 @@ export default function PermissionsPage() {
 
   async function createRole() {
     try {
-      await api.createRole(newRole, newParent === NO_PARENT ? "" : newParent, newAccess);
+      await authApi.createRole(newRole, newParent === NO_PARENT ? "" : newParent, newAccess);
       grantsRole.current = newRole;
       setNewRole("");
       loadPermissions();
@@ -501,7 +501,7 @@ export default function PermissionsPage() {
 
   async function removeRole(name: string) {
     try {
-      await api.removeRole(name);
+      await authApi.removeRole(name);
       loadPermissions();
     } catch (e: any) {
       setError(translateError(e));
@@ -514,7 +514,7 @@ export default function PermissionsPage() {
     setSavingUsername(username);
     setError("");
     try {
-      await api.assignUserRole(username, role);
+      await authApi.assignUserRole(username, role);
       setSessionNotice(username);
       await loadPermissions();
     } catch (e: any) {
@@ -534,7 +534,7 @@ export default function PermissionsPage() {
     setSessionNotice("");
     setError("");
     try {
-      await api.revokeUserSessions(username);
+      await authApi.revokeUserSessions(username);
       setSessionNotice(username);
     } catch (e: any) {
       setError(translateError(e));
@@ -545,7 +545,7 @@ export default function PermissionsPage() {
 
   async function resetUserPassword() {
     try {
-      await api.resetUserPassword(resetUser, resetPw, resetPw2);
+      await authApi.resetUserPassword(resetUser, resetPw, resetPw2);
       setResetPw("");
       setResetPw2("");
     } catch (e: any) {

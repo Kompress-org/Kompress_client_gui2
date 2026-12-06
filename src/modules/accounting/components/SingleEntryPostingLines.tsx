@@ -1,6 +1,6 @@
 import { amountOf, moneyIn, type Money } from "@/shared/utils/money";
 import { useEffect, useState } from "react";
-import { api } from "@/api/tauri";
+import { accountingApi } from "@/modules/accounting/api";
 import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -28,7 +28,7 @@ export function SingleEntryPostingLines({ lines, workspace, newObligation, onCha
   const accounting = workspace.accounting_currency;
   useEffect(() => {
     let current = true;
-    api.singleEntryUnclassified(lines, workspace.categories, accounting)
+    accountingApi.singleEntryUnclassified(lines, workspace.categories, accounting)
       .then(value => { if (current) setDifference(value); }, () => { if (current) setDifference(""); });
     return () => { current = false; };
   }, [lines, workspace.categories, accounting]);

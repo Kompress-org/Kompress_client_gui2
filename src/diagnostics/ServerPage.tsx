@@ -2,10 +2,10 @@ import { translate as uiMessage } from "../i18n";
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { api, type PgBackRestSettings } from "@/api/tauri";
+import { diagnosticsApi, type PgBackRestSettings } from "@/diagnostics/api";
 import { translate as tr, translateError, translateSystemMessage } from "@/i18n";
 import { canManage, canManageBackup, STRUCT_PROFILE, STRUCT_TABLE } from "@/auth/authz";
-import { useAuth } from "@/stores/app";
+import { useAuth } from "@/auth/store";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
@@ -276,7 +276,7 @@ export default function ServerPage() {
     setLoading(true);
     setError("");
     try {
-      setHealth(await api.getServerHealth());
+      setHealth(await diagnosticsApi.getServerHealth());
     } catch (cause) {
       setError(translateError(cause));
     } finally {
@@ -287,7 +287,7 @@ export default function ServerPage() {
   async function loadDatabases() {
     setDatabasesLoading(true);
     try {
-      const response = await api.listServerDatabases();
+      const response = await diagnosticsApi.listServerDatabases();
       setDatabaseMode(response.mode ?? "");
       setDatabases(Array.isArray(response.databases) ? response.databases : []);
     } catch (cause) {
@@ -302,7 +302,7 @@ export default function ServerPage() {
     setBusy(true);
     setError("");
     try {
-      await api.disablePgBackRest();
+      await diagnosticsApi.disablePgBackRest();
       setBackupSettings(null);
       await loadHealth();
     } catch (cause) {
@@ -315,7 +315,7 @@ export default function ServerPage() {
   async function loadServerDumps() {
     setServerDumpsLoading(true);
     try {
-      const response = await api.listServerDatabaseDumps();
+      const response = await diagnosticsApi.listServerDatabaseDumps();
       setServerDumps(Array.isArray(response) ? response : []);
     } catch (cause) {
       setError(translateError(cause));
@@ -330,7 +330,7 @@ export default function ServerPage() {
     setDatabaseBusy(name);
     setError("");
     try {
-      await api.createServerDatabase(name);
+      await diagnosticsApi.createServerDatabase(name);
       setNewDatabase("");
       await loadDatabases();
     } catch (cause) {
@@ -358,7 +358,7 @@ export default function ServerPage() {
     setDatabaseBusy(database.database_name);
     setError("");
     try {
-      await api.runServerDatabaseMigrations(database.database_name);
+      await diagnosticsApi.runServerDatabaseMigrations(database.database_name);
       await loadDatabases();
     } catch (cause) {
       setError(translateError(cause));
@@ -378,7 +378,7 @@ export default function ServerPage() {
     setRestoreMessage("");
     setError("");
     try {
-      await api.restoreServerDatabase(restoreDatabase, restoreDumpFile);
+      await diagnosticsApi.restoreServerDatabase(restoreDatabase, restoreDumpFile);
       setRestoreMessage(tr("server-restore-succeeded", { database: restoreDatabase }));
       setRestoreDumpFile("");
       setRestoreDatabase("");
@@ -408,7 +408,7 @@ export default function ServerPage() {
     setRestoreBusy(true);
     setRestoreMessage("");
     try {
-      const copied = await api.copyLocalDumpToServerDirectory(selected);
+      const copied = await diagnosticsApi.copyLocalDumpToServerDirectory(selected);
       await loadServerDumps();
       setRestoreDumpFile(copied.file_name);
       setRestoreMessage(tr("server-local-dump-copied", { file: copied.file_name }));
@@ -421,7 +421,7 @@ export default function ServerPage() {
 
   async function pollOperation(operationId: string, kind: BackupOperationKind, retries = 30) {
     try {
-      const next = await api.getBackupOperation(operationId);
+      const next = await diagnosticsApi.getBackupOperation(operationId);
       setOperation(next);
       if (next.status === 1) {
         pollTimer.current = window.setTimeout(() => void pollOperation(operationId, kind), 1000);
@@ -842,7 +842,7 @@ export default function ServerPage() {
                   </div>
                 ) : (
                   <Button disabled={!pgbackrestSettings || loading || busy || restoreBusy}
-                    onClick={() => pgbackrestSettings && void start(() => api.startPgBackRestSetup(pgbackrestSettings), tr("server-pgbackrest-confirm-setup"))}>
+                    onClick={() => pgbackrestSettings && void start(() => diagnosticsApi.startPgBackRestSetup(pgbackrestSettings), tr("server-pgbackrest-confirm-setup"))}>
                     {tr("server-pgbackrest-setup")}
                   </Button>
                 )}
@@ -862,28 +862,28 @@ export default function ServerPage() {
               <CardContent className="flex flex-wrap gap-2">
                 <Button
                   disabled={loading || !health?.pgbackrest_enabled || busy || restoreBusy}
-                  onClick={() => void start(() => api.startBackup("full"), tr("server-confirm-full"))}
+                  onClick={() => void start(() => diagnosticsApi.startBackup("full"), tr("server-confirm-full"))}
                 >
                   {tr("server-full-backup")}
                 </Button>
                 <Button
                   disabled={loading || !health?.pgbackrest_enabled || busy || restoreBusy}
                   variant="outline"
-                  onClick={() => void start(() => api.startBackup("diff"), tr("server-confirm-diff"))}
+                  onClick={() => void start(() => diagnosticsApi.startBackup("diff"), tr("server-confirm-diff"))}
                 >
                   {tr("server-diff-backup")}
                 </Button>
                 <Button
                   disabled={loading || !health?.pgbackrest_enabled || busy || restoreBusy}
                   variant="outline"
-                  onClick={() => void start(() => api.startBackup("incr"), tr("server-confirm-incr"))}
+                  onClick={() => void start(() => diagnosticsApi.startBackup("incr"), tr("server-confirm-incr"))}
                 >
                   {tr("server-incr-backup")}
                 </Button>
                 <Button
                   disabled={loading || !health?.pgbackrest_enabled || busy || restoreBusy}
                   variant="secondary"
-                  onClick={() => void start(api.startBackupCheck, tr("server-confirm-check"))}
+                  onClick={() => void start(diagnosticsApi.startBackupCheck, tr("server-confirm-check"))}
                 >
                   {tr("server-check-backup")}
                 </Button>
@@ -1039,7 +1039,7 @@ export default function ServerPage() {
               <CardContent>
                 <Button
                   disabled={busy || restoreBusy}
-                  onClick={() => void start(api.startDatabaseDump, tr("server-confirm-dump"))}
+                  onClick={() => void start(diagnosticsApi.startDatabaseDump, tr("server-confirm-dump"))}
                 >
                   {tr("server-create-dump")}
                 </Button>

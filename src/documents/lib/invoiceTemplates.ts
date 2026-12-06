@@ -1,4 +1,4 @@
-import type { InvoiceTemplateFormat, TextPdfLayout } from "@/api/tauri";
+import type { InvoiceTemplateFormat, TextPdfLayout } from "@/documents/api";
 export type InvoiceTemplateSummary = {
   format: InvoiceTemplateFormat;
   templateVersionId: string;

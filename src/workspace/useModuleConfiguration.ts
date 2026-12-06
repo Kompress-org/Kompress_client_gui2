@@ -1,14 +1,22 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { create } from "zustand";
-import { api } from "@/api/tauri";
+import { workspaceApi } from "@/workspace/api";
+import { tablesApi } from "@/tables/api";
+import { recordsApi } from "@/records/api";
 import { translateError } from "@/i18n";
 import { canManage, STRUCT_PROFILE } from "@/auth/authz";
 import { clearRecordPrefetch } from "@/records/lib/recordPrefetch";
 import { enabledModulesInTree, moduleScopeKey, validModuleScope, type ModuleConfiguration, type ModuleScope } from "@/modules/shared/modules";
 import { createWorkspaceCache, workspaceProfileNames, workspaceSharedProfile, type ProfileTree, type WorkspaceResource } from "@/workspace/workspaceCache";
-import { useAuth, useConnection, useWorkspace } from "@/stores/app";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
+import { useWorkspace } from "@/workspace/store";
 
-const workspaceCache = createWorkspaceCache(api);
+const workspaceCache = createWorkspaceCache({
+  ...workspaceApi,
+  ...tablesApi,
+  ...recordsApi,
+});
 let workspaceScope: string | null = null;
 let unsubscribeProfileTree: (() => void) | undefined;
 
@@ -96,7 +104,7 @@ export function useModuleConfiguration(scope: ModuleScope) {
   useEffect(() => {
     if (!canInspect || !valid) return;
     let cancelled = false;
-    void api.getModuleConfiguration(scope).then((configuration) => {
+    void workspaceApi.getModuleConfiguration(scope).then((configuration) => {
       if (moduleScopeKey(configuration.scope) !== moduleScopeKey(scope)) throw new Error("Server returned a different module scope");
       if (!cancelled) setState({ key, configuration, error: "" });
     }).catch((error) => {

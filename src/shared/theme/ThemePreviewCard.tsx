@@ -1,6 +1,6 @@
 import { translate as tr } from "@/i18n";
 import { useEffect, useState } from "react";
-import { api } from "@/api/tauri";
+import { diagnosticsApi } from "@/diagnostics/api";
 import { themeSwatches, type ThemeSwatches } from "@/shared/theme/theme";
 import { Check } from "lucide-react";
 import { cn } from "@/shared/utils/utils";
@@ -27,7 +27,7 @@ export function ThemePreviewCard({
   useEffect(() => {
     let cancelled = false;
     setPreview({ id, status: "loading" });
-    api.resolveTheme(id).then((theme) => {
+    diagnosticsApi.resolveTheme(id).then((theme) => {
       if (!cancelled) setPreview({ id, status: "ready", swatches: themeSwatches(theme.variables) });
     }).catch(() => {
       if (!cancelled) setPreview({ id, status: "error" });

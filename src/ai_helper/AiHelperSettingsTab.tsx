@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { api, type AiHelperConfig, type AiProviderKind, type AiProviderPreset, type ConnectionTestResult, type ModelInfo } from "@/api/tauri";
+import { aiHelperApi, type AiHelperConfig, type AiProviderKind, type AiProviderPreset, type ConnectionTestResult, type ModelInfo } from "@/ai_helper/api";
 import { translateError, useTranslation } from "@/i18n";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Badge } from "@/shared/ui/badge";
@@ -32,7 +32,7 @@ export function AiHelperSettingsTab() {
 
   useEffect(() => {
     let current = true;
-    Promise.all([api.aiHelperGetConfig(), api.aiHelperPresets()]).then(([view, list]) => {
+    Promise.all([aiHelperApi.aiHelperGetConfig(), aiHelperApi.aiHelperPresets()]).then(([view, list]) => {
       if (!current) return;
       providerRef.current = view.config.provider;
       setPresets(list);
@@ -66,7 +66,7 @@ export function AiHelperSettingsTab() {
     setModels([]);
     setTest(null);
     setHasKey(false);
-    api.aiHelperProviderKeyStatus(provider)
+    aiHelperApi.aiHelperProviderKeyStatus(provider)
       .then((saved) => { if (providerRef.current === provider) setHasKey(saved); })
       .catch(() => undefined);
   };
@@ -82,7 +82,7 @@ export function AiHelperSettingsTab() {
   const save = async () => {
     setBusy("save");
     try {
-      applyView(await api.aiHelperSaveConfig(draft, apiKey || null, false));
+      applyView(await aiHelperApi.aiHelperSaveConfig(draft, apiKey || null, false));
       toast.success(t("ai-helper-saved"));
     } catch (error) {
       toast.error(translateError(error));
@@ -92,7 +92,7 @@ export function AiHelperSettingsTab() {
   const removeKey = async () => {
     setBusy("key");
     try {
-      await api.aiHelperDeleteApiKey(draft.provider);
+      await aiHelperApi.aiHelperDeleteApiKey(draft.provider);
       setHasKey(false);
       setApiKey("");
       setTest(null);
@@ -107,7 +107,7 @@ export function AiHelperSettingsTab() {
     setBusy("test");
     setTest(null);
     try {
-      setTest({ result: await api.aiHelperTestConnection(draft, apiKey || null) });
+      setTest({ result: await aiHelperApi.aiHelperTestConnection(draft, apiKey || null) });
     } catch (error) {
       setTest({ error: translateError(error) });
     } finally { setBusy(""); }
@@ -116,7 +116,7 @@ export function AiHelperSettingsTab() {
   const fetchModels = async () => {
     setBusy("models");
     try {
-      const list = await api.aiHelperListModels(draft, apiKey || null);
+      const list = await aiHelperApi.aiHelperListModels(draft, apiKey || null);
       setModels(list);
       if (list.length === 0) toast.info(t("ai-helper-no-models"));
     } catch (error) {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, DEFAULT_TEXT_PDF_LAYOUT, type TextPdfLayout, type InvoiceTemplateFormat, type TextTemplateOutline } from "@/api/tauri";
-import { useWorkspace } from "@/stores/app";
+import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type TextPdfLayout, type InvoiceTemplateFormat, type TextTemplateOutline } from "@/documents/api";
+import { tablesApi } from "@/tables/api";
+import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError } from "@/i18n";
 import { moduleAllowsFieldType, moduleScope } from "@/modules/shared/modules";
 import { useModuleConfiguration, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
@@ -123,7 +124,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
     let cancelled = false;
     if (!pdfLayoutOpen || documentFormat !== "text" || mode === "published") return;
     // A template that does not render yet shows its problem in the editor.
-    api.renderTextInvoice(templateSource, templateSampleJson).then((text) => { if (!cancelled) setPdfPreviewText(text); }, () => {});
+    documentsApi.renderTextInvoice(templateSource, templateSampleJson).then((text) => { if (!cancelled) setPdfPreviewText(text); }, () => {});
     return () => { cancelled = true; };
   }, [pdfLayoutOpen, templateSource, templateSampleJson, documentFormat, mode]);
 
@@ -138,8 +139,8 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
     setTemplateCatalogueError("");
     try {
       const [catalogue, enabled] = await Promise.all([
-        api.listDocumentTemplates(documentFormat, ""),
-        api.listEnabledDocumentTemplates(profile),
+        documentsApi.listDocumentTemplates(documentFormat, ""),
+        documentsApi.listEnabledDocumentTemplates(profile),
       ]);
       setTemplateCatalogue(invoiceTemplatesFromResponse(catalogue));
       setEnabledTemplateNames(new Set(invoiceTemplatesFromResponse(enabled).map((template) => template.templateName.toLocaleLowerCase())));
@@ -153,7 +154,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
   async function reviewPublishedTemplate(template: InvoiceTemplateSummary) {
     setBusy(true); setError(""); setOk("");
     try {
-      const fieldPaths = await api.parseInvoiceTemplateContract(template.sourceCode, template.format);
+      const fieldPaths = await documentsApi.parseInvoiceTemplateContract(template.sourceCode, template.format);
       setTemplateMapping({ fieldPaths, templateVersionId: template.templateVersionId, versionLabel: `v${template.version}`, templateName: template.templateName, inputTableName: template.inputTableName, candidate: false });
     } catch (cause: any) { setError(translateError(cause)); } finally { setBusy(false); }
   }
@@ -164,8 +165,8 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
       const selected = await open({ filters: [documentFormat === "text" ? { name: "Text", extensions: ["txt"] } : { name: "Typst", extensions: ["typ"] }] });
       if (typeof selected !== "string") return;
       setBusy(true); setError(""); setOk("");
-      const source = String(await api.renderTemplate(selected));
-      const fieldPaths = documentFormat === "text" ? [] : await api.parseInvoiceTemplateContract(source, documentFormat);
+      const source = String(await documentsApi.renderTemplate(selected));
+      const fieldPaths = documentFormat === "text" ? [] : await documentsApi.parseInvoiceTemplateContract(source, documentFormat);
       const filename = selected.split(/[\\/]/).at(-1)?.replace(/\.(typ|txt)$/i, "") ?? "invoice";
       const suggestedName = filename.toLocaleLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "") || "invoice";
       setTemplatePath(selected);
@@ -203,9 +204,9 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
     }
     let compilerVersion = "";
     if (documentFormat === "text") {
-      setTemplatePreviewText(await api.renderTextInvoice(templateSource, JSON.stringify(sample)));
+      setTemplatePreviewText(await documentsApi.renderTextInvoice(templateSource, JSON.stringify(sample)));
     } else {
-      const rendered = await api.renderInvoicePdf(templateSource, JSON.stringify(sample));
+      const rendered = await documentsApi.renderInvoicePdf(templateSource, JSON.stringify(sample));
       const bytes = Uint8Array.from(rendered.pdf);
       const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
       setTemplatePreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return url; });
@@ -214,7 +215,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
       setTemplatePreviewCompiler(compilerVersion);
       setTemplateCompilerVersion(compilerVersion);
     }
-    const fieldPaths = await api.parseInvoiceTemplateContract(templateSource, documentFormat);
+    const fieldPaths = await documentsApi.parseInvoiceTemplateContract(templateSource, documentFormat);
     return { format: documentFormat, source: templateSource, compilerVersion, fieldPaths, signature: `${documentFormat}\n${templateName.trim().toLocaleLowerCase()}\n${templateTable.trim().toLocaleLowerCase()}\n${compilerVersion}\n${JSON.stringify(sample)}\n${templateSource}\n${JSON.stringify(changedPdfLayout)}` };
   }
 
@@ -243,12 +244,12 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
         if (isInvoiceTemplateEnabled(templateMapping.templateName)) throw new Error(tr("invoice-mapping-already-enabled"));
         const candidate = await preflightInvoiceTemplate();
         if (candidate.signature !== reviewedTemplateSignature) throw new Error(tr("invoice-template-review-required"));
-        const registered: any = await api.registerInvoiceTemplate(templateName.trim(), templateTable.trim(), candidate.source, candidate.compilerVersion, candidate.format, candidate.format === "text" ? changedPdfLayout : undefined);
+        const registered: any = await documentsApi.registerInvoiceTemplate(templateName.trim(), templateTable.trim(), candidate.source, candidate.compilerVersion, candidate.format, candidate.format === "text" ? changedPdfLayout : undefined);
         const version = registered.template_version ?? registered.templateVersion;
         versionId = String(version?.id ?? version?.template_version_id ?? version?.templateVersionId ?? "");
       }
       if (!versionId || !/^\d+$/.test(versionId) || versionId === "0") throw new Error(tr("print-invoice-template-version-missing"));
-      const response: any = await api.applyInvoiceTemplateTable(profile, templateMapping.templateName, versionId, mapping.tables, mapping.fieldBindings);
+      const response: any = await documentsApi.applyInvoiceTemplateTable(profile, templateMapping.templateName, versionId, mapping.tables, mapping.fieldBindings);
       if (!response.success) throw new Error(tr("msg-the-template-was-refused"));
       session?.invalidateAll();
       useWorkspace.getState().bumpSchemaRevision();
@@ -279,7 +280,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
     let cancelled = false;
     const isCurrent = () => !cancelled && session.isCurrent();
     setBusy(true); setError("");
-    void Promise.all([session.profileDetails(profile).fetch(), api.listColumnTypes(), session.tableCatalog(profile).fetch()]).then(([details, types, catalog]) => {
+    void Promise.all([session.profileDetails(profile).fetch(), tablesApi.listColumnTypes(), session.tableCatalog(profile).fetch()]).then(([details, types, catalog]) => {
       if (!isCurrent()) return;
       const typeList: any[] = types.column_types ?? types.columnTypes ?? types ?? [];
       const typeMeta: Record<string, any> = {};
@@ -329,7 +330,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
   }, [profile, documentFormat]);
 
   useEffect(() => {
-    api.getTypstStatus().then((status) => {
+    documentsApi.getTypstStatus().then((status) => {
       setTypstStatus(status);
       if (status.available) setTemplateCompilerVersion((current) => current || status.version.replace(/^typst\s+/i, ""));
     }).catch(() => setTypstStatus(null));

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createReachabilityCheck, createConnectionOpener, deviceSessionStatus, openSavedConnection, switchSavedConnection } from "./workflow.ts";
 import { beginRequest, isSwitching, currentGeneration } from "./context.ts";
 import type { Connection, ConnectReply } from "./api.ts";
-import type { AuthSession } from "../api/tauri.ts";
+import type { AuthSession } from "../shared/api/transport.ts";
 
 const connection: Connection = { id: "office", name: "Office", endpoint: "https://office", server_id: "server", last_connected_at: null, remembered_username: null, managed: false };
 const session: AuthSession = { user_id: "user", username: "accountant", role: "accountant", permissions_len: 0, timezone: "UTC", phone_country: "SK", server_id: "server", requires_security_setup: false };

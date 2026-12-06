@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { api } from "@/api/tauri";
+import { eshopApi } from "@/modules/eshop/api";
 
 let availability: Promise<boolean> | null = null;
 
 function customEshopAvailability() {
-  availability ??= api.customEshopEnabled().catch(() => false);
+  availability ??= eshopApi.customEshopEnabled().catch(() => false);
   return availability;
 }
 

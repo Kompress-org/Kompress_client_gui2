@@ -1,7 +1,4 @@
-import type {
-  ColumnCarryRule, ColumnInfo, ColumnLedgerEffectOperation, ColumnOriginKind, ColumnValidationRules,
-  LedgerSourceInfo, LedgerTargetInfo, ScriptInputKind, SourceScriptInfo,
-} from "@/api/tauri";
+import type { ColumnCarryRule, ColumnInfo, ColumnLedgerEffectOperation, ColumnOriginKind, ColumnValidationRules, LedgerSourceInfo, LedgerTargetInfo, ScriptInputKind, SourceScriptInfo } from "@/tables/api";
 import { translate as tr } from "@/i18n";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import { carryFieldsFor, type EffectiveCarryRules } from "../../tables/lib/carryMappings.ts";

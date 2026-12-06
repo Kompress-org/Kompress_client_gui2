@@ -2,7 +2,7 @@ import { PageLayout } from "@/shared/layout/PageLayout";
 import { moneyRoundingLabel, parseMoneyRounding } from "@/shared/utils/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { reportingApi } from "@/reporting/api";
 import { cellText } from "@/reporting/lib/contracts";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -164,7 +164,7 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
     setCatalogBusy(true);
     setError("");
     try {
-      const res = await api.getAnalyticsCatalog(profile);
+      const res = await reportingApi.getAnalyticsCatalog(profile);
       const view = catalogViewFromResponse(res);
       setCatalog(view.tables);
       setLlmContext(view.llmContext);
@@ -178,7 +178,7 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
     setError("");
     setChartError("");
     try {
-      const res = await api.executeQuery(profile, sql, Number(maxRows));
+      const res = await reportingApi.executeQuery(profile, sql, Number(maxRows));
       const cols = res.columns.map((column) => column.name);
       setColumns(cols);
       setRows(res.rows.map((row) => row.map(cellText)));

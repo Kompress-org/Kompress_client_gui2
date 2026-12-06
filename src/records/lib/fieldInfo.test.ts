@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadSource } from "../../shared/test/loadSource.ts";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
-import type { ColumnInfo, ColumnValidationRules, ScriptInputKind } from "../../api/tauri.ts";
+import type { ColumnInfo, ColumnValidationRules, ScriptInputKind } from "../../tables/api.ts";
 import type { FieldDefinition } from "./state.ts";
 import type { FieldFilterCategory, FieldOriginKind } from "./fieldInfo.ts";
 

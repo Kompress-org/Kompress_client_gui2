@@ -1,6 +1,6 @@
 import { useCallback, type SetStateAction } from "react";
 import { create } from "zustand";
-import type { ImportDateFormat, ImportInspection, ImportLinkMatch, ImportPreview, ImportProgress, ImportRowOrder } from "../api/tauri";
+import type { ImportDateFormat, ImportInspection, ImportLinkMatch, ImportPreview, ImportProgress, ImportRowOrder } from "./api";
 
 type ImportDraft = {
   profile: string;

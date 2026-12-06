@@ -6,7 +6,7 @@ import { CircleAlert, LoaderCircle, Plus, Table2, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer } from "@/shared/utils/unsaved";
 import { recordTabCanClose, recordTabStatus } from "@/records/lib/recordTabStatus";
-import { useWorkspace, type RecordBuffer } from "@/stores/app";
+import { useWorkspace, type RecordBuffer } from "@/workspace/store";
 import type { KeptEdits } from "@/records/buffers";
 import { sameRow } from "@/records/lib/rowKey";
 import { Button } from "@/shared/ui/button";

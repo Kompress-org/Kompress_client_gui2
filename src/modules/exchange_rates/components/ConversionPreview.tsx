@@ -1,6 +1,6 @@
 import { formatTemporal, isCanonicalDate } from "@/shared/temporal/temporal";
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { exchangeRatesApi } from "@/modules/exchange_rates/api";
 import { translate as tr, translateError } from "@/i18n";
 import { defaultRateSelection, exchangeRateSelection, type ConversionPreviewResult } from "@/modules/exchange_rates/currencyConversion";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
@@ -39,7 +39,7 @@ function ProfileConversionPreview({ profile }: { profile: string }) {
       if (!/^-?\d+(?:\.\d+)?$/.test(amount.trim()) || !/^[A-Z]{3}$/.test(currency) || !isCanonicalDate(basisDate)) {
         throw new Error("conversion-preview-input-required");
       }
-      const response = await api.previewConversion({
+      const response = await exchangeRatesApi.previewConversion({
         profile_name: profile, original: { amount: amount.trim(), currency },
         conversion_basis_date: basisDate, exchange_rate_selection: exchangeRateSelection(selection),
       });

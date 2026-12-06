@@ -1,95 +1,14 @@
+import { create } from "zustand";
 import type { AccountingRecordContext } from "@/modules/accounting/lib/accountingWorkspace";
 import { buffersApi, type BuffersSnapshot, type KeptEdits, type RecordBufferView, type RecordTab } from "@/records/buffers";
 import { sameRow, type RowKey } from "@/records/lib/rowKey";
 import { showErrorDialog } from "@/shared/utils/errorDialog";
 import type { CarryFields, EffectiveCarryRules } from "@/tables/lib/carryMappings";
 import type { FormFilter } from "@/records/lib/state";
-import { create } from "zustand";
-import type { Connection } from "@/connection_management/api";
 import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId } from "@/records/lib/openExactRecord";
 import { parseRecentRecords, reconcileRecentRecords, rememberRecentRecord } from "@/records/lib/recentRecords";
 
-type ConnectionState = {
-  endpoint: string;
-  status: "connecting" | "ready" | "error" | "choose";
-  active: Connection | null;
-  sessionError: string;
-  error: string;
-  identityChange: { connectionId: string; expected: string; actual: string; endpoint: string } | null;
-  busy: boolean;
-  setEndpoint: (v: string) => void;
-  setStatus: (s: ConnectionState["status"], error?: string) => void;
-  setBusy: (b: boolean) => void;
-  setActive: (connection: Connection | null) => void;
-  setSessionError: (message: string) => void;
-  setIdentityChange: (change: ConnectionState["identityChange"]) => void;
-};
-
-export const useConnection = create<ConnectionState>((set) => ({
-  endpoint: "",
-  active: null,
-  sessionError: "",
-  status: "connecting",
-  error: "",
-  identityChange: null,
-  busy: false,
-  setEndpoint: (endpoint) => set({ endpoint }),
-  setStatus: (status, error = "") => set({ status, error }),
-  setBusy: (busy) => set({ busy }),
-  setActive: (active) => set({ active, endpoint: active?.endpoint ?? "" }),
-  setSessionError: (sessionError) => set({ sessionError }),
-  setIdentityChange: (identityChange) => set({ identityChange }),
-}));
-
-export type Permission = { object: string; action: string };
-
-type AuthState = {
-  authenticated: boolean;
-  requiresSecuritySetup: boolean;
-  setRequiresSecuritySetup: (required: boolean) => void;
-  enrollmentCodes: string[];
-  setEnrollmentCodes: (codes: string[]) => void;
-  serverId: string;
-  userId: string;
-  username: string;
-  role: string;
-  timezone: string;
-  phoneCountry: string;
-  permissions: Permission[];
-  busy: boolean;
-  statusMessage: string;
-  setAuthenticated: (v: boolean) => void;
-  setUser: (u: string, r: string, timezone?: string, phoneCountry?: string, serverId?: string, userId?: string) => void;
-  setPermissions: (p: Permission[]) => void;
-  setBusy: (b: boolean) => void;
-  setStatus: (s: string) => void;
-  clear: () => void;
-};
-
-export const useAuth = create<AuthState>((set) => ({
-  authenticated: false,
-  requiresSecuritySetup: false,
-  setRequiresSecuritySetup: (requiresSecuritySetup) => set({ requiresSecuritySetup }),
-  enrollmentCodes: [],
-  setEnrollmentCodes: (enrollmentCodes) => set({ enrollmentCodes }),
-  serverId: "",
-  userId: "",
-  username: "",
-  role: "",
-  timezone: "",
-  phoneCountry: "",
-  permissions: [],
-  busy: false,
-  statusMessage: "",
-  setAuthenticated: (authenticated) => set({ authenticated }),
-  setUser: (username, role, timezone = "", phoneCountry = "", serverId = "", userId = "") => set({ username, role, timezone, phoneCountry, serverId, userId }),
-  setPermissions: (permissions) => set({ permissions }),
-  setBusy: (busy) => set({ busy }),
-  setStatus: (statusMessage) => set({ statusMessage }),
-  clear: () => set({ authenticated: false, requiresSecuritySetup: false, enrollmentCodes: [], serverId: "", userId: "", username: "", role: "", timezone: "", phoneCountry: "", permissions: [] }),
-}));
-
-type CarryRulesUpdate = {
+export type CarryRulesUpdate = {
   serverId: string;
   userId: string;
   profile: string;
@@ -99,7 +18,7 @@ type CarryRulesUpdate = {
 
 export const useCarryRulesUpdate = create<{ latest: CarryRulesUpdate | null }>(() => ({ latest: null }));
 
-type WorkspaceState = {
+export type WorkspaceState = {
   profiles: string[];
   selectedProfile: string;
   tables: any[];
@@ -444,38 +363,4 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     if (remembered?.profile === profile && remembered.table === table) wsPersistRecord(null);
     set((state) => state.lastRecord?.profile === profile && state.lastRecord.table === table ? { lastRecord: null } : {});
   },
-}));
-
-type UiState = {
-  sidebarCollapsed: boolean;
-  route: string;
-  busy: boolean;
-  toggleSidebar: () => void;
-  setRoute: (r: string) => void;
-  setBusy: (b: boolean) => void;
-};
-
-const SIDEBAR_KEY = "ui:sidebarCollapsed";
-function initialSidebarCollapsed(): boolean {
-  try {
-    const raw = localStorage.getItem(SIDEBAR_KEY);
-    if (raw !== null) return raw === "true";
-  } catch {}
-  return false;
-}
-
-export const useUi = create<UiState>((set) => ({
-  sidebarCollapsed: initialSidebarCollapsed(),
-  route: "home",
-  busy: false,
-  toggleSidebar: () =>
-    set((s) => {
-      const next = !s.sidebarCollapsed;
-      try {
-        localStorage.setItem(SIDEBAR_KEY, String(next));
-      } catch {}
-      return { sidebarCollapsed: next };
-    }),
-  setRoute: (route) => set({ route }),
-  setBusy: (busy) => set({ busy }),
 }));

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import { translate as tr } from "@/i18n";
-import { useWorkspace } from "@/stores/app";
+import { useWorkspace } from "@/workspace/store";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { formatLocalDateTime, formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { ManualPricePolicy, MissingPricePolicy, PriceOrigin, PricingChoiceKind, PricingFieldRole, PricingOutcome,

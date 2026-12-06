@@ -1,6 +1,7 @@
 import { translateSystemMessage } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { bankReconciliationApi } from "@/modules/bank_reconciliation/api";
+import { accountingApi } from "@/modules/accounting/api";
 import { translate as tr, translateError } from "@/i18n";
 import { formatTemporal } from "@/shared/temporal/temporal";
 import { SourceKind, EntryState, MatchState, MatchPurpose, candidateKey, selectedAllocations,
@@ -33,7 +34,7 @@ export function BankTransactionReview({ profile, item, binding, tables, issues, 
     if (searching || busy) return;
     setSearching(true); setError("");
     try {
-      const result = await api.bankSuggestMatches(profile, item.entry.id, kind, queries[kind] ?? "");
+      const result = await bankReconciliationApi.bankSuggestMatches(profile, item.entry.id, kind, queries[kind] ?? "");
       if (!alive.current) return;
       setCandidates((previous) => {
         const merged = new Map((previous[kind] ?? []).filter((candidate) => !!amounts[candidateKey(candidate.record)]).map((candidate) => [candidateKey(candidate.record), candidate]));
@@ -87,7 +88,7 @@ export function BankTransactionReview({ profile, item, binding, tables, issues, 
                 {!linked && <input type="checkbox" aria-label={`${tr("bank-select")} ${candidate.reference || candidate.record.row_id}`} checked={!!amounts[key]} onChange={(event) => {
                   setDirty(true);
                   if (!event.target.checked) return setAmounts((amounts) => ({ ...amounts, [key]: "" }));
-                  api.moneyMinimum(item.entry.amount.currency, group.remaining_amount.amount, candidate.remaining_amount.amount)
+                  accountingApi.moneyMinimum(item.entry.amount.currency, group.remaining_amount.amount, candidate.remaining_amount.amount)
                     .then((amount) => { if (alive.current) setAmounts((amounts) => ({ ...amounts, [key]: amount })); },
                       (error) => { if (alive.current) setError(translateError(error)); });
                 }} />}

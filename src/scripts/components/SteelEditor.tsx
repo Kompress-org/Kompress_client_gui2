@@ -10,7 +10,7 @@ import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
 import { lintGutter } from "@codemirror/lint";
 import { LSPClient, serverCompletionSource, hoverTooltips, signatureHelp, serverDiagnostics } from "@codemirror/lsp-client";
 import { Maximize2, Minimize2 } from "lucide-react";
-import { api } from "@/api/tauri";
+import { scriptsApi } from "@/scripts/api";
 import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { completeSteelReference } from "@/scripts/lib/steelReferences";
@@ -101,7 +101,7 @@ export function SteelEditor(props: SteelEditorProps) {
       if (/comment|string/i.test(token.name)) return null;
       const current = latest.current;
       try {
-        const items = await completeSteelReference(context.state.doc.toString(), context.pos, current, api.completeLogicReferences, (table) => { if (!context.aborted && !disposed) current.onReferenceTableRequested?.(table); });
+        const items = await completeSteelReference(context.state.doc.toString(), context.pos, current, scriptsApi.completeLogicReferences, (table) => { if (!context.aborted && !disposed) current.onReferenceTableRequested?.(table); });
         if (context.aborted) return null;
         if (items !== undefined) {
           if (!items.length) return null;

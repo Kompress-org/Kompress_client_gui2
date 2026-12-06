@@ -12,9 +12,14 @@ import { Toolbar, ToolbarField } from "@/shared/layout/Toolbar";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { api } from "@/api/tauri";
+import { diagnosticsApi } from "@/diagnostics/api";
+import { tablesApi } from "@/tables/api";
+import { connectionsApi } from "@/connection_management/api";
+import { authApi } from "@/auth/api";
 import { invalidateRecordNavigation } from "@/records/lib/recordPrefetch";
-import { useAuth, useConnection, useWorkspace } from "@/stores/app";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
+import { useWorkspace } from "@/workspace/store";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -68,7 +73,7 @@ function sameSettings(left: SettingsDraft, right: SettingsDraft) {
 }
 
 function applyThemeId(theme: string) {
-  return loadTheme(theme, api.resolveTheme).then((result) => {
+  return loadTheme(theme, diagnosticsApi.resolveTheme).then((result) => {
     if (result.status === "failed") showErrorDialog(translateError(result.error));
     return result;
   });
@@ -100,7 +105,7 @@ function storeSessionDraft(draft: SettingsDraft | null) {
 
 async function writeSettings(candidate: SettingsDraft) {
   const snapshot = { ...candidate, endpoint: useConnection.getState().endpoint };
-  await api.saveSettings({
+  await diagnosticsApi.saveSettings({
     "colors.theme": snapshot.theme,
     "gui.font_family": snapshot.fontFamily,
     "gui.font_size": snapshot.fontSize,
@@ -159,7 +164,7 @@ export default function SettingsPage() {
     let cancelled = false;
     setRecordSettingsBusy(true);
     setRecordSettingsError("");
-    api.getRecordNavigation(lookupPath)
+    tablesApi.getRecordNavigation(lookupPath)
       .then((config) => {
         if (cancelled) return;
         setRecordGlobalMode(config.global);
@@ -175,10 +180,10 @@ export default function SettingsPage() {
     setRecordSettingsBusy(true);
     setRecordSettingsError("");
     try {
-      await api.setDefaultRecordNavigation(mode);
+      await tablesApi.setDefaultRecordNavigation(mode);
       invalidateRecordNavigation();
       setRecordGlobalMode(mode);
-      const config = recordPath ? await api.getRecordNavigation(recordPath) : null;
+      const config = recordPath ? await tablesApi.getRecordNavigation(recordPath) : null;
       if (config) {
         setRecordTableMode(config.table_override ?? "inherit");
         setRecordEffectiveMode(config.effective);
@@ -196,7 +201,7 @@ export default function SettingsPage() {
     setRecordSettingsBusy(true);
     setRecordSettingsError("");
     try {
-      const config = await api.setRecordNavigation(recordPath, mode);
+      const config = await tablesApi.setRecordNavigation(recordPath, mode);
       invalidateRecordNavigation();
       setRecordGlobalMode(config.global);
       setRecordTableMode(config.table_override ?? "inherit");
@@ -214,9 +219,9 @@ export default function SettingsPage() {
     let cancelled = false;
     setSettingsLoadError("");
     Promise.all([
-      api.getSettings(),
-      api.getEndpoint().catch(() => conn.endpoint),
-      api.listThemes().catch(() => ["ayu_dark", "ayu_light", "catppuccin_mocha"]),
+      diagnosticsApi.getSettings(),
+      connectionsApi.getEndpoint().catch(() => conn.endpoint),
+      diagnosticsApi.listThemes().catch(() => ["ayu_dark", "ayu_light", "catppuccin_mocha"]),
     ]).then(([settings, runtimeEndpoint, availableThemes]) => {
       if (cancelled) return;
       setConfigIssues({ path: settings.config_path, issues: settings.issues });
@@ -264,7 +269,7 @@ export default function SettingsPage() {
         duration: Infinity,
         action: {
           label: tr("theme-keep-preview-action"),
-          onClick: () => void api.saveSettings({ "colors.theme": theme })
+          onClick: () => void diagnosticsApi.saveSettings({ "colors.theme": theme })
             .then(() => {
               try { localStorage.setItem("app:theme", theme); } catch {}
               storeSessionDraft(sameSettings(sessionDraft, { ...savedRef.current, theme }) ? null : sessionDraft);
@@ -392,7 +397,7 @@ export default function SettingsPage() {
     setPwError("");
     setPwOk("");
     try {
-      await api.changePassword(pwCurrent, pwNext, pwConfirm);
+      await authApi.changePassword(pwCurrent, pwNext, pwConfirm);
       setPwOk(tr("msg-password-changed"));
       setPwCurrent("");
       setPwNext("");
@@ -589,7 +594,7 @@ export default function SettingsPage() {
                 <Label className="flex items-center gap-1.5">{tr("keybindings-preset")}<Hint id="keybindings-preset-help" /></Label>
                 <Select value={keybindings?.preset ?? "vscode"} disabled={!loaded || presetSaving} onValueChange={(value) => {
                   setPresetSaving(true);
-                  void api.saveSettings({ "editor.keybinding_mode": value as KeybindingsSettings["preset"] })
+                  void diagnosticsApi.saveSettings({ "editor.keybinding_mode": value as KeybindingsSettings["preset"] })
                     .catch((error: unknown) => showErrorDialog(translateError(error), tr("msg-settings-were-not-saved")))
                     .finally(() => setPresetSaving(false));
                 }}>
@@ -758,7 +763,7 @@ export default function SettingsPage() {
                 className="max-sm:min-h-11 max-sm:w-full"
                 onClick={async () => {
                   if (!await confirmDiscardWorkspaceChanges()) return;
-                  await api.logout();
+                  await authApi.logout();
                   auth.clear();
                   ws.clearRecordBuffers();
                   nav("/login", { replace: true });

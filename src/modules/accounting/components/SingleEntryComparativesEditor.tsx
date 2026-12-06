@@ -1,6 +1,6 @@
 import { amountOf, moneyIn } from "@/shared/utils/money";
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { accountingApi } from "@/modules/accounting/api";
 import { translate as tr, translateError } from "@/i18n";
 import * as book from "@/modules/accounting/lib/singleEntryAccounting";
 import { comparativeLines, importedComparatives, preparedComparatives } from "@/modules/accounting/lib/singleEntryDrafts";
@@ -33,7 +33,7 @@ export function SingleEntryComparativesEditor({ profile, profiles, period, curre
     if (!value) { setLoading(false); return; }
     setLoading(true);
     try {
-      const workspace = await api.singleEntryGetWorkspace({ profile_name: value, period_id: "" });
+      const workspace = await accountingApi.singleEntryGetWorkspace({ profile_name: value, period_id: "" });
       if (request !== sequence.current) return;
       const closed = workspace.periods.filter(value => value.state === book.PeriodState.Closed);
       setPeriods(closed); setSourcePeriod(closed.at(-1)?.id ?? "");
@@ -48,7 +48,7 @@ export function SingleEntryComparativesEditor({ profile, profiles, period, curre
     const request = ++sequence.current;
     setLoading(true); setError("");
     try {
-      const statement = await api.singleEntryGetStatements({ profile_name: sourceProfile, period_id: sourcePeriod });
+      const statement = await accountingApi.singleEntryGetStatements({ profile_name: sourceProfile, period_id: sourcePeriod });
       if (request !== sequence.current) return;
       const imported = importedComparatives(draft, statement, sourceProfile, lines, currency);
       setDraft(imported); setAmounts(Object.fromEntries(imported.balances.map(line => [line.line_id, amountOf(line.amount_accounting)]))); setDirty(true);
@@ -61,7 +61,7 @@ export function SingleEntryComparativesEditor({ profile, profiles, period, curre
   }
   return <form className="space-y-3 rounded border p-4" data-dirty={dirty ? "true" : undefined} onSubmit={event => {
     event.preventDefault();
-    void onSave(() => api.singleEntrySaveComparatives({ profile_name: profile, comparatives: preparedComparatives({ ...draft, balances: comparativeLines(lines).map(line => ({ line_id: line.id, label: line.label, total: false,
+    void onSave(() => accountingApi.singleEntrySaveComparatives({ profile_name: profile, comparatives: preparedComparatives({ ...draft, balances: comparativeLines(lines).map(line => ({ line_id: line.id, label: line.label, total: false,
       amount_accounting: moneyIn(amount(line), currency), previous_amount_accounting: null, form_row: line.form_row })) }, lines, currency) }));
   }}>
     <h2 className="flex items-center gap-1.5 font-semibold">{tr("single-entry-comparatives")}<Hint id="single-entry-comparatives-help" /></h2>

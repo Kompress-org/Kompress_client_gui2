@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
-import { api } from "@/api/tauri";
-import { useAuth, useConnection, useWorkspace } from "@/stores/app";
+import { einvoicingApi } from "@/modules/einvoicing/api";
+import { workspaceApi } from "@/workspace/api";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
+import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { invalidateModuleConfiguration, useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { moduleScope } from "@/modules/shared/modules";
@@ -57,25 +60,25 @@ function EinvoicingScope({ profile }: { profile: string }) {
     finally { if (alive.current) setBusy(false); }
   }
   async function load() {
-    const [presets, formats, mappings, channels, providers] = await Promise.all([api.einvoicingPresets(), api.einvoicingFormats(), api.xmlMappings(profile), api.einvoicingChannels(profile), api.einvoicingProviders()]);
+    const [presets, formats, mappings, channels, providers] = await Promise.all([einvoicingApi.einvoicingPresets(), einvoicingApi.einvoicingFormats(), einvoicingApi.xmlMappings(profile), einvoicingApi.einvoicingChannels(profile), einvoicingApi.einvoicingProviders()]);
     if (!alive.current) return;
     setPresets(presets); setFormats(formats); setMappings(mappings); setChannels(channels); setProviders(providers);
     setChannel(current => current || channels[0]?.name || "");
   }
   useEffect(() => { if (profile && !blocked) void run(load); }, [profile, blocked, modules.revision]);
-  useEffect(() => { if (profile && !blocked && channel) void api.einvoicingDeliveries(profile, channel).then(value => { if (alive.current) setDeliveries(value); }).catch(() => {}); }, [profile, blocked, channel]);
+  useEffect(() => { if (profile && !blocked && channel) void einvoicingApi.einvoicingDeliveries(profile, channel).then(value => { if (alive.current) setDeliveries(value); }).catch(() => {}); }, [profile, blocked, channel]);
   const selected = channels.find(item => item.name === channel);
   const receives = selected?.protocol === Protocol.SapiSk;
   useEffect(() => {
     setReceived([]); setOlderBefore(0); setOpenedXml("");
-    if (profile && !blocked && channel && receives) void api.einvoicingReceived(profile, channel).then(page => { if (alive.current) { setReceived(page.documents); setOlderBefore(page.next_before_id); } }).catch(() => {});
+    if (profile && !blocked && channel && receives) void einvoicingApi.einvoicingReceived(profile, channel).then(page => { if (alive.current) { setReceived(page.documents); setOlderBefore(page.next_before_id); } }).catch(() => {});
   }, [profile, blocked, channel, receives]);
 
   // A preset is a profile blueprint: tables, XML mapping, format and channel.
   async function applyPreset(preset: Preset) {
-    const plan = await api.planProfileBlueprintImport({ target_profile_name: profile, blueprint_json: preset.blueprint_json });
+    const plan = await workspaceApi.planProfileBlueprintImport({ target_profile_name: profile, blueprint_json: preset.blueprint_json });
     if (!plan?.can_import) throw new Error(tr("einvoicing-preset-blocked", { actions: JSON.stringify(plan?.actions ?? []) }));
-    await api.importProfileBlueprint({ target_profile_name: profile, blueprint_json: preset.blueprint_json, expected_plan_sha256: plan.plan_sha256 });
+    await workspaceApi.importProfileBlueprint({ target_profile_name: profile, blueprint_json: preset.blueprint_json, expected_plan_sha256: plan.plan_sha256 });
     invalidateModuleConfiguration();
     await load(); setMessage(tr("einvoicing-preset-applied", { name: preset.name }));
   }
@@ -93,38 +96,38 @@ function EinvoicingScope({ profile }: { profile: string }) {
   async function saveChannel() {
     if (!draft) return;
     const credentials = Object.fromEntries((protocolCredentials[draft.protocol] ?? []).map(name => [name, secrets[name] ?? ""]));
-    await api.einvoicingPutChannel({ ...draft, profile_name: profile, headers: parseHeaders(headers), credentials });
+    await einvoicingApi.einvoicingPutChannel({ ...draft, profile_name: profile, headers: parseHeaders(headers), credentials });
     setDraft(null); await load();
   }
   async function testChannel(name: string) {
-    const test = await api.einvoicingTestChannel(profile, name);
+    const test = await einvoicingApi.einvoicingTestChannel(profile, name);
     setMessage(tr(test.inbox_readable ? "einvoicing-test-inbox" : "einvoicing-test-ok", { seconds: String(test.token_seconds) }));
   }
   async function receiveDocuments() {
-    const result = await api.einvoicingReceive(profile, channel, archive && archiveEnabled);
-    const page = await api.einvoicingReceived(profile, channel);
+    const result = await einvoicingApi.einvoicingReceive(profile, channel, archive && archiveEnabled);
+    const page = await einvoicingApi.einvoicingReceived(profile, channel);
     setReceived(page.documents); setOlderBefore(page.next_before_id);
     setMessage(tr("einvoicing-received-count", { count: String(result.documents.length) }));
     if (result.failures.length) setError(result.failures.map(failure => tr("einvoicing-receive-failed", { id: failure.provider_document_id, error: failure.error })).join("\n"));
   }
   async function loadOlderReceived() {
-    const page = await api.einvoicingReceived(profile, channel, olderBefore);
+    const page = await einvoicingApi.einvoicingReceived(profile, channel, olderBefore);
     setReceived(current => [...current, ...page.documents]); setOlderBefore(page.next_before_id);
   }
-  async function openReceived(id: number) { setOpenedXml(await api.einvoicingReceivedXml(profile, channel, id)); }
+  async function openReceived(id: number) { setOpenedXml(await einvoicingApi.einvoicingReceivedXml(profile, channel, id)); }
   async function deleteChannel(name: string) {
-    await api.einvoicingDeleteChannel(profile, name); await load();
+    await einvoicingApi.einvoicingDeleteChannel(profile, name); await load();
   }
   const record = () => {
     const id = Number(recordId.trim());
     if (!Number.isSafeInteger(id) || id <= 0) throw new Error(tr("einvoicing-record-invalid"));
     return id;
   };
-  async function checkDocument() { setCheck(await api.einvoicingCheck(profile, channel, record())); }
+  async function checkDocument() { setCheck(await einvoicingApi.einvoicingCheck(profile, channel, record())); }
   async function sendDocument() {
-    const sent = await api.einvoicingSend(profile, channel, record(), resend, archive);
+    const sent = await einvoicingApi.einvoicingSend(profile, channel, record(), resend, archive);
     if (sent.check) setCheck(sent.check);
-    setDeliveries(await api.einvoicingDeliveries(profile, channel));
+    setDeliveries(await einvoicingApi.einvoicingDeliveries(profile, channel));
     const delivery = sent.delivery;
     // Not sent: either the check found errors, or the record was already sent
     // and the check's already-sent warning says how to send it again.
@@ -135,7 +138,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
     if (!sent.archive_id) toast.warning(tr("legal-archive-not-archived"), { description: tr("legal-archive-not-archived-hint") });
   }
   async function exportXml(mapping: string) {
-    const xml = await api.xmlExport(profile, mapping, record());
+    const xml = await einvoicingApi.xmlExport(profile, mapping, record());
     const path = await save({ defaultPath: `${mapping}-${recordId.trim()}.xml`, filters: [{ name: "XML", extensions: ["xml"] }] });
     if (path) { await writeTextFile(path, xml); toast.warning(tr("legal-archive-not-archived"), { description: tr("legal-archive-not-archived-hint") }); }
   }

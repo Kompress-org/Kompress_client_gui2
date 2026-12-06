@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/shared/ui/textarea";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { cn } from "@/shared/utils/utils";
-import { useConnection } from "@/stores/app";
+import { useConnection } from "@/connection_management/store";
 import { translateError } from "@/i18n";
 import { connectionsApi as api, type Connection, type SshTunnelAuthKind, type SshTunnelAuthStatus } from "./api";
 import { buildSshEndpoint, deriveServerName, isAndroidPlatform, isSshEndpoint, normalizeServerAddress, parseSshEndpointParts, parseSshHostKeyMismatch, summarizeConnectionError } from "./errors";

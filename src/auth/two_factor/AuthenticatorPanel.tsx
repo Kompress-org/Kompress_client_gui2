@@ -13,7 +13,7 @@ import { Label } from "@/shared/ui/label";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { translateError } from "@/i18n";
-import { useAuth } from "@/stores/app";
+import { useAuth } from "@/auth/store";
 import { twoFactor, type CodeKind, type FactorStatus, type Setup, type SecuritySettings } from "./api";
 
 export function AuthenticatorPanel() {

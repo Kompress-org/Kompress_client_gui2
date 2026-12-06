@@ -4,7 +4,7 @@ import { parseCompanionRole } from "../../modules/exchange_rates/currencyConvers
 import { parseCompanyDirectory } from "./companies.ts";
 import type { FieldDefinition } from "./state";
 import type { FormTableScript } from "./scripts";
-import type { ColumnInfo } from "@/api/tauri";
+import type { ColumnInfo } from "@/tables/api";
 import { translate as tr } from "@/i18n";
 
 const SYSTEM_COLUMNS = new Set(["id", "deleted", "created_at", "row_revision"]);

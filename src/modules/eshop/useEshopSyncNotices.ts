@@ -2,9 +2,10 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { listen } from "@tauri-apps/api/event";
 import { toast } from "sonner";
-import { api } from "@/api/tauri";
+import { eshopApi } from "@/modules/eshop/api";
 import { translate as tr, translateError } from "@/i18n";
-import { useAuth, useWorkspace } from "@/stores/app";
+import { useAuth } from "@/auth/store";
+import { useWorkspace } from "@/workspace/store";
 import { useCustomEshopAvailability } from "./useCustomEshopAvailability";
 import { SyncState, type SyncStatus } from "./api";
 
@@ -23,10 +24,10 @@ export function useEshopSyncNotices() {
     if (!available || !authenticated || !profile) return;
     let disposed = false;
     let resubscribe: number | undefined;
-    const subscribe = () => { void api.eshopWatchSync(profile).catch(() => {}); };
+    const subscribe = () => { void eshopApi.eshopWatchSync(profile).catch(() => {}); };
     const listeners = Promise.all([
       listen<SyncStatus>("eshop-sync", ({ payload }) => {
-        if (!disposed && payload.profile_name === profile) show(payload, () => navigate("/eshop"), () => void api.eshopSynchronize(profile).catch(error => toast.error(translateError(error))));
+        if (!disposed && payload.profile_name === profile) show(payload, () => navigate("/eshop"), () => void eshopApi.eshopSynchronize(profile).catch(error => toast.error(translateError(error))));
       }),
       // The server ended the stream (restart, network); subscribe again.
       listen("eshop-sync-ended", () => { if (!disposed) resubscribe = window.setTimeout(subscribe, 5_000); }),

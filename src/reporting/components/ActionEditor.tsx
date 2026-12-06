@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "@/api/tauri";
+import { reportingApi } from "@/reporting/api";
 import { useTranslation, translateError } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { DataType, ReadMode, type AssetSummary, type DashboardDefinition, type DatasetColumn, type PanelAction, type Parameter } from "@/reporting/lib/contracts";
@@ -14,7 +14,7 @@ export function ActionEditor({ profile, action, columns, dashboard, dashboards, 
   useEffect(() => {
     let current = true;
     setTargetFilters([]); setError("");
-    if (targetId) void api.getReportAsset({ profile_name: profile, asset_id: targetId }, ReadMode.Published).then((asset) => {
+    if (targetId) void reportingApi.getReportAsset({ profile_name: profile, asset_id: targetId }, ReadMode.Published).then((asset) => {
       if (current && "Dashboard" in asset.definition.content) setTargetFilters(asset.definition.content.Dashboard.filters.map((filter) => filter.parameter));
     }).catch((error) => { if (current) setError(translateError(error)); });
     return () => { current = false; };

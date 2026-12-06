@@ -10,9 +10,12 @@ import { formatTemporal } from "@/shared/temporal/temporal";
 import { EntryKind, type Entry } from "@/modules/legal_archive/api";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
-import { api, DEFAULT_TEXT_PDF_LAYOUT, type InvoiceTemplateFormat, type TextPdfLayout } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
+import { legalArchiveApi } from "@/modules/legal_archive/api";
+import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type InvoiceTemplateFormat, type TextPdfLayout } from "@/documents/api";
 import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor";
-import { useAuth, useWorkspace } from "@/stores/app";
+import { useAuth } from "@/auth/store";
+import { useWorkspace } from "@/workspace/store";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
@@ -109,7 +112,7 @@ export default function DocumentsPage() {
     const key = sourceKey(source);
     let name = rowNames.current.get(key);
     if (!name) {
-      name = api.getRecord(source.profile_name ?? source.profileName ?? profile, source.table_name ?? source.tableName, String(source.record_id ?? source.recordId))
+      name = recordsApi.getRecord(source.profile_name ?? source.profileName ?? profile, source.table_name ?? source.tableName, String(source.record_id ?? source.recordId))
         .then((row: any) => (row.row_display_values ?? row.rowDisplayValues ?? []).map(String).filter((value: string) => value.trim()).join(" · "))
         .catch(() => "");
       rowNames.current.set(key, name);
@@ -135,7 +138,7 @@ export default function DocumentsPage() {
     try {
       const map = new Map<string, Entry>();
       for (let before = 0; ;) {
-        const page = await api.archiveEntries(targetProfile, EntryKind.Document, before);
+        const page = await legalArchiveApi.archiveEntries(targetProfile, EntryKind.Document, before);
         for (const entry of page.entries) {
           try {
             const meta = JSON.parse(entry.metadata_json);
@@ -153,7 +156,7 @@ export default function DocumentsPage() {
   async function archiveSnapshot() {
     if (!rendered || !selectedId || selectedVersion == null) return;
     try {
-      const entry = await api.archiveStoreDocument(profile, Number(selectedId), selectedVersion, pdfBytes ?? new Uint8Array(), rendererVersion.current);
+      const entry = await legalArchiveApi.archiveStoreDocument(profile, Number(selectedId), selectedVersion, pdfBytes ?? new Uint8Array(), rendererVersion.current);
       toast.success(tr("legal-archive-stored", { id: String(entry.id) }));
       await loadArchive();
     } catch(e:any){ setError(translateError(e)); }
@@ -178,7 +181,7 @@ export default function DocumentsPage() {
     setBusy(true); setError("");
     try {
       void loadArchive(targetProfile);
-      const res = await api.listDocuments(targetProfile, scopedTable);
+      const res = await documentsApi.listDocuments(targetProfile, scopedTable);
       if (request === loadRequest.current) {
         const documents = (res.documents ?? res ?? []).map(readDocument);
         setDocumentList({ scope: targetScope, docs: documents });
@@ -244,7 +247,7 @@ export default function DocumentsPage() {
     const request = ++renderRequest.current;
     setOpening(true); setRendering(false); setError(""); clearPdfPreview();
     try {
-      const res = version != null ? await api.getDocumentVersion(profile, id, version) : await api.getDocument(profile, id);
+      const res = version != null ? await documentsApi.getDocumentVersion(profile, id, version) : await documentsApi.getDocument(profile, id);
       const rawDocument = res?.document ?? res;
       if (!rawDocument || typeof rawDocument !== "object") throw new Error(tr("documents-snapshot-not-found"));
       const document = readDocument(rawDocument);
@@ -279,13 +282,13 @@ export default function DocumentsPage() {
   async function renderArchivedPdf(document: DocumentSnapshot, id: string, data: string, request: number) {
     const templateVersionId = String(document.template_version_id ?? document.templateVersionId ?? "");
     if (!templateVersionId) throw new Error(tr("documents-template-version-missing"));
-    const templateResponse: any = await api.getDocumentTemplate(profile, id, templateVersionId);
+    const templateResponse: any = await documentsApi.getDocumentTemplate(profile, id, templateVersionId);
     const template = templateResponse?.template_version ?? templateResponse?.templateVersion;
     const source = String(template?.source_code ?? template?.sourceCode ?? "");
     if (!source) throw new Error(tr("documents-template-version-missing"));
     if (template?.format === "text") {
       // The server renders text itself when it archives, so nothing is sent.
-      const text = await api.renderTextInvoice(source, data);
+      const text = await documentsApi.renderTextInvoice(source, data);
       if (request !== renderRequest.current) return;
       setDocumentFormat("text");
       setTextPdfLayout(template.pdf_layout ?? template.pdfLayout ?? null);
@@ -294,7 +297,7 @@ export default function DocumentsPage() {
       setRendered(true);
       return;
     }
-    const response = await api.renderInvoicePdf(source, data);
+    const response = await documentsApi.renderInvoicePdf(source, data);
     if (request !== renderRequest.current) return;
     setDocumentFormat("typst");
     setRendered(true);
@@ -310,7 +313,7 @@ export default function DocumentsPage() {
     if (!rendered || !selectedId) return;
     setSavingTextPdf(true);
     try {
-      const { pdf, pages } = await api.renderTextPdf(previewText, layout);
+      const { pdf, pages } = await documentsApi.renderTextPdf(previewText, layout);
       if (pages > 1) toast.warning(tr("text-pdf-overflow", { pages: String(pages) }));
       const bytes = Uint8Array.from(pdf);
       const path = await save({ defaultPath: `${invoiceFileStem("invoice", selectedId, content)}-v${selectedVersion ?? 1}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });

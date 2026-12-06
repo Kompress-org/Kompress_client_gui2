@@ -1,5 +1,5 @@
 import { useId, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import type { TextTemplateOutline } from "@/api/tauri";
+import type { TextTemplateOutline } from "@/documents/api";
 import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
-import { api } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { EXCHANGE_RATES_MODULE, moduleScope } from "@/modules/shared/modules";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -33,7 +33,7 @@ export function RecordConversionDialog({ profile, table, recordId, disabled, sav
     setAttempted(true);
     setSaving(true);
     try {
-      const affected = recordId ? pendingProfiles ?? await api.getRecordUpdateImpact(profile, table, recordId) : null;
+      const affected = recordId ? pendingProfiles ?? await recordsApi.getRecordUpdateImpact(profile, table, recordId) : null;
       if (affected?.length && pendingProfiles === null) { setPendingProfiles(affected); return; }
       if (await onSave(affected)) setOpen(false);
       else setPendingProfiles(null);

@@ -1,7 +1,7 @@
 import type { FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
 
-import type { ScriptOverrideWarning } from "../../api/tauri";
+import type { ScriptOverrideWarning } from "../api";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
 
 export type ScriptOverrideEntry = {

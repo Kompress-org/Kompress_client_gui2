@@ -1,0 +1,221 @@
+import { invoke } from "@/shared/api/transport";
+import type { LinkMode } from "@/tables/lib/linkMode";
+import type { CarryDefaultChange, CarryRuleKind, CarryRules, CarryScope, CarryTransfer, EffectiveCarryRules } from "@/tables/lib/carryMappings";
+
+/** Mirrors `komp_app::field_info::FieldOriginKind`. */
+export type ColumnOriginKind =
+  | "link_lookup" | "link_copied" | "linked_value" | "script_strict" | "script_overridable"
+  | "child_reference" | "ledger" | "fx" | "read_only" | "plain";
+
+/** Mirrors `komp_app::field_info::FieldFilterCategory`. */
+export type ColumnFilterCategory = "editable" | "links" | "formulas" | "system";
+
+/** Mirrors `komp_app::field_info::FieldEditability`. */
+export type ColumnEditability = "editable" | "auto_editable" | "read_only" | "locked";
+
+/** Mirrors `komp_app::field_info::ColumnLinkMode`. */
+export type ColumnLinkMode = "lookup" | "copied";
+
+/** Mirrors `common::script_operations::AggregateOperation`. */
+export type ColumnAggregateOperation = "sum" | "min" | "max" | "count" | "count_distinct" | "any" | "all" | "count_rows" | "exists";
+
+/** Mirrors `common::script_operations::LedgerEffectOperation`. */
+export type ColumnLedgerEffectOperation = "add" | "sub" | "boolean" | "enum";
+
+/** Mirrors `komp_app::field_info::SourceScriptInfo`. */
+export type SourceScriptInfo = {
+  table: string;
+  column: string;
+  script: string;
+  readable_formula: string;
+  formula_preview: string;
+  description: string;
+};
+
+/** Mirrors `komp_app::field_info::LedgerSourceInfo`. */
+export type LedgerSourceInfo = {
+  operation: ColumnLedgerEffectOperation;
+  table: string;
+  column: string;
+  link_column: string;
+  date_column?: string | null;
+  source_script?: SourceScriptInfo | null;
+};
+
+/** Mirrors `komp_app::field_info::LedgerTargetInfo`. */
+export type LedgerTargetInfo = {
+  operation: ColumnLedgerEffectOperation;
+  target_table: string;
+  target_column: string;
+  link_column: string;
+  date_column?: string | null;
+};
+
+/** Mirrors `komp_app::field_info::ScriptInputKind`. */
+export type ScriptInputKind =
+  | { kind: "this_row"; column: string; source_script: SourceScriptInfo | null; source_ledger?: LedgerSourceInfo[] }
+  | { kind: "linked_column"; link_column: string; target_table: string; column: string; source_script: SourceScriptInfo | null; source_ledger?: LedgerSourceInfo[] }
+  | { kind: "related_aggregate"; operation: ColumnAggregateOperation; via_table: string; column: string | null }
+  | { kind: "quantity_effect"; operation: ColumnLedgerEffectOperation; target_table: string; column: string };
+
+/** Mirrors `komp_app::field_info::LinkedValueSource`. */
+export type LinkedValueSource = {
+  link_column: string;
+  source_column: string;
+  source_table: string | null;
+  mode: ColumnLinkMode | null;
+  source_script: SourceScriptInfo | null;
+};
+
+/** Mirrors `komp_app::field_info::ChildReferenceInfo`. */
+export type ChildReferenceInfo = { profile: string; table: string; link_column: string };
+
+/** Mirrors `komp_app::field_info::ColumnScriptInfo`. */
+export type ColumnScriptInfo = {
+  id: number;
+  script: string;
+  readable_formula: string;
+  formula_preview: string;
+  description: string;
+  client_evaluable: boolean;
+  overridable: boolean;
+  inputs: ScriptInputKind[];
+};
+
+/** Mirrors `komp_app::field_info::ColumnValidationRules`. */
+export type ColumnValidationRules = {
+  required: boolean;
+  required_by: string[];
+  locked: boolean;
+  min_length: number | null;
+  max_length: number | null;
+  has_pattern: boolean;
+  pattern_description: string | null;
+  allowed_values: string[];
+  mask_pattern: string | null;
+  external_validation: boolean;
+};
+
+/** Mirrors `komp_app::field_info::ColumnCarryRule`. */
+export type ColumnCarryRule =
+  | { rule: "copy"; source_column: string | null }
+  | { rule: "increment"; source_column: string | null }
+  | { rule: "sticky" }
+  | { rule: "today" }
+  | { rule: "clear" };
+
+/** Mirrors `komp_app::field_info::BooleanLedgerOperator`. */
+export type ColumnBooleanLedgerOperator = "any" | "all";
+
+/** Mirrors `komp_app::field_info::ColumnInfo`: everything the record form and grid show about one column. */
+export type ColumnInfo = {
+  name: string;
+  declared_type: string;
+  storage_type: string | null;
+  origin: ColumnOriginKind;
+  filter_category: ColumnFilterCategory;
+  editability: ColumnEditability;
+  link_target: string | null;
+  link_mode: ColumnLinkMode | null;
+  link_display_script: SourceScriptInfo | null;
+  coupled_linked_columns: string[];
+  linked_value: LinkedValueSource | null;
+  script: ColumnScriptInfo | null;
+  used_by: string[];
+  child_reference: ChildReferenceInfo | null;
+  unique: boolean;
+  rounded: boolean;
+  quantity_ledger: boolean;
+  boolean_ledger: ColumnBooleanLedgerOperator | null;
+  ledger_sources?: LedgerSourceInfo[];
+  ledger_targets?: LedgerTargetInfo[];
+  fixed_currency: string | null;
+  conversion_inputs: string[];
+  validation: ColumnValidationRules | null;
+  carry: ColumnCarryRule | null;
+};
+
+export type TableDeletionRemovalKind = "script" | "validationRule";
+export type TableDeletionBlockerKind = "hasRows" | "rowHistory" | "incomingLink" | "linkedValueSource" | "scriptReads" | "ledgerPosting" | "carriedTable" | "module";
+export interface TableDeletionPlan {
+  tableRevision: number;
+  removals: { kind: TableDeletionRemovalKind; column: string; description: string }[];
+  blockers: { kind: TableDeletionBlockerKind; profileName: string; table: string; column: string; message: string }[];
+}
+
+export type GeneratedColumnAlias = { generated_name: string; alias: string };
+export type LinkedValueDefinition = { link_column: string; source_column: string; mode: LinkMode };
+export type ChildReferenceDefinition = { profile_name: string; table_name: string; link_column: string };
+export type ConversionDefinition = { column: string; target_currency: string; date_column: string };
+export type LedgerPostingDefinition = { link_column: string; target_column: string; date_column: string; direction?: number };
+export type RowCurrencyDefinition = { column: string; fill: number; source_link_column: string; source_column: string };
+
+export type TableColumnDefinition = {
+  name: string;
+  field_type?: string;
+  link_mode?: LinkMode;
+  rounding?: 0 | 1;
+  quantity_ledger?: boolean;
+  currency?: string;
+  required?: boolean;
+  unique?: boolean;
+  boolean_ledger?: 0 | 1 | 2;
+  linked_value?: LinkedValueDefinition | null;
+  row_currency?: RowCurrencyDefinition | null;
+  conversion?: ConversionDefinition | null;
+  ledger_postings?: LedgerPostingDefinition[];
+};
+
+export type CreateTableRequest = {
+  table_name: string;
+  columns: TableColumnDefinition[];
+  indexes: string[];
+  profile_name: string;
+  row_display_columns: string[];
+  accounting_currency: string;
+  rate_source_id: string;
+  foreign_currencies: string[];
+  global: boolean;
+  generated_aliases: GeneratedColumnAlias[];
+};
+export type CreateTableResponse = { success: boolean; sql: string };
+
+export type CarryRulesResponse = EffectiveCarryRules & { rules: CarryRules; row_version: number; can_edit_defaults: boolean };
+type SavedCarryRules = { carry: CarryRulesResponse; written_row_version: number | null };
+
+export const tablesApi = {
+  getTableCatalog: (profileName?: string) => invoke<any>("get_table_catalog", { profileName }),
+  getTableStructure: (profileName: string, tableName: string) => invoke<any>("get_table_structure", { profileName, tableName }),
+  /** Columns described by `komp_app::field_info`; the structure and definitions come from `metadataProfileName` when given. */
+  getTableColumnInfo: (profileName: string, tableName: string, metadataProfileName?: string) =>
+    invoke<ColumnInfo[]>("get_table_column_info", { profileName, tableName, metadataProfileName }),
+  getTableDefinition: (profileName: string, tableName: string) => invoke<any>("get_table_definition", { profileName, tableName }),
+  putTableDefinition: (payload: any) => invoke<any>("put_table_definition", { payload }),
+  addTableColumns: (payload: any) => invoke<any>("add_table_columns", { payload }),
+  getTableDeletionPlan: (profileName: string, tableName: string) => invoke<TableDeletionPlan>("get_table_deletion_plan", { profileName, tableName }),
+  deleteTable: (profileName: string, tableName: string, expectedTableRevision: number) =>
+    invoke<{ success: boolean; message: string }>("delete_table", { profileName, tableName, expectedTableRevision }),
+  getColumnHistory: (profileName: string, tableName?: string) => invoke<any>("get_column_history", { profileName, tableName }),
+  setColumnPresentation: (payload: any) => invoke<any>("set_column_presentation", { payload }),
+  setRowDisplayColumns: (payload: any) => invoke<any>("set_row_display_columns", { payload }),
+  setTableIndexes: (payload: any) => invoke<any>("set_table_indexes", { payload }),
+  setColumnRequired: (payload: any) => invoke<any>("set_column_required", { payload }),
+  setColumnLedgerPostings: (payload: any) => invoke<any>("set_column_ledger_postings", { payload }),
+  setColumnUnique: (payload: any) => invoke<any>("set_column_unique", { payload }),
+  setColumnOptionAliases: (payload: any) => invoke<any>("set_column_option_aliases", { payload }),
+  setColumnFormVisibility: (payload: any) => invoke<any>("set_column_form_visibility", { payload }),
+  createTable: (payload: CreateTableRequest) => invoke<CreateTableResponse>("create_table", { payload }),
+  listColumnTypes: () => invoke<any>("list_column_types"),
+
+  getCarryRules: (profile: string, table: string) => invoke<CarryRulesResponse>("get_carry_rules", { profile, table }),
+  saveCarryRules: (profile: string, table: string, scope: CarryScope, transfers: CarryTransfer[], expectedRowVersion: number) =>
+    invoke<SavedCarryRules>("save_carry_rules", { profile, table, scope, transfers, expectedRowVersion }),
+  resetMyCarryRules: (profile: string, table: string) => invoke<CarryRulesResponse>("reset_my_carry_rules", { profile, table }),
+  carryDefaultChanges: (rules: CarryRules) => invoke<CarryDefaultChange[]>("carry_default_changes", { rules }),
+  carryRuleOptions: (fieldTypes: Record<string, string>) => invoke<Record<string, CarryRuleKind[]>>("carry_rule_options", { fieldTypes }),
+  getRecordNavigation: (tablePath: string) =>
+    invoke<{ global: "id" | "position"; table_override: "id" | "position" | null; effective: "id" | "position" }>("get_record_navigation", { tablePath }),
+  setRecordNavigation: (tablePath: string, mode: "inherit" | "id" | "position") =>
+    invoke<{ global: "id" | "position"; table_override: "id" | "position" | null; effective: "id" | "position" }>("set_record_navigation", { tablePath, mode }),
+  setDefaultRecordNavigation: (mode: "id" | "position") => invoke<{ saved: boolean }>("set_default_record_navigation", { mode }),
+};

@@ -1,8 +1,9 @@
 import { translate as tr, translateError } from "@/i18n";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "@/api/tauri";
-import { useAuth, useWorkspace } from "@/stores/app";
+import { authApi } from "@/auth/api";
+import { useAuth } from "@/auth/store";
+import { useWorkspace } from "@/workspace/store";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
@@ -34,14 +35,14 @@ export default function RegisterPage() {
     if (!timezone.trim()) { setError(tr("msg-timezone-is-required-e-g-europe-bratislava")); return; }
     auth.setBusy(true); setError("");
     try {
-      const res = await api.register({ username: username.trim(), email: email.trim(), password, confirmation, timezone: timezone.trim(), phoneCountry: phoneCountry.trim().toUpperCase() });
+      const res = await authApi.register({ username: username.trim(), email: email.trim(), password, confirmation, timezone: timezone.trim(), phoneCountry: phoneCountry.trim().toUpperCase() });
       useWorkspace.getState().resumeRecordBuffers(res.server_id, res.user_id);
       auth.setRequiresSecuritySetup(res.requires_security_setup);
       auth.setPermissions([]);
       auth.setAuthenticated(true);
       auth.setUser(res.username, res.role, res.timezone, res.phone_country, res.server_id, res.user_id);
       try {
-        const snap: any = await api.getAuthorization();
+        const snap: any = await authApi.getAuthorization();
         const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
         auth.setPermissions(perms);
       } catch {}

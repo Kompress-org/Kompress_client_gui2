@@ -1,3 +1,5 @@
+import { invoke } from "@/shared/api/transport";
+
 export type Field = { name: string; kind: number; nullable: boolean; required_on_create: boolean; writable: boolean; reference: string };
 export type Resource = { name: string; fields: Field[]; keys: string[]; create: boolean; delete: boolean };
 /** A `shop_links` row; its field rows are edited as `shop_fields` records. */
@@ -17,19 +19,18 @@ export type Workspace = { enabled: boolean; endpoint: string; credential_configu
 export const SyncState = { Sent: 1, Retrying: 2, Waiting: 3, Attention: 4 } as const;
 export type SyncStatus = { profile_name: string; state: number; pending: number; sent: number; attention: number; next_retry_at: string; message: string };
 export type SyncResult = { received: number; published: number; has_more: boolean; workspace: Workspace };
-export function eshopApi(invoke: <T>(command: string, args?: Record<string, unknown>) => Promise<T>) {
-  return {
-    eshopWorkspace: (profile_name: string) => invoke<Workspace>("eshop_get_workspace", { payload: { profile_name } }),
-    eshopConnect: (profile_name: string, endpoint: string, token: string, currency: string, expected_revision: string) => invoke<Workspace>("eshop_connect", { payload: { profile_name, endpoint, token, expected_revision, currency } }),
-    eshopCreateTables: (profile_name: string) => invoke<Workspace>("eshop_create_tables", { payload: { profile_name } }),
-    eshopSynchronize: (profile_name: string) => invoke<SyncResult>("eshop_synchronize", { payload: { profile_name } }),
-    eshopRefreshTable: (profile_name: string, table_name: string) => invoke<{ bound: boolean; received: number }>("eshop_refresh_table", { payload: { profile_name, table_name } }),
-    eshopWatchSync: (profile_name: string) => invoke<void>("eshop_watch_sync", { payload: { profile_name } }),
-    eshopPublish: (profile_name: string, resource: string, row_ids: string[]) => invoke<SyncResult>("eshop_publish", { payload: { profile_name, resource, row_ids } }),
-    /** Decide the whole record, or with `fields` each listed field on its own. */
-    eshopResolve: (profile_name: string, conflict: Conflict, resolution: 1 | 2, fields: { name: string; resolution: 1 | 2 }[] = []) =>
-      invoke<SyncResult>("eshop_resolve", { payload: { profile_name, conflict_id: conflict.id, expected_shop_revision: conflict.shop_revision, resolution, fields } }),
-    eshopUploadImage: (profile_name: string, data: number[]) => invoke<{ filename: string; url: string }>("eshop_upload_image", { payload: { profile_name, data } }),
-    eshopOrderAction: (profile_name: string, shop_key: string, expected_revision: string, operation: number, request_id: string) => invoke<SyncResult>("eshop_order_action", { payload: { profile_name, shop_key, expected_revision, operation, request_id } }),
-  };
-}
+export const eshopApi = {
+  customEshopEnabled: () => invoke<boolean>("custom_eshop_enabled"),
+  eshopWorkspace: (profile_name: string) => invoke<Workspace>("eshop_get_workspace", { payload: { profile_name } }),
+  eshopConnect: (profile_name: string, endpoint: string, token: string, currency: string, expected_revision: string) => invoke<Workspace>("eshop_connect", { payload: { profile_name, endpoint, token, expected_revision, currency } }),
+  eshopCreateTables: (profile_name: string) => invoke<Workspace>("eshop_create_tables", { payload: { profile_name } }),
+  eshopSynchronize: (profile_name: string) => invoke<SyncResult>("eshop_synchronize", { payload: { profile_name } }),
+  eshopRefreshTable: (profile_name: string, table_name: string) => invoke<{ bound: boolean; received: number }>("eshop_refresh_table", { payload: { profile_name, table_name } }),
+  eshopWatchSync: (profile_name: string) => invoke<void>("eshop_watch_sync", { payload: { profile_name } }),
+  eshopPublish: (profile_name: string, resource: string, row_ids: string[]) => invoke<SyncResult>("eshop_publish", { payload: { profile_name, resource, row_ids } }),
+  /** Decide the whole record, or with `fields` each listed field on its own. */
+  eshopResolve: (profile_name: string, conflict: Conflict, resolution: 1 | 2, fields: { name: string; resolution: 1 | 2 }[] = []) =>
+    invoke<SyncResult>("eshop_resolve", { payload: { profile_name, conflict_id: conflict.id, expected_shop_revision: conflict.shop_revision, resolution, fields } }),
+  eshopUploadImage: (profile_name: string, data: number[]) => invoke<{ filename: string; url: string }>("eshop_upload_image", { payload: { profile_name, data } }),
+  eshopOrderAction: (profile_name: string, shop_key: string, expected_revision: string, operation: number, request_id: string) => invoke<SyncResult>("eshop_order_action", { payload: { profile_name, shop_key, expected_revision, operation, request_id } }),
+};

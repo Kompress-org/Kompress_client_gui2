@@ -1,7 +1,7 @@
 import { peekTableMetadata } from "@/records/lib/recordPrefetch";
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/tables/lib/linkMode";
 import { MoneyConversionFields } from "@/tables/components/MoneyConversionFields";
-import type { ChildReferenceDefinition, ConversionDefinition, LedgerPostingDefinition, TableDeletionPlan } from "@/api/tauri";
+import type { ChildReferenceDefinition, ConversionDefinition, LedgerPostingDefinition, TableDeletionPlan } from "@/tables/api";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
 import { actionIn } from "@/shared/keybindings/keybindings";
 import { PageLayout } from "@/shared/layout/PageLayout";
@@ -11,8 +11,11 @@ import { normalizeDeleteConfirmation } from "@/shared/utils/deleteConfirmation";
 import { CatalogFeature, supportsCatalogFeature, ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
 import { translate as tr, translateError, translateSystemMessage } from "@/i18n";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { api } from "@/api/tauri";
-import { useAuth, useConnection, useWorkspace } from "@/stores/app";
+import { tablesApi } from "@/tables/api";
+import { workspaceApi } from "@/workspace/api";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
+import { useWorkspace } from "@/workspace/store";
 import { CarryEditor } from "@/tables/components/CarryEditor";
 import { BlueprintContents } from "@/tables/components/BlueprintContents";
 import { blueprintImportTableStatuses, type BlueprintImportAction } from "@/tables/lib/blueprintImportPlan";
@@ -307,7 +310,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setDeletionPlan(null);
     setDeleteConfirmation("");
     if (visibleTab !== "danger" || !table || !canDeleteTable) return;
-    void api.getTableDeletionPlan(profile, table).then((plan) => {
+    void tablesApi.getTableDeletionPlan(profile, table).then((plan) => {
       if (deletionPlanRequest.current === request) setDeletionPlan({ key: deletionPlanKey, plan });
     }).catch((error) => {
       if (deletionPlanRequest.current === request) setError(translateError(error));
@@ -431,7 +434,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     const system = columns.filter((c) => c.system).length;
     return tr("ui-user-user-system-system", { user: user, system: system });
   }, [columns]);
-  useEffect(() => { if (blueprintSource) void api.logBlueprintImportStage("preview-rendered"); }, [blueprintSource]);
+  useEffect(() => { if (blueprintSource) void workspaceApi.logBlueprintImportStage("preview-rendered"); }, [blueprintSource]);
   useEffect(() => {
     if (!blueprintSource || !session) return;
     let cancelled = false;
@@ -493,7 +496,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         detailsResource.fetch(),
         session.columnTypes.fetch(),
         catalogResource.fetch(),
-        cachedStructure ?? (table ? api.getTableStructure(presentationProfile, table).catch(() => null) : null),
+        cachedStructure ?? (table ? tablesApi.getTableStructure(presentationProfile, table).catch(() => null) : null),
       ]);
       if (!isCurrent()) return;
       setLedgerEditor(null);
@@ -903,7 +906,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
       const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
-        const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
+        const res: any = await tablesApi.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
         if (res.success) {
           schemaChanged();
           if (operation === "add") setStaged([]);
@@ -912,7 +915,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           load();
         } else setError(res.sql || (res.message ? translateError(res.message) : tr("ui-the-structural-change-was-refused")));
       } else {
-        const res: any = await api.addTableColumns({ profile_name: profile, table_name: table, columns: addColumns, indexes, generated_aliases: [] });
+        const res: any = await tablesApi.addTableColumns({ profile_name: profile, table_name: table, columns: addColumns, indexes, generated_aliases: [] });
         if (res.success) {
           schemaChanged();
           setStaged([]);
@@ -951,7 +954,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setError("");
     setOk("");
     try {
-      const response = await api.putTableDefinition({
+      const response = await tablesApi.putTableDefinition({
         profile_name: profile, table_name: table, new_table_name: table,
         expected_row_version: rowVersion, remove_column_ids: [], add_columns: [],
         add_indexes: additions.filter((row) => row.column.indexed).map((row) => row.column.name),
@@ -1006,7 +1009,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     setError("");
     try {
-      const res: any = await api.setColumnPresentation({
+      const res: any = await tablesApi.setColumnPresentation({
         profile_name: presentationProfile,
         table_name: table,
         columns: presentationColumns.map((column) => ({
@@ -1042,7 +1045,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     setError("");
     try {
-      const res: any = await api.setRowDisplayColumns({
+      const res: any = await tablesApi.setRowDisplayColumns({
         profile_name: profile,
         table_name: table,
         row_display_columns: stagedRowDisplayColumns,
@@ -1075,7 +1078,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     setError("");
     try {
-      const res: any = await api.setTableIndexes({
+      const res: any = await tablesApi.setTableIndexes({
         profile_name: profile,
         table_name: table,
         indexes: stagedTableIndexes,
@@ -1103,7 +1106,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     setError("");
     try {
-      const res: any = await api.setColumnUnique({
+      const res: any = await tablesApi.setColumnUnique({
         profile_name: profile,
         table_name: table,
         column_id: Number(column.column_id),
@@ -1134,7 +1137,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     setError("");
     try {
-      const res: any = await api.setColumnRequired({
+      const res: any = await tablesApi.setColumnRequired({
         profile_name: profile,
         table_name: table,
         column_id: Number(column.column_id),
@@ -1178,7 +1181,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         if (!confirmed || request !== loadRequest.current) return;
       }
       setError("");
-      const res = await api.setColumnLedgerPostings({
+      const res = await tablesApi.setColumnLedgerPostings({
         profile_name: profile,
         table_name: table,
         column_id: Number(column.column_id),
@@ -1305,7 +1308,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     setError("");
     try {
-      const res: any = await api.setColumnOptionAliases({
+      const res: any = await tablesApi.setColumnOptionAliases({
         profile_name: profile,
         table_name: table,
         column_id: Number(col.column_id),
@@ -1338,7 +1341,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     setError("");
     try {
-      const res: any = await api.setColumnFormVisibility({
+      const res: any = await tablesApi.setColumnFormVisibility({
         profile_name: presentationProfile,
         table_name: table,
         column_id: Number(col.column_id),
@@ -1377,14 +1380,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setDeletionPlan(null);
       setDeleteConfirmation("");
       try {
-        const plan = await api.getTableDeletionPlan(profile, table);
+        const plan = await tablesApi.getTableDeletionPlan(profile, table);
         if (deletionPlanRequest.current === request) setDeletionPlan({ key: deletionPlanKey, plan });
       } catch (error) {
         if (deletionPlanRequest.current === request) setError(translateError(error));
       }
     }
     try {
-      const res = await api.deleteTable(profile, table, reviewedRevision);
+      const res = await tablesApi.deleteTable(profile, table, reviewedRevision);
       if (res.success) {
         schemaChanged();
         setOk(tr("dynamic-table-table-deleted", { table: table }));
@@ -1411,7 +1414,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setError("");
     setOk("");
     try {
-      const res: any = await api.deleteProfile(profile);
+      const res: any = await workspaceApi.deleteProfile(profile);
       if (res.success) {
         schemaChanged();
         const deletedProfile = profile;
@@ -1471,7 +1474,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setOk("");
     setCopyError("");
     try {
-      const res: any = await api.copyProfile({ source_profile_name: profile, target_profile_name: copyTarget, table_names: copySelectedTables });
+      const res: any = await workspaceApi.copyProfile({ source_profile_name: profile, target_profile_name: copyTarget, table_names: copySelectedTables });
       if (res.success) {
         schemaChanged();
         const copiedCount = Number(res.tables_copied ?? res.tablesCopied ?? copySelectedTables.length);
@@ -1502,7 +1505,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBlueprintExportError("");
     setBlueprintExportSuccess("");
     try {
-      const response: any = await api.exportProfileBlueprint({ profile_name: profile, table_names: tableNames });
+      const response: any = await workspaceApi.exportProfileBlueprint({ profile_name: profile, table_names: tableNames });
       const json = String(response.blueprint_json ?? response.blueprintJson ?? "");
       if (!json) throw new Error(tr("blueprint-empty-response"));
       const path = await save({
@@ -1544,13 +1547,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         && JSON.stringify(blueprintPlan.keepExisting) === JSON.stringify(keepExisting);
       if (reviewOnly || !blueprintPlan || !reviewed) {
         setBlueprintPlan(null);
-        const plan = await api.planProfileBlueprintImport(payload);
+        const plan = await workspaceApi.planProfileBlueprintImport(payload);
         const actions = plan.actions ?? [];
         setBlueprintPlan({ target, json: payload.blueprint_json, keepExisting, hash: plan.plan_sha256,
           canImport: !!plan.can_import && !actions.some((item: any) => item.action === "conflict"), actions });
         return;
       }
-      const response = await api.importProfileBlueprint({ ...payload, expected_plan_sha256: blueprintPlan.hash });
+      const response = await workspaceApi.importProfileBlueprint({ ...payload, expected_plan_sha256: blueprintPlan.hash });
       if (!response.success) throw new Error(response.message || tr("blueprint-conflicts"));
       schemaChanged();
       invalidateModuleConfiguration();
@@ -1593,22 +1596,22 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     if (busy) return;
     setBusy(true);
     try {
-      await api.logBlueprintImportStage("opening-picker");
+      await workspaceApi.logBlueprintImportStage("opening-picker");
       const selected = await open({ multiple: false, filters: [{ name: tr("blueprint-file-filter"), extensions: ["json"] }] });
       if (!selected || Array.isArray(selected)) {
-        await api.logBlueprintImportStage("cancelled");
+        await workspaceApi.logBlueprintImportStage("cancelled");
         return;
       }
-      await api.logBlueprintImportStage("reading-file");
-      const draft = await api.readBlueprint(selected);
-      await api.logBlueprintImportStage("rendering-preview");
+      await workspaceApi.logBlueprintImportStage("reading-file");
+      const draft = await workspaceApi.readBlueprint(selected);
+      await workspaceApi.logBlueprintImportStage("rendering-preview");
       setBlueprintPlan(null);
       setBlueprintKeepExisting([]);
       setBlueprintSource({ blueprint: draft, filePath: selected, target: blueprintTarget, returnTo: location.pathname + location.search });
       setBlueprintImportError("");
       setBlueprintImportSuccess(false);
     } catch (error: any) {
-      await api.logBlueprintImportStage("failed");
+      await workspaceApi.logBlueprintImportStage("failed");
       setBlueprintImportError(blueprintErrorMessage(error));
     } finally {
       setBusy(false);
@@ -3161,7 +3164,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     if (!profile) return;
     setHistoryLoading(true);
     try {
-      const res: any = await api.getColumnHistory(profile, table || undefined);
+      const res: any = await tablesApi.getColumnHistory(profile, table || undefined);
       const entries: any[] = res.entries ?? res ?? [];
       setHistory(entries.filter((e: any) => !table || (e.table_name ?? e.tableName) === table));
     } catch (e: any) { setError(translateError(e)); } finally { setHistoryLoading(false); }

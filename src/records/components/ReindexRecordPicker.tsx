@@ -1,6 +1,6 @@
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
 import { translate as tr, translateError } from "@/i18n";
 import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import { Button } from "@/shared/ui/button";
@@ -41,11 +41,11 @@ export function ReindexRecordPicker({ open, onOpenChange, profile, table, select
     setRows([]);
     void (async () => {
       try {
-        const count = await api.getRecordCount(profile, table);
+        const count = await recordsApi.getRecordCount(profile, table);
         if (generation.current !== request) return;
         setTotal(count);
         const results = await Promise.allSettled(Array.from({ length: Math.max(0, Math.min(PAGE_SIZE, count - page * PAGE_SIZE)) },
-          (_, index) => api.getRecordAtPosition(profile, table, page * PAGE_SIZE + index + 1)));
+          (_, index) => recordsApi.getRecordAtPosition(profile, table, page * PAGE_SIZE + index + 1)));
         if (generation.current !== request) return;
         const loaded: RecordRow[] = [];
         for (const result of results) {

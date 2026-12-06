@@ -1,4 +1,4 @@
-import { invoke, type LoginReply } from "@/api/tauri";
+import { invoke, type LoginReply } from "@/shared/api/transport";
 export type AgentOptions = { socket: string | null };
 export type AgentKey = { fingerprint: string; public_key: string };
 export type AgentKeys = { socket: string; keys: AgentKey[] };

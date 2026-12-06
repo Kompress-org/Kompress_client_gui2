@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
+import { accountingApi } from "@/modules/accounting/api";
+import { tablesApi } from "@/tables/api";
 import { translate as tr, translateError } from "@/i18n";
 import { useModuleConfiguration, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { workspaceTableName } from "@/workspace/workspaceCache";
@@ -12,7 +14,7 @@ import {
   POSTING_TEMPLATES_TABLE, postingTemplateRequest, postingTemplatesFromHits,
   type PostingTemplateDescription, type PostingTemplateInput, type PostingTemplatePreview, type PostingTemplateSummary,
 } from "@/modules/accounting/lib/postingTemplates";
-import { useAuth } from "@/stores/app";
+import { useAuth } from "@/auth/store";
 import { LedgerLineTable, LedgerTotals, type LedgerLine } from "@/modules/accounting/components/LedgerLines";
 import { moduleUnavailable } from "@/modules/shared/ModuleNotice";
 import { AccountNumberInput } from "@/records/components/AccountNumberInput";
@@ -64,7 +66,7 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
       const catalog = await session.tableCatalog(profile).fetch();
       const target = catalog.find((candidate) => workspaceTableName(candidate) === table);
       if (!isCurrent() || !target) return [];
-      const response = await api.searchTableByColumn(profile, POSTING_TEMPLATES_TABLE, "target_table_id", String(target.id), 200);
+      const response = await recordsApi.searchTableByColumn(profile, POSTING_TEMPLATES_TABLE, "target_table_id", String(target.id), 200);
       return postingTemplatesFromHits(response.hits ?? []);
     })().then((next) => { if (isCurrent()) setTemplates(next); })
       .catch((cause) => { if (isCurrent()) setError(translateError(cause)); })
@@ -78,8 +80,8 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
     const isCurrent = () => !cancelled && session.isCurrent();
     setForm(null); setValues({}); setDisplays({}); setPreview(null); setPreviewError(""); setError(""); setLoading(true);
     void Promise.all([
-      api.describePostingTemplate(profile, templateId),
-      api.getTableStructure(profile, table),
+      accountingApi.describePostingTemplate(profile, templateId),
+      tablesApi.getTableStructure(profile, table),
       session.profileDetails(profile).fetch(),
     ]).then(([description, structure, details]) => {
       if (!isCurrent()) return;
@@ -105,7 +107,7 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
     if (!open || !form || missing) { setPreviewing(false); return; }
     setPreviewing(true);
     const timer = window.setTimeout(() => {
-      void api.previewPostingTemplate(profile, templateId, request)
+      void accountingApi.previewPostingTemplate(profile, templateId, request)
         .then((next) => { if (sequence === previewSequence.current) setPreview(next); })
         .catch((cause) => { if (sequence === previewSequence.current) setPreviewError(translateError(cause)); })
         .finally(() => { if (sequence === previewSequence.current) setPreviewing(false); });
@@ -120,7 +122,7 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
     if (operation.current?.request !== requestKey) operation.current = { request: requestKey, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
     setApplying(true); setError("");
     try {
-      const applied = await api.applyPostingTemplate(profile, templateId, request, operation.current.id, operation.current.createdAt);
+      const applied = await accountingApi.applyPostingTemplate(profile, templateId, request, operation.current.id, operation.current.createdAt);
       operation.current = null;
       setOpen(false);
       await onApplied(applied.insertedIds[0]);

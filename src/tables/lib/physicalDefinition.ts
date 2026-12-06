@@ -1,5 +1,5 @@
 import type { LinkMode } from "./linkMode.ts";
-import type { ConversionDefinition, LedgerPostingDefinition, LinkedValueDefinition, RowCurrencyDefinition } from "@/api/tauri";
+import type { ConversionDefinition, LedgerPostingDefinition, LinkedValueDefinition, RowCurrencyDefinition } from "@/tables/api";
 
 export type PhysicalColumn = {
   column_id: string;

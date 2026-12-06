@@ -1,7 +1,7 @@
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import { api } from "@/api/tauri";
+import { accountingApi } from "@/modules/accounting/api";
 import { translateError, useTranslation } from "@/i18n";
 import { normalizeJournalResponse, type JournalSide } from "@/modules/accounting/lib/journalPreview";
 import { accountContains } from "@/modules/accounting/lib/accountingWorkspace";
@@ -41,7 +41,7 @@ export function AccountBookPanel({ profile, account, journals, summary, currency
       const found: BookLine[] = [];
       // Bound concurrency; journals are read one detail at a time because no per-account query exists yet.
       for (let start = 0; start < journals.length && !cancelled; start += 6) {
-        const batch = await Promise.all(journals.slice(start, start + 6).map(async (journal) => normalizeJournalResponse(await api.getJournal(profile, journal.journal_id))));
+        const batch = await Promise.all(journals.slice(start, start + 6).map(async (journal) => normalizeJournalResponse(await accountingApi.getJournal(profile, journal.journal_id))));
         batch.forEach((detail) => detail.lines.filter((line) => accountContains(account, line.account)).forEach((line) => found.push({
           key: `${detail.id}:${line.id}`, account: line.account, side: line.side, amount: line.amount, date: line.postingDate,
           document: detail.name, description: line.description, original: line.originalCurrency ? `${line.originalAmount} ${line.originalCurrency}` : "",

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "@/api/tauri";
-import { useAuth, useConnection, useWorkspace } from "@/stores/app";
+import { eshopApi } from "@/modules/eshop/api";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
+import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { moduleScope } from "@/modules/shared/modules";
@@ -47,7 +49,7 @@ function EshopScope({ profile }: { profile: string }) {
     if (!profile || blocked || running.current) return;
     const serial = ++sequence.current;
     try {
-      const value = await api.eshopWorkspace(profile);
+      const value = await eshopApi.eshopWorkspace(profile);
       if (alive.current && sequence.current === serial) { accept(value); setEndpoint(value.endpoint); setCurrency(value.currency); }
     } catch (error) { if (alive.current && sequence.current === serial) setError(translateError(error)); }
   }
@@ -58,7 +60,7 @@ function EshopScope({ profile }: { profile: string }) {
     let result: SyncResult;
     let received = 0;
     do {
-      result = await api.eshopSynchronize(profile); received += result.received;
+      result = await eshopApi.eshopSynchronize(profile); received += result.received;
       if (!alive.current) return;
       accept(result.workspace);
     } while (result.has_more);
@@ -91,7 +93,7 @@ function EshopScope({ profile }: { profile: string }) {
         <label className="block">{tr("eshop-token")}<Input type="password" value={token} autoComplete="new-password" onChange={event => setToken(event.target.value)} /></label>
         <label className="block">{tr("eshop-currency")}<Input value={currency} onChange={event => setCurrency(event.target.value.toUpperCase())} placeholder="EUR" maxLength={3} /></label>
         <Button disabled={!endpoint || token.length < 32 || !currency} onClick={() => void run(async () => {
-          const saved = await api.eshopConnect(profile, endpoint, token, currency, workspace.revision); accept(saved); if (alive.current) setToken("");
+          const saved = await eshopApi.eshopConnect(profile, endpoint, token, currency, workspace.revision); accept(saved); if (alive.current) setToken("");
         })}>{tr("eshop-connect")}</Button>
       </fieldset>}
       {workspace.credential_configured && <>
@@ -100,7 +102,7 @@ function EshopScope({ profile }: { profile: string }) {
           <Button variant="outline" disabled={busy} onClick={() => void load()}>{tr("msg-refresh")}</Button>
           <a className="underline self-center" href={workspace.endpoint} target="_blank" rel="noreferrer">{tr("eshop-open")}</a>
           {manage && workspace.bindings.length < workspace.resources.length && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
-            accept(await api.eshopCreateTables(profile));
+            accept(await eshopApi.eshopCreateTables(profile));
           })}>{tr("eshop-starter")}</Button>}
         </div>
         {(workspace.pending > 0 || workspace.next_retry_at) && <FeedbackAlert tone="warning">
@@ -127,7 +129,7 @@ function EshopScope({ profile }: { profile: string }) {
                 <span className="text-sm text-muted-foreground">{!binding ? tr("eshop-not-bound")
                   : binding.enabled ? tr("eshop-binding-enabled", { count: binding.field_count }) : tr("eshop-binding-disabled", { count: binding.field_count })}</span>
                 {table && binding?.enabled && resource.fields.some(f => f.writable) && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
-                  const result = await api.eshopPublish(profile, resource.name, []);
+                  const result = await eshopApi.eshopPublish(profile, resource.name, []);
                   if (!alive.current) return;
                   accept(result.workspace);
                   setMessage(tr("eshop-published", { count: result.published }));
@@ -141,14 +143,14 @@ function EshopScope({ profile }: { profile: string }) {
           })}</div>
         {workspace.conflicts.length > 0 && <div className="space-y-3"><h2 className="text-lg font-medium">{tr("eshop-review")}</h2>
           {workspace.conflicts.map(conflict => <ConflictCard key={conflict.id} conflict={conflict} busy={busy}
-            resolve={(resolution, fields) => void run(async () => { accept((await api.eshopResolve(profile, conflict, resolution, fields)).workspace); })} />)}
+            resolve={(resolution, fields) => void run(async () => { accept((await eshopApi.eshopResolve(profile, conflict, resolution, fields)).workspace); })} />)}
         </div>}
         {workspace.records.some(record => record.resource === "orders") && <section className="space-y-3">
           <h2 className="text-lg font-medium">{tr("eshop-orders")}</h2>
           {workspace.records.filter(record => record.resource === "orders").map(order => <div key={order.shop_key} className="space-y-2 rounded-md border p-3">
             <p>{order.label || order.shop_key} — {order.status}{order.shipment_state ? ` (${order.shipment_state})` : ""}</p>
             <div className="flex flex-wrap gap-2">{([1, 2, 3, 4, 5] as const).map(operation => <Button key={operation} variant="outline" disabled={busy} onClick={() => void run(async () => {
-              const result = await api.eshopOrderAction(profile, order.shop_key, order.shop_revision, operation, crypto.randomUUID());
+              const result = await eshopApi.eshopOrderAction(profile, order.shop_key, order.shop_revision, operation, crypto.randomUUID());
               accept(result.workspace);
             })}>{tr(`eshop-order-${operation}`)}</Button>)}</div>
           </div>)}
@@ -159,7 +161,7 @@ function EshopScope({ profile }: { profile: string }) {
             if (!file) return;
             void run(async () => {
               if (file.size > 10 * 1024 * 1024) throw new Error(tr("eshop-image-size"));
-              const uploaded = await api.eshopUploadImage(profile, Array.from(new Uint8Array(await file.arrayBuffer())));
+              const uploaded = await eshopApi.eshopUploadImage(profile, Array.from(new Uint8Array(await file.arrayBuffer())));
               if (alive.current) setImage(uploaded.filename);
             });
           }} />

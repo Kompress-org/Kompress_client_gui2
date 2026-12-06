@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { listen } from "@tauri-apps/api/event";
 import { toast } from "sonner";
 import { ChevronDown, CircleCheck, Eraser, LoaderCircle, Send, Settings, Sparkles, Square, TriangleAlert } from "lucide-react";
-import type { AiHelperStreamEnvelope, AiHelperToolTrace } from "@/api/tauri";
+import type { AiHelperStreamEnvelope, AiHelperToolTrace } from "@/ai_helper/api";
 import { translateError, useTranslation } from "@/i18n";
 import { useKeymapModes } from "@/shared/keybindings/keybindings";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";

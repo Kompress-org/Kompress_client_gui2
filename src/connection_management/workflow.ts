@@ -1,4 +1,4 @@
-import type { AuthSession } from "../api/tauri.ts";
+import type { AuthSession } from "../shared/api/transport.ts";
 import type { Connection, ConnectReply, DeviceSession } from "./api.ts";
 import { beginSwitch, commitSwitch } from "./context.ts";
 

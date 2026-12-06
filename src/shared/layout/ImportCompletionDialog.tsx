@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
-import { api, type ImportProgress } from "@/api/tauri";
+import { dataTransferApi, type ImportProgress } from "@/data_transfer/api";
 import { useTranslation } from "@/i18n";
 import { MessageDialog } from "@/shared/layout/MessageDialog";
 
@@ -19,10 +19,10 @@ export function ImportCompletionDialog() {
       if (pending) return;
       pending = true;
       try {
-        const current = await api.getCurrentImportProgress();
+        const current = await dataTransferApi.getCurrentImportProgress();
         if (!active || current?.status !== "succeeded") return;
         setCompleted(current);
-        await api.dismissImport(current.id);
+        await dataTransferApi.dismissImport(current.id);
       } catch {} finally { pending = false; }
     };
     void refresh();

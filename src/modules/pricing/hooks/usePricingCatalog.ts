@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { api } from "@/api/tauri";
-import { useAuth, useConnection } from "@/stores/app";
+import { pricingApi } from "@/modules/pricing/api";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
 import { translateError } from "@/i18n";
 import type { PricingCatalogTable } from "@/modules/pricing/lib/pricing";
 
@@ -13,7 +14,7 @@ export function usePricingCatalog(profile: string, enabled: boolean) {
   useEffect(() => {
     if (!enabled || !profile) return;
     let cancelled = false;
-    void api.getPricingCatalog(profile).then((tables) => {
+    void pricingApi.getPricingCatalog(profile).then((tables) => {
       if (!cancelled) setState({ key, tables, error: "" });
     }).catch((error) => {
       if (!cancelled) setState({ key, tables: [], error: translateError(error) });

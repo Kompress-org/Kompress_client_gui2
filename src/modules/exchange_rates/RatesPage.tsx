@@ -4,8 +4,10 @@ import { ImportBatchStatus, parseImportBatchStatus } from "@/shared/utils/protoc
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "@/api/tauri";
-import { useAuth, useWorkspace } from "@/stores/app";
+import { exchangeRatesApi } from "@/modules/exchange_rates/api";
+import { recordsApi } from "@/records/api";
+import { useAuth } from "@/auth/store";
+import { useWorkspace } from "@/workspace/store";
 import { canManage, STRUCT_TABLE } from "@/auth/authz";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { EXCHANGE_RATES_MODULE, moduleScope } from "@/modules/shared/modules";
@@ -139,7 +141,7 @@ export default function RatesPage() {
     const current = () => context === currentContext.current && sequence === loadSequence.current;
     setBusy(true);
     try {
-      const res: any = await api.getEcbStatus(25);
+      const res: any = await exchangeRatesApi.getEcbStatus(25);
       if (!current()) return;
       const status = res.status ?? res;
       const vt = status.verified_through_date ?? status.verifiedThrough ?? status.verified_through ?? "";
@@ -190,10 +192,10 @@ export default function RatesPage() {
         };
       }));
 
-      const providers: any = canConfigure ? await api.listRateSources() : { sources: [] };
+      const providers: any = canConfigure ? await exchangeRatesApi.listRateSources() : { sources: [] };
       if (!current()) return;
       setProviderOptions((providers.sources ?? []).map((s: any) => s.id ?? s));
-      const settings: any = await api.getProfileRateSettings(profile);
+      const settings: any = await exchangeRatesApi.getProfileRateSettings(profile);
       if (!current()) return;
       if (settings) {
         setAccountingCurrency(settings.accounting_currency ?? settings.accountingCurrency ?? "");
@@ -408,7 +410,7 @@ export default function RatesPage() {
                 }
                 setBusy(true);
                 try {
-                  await api.createRecord(profile, CURRENCY_SOURCES_TABLE, {
+                  await recordsApi.createRecord(profile, CURRENCY_SOURCES_TABLE, {
                     foreign_currency: newCurrency,
                     source_id: newSource,
                     is_default: newMakeDefault ? "true" : "false",
@@ -470,7 +472,7 @@ export default function RatesPage() {
                 }
                 setBusy(true);
                 try {
-                  const res: any = await api.listEvidence(
+                  const res: any = await exchangeRatesApi.listEvidence(
                     {
                       profile_name: profile,
                       table_name: evidenceTable.trim(),

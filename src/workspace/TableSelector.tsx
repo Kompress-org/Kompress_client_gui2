@@ -9,7 +9,7 @@ import { translateError, useTranslation } from "@/i18n";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { workspaceTableName } from "@/workspace/workspaceCache";
-import { useWorkspace } from "@/stores/app";
+import { useWorkspace } from "@/workspace/store";
 
 type TableOption = { value: string; name: string; profile: string };
 

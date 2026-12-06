@@ -6,7 +6,7 @@ import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocol
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { recordBuffersSettled, useWorkspace } from "@/stores/app";
+import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 import { reconcileWorkspaceProfile, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";

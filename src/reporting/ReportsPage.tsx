@@ -4,8 +4,10 @@ import { Label } from "@/shared/ui/label";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, BarChart3, Eye, FileInput, MoreHorizontal, Pencil, Search, SquareTerminal } from "lucide-react";
-import { api } from "@/api/tauri";
-import { useAuth, useConnection, useWorkspace } from "@/stores/app";
+import { reportingApi } from "@/reporting/api";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
+import { useWorkspace } from "@/workspace/store";
 import { useTranslation, translateError } from "@/i18n";
 import { TabsContent } from "@/shared/ui/tabs";
 import { open as openFile, save } from "@tauri-apps/plugin-dialog";
@@ -102,7 +104,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     if (!profile) return;
     let current = true;
     setLibraryLoading(true);
-    void api.listReportAssets(profile, true).then((response) => {
+    void reportingApi.listReportAssets(profile, true).then((response) => {
       if (current) { setAssets(response.assets); setCanManage(response.can_manage); }
     }).catch((error) => { if (current) setError(translateError(error)); }).finally(() => { if (current) setLibraryLoading(false); });
     return () => { current = false; };
@@ -112,7 +114,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     if (!profile || !reportId) { setSelected(null); return; }
     let current = true;
     setLoading(true);
-    void api.getReportAsset({ profile_name: profile, asset_id: reportId }, ReadMode.Published).then((asset) => {
+    void reportingApi.getReportAsset({ profile_name: profile, asset_id: reportId }, ReadMode.Published).then((asset) => {
       if (current) { setSelected(asset); setDataRefresh((value) => value + 1); }
     }).catch((error) => { if (current) setError(translateError(error)); }).finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
@@ -135,14 +137,14 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     finally { operation.current = false; if (alive.current) setWorking(false); }
   };
   const archiveReport = (asset: AssetSummary) => void manageReport(async () => {
-    const updated = await api.setReportArchived({ profile_name: profile, asset_id: asset.id }, asset.draft_revision, !asset.archived);
+    const updated = await reportingApi.setReportArchived({ profile_name: profile, asset_id: asset.id }, asset.draft_revision, !asset.archived);
     if (alive.current) setAssets((assets) => assets.map((entry) => entry.id === asset.id ? updated.summary : entry));
   });
   const deleteReport = () => {
     if (!deleteTarget || !deleteConfirmed) return;
     const asset = deleteTarget;
     void manageReport(async () => {
-      await api.deleteReportAsset({ profile_name: profile, asset_id: asset.id }, asset.draft_revision);
+      await reportingApi.deleteReportAsset({ profile_name: profile, asset_id: asset.id }, asset.draft_revision);
       if (alive.current) {
         setAssets((assets) => assets.filter((entry) => entry.id !== asset.id));
         setDeleteTarget(null);
@@ -150,7 +152,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     });
   };
   const exportReport = (asset: AssetSummary) => void manageReport(async () => {
-    const report = await api.getReportAsset({ profile_name: profile, asset_id: asset.id }, ReadMode.Draft);
+    const report = await reportingApi.getReportAsset({ profile_name: profile, asset_id: asset.id }, ReadMode.Draft);
     if (!alive.current) return;
     const text = definitionText(completeDefinition(report.definition, report.datasets));
     const path = await save({ defaultPath: `${asset.id}.json`, filters: [{ name: "JSON", extensions: ["json"] }] });
@@ -166,14 +168,14 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     setSourceAssets([]);
     if (!sourceProfile) return;
     let current = true;
-    void api.listReportAssets(sourceProfile, false).then((response) => { if (current) setSourceAssets(response.assets); })
+    void reportingApi.listReportAssets(sourceProfile, false).then((response) => { if (current) setSourceAssets(response.assets); })
       .catch((error) => { if (current) setError(translateError(error)); });
     return () => { current = false; };
   }, [sourceProfile]);
   const existingTitles = new Set(assets.map((asset) => asset.title.trim().toLocaleLowerCase()));
   const importable = sourceAssets.filter((asset) => !existingTitles.has(asset.title.trim().toLocaleLowerCase()));
   const importFromProfile = (asset: AssetSummary) => void manageReport(async () => {
-    const report = await api.getReportAsset({ profile_name: sourceProfile, asset_id: asset.id }, ReadMode.Draft);
+    const report = await reportingApi.getReportAsset({ profile_name: sourceProfile, asset_id: asset.id }, ReadMode.Draft);
     if (!alive.current) return;
     setTemporary({ key: Date.now(), definition: completeDefinition(report.definition, report.datasets) });
     setParams({ tool: "design" });

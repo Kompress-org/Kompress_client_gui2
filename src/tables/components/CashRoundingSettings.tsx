@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { workspaceApi } from "@/workspace/api";
+import { tablesApi } from "@/tables/api";
+import { recordsApi } from "@/records/api";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { useWorkspace } from "@/stores/app";
+import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { loadCashRounding, paidColumns, roundingData, sameRounding, saveCashRounding,
-  type CashRoundingDraft, type CashRoundingSetup } from "@/tables/lib/cashRounding";
+  type CashRoundingApi, type CashRoundingDraft, type CashRoundingSetup } from "@/tables/lib/cashRounding";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
 import { Checkbox } from "@/shared/ui/checkbox";
@@ -14,6 +16,12 @@ import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+
+const cashRoundingApi: CashRoundingApi = {
+  ...workspaceApi,
+  ...tablesApi,
+  ...recordsApi,
+};
 
 function message(cause: unknown): string {
   return cause instanceof Error && cause.message.startsWith("cash-rounding-") ? tr(cause.message) : translateError(cause);
@@ -40,7 +48,7 @@ export function CashRoundingSettings({ profile, table, revision, disabled = fals
     const generation = ++request.current;
     setBusy(true); setError(""); setSuccess(false);
     try {
-      const next = await loadCashRounding(api, profile, table);
+      const next = await loadCashRounding(cashRoundingApi, profile, table);
       if (generation !== request.current) return;
       setSetup(next);
       setDraft(next.record?.enabled ? next.record.draft : null);
@@ -70,12 +78,12 @@ export function CashRoundingSettings({ profile, table, revision, disabled = fals
     setBusy(true); setError(""); setSuccess(false);
     let written = false;
     try {
-      await saveCashRounding(api, profile, setup, draft);
+      await saveCashRounding(cashRoundingApi, profile, setup, draft);
       written = true;
       session?.invalidateProfile(profile);
       useWorkspace.getState().bumpSchemaRevision();
       if (generation !== request.current) return;
-      const next = await loadCashRounding(api, profile, table);
+      const next = await loadCashRounding(cashRoundingApi, profile, table);
       if (generation !== request.current) return;
       setSetup(next);
       setDraft(next.record?.enabled ? next.record.draft : null);

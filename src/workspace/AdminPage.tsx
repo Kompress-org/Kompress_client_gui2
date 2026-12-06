@@ -9,8 +9,10 @@ import { canManage, STRUCT_PROFILE, type Permission } from "@/auth/authz";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { ModuleSettings } from "@/modules/shared/ModuleSettings";
 import { TabsContent } from "@/shared/ui/tabs";
-import { api } from "@/api/tauri";
-import { useAuth, useWorkspace } from "@/stores/app";
+import { authApi } from "@/auth/api";
+import { workspaceApi } from "@/workspace/api";
+import { useAuth } from "@/auth/store";
+import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession } from "@/workspace/workspaceCache";
 import { Button } from "@/shared/ui/button";
@@ -235,7 +237,7 @@ export default function AdminPage() {
     const [treeResult, catalogResult] = await Promise.allSettled([
       session.profileTree.fetch({ force }),
       globalCatalog.fetch({ force }),
-      force ? api.getAuthorization().then((snapshot) => {
+      force ? authApi.getAuthorization().then((snapshot) => {
         if (isCurrent() && Array.isArray(snapshot?.permissions)) setAuthorization({ session, permissions: snapshot.permissions });
       }).catch(() => {}) : undefined,
     ]);
@@ -295,7 +297,7 @@ export default function AdminPage() {
     setCreateError("");
     try {
       const name = profileName.trim();
-      await api.createProfile(name, profileCurrency.trim().toUpperCase() || undefined);
+      await workspaceApi.createProfile(name, profileCurrency.trim().toUpperCase() || undefined);
       if (!session.isCurrent()) return;
       session.profileTree.invalidate();
       setCreateOpen(false);

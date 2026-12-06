@@ -4,7 +4,7 @@ import { translateSystemMessage } from "@/i18n";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, History, Plus, Save, Trash2 } from "lucide-react";
-import { api } from "@/api/tauri";
+import { accountingApi } from "@/modules/accounting/api";
 import { translateError, useTranslation } from "@/i18n";
 import type { AccountingPeriod, JournalSummary } from "@/modules/accounting/lib/accounting";
 import { PERIOD_CLOSED } from "@/modules/accounting/lib/accounting";
@@ -102,7 +102,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
     setPreview({ key: requestKey, state: "loading" });
     setActionError("");
     const timer = setTimeout(() => {
-      void api.previewFinancialReports(request).then((result) => {
+      void accountingApi.previewFinancialReports(request).then((result) => {
         validateSource(result, request.period_id);
         if (result.source.basis !== request.basis) throw new Error("Invalid financial report basis");
         if (!cancelled) setPreview({ key: requestKey, state: "ready", report: result });
@@ -136,7 +136,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
     setHistoryBusy(true); setHistoryError("");
     if (cursor === "0") { setHistory([]); setNextBefore("0"); setHistoryLoaded(false); }
     try {
-      const page = await api.listFinancialReports(profile, cursor);
+      const page = await accountingApi.listFinancialReports(profile, cursor);
       if (token !== historySequence.current) return;
       setHistory((previous) => cursor === "0" ? page.reports : [...previous, ...page.reports.filter((item) => !previous.some((existing) => existing.id === item.id))]);
       setNextBefore(page.next_before_id); setHistoryLoaded(true);
@@ -150,7 +150,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
     actionBusy.current = true;
     setScreen("saved"); setSavedId(id); setSaved(null); setActionError(""); setOperation("open"); setQuery("");
     try {
-      const result = await api.getFinancialReport(profile, id);
+      const result = await accountingApi.getFinancialReport(profile, id);
       validateSource(result.report);
       if (result.id !== id) throw new Error("Invalid saved financial report identity");
       if (token === actionSequence.current) setSaved(result);
@@ -164,7 +164,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
     actionBusy.current = true;
     setOperation("save"); setActionError("");
     try {
-      const result = await api.finalizeFinancialReports(request);
+      const result = await accountingApi.finalizeFinancialReports(request);
       validateSource(result.report, request.period_id);
       if (token !== actionSequence.current) return;
       setSaved(result); setSavedId(result.id); setScreen("saved");

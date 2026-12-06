@@ -1,6 +1,6 @@
 import { amountOf, moneyIn } from "@/shared/utils/money";
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { accountingApi } from "@/modules/accounting/api";
 import { useTranslation } from "@/i18n";
 import { Input } from "@/shared/ui/input";
 import { Button } from "@/shared/ui/button";
@@ -29,7 +29,7 @@ export function SingleEntryCountEditor({ profile, period, items, currency, busy,
       lines: items.map(item => ({ item_id: item.id, book_quantity: "", book_value_accounting: null, counted_quantity: counted[item.id].quantity, counted_value_accounting: moneyIn(counted[item.id].value, currency) })) };
     const input = { profile_name: profile, count };
     request.current = retryKey(request.current, input);
-    return api.singleEntrySaveInventoryCount({ ...input, request_key: request.current.key });
+    return accountingApi.singleEntrySaveInventoryCount({ ...input, request_key: request.current.key });
   }
   return <form className="space-y-4 rounded-lg border p-4" data-dirty={dirty ? "true" : undefined} onChange={() => setDirty(true)} onSubmit={event => { event.preventDefault(); void onSave(submit); }}>
     <h2 className="flex items-center gap-1.5 font-semibold">{t("single-entry-count")}<Hint id="single-entry-count-help" /></h2>

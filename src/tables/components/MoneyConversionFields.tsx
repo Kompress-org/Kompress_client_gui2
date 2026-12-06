@@ -1,5 +1,5 @@
 import { translate as tr } from "@/i18n";
-import type { ConversionDefinition } from "@/api/tauri";
+import type { ConversionDefinition } from "@/tables/api";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";

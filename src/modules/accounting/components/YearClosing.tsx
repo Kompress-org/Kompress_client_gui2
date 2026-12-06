@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { api } from "@/api/tauri";
+import { accountingApi } from "@/modules/accounting/api";
+import { recordsApi } from "@/records/api";
 import { useTranslation, translateError } from "@/i18n";
 import { PERIOD_CLOSED, PERIOD_YEAR, type AccountingPeriod } from "@/modules/accounting/lib/accounting";
 import { CarryAction, CarryStatus, type CarryAccounts, type CarryRecord, type CarrySelection } from "@/modules/accounting/lib/carryAccounts";
@@ -48,7 +49,7 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
     if (!eligible) { setBusy(false); return; }
     const request = ++sequence.current;
     setBusy(true);
-    api.listCarryAccounts(period.id).then((next) => {
+    accountingApi.listCarryAccounts(period.id).then((next) => {
       if (sequence.current !== request) return;
       setData(next);
       setClosing(next.settings?.closing_account ?? "");
@@ -75,7 +76,7 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
       // A successful write invalidates the old preview even if refreshing fails.
       if (request !== sequence.current) return;
       setData(undefined);
-      const next = await api.listCarryAccounts(period.id);
+      const next = await accountingApi.listCarryAccounts(period.id);
       if (request !== sequence.current) return;
       setData(next);
       setClosing(next.settings?.closing_account ?? ""); setOpening(next.settings?.opening_account ?? "");
@@ -84,11 +85,11 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
     } catch (cause) { if (request === sequence.current) setError(translateError(cause)); }
     finally { if (request === sequence.current) setBusy(false); }
   }
-  function remove(table: string, row: CarryRecord) { return api.deleteRecord(profile, table, row.id, row.revision); }
+  function remove(table: string, row: CarryRecord) { return recordsApi.deleteRecord(profile, table, row.id, row.revision); }
   function addClosing(what: { account_type: "A" | "P" } | { account_number: string }) {
     return run(async () => {
       if (!settings) return;
-      await api.createRecord(profile, CLOSING, { settings_id: settings.id, ...what, ...("account_number" in what ? { account_number: await normalize(what.account_number) } : {}), action: "include" });
+      await recordsApi.createRecord(profile, CLOSING, { settings_id: settings.id, ...what, ...("account_number" in what ? { account_number: await normalize(what.account_number) } : {}), action: "include" });
       setAccount(null);
     });
   }
@@ -114,8 +115,8 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
           <div><Label htmlFor="year-root-level">{t("year-closing-root-level")}</Label><Input id="year-root-level" type="number" value={level} onChange={(event) => setLevel(event.target.value)} /></div>
           {editable && <Button disabled={busy || !closing || !opening || !level || !data.source} onClick={() => void run(async () => {
             const values = { closing_account: await accountId(data.source!.profile_name, closing), opening_account: await accountId(profile, opening), root_level: level, target_period_id: period.id };
-            if (settings) await api.updateRecord(profile, SETTINGS, settings.id, values, settings.revision);
-            else await api.createRecord(profile, SETTINGS, values);
+            if (settings) await recordsApi.updateRecord(profile, SETTINGS, settings.id, values, settings.revision);
+            else await recordsApi.createRecord(profile, SETTINGS, values);
           })}>{t("common-save")}</Button>}
         </fieldset></DisclosureContent>
       </Disclosure>
@@ -127,13 +128,13 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
               <Button size="sm" variant="outline" disabled={disabled || !settings} onClick={() => void addClosing({ account_type: "A" })}>{t("year-closing-assets")}</Button>
               <Button size="sm" variant="outline" disabled={disabled || !settings} onClick={() => void addClosing({ account_type: "P" })}>{t("year-closing-liabilities")}</Button>
               <Button size="sm" variant="outline" disabled={disabled || !settings} onClick={() => setAccount("")}>{t("year-closing-add-account")}</Button>
-              <Button size="sm" variant="outline" disabled={disabled || !settings || data.closing_rules.length > 0} onClick={() => void run(() => api.copyCarryAccountsClosingRules(period.id))}>{t("year-closing-copy")}</Button>
+              <Button size="sm" variant="outline" disabled={disabled || !settings || data.closing_rules.length > 0} onClick={() => void run(() => accountingApi.copyCarryAccountsClosingRules(period.id))}>{t("year-closing-copy")}</Button>
             </div>}
             {account !== null && editable && <div className="flex gap-2 max-sm:flex-wrap"><AccountNumberInput profile={data.source?.profile_name ?? ""} value={account} onChange={setAccount} autoFocus /><Button disabled={disabled || !account} onClick={() => void addClosing({ account_number: account })}>{t("accounting-carry-add")}</Button><Button variant="outline" onClick={() => setAccount(null)}>{t("common-cancel")}</Button></div>}
             {data.closing_rules.map((rule) => {
               const record = data.records[CLOSING].find((row) => row.id === rule.id);
               return <div className="flex items-center gap-2 max-sm:flex-wrap" key={rule.id}><span className="mr-auto font-mono">{rule.label}</span>
-                <Button size="sm" variant="outline" disabled={disabled || !record} onClick={() => record && void run(() => api.updateRecord(profile, CLOSING, record.id, { action: nextAction[rule.action] }, record.revision))}>{t(actionKeys[rule.action])}</Button>
+                <Button size="sm" variant="outline" disabled={disabled || !record} onClick={() => record && void run(() => recordsApi.updateRecord(profile, CLOSING, record.id, { action: nextAction[rule.action] }, record.revision))}>{t(actionKeys[rule.action])}</Button>
                 {editable && <Button size="sm" variant="outline" disabled={disabled || !record} onClick={() => record && void run(() => remove(CLOSING, record))}>{t("year-closing-delete")}</Button>}
               </div>;
             })}
@@ -141,7 +142,7 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
               const checked = event.target.checked;
               void run(async () => {
                 if (checked && !await confirm({ title: t("year-closing-partial-confirm") })) return;
-                await api.updateRecord(profile, SETTINGS, settings!.id, { allow_partial_roots: String(checked) }, settings!.revision);
+                await recordsApi.updateRecord(profile, SETTINGS, settings!.id, { allow_partial_roots: String(checked) }, settings!.revision);
               });
             }} />{t("year-closing-allow-partial")}</label>
           </section>
@@ -152,7 +153,7 @@ export function YearClosing({ profile, period, mode, canEdit, onJournal }: {
               <div className="min-w-0"><Label htmlFor="carry-source-root">{t("accounting-carry-source")}</Label><AccountNumberInput id="carry-source-root" profile={data.source?.profile_name ?? ""} value={sourceRoot} onChange={setSourceRoot} /></div><span>→</span>
               <div className="min-w-0"><Label htmlFor="carry-target-root">{t("accounting-carry-target")}</Label><AccountNumberInput id="carry-target-root" profile={profile} value={targetRoot} onChange={setTargetRoot} /></div>
               <Button disabled={disabled || !sourceRoot || !targetRoot} onClick={() => void run(async () => {
-                await api.createRecord(profile, RULES, { settings_id: settings.id, source_root: await normalize(sourceRoot), target_root: await normalize(targetRoot) });
+                await recordsApi.createRecord(profile, RULES, { settings_id: settings.id, source_root: await normalize(sourceRoot), target_root: await normalize(targetRoot) });
                 setSourceRoot(""); setTargetRoot("");
               })}>{t("accounting-carry-add")}</Button>
             </fieldset>}

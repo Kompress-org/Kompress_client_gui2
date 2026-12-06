@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
 import { listen } from "@tauri-apps/api/event";
-import { api } from "@/api/tauri";
+import { appApi } from "@/app/api";
 import { guideSurface, subscribeGuideSurface, type GuideSurface } from "@/shared/keybindings/keybindings";
-import { useAuth, useWorkspace } from "@/stores/app";
+import { useAuth } from "@/auth/store";
+import { useWorkspace } from "@/workspace/store";
 import { useAiHelper } from "@/ai_helper/store";
 
 /** Rapid focus and key changes collapse into one report of the latest state. */
@@ -38,7 +39,7 @@ function Reporter() {
     const surface = aiDrawerOpen ? pageSurfaceRef.current : keyboard;
     const timer = setTimeout(() => {
       // Guidance is optional, so a failure here never reaches the user.
-      api.uiGuidePublish(pathname, profile, table, surface).catch(() => undefined);
+      appApi.uiGuidePublish(pathname, profile, table, surface).catch(() => undefined);
     }, REPORT_DELAY_MS);
     return () => clearTimeout(timer);
   }, [pathname, authenticated, profile, table, keyboard, aiDrawerOpen]);
@@ -52,7 +53,7 @@ export function GuideReporter() {
 
   useEffect(() => {
     let current = true;
-    const check = () => { api.uiGuideEnabled().then((value) => { if (current) setEnabled(value); }).catch(() => undefined); };
+    const check = () => { appApi.uiGuideEnabled().then((value) => { if (current) setEnabled(value); }).catch(() => undefined); };
     check();
     // Switching the AI Helper on or off changes whether the guide needs reports.
     const unlisten = listen("ai-helper:config-changed", check).catch(() => undefined);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { reportingApi } from "@/reporting/api";
 import { useTranslation, translateError } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -27,7 +27,7 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
   const update = (change: Partial<DatasetDefinition>) => onChange({ ...dataset, ...change });
   useEffect(() => {
     let current = true;
-    void api.getAnalyticsCatalog(profile).then((result) => { if (current) setCatalog(result.tables); }).catch((error) => { if (current) setCatalogError(translateError(error)); });
+    void reportingApi.getAnalyticsCatalog(profile).then((result) => { if (current) setCatalog(result.tables); }).catch((error) => { if (current) setCatalogError(translateError(error)); });
     return () => { current = false; };
   }, [profile]);
   const insert = (name: string) => {

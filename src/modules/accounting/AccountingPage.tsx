@@ -7,7 +7,7 @@ import { formatTemporal, formatLocalDateTime, isCanonicalDate } from "@/shared/t
 import { shiftCalendarDay } from "@/shared/temporal/temporalCalendar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { api } from "@/api/tauri";
+import { accountingApi } from "@/modules/accounting/api";
 import { useEnabledModules, useModuleConfiguration, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { ACCOUNTING_MODULE, moduleScope } from "@/modules/shared/modules";
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
@@ -25,8 +25,10 @@ import { loadAccountingPredecessors, accountingLocation, accountingPeriodEnd, ac
 import { openAccountingRecords } from "@/modules/accounting/lib/accountingNavigation";
 import { canManage as canManageArea, canManageAccounting, canReadJournal, canReadSingleEntry, permitsTable, STRUCT_PROFILE } from "@/auth/authz";
 import { HiddenChip } from "@/shared/layout/HiddenChip";
-import type { AccountingSectionId, Availability } from "@/api/tauri";
-import { useAuth, useWorkspace } from "@/stores/app";
+import type { AccountingSectionId } from "@/modules/accounting/api";
+import type { Availability } from "@/shared/api/transport";
+import { useAuth } from "@/auth/store";
+import { useWorkspace } from "@/workspace/store";
 import { Alert, AlertDescription, AlertTitle } from "@/shared/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
@@ -158,7 +160,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   const [availability, setAvailability] = useState<{ key: string; sections: { section: AccountingSectionId; availability: Availability }[] }>({ key: "", sections: [] });
   useEffect(() => {
     let cancelled = false;
-    void api.accountingAvailability(availabilityFacts)
+    void accountingApi.accountingAvailability(availabilityFacts)
       .then((sections) => { if (!cancelled) setAvailability({ key: availabilityKey, sections }); })
       .catch((cause) => { if (!cancelled) setError(translateError(cause)); });
     return () => { cancelled = true; };
@@ -196,7 +198,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     refreshedRevision.current = revision;
     setProfilePending(true);
     setError("");
-    void Promise.all([api.listAccountingPeriods(profile), api.getProfileApproval(profile), listAllJournals(profile), session.profileDetails(profile).fetch({ force })]).then(([periodResponse, nextApproval, nextJournals, details]) => {
+    void Promise.all([accountingApi.listAccountingPeriods(profile), accountingApi.getProfileApproval(profile), listAllJournals(profile), session.profileDetails(profile).fetch({ force })]).then(([periodResponse, nextApproval, nextJournals, details]) => {
       if (!isCurrent()) return;
       const nextPeriods = periodResponse.periods ?? [];
       setPeriods(nextPeriods);
@@ -218,9 +220,9 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     const previousId = selectedPeriod.previous_period_id;
     void (async () => {
       const [balances, opening, previous] = await Promise.all([
-        api.listPeriodBalances(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
-        carryManual ? api.listCarryForward(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })) : Promise.resolve({ value: undefined }),
-        !previousId || previousId === "0" ? Promise.resolve(null) : api.getAccountingPeriod(previousId).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
+        accountingApi.listPeriodBalances(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
+        carryManual ? accountingApi.listCarryForward(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })) : Promise.resolve({ value: undefined }),
+        !previousId || previousId === "0" ? Promise.resolve(null) : accountingApi.getAccountingPeriod(previousId).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
       ]);
       if (!isCurrent()) return;
       setPeriodData({ ...scope, data: {
@@ -243,7 +245,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     if (confirmAction?.kind !== "close") { setPreviewLoading(false); return; }
     setPreviewLoading(true);
     setError("");
-    void api.listPeriodBalances(confirmAction.period.id, true).then((result) => {
+    void accountingApi.listPeriodBalances(confirmAction.period.id, true).then((result) => {
       if (cancelled) return;
       const rows: Revaluation[] = JSON.parse(result.revaluation_preview);
       if (!Array.isArray(rows)) throw new Error("Invalid revaluation preview");
@@ -265,7 +267,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     setPeriodType(String(selectedPeriod?.period_type ?? PERIOD_YEAR));
     setError("");
     setConfigureOpen(true);
-    const result = await loadAccountingPredecessors(profile, readableProfiles, (candidate) => api.listAccountingPeriods(candidate), data.previous);
+    const result = await loadAccountingPredecessors(profile, readableProfiles, (candidate) => accountingApi.listAccountingPeriods(candidate), data.previous);
     if (sequence !== predecessorSequence.current) return;
     setPredecessorOptions(result.periods);
     setUnavailablePredecessors(result.unavailable);
@@ -281,7 +283,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     if (!periodFormValid) return;
     setBusy(true); setError("");
     try {
-      const created = await api.configureAccountingPeriod(profile, periodStart, previousPeriodId || null, Number(periodType), Number(periodType) === PERIOD_PARTIAL ? periodEnd : "");
+      const created = await accountingApi.configureAccountingPeriod(profile, periodStart, previousPeriodId || null, Number(periodType), Number(periodType) === PERIOD_PARTIAL ? periodEnd : "");
       setConfigureOpen(false); setNotice(t("accounting-period-created")); setRevision((value) => value + 1);
       navigate(accountingLocation(profile, created.id, "periods"));
     } catch (cause) { setError(accountingError(cause)); } finally { setBusy(false); }
@@ -292,12 +294,12 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     try {
       if (confirmAction.kind === "close") {
         if (revaluationPreview === null) return;
-        await api.closeAccountingPeriod(confirmAction.period.id, revaluationPreview);
+        await accountingApi.closeAccountingPeriod(confirmAction.period.id, revaluationPreview);
         setNotice(t("accounting-period-closed"));
       } else if (confirmAction.kind === "reopen") {
-        await api.reopenAccountingPeriod(confirmAction.period.id);
+        await accountingApi.reopenAccountingPeriod(confirmAction.period.id);
         setNotice(t("accounting-period-reopened"));
-      } else { await api.approveProfile(profile); setNotice(t("accounting-profile-approved")); }
+      } else { await accountingApi.approveProfile(profile); setNotice(t("accounting-profile-approved")); }
       setConfirmAction(null); setRevision((value) => value + 1);
     } catch (cause) { setError(accountingError(cause)); } finally { setBusy(false); }
   }
@@ -579,7 +581,7 @@ async function listAllJournals(profile: string): Promise<JournalSummary[]> {
   const seenTokens = new Set<string>();
   let token = "";
   do {
-    const response = await api.searchJournals(profile, "", 500, token);
+    const response = await accountingApi.searchJournals(profile, "", 500, token);
     journals.push(...(response.journals ?? []));
     const next = response.next_page_token ?? "";
     if (!next || seenTokens.has(next)) break;

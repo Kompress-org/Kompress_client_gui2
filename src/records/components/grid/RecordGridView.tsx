@@ -18,7 +18,8 @@ import { AlertCircle, ExternalLink, LayoutList, Plus, Search, SlidersHorizontal,
 import { linkDisplayValue } from "@/records/lib/linkSuggestions";
 import { recordResolvedLinks } from "@/records/lib/linkVersions";
 import { saveOperation, type SaveOperation } from "@/records/lib/saveOperation";
-import { api, type ColumnInfo } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
+import type { ColumnInfo } from "@/tables/api";
 import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -55,7 +56,8 @@ import {
   type FieldValidation,
 } from "@/records/lib/validation";
 import { confirmUnsavedChanges, registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
-import { useAuth, useWorkspace } from "@/stores/app";
+import { useAuth } from "@/auth/store";
+import { useWorkspace } from "@/workspace/store";
 import { sameRow, type RowKey } from "@/records/lib/rowKey";
 import type { KeptEdits } from "@/records/buffers";
 import { actionIn, claimsKey, registerActions } from "@/shared/keybindings/keybindings";
@@ -517,7 +519,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       };
       const [metadata, searchResponse] = await Promise.all([
         loadMetadata(),
-        api.searchTable(profile, table, textQuery.trim(), GRID_LIMIT),
+        recordsApi.searchTable(profile, table, textQuery.trim(), GRID_LIMIT),
       ]);
       if (loadGeneration !== loadGenerationRef.current) return;
       if (silent && !gridCanRefresh({ dirtyRows: dirtyKeysRef.current.size, editingCells: gridRef.current?.api?.getEditingCells()?.length ?? 0, saving: false, loading: false })) return;
@@ -776,7 +778,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const fallback = field?.displayName ?? fieldKey;
     if (field?.isAccountNumber) return link || fallback;
     if (!field?.linkTargetTable) return fallback;
-    const record: any = await api.getRecord(profile, field.linkTargetTable, link).catch(() => null);
+    const record: any = await recordsApi.getRecord(profile, field.linkTargetTable, link).catch(() => null);
     const data: Record<string, string> = record?.row?.data ?? record?.data ?? {};
     const parts: string[] = record?.row_display_values ?? record?.rowDisplayValues ?? (field.linkDisplayColumns ?? []).map((column) => String(data[column] ?? ""));
     return linkDisplayValue(parts) || fallback;
@@ -803,7 +805,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const amounts = source.amounts.map((amount) => before[amount] ?? "");
         const paired = shown || pairedCurrencies.current.get(pairedKey) || "";
         const baseline = baselineRef.current.get(row.__key);
-        const followed = await api.followCurrencySource(profile, table, source.currency, link, !!field?.isAccountNumber,
+        const followed = await recordsApi.followCurrencySource(profile, table, source.currency, link, !!field?.isAccountNumber,
           baseline?.[fieldKey] ?? "", baseline?.[source.currency] ?? "", paired, source.fill, shown, amounts.some((amount) => amount.trim() !== "")).catch(() => null);
         const current = rowsRef.current.find((candidate) => candidate.__key === row.__key);
         if (currencyGeneration.current !== generation || metadataRef.current !== metadata || currencyRequests.current.get(pairedKey) !== request || !current || current[fieldKey] !== link || current.__rowRevision !== before.__rowRevision) return;
@@ -896,8 +898,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
         if (createOperation) createOperations.current.set(row.__key, createOperation);
         const response: any = createOperation
-          ? await api.createRecord(profile, table, payload, null, createOperation)
-          : await api.updateRecord(profile, table, row.__id, payload, Number(row.__rowRevision) || 0);
+          ? await recordsApi.createRecord(profile, table, payload, null, createOperation)
+          : await recordsApi.updateRecord(profile, table, row.__id, payload, Number(row.__rowRevision) || 0);
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
         let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
         const initOverrides = (source: any) => {
@@ -907,7 +909,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         };
         initOverrides(response);
         try {
-          const refreshed: any = await api.getRecord(profile, table, id);
+          const refreshed: any = await recordsApi.getRecord(profile, table, id);
           const data: Record<string, unknown> = refreshed?.row?.data ?? refreshed?.data ?? refreshed?.row ?? refreshed ?? {};
           committed = { ...committed, ...Object.fromEntries(fields.map((field) => [field.dataKey, data[field.dataKey] == null ? committed[field.dataKey] : String(data[field.dataKey])])) };
           initOverrides(refreshed);

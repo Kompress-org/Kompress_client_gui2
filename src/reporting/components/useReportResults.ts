@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "@/api/tauri";
+import { reportingApi } from "@/reporting/api";
 import { loadDatasets, type DatasetState } from "@/reporting/lib/runtime";
 import { ExecutionPurpose, type Asset, type ParameterBinding, type ViewPeriod } from "@/reporting/lib/contracts";
 import { datasetViewPeriod } from "@/reporting/lib/viewPeriod";
@@ -12,7 +12,7 @@ export function useReportResults(asset: Asset, ids: string[], filters: Parameter
     let current = true;
     setState({ key, results: {} });
     if (!enabled) return;
-    void loadDatasets(ids, (dataset_id) => api.executeReportDataset({
+    void loadDatasets(ids, (dataset_id) => reportingApi.executeReportDataset({
       asset: { profile_name: asset.profile_name, asset_id: asset.summary.id }, version,
       dataset_id, filters, purpose, ...action,
       definition: purpose === ExecutionPurpose.Preview ? asset.definition : undefined,

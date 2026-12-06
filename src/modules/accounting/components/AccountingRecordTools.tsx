@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "@/api/tauri";
+import { accountingApi } from "@/modules/accounting/api";
 import { useTranslation, translateError } from "@/i18n";
 import { permissionsPermit, permitsTable } from "@/auth/authz";
 import { PERIOD_OPEN, type ProfileApproval } from "@/modules/accounting/lib/accounting";
 import { accountingLocation, isBalanced, journalSources, periodLabel, profilePeriod, type ProfilePeriodState, type AccountingRecordContext, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
 import { openAccountingRecords } from "@/modules/accounting/lib/accountingNavigation";
 import { normalizeJournalResponse, type JournalPreview } from "@/modules/accounting/lib/journalPreview";
-import { useAuth } from "@/stores/app";
+import { useAuth } from "@/auth/store";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
@@ -63,7 +63,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
     setProfileData((current) => current?.profile === profile ? current : null);
     setLoading(true); setError("");
     void (async () => {
-      const [response, nextApproval] = await Promise.all([api.listAccountingPeriods(profile), api.getProfileApproval(profile)]);
+      const [response, nextApproval] = await Promise.all([accountingApi.listAccountingPeriods(profile), accountingApi.getProfileApproval(profile)]);
       if (cancelled) return;
       setProfileData({ profile, periodState: profilePeriod(response.periods ?? []), approval: nextApproval });
     })().catch((cause) => { if (!cancelled) setError(translateError(cause)); }).finally(() => { if (!cancelled) setLoading(false); });
@@ -74,7 +74,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
     if (!journalId) { setJournalResult(null); return; }
     let cancelled = false;
     setJournalResult((current) => current?.key === journalKey ? current : null);
-    void api.getJournal(profile, journalId).then((response) => {
+    void accountingApi.getJournal(profile, journalId).then((response) => {
       if (!cancelled) setJournalResult({ key: journalKey, journal: normalizeJournalResponse(response), error: "" });
     }).catch((cause) => {
       if (!cancelled) setJournalResult((current) => ({
@@ -89,8 +89,8 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
     onBusyChange(true); setError("");
     try {
       if (!journal) return;
-      if (action.kind === "close-journal") await api.closeJournal(profile, journal.id);
-      else await api.reopenJournal(profile, journal.id);
+      if (action.kind === "close-journal") await accountingApi.closeJournal(profile, journal.id);
+      else await accountingApi.reopenJournal(profile, journal.id);
       await onReload();
       setAction(null); setRefresh((value) => value + 1);
     } catch (cause) { setError(translateError(cause)); } finally { onBusyChange(false); }

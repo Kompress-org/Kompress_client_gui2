@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
-import { useAuth, useConnection, useWorkspace } from "@/stores/app";
+import { tablesApi } from "@/tables/api";
+import { recordsApi } from "@/records/api";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
+import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -62,7 +65,7 @@ function PolicyForm({ profile, editable }: { profile: string; editable: boolean 
   const dirty = saved !== null && saved !== draft;
 
   async function load() {
-    const [structure, response] = await Promise.all([api.getTableStructure(profile, table), api.getLastRecord(profile, table, "id")]);
+    const [structure, response] = await Promise.all([tablesApi.getTableStructure(profile, table), recordsApi.getLastRecord(profile, table, "id")]);
     const columns = structure.columns ?? [];
     if (!columns.some((column: { name: string }) => column.name === flag)) {
       throw new Error(tr("transfer-policy-invalid-response"));
@@ -99,8 +102,8 @@ function PolicyForm({ profile, editable }: { profile: string; editable: boolean 
     setSuccess(false);
     try {
       const data = { [flag]: draft ? "true" : "false" };
-      if (record) await api.updateRecord(profile, table, record.id, data, record.revision);
-      else await api.createRecord(profile, table, data);
+      if (record) await recordsApi.updateRecord(profile, table, record.id, data, record.revision);
+      else await recordsApi.createRecord(profile, table, data);
       if (!mounted.current) return;
       await load();
       if (mounted.current) setSuccess(true);

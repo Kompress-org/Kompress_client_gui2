@@ -6,8 +6,10 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, SlidersHorizontal, X } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
-import { api } from "@/api/tauri";
-import { useAuth, useWorkspace } from "@/stores/app";
+import { reportingApi } from "@/reporting/api";
+import { accountingApi } from "@/modules/accounting/api";
+import { useAuth } from "@/auth/store";
+import { useWorkspace } from "@/workspace/store";
 import { useTranslation, translateError } from "@/i18n";
 import { ChoiceField, ChoiceOption, ToggleField } from "./EditorFields";
 import { Card, CardContent } from "@/shared/ui/card";
@@ -103,14 +105,14 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
   }, [asset.version]);
   useEffect(() => {
     let current = true;
-    if (!preview) void api.getReportPersonalViews(reference).then((response) => { if (current) setViews(response.views); }).catch((error) => { if (current) setError(translateError(error)); });
+    if (!preview) void reportingApi.getReportPersonalViews(reference).then((response) => { if (current) setViews(response.views); }).catch((error) => { if (current) setError(translateError(error)); });
     return () => { current = false; };
   }, [asset.profile_name, asset.summary.id, asset.version, preview]);
   useEffect(() => {
     if (!accounting) return;
     let current = true;
     setPeriodLoading(true); setPeriodError("");
-    void api.listAccountingPeriods(asset.profile_name).then((response) => { if (current) setPeriods(response.periods); })
+    void accountingApi.listAccountingPeriods(asset.profile_name).then((response) => { if (current) setPeriods(response.periods); })
       .catch((error) => { if (current) setPeriodError(translateError(error)); }).finally(() => { if (current) setPeriodLoading(false); });
     return () => { current = false; };
   }, [accounting, asset.profile_name, refresh]);
@@ -141,7 +143,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
   };
   const exportPanel = (panel: Panel) => void perform(async () => {
     const viewingRange = datasetViewPeriod(asset.datasets.find((snapshot) => snapshot.dataset_id === panel.dataset_id)?.definition, viewPeriod);
-    const result = await api.executeReportDataset({ asset: reference, version: asset.version, dataset_id: panel.dataset_id, filters, purpose: ExecutionPurpose.Export, ...action, definition: preview ? asset.definition : undefined,
+    const result = await reportingApi.executeReportDataset({ asset: reference, version: asset.version, dataset_id: panel.dataset_id, filters, purpose: ExecutionPurpose.Export, ...action, definition: preview ? asset.definition : undefined,
       view_period: viewingRange });
     if (!alive.current) return;
     if (result.truncated) throw new Error(t("reports-export-incomplete"));
@@ -170,7 +172,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
       onSelectionChange?.(selection);
       navigate("/record", { state: { reportReturn: { path: `${location.pathname}${location.search}`, title: asset.summary.title, profile: asset.profile_name } } });
     } else {
-      const destination = await api.getReportAsset({ profile_name: asset.profile_name, asset_id: target.Dashboard.dashboard_id }, ReadMode.Published);
+      const destination = await reportingApi.getReportAsset({ profile_name: asset.profile_name, asset_id: target.Dashboard.dashboard_id }, ReadMode.Published);
       if (!alive.current) return;
       if (!("Dashboard" in destination.definition.content)) throw new Error(t("reports-not-dashboard"));
       const definition = destination.definition.content.Dashboard;
@@ -181,7 +183,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
   const saveView = (create = false) => void perform(async () => {
     if (pending) return;
     const previous = create ? undefined : views.find((view) => view.id === selectedView);
-    const saved = await api.saveReportPersonalView(reference, { id: previous?.id ?? "", title: viewTitle, report_version: asset.version, filters, panels: preferences, revision: previous?.revision ?? 0 });
+    const saved = await reportingApi.saveReportPersonalView(reference, { id: previous?.id ?? "", title: viewTitle, report_version: asset.version, filters, panels: preferences, revision: previous?.revision ?? 0 });
     if (!alive.current) return;
     setViews((views) => [saved, ...views.filter((view) => view.id !== saved.id)]); update({ selectedView: saved.id }); setNotice(t("reports-view-saved"));
   });
@@ -293,7 +295,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
           {selectedView && <Button variant="ghost" disabled={busy} onClick={() => void perform(async () => {
             const view = views.find((view) => view.id === selectedView);
             if (!view) return;
-            await api.deleteReportPersonalView(reference, view.id, view.revision);
+            await reportingApi.deleteReportPersonalView(reference, view.id, view.revision);
             if (!alive.current) return;
             setViews((views) => views.filter((item) => item.id !== view.id)); update({ selectedView: "", viewTitle: "" });
           })}>{t("reports-delete-view")}</Button>}

@@ -5,8 +5,9 @@ import { formatTemporal } from "@/shared/temporal/temporal";
 import { translate as tr, translateError } from "@/i18n";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "@/api/tauri";
-import { useWorkspace } from "@/stores/app";
+import { historyApi } from "@/records/history/api";
+import { recordsApi } from "@/records/api";
+import { useWorkspace } from "@/workspace/store";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
@@ -53,7 +54,7 @@ export default function HistoryPage() {
     if (!profile || !table) { setSearchError(tr("msg-choose-a-workspace-and-table-first-home-tables-open")); return; }
     setSearchBusy(true); setSearchError("");
     try {
-      const res: any = await api.searchHistory(profile, table, q.trim());
+      const res: any = await historyApi.searchHistory(profile, table, q.trim());
       const hits: any[] = res.hits ?? res.results ?? [];
       setRows(hits.map((h: any) => ({
         id: h.id,
@@ -78,7 +79,7 @@ export default function HistoryPage() {
     setPreviewState({ status: "loading" });
     setPreviewOpen(true);
     try {
-      const data: any = await api.getRecordVersion(target.profile, target.table, target.id, version);
+      const data: any = await recordsApi.getRecordVersion(target.profile, target.table, target.id, version);
       if (requestId !== previewRequestRef.current) return;
       const payload = normalizeHistoryPreview(data);
       setPreviewState(payload

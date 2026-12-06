@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
-import { useAuth, useConnection } from "@/stores/app";
+import { pricingApi } from "@/modules/pricing/api";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
 import { translateError } from "@/i18n";
 import { PricingChoiceKind, PricingOutcome, type PricePreview, type PricingBinding, type PricingDecision, type PricingSetup } from "@/modules/pricing/lib/pricing";
 import { priceColumn, pricingChoicesForSave, pricingInputKey, pricingInputs, validSelectedPrice, type PricingRow, type PricingDraft, type SelectedPrice } from "@/modules/pricing/lib/pricingState";
@@ -38,7 +39,7 @@ export function useRecordPricing({ profile, table, recordId, revision, row, base
   useEffect(() => {
     if (!enabled || !profile || !table) return;
     let cancelled = false;
-    void api.getPricingSetup(profile, table).then((value) => {
+    void pricingApi.getPricingSetup(profile, table).then((value) => {
       if (!cancelled) setSetup({ scope, value, error: "" });
     }).catch((error) => {
       if (!cancelled) setSetup({ scope, value: null, error: translateError(error) });
@@ -50,7 +51,7 @@ export function useRecordPricing({ profile, table, recordId, revision, row, base
     if (!enabled || !editing || !bindings.length) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      void api.previewPricing(profile, table, inputs, recordId || null, recordId ? revision : null).then((prices) => {
+      void pricingApi.previewPricing(profile, table, inputs, recordId || null, recordId ? revision : null).then((prices) => {
         if (!cancelled && current.current.previewKey === previewKey) setPreview({ key: previewKey, prices, error: "" });
       }).catch((error) => {
         if (!cancelled && current.current.previewKey === previewKey) setPreview({ key: previewKey, prices: [], error: translateError(error) });
@@ -64,7 +65,7 @@ export function useRecordPricing({ profile, table, recordId, revision, row, base
     if (!enabled || !recordId || !setup?.enabled) return;
     let cancelled = false;
     setHistoryBusy(true);
-    void api.getPricingHistory(profile, table, recordId, null, revision).then((result) => {
+    void pricingApi.getPricingHistory(profile, table, recordId, null, revision).then((result) => {
       if (!cancelled && request === historySequence.current) setHistory({ key: recordKey, decisions: result.decisions, more: result.has_more, error: "" });
     }).catch((error) => {
       if (!cancelled) setHistory({ key: recordKey, decisions: [], more: false, error: translateError(error) });
@@ -77,7 +78,7 @@ export function useRecordPricing({ profile, table, recordId, revision, row, base
     setHistoryBusy(true);
     const request = historySequence.current;
     try {
-      const result = await api.getPricingHistory(profile, table, recordId, history.decisions[history.decisions.length - 1].id, revision);
+      const result = await pricingApi.getPricingHistory(profile, table, recordId, history.decisions[history.decisions.length - 1].id, revision);
       if (current.current.recordKey === recordKey && request === historySequence.current) setHistory((before) => ({ key: recordKey,
         decisions: [...before.decisions, ...result.decisions], more: result.has_more, error: "" }));
     } catch (error) {

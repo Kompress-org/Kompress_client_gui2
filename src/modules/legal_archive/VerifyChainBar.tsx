@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { legalArchiveApi } from "@/modules/legal_archive/api";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -17,7 +17,7 @@ export function VerifyChainBar({ profile, revision = 0, disabled = false }: { pr
     const asked = { profile, revision };
     setChecking(true); setResult(null); setError("");
     try {
-      const outcome = await api.archiveVerifyChain(asked.profile);
+      const outcome = await legalArchiveApi.archiveVerifyChain(asked.profile);
       if (current.current.profile === asked.profile && current.current.revision === asked.revision) setResult(outcome);
     } catch (cause) {
       if (current.current.profile === asked.profile && current.current.revision === asked.revision) setError(translateError(cause));

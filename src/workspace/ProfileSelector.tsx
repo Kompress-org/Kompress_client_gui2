@@ -8,7 +8,7 @@ import { returnFocusToKeymap } from "@/shared/keybindings/keybindings";
 import { translateError, useTranslation } from "@/i18n";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { workspaceSharedProfile } from "@/workspace/workspaceCache";
-import { useWorkspace } from "@/stores/app";
+import { useWorkspace } from "@/workspace/store";
 
 export function ProfileSelector() {
   const { t } = useTranslation();

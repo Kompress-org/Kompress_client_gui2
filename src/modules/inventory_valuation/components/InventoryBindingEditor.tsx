@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Hint } from "@/shared/ui/hint";
@@ -72,8 +72,8 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
     saving.current = true; setBusy(true); setError("");
     const data = inventoryBindingRecord(draft);
     try {
-      if (draft.id) await api.updateRecord(profile, INVENTORY_BINDINGS, draft.id, data, Number(draft.revision));
-      else await api.createRecord(profile, INVENTORY_BINDINGS, data);
+      if (draft.id) await recordsApi.updateRecord(profile, INVENTORY_BINDINGS, draft.id, data, Number(draft.revision));
+      else await recordsApi.createRecord(profile, INVENTORY_BINDINGS, data);
       if (alive.current) onSaved();
     }
     catch (cause) { if (alive.current) setError(translateError(cause)); }

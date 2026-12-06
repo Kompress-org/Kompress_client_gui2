@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
-import { useAuth, useConnection } from "@/stores/app";
+import { salesApi } from "@/modules/sales/api";
+import { recordsApi } from "@/records/api";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { moduleScope } from "@/modules/shared/modules";
 import { permitsTable } from "@/auth/authz";
@@ -32,7 +34,7 @@ function RecordWorkflow({ form, disabled, onBusyChange, onReload }: {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     let current = true; setSetup(null);
-    if (enabled) void api.salesSetup(form.profileName).then(value => { if (current) { setSetup(value); setError(""); } }).catch(error => { if (current) setError(translateError(error)); });
+    if (enabled) void salesApi.salesSetup(form.profileName).then(value => { if (current) { setSetup(value); setError(""); } }).catch(error => { if (current) setError(translateError(error)); });
     return () => { current = false; };
   }, [enabled, modules.revision, form.profileName, form.rowRevision]);
   const table = setup?.tables.find(table => table.name === form.tableName);
@@ -47,7 +49,7 @@ function RecordWorkflow({ form, disabled, onBusyChange, onReload }: {
     if (disabled || stale || running.current) return;
     running.current = true; setBusy(true); onBusyChange(true); setError("");
     try {
-      const affectedProfiles = await api.getRecordUpdateImpact(form.profileName, form.tableName, form.id);
+      const affectedProfiles = await recordsApi.getRecordUpdateImpact(form.profileName, form.tableName, form.id);
       if (alive.current) setAction({ state: next, revision: form.rowRevision, affectedProfiles });
     } catch (error) { if (alive.current) setError(translateError(error)); }
     finally { running.current = false; if (alive.current) { setBusy(false); onBusyChange(false); } }
@@ -57,7 +59,7 @@ function RecordWorkflow({ form, disabled, onBusyChange, onReload }: {
     running.current = true; setBusy(true); onBusyChange(true); setError("");
     let committed = false;
     try {
-      await api.updateRecord(form.profileName, form.tableName, form.id, { [stateColumn.name]: action.state }, action.revision, action.affectedProfiles);
+      await recordsApi.updateRecord(form.profileName, form.tableName, form.id, { [stateColumn.name]: action.state }, action.revision, action.affectedProfiles);
       committed = true;
       if (alive.current) { setAction(null); setCommittedRevision(form.rowRevision); await onReload(); }
     } catch (error) { if (alive.current) setError((committed ? tr("sales-refresh-after-save") + " " : "") + translateError(error)); }

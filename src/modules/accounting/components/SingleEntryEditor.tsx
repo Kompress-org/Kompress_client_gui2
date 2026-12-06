@@ -1,6 +1,6 @@
 import { amountOf, moneyIn } from "@/shared/utils/money";
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/tauri";
+import { accountingApi } from "@/modules/accounting/api";
 import { translate as tr } from "@/i18n";
 import { Hint } from "@/shared/ui/hint";
 import * as book from "@/modules/accounting/lib/singleEntryAccounting";
@@ -109,42 +109,42 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
   async function submit() {
     const base = { profile_name: profile };
     switch (editor.kind) {
-      case "period": return api.singleEntryOpenPeriod({ ...base, starts_on: fields.starts_on ?? "", ends_on: fields.ends_on ?? "" });
-      case "account": return api.singleEntrySaveCashAccount({ ...base, account: { id: editor.account?.id ?? "", name: fields.name ?? "", kind: accountKind,
+      case "period": return accountingApi.singleEntryOpenPeriod({ ...base, starts_on: fields.starts_on ?? "", ends_on: fields.ends_on ?? "" });
+      case "account": return accountingApi.singleEntrySaveCashAccount({ ...base, account: { id: editor.account?.id ?? "", name: fields.name ?? "", kind: accountKind,
         currency: fields.currency ?? accounting, iban: fields.iban ?? "", balance: moneyIn("0", fields.currency ?? accounting), balance_accounting: moneyIn("0", accounting), line_id: accountLine,
         overdraft_line_id: accountKind === book.CashAccountKind.Cash ? "" : accountOverdraft } });
-      case "category": return api.singleEntrySaveCategory({ ...base, category: { id: editor.category?.id ?? "", revision: editor.category?.revision ?? "", name: fields.name ?? "", kind: categoryKind, line_id: lineId, archived } });
-      case "class": return api.singleEntrySaveBookClass({ ...base, book_class: { id: editor.bookClass?.id ?? "", revision: editor.bookClass?.revision ?? "", name: fields.name ?? "", book: classBook,
+      case "category": return accountingApi.singleEntrySaveCategory({ ...base, category: { id: editor.category?.id ?? "", revision: editor.category?.revision ?? "", name: fields.name ?? "", kind: categoryKind, line_id: lineId, archived } });
+      case "class": return accountingApi.singleEntrySaveBookClass({ ...base, book_class: { id: editor.bookClass?.id ?? "", revision: editor.bookClass?.revision ?? "", name: fields.name ?? "", book: classBook,
         line_id: lineId, archived } });
       case "line": {
         const row = Number(formRow);
         if (!Number.isInteger(row) || row < 1) throw new Error("A form row is a positive number");
-        return api.singleEntrySaveFormLine({ ...base, line: { id: editor.line?.id ?? "", revision: editor.line?.revision ?? "", statement, form_row: row, label: fields.label ?? "",
+        return accountingApi.singleEntrySaveFormLine({ ...base, line: { id: editor.line?.id ?? "", revision: editor.line?.revision ?? "", statement, form_row: row, label: fields.label ?? "",
           section: lineSection, parts: lineSection ? [] : parts, archived } });
       }
       case "rule": {
         const applies = mode !== book.RevaluationMode.NotApplicable;
-        return api.singleEntrySaveRevaluationRule({ ...base, rule: { id: editor.rule?.id ?? "", revision: editor.rule?.revision ?? "", cash_account_id: editor.cash_account_id, class_id: editor.class_id, mode,
+        return accountingApi.singleEntrySaveRevaluationRule({ ...base, rule: { id: editor.rule?.id ?? "", revision: editor.rule?.revision ?? "", cash_account_id: editor.cash_account_id, class_id: editor.class_id, mode,
           reason: applies ? "" : fields.reason ?? "", rate_policy: mode === book.RevaluationMode.Automatic ? ratePolicy : 0, rate_source: mode === book.RevaluationMode.Automatic ? fields.rate_source ?? "" : "",
           gain_category_id: ruleCash && applies ? fields.gain_category_id ?? "" : "", loss_category_id: ruleCash && applies ? fields.loss_category_id ?? "" : "" } });
       }
       case "posting": {
-        const body = { ...base, posting: posting(fields.description ?? "") }; return api.singleEntryPost({ ...body, request_key: key(body) });
+        const body = { ...base, posting: posting(fields.description ?? "") }; return accountingApi.singleEntryPost({ ...body, request_key: key(body) });
       }
       case "reverse": {
         const body = { ...base, posting_id: editor.posting.id, booked_on: fields.booked_on ?? "", document_number: fields.document_number ?? "", reason: fields.reason ?? "" };
-        return api.singleEntryReverse({ ...body, request_key: key(body) });
+        return accountingApi.singleEntryReverse({ ...body, request_key: key(body) });
       }
-      case "obligation": return api.singleEntrySaveObligation({ ...base, obligation: { id: editor.obligation?.id ?? "", revision: editor.obligation?.revision ?? "", kind: obligationKind,
+      case "obligation": return accountingApi.singleEntrySaveObligation({ ...base, obligation: { id: editor.obligation?.id ?? "", revision: editor.obligation?.revision ?? "", kind: obligationKind,
         class_id: classId, line_id: lineId, document_number: fields.document_number ?? "", counterparty: fields.counterparty ?? "", issued_on: fields.issued_on ?? "", due_on: fields.due_on ?? "",
         description: fields.description ?? "", currency: fields.currency ?? accounting, outstanding: moneyIn("0", fields.currency ?? accounting), outstanding_accounting: moneyIn("0", accounting), source: editor.obligation?.source ?? null },
         posting: !editor.obligation && lines.length > 0 ? posting(fields.description || fields.counterparty || "") : null });
       case "revalue": {
         const body = { ...base, period_id: period?.id ?? "", target: editor.target, item_id: editor.id, exchange_rate: automatic ? "" : fields.exchange_rate ?? "",
           exchange_rate_evidence: automatic ? "" : fields.exchange_rate_evidence ?? "", document_number: fields.document_number ?? "", description: fields.description ?? "" };
-        return api.singleEntryRevalue({ ...body, request_key: key(body) });
+        return accountingApi.singleEntryRevalue({ ...body, request_key: key(body) });
       }
-      case "register": return api.singleEntrySaveRegisterItem({ ...base, item: { id: editor.item?.id ?? "", class_id: classId, name: fields.name ?? "", reference: fields.reference ?? "",
+      case "register": return accountingApi.singleEntrySaveRegisterItem({ ...base, item: { id: editor.item?.id ?? "", class_id: classId, name: fields.name ?? "", reference: fields.reference ?? "",
         description: fields.description ?? "", quantity_unit: fields.quantity_unit ?? "", quantity: "0", value_accounting: moneyIn("0", accounting) } });
     }
   }

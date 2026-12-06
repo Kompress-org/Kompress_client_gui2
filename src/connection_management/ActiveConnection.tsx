@@ -1,7 +1,7 @@
 import { useTranslation as useUiLanguage } from "@/i18n";
 import { translate as uiMessage } from "@/i18n";
 import { Server } from "lucide-react";
-import { useConnection } from "@/stores/app";
+import { useConnection } from "@/connection_management/store";
 
 export function ActiveConnection() {
   useUiLanguage();

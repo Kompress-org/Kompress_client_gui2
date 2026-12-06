@@ -1,6 +1,6 @@
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/tables/lib/linkMode";
 import { MoneyConversionFields } from "@/tables/components/MoneyConversionFields";
-import type { ConversionDefinition } from "@/api/tauri";
+import type { ConversionDefinition } from "@/tables/api";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
@@ -10,8 +10,10 @@ import type { BlueprintSource } from "@/tables/lib/blueprintDraft";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
-import { api } from "@/api/tauri";
-import { useWorkspace } from "@/stores/app";
+import { exchangeRatesApi } from "@/modules/exchange_rates/api";
+import { workspaceApi } from "@/workspace/api";
+import { tablesApi } from "@/tables/api";
+import { useWorkspace } from "@/workspace/store";
 import { useModuleConfiguration, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, moduleAllowsFieldType, moduleScope } from "@/modules/shared/modules";
 import { Button } from "@/shared/ui/button";
@@ -172,7 +174,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   useEffect(() => {
     if (!newProfile || !ratesEnabled) { setRateSources([]); return; }
     let cancelled = false;
-    void api.listRateSources().then((response) => {
+    void exchangeRatesApi.listRateSources().then((response) => {
       if (cancelled) return;
       const sources: string[] = (response.sources ?? []).map((source: any) => String(source.id)).sort();
       setRateSources(sources);
@@ -230,7 +232,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       setSharedProfileName(String(tree.shared_profile_name ?? tree.sharedProfileName ?? ""));
       if (!initialSource && !profile && profs[0]) setProfile(profs[0]);
       if (initialSource && tableIndex !== undefined) {
-        const draft = await api.blueprintTableDraft(initialSource.filePath, tableIndex);
+        const draft = await workspaceApi.blueprintTableDraft(initialSource.filePath, tableIndex);
         if (!session.isCurrent()) return;
         const target = initialSource.target || ws.selectedProfile || profs[0] || "";
         setTableName(draft.tableName);
@@ -407,7 +409,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     if (invalidAlias) { showErrorDialog(tr("msg-the-alias-is-empty-too-long-or-contains-unsupported-cha")); return; }
     setBusy(true);
     try {
-      const res = await api.createTable({
+      const res = await tablesApi.createTable({
         table_name: tableName.trim(),
         columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, unique: c.unique, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, conversion: c.conversion ? { ...c.conversion, target_currency: c.conversion.target_currency || conversionCurrency } : undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined }),
         indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],

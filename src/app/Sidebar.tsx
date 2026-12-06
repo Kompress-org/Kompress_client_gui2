@@ -1,9 +1,12 @@
 import { useCustomEshopAvailability } from "@/modules/eshop/useCustomEshopAvailability";
 import { NavLink, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { initials } from "@/shared/utils/utils";
-import { useAuth, useWorkspace } from "@/stores/app";
+import { useAuth } from "@/auth/store";
+import { useWorkspace } from "@/workspace/store";
 import { ActiveConnection } from "@/connection_management/ActiveConnection";
-import { api, type Availability, type NavFacts } from "@/api/tauri";
+import { appApi, type NavFacts } from "@/app/api";
+import { authApi } from "@/auth/api";
+import type { Availability } from "@/shared/api/transport";
 import { useEnabledModules, useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { allModuleNavItems, type NavItem } from "@/app/moduleNav";
 import { HiddenChip, type HiddenEntry } from "@/shared/layout/HiddenChip";
@@ -211,7 +214,7 @@ export function Sidebar() {
   const [availability, setAvailability] = useState<ReadonlyMap<string, Availability>>(new Map());
   useEffect(() => {
     let cancelled = false;
-    void api.navAvailability(candidates.map((candidate) => candidate.facts), canManageProfile)
+    void appApi.navAvailability(candidates.map((candidate) => candidate.facts), canManageProfile)
       .then((result) => { if (!cancelled) setAvailability(new Map(candidates.map((candidate, index) => [candidate.item.to, result[index]]))); });
     return () => { cancelled = true; };
   }, [candidates, canManageProfile]);
@@ -309,7 +312,7 @@ export function Sidebar() {
                 <DropdownMenuItem
                   onClick={async () => {
                     if (!await confirmDiscardWorkspaceChanges()) return;
-                    await api.logout();
+                    await authApi.logout();
                     auth.clear();
                     ws.clearRecordBuffers();
                     ws.setSelectedProfile("");

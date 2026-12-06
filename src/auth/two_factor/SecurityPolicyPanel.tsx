@@ -14,7 +14,7 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { translateError } from "@/i18n";
 import { AgentSelector, type KeySelection } from "@/auth/ssh_auth/AgentSelector";
 import { sshAuth } from "@/auth/ssh_auth/api";
-import { useAuth } from "@/stores/app";
+import { useAuth } from "@/auth/store";
 import { AuthenticationMethod, describePolicy, methodLabel, twoFactor, type AuthenticationGroup, type AuthenticationPolicy, type CodeKind, type SecuritySettings } from "./api";
 import { samePolicy, invalidPolicy, combinePolicies, satisfiablePolicy } from "./policy";
 

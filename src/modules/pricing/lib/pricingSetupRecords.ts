@@ -1,4 +1,5 @@
-import { api } from "@/api/tauri";
+import { recordsApi } from "@/records/api";
+import { pricingApi } from "@/modules/pricing/api";
 import type { CreatedPricingTables, PricingCatalogTable, PricingTable } from "@/modules/pricing/lib/pricing";
 import { bindingRow, listRow, policyRow, priceColumn, targetTableId, type PricingSetupForm } from "@/modules/pricing/lib/pricingSetup";
 
@@ -8,7 +9,7 @@ const POLICIES = "price_rules";
 const BINDINGS = "price_links";
 
 async function revisionOf(profile: string, table: string, id: string): Promise<number> {
-  const response = await api.getRecord(profile, table, id);
+  const response = await recordsApi.getRecord(profile, table, id);
   const row = response?.row ?? response;
   const revision = Number((row?.data ?? response?.data ?? {}).row_revision);
   if (!Number.isInteger(revision) || revision < 1) throw new Error(`Record ${table}/${id} has no revision`);
@@ -27,7 +28,7 @@ export async function setUpPricing(
 ): Promise<{ entries: PricingTable }> {
   const created: Array<[string, string]> = [];
   const create = async (table: string, data: Record<string, string | boolean>) => {
-    const id = String((await api.createRecord(profile, table, data))?.inserted_id ?? "");
+    const id = String((await recordsApi.createRecord(profile, table, data))?.inserted_id ?? "");
     if (!id) throw new Error(`Record in ${table} was saved without an id`);
     created.push([table, id]);
     return id;
@@ -35,7 +36,7 @@ export async function setUpPricing(
   try {
     let entry = existing;
     if (!entry) {
-      entry = await api.createPricingTables({
+      entry = await pricingApi.createPricingTables({
         profile_name: profile, entry_table_name: `${form.saleTable.table_name} prices`, item_table_id: targetTableId(form, tables, form.item),
         customer_table_id: form.customer ? targetTableId(form, tables, form.customer) : null,
         currency: priceColumn(form).currency, assignment_table_name: null,
@@ -49,7 +50,7 @@ export async function setUpPricing(
     return { entries: entry.tables[0] };
   } catch (cause) {
     for (const [table, id] of created.reverse()) {
-      try { await api.deleteRecord(profile, table, id, await revisionOf(profile, table, id)); } catch { /* the original error is the one to report */ }
+      try { await recordsApi.deleteRecord(profile, table, id, await revisionOf(profile, table, id)); } catch { /* the original error is the one to report */ }
     }
     throw cause;
   }

@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { LoaderCircle } from "lucide-react";
 
-import type { AuthSession } from "@/api/tauri";
+import type { AuthSession } from "@/shared/api/transport";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Hint } from "@/shared/ui/hint";
 import { useTranslation } from "@/i18n";
 import LoginPage from "@/auth/LoginPage";
-import { useConnection } from "@/stores/app";
+import { useConnection } from "@/connection_management/store";
 import type { ConnectionLock } from "./recovery";
 
 /** Covers the mounted pages during a long outage, so everything behind it survives untouched. */

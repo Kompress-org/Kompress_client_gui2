@@ -1,4 +1,7 @@
-import { api } from "@/api/tauri";
+import { tablesApi } from "@/tables/api";
+import { workspaceApi } from "@/workspace/api";
+import { scriptsApi } from "@/scripts/api";
+import { recordsApi } from "@/records/api";
 import { buildRecordFieldDefinitions } from "../../records/lib/recordFields";
 import { formScriptsFromResponse } from "../../records/lib/scripts";
 import { createEmptyFormState, syncBaseline, type FormStateShape } from "../../records/lib/state";
@@ -22,11 +25,11 @@ export function rememberedCarryForm(server: string, user: string, profile: strin
 }
 
 export async function loadCarryForm(profile: string, table: string, timezone?: string, recordId?: string) {
-  const navigation = await api.getRecordNavigation(`${profile}/${table}`);
+  const navigation = await tablesApi.getRecordNavigation(`${profile}/${table}`);
   const [structure, details, scripts, loaded, carry] = await Promise.all([
-    api.getTableStructure(profile, table), api.getProfileDetails(profile), api.getTableScripts(profile, table),
-    recordId ? api.getRecord(profile, table, recordId) : api.getLastRecord(profile, table, navigation.effective),
-    api.getCarryRules(profile, table),
+    tablesApi.getTableStructure(profile, table), workspaceApi.getProfileDetails(profile), scriptsApi.getTableScripts(profile, table),
+    recordId ? recordsApi.getRecord(profile, table, recordId) : recordsApi.getLastRecord(profile, table, navigation.effective),
+    tablesApi.getCarryRules(profile, table),
   ]);
   const setup = effectiveTableSetup({ tableName: table, selectedProfile: profile, structure, profileDetails: details });
   if (setup.sources.structure !== "available" || setup.sources.profileDetails !== "available") throw new Error("Carry metadata is unavailable");

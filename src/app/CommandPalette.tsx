@@ -2,7 +2,8 @@ import { registerActions, useKeymapModes } from "@/shared/keybindings/keybinding
 import { translate as tr } from "@/i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useAuth, useWorkspace } from "@/stores/app";
+import { useAuth } from "@/auth/store";
+import { useWorkspace } from "@/workspace/store";
 import {
   CommandDialog,
   CommandEmpty,

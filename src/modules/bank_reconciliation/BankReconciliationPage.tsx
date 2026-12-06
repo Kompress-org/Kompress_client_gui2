@@ -1,8 +1,10 @@
 import { translateSystemMessage } from "@/i18n";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CheckCircle2, CircleAlert, Upload } from "lucide-react";
-import { api } from "@/api/tauri";
-import { useAuth, useConnection, useWorkspace } from "@/stores/app";
+import { bankReconciliationApi } from "@/modules/bank_reconciliation/api";
+import { useAuth } from "@/auth/store";
+import { useConnection } from "@/connection_management/store";
+import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { BANK_RECONCILIATION_MODULE, moduleScope } from "@/modules/shared/modules";
@@ -86,14 +88,14 @@ function BankWorkspaceView({ profile }: { profile: string }) {
   async function analyse(id: string, automatic: boolean) {
     if (!alive.current) return;
     setReview(null); setProgress("bank-analysing");
-    const result = await api.bankReviewAccount(profile, id, automatic && canConfirm ? 2 : 1);
+    const result = await bankReconciliationApi.bankReviewAccount(profile, id, automatic && canConfirm ? 2 : 1);
     if (alive.current) acceptReview(result);
   }
   useEffect(() => registerUnsavedDiscardHandler(() => { setDuplicates([]); setEditor(null); setDraft(null); setGeneration((value) => value + 1); }), []);
   useEffect(() => {
     alive.current = true;
     void perform(async () => {
-      const value = await api.bankWorkspace(profile);
+      const value = await bankReconciliationApi.bankWorkspace(profile);
       if (!alive.current) return;
       setWorkspace(value);
       const id = value.bindings[0]?.id ?? "";
@@ -116,7 +118,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
     await perform(async () => {
       const contents = Array.from(new Uint8Array(await file.arrayBuffer()));
       if (!alive.current) return;
-      const value = await api.bankPreviewImport(profile, "", file.name, contents);
+      const value = await bankReconciliationApi.bankPreviewImport(profile, "", file.name, contents);
       if (!alive.current) return;
       setBindingId(value.binding_id); setPreview(value);
       if (value.existing_import_id && canAnalyse) await analyse(value.binding_id, false);
@@ -126,10 +128,10 @@ function BankWorkspaceView({ profile }: { profile: string }) {
     if (!preview) return;
     const value = preview;
     await perform(async () => {
-      await api.bankCommitImport(profile, value.token, duplicates);
+      await bankReconciliationApi.bankCommitImport(profile, value.token, duplicates);
       if (!alive.current) return;
       setPreview(null); setDuplicates([]); setSavedImport(true); setReview(null);
-      const workspace = await api.bankWorkspace(profile);
+      const workspace = await bankReconciliationApi.bankWorkspace(profile);
       if (!alive.current) return;
       setWorkspace(workspace);
       await analyse(value.binding_id, true);
@@ -138,7 +140,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
   async function refresh() {
     if (!await confirmDiscardUnsavedChanges() || !alive.current) return;
     await perform(async () => {
-      const value = await api.bankWorkspace(profile);
+      const value = await bankReconciliationApi.bankWorkspace(profile);
       if (!alive.current) return;
       setWorkspace(value);
       if (bindingId) await analyse(bindingId, true);
@@ -149,20 +151,20 @@ function BankWorkspaceView({ profile }: { profile: string }) {
     if (operation.current?.body !== body) operation.current = { body, id: crypto.randomUUID() };
     const id = operation.current.id;
     await perform(async () => {
-      await api.bankResolveTransaction(profile, entryId, groups, reason, id);
+      await bankReconciliationApi.bankResolveTransaction(profile, entryId, groups, reason, id);
       operation.current = null;
       if (alive.current) await analyse(bindingId, false);
     }, "bank-saving-resolution");
   }
   async function undo(id: string, reason: string) {
-    await perform(async () => { await api.bankUndoMatch(profile, id, reason); operation.current = null; if (alive.current) await analyse(bindingId, false); }, "bank-saving-resolution");
+    await perform(async () => { await bankReconciliationApi.bankUndoMatch(profile, id, reason); operation.current = null; if (alive.current) await analyse(bindingId, false); }, "bank-saving-resolution");
   }
   async function openItem(id: string) {
     if (await confirmDiscardUnsavedChanges() && alive.current) { setSelectedEntry(id); setDraft(null); }
   }
   async function download(importId: string) {
     await perform(async () => {
-      const file = await api.bankSourceFile(profile, importId);
+      const file = await bankReconciliationApi.bankSourceFile(profile, importId);
       if (!alive.current) return;
       const url = URL.createObjectURL(new Blob([Uint8Array.from(file.contents)], { type: "application/xml" }));
       const anchor = document.createElement("a"); anchor.href = url; anchor.download = file.filename; anchor.click();
@@ -190,7 +192,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
           const savedId = await saveBankBinding(profile, value, openingBalance);
           if (!alive.current) return;
           setEditor(null); setReview(null); setPreview(null); setDuplicates([]);
-          const workspace = await api.bankWorkspace(profile);
+          const workspace = await bankReconciliationApi.bankWorkspace(profile);
           if (!alive.current) return;
           setWorkspace(workspace); setBindingId(savedId); setSetup(false);
           if (workspace.statements.some((statement) => statement.binding_id === savedId) && canAnalyse) await analyse(savedId, false);
@@ -276,7 +278,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
       <div className="mt-3 grid gap-3">{workspace.statements.filter((statement) => statement.binding_id === bindingId).map((statement) => <div key={statement.id} className="flex flex-wrap items-center gap-3 text-sm">
         <span className="flex-1 max-sm:basis-full max-sm:break-all">{statement.filename} · {formatTemporal(statement.from_date)} – {formatTemporal(statement.to_date)}</span>
         <Button variant="outline" disabled={busy || !permission("bank_imports", "read")} onClick={() => void download(statement.import_id)}>{tr("bank-download")}</Button>
-        <Button variant="ghost" disabled={busy} onClick={() => void perform(async () => { const detail = await api.bankStatement(profile, statement.id); if (alive.current) setDetail(detail); }, "bank-loading")}>{tr("bank-details")}</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => void perform(async () => { const detail = await bankReconciliationApi.bankStatement(profile, statement.id); if (alive.current) setDetail(detail); }, "bank-loading")}>{tr("bank-details")}</Button>
       </div>)}</div>
       {detail && <ul className="mt-4 grid gap-2 text-sm">{detail.history.map((event) => <li key={event.id}>{formatTemporal(event.created_at)} · {event.actor} · {tr(`bank-action-${event.action}`)} · {event.reason}</li>)}</ul>}
     </details>}

@@ -7,7 +7,7 @@ import { PageLayout } from "@/shared/layout/PageLayout";
 import { useModuleConfiguration, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { POSTING_TEMPLATES_MODULE, moduleScope } from "@/modules/shared/modules";
 import { workspaceSharedProfile } from "@/workspace/workspaceCache";
-import { useWorkspace } from "@/stores/app";
+import { useWorkspace } from "@/workspace/store";
 
 export default function PostingTemplatesPage() {
   const profile = useWorkspace((state) => state.selectedProfile);

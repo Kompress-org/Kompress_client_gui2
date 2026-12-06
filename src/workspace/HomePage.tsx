@@ -3,8 +3,8 @@ import { PageLayout } from "@/shared/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "@/api/tauri";
-import { recordBuffersSettled, useWorkspace } from "@/stores/app";
+import { recordsApi } from "@/records/api";
+import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 import { reconcileWorkspaceProfile, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -88,8 +88,8 @@ export default function HomePage() {
     });
     try {
       const response = target.version
-        ? await api.getRecordVersion(target.profile, target.table, target.id, target.version)
-        : await api.getRecord(target.profile, target.table, target.id);
+        ? await recordsApi.getRecordVersion(target.profile, target.table, target.id, target.version)
+        : await recordsApi.getRecord(target.profile, target.table, target.id);
       if (!exactResponseMatchesTarget(response, target)) throw new Error(tr("msg-the-exact-record-response-did-not-contain-the-requested"));
       if (!await confirmDiscardUnsavedChanges()) return;
       ws.rememberRecord(target.profile, target.table, target.id, target.version);

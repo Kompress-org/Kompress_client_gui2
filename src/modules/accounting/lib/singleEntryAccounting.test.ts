@@ -180,7 +180,7 @@ test("every single-entry RPC has a typed Tauri command and a client API call", (
   const proto = readFileSync(new URL("../../../../../common/proto/single_entry_accounting.proto", import.meta.url), "utf8");
   const bridge = readFileSync(new URL("../../../../src-tauri/src/commands/single_entry_accounting.rs", import.meta.url), "utf8");
   const commands = readFileSync(new URL("../../../../src-tauri/src/lib.rs", import.meta.url), "utf8");
-  const api = readFileSync(new URL("../../../api/tauri.ts", import.meta.url), "utf8");
+  const api = readFileSync(new URL("../api.ts", import.meta.url), "utf8");
   for (const [, method, request, response] of proto.matchAll(/rpc (\w+)\((\w+)\) returns \((\w+)\);/g)) {
     const command = "single_entry_" + method.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
     assert.ok(bridge.includes(`pub async fn ${command}(`), command);
