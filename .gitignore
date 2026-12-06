@@ -42,6 +42,6 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 
-scripts/
+/scripts/
 /TECHNICAL_DEBT_REVIEW.md
 netbird_address.md

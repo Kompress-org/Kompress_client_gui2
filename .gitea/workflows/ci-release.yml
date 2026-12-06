@@ -9,7 +9,7 @@ name: Client GUI2 (Tests & Release Builds)
 #   pull_request (main) ┼─► test (TS check + Rust tests)
 #   workflow_dispatch  ─┘        │
 #                                ├──► android-release        ──► Android release APK
-#                                └──► desktop-x86_64-release ──► Linux x86_64 release tarball
+#                                └──► desktop-x86_64-release ──► Linux x86_64 release binary
 
 on:
   workflow_dispatch:
@@ -125,17 +125,22 @@ jobs:
           SHORT_SHA="${COMMIT_SHA:0:7}"
           if [ -n "$PR_NUMBER" ]; then
             REF_LABEL="pr${PR_NUMBER}"
+            RELEASE_TAG="ci-android-pr${PR_NUMBER}"
+            RELEASE_TITLE="Android APK (PR #${PR_NUMBER})"
           else
             REF_LABEL="$(printf '%s' "${GITHUB_REF_NAME:-main}" | tr '/ ' '--' | tr -cd 'A-Za-z0-9._-')"
             REF_LABEL="${REF_LABEL:-ref}"
+            RELEASE_TAG="ci-android-${REF_LABEL}"
+            RELEASE_TITLE="Android APK (${REF_LABEL})"
           fi
-          ARTIFACT_NAME="client-gui2-android-${ANDROID_TARGET}-${REF_LABEL}-${SHORT_SHA}-run${GITHUB_RUN_NUMBER}"
           {
             echo "commit_sha=${COMMIT_SHA}"
             echo "short_sha=${SHORT_SHA}"
             echo "ref_label=${REF_LABEL}"
+            echo "pr_number=${PR_NUMBER}"
             echo "android_target=${ANDROID_TARGET}"
-            echo "artifact_name=${ARTIFACT_NAME}"
+            echo "release_tag=${RELEASE_TAG}"
+            echo "release_title=${RELEASE_TITLE}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Build Android release APK
@@ -153,39 +158,163 @@ jobs:
             fi
           '
 
-      - name: Upload Android release APK
-        uses: actions/upload-artifact@v3
-        with:
-          name: ${{ steps.meta.outputs.artifact_name }}
-          path: client-gui2/src-tauri/gen/android/app/build/outputs/apk/**/release/*.apk
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Write Android build summary
+      - name: Publish direct Android release APK
         env:
-          ARTIFACT_NAME: ${{ steps.meta.outputs.artifact_name }}
-          ANDROID_TARGET: ${{ steps.meta.outputs.android_target }}
+          GITEA_TOKEN: ${{ github.token }}
+          API_URL: ${{ github.api_url }}
+          SERVER_URL: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          PR_NUMBER: ${{ steps.meta.outputs.pr_number }}
           COMMIT_SHA: ${{ steps.meta.outputs.commit_sha }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
           REF_LABEL: ${{ steps.meta.outputs.ref_label }}
+          ANDROID_TARGET: ${{ steps.meta.outputs.android_target }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          RELEASE_TITLE: ${{ steps.meta.outputs.release_title }}
         run: |
           set -euo pipefail
-          if [ -z "${GITHUB_STEP_SUMMARY:-}" ]; then
-            exit 0
+
+          # Collect built release APKs.
+          mapfile -t APKS < <(find client-gui2/src-tauri/gen/android/app/build/outputs/apk -path '*/release/*.apk' -type f | sort)
+          if [ "${#APKS[@]}" -eq 0 ]; then
+            echo "No release APK files found." >&2
+            exit 1
           fi
-          {
-            echo "### Android Release APK"
-            echo ""
-            echo "- **Artifact:** \`${ARTIFACT_NAME}\`"
-            echo "- **Target:** \`${ANDROID_TARGET}\` (release)"
-            echo "- **Ref / Commit:** \`${REF_LABEL}\` (\`${COMMIT_SHA}\`)"
-            echo ""
-            echo "| APK | Size |"
-            echo "| --- | ---: |"
-            find client-gui2/src-tauri/gen/android/app/build/outputs/apk -path '*/release/*.apk' -type f | sort | while read -r apk; do
-              size="$(du -h "$apk" | cut -f1)"
-              echo "| \`$(basename "$apk")\` | ${size} |"
+
+          # Use public Gitea origin for browser download links when runner talks to localhost.
+          case "${SERVER_URL:-}" in
+            ""|http://127.0.0.1*|http://localhost*|https://127.0.0.1*|https://localhost*)
+              PUBLIC_URL="https://git.farmeris.sk"
+              ;;
+            *)
+              PUBLIC_URL="${SERVER_URL%/}"
+              ;;
+          esac
+
+          api_call() {
+            local method="$1"
+            local path="$2"
+            shift 2
+            local tmp_body http_code
+            tmp_body="$(mktemp)"
+            http_code="$(curl -sS -o "$tmp_body" -w '%{http_code}' -X "$method" \
+              -H "Authorization: token ${GITEA_TOKEN}" \
+              "$@" \
+              "${API_URL%/}${path}")"
+            if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
+              echo "Gitea API ${method} ${path} failed with HTTP ${http_code}:" >&2
+              cat "$tmp_body" >&2
+              echo "" >&2
+              rm -f "$tmp_body"
+              return 1
+            fi
+            cat "$tmp_body"
+            rm -f "$tmp_body"
+          }
+
+          # Upsert a rolling draft release (no git tag created, respects private repo auth).
+          RELEASE_BODY="Rolling CI build for \`${REF_LABEL}\` (\`${COMMIT_SHA}\`, run #${RUN_NUMBER})."
+          RELEASE_ID="$(api_call GET "/repos/${REPO}/releases?draft=true&limit=50" \
+            | jq -r --arg tag "$RELEASE_TAG" '[.[] | select(.tag_name == $tag)][0].id // empty')"
+
+          RELEASE_PAYLOAD="$(jq -nc \
+            --arg tag "$RELEASE_TAG" \
+            --arg name "$RELEASE_TITLE" \
+            --arg body "$RELEASE_BODY" \
+            '{tag_name: $tag, name: $name, body: $body, draft: true, prerelease: true}')"
+
+          if [ -n "$RELEASE_ID" ]; then
+            api_call PATCH "/repos/${REPO}/releases/${RELEASE_ID}" \
+              -H 'Content-Type: application/json' \
+              -d "$RELEASE_PAYLOAD" >/dev/null
+            # Replace previous commit's APK assets on this rolling draft release.
+            for old_asset_id in $(api_call GET "/repos/${REPO}/releases/${RELEASE_ID}/assets" | jq -r '.[].id'); do
+              api_call DELETE "/repos/${REPO}/releases/${RELEASE_ID}/assets/${old_asset_id}" >/dev/null
             done
-          } >> "$GITHUB_STEP_SUMMARY"
+          else
+            RELEASE_ID="$(api_call POST "/repos/${REPO}/releases" \
+              -H 'Content-Type: application/json' \
+              -d "$RELEASE_PAYLOAD" | jq -r '.id')"
+          fi
+
+          # Upload each raw .apk directly (no zip wrapper).
+          LINKS_MD=""
+          DETAILS_MD=""
+          for apk in "${APKS[@]}"; do
+            if [ "${#APKS[@]}" -eq 1 ]; then
+              APK_NAME="client-gui2-android-${ANDROID_TARGET}-${REF_LABEL}-${SHORT_SHA}.apk"
+            else
+              VARIANT="$(basename "$(dirname "$(dirname "$apk")")")"
+              APK_NAME="client-gui2-android-${VARIANT}-${REF_LABEL}-${SHORT_SHA}.apk"
+            fi
+            SIZE="$(du -h "$apk" | cut -f1)"
+            SHA256="$(sha256sum "$apk" | awk '{print $1}')"
+
+            ASSET_JSON="$(api_call POST "/repos/${REPO}/releases/${RELEASE_ID}/assets?name=${APK_NAME}" \
+              -F "attachment=@${apk};filename=${APK_NAME};type=application/vnd.android.package-archive")"
+            ASSET_UUID="$(printf '%s' "$ASSET_JSON" | jq -r '.uuid')"
+            DIRECT_URL="${PUBLIC_URL}/attachments/${ASSET_UUID}"
+
+            echo "Direct APK: ${APK_NAME} (${SIZE}) -> ${DIRECT_URL}"
+            LINKS_MD="${LINKS_MD}- **[\`${APK_NAME}\`](${DIRECT_URL})** (${SIZE})"$'\n'
+            DETAILS_MD="${DETAILS_MD}| \`${APK_NAME}\` | ${SIZE} | \`${SHA256}\` |"$'\n'
+          done
+
+          RUN_URL="${PUBLIC_URL}/${REPO}/actions/runs/${RUN_ID}"
+
+          # Write Job Summary.
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### Android Release APK (Direct \`.apk\`)"
+              echo ""
+              printf '%s' "$LINKS_MD"
+              echo ""
+              echo "- **Target:** \`${ANDROID_TARGET}\` (release)"
+              echo "- **Ref / Commit:** \`${REF_LABEL}\` (\`${COMMIT_SHA}\`)"
+              echo ""
+              echo "| APK | Size | SHA-256 |"
+              echo "| --- | ---: | --- |"
+              printf '%s' "$DETAILS_MD"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          # Upsert sticky PR comment with the direct .apk link(s).
+          if [ -n "$PR_NUMBER" ]; then
+            MARKER="<!-- ci-android-apk-link -->"
+            COMMENT_BODY="$(cat <<EOF
+          ${MARKER}
+          ### Android Release APK
+
+          Direct \`.apk\` download (no zip):
+          ${LINKS_MD}
+          <details>
+          <summary>Build details</summary>
+
+          - **Commit:** \`${SHORT_SHA}\` (\`${COMMIT_SHA}\`)
+          - **Target:** \`${ANDROID_TARGET}\` (release)
+          - **Workflow run:** [#${RUN_NUMBER}](${RUN_URL})
+
+          | APK | Size | SHA-256 |
+          | --- | ---: | --- |
+          ${DETAILS_MD}
+          </details>
+          EOF
+          )"
+            COMMENT_PAYLOAD="$(jq -nc --arg body "$COMMENT_BODY" '{body: $body}')"
+            EXISTING_COMMENT_ID="$(api_call GET "/repos/${REPO}/issues/${PR_NUMBER}/comments" \
+              | jq -r --arg m "$MARKER" '[.[] | select((.body // "") | contains($m))][0].id // empty')"
+            if [ -n "$EXISTING_COMMENT_ID" ]; then
+              api_call PATCH "/repos/${REPO}/issues/comments/${EXISTING_COMMENT_ID}" \
+                -H 'Content-Type: application/json' \
+                -d "$COMMENT_PAYLOAD" >/dev/null
+            else
+              api_call POST "/repos/${REPO}/issues/${PR_NUMBER}/comments" \
+                -H 'Content-Type: application/json' \
+                -d "$COMMENT_PAYLOAD" >/dev/null
+            fi
+          fi
 
   desktop-x86_64-release:
     name: Desktop Release (Linux x86_64)
@@ -224,28 +353,29 @@ jobs:
           SHORT_SHA="${COMMIT_SHA:0:7}"
           if [ -n "$PR_NUMBER" ]; then
             REF_LABEL="pr${PR_NUMBER}"
+            RELEASE_TAG="ci-desktop-pr${PR_NUMBER}"
+            RELEASE_TITLE="Desktop Binary (PR #${PR_NUMBER})"
           else
             REF_LABEL="$(printf '%s' "${GITHUB_REF_NAME:-main}" | tr '/ ' '--' | tr -cd 'A-Za-z0-9._-')"
             REF_LABEL="${REF_LABEL:-ref}"
+            RELEASE_TAG="ci-desktop-${REF_LABEL}"
+            RELEASE_TITLE="Desktop Binary (${REF_LABEL})"
           fi
-          ARTIFACT_NAME="client-gui2-linux-x86_64-${REF_LABEL}-${SHORT_SHA}-run${GITHUB_RUN_NUMBER}"
-          TARBALL_NAME="client-gui2-linux-x86_64-${REF_LABEL}-${SHORT_SHA}.tar.gz"
+          BIN_NAME="client-gui2-linux-x86_64-${REF_LABEL}-${SHORT_SHA}"
           {
             echo "commit_sha=${COMMIT_SHA}"
             echo "short_sha=${SHORT_SHA}"
             echo "ref_label=${REF_LABEL}"
-            echo "artifact_name=${ARTIFACT_NAME}"
-            echo "tarball_name=${TARBALL_NAME}"
+            echo "pr_number=${PR_NUMBER}"
+            echo "bin_name=${BIN_NAME}"
+            echo "release_tag=${RELEASE_TAG}"
+            echo "release_title=${RELEASE_TITLE}"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Build & package Linux x86_64 release tarball
+      - name: Build Linux x86_64 release binary
         env:
           SQLX_OFFLINE: "true"
-          ARTIFACT_NAME: ${{ steps.meta.outputs.artifact_name }}
-          TARBALL_NAME: ${{ steps.meta.outputs.tarball_name }}
-          COMMIT_SHA: ${{ steps.meta.outputs.commit_sha }}
-          REF_LABEL: ${{ steps.meta.outputs.ref_label }}
-          REF_NAME: ${{ github.ref_name }}
+          BIN_NAME: ${{ steps.meta.outputs.bin_name }}
         run: |
           nix develop ./client-gui2 --command bash -euo pipefail -c '
             cd client-gui2
@@ -259,102 +389,170 @@ jobs:
               exit 1
             fi
 
-            STAGE_ROOT="$PWD/ci-dist/stage"
-            BUNDLE_DIR="$STAGE_ROOT/client-gui2-linux-x86_64"
             OUT_DIR="$PWD/ci-dist/desktop"
-            rm -rf "$STAGE_ROOT" "$OUT_DIR"
-            mkdir -p "$BUNDLE_DIR/themes" "$OUT_DIR"
+            OUT_BIN="$OUT_DIR/${BIN_NAME}"
+            rm -rf "$OUT_DIR"
+            mkdir -p "$OUT_DIR"
 
-            install -Dm755 "$BIN" "$BUNDLE_DIR/client-gui2"
-            cp -a ../client/runtime/themes/. "$BUNDLE_DIR/themes/"
+            install -Dm755 "$BIN" "$OUT_BIN"
 
-            TYPST_BIN="$(command -v typst || true)"
-            ELF_INTERP="$(patchelf --print-interpreter "$BIN" 2>/dev/null || true)"
+            # Embed Nix runtime library paths directly into the ELF binary so it runs standalone.
+            INTERP="$(patchelf --print-interpreter "$OUT_BIN")"
+            GLIBC_LIB="$(dirname "$INTERP")"
+            patchelf --set-rpath "${LD_LIBRARY_PATH:+${LD_LIBRARY_PATH}:}${GLIBC_LIB}" "$OUT_BIN"
 
-            cat > "$BUNDLE_DIR/run.sh" <<EOF
-          #!/usr/bin/env bash
-          set -euo pipefail
-          SCRIPT_DIR="\$(cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
-
-          BUILD_ELF_INTERP="${ELF_INTERP}"
-          BUILD_LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
-          BUILD_GSETTINGS_SCHEMAS_PATH="${GSETTINGS_SCHEMAS_PATH:-}"
-          BUILD_GIO_EXTRA_MODULES="${GIO_EXTRA_MODULES:-}"
-          BUILD_TYPST_BIN="${TYPST_BIN}"
-
-          if [ -n "\$BUILD_ELF_INTERP" ] && [ ! -e "\$BUILD_ELF_INTERP" ]; then
-            echo "Warning: pinned NixOS ELF interpreter is missing locally: \$BUILD_ELF_INTERP" >&2
-            echo "Run \"nix develop\" in client-gui2 once to populate the flake.lock store paths." >&2
-          fi
-          if [ -n "\$BUILD_LD_LIBRARY_PATH" ]; then
-            export LD_LIBRARY_PATH="\${LD_LIBRARY_PATH:+\$LD_LIBRARY_PATH:}\$BUILD_LD_LIBRARY_PATH"
-          fi
-          if [ -n "\$BUILD_GSETTINGS_SCHEMAS_PATH" ]; then
-            export XDG_DATA_DIRS="\$BUILD_GSETTINGS_SCHEMAS_PATH\${XDG_DATA_DIRS:+:\$XDG_DATA_DIRS}"
-          fi
-          if [ -n "\$BUILD_GIO_EXTRA_MODULES" ]; then
-            export GIO_EXTRA_MODULES="\${GIO_EXTRA_MODULES:+\$GIO_EXTRA_MODULES:}\$BUILD_GIO_EXTRA_MODULES"
-          fi
-          if [ -z "\${KOMP_AC_TYPST:-}" ] && ! command -v typst >/dev/null 2>&1 && [ -n "\$BUILD_TYPST_BIN" ] && [ -x "\$BUILD_TYPST_BIN" ]; then
-            export KOMP_AC_TYPST="\$BUILD_TYPST_BIN"
-          fi
-
-          exec "\$SCRIPT_DIR/client-gui2" "\$@"
-          EOF
-            chmod 755 "$BUNDLE_DIR/run.sh"
-
-            cat > "$BUNDLE_DIR/BUILD_INFO.txt" <<EOF
-          artifact: ${ARTIFACT_NAME}
-          ref: ${REF_NAME:-} (${REF_LABEL})
-          commit: ${COMMIT_SHA}
-          run_number: ${GITHUB_RUN_NUMBER:-}
-          target: x86_64-unknown-linux-gnu (NixOS release, standalone GUI client)
-
-          Usage on NixOS:
-            ./run.sh
-            # Or inside the repo devShell:
-            nix develop --command ./client-gui2
-          EOF
-
-            tar -C "$STAGE_ROOT" -czf "$OUT_DIR/${TARBALL_NAME}" client-gui2-linux-x86_64
-            (
-              cd "$OUT_DIR"
-              sha256sum "${TARBALL_NAME}" > "${TARBALL_NAME}.sha256"
-            )
+            if env -i "$INTERP" --list "$OUT_BIN" | grep -q "not found"; then
+              echo "Unresolved shared libraries in standalone binary:" >&2
+              env -i "$INTERP" --list "$OUT_BIN" | grep "not found" >&2
+              exit 1
+            fi
           '
 
-      - name: Upload Linux x86_64 release tarball
-        uses: actions/upload-artifact@v3
-        with:
-          name: ${{ steps.meta.outputs.artifact_name }}
-          path: client-gui2/ci-dist/desktop/*
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Write Desktop build summary
+      - name: Publish direct Linux x86_64 release binary
         env:
-          ARTIFACT_NAME: ${{ steps.meta.outputs.artifact_name }}
-          TARBALL_NAME: ${{ steps.meta.outputs.tarball_name }}
+          GITEA_TOKEN: ${{ github.token }}
+          API_URL: ${{ github.api_url }}
+          SERVER_URL: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          PR_NUMBER: ${{ steps.meta.outputs.pr_number }}
           COMMIT_SHA: ${{ steps.meta.outputs.commit_sha }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
           REF_LABEL: ${{ steps.meta.outputs.ref_label }}
+          BIN_NAME: ${{ steps.meta.outputs.bin_name }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          RELEASE_TITLE: ${{ steps.meta.outputs.release_title }}
         run: |
           set -euo pipefail
-          if [ -z "${GITHUB_STEP_SUMMARY:-}" ]; then
-            exit 0
+
+          BIN_PATH="client-gui2/ci-dist/desktop/${BIN_NAME}"
+          if [ ! -x "$BIN_PATH" ]; then
+            echo "Desktop release binary not found: ${BIN_PATH}" >&2
+            exit 1
           fi
-          TARBALL_PATH="client-gui2/ci-dist/desktop/${TARBALL_NAME}"
-          SIZE="$(du -h "$TARBALL_PATH" | cut -f1)"
-          SHA256="$(awk '{print $1}' "${TARBALL_PATH}.sha256")"
-          {
-            echo "### Desktop Release (Linux x86_64)"
-            echo ""
-            echo "- **Artifact:** \`${ARTIFACT_NAME}\`"
-            echo "- **Archive:** \`${TARBALL_NAME}\` (${SIZE})"
-            echo "- **SHA-256:** \`${SHA256}\`"
-            echo "- **Ref / Commit:** \`${REF_LABEL}\` (\`${COMMIT_SHA}\`)"
-            echo ""
-            echo "\`\`\`bash"
-            echo "tar -xzf ${TARBALL_NAME}"
-            echo "./client-gui2-linux-x86_64/run.sh"
-            echo "\`\`\`"
-          } >> "$GITHUB_STEP_SUMMARY"
+
+          # Use public Gitea origin for browser download links when runner talks to localhost.
+          case "${SERVER_URL:-}" in
+            ""|http://127.0.0.1*|http://localhost*|https://127.0.0.1*|https://localhost*)
+              PUBLIC_URL="https://git.farmeris.sk"
+              ;;
+            *)
+              PUBLIC_URL="${SERVER_URL%/}"
+              ;;
+          esac
+
+          api_call() {
+            local method="$1"
+            local path="$2"
+            shift 2
+            local tmp_body http_code
+            tmp_body="$(mktemp)"
+            http_code="$(curl -sS -o "$tmp_body" -w '%{http_code}' -X "$method" \
+              -H "Authorization: token ${GITEA_TOKEN}" \
+              "$@" \
+              "${API_URL%/}${path}")"
+            if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
+              echo "Gitea API ${method} ${path} failed with HTTP ${http_code}:" >&2
+              cat "$tmp_body" >&2
+              echo "" >&2
+              rm -f "$tmp_body"
+              return 1
+            fi
+            cat "$tmp_body"
+            rm -f "$tmp_body"
+          }
+
+          # Upsert a rolling draft release (no git tag created, respects private repo auth).
+          RELEASE_BODY="Rolling CI desktop binary for \`${REF_LABEL}\` (\`${COMMIT_SHA}\`, run #${RUN_NUMBER})."
+          RELEASE_ID="$(api_call GET "/repos/${REPO}/releases?draft=true&limit=50" \
+            | jq -r --arg tag "$RELEASE_TAG" '[.[] | select(.tag_name == $tag)][0].id // empty')"
+
+          RELEASE_PAYLOAD="$(jq -nc \
+            --arg tag "$RELEASE_TAG" \
+            --arg name "$RELEASE_TITLE" \
+            --arg body "$RELEASE_BODY" \
+            '{tag_name: $tag, name: $name, body: $body, draft: true, prerelease: true}')"
+
+          if [ -n "$RELEASE_ID" ]; then
+            api_call PATCH "/repos/${REPO}/releases/${RELEASE_ID}" \
+              -H 'Content-Type: application/json' \
+              -d "$RELEASE_PAYLOAD" >/dev/null
+            # Replace previous commit's binary on this rolling draft release.
+            for old_asset_id in $(api_call GET "/repos/${REPO}/releases/${RELEASE_ID}/assets" | jq -r '.[].id'); do
+              api_call DELETE "/repos/${REPO}/releases/${RELEASE_ID}/assets/${old_asset_id}" >/dev/null
+            done
+          else
+            RELEASE_ID="$(api_call POST "/repos/${REPO}/releases" \
+              -H 'Content-Type: application/json' \
+              -d "$RELEASE_PAYLOAD" | jq -r '.id')"
+          fi
+
+          SIZE="$(du -h "$BIN_PATH" | cut -f1)"
+          SHA256="$(sha256sum "$BIN_PATH" | awk '{print $1}')"
+
+          ASSET_JSON="$(api_call POST "/repos/${REPO}/releases/${RELEASE_ID}/assets?name=${BIN_NAME}" \
+            -F "attachment=@${BIN_PATH};filename=${BIN_NAME};type=application/octet-stream")"
+          ASSET_UUID="$(printf '%s' "$ASSET_JSON" | jq -r '.uuid')"
+          DIRECT_URL="${PUBLIC_URL}/attachments/${ASSET_UUID}"
+          RUN_URL="${PUBLIC_URL}/${REPO}/actions/runs/${RUN_ID}"
+
+          echo "Direct Desktop binary: ${BIN_NAME} (${SIZE}) -> ${DIRECT_URL}"
+
+          # Write Job Summary.
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### Desktop Release Binary (Linux x86_64)"
+              echo ""
+              echo "- **[\`${BIN_NAME}\`](${DIRECT_URL})** (${SIZE})"
+              echo ""
+              echo "- **Target:** \`x86_64-unknown-linux-gnu\` (NixOS standalone ELF)"
+              echo "- **Ref / Commit:** \`${REF_LABEL}\` (\`${COMMIT_SHA}\`)"
+              echo "- **SHA-256:** \`${SHA256}\`"
+              echo ""
+              echo "\`\`\`bash"
+              echo "chmod +x ${BIN_NAME}"
+              echo "./${BIN_NAME}"
+              echo "\`\`\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          # Upsert sticky PR comment with the direct binary download link.
+          if [ -n "$PR_NUMBER" ]; then
+            MARKER="<!-- ci-desktop-bin-link -->"
+            COMMENT_BODY="$(cat <<EOF
+          ${MARKER}
+          ### Desktop Release Binary (Linux x86_64)
+
+          Direct executable download (no zip/tarball):
+          - **[\`${BIN_NAME}\`](${DIRECT_URL})** (${SIZE})
+
+          \`\`\`bash
+          chmod +x ${BIN_NAME}
+          ./${BIN_NAME}
+          \`\`\`
+
+          <details>
+          <summary>Build details</summary>
+
+          - **Commit:** \`${SHORT_SHA}\` (\`${COMMIT_SHA}\`)
+          - **Target:** \`x86_64-unknown-linux-gnu\` (NixOS standalone ELF)
+          - **Workflow run:** [#${RUN_NUMBER}](${RUN_URL})
+          - **SHA-256:** \`${SHA256}\`
+
+          </details>
+          EOF
+          )"
+            COMMENT_PAYLOAD="$(jq -nc --arg body "$COMMENT_BODY" '{body: $body}')"
+            EXISTING_COMMENT_ID="$(api_call GET "/repos/${REPO}/issues/${PR_NUMBER}/comments" \
+              | jq -r --arg m "$MARKER" '[.[] | select((.body // "") | contains($m))][0].id // empty')"
+            if [ -n "$EXISTING_COMMENT_ID" ]; then
+              api_call PATCH "/repos/${REPO}/issues/comments/${EXISTING_COMMENT_ID}" \
+                -H 'Content-Type: application/json' \
+                -d "$COMMENT_PAYLOAD" >/dev/null
+            else
+              api_call POST "/repos/${REPO}/issues/${PR_NUMBER}/comments" \
+                -H 'Content-Type: application/json' \
+                -d "$COMMENT_PAYLOAD" >/dev/null
+            fi
+          fi

@@ -16,6 +16,6 @@
 ## Temporal data
 
 - Follow [docs/temporal-data.md](docs/temporal-data.md) when adding or changing temporal fields.
-- Keep state, API values, sorting and machine-readable exports canonical. Use `lib/temporal.ts` at display boundaries and the shared `Input` with `type="date"` or `type="datetime-local"` for entry.
+- Keep state, API values, sorting and machine-readable exports canonical. Use `shared/temporal/temporal.ts` at display boundaries and the shared `Input` with `type="date"` or `type="datetime-local"` for entry.
 - Use schema types for dynamic fields; do not infer dates from free-text values. Include date-order changes in memo/effect dependencies for formatted values.
 - Extend the temporal regression suite for new temporal types or behavior. `yarn test:temporal` includes guards against common formatting bypasses in new source files; do not bypass them with blanket file exemptions.
