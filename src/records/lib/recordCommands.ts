@@ -27,7 +27,6 @@ export type BuildRecordCommandsArgs = {
   hasSidePanel: boolean;
   panelOpen: boolean;
   activeField: FieldView | undefined;
-  gridSelectedId: string;
   refreshIcon: ReactNode;
   newIcon: ReactNode;
   actions: {

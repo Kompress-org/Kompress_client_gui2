@@ -2617,7 +2617,6 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     hasSidePanel: tableHasLedger || !!accountingTable || pricing.bindings.length > 0 || tableHasConversion,
     panelOpen,
     activeField: fieldViews[active],
-    gridSelectedId: gridSelectedIdRef.current,
     refreshIcon: <RefreshIcon busy={busy} />,
     newIcon: <Plus className="size-4" />,
     actions: {

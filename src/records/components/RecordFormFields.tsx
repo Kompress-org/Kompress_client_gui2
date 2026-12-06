@@ -62,7 +62,7 @@ export type RecordFormFieldsProps = {
   form: FormStateShape;
   fieldViews: FieldView[];
   fieldValidations: Array<FieldValidation | null>;
-  visitedFields: Set<number>;
+  visitedFields: ReadonlySet<number>;
   active: number;
   fieldEditing: number | null;
   staleLinkColumns: Set<string>;

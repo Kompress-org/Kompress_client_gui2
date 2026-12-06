@@ -156,6 +156,8 @@ export function newerLinkedValues(state: FormStateShape) {
   });
 }
 
+export type NewerLinkedValues = ReturnType<typeof newerLinkedValues>[number];
+
 export function acceptLinkVersionData(linkColumn: string, id: string, version: string) {
   return { [linkColumn]: { id, version } };
 }
