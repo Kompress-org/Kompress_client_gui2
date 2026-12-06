@@ -9,7 +9,7 @@ import type { JournalPreview } from "@/modules/accounting/lib/journalPreview";
 import { RecordConversionDialog } from "@/modules/exchange_rates/components/RecordConversionDialog";
 import { PriceFieldTools, SavedPricingHistory } from "@/modules/pricing/components/PriceFieldTools";
 import type { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
-import { priceColumn } from "@/modules/pricing/lib/pricingState";
+import { priceColumn, type PricingRow } from "@/modules/pricing/lib/pricingState";
 import { SalesRecordTools } from "@/modules/sales/SalesRecordTools";
 import { RecordHistoryPanel } from "@/records/history/RecordHistoryPanel";
 import type { ExactRecordTarget } from "@/records/lib/openExactRecord";
@@ -40,7 +40,7 @@ export type RecordInspectorPanelProps = {
   dirty: boolean;
   gridDirty: boolean;
   viewingSavedVersion: boolean;
-  mutationGuard: string;
+  mutationGuard: string | null;
   saveVersionBlockedReason?: string;
   recordAccess: { canInsert: boolean; canUpdate: boolean; canSaveVersion: boolean };
   recordDataRevision: number;
@@ -49,8 +49,8 @@ export type RecordInspectorPanelProps = {
   tableHasLedger: boolean;
   tableHasConversion: boolean;
   pricing: ReturnType<typeof useRecordPricing>;
-  pricingRow: Record<string, string>;
-  pricingBaseline: Record<string, string>;
+  pricingRow: PricingRow;
+  pricingBaseline: PricingRow;
   ledgerFullscreen: boolean;
   ledgerSearch: string;
   normalizedLedgerSearch: string;
@@ -67,7 +67,7 @@ export type RecordInspectorPanelProps = {
   onSalesBusyChange: (saving: boolean) => void;
   onSalesReload: () => Promise<void>;
   onPostingApplied: (id?: string) => Promise<void>;
-  onConversionSave: () => Promise<void>;
+  onConversionSave: (expectedAffectedProfiles: string[] | null) => Promise<boolean | void>;
   onSaveVersion: () => void;
   onOpenVersion: (target: ExactRecordTarget) => void;
   onOpenRoute: (path: string) => void;

@@ -38,7 +38,7 @@ function minimalForm(fields: FieldDefinition[], values: string[]): FormStateShap
     stickyValues: {},
     lastRowValues: {},
     companyQueries: {},
-    carry: { effective: {}, defaults_changed: false },
+    carry: { effective: [], defaults_changed: false },
     activeFilter: null,
     currentPosition: 1,
     totalCount: 1,
@@ -88,7 +88,7 @@ test("snapshotFieldKeys excludes system, computed, child, ledger, and reference-
   const fields = [
     field({ dataKey: "code" }),
     field({ dataKey: "__internal" }),
-    field({ dataKey: "children", childReference: { profile: "demo", table: "lines", linkColumn: "parent" } }),
+    field({ dataKey: "children", childReference: { profile: "demo", table: "lines", column: "parent" } }),
     field({ dataKey: "computed_plain", isComputed: true }),
     field({ dataKey: "sourced_ccy", isComputed: true, sourcedCurrency: { linkColumn: "partner", sourceColumn: "ccy", fill: "DefaultFromSource" } as any }),
     field({ dataKey: "source_ccy", sourceCurrency: true }),
@@ -110,7 +110,7 @@ test("keyedValues and valuesFromRow extract clean string maps and ignore child/i
     field({ dataKey: "name" }),
     field({ dataKey: "amount" }),
     field({ dataKey: "__meta" }),
-    field({ dataKey: "items", childReference: { profile: "demo", table: "items", linkColumn: "invoice" } }),
+    field({ dataKey: "items", childReference: { profile: "demo", table: "items", column: "invoice" } }),
   ];
   const form = minimalForm(fields, ["Invoice 1", "100.00", "skip", "3"]);
   assert.deepEqual(keyedValues(form, form.values, ["name", "amount"]), { name: "Invoice 1", amount: "100.00" });

@@ -20,10 +20,10 @@ export type RecordModalsProps = {
   dirty: boolean;
   busy: boolean;
   viewingSavedVersion: boolean;
-  mutationGuard: string;
+  mutationGuard: string | null;
   canUpdate: boolean;
   form: FormStateShape;
-  currencyNotice: string | null;
+  currencyNotice: { source: string; currency: string; selected: string } | null;
   onCloseCurrencyNotice: () => void;
   noticesOpen: boolean;
   onNoticesOpenChange: (open: boolean) => void;

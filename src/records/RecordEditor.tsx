@@ -1,15 +1,17 @@
-import { hasVisibleScriptOverride, markScriptOverride, resetScriptOverride } from "@/records/lib/computedScripts";
+import { hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, resetScriptOverride } from "@/records/lib/computedScripts";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/shared/keybindings/keybindings";
 import { useFieldModes, type FieldModesScreen } from "@/records/lib/fieldModes";
 import { allowedFieldValues } from "@/records/lib/fieldChoices";
 import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
+import { catalogReferenceChoices } from "@/modules/pricing/lib/catalogReferences";
 import { isCompanyTable, COMPANY_DIRECTORY_TABLE, hasCompanyDraft } from "@/records/lib/companies";
 import { PageLayout } from "@/shared/layout/PageLayout";
-import { getDateOrder, subscribeDateOrder, formatFieldValue, formatTemporal } from "@/shared/temporal/temporal";
+import { getDateOrder, subscribeDateOrder, formatFieldValue, formatTemporal, temporalInputType } from "@/shared/temporal/temporal";
 import { translate as tr, translateError, translateAccountingDescription } from "@/i18n";
 import { lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { recordsApi, type SearchField } from "@/records/api";
 import { tablesApi } from "@/tables/api";
@@ -55,7 +57,7 @@ import { SCRIPT_RECOMPUTE_DELAY } from "@/records/lib/computedScripts";
 import { carryFieldsFor, carrySourceValues } from "@/tables/lib/carryMappings";
 import { rememberCarryForm } from "@/tables/lib/carryForm";
 import { validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/records/lib/validation";
-import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/records/lib/openExactRecord";
+import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/records/lib/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave } from "@/records/lib/conflict";
 import { adjacentEditableField, firstEditableField } from "@/records/lib/keyboard";
 import { isMultilineField } from "@/records/lib/mobileInput";
@@ -64,7 +66,8 @@ import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffe
 import { recordTabCanClose } from "@/records/lib/recordTabStatus";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
-import { conversionInputLocked, clearRateModeInputs, rateModeValues } from "@/modules/exchange_rates/currencyConversion";
+import { conversionInputLocked, clearRateModeInputs, rateModeLabel, rateModeValues } from "@/modules/exchange_rates/currencyConversion";
+import type { CurrencySource } from "@/records/lib/moneyLayout";
 import { saveVersionGuard, recordMutationGuard } from "@/records/lib/recordArchivePolicy";
 import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordResolvedLinks, type HydratedLinkResult } from "@/records/lib/linkVersions";
 import { RecordCommandBar, type RecordBarConfirm, type RecordPhoneNav } from "@/records/components/RecordCommandBar";
@@ -2713,7 +2716,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     recordAccess,
     previousRecordDisabled,
     nextRecordDisabled,
-    saveVersionBlockedReason,
+    saveVersionBlockedReason: saveVersionBlockedReason ?? undefined,
     hasSidePanel: true,
     panelOpen,
     activeField: fieldViews[active],
@@ -3069,7 +3072,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         dirty={dirty}
         viewingSavedVersion={viewingSavedVersion}
         conflictReady={conflictReady}
-        saveVersionBlockedReason={saveVersionBlockedReason}
+        saveVersionBlockedReason={saveVersionBlockedReason ?? undefined}
         recordAccess={recordAccess}
         panelOpen={panelOpen}
         filterDirty={filterDirty}
@@ -3252,7 +3255,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
           gridDirty={gridDirty}
           viewingSavedVersion={viewingSavedVersion}
           mutationGuard={mutationGuard}
-          saveVersionBlockedReason={saveVersionBlockedReason}
+          saveVersionBlockedReason={saveVersionBlockedReason ?? undefined}
           recordAccess={recordAccess}
           recordDataRevision={recordDataRevision}
           error={error}
@@ -3277,8 +3280,8 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
           onSetLedgerSearch={setLedgerSearch}
           onSalesBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
           onSalesReload={async () => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(formRef.current?.id || undefined); }}
-          onPostingApplied={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { if (viewMode === "grid") setViewMode(isPhone ? "form" : lastFormViewRef.current); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
-          onConversionSave={() => handleSave()}
+          onPostingApplied={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(id ?? (formRef.current?.id || undefined)); }}
+          onConversionSave={handleSave}
           onSaveVersion={() => setConfirmSaveVersion(true)}
           onOpenVersion={(target) => openExactRecordNow(target)}
           onOpenRoute={(path) => { void leaveRecord(path); }}
