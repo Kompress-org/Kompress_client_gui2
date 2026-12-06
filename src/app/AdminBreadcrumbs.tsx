@@ -28,6 +28,7 @@ const PAGE_LABELS: Record<string, string> = {
   "/diagnostics/keybindings": "nav-keybindings",
   "/import": "nav-import",
   "/export": "nav-export",
+  "/qr-scan": "nav-qr-scan",
   "/documents": "nav-documents",
   "/history": "nav-history",
   "/print": "nav-print",

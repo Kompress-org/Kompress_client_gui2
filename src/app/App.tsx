@@ -78,6 +78,7 @@ const pageLoaders = {
   SettingsPage: () => import("@/diagnostics/SettingsPage"),
   ImportPage: () => import("@/data_transfer/ImportPage"),
   ExportPage: () => import("@/data_transfer/ExportPage"),
+  QrScanPage: () => import("@/qr_scan/QrScanPage"),
   DocumentsPage: () => import("@/documents/DocumentsPage"),
   HistoryPage: () => import("@/records/history/HistoryPage"),
   PrintPage: () => import("@/documents/PrintPage"),
@@ -109,6 +110,7 @@ const KeybindingDiagnosticsPage = lazy(pageLoaders.KeybindingDiagnosticsPage);
 const SettingsPage = lazy(pageLoaders.SettingsPage);
 const ImportPage = lazy(pageLoaders.ImportPage);
 const ExportPage = lazy(pageLoaders.ExportPage);
+const QrScanPage = lazy(pageLoaders.QrScanPage);
 const DocumentsPage = lazy(pageLoaders.DocumentsPage);
 const HistoryPage = lazy(pageLoaders.HistoryPage);
 const PrintPage = lazy(pageLoaders.PrintPage);
@@ -678,6 +680,7 @@ export default function App() {
                 <Route path="/settings" element={<Protected allowWhileSecurityPending><SettingsPage /></Protected>} />
                 <Route path="/import" element={<Require check={(p) => canTransferAnything(p, "import")}><ImportPage /></Require>} />
                 <Route path="/export" element={<Require check={(p) => canTransferAnything(p, "export")}><ExportPage /></Require>} />
+                <Route path="/qr-scan" element={<Protected><QrScanPage /></Protected>} />
                 <Route path="/documents" element={<Protected><DocumentsPage /></Protected>} />
                 <Route path="/history" element={<Protected><HistoryPage /></Protected>} />
                 <Route path="/print" element={<Protected><PrintPage /></Protected>} />
