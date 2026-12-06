@@ -474,7 +474,6 @@ export function RecordDocumentsPanel({
         <div className="divide-y rounded-md border">
           {docs.map((doc) => {
             const stored = isDocArchived(doc);
-            const finalized = doc.state === "finalized";
             return (
               <div key={`${doc.id}:${doc.version}`} className="space-y-1.5 px-3 py-2">
                 <div className="flex items-center gap-1.5">
@@ -485,7 +484,7 @@ export function RecordDocumentsPanel({
                     <span className="min-w-0 truncate text-xs text-muted-foreground">{doc.templateName}</span>
                   )}
                   <Badge variant={stored ? "secondary" : "outline"} className="ml-auto shrink-0 text-[11px]">
-                    {tr(stored ? "documents-state-archived" : finalized ? "record-documents-state-finalized" : "documents-state-draft")}
+                    {tr(stored ? "documents-state-archived" : "documents-state-draft")}
                   </Badge>
                 </div>
                 {doc.timestamp && (

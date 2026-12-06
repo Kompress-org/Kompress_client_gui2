@@ -180,6 +180,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   });
   const owner = workspaceOwnerKey(auth.serverId, auth.userId);
   const initialPhone = typeof window !== "undefined" && !!window.matchMedia?.(RECORD_PHONE_MEDIA).matches;
+  const [isPhone, setIsPhone] = useState(initialPhone);
   const initialWideDesktop = typeof window !== "undefined" && !initialPhone && window.innerWidth >= 1200;
   const initialView = resolveInitialRecordView({
     searchParam: searchParams.get("view"),
@@ -198,8 +199,8 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   useEffect(() => {
     if (!isActive || openedRecord?.key !== buffer.key || handledSearchOpen.current === openedRecord.sequence) return;
     handledSearchOpen.current = openedRecord.sequence;
-    if (!gridDirty && !buffer.saving && viewMode === "grid") setViewMode(lastFormViewRef.current);
-  }, [buffer.key, buffer.saving, gridDirty, isActive, openedRecord, viewMode]);
+    if (!gridDirty && !buffer.saving && viewMode === "grid") setViewMode(isPhone ? "form" : lastFormViewRef.current);
+  }, [buffer.key, buffer.saving, gridDirty, isActive, isPhone, openedRecord, viewMode]);
   const [navigationMode, setNavigationMode] = useState<NavigationMode>(initial.navigationMode ?? "id");
   const [navigationConfigPath, setNavigationConfigPath] = useState(initial.metadata ? `${profile}/${table}` : "");
 
@@ -288,7 +289,6 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   const [noticesOpen, setNoticesOpen] = useState(false);
   // Phones: the field whose details and problems the bottom sheet shows, in place of the desktop hint box.
   const [fieldInfo, setFieldInfo] = useState<number | null>(null);
-  const [isPhone, setIsPhone] = useState(initialPhone);
   // Phones show the side panel instead of the fields, so it starts closed there; wider screens keep it beside them.
   const [panelOpen, setPanelOpen] = useState(() => !initialPhone);
   useEffect(() => {

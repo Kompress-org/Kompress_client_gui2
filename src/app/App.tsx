@@ -217,15 +217,17 @@ function HistoryNavButtons() {
     return entry.recordId ? `${entry.table} #${entry.recordId}` : entry.table;
   }
 
-  async function navigateEntry(entry: NavigationHistoryEntry | null) {
-    if (!entry) return;
+  async function stepHistory(direction: "back" | "forward") {
+    if (direction === "back" ? !history.canBack : !history.canForward) return;
     if (!await confirmDiscardUnsavedChanges()) return;
+    const target = direction === "back" ? history.back() : history.forward();
+    if (!target) return;
     const workspace = useWorkspace.getState();
     history.withoutRecording(() => {
-      if (entry.recordId) {
-        workspace.openExactRecord(entry.profile, entry.table, entry.recordId, entry.version);
+      if (target.recordId) {
+        workspace.openExactRecord(target.profile, target.table, target.recordId, target.version);
       } else {
-        workspace.openRecordBuffer(entry.profile, entry.table);
+        workspace.openRecordBuffer(target.profile, target.table);
       }
     });
     await recordBuffersSettled();
@@ -248,10 +250,7 @@ function HistoryNavButtons() {
         disabled={!history.canBack}
         aria-label={backTitle}
         title={backTitle}
-        onClick={() => {
-          const target = history.back();
-          void navigateEntry(target);
-        }}
+        onClick={() => { void stepHistory("back"); }}
       >
         <ArrowLeft className="size-4" />
       </Button>
@@ -262,10 +261,7 @@ function HistoryNavButtons() {
         disabled={!history.canForward}
         aria-label={forwardTitle}
         title={forwardTitle}
-        onClick={() => {
-          const target = history.forward();
-          void navigateEntry(target);
-        }}
+        onClick={() => { void stepHistory("forward"); }}
       >
         <ArrowRight className="size-4" />
       </Button>
