@@ -88,7 +88,7 @@ jobs:
           nix develop ./client-gui2 --command cargo test --manifest-path client-gui2/src-tauri/Cargo.toml
 
   android-release:
-    name: Android Release APK (${{ inputs.android_target || 'aarch64' }})
+    name: Android Release APK
     needs: test
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'android' || inputs.platforms == '' }}
     runs-on: nixos
@@ -252,7 +252,8 @@ jobs:
             yarn install --frozen-lockfile --prefer-offline
             yarn tauri build --no-bundle
 
-            BIN="src-tauri/target/release/client-gui2"
+            TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/src-tauri/target}"
+            BIN="$TARGET_DIR/release/client-gui2"
             if [ ! -x "$BIN" ]; then
               echo "Expected release binary not found: $BIN" >&2
               exit 1
@@ -304,9 +305,9 @@ jobs:
 
             cat > "$BUNDLE_DIR/BUILD_INFO.txt" <<EOF
           artifact: ${ARTIFACT_NAME}
-          ref: ${REF_NAME} (${REF_LABEL})
+          ref: ${REF_NAME:-} (${REF_LABEL})
           commit: ${COMMIT_SHA}
-          run_number: ${GITHUB_RUN_NUMBER}
+          run_number: ${GITHUB_RUN_NUMBER:-}
           target: x86_64-unknown-linux-gnu (NixOS release, standalone GUI client)
 
           Usage on NixOS:
