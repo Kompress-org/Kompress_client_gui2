@@ -29,7 +29,7 @@ function Reporter() {
   });
   const keyboard = useSyncExternalStore(subscribeGuideSurface, guideSurface);
   // Keep the page's real keyboard surface while the AI Helper drawer holds focus,
-  // so `where_am_i`, `active_keys`, and `route_to` reflect the underlying screen.
+  // so `where_am_i` and `active_keys` reflect the underlying screen.
   const pageSurfaceRef = useRef<GuideSurface>(RESTING_SURFACE);
   if (!aiDrawerOpen) {
     pageSurfaceRef.current = keyboard;

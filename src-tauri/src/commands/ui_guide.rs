@@ -39,10 +39,9 @@ impl GuiGuideState {
     }
 
     /// Re-resolves keybindings and language from `config.toml` text and refreshes
-    /// both `action_keys` and the latest published snapshot without restarting.
+    /// the latest published snapshot without restarting.
     pub fn reload_from_toml(&self, user_toml: &str) {
         let fresh = GuiGuideInputs::read_for_in_process(super::settings::DEFAULT_CONFIG, user_toml);
-        self.publisher.set_action_keys(fresh.action_keys());
         if let Ok(last) = self.last_publish.read()
             && let Some(last) = last.as_ref()
         {
@@ -78,7 +77,6 @@ pub fn start() -> GuiGuideState {
     let publisher = GuidePublisher::default();
     let Some(inputs) = GuiGuideInputs::read(super::settings::DEFAULT_CONFIG, &user) else {
         let inputs = GuiGuideInputs::read_for_in_process(super::settings::DEFAULT_CONFIG, &user);
-        publisher.set_action_keys(inputs.action_keys());
         return GuiGuideState {
             publisher,
             inputs: RwLock::new(inputs),
@@ -87,7 +85,6 @@ pub fn start() -> GuiGuideState {
             _mcp_task: None,
         };
     };
-    publisher.set_action_keys(inputs.action_keys());
     // Tauri's setup hook runs outside its async runtime, and the listener needs it.
     let runtime = tauri::async_runtime::handle();
     let _entered = runtime.inner().enter();
