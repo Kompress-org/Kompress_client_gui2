@@ -1,0 +1,359 @@
+name: Client GUI2 (Tests & Release Builds)
+
+# Native Gitea Actions workflow inside client-gui2 (GitLab ignores .gitea/workflows/).
+# Runs independently on client-gui2 PRs, pushes to main, release tags, and manual dispatch.
+# Checks out sibling workspace crates from komp_ac, then overlays this repository at client-gui2/.
+#
+# Pipeline shape:
+#   push (main / tags) ─┐
+#   pull_request (main) ┼─► test (TS check + Rust tests)
+#   workflow_dispatch  ─┘        │
+#                                ├──► android-release        ──► Android release APK
+#                                └──► desktop-x86_64-release ──► Linux x86_64 release tarball
+
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Release platforms to build"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - android
+          - desktop
+      android_target:
+        description: "Android ABI target"
+        required: true
+        default: "aarch64"
+        type: choice
+        options:
+          - aarch64
+          - all
+          - x86_64
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+      - "android-v*"
+      - "desktop-v*"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Client GUI2 Tests (TS + Rust)
+    runs-on: nixos
+    steps:
+      - name: Checkout workspace dependencies (komp_ac)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/komp_ac
+          ref: main
+          submodules: recursive
+          token: ${{ secrets.SUBMODULES_TOKEN }}
+        env:
+          # Rewrite GitLab submodule URLs to local Gitea without touching .gitmodules.
+          GIT_CONFIG_COUNT: "2"
+          GIT_CONFIG_KEY_0: url.http://x-access-token:${{ secrets.SUBMODULES_TOKEN }}@127.0.0.1:3000/${{ github.repository_owner }}/.insteadOf
+          GIT_CONFIG_VALUE_0: git@gitlab.com:filipriec/
+          GIT_CONFIG_KEY_1: url.http://x-access-token:${{ secrets.SUBMODULES_TOKEN }}@127.0.0.1:3000/${{ github.repository_owner }}/.insteadOf
+          GIT_CONFIG_VALUE_1: https://gitlab.com/filipriec/
+
+      - name: Checkout client-gui2
+        uses: actions/checkout@v4
+        with:
+          path: client-gui2
+          token: ${{ secrets.SUBMODULES_TOKEN || github.token }}
+
+      - name: Frontend TypeScript check
+        run: |
+          nix develop ./client-gui2 --command bash -euo pipefail -c '
+            cd client-gui2
+            yarn install --frozen-lockfile --prefer-offline
+            yarn run check
+          '
+
+      - name: Tauri Rust unit tests
+        env:
+          SQLX_OFFLINE: "true"
+        run: |
+          nix develop ./client-gui2 --command cargo test --manifest-path client-gui2/src-tauri/Cargo.toml
+
+  android-release:
+    name: Android Release APK (${{ inputs.android_target || 'aarch64' }})
+    needs: test
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'android' || inputs.platforms == '' }}
+    runs-on: nixos
+    steps:
+      - name: Checkout workspace dependencies (komp_ac)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/komp_ac
+          ref: main
+          submodules: recursive
+          token: ${{ secrets.SUBMODULES_TOKEN }}
+        env:
+          # Rewrite GitLab submodule URLs to local Gitea without touching .gitmodules.
+          GIT_CONFIG_COUNT: "2"
+          GIT_CONFIG_KEY_0: url.http://x-access-token:${{ secrets.SUBMODULES_TOKEN }}@127.0.0.1:3000/${{ github.repository_owner }}/.insteadOf
+          GIT_CONFIG_VALUE_0: git@gitlab.com:filipriec/
+          GIT_CONFIG_KEY_1: url.http://x-access-token:${{ secrets.SUBMODULES_TOKEN }}@127.0.0.1:3000/${{ github.repository_owner }}/.insteadOf
+          GIT_CONFIG_VALUE_1: https://gitlab.com/filipriec/
+
+      - name: Checkout client-gui2
+        uses: actions/checkout@v4
+        with:
+          path: client-gui2
+          token: ${{ secrets.SUBMODULES_TOKEN || github.token }}
+
+      - name: Compute artifact metadata
+        id: meta
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          ANDROID_TARGET: ${{ inputs.android_target || 'aarch64' }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+          if [ -n "$PR_NUMBER" ]; then
+            REF_LABEL="pr${PR_NUMBER}"
+          else
+            REF_LABEL="$(printf '%s' "${GITHUB_REF_NAME:-main}" | tr '/ ' '--' | tr -cd 'A-Za-z0-9._-')"
+            REF_LABEL="${REF_LABEL:-ref}"
+          fi
+          ARTIFACT_NAME="client-gui2-android-${ANDROID_TARGET}-${REF_LABEL}-${SHORT_SHA}-run${GITHUB_RUN_NUMBER}"
+          {
+            echo "commit_sha=${COMMIT_SHA}"
+            echo "short_sha=${SHORT_SHA}"
+            echo "ref_label=${REF_LABEL}"
+            echo "android_target=${ANDROID_TARGET}"
+            echo "artifact_name=${ARTIFACT_NAME}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build Android release APK
+        env:
+          ANDROID_TARGET: ${{ steps.meta.outputs.android_target }}
+          SQLX_OFFLINE: "true"
+        run: |
+          nix develop ./client-gui2#android --command bash -euo pipefail -c '
+            cd client-gui2
+            yarn install --frozen-lockfile --prefer-offline
+            if [ "$ANDROID_TARGET" = "all" ]; then
+              yarn tauri android build --apk
+            else
+              yarn tauri android build --apk --target "$ANDROID_TARGET"
+            fi
+          '
+
+      - name: Upload Android release APK
+        uses: actions/upload-artifact@v3
+        with:
+          name: ${{ steps.meta.outputs.artifact_name }}
+          path: client-gui2/src-tauri/gen/android/app/build/outputs/apk/**/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Write Android build summary
+        env:
+          ARTIFACT_NAME: ${{ steps.meta.outputs.artifact_name }}
+          ANDROID_TARGET: ${{ steps.meta.outputs.android_target }}
+          COMMIT_SHA: ${{ steps.meta.outputs.commit_sha }}
+          REF_LABEL: ${{ steps.meta.outputs.ref_label }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GITHUB_STEP_SUMMARY:-}" ]; then
+            exit 0
+          fi
+          {
+            echo "### Android Release APK"
+            echo ""
+            echo "- **Artifact:** \`${ARTIFACT_NAME}\`"
+            echo "- **Target:** \`${ANDROID_TARGET}\` (release)"
+            echo "- **Ref / Commit:** \`${REF_LABEL}\` (\`${COMMIT_SHA}\`)"
+            echo ""
+            echo "| APK | Size |"
+            echo "| --- | ---: |"
+            find client-gui2/src-tauri/gen/android/app/build/outputs/apk -path '*/release/*.apk' -type f | sort | while read -r apk; do
+              size="$(du -h "$apk" | cut -f1)"
+              echo "| \`$(basename "$apk")\` | ${size} |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  desktop-x86_64-release:
+    name: Desktop Release (Linux x86_64)
+    needs: test
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'desktop' || inputs.platforms == '' }}
+    runs-on: nixos
+    steps:
+      - name: Checkout workspace dependencies (komp_ac)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/komp_ac
+          ref: main
+          submodules: recursive
+          token: ${{ secrets.SUBMODULES_TOKEN }}
+        env:
+          # Rewrite GitLab submodule URLs to local Gitea without touching .gitmodules.
+          GIT_CONFIG_COUNT: "2"
+          GIT_CONFIG_KEY_0: url.http://x-access-token:${{ secrets.SUBMODULES_TOKEN }}@127.0.0.1:3000/${{ github.repository_owner }}/.insteadOf
+          GIT_CONFIG_VALUE_0: git@gitlab.com:filipriec/
+          GIT_CONFIG_KEY_1: url.http://x-access-token:${{ secrets.SUBMODULES_TOKEN }}@127.0.0.1:3000/${{ github.repository_owner }}/.insteadOf
+          GIT_CONFIG_VALUE_1: https://gitlab.com/filipriec/
+
+      - name: Checkout client-gui2
+        uses: actions/checkout@v4
+        with:
+          path: client-gui2
+          token: ${{ secrets.SUBMODULES_TOKEN || github.token }}
+
+      - name: Compute artifact metadata
+        id: meta
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+          if [ -n "$PR_NUMBER" ]; then
+            REF_LABEL="pr${PR_NUMBER}"
+          else
+            REF_LABEL="$(printf '%s' "${GITHUB_REF_NAME:-main}" | tr '/ ' '--' | tr -cd 'A-Za-z0-9._-')"
+            REF_LABEL="${REF_LABEL:-ref}"
+          fi
+          ARTIFACT_NAME="client-gui2-linux-x86_64-${REF_LABEL}-${SHORT_SHA}-run${GITHUB_RUN_NUMBER}"
+          TARBALL_NAME="client-gui2-linux-x86_64-${REF_LABEL}-${SHORT_SHA}.tar.gz"
+          {
+            echo "commit_sha=${COMMIT_SHA}"
+            echo "short_sha=${SHORT_SHA}"
+            echo "ref_label=${REF_LABEL}"
+            echo "artifact_name=${ARTIFACT_NAME}"
+            echo "tarball_name=${TARBALL_NAME}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build & package Linux x86_64 release tarball
+        env:
+          SQLX_OFFLINE: "true"
+          ARTIFACT_NAME: ${{ steps.meta.outputs.artifact_name }}
+          TARBALL_NAME: ${{ steps.meta.outputs.tarball_name }}
+          COMMIT_SHA: ${{ steps.meta.outputs.commit_sha }}
+          REF_LABEL: ${{ steps.meta.outputs.ref_label }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          nix develop ./client-gui2 --command bash -euo pipefail -c '
+            cd client-gui2
+            yarn install --frozen-lockfile --prefer-offline
+            yarn tauri build --no-bundle
+
+            BIN="src-tauri/target/release/client-gui2"
+            if [ ! -x "$BIN" ]; then
+              echo "Expected release binary not found: $BIN" >&2
+              exit 1
+            fi
+
+            STAGE_ROOT="$PWD/ci-dist/stage"
+            BUNDLE_DIR="$STAGE_ROOT/client-gui2-linux-x86_64"
+            OUT_DIR="$PWD/ci-dist/desktop"
+            rm -rf "$STAGE_ROOT" "$OUT_DIR"
+            mkdir -p "$BUNDLE_DIR/themes" "$OUT_DIR"
+
+            install -Dm755 "$BIN" "$BUNDLE_DIR/client-gui2"
+            cp -a ../client/runtime/themes/. "$BUNDLE_DIR/themes/"
+
+            TYPST_BIN="$(command -v typst || true)"
+            ELF_INTERP="$(patchelf --print-interpreter "$BIN" 2>/dev/null || true)"
+
+            cat > "$BUNDLE_DIR/run.sh" <<EOF
+          #!/usr/bin/env bash
+          set -euo pipefail
+          SCRIPT_DIR="\$(cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+
+          BUILD_ELF_INTERP="${ELF_INTERP}"
+          BUILD_LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
+          BUILD_GSETTINGS_SCHEMAS_PATH="${GSETTINGS_SCHEMAS_PATH:-}"
+          BUILD_GIO_EXTRA_MODULES="${GIO_EXTRA_MODULES:-}"
+          BUILD_TYPST_BIN="${TYPST_BIN}"
+
+          if [ -n "\$BUILD_ELF_INTERP" ] && [ ! -e "\$BUILD_ELF_INTERP" ]; then
+            echo "Warning: pinned NixOS ELF interpreter is missing locally: \$BUILD_ELF_INTERP" >&2
+            echo "Run \"nix develop\" in client-gui2 once to populate the flake.lock store paths." >&2
+          fi
+          if [ -n "\$BUILD_LD_LIBRARY_PATH" ]; then
+            export LD_LIBRARY_PATH="\${LD_LIBRARY_PATH:+\$LD_LIBRARY_PATH:}\$BUILD_LD_LIBRARY_PATH"
+          fi
+          if [ -n "\$BUILD_GSETTINGS_SCHEMAS_PATH" ]; then
+            export XDG_DATA_DIRS="\$BUILD_GSETTINGS_SCHEMAS_PATH\${XDG_DATA_DIRS:+:\$XDG_DATA_DIRS}"
+          fi
+          if [ -n "\$BUILD_GIO_EXTRA_MODULES" ]; then
+            export GIO_EXTRA_MODULES="\${GIO_EXTRA_MODULES:+\$GIO_EXTRA_MODULES:}\$BUILD_GIO_EXTRA_MODULES"
+          fi
+          if [ -z "\${KOMP_AC_TYPST:-}" ] && ! command -v typst >/dev/null 2>&1 && [ -n "\$BUILD_TYPST_BIN" ] && [ -x "\$BUILD_TYPST_BIN" ]; then
+            export KOMP_AC_TYPST="\$BUILD_TYPST_BIN"
+          fi
+
+          exec "\$SCRIPT_DIR/client-gui2" "\$@"
+          EOF
+            chmod 755 "$BUNDLE_DIR/run.sh"
+
+            cat > "$BUNDLE_DIR/BUILD_INFO.txt" <<EOF
+          artifact: ${ARTIFACT_NAME}
+          ref: ${REF_NAME} (${REF_LABEL})
+          commit: ${COMMIT_SHA}
+          run_number: ${GITHUB_RUN_NUMBER}
+          target: x86_64-unknown-linux-gnu (NixOS release, standalone GUI client)
+
+          Usage on NixOS:
+            ./run.sh
+            # Or inside the repo devShell:
+            nix develop --command ./client-gui2
+          EOF
+
+            tar -C "$STAGE_ROOT" -czf "$OUT_DIR/${TARBALL_NAME}" client-gui2-linux-x86_64
+            (
+              cd "$OUT_DIR"
+              sha256sum "${TARBALL_NAME}" > "${TARBALL_NAME}.sha256"
+            )
+          '
+
+      - name: Upload Linux x86_64 release tarball
+        uses: actions/upload-artifact@v3
+        with:
+          name: ${{ steps.meta.outputs.artifact_name }}
+          path: client-gui2/ci-dist/desktop/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Write Desktop build summary
+        env:
+          ARTIFACT_NAME: ${{ steps.meta.outputs.artifact_name }}
+          TARBALL_NAME: ${{ steps.meta.outputs.tarball_name }}
+          COMMIT_SHA: ${{ steps.meta.outputs.commit_sha }}
+          REF_LABEL: ${{ steps.meta.outputs.ref_label }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GITHUB_STEP_SUMMARY:-}" ]; then
+            exit 0
+          fi
+          TARBALL_PATH="client-gui2/ci-dist/desktop/${TARBALL_NAME}"
+          SIZE="$(du -h "$TARBALL_PATH" | cut -f1)"
+          SHA256="$(awk '{print $1}' "${TARBALL_PATH}.sha256")"
+          {
+            echo "### Desktop Release (Linux x86_64)"
+            echo ""
+            echo "- **Artifact:** \`${ARTIFACT_NAME}\`"
+            echo "- **Archive:** \`${TARBALL_NAME}\` (${SIZE})"
+            echo "- **SHA-256:** \`${SHA256}\`"
+            echo "- **Ref / Commit:** \`${REF_LABEL}\` (\`${COMMIT_SHA}\`)"
+            echo ""
+            echo "\`\`\`bash"
+            echo "tar -xzf ${TARBALL_NAME}"
+            echo "./client-gui2-linux-x86_64/run.sh"
+            echo "\`\`\`"
+          } >> "$GITHUB_STEP_SUMMARY"
