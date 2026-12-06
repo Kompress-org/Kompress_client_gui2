@@ -6,6 +6,7 @@ import { useAuth } from "@/auth/store";
 import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
+import { recentRecordsForProfile } from "@/records/lib/recentRecords";
 import { tableProfile } from "@/tables/lib/tableTarget";
 import { workspaceTableName } from "@/workspace/workspaceCache";
 import {
@@ -154,8 +155,15 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   }, [shortcutDisabled, location.pathname, activeBuffer]);
 
   const openTabs = useMemo(
-    () => ws.recordBuffers.filter((buffer) => buffer.profile === "global" || buffer.profile === selectedProfile),
+    () => selectedProfile
+      ? ws.recordBuffers.filter((buffer) => buffer.profile === selectedProfile)
+      : [],
     [ws.recordBuffers, selectedProfile],
+  );
+
+  const visibleRecentRecords = useMemo(
+    () => recentRecordsForProfile(ws.recentRecords, selectedProfile),
+    [ws.recentRecords, selectedProfile],
   );
 
   const profileTables = useMemo(() => {
@@ -332,10 +340,10 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
             </>
           )}
 
-          {ws.recentRecords.length > 0 && (
+          {visibleRecentRecords.length > 0 && (
             <>
               <CommandGroup heading={tr("omnibar-recent-records")}>
-                {ws.recentRecords.slice(0, 8).map((target) => {
+                {visibleRecentRecords.map((target) => {
                   const key = `${target.profile}:${target.table}:${target.id}:${target.version ?? "cur"}`;
                   const value = `recent ${target.label ?? ""} ${target.table} #${target.id} ${target.profile}`;
                   return (

@@ -1,6 +1,7 @@
 import { exactRecordTarget, normalizeRecordId, type ExactRecordTarget } from "./openExactRecord.ts";
 
 export const RECENT_RECORD_LIMIT = 8;
+export const RECENT_RECORD_TOTAL_LIMIT = 64;
 export const RECENT_RECORD_STORAGE_LIMIT = 64 * 1024;
 
 function identity(target: ExactRecordTarget): string {
@@ -11,6 +12,7 @@ export function normalizeRecentRecords(value: unknown): ExactRecordTarget[] {
   if (!Array.isArray(value)) return [];
   const result: ExactRecordTarget[] = [];
   const seen = new Set<string>();
+  const countByProfile = new Map<string, number>();
   for (const item of value) {
     if (!item || typeof item !== "object") continue;
     const candidate = item as Record<string, unknown>;
@@ -24,9 +26,28 @@ export function normalizeRecentRecords(value: unknown): ExactRecordTarget[] {
     if (!target) continue;
     const key = identity(target);
     if (seen.has(key)) continue;
+    const profileCount = countByProfile.get(target.profile) ?? 0;
+    if (profileCount >= RECENT_RECORD_LIMIT) continue;
     seen.add(key);
+    countByProfile.set(target.profile, profileCount + 1);
     result.push(target);
-    if (result.length === RECENT_RECORD_LIMIT) break;
+    if (result.length === RECENT_RECORD_TOTAL_LIMIT) break;
+  }
+  return result;
+}
+
+export function recentRecordsForProfile(
+  records: readonly ExactRecordTarget[],
+  profile: string,
+  limit = RECENT_RECORD_LIMIT,
+): ExactRecordTarget[] {
+  const selected = profile.trim();
+  if (!selected || limit <= 0) return [];
+  const result: ExactRecordTarget[] = [];
+  for (const target of records) {
+    if (target.profile !== selected) continue;
+    result.push(target);
+    if (result.length === limit) break;
   }
   return result;
 }

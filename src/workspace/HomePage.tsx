@@ -14,7 +14,7 @@ import { Hint } from "@/shared/ui/hint";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
-import { exactResponseMatchesTarget } from "@/records/lib/recentRecords";
+import { exactResponseMatchesTarget, recentRecordsForProfile } from "@/records/lib/recentRecords";
 import { recordTabStatus } from "@/records/lib/recordTabStatus";
 import type { ExactRecordTarget } from "@/records/lib/openExactRecord";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
@@ -104,6 +104,16 @@ export default function HomePage() {
   }, [catalogByName, catalogTables, reconcilePinned, ws.selectedProfile]);
 
   const profileOptions = session ? [...new Set([sharedProfile, ...ws.profiles].filter(Boolean))] : [];
+  const visibleBuffers = useMemo(
+    () => ws.selectedProfile
+      ? ws.recordBuffers.filter((buffer) => buffer.profile === ws.selectedProfile)
+      : [],
+    [ws.recordBuffers, ws.selectedProfile],
+  );
+  const visibleRecentRecords = useMemo(
+    () => recentRecordsForProfile(ws.recentRecords, ws.selectedProfile),
+    [ws.recentRecords, ws.selectedProfile],
+  );
   const error = failure && failure.session === session ? failure.error : "";
   const loading = !!session && !tree && profileOptions.length === 0 && !error;
   const empty = !loading && profileOptions.length === 0;
@@ -246,7 +256,7 @@ export default function HomePage() {
       </Card>
 
       {/* 2. Open Drafts & Tabs */}
-      {!loading && ws.recordBuffers.length > 0 && (
+      {!loading && visibleBuffers.length > 0 && (
         <Card className="max-sm:gap-4 max-sm:py-4">
           <CardHeader className="max-sm:px-4">
             <div className="flex items-center gap-2">
@@ -254,12 +264,12 @@ export default function HomePage() {
                 <FileText className="h-4 w-4 text-primary-text" />
                 {tr("home-open-drafts-tabs")}
               </CardTitle>
-              <Badge variant="secondary">{ws.recordBuffers.length}</Badge>
+              <Badge variant="secondary">{visibleBuffers.length}</Badge>
             </div>
           </CardHeader>
           <CardContent className="max-sm:px-4">
             <div className="divide-y rounded-md border">
-              {ws.recordBuffers.map((buffer) => {
+              {visibleBuffers.map((buffer) => {
                 const status = recordTabStatus(buffer);
                 const idText = buffer.id ? `#${buffer.id}` : tr("record-grid-new-row");
                 return (
@@ -400,7 +410,7 @@ export default function HomePage() {
       )}
 
       {/* 4. Recent Records */}
-      {!loading && ws.recentRecords.length > 0 && (
+      {!loading && visibleRecentRecords.length > 0 && (
         <Card className="max-sm:gap-4 max-sm:py-4">
           <CardHeader className="max-sm:px-4">
             <CardTitle className="flex items-center gap-2 text-base">
@@ -411,7 +421,7 @@ export default function HomePage() {
           </CardHeader>
           <CardContent className="max-sm:px-4">
             <div className="divide-y rounded-md border">
-              {ws.recentRecords.slice(0, 8).map((target) => {
+              {visibleRecentRecords.map((target) => {
                 const key = recentKey(target);
                 const unavailable = unavailableRecent[key];
                 const opening = openingRecent === key;

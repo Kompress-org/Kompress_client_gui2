@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exactResponseMatchesTarget, normalizeRecentRecords, parseRecentRecords, recordDisplayLabel, rememberRecentRecord } from "./recentRecords.ts";
+import { exactResponseMatchesTarget, normalizeRecentRecords, parseRecentRecords, recentRecordsForProfile, recordDisplayLabel, rememberRecentRecord } from "./recentRecords.ts";
 
-const target = (id: number, version?: number) => ({ profile: "books", table: "entries", id: String(id), ...(version ? { version } : {}) });
+const target = (id: number, version?: number, profile = "books") => ({ profile, table: "entries", id: String(id), ...(version ? { version } : {}) });
 
 test("caps normalized recent records at eight", () => {
   assert.deepEqual(normalizeRecentRecords(Array.from({ length: 12 }, (_, index) => target(index + 1))).map((item) => item.id), ["1", "2", "3", "4", "5", "6", "7", "8"]);
@@ -48,4 +48,27 @@ test("optional human-readable labels survive serialization while older entries p
       { key: "name", display: "Widgets" },
     ],
   }), "A-10 · Widgets");
+});
+
+test("retains up to eight recent records per profile and filters recommendations to the highlighted profile", () => {
+  const mixed = [
+    ...Array.from({ length: 10 }, (_, index) => target(index + 1, undefined, "company-b")),
+    ...Array.from({ length: 10 }, (_, index) => target(index + 1, undefined, "company-a")),
+    target(99, undefined, "global"),
+  ];
+  const normalized = normalizeRecentRecords(mixed);
+  assert.deepEqual(
+    recentRecordsForProfile(normalized, "company-a").map((item) => item.id),
+    ["1", "2", "3", "4", "5", "6", "7", "8"],
+  );
+  assert.deepEqual(
+    recentRecordsForProfile(normalized, "company-b").map((item) => item.id),
+    ["1", "2", "3", "4", "5", "6", "7", "8"],
+  );
+  assert.deepEqual(
+    recentRecordsForProfile(normalized, "global").map((item) => item.id),
+    ["99"],
+  );
+  assert.deepEqual(recentRecordsForProfile(normalized, "other"), []);
+  assert.deepEqual(recentRecordsForProfile(normalized, ""), []);
 });
