@@ -28,6 +28,7 @@ pub mod einvoicing;
 pub mod legal_archive;
 pub mod pricing;
 pub mod print;
+pub mod qr_decode;
 pub mod text_template;
 pub mod profile;
 pub mod rates;
