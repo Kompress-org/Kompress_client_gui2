@@ -24,15 +24,16 @@ function field(overrides: Partial<FieldDefinition> & { dataKey: string }): Field
 
 function minimalForm(fields: FieldDefinition[], values: string[]): FormStateShape {
   return {
-    profile: "demo",
+    profileName: "demo",
     ownerProfile: "demo",
     isGlobal: false,
-    table: "invoices",
+    tableName: "invoices",
     id: "42",
     rowRevision: 3,
     fields,
     values,
     baselineValues: [...values],
+    linkDisplayMap: {},
     resolvedLinks: {},
     scriptOverrides: {},
     stickyValues: {},
@@ -90,7 +91,7 @@ test("snapshotFieldKeys excludes system, computed, child, ledger, and reference-
     field({ dataKey: "__internal" }),
     field({ dataKey: "children", childReference: { profile: "demo", table: "lines", column: "parent" } }),
     field({ dataKey: "computed_plain", isComputed: true }),
-    field({ dataKey: "sourced_ccy", isComputed: true, sourcedCurrency: { linkColumn: "partner", sourceColumn: "ccy", fill: "DefaultFromSource" } as any }),
+    field({ dataKey: "sourced_ccy", isComputed: true, sourcedCurrency: true }),
     field({ dataKey: "source_ccy", sourceCurrency: true }),
     field({ dataKey: "qty_ledger" }),
     field({ dataKey: "server_owned" }),
