@@ -204,6 +204,21 @@ export const tablesApi = {
   setColumnUnique: (payload: any) => invoke<any>("set_column_unique", { payload }),
   setColumnOptionAliases: (payload: any) => invoke<any>("set_column_option_aliases", { payload }),
   setColumnFormVisibility: (payload: any) => invoke<any>("set_column_form_visibility", { payload }),
+  getTableQrInputConfig: (profileName: string, tableName: string) =>
+    invoke<{ config: { enabled: boolean; field_mappings: Array<{ qr_field: string; column_name: string }> }; table_revision: number }>(
+      "get_table_qr_input_config",
+      { profileName, tableName },
+    ),
+  setTableQrInputConfig: (
+    profileName: string,
+    tableName: string,
+    config: { enabled: boolean; field_mappings: Array<{ qr_field: string; column_name: string }> },
+    expectedRowVersion: number,
+  ) =>
+    invoke<{ config: { enabled: boolean; field_mappings: Array<{ qr_field: string; column_name: string }> }; table_revision: number }>(
+      "set_table_qr_input_config",
+      { profileName, tableName, config, expectedRowVersion },
+    ),
   createTable: (payload: CreateTableRequest) => invoke<CreateTableResponse>("create_table", { payload }),
   listColumnTypes: () => invoke<any>("list_column_types"),
 

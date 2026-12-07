@@ -17,6 +17,7 @@ import {
   PanelRight,
   Pencil,
   Plus,
+  QrCode,
   RefreshCw,
   RotateCcw,
   Save,
@@ -140,6 +141,7 @@ export type RecordTopBarProps = {
   onSelectView: (view: RecordViewMode) => void;
   onTogglePanel: () => void;
   onDuplicate: () => void;
+  onScanQr?: () => void;
   onJumpToRow: (target: string) => void;
   onOpenDataEntrySettings: () => void;
   onClearFilterEntry: () => void;
@@ -190,6 +192,7 @@ export function RecordTopBar({
   onSelectView,
   onTogglePanel,
   onDuplicate,
+  onScanQr,
   onJumpToRow,
   onOpenDataEntrySettings,
   onClearFilterEntry,
@@ -266,6 +269,11 @@ export function RecordTopBar({
             <RecordTitle text={titleText} isPhone tabSwitcher={tabSwitcher} />
             {carrySettings}
             <div className="ml-auto flex shrink-0 items-center gap-1">
+              {onScanQr && recordAccess.canInsert && !viewingSavedVersion && (
+                <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" disabled={busy || !canCreateNew} aria-label={tr("qr-scan-action")} title={tr("qr-scan-action")} onClick={onScanQr}>
+                  <QrCode className="size-4" />
+                </Button>
+              )}
               <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" aria-label={tr("record-command-find")} title={tr("record-command-find")} onClick={() => onRunCommand("find")}>
                 <Search className="size-4" />
               </Button>
@@ -353,6 +361,19 @@ export function RecordTopBar({
               >
                 <Plus className="size-3.5" />
                 {tr("record-command-new")}
+              </Button>
+            )}
+            {onScanQr && recordAccess.canInsert && !viewingSavedVersion && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7"
+                disabled={busy || !canCreateNew}
+                onClick={onScanQr}
+              >
+                <QrCode className="size-3.5" />
+                {tr("qr-scan-action")}
               </Button>
             )}
             {editing || dirty ? (

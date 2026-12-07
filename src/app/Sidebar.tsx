@@ -9,6 +9,7 @@ import { appApi, type NavFacts } from "@/app/api";
 import { authApi } from "@/auth/api";
 import type { Availability } from "@/shared/api/transport";
 import { useEnabledModules, useModuleConfiguration, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { useQrEnabledTables } from "@/qr_scan/lib/useQrTables";
 import { allModuleNavItems, type NavItem } from "@/app/moduleNav";
 import { HiddenChip, type HiddenEntry } from "@/shared/layout/HiddenChip";
 import { moduleScope } from "@/modules/shared/modules";
@@ -456,7 +457,11 @@ export function Sidebar() {
 
   const customEshopAvailable = useCustomEshopAvailability();
   const enabledModules = useEnabledModules(ws.selectedProfile);
-  const visibleTools = useMemo(() => tools, []);
+  const qrEnabledTables = useQrEnabledTables(ws.selectedProfile);
+  const visibleTools = useMemo(
+    () => tools.filter((item) => item.to !== "/qr-scan" || qrEnabledTables.length > 0),
+    [qrEnabledTables.length],
+  );
   // Only profile managers learn which modules the server offers; others see no module they cannot be offered.
   const offeredModules = useModuleConfiguration(moduleScope(ws.selectedProfile)).configuration?.available_modules;
   const canManageProfile = canManage(auth.permissions, STRUCT_PROFILE);

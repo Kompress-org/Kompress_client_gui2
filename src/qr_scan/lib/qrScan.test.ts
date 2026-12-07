@@ -3,6 +3,7 @@ import test from "node:test";
 import type { ColumnInfo } from "../../tables/api.ts";
 import { parsePayBySquareTsv } from "./payBySquare.ts";
 import { parseQrPayload } from "./qrPayloadParser.ts";
+import { isTableQrEnabled, parseTableQrInputConfig, serverQrMappingRecord } from "./qrTableConfig.ts";
 import { buildRecordPayload, suggestQrColumnMappings } from "./qrTableMapping.ts";
 
 test("Pay by Square TSV parser extracts invoice payment fields cleanly", () => {
@@ -137,4 +138,25 @@ test("table column mapper auto-matches multilingual columns by type and name, re
     dodavatel: "ACME",
     poznamka: "Updated note",
   });
+
+  // Server-configured field mappings take top priority over auto-matching & local choices.
+  const serverConfig = parseTableQrInputConfig({
+    name: "invoices",
+    qr_input_config: {
+      enabled: true,
+      field_mappings: [
+        { qr_field: 2, column_name: "poznamka" },
+        { qr_field: "note", column_name: "dodavatel" },
+      ],
+    },
+  });
+  assert.equal(isTableQrEnabled({ qr_input_config: { enabled: true } }), true);
+  assert.equal(isTableQrEnabled({ name: "plain" }), false);
+  assert.equal(serverConfig.enabled, true);
+  const serverRecord = serverQrMappingRecord(serverConfig);
+  assert.deepEqual(serverRecord, { amount: "poznamka", note: "dodavatel" });
+
+  const prioritized = suggestQrColumnMappings(parsed, columns, { amount: "suma" }, serverRecord);
+  assert.equal(prioritized.amount, "poznamka");
+  assert.equal(prioritized.note, "dodavatel");
 });

@@ -8,6 +8,7 @@ import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModule
 import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
 import { recentRecordsForProfile } from "@/records/lib/recentRecords";
 import { tableProfile } from "@/tables/lib/tableTarget";
+import { useQrEnabledTables } from "@/qr_scan/lib/useQrTables";
 import { workspaceTableName } from "@/workspace/workspaceCache";
 import {
   CommandDialog,
@@ -183,12 +184,14 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     return list.sort((a, b) => a.name.localeCompare(b.name));
   }, [catalogTables, selectedProfile]);
 
+  const qrEnabledTables = useQrEnabledTables(selectedProfile);
+
   const core: Entry[] = [
     { label: tr("msg-home"), to: "/home", icon: House },
     { label: tr("msg-tables-3"), to: "/tables", icon: Table2 },
     { label: tr("msg-record-2"), to: "/record", icon: Database },
     { label: tr("msg-search"), to: "/record?search=1", icon: Search },
-    { label: tr("nav-qr-scan"), to: "/qr-scan", icon: QrCode },
+    ...(qrEnabledTables.length > 0 ? [{ label: tr("nav-qr-scan"), to: "/qr-scan", icon: QrCode }] : []),
     { label: tr("msg-documents"), to: "/documents", icon: Files },
     { label: tr("msg-history"), to: "/history", icon: History },
     { label: tr("msg-print"), to: "/print", icon: Printer },

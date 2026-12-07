@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { CheckCircle2, ExternalLink, QrCode, RotateCcw, Send } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { CheckCircle2, ExternalLink, QrCode, RotateCcw, Send, Settings2 } from "lucide-react";
 import { toast } from "sonner";
-import { permitsTable } from "@/auth/authz";
+import { canManage, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { translate as tr, translateError } from "@/i18n";
 import { CameraQrScanner } from "@/qr_scan/components/CameraQrScanner";
 import { decodePayBySquareTsv, type QrDecodeResult } from "@/qr_scan/lib/qrImageDecoder";
 import { looksLikePayBySquare } from "@/qr_scan/lib/payBySquare";
 import { parseQrPayload, type ParsedQrData, type QrPayloadFormat } from "@/qr_scan/lib/qrPayloadParser";
+import { serverQrMappingRecord } from "@/qr_scan/lib/qrTableConfig";
+import { useQrEnabledTables } from "@/qr_scan/lib/useQrTables";
 import {
   buildRecordPayload,
   loadSavedQrMapping,
@@ -31,7 +33,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { tablesApi, type ColumnInfo } from "@/tables/api";
 import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { workspaceTableName } from "@/workspace/workspaceCache";
 
 const UNMAPPED = "__unmapped__";
 
@@ -78,24 +79,21 @@ export default function QrScanPage() {
   const auth = useAuth();
   const session = useWorkspaceSession();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const profile = ws.selectedProfile;
-
-  const insertableTables = useMemo(() => {
-    if (!profile) return [] as string[];
-    const seen = new Set<string>();
-    const list: string[] = [];
-    for (const raw of ws.tables) {
-      const name = workspaceTableName(raw);
-      if (!name || seen.has(name)) continue;
-      if (!permitsTable(auth.permissions, profile, name, "insert")) continue;
-      seen.add(name);
-      list.push(name);
-    }
-    return list;
-  }, [auth.permissions, profile, ws.tables]);
+  const requestedTable = searchParams.get("table") ?? "";
+  const qrEnabledEntries = useQrEnabledTables(profile);
+  const insertableTables = useMemo(() => qrEnabledEntries.map((entry) => entry.name), [qrEnabledEntries]);
+  const canConfigureTables = canManage(auth.permissions, STRUCT_TABLE);
 
   const [targetTable, setTargetTable] = useState<string>("");
+  const selectedEntry = useMemo(
+    () => qrEnabledEntries.find((entry) => entry.name === targetTable) ?? null,
+    [qrEnabledEntries, targetTable],
+  );
+  const targetProfile = selectedEntry?.profile || profile;
+  const serverDefaults = useMemo(() => serverQrMappingRecord(selectedEntry?.config), [selectedEntry]);
   const [columns, setColumns] = useState<ColumnInfo[]>([]);
   const [columnsLoading, setColumnsLoading] = useState(false);
   const [columnsError, setColumnsError] = useState<string | null>(null);
@@ -109,22 +107,23 @@ export default function QrScanPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [createdRecord, setCreatedRecord] = useState<{ profile: string; table: string; id: string } | null>(null);
 
-  // Pick a sensible default target table whenever the profile or table list changes.
+  // Pick a sensible default target table whenever the profile or enabled table list changes.
   useEffect(() => {
     if (insertableTables.length === 0) {
       setTargetTable("");
       return;
     }
     setTargetTable((current) => {
+      if (requestedTable && insertableTables.includes(requestedTable)) return requestedTable;
       if (current && insertableTables.includes(current)) return current;
       if (ws.selectedTable && insertableTables.includes(ws.selectedTable)) return ws.selectedTable;
       return insertableTables[0];
     });
-  }, [insertableTables, ws.selectedTable]);
+  }, [insertableTables, requestedTable, ws.selectedTable]);
 
   // Load column metadata for the selected target table.
   useEffect(() => {
-    if (!profile || !targetTable) {
+    if (!targetProfile || !targetTable) {
       setColumns([]);
       setColumnsError(null);
       return;
@@ -132,7 +131,7 @@ export default function QrScanPage() {
     let cancelled = false;
     setColumnsLoading(true);
     setColumnsError(null);
-    void tablesApi.getTableColumnInfo(profile, targetTable)
+    void tablesApi.getTableColumnInfo(targetProfile, targetTable, profile || targetProfile)
       .then((info) => {
         if (cancelled) return;
         setColumns(info);
@@ -146,16 +145,16 @@ export default function QrScanPage() {
         if (!cancelled) setColumnsLoading(false);
       });
     return () => { cancelled = true; };
-  }, [profile, targetTable]);
+  }, [profile, targetProfile, targetTable]);
 
   const writableColumns = useMemo(() => writableQrColumns(columns), [columns]);
 
   // Recompute suggested column mappings whenever a new QR is scanned or the target table changes.
   useEffect(() => {
-    if (!parsed || !profile || !targetTable || writableColumns.length === 0) return;
-    const saved = loadSavedQrMapping(profile, targetTable);
-    setMapping(suggestQrColumnMappings(parsed, writableColumns, saved));
-  }, [parsed, profile, targetTable, writableColumns]);
+    if (!parsed || !targetProfile || !targetTable || writableColumns.length === 0) return;
+    const saved = loadSavedQrMapping(targetProfile, targetTable);
+    setMapping(suggestQrColumnMappings(parsed, writableColumns, saved, serverDefaults));
+  }, [parsed, targetProfile, targetTable, writableColumns, serverDefaults]);
 
   const handleDecoded = useCallback((result: QrDecodeResult, nextPreviewUrl: string | null) => {
     void (async () => {
@@ -187,7 +186,7 @@ export default function QrScanPage() {
         }
       }
       next[fieldKey] = value;
-      if (profile && targetTable) saveQrMapping(profile, targetTable, next);
+      if (targetProfile && targetTable) saveQrMapping(targetProfile, targetTable, next);
       return next;
     });
   };
@@ -210,15 +209,15 @@ export default function QrScanPage() {
   }, [mappedPayload, writableColumns]);
 
   const handleSend = async () => {
-    if (!parsed || !profile || !targetTable || mappedCount === 0) return;
+    if (!parsed || !targetProfile || !targetTable || mappedCount === 0) return;
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const response = await recordsApi.createRecord(profile, targetTable, mappedPayload);
+      const response = await recordsApi.createRecord(targetProfile, targetTable, mappedPayload);
       const insertedId = String(response?.inserted_id ?? response?.id ?? "");
-      session.recordCount(profile, targetTable).invalidate();
+      session?.recordCount(targetProfile, targetTable).invalidate();
       ws.bumpRecordDataRevision();
-      setCreatedRecord({ profile, table: targetTable, id: insertedId });
+      setCreatedRecord({ profile: targetProfile, table: targetTable, id: insertedId });
       toast.success(
         insertedId
           ? tr("qr-scan-sent-with-id", { table: targetTable, id: insertedId })
@@ -261,7 +260,17 @@ export default function QrScanPage() {
       )}
 
       {profile && insertableTables.length === 0 && (
-        <FeedbackAlert tone="warning">{tr("qr-scan-no-insertable-tables")}</FeedbackAlert>
+        <FeedbackAlert tone="warning">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{tr("qr-scan-no-enabled-tables")}</span>
+            {canConfigureTables && (
+              <Button type="button" size="sm" variant="outline" onClick={() => navigate("/table-settings/data-entry")}>
+                <Settings2 className="h-3.5 w-3.5" />
+                {tr("qr-scan-open-table-settings")}
+              </Button>
+            )}
+          </div>
+        </FeedbackAlert>
       )}
 
       <Card>

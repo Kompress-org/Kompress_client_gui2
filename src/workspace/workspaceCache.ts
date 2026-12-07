@@ -87,6 +87,8 @@ export type WorkspaceTable = {
   global?: boolean;
   depends_on?: TableDependency[];
   dependsOn?: TableDependency[];
+  qr_input_config?: { enabled?: boolean; field_mappings?: Array<{ qr_field?: number | string; qrField?: number | string; column_name?: string; columnName?: string }> } | null;
+  qrInputConfig?: { enabled?: boolean; field_mappings?: Array<{ qr_field?: number | string; qrField?: number | string; column_name?: string; columnName?: string }> } | null;
 };
 
 type TableDependency = string | { table_name?: string; tableName?: string; column_name?: string; columnName?: string };

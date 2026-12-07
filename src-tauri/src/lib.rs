@@ -293,6 +293,8 @@ pub fn run() {
             commands::design::set_column_unique,
             commands::design::set_column_option_aliases,
             commands::design::set_column_form_visibility,
+            commands::design::get_table_qr_input_config,
+            commands::design::set_table_qr_input_config,
             commands::rates::get_profile_rate_settings,
             commands::rates::get_ecb_status,
             commands::rates::list_rate_sources,
