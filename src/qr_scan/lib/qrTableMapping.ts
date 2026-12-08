@@ -93,21 +93,35 @@ function columnScore(field: ParsedQrField, column: ColumnInfo): number {
 
 /**
  * Produces an initial mapping from parsed QR fields to writable table columns.
- * Restores any valid saved entries first, then auto-matches remaining fields.
+ * Priority: server-configured admin mappings -> local saved user choices ->
+ * multilingual name/type auto-matching.
  */
 export function suggestQrColumnMappings(
   parsed: ParsedQrData,
   columns: readonly ColumnInfo[],
   saved?: QrColumnMapping | null,
+  serverDefaults?: QrColumnMapping | null,
 ): QrColumnMapping {
   const writable = writableQrColumns(columns);
   const writableNames = new Set(writable.map((col) => col.name));
   const usedColumns = new Set<string>();
   const mapping: QrColumnMapping = {};
 
-  // 1. Apply valid saved mappings first.
+  // 1. Apply valid server-configured defaults first.
+  if (serverDefaults) {
+    for (const entry of parsed.entries) {
+      const target = serverDefaults[entry.key];
+      if (target && writableNames.has(target) && !usedColumns.has(target)) {
+        mapping[entry.key] = target;
+        usedColumns.add(target);
+      }
+    }
+  }
+
+  // 2. Apply valid saved local choices for remaining fields.
   if (saved) {
     for (const entry of parsed.entries) {
+      if (mapping[entry.key]) continue;
       const target = saved[entry.key];
       if (target && writableNames.has(target) && !usedColumns.has(target)) {
         mapping[entry.key] = target;

@@ -17,6 +17,7 @@ import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
 import { useWorkspace } from "@/workspace/store";
 import { CarryEditor } from "@/tables/components/CarryEditor";
+import { QrInputConfigEditor } from "@/tables/components/QrInputConfigEditor";
 import { BlueprintContents } from "@/tables/components/BlueprintContents";
 import { blueprintImportTableStatuses, type BlueprintImportAction } from "@/tables/lib/blueprintImportPlan";
 import { BlueprintImportPlan } from "@/tables/components/BlueprintImportPlan";
@@ -2019,12 +2020,37 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   key={`${displayedTable.profile}/${displayedTable.table}`}
                   profile={displayedTable.profile}
                   table={displayedTable.table}
+                  tableRevision={rowVersion}
                   onSaved={(revision, expectedRevision) => {
                     schemaChanged();
                     if (revision !== null) setRowVersion((current) => current === expectedRevision ? revision : current);
                     setOk(tr("msg-saved"));
                   }}
                   onCancel={() => setOk("")}
+                />
+              ) : <p className={uiText.help}>{tr("design-select-table-for-section")}</p>}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex flex-wrap items-center gap-2">
+                {tr("qr-config-section-title")}
+              </CardTitle>
+              <CardDescription>{tr("qr-config-section-description")}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {displayedTable ? (
+                <QrInputConfigEditor
+                  key={`${displayedTable.profile}/${displayedTable.table}`}
+                  profile={displayedTable.profile}
+                  table={displayedTable.table}
+                  tableRevision={rowVersion}
+                  canEdit={canManage(auth.permissions, STRUCT_TABLE)}
+                  onSaved={(revision, expectedRevision) => {
+                    schemaChanged();
+                    setRowVersion((current) => current === expectedRevision ? revision : current);
+                    setOk(tr("msg-saved"));
+                  }}
                 />
               ) : <p className={uiText.help}>{tr("design-select-table-for-section")}</p>}
             </CardContent>

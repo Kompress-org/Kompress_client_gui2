@@ -19,7 +19,9 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Switch } from "@/shared/ui/switch";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
-import { Table2, Database, SearchX, Eye, ExternalLink, Settings2, Star, Plus, MoreHorizontal } from "lucide-react";
+import { Table2, Database, SearchX, Eye, ExternalLink, Settings2, Star, Plus, MoreHorizontal, QrCode } from "lucide-react";
+import { permitsTable } from "@/auth/authz";
+import { isTableQrEnabled } from "@/qr_scan/lib/qrTableConfig";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
 import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession, type WorkspaceTable } from "@/workspace/workspaceCache";
@@ -467,6 +469,7 @@ export default function TablesPage() {
                         const tableKind = parseManagedTableKind(t.table_kind ?? t.tableKind);
                         const isLocked = tableKind === ManagedTableKind.SystemLocked;
                         const isGlobal = !!t.global;
+                        const qrAllowed = isTableQrEnabled(t) && permitsTable(auth.permissions, targetProfile, name, "insert");
                         const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === targetProfile;
                         const pinnedNow = isPinned(tableName);
                         return (
@@ -502,6 +505,12 @@ export default function TablesPage() {
                                     {tr("tables-flag-locked")}
                                   </Badge>
                                 )}
+                                {qrAllowed && (
+                                  <Badge variant="outline" className="gap-1 text-xs">
+                                    <QrCode className="size-3" />
+                                    QR
+                                  </Badge>
+                                )}
                               </span>
                             </TableCell>
                             <TableCell className="break-all text-muted-foreground text-xs whitespace-normal">
@@ -527,6 +536,22 @@ export default function TablesPage() {
                                 >
                                   <Star className={`size-4 ${pinnedNow ? "fill-current" : ""}`} />
                                 </Button>
+                                {qrAllowed && (
+                                  <Button
+                                    type="button"
+                                    size="icon-sm"
+                                    variant="ghost"
+                                    aria-label={tr("qr-scan-action")}
+                                    title={tr("qr-scan-action")}
+                                    onClick={async (event) => {
+                                      event.stopPropagation();
+                                      if (!await confirmDiscardUnsavedChanges()) return;
+                                      nav(`/qr-scan?${new URLSearchParams({ profile: targetProfile, table: name })}`);
+                                    }}
+                                  >
+                                    <QrCode className="size-4" />
+                                  </Button>
+                                )}
                                 <Button
                                   type="button"
                                   size="sm"

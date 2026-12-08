@@ -115,6 +115,8 @@ import { RecordFilterFields } from "@/records/components/RecordFilterFields";
 import { RecordFieldDetails, RecordFormFields } from "@/records/components/RecordFormFields";
 import { RecordInspectorPanel } from "@/records/components/RecordInspectorPanel";
 import { RecordModals } from "@/records/components/RecordModals";
+import { QrScanRecordDialog } from "@/qr_scan/components/QrScanRecordDialog";
+import { useTableQrInputConfig } from "@/qr_scan/lib/useQrTables";
 
 function deriveRecordLabel(form: FormStateShape | null, rawResponse?: any): string {
   if (!form) return "";
@@ -241,6 +243,8 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   const visitedRowRef = useRef("");
   const lastCursorRef = useRef<number | null>(null);
   const [editing, setRecordEditing] = useState(false);
+  const qrInputConfig = useTableQrInputConfig(metadataProfile, table, profile);
+  const [qrDialogOpen, setQrDialogOpen] = useState(false);
   // A picked link keeps its display and filters by that exact record.
   const [filterEntry, setFilterEntry] = useState<FilterSlot[] | null>(null);
   const [filterActive, setFilterActive] = useState(0);
@@ -2615,6 +2619,61 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     toast.info(tr("record-duplicated-notice"));
   }
 
+  function handleApplyQrValues(valuesByColumn: Record<string, string>): boolean {
+    const current = formRef.current;
+    if (!current || viewingSavedVersion || busy) return false;
+    if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return false; }
+    const fillingCurrentNewDraft = editing && !current.id;
+    if (!fillingCurrentNewDraft && current.hasUnsavedChanges && !keepDraft(current)) {
+      setError(tr("msg-unsaved-changes-save-or-discard-first"));
+      return false;
+    }
+    const next: FormStateShape = {
+      ...current,
+      values: [...current.values],
+      baselineValues: [...current.baselineValues],
+      stickyValues: { ...current.stickyValues },
+      lastRowValues: { ...current.lastRowValues },
+      linkDisplayMap: { ...current.linkDisplayMap },
+      quantityLedgerFields: new Set(current.quantityLedgerFields),
+      serverOwnedFields: new Set(current.serverOwnedFields),
+      referenceDisplayFields: new Set(current.referenceDisplayFields),
+      childReferenceFields: new Set(current.childReferenceFields),
+    };
+    if (!fillingCurrentNewDraft) {
+      setSaveConfirmation(null);
+      pricing.reset();
+      setPricingLinks({ key: "", values: {} });
+      beginNewRow(next);
+    }
+    for (const [columnName, rawValue] of Object.entries(valuesByColumn)) {
+      const idx = next.fields.findIndex((field) => field.dataKey === columnName);
+      if (idx < 0 || next.fields[idx].isComputed || isFilterLockedField(next, idx)) continue;
+      next.values[idx] = rawValue;
+    }
+    next.hasUnsavedChanges = next.values.some(
+      (value, idx) => !next.fields[idx]?.isComputed && value !== (next.baselineValues[idx] ?? ""),
+    );
+    if (!fillingCurrentNewDraft) {
+      clearCommittedRowLedger();
+      currencyGeneration.current += 1;
+      setCurrencyNotice(null);
+      setViewingSavedVersion(false);
+      setSavedVersion(null);
+      const firstEditable = firstEditableField(
+        next.fields.map((field, index) => ({ computed: field.isComputed, filterLocked: isFilterLockedField(next, index) })),
+      ) ?? 0;
+      forgetVisitedFields();
+      setActive(firstEditable);
+      pendingFieldEditorRef.current = firstEditable;
+      setEditing(true);
+    }
+    seenCurrencySources.current = rowCurrencySources(next, currencySources);
+    setForm(next);
+    toast.success(tr("qr-scan-applied-toast"));
+    return true;
+  }
+
   function enterEditAtField(index: number) {
     const current = formRef.current;
     if (!current || viewingSavedVersion || busy || editing) return;
@@ -3097,6 +3156,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         onSelectView={(next) => { void setRecordView(next); }}
         onTogglePanel={() => setPanelOpen((open) => !open)}
         onDuplicate={handleDuplicate}
+        onScanQr={qrInputConfig.enabled && recordAccess.canInsert ? () => setQrDialogOpen(true) : undefined}
         onJumpToRow={(target) => runCommandLine({ kind: "jump_to_row", id: target })}
         onOpenDataEntrySettings={() => { void leaveRecord(`/table-settings/data-entry?${new URLSearchParams({ profile, table })}`); }}
         onClearFilterEntry={clearFilterEntry}
@@ -3339,6 +3399,17 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         onDiscardConflict={discardConflict}
         onApplyConflictChoices={applyConflictChoices}
       />
+      {qrInputConfig.enabled && (
+        <QrScanRecordDialog
+          open={qrDialogOpen}
+          onOpenChange={setQrDialogOpen}
+          profile={profile}
+          metadataProfile={metadataProfile}
+          table={table}
+          qrConfig={qrInputConfig}
+          onApplyValues={handleApplyQrValues}
+        />
+      )}
     </div>
   );
 }

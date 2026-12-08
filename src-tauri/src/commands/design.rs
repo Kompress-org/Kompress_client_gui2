@@ -758,3 +758,89 @@ pub async fn set_column_form_visibility(
     state.table_structures.clear();
     serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
+
+#[derive(serde::Serialize)]
+pub struct TableQrInputConfigResult {
+    pub config: common::qr_input_config::TableQrInputConfig,
+    pub table_revision: i64,
+}
+
+#[tauri::command]
+pub async fn get_table_qr_input_config(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+) -> Result<TableQrInputConfigResult, String> {
+    let (channel, token) = {
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(
+            channel,
+        );
+    let request = komp_app::transport::authenticated_request(
+        token.as_deref(),
+        common::proto::komp_ac::table_definition::GetTableQrInputConfigRequest {
+            profile_name,
+            table_name,
+        },
+    )
+    .map_err(crate::commands::command_error)?;
+    let resp = client
+        .get_table_qr_input_config(request)
+        .await
+        .map_err(crate::commands::command_error)?
+        .into_inner();
+    let config = common::qr_input_config::TableQrInputConfig::from_proto(resp.config)
+        .map_err(|error| error.to_string())?;
+    Ok(TableQrInputConfigResult {
+        config,
+        table_revision: resp.table_revision,
+    })
+}
+
+#[tauri::command]
+pub async fn set_table_qr_input_config(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    config: common::qr_input_config::TableQrInputConfig,
+    expected_row_version: i64,
+) -> Result<TableQrInputConfigResult, String> {
+    config
+        .validate_invariants()
+        .map_err(|error| error.to_string())?;
+    let (channel, token) = {
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(
+            channel,
+        );
+    let request = komp_app::transport::authenticated_request(
+        token.as_deref(),
+        common::proto::komp_ac::table_definition::SetTableQrInputConfigRequest {
+            profile_name,
+            table_name,
+            config: Some(config.to_proto()),
+            expected_row_version,
+        },
+    )
+    .map_err(crate::commands::command_error)?;
+    let resp = client
+        .set_table_qr_input_config(request)
+        .await
+        .map_err(crate::commands::command_error)?
+        .into_inner();
+    state.table_structures.clear();
+    let saved = common::qr_input_config::TableQrInputConfig::from_proto(resp.config)
+        .map_err(|error| error.to_string())?;
+    Ok(TableQrInputConfigResult {
+        config: saved,
+        table_revision: resp.table_revision,
+    })
+}
