@@ -15,6 +15,7 @@ import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
+import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { uiText } from "@/shared/utils/uiText";
 
 const AUTO_VALUE = "__auto__";
@@ -29,11 +30,13 @@ function serializeConfig(config: TableQrInputConfig): string {
 export function QrInputConfigEditor({
   profile,
   table,
+  tableRevision,
   canEdit,
   onSaved,
 }: {
   profile: string;
   table: string;
+  tableRevision?: number;
   canEdit: boolean;
   onSaved: (writtenRowVersion: number, expectedRowVersion: number) => void;
 }) {
@@ -93,6 +96,31 @@ export function QrInputConfigEditor({
 
   const dirty = serializeConfig(currentConfig) !== serializeConfig(savedConfig);
   const usedColumns = useMemo(() => new Set(Object.values(mappingByField).filter(Boolean) as string[]), [mappingByField]);
+
+  useEffect(() => {
+    if (!tableRevision) return;
+    setRevision((current) => (current > 0 && tableRevision > current ? tableRevision : current));
+  }, [tableRevision]);
+
+  useEffect(() => registerUnsavedDiscardHandler(() => {
+    setEnabled(savedConfig.enabled);
+    const byField: Partial<Record<QrFieldKey, string>> = {};
+    for (const m of savedConfig.field_mappings) {
+      byField[m.qr_field] = m.column_name;
+    }
+    setMappingByField(byField);
+    setError("");
+  }), [savedConfig]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const prevent = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", prevent);
+    return () => window.removeEventListener("beforeunload", prevent);
+  }, [dirty]);
 
   function setFieldColumn(field: QrFieldKey, column: string) {
     setMappingByField((prev) => {
@@ -156,7 +184,7 @@ export function QrInputConfigEditor({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-dirty={dirty || undefined}>
       {error && <ErrorAlert>{error}</ErrorAlert>}
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3">
@@ -231,7 +259,7 @@ export function QrInputConfigEditor({
           </Button>
           <Button type="button" size="sm" disabled={!dirty || saving} onClick={() => void handleSave()}>
             <Save className="h-3.5 w-3.5" />
-            {saving ? tr("qr-scan-sending") : tr("common-save")}
+            {saving ? tr("common-saving") : tr("common-save")}
           </Button>
         </div>
       )}

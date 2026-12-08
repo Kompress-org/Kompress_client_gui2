@@ -221,6 +221,7 @@ export function RecordTopBar({
 
   const canEditCurrent = !viewingSavedVersion && (form.id ? recordAccess.canUpdate : recordAccess.canInsert);
   const canCreateNew = !viewingSavedVersion && recordAccess.canInsert && !editing && !(!form.id && form.hasUnsavedChanges);
+  const canScanQr = canCreateNew || (!viewingSavedVersion && recordAccess.canInsert && editing && !form.id);
   const canDuplicate = Boolean(form.id) && !viewingSavedVersion && recordAccess.canInsert && !editing && !dirty && !busy;
   const canSaveVersion = Boolean(form.id) && !viewingSavedVersion && recordAccess.canSaveVersion && !saveVersionBlockedReason && !busy && !editing && !dirty;
   const canDelete = Boolean(form.id) && !viewingSavedVersion && recordAccess.canDelete && !busy && !editing && !dirty;
@@ -270,7 +271,7 @@ export function RecordTopBar({
             {carrySettings}
             <div className="ml-auto flex shrink-0 items-center gap-1">
               {onScanQr && recordAccess.canInsert && !viewingSavedVersion && (
-                <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" disabled={busy || !canCreateNew} aria-label={tr("qr-scan-action")} title={tr("qr-scan-action")} onClick={onScanQr}>
+                <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" disabled={busy || !canScanQr} aria-label={tr("qr-scan-action")} title={tr("qr-scan-action")} onClick={onScanQr}>
                   <QrCode className="size-4" />
                 </Button>
               )}
@@ -369,7 +370,7 @@ export function RecordTopBar({
                 variant="outline"
                 size="sm"
                 className="h-7"
-                disabled={busy || !canCreateNew}
+                disabled={busy || !canScanQr}
                 onClick={onScanQr}
               >
                 <QrCode className="size-3.5" />

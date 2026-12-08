@@ -117,6 +117,32 @@ export function serverQrMappingRecord(config: TableQrInputConfig | null | undefi
   return out;
 }
 
+/** Resolves the catalog profile to query on `/qr-scan` from URL query + workspace state. */
+export function resolveQrScanProfile(requestedProfile: string, selectedProfile: string): string {
+  const requested = requestedProfile.trim();
+  const selected = selectedProfile.trim();
+  if (requested && requested !== "global") return requested;
+  if (selected) return selected;
+  return requested;
+}
+
+/**
+ * Picks the target table on `/qr-scan` without snapping back to a URL query
+ * parameter once the user has switched to another table.
+ */
+export function selectQrTargetTable(
+  insertableTables: readonly string[],
+  current: string,
+  pendingRequestedTable: string | null,
+  selectedTable: string,
+): string {
+  if (insertableTables.length === 0) return "";
+  if (pendingRequestedTable && insertableTables.includes(pendingRequestedTable)) return pendingRequestedTable;
+  if (current && insertableTables.includes(current)) return current;
+  if (selectedTable && insertableTables.includes(selectedTable)) return selectedTable;
+  return insertableTables[0];
+}
+
 export const QR_FIELD_LABEL_KEYS: Record<QrFieldKey, string> = {
   invoice_id: "qr-scan-field-invoice-id",
   amount: "qr-scan-field-amount",

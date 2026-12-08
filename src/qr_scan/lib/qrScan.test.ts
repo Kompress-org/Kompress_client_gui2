@@ -3,7 +3,13 @@ import test from "node:test";
 import type { ColumnInfo } from "../../tables/api.ts";
 import { parsePayBySquareTsv } from "./payBySquare.ts";
 import { parseQrPayload } from "./qrPayloadParser.ts";
-import { isTableQrEnabled, parseTableQrInputConfig, serverQrMappingRecord } from "./qrTableConfig.ts";
+import {
+  isTableQrEnabled,
+  parseTableQrInputConfig,
+  resolveQrScanProfile,
+  selectQrTargetTable,
+  serverQrMappingRecord,
+} from "./qrTableConfig.ts";
 import { buildRecordPayload, suggestQrColumnMappings } from "./qrTableMapping.ts";
 
 test("Pay by Square TSV parser extracts invoice payment fields cleanly", () => {
@@ -159,4 +165,20 @@ test("table column mapper auto-matches multilingual columns by type and name, re
   const prioritized = suggestQrColumnMappings(parsed, columns, { amount: "suma" }, serverRecord);
   assert.equal(prioritized.amount, "poznamka");
   assert.equal(prioritized.note, "dodavatel");
+});
+
+test("QR scan page profile and target table resolution honor query params without snapping back", () => {
+  assert.equal(resolveQrScanProfile("acme", "other"), "acme");
+  assert.equal(resolveQrScanProfile("global", "other"), "other");
+  assert.equal(resolveQrScanProfile("global", ""), "global");
+  assert.equal(resolveQrScanProfile("", "selected"), "selected");
+
+  const tables = ["expenses", "invoices", "receipts"];
+  // Initial pending query param selects requested table.
+  assert.equal(selectQrTargetTable(tables, "", "invoices", "receipts"), "invoices");
+  // Once consumed (pendingRequestedTable === null), user's manual selection stays put on refresh.
+  assert.equal(selectQrTargetTable(tables, "expenses", null, "receipts"), "expenses");
+  // Falls back cleanly when current selection disappears.
+  assert.equal(selectQrTargetTable(tables, "deleted", null, "receipts"), "receipts");
+  assert.equal(selectQrTargetTable([], "invoices", "invoices", "receipts"), "");
 });

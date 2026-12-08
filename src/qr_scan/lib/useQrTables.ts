@@ -3,6 +3,7 @@ import { permitsTable } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { parseTableQrInputConfig, type TableQrInputConfig } from "@/qr_scan/lib/qrTableConfig";
 import { tableProfile } from "@/tables/lib/tableTarget";
+import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { workspaceTableName, type WorkspaceTable } from "@/workspace/workspaceCache";
 
@@ -20,13 +21,14 @@ export type QrEnabledTableEntry = {
 export function useQrEnabledTables(profile: string): QrEnabledTableEntry[] {
   const auth = useAuth();
   const session = useWorkspaceSession();
+  const schemaRevision = useWorkspace((state) => state.schemaRevision);
   const catalog = useMemo(() => (profile ? session?.tableCatalog(profile) : undefined), [session, profile]);
   const catalogTables = useWorkspaceResource(catalog);
 
   useEffect(() => {
     if (!catalog) return;
     void catalog.fetch().catch(() => {});
-  }, [catalog]);
+  }, [catalog, schemaRevision]);
 
   return useMemo(() => {
     if (!profile || !catalogTables) return [];
@@ -50,19 +52,26 @@ export function useQrEnabledTables(profile: string): QrEnabledTableEntry[] {
 /**
  * Looks up the server-configured QR input config for one specific table.
  */
-export function useTableQrInputConfig(profile: string, table: string): TableQrInputConfig {
+export function useTableQrInputConfig(profile: string, table: string, ownerProfile?: string): TableQrInputConfig {
   const session = useWorkspaceSession();
+  const schemaRevision = useWorkspace((state) => state.schemaRevision);
   const catalog = useMemo(() => (profile ? session?.tableCatalog(profile) : undefined), [session, profile]);
   const catalogTables = useWorkspaceResource(catalog);
 
   useEffect(() => {
     if (!catalog) return;
     void catalog.fetch().catch(() => {});
-  }, [catalog]);
+  }, [catalog, schemaRevision]);
 
   return useMemo(() => {
     if (!catalogTables || !table) return { enabled: false, field_mappings: [] };
-    const found = catalogTables.find((entry) => workspaceTableName(entry) === table);
-    return parseTableQrInputConfig(found);
-  }, [catalogTables, table]);
+    const matches = catalogTables.filter((entry) => workspaceTableName(entry) === table);
+    const exact = ownerProfile
+      ? matches.find((entry) => {
+          const resolution = tableProfile(entry, profile);
+          return !resolution.conflict && !resolution.malformed && resolution.profile === ownerProfile;
+        })
+      : undefined;
+    return parseTableQrInputConfig(exact ?? matches[0]);
+  }, [catalogTables, ownerProfile, profile, table]);
 }

@@ -27,7 +27,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/shared/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
-import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 
 const UNMAPPED_VALUE = "__unmapped__";
 
@@ -61,7 +61,7 @@ export function QrScanRecordDialog({
   metadataProfile: string;
   table: string;
   qrConfig: TableQrInputConfig;
-  onApplyValues: (valuesByColumn: Record<string, string>) => void;
+  onApplyValues: (valuesByColumn: Record<string, string>) => boolean;
 }) {
   const [columns, setColumns] = useState<ColumnInfo[]>([]);
   const [parsed, setParsed] = useState<ParsedQrData | null>(null);
@@ -74,12 +74,14 @@ export function QrScanRecordDialog({
 
   useEffect(() => {
     if (!open) {
+      setColumns([]);
       setParsed(null);
       setOverrides({});
       setError("");
       return;
     }
     let active = true;
+    setColumns([]);
     tablesApi
       .getTableColumnInfo(profile, table, metadataProfile)
       .then((info) => {
@@ -103,6 +105,13 @@ export function QrScanRecordDialog({
     () => (parsed ? buildRecordPayload(parsed.entries, mapping, overrides) : {}),
     [parsed, mapping, overrides],
   );
+
+  const missingRequiredColumns = useMemo(() => {
+    const filled = new Set(Object.keys(payload));
+    return writableColumns
+      .filter((col) => col.validation?.required && !filled.has(col.name))
+      .map((col) => col.name);
+  }, [payload, writableColumns]);
 
   async function handleDecoded(result: QrDecodeResult) {
     setError("");
@@ -142,8 +151,9 @@ export function QrScanRecordDialog({
 
   function handleApply() {
     if (Object.keys(payload).length === 0) return;
-    onApplyValues(payload);
-    onOpenChange(false);
+    if (onApplyValues(payload)) {
+      onOpenChange(false);
+    }
   }
 
   return (
@@ -193,11 +203,20 @@ export function QrScanRecordDialog({
                     <TableRow key={entry.key}>
                       <TableCell className="text-xs font-medium">{fieldLabel(entry.key)}</TableCell>
                       <TableCell>
-                        <Input
-                          className="h-8 text-xs"
-                          value={overrides[entry.key] ?? entry.value}
-                          onChange={(e) => setOverrides((prev) => ({ ...prev, [entry.key]: e.target.value }))}
-                        />
+                        {entry.kind === "date" ? (
+                          <Input
+                            type="date"
+                            className="h-8 text-xs"
+                            value={overrides[entry.key] ?? entry.value}
+                            onChange={(e) => setOverrides((prev) => ({ ...prev, [entry.key]: e.target.value }))}
+                          />
+                        ) : (
+                          <Input
+                            className="h-8 text-xs"
+                            value={overrides[entry.key] ?? entry.value}
+                            onChange={(e) => setOverrides((prev) => ({ ...prev, [entry.key]: e.target.value }))}
+                          />
+                        )}
                       </TableCell>
                       <TableCell>
                         <Select
@@ -211,7 +230,7 @@ export function QrScanRecordDialog({
                             <SelectItem value={UNMAPPED_VALUE}>{tr("qr-scan-unmapped")}</SelectItem>
                             {writableColumns.map((col) => (
                               <SelectItem key={col.name} value={col.name}>
-                                {col.name}
+                                {col.name} ({col.declared_type})
                               </SelectItem>
                             ))}
                           </SelectContent>
@@ -222,6 +241,12 @@ export function QrScanRecordDialog({
                 </TableBody>
               </Table>
             </div>
+
+            {missingRequiredColumns.length > 0 && (
+              <FeedbackAlert tone="warning">
+                {tr("qr-scan-missing-required", { columns: missingRequiredColumns.join(", ") })}
+              </FeedbackAlert>
+            )}
 
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

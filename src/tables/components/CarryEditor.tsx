@@ -47,7 +47,7 @@ function transfersFor(carry: CarryRulesResponse, scope: CarryScope): CarryTransf
   return scope === "everyone" ? carry.rules.defaults : carry.effective;
 }
 
-export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: string; table: string; onSaved: (writtenRowVersion: number | null, expectedRowVersion: number) => void; onCancel: () => void }) {
+export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }: { profile: string; table: string; tableRevision?: number; onSaved: (writtenRowVersion: number | null, expectedRowVersion: number) => void; onCancel: () => void }) {
   const auth = useAuth();
   const confirm = useConfirm();
   const [source, setSource] = useState<FormStateShape | null>(null);
@@ -165,6 +165,11 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
       .catch((cause) => { if (!cancelled) setError(translateError(cause)); });
     return () => { cancelled = true; };
   }, [target]);
+
+  useEffect(() => {
+    if (!tableRevision || viewTable !== table) return;
+    setCarry((current) => (current && current.row_version < tableRevision ? { ...current, row_version: tableRevision } : current));
+  }, [table, tableRevision, viewTable]);
 
   useEffect(() => registerUnsavedDiscardHandler(() => {
     if (carry) setWorking(transfersFor(carry, scope));

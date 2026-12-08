@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2, ExternalLink, QrCode, RotateCcw, Send, Settings2 } from "lucide-react";
 import { toast } from "sonner";
@@ -9,7 +9,11 @@ import { CameraQrScanner } from "@/qr_scan/components/CameraQrScanner";
 import { decodePayBySquareTsv, type QrDecodeResult } from "@/qr_scan/lib/qrImageDecoder";
 import { looksLikePayBySquare } from "@/qr_scan/lib/payBySquare";
 import { parseQrPayload, type ParsedQrData, type QrPayloadFormat } from "@/qr_scan/lib/qrPayloadParser";
-import { serverQrMappingRecord } from "@/qr_scan/lib/qrTableConfig";
+import {
+  resolveQrScanProfile,
+  selectQrTargetTable,
+  serverQrMappingRecord,
+} from "@/qr_scan/lib/qrTableConfig";
 import { useQrEnabledTables } from "@/qr_scan/lib/useQrTables";
 import {
   buildRecordPayload,
@@ -81,11 +85,13 @@ export default function QrScanPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const profile = ws.selectedProfile;
+  const requestedProfile = searchParams.get("profile") ?? "";
   const requestedTable = searchParams.get("table") ?? "";
+  const profile = resolveQrScanProfile(requestedProfile, ws.selectedProfile);
   const qrEnabledEntries = useQrEnabledTables(profile);
   const insertableTables = useMemo(() => qrEnabledEntries.map((entry) => entry.name), [qrEnabledEntries]);
   const canConfigureTables = canManage(auth.permissions, STRUCT_TABLE);
+  const appliedRequestedRef = useRef("");
 
   const [targetTable, setTargetTable] = useState<string>("");
   const selectedEntry = useMemo(
@@ -109,17 +115,13 @@ export default function QrScanPage() {
 
   // Pick a sensible default target table whenever the profile or enabled table list changes.
   useEffect(() => {
-    if (insertableTables.length === 0) {
-      setTargetTable("");
-      return;
+    const requestKey = requestedTable ? `${requestedProfile}\0${requestedTable}` : "";
+    const pendingRequested = requestKey && appliedRequestedRef.current !== requestKey ? requestedTable : null;
+    if (pendingRequested && insertableTables.includes(pendingRequested)) {
+      appliedRequestedRef.current = requestKey;
     }
-    setTargetTable((current) => {
-      if (requestedTable && insertableTables.includes(requestedTable)) return requestedTable;
-      if (current && insertableTables.includes(current)) return current;
-      if (ws.selectedTable && insertableTables.includes(ws.selectedTable)) return ws.selectedTable;
-      return insertableTables[0];
-    });
-  }, [insertableTables, requestedTable, ws.selectedTable]);
+    setTargetTable((current) => selectQrTargetTable(insertableTables, current, pendingRequested, ws.selectedTable));
+  }, [insertableTables, requestedProfile, requestedTable, ws.selectedTable]);
 
   // Load column metadata for the selected target table.
   useEffect(() => {
@@ -273,18 +275,20 @@ export default function QrScanPage() {
         </FeedbackAlert>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <QrCode className="size-4" aria-hidden="true" />
-            {tr("qr-scan-capture-heading")}
-          </CardTitle>
-          <CardDescription>{tr("qr-scan-capture-description")}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <CameraQrScanner onDecoded={handleDecoded} disabled={submitting} />
-        </CardContent>
-      </Card>
+      {insertableTables.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <QrCode className="size-4" aria-hidden="true" />
+              {tr("qr-scan-capture-heading")}
+            </CardTitle>
+            <CardDescription>{tr("qr-scan-capture-description")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <CameraQrScanner onDecoded={handleDecoded} disabled={submitting} />
+          </CardContent>
+        </Card>
+      )}
 
       {parsed && (
         <Card>

@@ -243,7 +243,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   const visitedRowRef = useRef("");
   const lastCursorRef = useRef<number | null>(null);
   const [editing, setRecordEditing] = useState(false);
-  const qrInputConfig = useTableQrInputConfig(metadataProfile, table);
+  const qrInputConfig = useTableQrInputConfig(metadataProfile, table, profile);
   const [qrDialogOpen, setQrDialogOpen] = useState(false);
   // A picked link keeps its display and filters by that exact record.
   const [filterEntry, setFilterEntry] = useState<FilterSlot[] | null>(null);
@@ -2619,17 +2619,15 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     toast.info(tr("record-duplicated-notice"));
   }
 
-  function handleApplyQrValues(valuesByColumn: Record<string, string>) {
+  function handleApplyQrValues(valuesByColumn: Record<string, string>): boolean {
     const current = formRef.current;
-    if (!current || viewingSavedVersion || busy) return;
-    if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return; }
-    if (current.hasUnsavedChanges && !keepDraft(current)) {
+    if (!current || viewingSavedVersion || busy) return false;
+    if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return false; }
+    const fillingCurrentNewDraft = editing && !current.id;
+    if (!fillingCurrentNewDraft && current.hasUnsavedChanges && !keepDraft(current)) {
       setError(tr("msg-unsaved-changes-save-or-discard-first"));
-      return;
+      return false;
     }
-    setSaveConfirmation(null);
-    pricing.reset();
-    setPricingLinks({ key: "", values: {} });
     const next: FormStateShape = {
       ...current,
       values: [...current.values],
@@ -2642,7 +2640,12 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       referenceDisplayFields: new Set(current.referenceDisplayFields),
       childReferenceFields: new Set(current.childReferenceFields),
     };
-    beginNewRow(next);
+    if (!fillingCurrentNewDraft) {
+      setSaveConfirmation(null);
+      pricing.reset();
+      setPricingLinks({ key: "", values: {} });
+      beginNewRow(next);
+    }
     for (const [columnName, rawValue] of Object.entries(valuesByColumn)) {
       const idx = next.fields.findIndex((field) => field.dataKey === columnName);
       if (idx < 0 || next.fields[idx].isComputed || isFilterLockedField(next, idx)) continue;
@@ -2651,21 +2654,24 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     next.hasUnsavedChanges = next.values.some(
       (value, idx) => !next.fields[idx]?.isComputed && value !== (next.baselineValues[idx] ?? ""),
     );
-    clearCommittedRowLedger();
-    currencyGeneration.current += 1;
+    if (!fillingCurrentNewDraft) {
+      clearCommittedRowLedger();
+      currencyGeneration.current += 1;
+      setCurrencyNotice(null);
+      setViewingSavedVersion(false);
+      setSavedVersion(null);
+      const firstEditable = firstEditableField(
+        next.fields.map((field, index) => ({ computed: field.isComputed, filterLocked: isFilterLockedField(next, index) })),
+      ) ?? 0;
+      forgetVisitedFields();
+      setActive(firstEditable);
+      pendingFieldEditorRef.current = firstEditable;
+      setEditing(true);
+    }
     seenCurrencySources.current = rowCurrencySources(next, currencySources);
-    setCurrencyNotice(null);
     setForm(next);
-    setViewingSavedVersion(false);
-    setSavedVersion(null);
-    const firstEditable = firstEditableField(
-      next.fields.map((field, index) => ({ computed: field.isComputed, filterLocked: isFilterLockedField(next, index) })),
-    ) ?? 0;
-    forgetVisitedFields();
-    setActive(firstEditable);
-    pendingFieldEditorRef.current = firstEditable;
-    setEditing(true);
     toast.success(tr("qr-scan-applied-toast"));
+    return true;
   }
 
   function enterEditAtField(index: number) {

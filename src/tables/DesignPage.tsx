@@ -2020,6 +2020,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   key={`${displayedTable.profile}/${displayedTable.table}`}
                   profile={displayedTable.profile}
                   table={displayedTable.table}
+                  tableRevision={rowVersion}
                   onSaved={(revision, expectedRevision) => {
                     schemaChanged();
                     if (revision !== null) setRowVersion((current) => current === expectedRevision ? revision : current);
@@ -2043,6 +2044,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   key={`${displayedTable.profile}/${displayedTable.table}`}
                   profile={displayedTable.profile}
                   table={displayedTable.table}
+                  tableRevision={rowVersion}
                   canEdit={canManage(auth.permissions, STRUCT_TABLE)}
                   onSaved={(revision, expectedRevision) => {
                     schemaChanged();
