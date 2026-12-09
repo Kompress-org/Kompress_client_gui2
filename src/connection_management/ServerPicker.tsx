@@ -229,7 +229,7 @@ export function ServerPicker({ activeId = null, initialEditing = null, onBack, o
   // a) Add / Edit
   if (view.kind === "edit") return <div className="space-y-4">
     <div className="flex items-center gap-2">
-      <Button type="button" variant="ghost" size="sm" className="-ml-2 min-h-10" onClick={() => void leaveEditor()}>
+      <Button type="button" variant="ghost" className="-ml-2" onClick={() => void leaveEditor()}>
         <ArrowLeft aria-hidden />{uiMessage("common-back")}
       </Button>
       <h2 className="min-w-0 flex-1 truncate text-right text-base font-semibold">
@@ -242,13 +242,13 @@ export function ServerPicker({ activeId = null, initialEditing = null, onBack, o
   // Registry could not be read (e.g. corrupt history): keep recovery reachable.
   if (!registry) return <div className="space-y-4">
     <div className="flex items-center gap-2">
-      {onBack && <Button type="button" variant="ghost" size="icon" className="-ml-2 size-10" aria-label={uiMessage("common-back")} onClick={() => void back()}><ArrowLeft /></Button>}
+      {onBack && <Button type="button" variant="ghost" size="icon" className="-ml-2" aria-label={uiMessage("common-back")} onClick={() => void back()}><ArrowLeft /></Button>}
       <h2 className="min-w-0 flex-1 text-lg font-semibold">{uiMessage("ui-message-89d099e88aef")}</h2>
     </div>
     {loading && !loadError && <p role="status" className="text-sm text-muted-foreground">{uiMessage("ui-message-c576e81d9285")}</p>}
     {loadError && <>
       <ConnectionErrorSummary raw={loadError} />
-      <div className="flex flex-wrap gap-2 [&>button]:min-h-11 sm:[&>button]:min-h-9">
+      <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={disabled} onClick={() => void run(reload)}>{uiMessage("msg-retry")}</Button>
         {!loading && <Button variant="outline" disabled={disabled} onClick={() => setRepairOpen(true)}>{uiMessage("connection-repair")}</Button>}
       </div>
@@ -261,7 +261,7 @@ export function ServerPicker({ activeId = null, initialEditing = null, onBack, o
   if (registry.connections.length === 0) return <div className="space-y-5">
     <div className="space-y-1.5">
       <div className="flex items-center gap-2">
-        {onBack && <Button type="button" variant="ghost" size="icon" className="-ml-2 size-10" aria-label={uiMessage("common-back")} onClick={() => void back()}><ArrowLeft /></Button>}
+        {onBack && <Button type="button" variant="ghost" size="icon" className="-ml-2" aria-label={uiMessage("common-back")} onClick={() => void back()}><ArrowLeft /></Button>}
         <h2 className="min-w-0 flex-1 text-xl font-semibold leading-tight">{uiMessage("conn-connect-heading")}</h2>
       </div>
       <p className="text-sm text-muted-foreground">{uiMessage("conn-connect-subtitle")}</p>
@@ -269,7 +269,7 @@ export function ServerPicker({ activeId = null, initialEditing = null, onBack, o
     {shownError && <ConnectionErrorSummary raw={shownError} />}
     <ServerEditorForm submitLabel={uiMessage("conn-connect-action")} onSaved={handleSaved} onDirtyChange={setEditorDirty} />
     {!isAndroidPlatform() && <div className="border-t pt-4">
-      <Button type="button" variant="ghost" className="min-h-11 w-full text-muted-foreground sm:min-h-9" disabled={disabled} onClick={detectLocal}>
+      <Button type="button" variant="ghost" className="w-full text-muted-foreground" disabled={disabled} onClick={detectLocal}>
         {busy && <Loader2 className="animate-spin" aria-hidden />}{uiMessage("ui-message-6b43437e6b59")}
       </Button>
     </div>}
@@ -280,7 +280,7 @@ export function ServerPicker({ activeId = null, initialEditing = null, onBack, o
   // c) Saved servers
   return <div className="space-y-4">
     <div className="flex items-center gap-2">
-      {onBack && <Button type="button" variant="ghost" size="icon" className="-ml-2 size-10" aria-label={uiMessage("common-back")} disabled={disabled} onClick={() => void back()}><ArrowLeft /></Button>}
+      {onBack && <Button type="button" variant="ghost" size="icon" className="-ml-2" aria-label={uiMessage("common-back")} disabled={disabled} onClick={() => void back()}><ArrowLeft /></Button>}
       <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{uiMessage("ui-message-89d099e88aef")}</h2>
     </div>
 
@@ -308,7 +308,7 @@ export function ServerPicker({ activeId = null, initialEditing = null, onBack, o
           </button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="ghost" size="icon" className="m-1 size-10 self-center text-muted-foreground" disabled={disabled} aria-label={uiMessage("connection-options", { name: server.name })}><MoreHorizontal /></Button>
+              <Button type="button" variant="ghost" size="icon" className="m-1 self-center text-muted-foreground" disabled={disabled} aria-label={uiMessage("connection-options", { name: server.name })}><MoreHorizontal /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {!server.managed && <DropdownMenuItem disabled={disabled} onSelect={() => openEditor(server)}>{uiMessage("reports-edit-report")}</DropdownMenuItem>}
@@ -327,7 +327,7 @@ export function ServerPicker({ activeId = null, initialEditing = null, onBack, o
         </li>;
       })}
     </ul>
-    <Button type="button" variant="outline" className="min-h-11 w-full sm:min-h-9" disabled={disabled} onClick={() => openEditor(null)}>
+    <Button type="button" variant="outline" className="w-full" disabled={disabled} onClick={() => openEditor(null)}>
       <Plus aria-hidden />{uiMessage("ui-message-1099b2a9965f")}
     </Button>
     {statusLine}

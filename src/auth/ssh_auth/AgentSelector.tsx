@@ -92,14 +92,14 @@ export function AgentSelector({ value, onChange, disabled = false, id, autoLoad 
   if (compact) return <div className="min-w-0 space-y-2">
     <Label htmlFor={`${id}-key`} className="h-auto whitespace-normal break-words leading-normal">{uiMessage("ui-message-911699c76d4a")}</Label>
     <div className="flex min-w-0 gap-2">
-      {keySelect("min-w-0 flex-1 data-[size=default]:h-11 [&_[data-slot=select-value]]:truncate", busy ? uiMessage("ui-message-c902f01addd5") : uiMessage("ui-message-68bb8fb8bfd3"))}
-      <Button type="button" variant="outline" size="icon" className="size-11 shrink-0" disabled={disabled || busy}
+      {keySelect("min-w-0 flex-1 [&_[data-slot=select-value]]:truncate", busy ? uiMessage("ui-message-c902f01addd5") : uiMessage("ui-message-68bb8fb8bfd3"))}
+      <Button type="button" variant="outline" size="icon" className="shrink-0" disabled={disabled || busy}
         aria-label={loadLabel} title={loadLabel} onClick={() => void load()}>
         <RotateCw aria-hidden="true" className={busy ? "animate-spin motion-reduce:animate-none" : undefined} />
       </Button>
       <Popover>
         <PopoverTrigger asChild>
-          <Button type="button" variant="outline" size="icon" className="size-11 shrink-0" disabled={disabled}
+          <Button type="button" variant="outline" size="icon" className="shrink-0" disabled={disabled}
             aria-label={uiMessage("ui-message-4e1396dc5b30")} title={uiMessage("ui-message-4e1396dc5b30")}><Settings2 aria-hidden="true" /></Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] space-y-2">

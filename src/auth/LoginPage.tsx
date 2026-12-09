@@ -357,7 +357,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     : { Icon: Check, label: t("login-connected"), strong: false };
   // Trust failures belong to the server panel; sign-in failures to the form.
   const formError = (recovering || secondFactor ? "" : error) || conn.sessionError;
-  const panelAction = "h-auto min-h-11 w-full whitespace-normal py-2 sm:min-h-9";
+  const panelAction = "w-full";
   const spinner = <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />;
 
   const serverPanel = (
@@ -437,12 +437,12 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
       <div className="min-w-0 space-y-2">
         <Label htmlFor="login-factor-code">{codeKind === "recovery" ? uiMessage("ui-message-5bda8302b5ec") : uiMessage("ui-message-eab111732640")}</Label>
         <Input id="login-factor-code" autoFocus autoComplete="one-time-code" inputMode={codeKind === "authenticator" ? "numeric" : "text"}
-          className="min-h-11" value={code} onChange={e => setCode(e.target.value)} disabled={busy} maxLength={64} />
+          value={code} onChange={e => setCode(e.target.value)} disabled={busy} maxLength={64} />
       </div>
-      <div className="flex min-h-11 items-center gap-2 sm:min-h-0"><Checkbox id="login-recovery-code" checked={codeKind === "recovery"} disabled={busy}
+      <div className="flex items-center gap-2"><Checkbox id="login-recovery-code" checked={codeKind === "recovery"} disabled={busy}
         onCheckedChange={checked => { setCodeKind(checked === true ? "recovery" : "authenticator"); setCode(""); }} /><Label htmlFor="login-recovery-code" className="max-sm:leading-snug">{uiMessage("ui-message-883b556c7c47")}</Label></div>
-      <Button className="h-auto min-h-11 w-full whitespace-normal py-2" disabled={busy || !code.trim()}>{uiMessage("ui-message-7a970cb4533f")}</Button>
-      <Button type="button" variant="outline" className="h-auto min-h-11 w-full whitespace-normal py-2" disabled={busy} onClick={async () => {
+      <Button className="w-full" disabled={busy || !code.trim()}>{uiMessage("ui-message-7a970cb4533f")}</Button>
+      <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={async () => {
         auth.setBusy(true);
         try { await twoFactor.cancel(); } catch {}
         finally { setSecondFactor(false); setCode(""); setError(""); auth.setBusy(false); }
@@ -468,7 +468,6 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
               ref={identifierRef}
               id="login-identifier"
               name="username"
-              className="min-h-11"
               placeholder={tr("gui-you-example-com")}
               value={username}
               onChange={(e) => { setUsername(e.target.value); setIdentifierError(false); setError(""); }}
@@ -494,7 +493,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
                 <Input
                   id="login-password"
                   name="password"
-                  className="min-h-11 pr-12"
+                  className="pr-12"
                   type={showPassword ? "text" : "password"}
                   placeholder={t("login-password-placeholder")}
                   value={password}
@@ -524,7 +523,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
           </div>
         </Tabs>
         {allowPersistent && <div className="space-y-2">
-          <div className="flex min-h-11 items-center gap-2 sm:min-h-0">
+          <div className="flex items-center gap-2">
             <Checkbox id="login-remember" checked={remember} onCheckedChange={(checked) => rememberDevice(checked === true)} disabled={busy} />
             <Label htmlFor="login-remember" className="max-sm:leading-snug">{uiMessage("ui-message-d9d4d44d70f8")}</Label>
           </div>
@@ -533,21 +532,21 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
               <div className="space-y-2">
                 <Label htmlFor="login-device-name">{uiMessage("ui-message-155106be1173")}</Label>
                 <div className="flex gap-2">
-                  <Input id="login-device-name" autoFocus className="min-h-10 min-w-0 flex-1" value={deviceLabel} maxLength={120} disabled={busy}
+                  <Input id="login-device-name" autoFocus className="min-w-0 flex-1" value={deviceLabel} maxLength={120} disabled={busy}
                     onChange={(e) => setDeviceLabel(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setRenamingDevice(false); } }} />
-                  <Button type="button" variant="outline" className="min-h-10" disabled={busy} onClick={() => setRenamingDevice(false)}>{t("login-device-done")}</Button>
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => setRenamingDevice(false)}>{t("login-device-done")}</Button>
                 </div>
               </div>
             ) : (
               <div className="flex items-center justify-between gap-2">
                 <span className="min-w-0 truncate text-muted-foreground">{t("login-recognized-as", { device: deviceLabel.trim() || defaultDeviceLabel() })}</span>
-                <Button type="button" variant="link" className="h-auto shrink-0 p-0 max-sm:min-h-10" disabled={busy} onClick={() => setRenamingDevice(true)}>{t("login-device-rename")}</Button>
+                <Button type="button" variant="link" className="h-auto shrink-0 p-0" disabled={busy} onClick={() => setRenamingDevice(true)}>{t("login-device-rename")}</Button>
               </div>
             )}
           </div>}
         </div>}
-        <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center"
+        <Button type="submit" className="w-full"
           disabled={auth.busy || !connectionReady || !!identity || (method === "ssh" && !sshSelection.fingerprint)}>
           {auth.busy && spinner}
           {auth.busy ? t("login-signing-in") : method === "ssh" ? uiMessage("ui-message-1199444ef0c7") : t("login-title")}
@@ -559,7 +558,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
           {t("login-new-here")}
           <span aria-hidden="true" className="h-px flex-1 bg-border" />
         </div>
-        <Button type="button" variant="outline" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={busy || !connectionReady} onClick={() => nav("/register")}>
+        <Button type="button" variant="outline" className="w-full" disabled={busy || !connectionReady} onClick={() => nav("/register")}>
           {t("login-create-account")}
         </Button>
       </>}

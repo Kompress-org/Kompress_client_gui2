@@ -253,7 +253,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
 
   const nameField = <div className="min-w-0 space-y-2">
     <Label htmlFor="connection-name">{uiMessage("ui-message-e09b37bcc4f3")}</Label>
-    <Input id="connection-name" className="min-h-11" maxLength={120} value={name}
+    <Input id="connection-name" maxLength={120} value={name}
       onChange={(event) => { setName(event.target.value); setFailure(null); }}
       placeholder={uiMessage("ui-message-9e380d9991e6")} disabled={disabled} />
   </div>;
@@ -266,7 +266,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
         disabled={transportLocked}
         onClick={() => { setMode("direct"); setFailure(null); setError(""); }}
         className={cn(
-          "min-h-10 rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 sm:min-h-9",
+          "h-(--control-height) rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
           mode === "direct" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
         )}
       >
@@ -278,7 +278,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
         disabled={transportLocked}
         onClick={() => { setMode("ssh"); setFailure(null); setError(""); }}
         className={cn(
-          "min-h-10 rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 sm:min-h-9",
+          "h-(--control-height) rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
           mode === "ssh" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
         )}
       >
@@ -290,7 +290,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
       <div className="grid gap-4 @xl:grid-cols-2">
       <div className="min-w-0 space-y-2">
         <Label htmlFor="connection-endpoint">{uiMessage("ui-message-8be89710b2f1")}</Label>
-        <Input id="connection-endpoint" className="min-h-11" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus required
+        <Input id="connection-endpoint" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus required
           value={endpoint} onChange={(event) => { setEndpoint(event.target.value); setFailure(null); }}
           placeholder={uiMessage("conn-server-placeholder")} disabled={transportLocked}
           aria-invalid={failure ? true : undefined} />
@@ -306,7 +306,6 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
           <Label htmlFor="connection-ssh-user">{uiMessage("conn-ssh-user")}</Label>
           <Input
             id="connection-ssh-user"
-            className="min-h-11"
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
@@ -325,7 +324,6 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
             <Label htmlFor="connection-ssh-host">{uiMessage("conn-ssh-host")}</Label>
             <Input
               id="connection-ssh-host"
-              className="min-h-11"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
@@ -341,7 +339,6 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
             <Label htmlFor="connection-ssh-port">{uiMessage("conn-ssh-port")}</Label>
             <Input
               id="connection-ssh-port"
-              className="min-h-11"
               inputMode="numeric"
               value={sshPort}
               onChange={(event) => { setSshPort(event.target.value); setFailure(null); }}
@@ -360,7 +357,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
             onValueChange={(value) => { authKindTouched.current = true; setSshAuthKind(value as SshTunnelAuthKind); setFailure(null); }}
             disabled={transportLocked}
           >
-            <SelectTrigger id="connection-ssh-auth" className="min-h-11 w-full min-w-0 [&_[data-slot=select-value]]:truncate">
+            <SelectTrigger id="connection-ssh-auth" className="w-full min-w-0 [&_[data-slot=select-value]]:truncate">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -398,7 +395,6 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
             <Input
               id="connection-ssh-passphrase"
               type="password"
-              className="min-h-11"
               value={passphrase}
               onChange={(event) => { setPassphrase(event.target.value); setFailure(null); }}
               disabled={transportLocked}
@@ -415,7 +411,6 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
             <Input
               id="connection-ssh-password"
               type="password"
-              className="min-h-11"
               value={sshPassword}
               onChange={(event) => { setSshPassword(event.target.value); setFailure(null); }}
               disabled={transportLocked}
@@ -430,7 +425,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
             <Label htmlFor="connection-ssh-remote">{uiMessage("conn-ssh-remote-target")}</Label>
             <Input
               id="connection-ssh-remote"
-              className="min-h-11 font-mono"
+              className="font-mono"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
@@ -452,7 +447,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {failure && <ConnectionErrorSummary raw={failure.raw} />}
 
-    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end [&>button]:min-h-11 sm:[&>button]:min-h-9">
+    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
       {onCancel && <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>{uiMessage("bank-cancel")}</Button>}
       {failure && <Button type="button" variant="outline" disabled={disabled} onClick={saveOffline}>{uiMessage("conn-save-offline")}</Button>}
       {failure && sshHostKeyMismatch && (

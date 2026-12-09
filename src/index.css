@@ -102,6 +102,8 @@ h1 > svg {
   --warning-text: var(--foreground);
   --success-text: var(--foreground);
   --radius: 0.625rem;
+  /* Height of every button, text field and select (see shared/ui). Touch screens raise it below. */
+  --control-height: 2.25rem;
   --background: hsl(0 0% 100%);
   --foreground: hsl(240 10% 3.9%);
   --card: hsl(0 0% 100%);
@@ -1165,6 +1167,11 @@ body:has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toa
 @media (pointer: coarse) {
   html {
     -webkit-tap-highlight-color: transparent;
+  }
+
+  /* A finger-sized target for every control, instead of per-screen min-h overrides. */
+  :root {
+    --control-height: 2.75rem;
   }
 }
 
