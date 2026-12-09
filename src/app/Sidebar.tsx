@@ -515,6 +515,7 @@ export function Sidebar() {
     ];
     setGuideNavigation(entries);
   }, [candidates, availability, visibleTools, t]);
+  useEffect(() => () => setGuideNavigation([]), []);
 
   return (
     <SidebarRoot variant="sidebar">

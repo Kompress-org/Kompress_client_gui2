@@ -2,7 +2,7 @@
 //! the state of its keyboard dispatcher.
 use crate::state::{AppState, lock_state};
 use komp_app::ui_guide::{GuidePublisher, GuideSession, GuideTask};
-use komp_app::ui_guide_gui::{GuiGuideInputs, GuiNavItem, GuiSurface};
+use komp_app::ui_guide_gui::{GuiGuideInputs, GuiNavItem, GuiScreen, GuiSurface};
 use std::sync::RwLock;
 use ui_guide::types::ClientKind;
 
@@ -13,6 +13,7 @@ struct LastPublish {
     table: Option<String>,
     surface: GuiSurface,
     navigation: Vec<GuiNavItem>,
+    screen: GuiScreen,
     session: Option<GuideSession>,
 }
 
@@ -52,6 +53,7 @@ impl GuiGuideState {
                 last.table.as_deref(),
                 &last.surface,
                 &last.navigation,
+                &last.screen,
             );
             self.publisher.publish(snapshot, last.session.clone());
         }
@@ -119,6 +121,7 @@ pub fn ui_guide_publish(
     table: String,
     surface: GuiSurface,
     navigation: Option<Vec<GuiNavItem>>,
+    screen: Option<GuiScreen>,
 ) -> Result<(), String> {
     if !(guide.mcp_enabled() || ai.is_enabled()) {
         return Ok(());
@@ -130,6 +133,7 @@ pub fn ui_guide_publish(
     let logged_in = token.is_some();
     let table_opt = Some(table).filter(|name| !name.is_empty());
     let navigation = navigation.unwrap_or_default();
+    let screen = screen.unwrap_or_default();
     let session = token.zip(channel).map(|(token, channel)| GuideSession {
         channel,
         token,
@@ -139,7 +143,14 @@ pub fn ui_guide_publish(
         .inputs
         .read()
         .map_err(|_| "UI guide state is unavailable".to_string())?
-        .snapshot(&path, logged_in, table_opt.as_deref(), &surface, &navigation);
+        .snapshot(
+            &path,
+            logged_in,
+            table_opt.as_deref(),
+            &surface,
+            &navigation,
+            &screen,
+        );
     if let Ok(mut last) = guide.last_publish.write() {
         *last = Some(LastPublish {
             path,
@@ -147,6 +158,7 @@ pub fn ui_guide_publish(
             table: table_opt,
             surface,
             navigation,
+            screen,
             session: session.clone(),
         });
     }
