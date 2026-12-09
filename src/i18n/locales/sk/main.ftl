@@ -2038,6 +2038,7 @@ login-hero-title = Pokojné pracovné prostredie pre skutočné dáta.
 login-hero-description = Pripojte sa k serveru, vyberte pracovný priestor a pracujte bez príkazového riadka.
 
 login-welcome = Vitajte späť
+login-lede = Pre pokračovanie sa prihláste.
 
 
 login-show-password = Zobraziť heslo
@@ -5506,7 +5507,7 @@ conn-save-offline = Napriek tomu uložiť offline
 conn-address-auto-https = Pri vzdialených adresách sa HTTPS doplní automaticky.
 conn-local-found-banner = Lokálny server je dostupný na { $endpoint }
 conn-local-use = Použiť
-conn-switch-server = Prepnúť
+conn-switch-server = Prepnúť server
 conn-edit-address = Upraviť adresu
 conn-set-default = Nastaviť ako predvolený pri spustení
 conn-clear-default = Zrušiť predvolený pri spustení
@@ -5542,8 +5543,6 @@ conn-ssh-actual-key = Aktuálny kľúč hostiteľa: { $value }
 login-recognized-as = Rozpoznané ako { $device }
 login-device-rename = Premenovať
 login-device-done = Hotovo
-login-use-ssh = Prihlásiť sa kľúčom SSH
-login-use-password = Použiť radšej heslo
 login-new-here = Ste tu prvýkrát?
 login-ssh-refresh-keys = Obnoviť kľúče
 login-ssh-loading-auto = Načítavajú sa kľúče z agenta SSH…

@@ -2025,6 +2025,7 @@ login-hero-title = A calm workspace for real-world data.
 login-hero-description = Connect to your backend, choose a workspace, and get work done without the command line.
 
 login-welcome = Welcome back
+login-lede = Sign in to continue.
 
 
 login-show-password = Show password
@@ -5485,7 +5486,7 @@ conn-save-offline = Save offline anyway
 conn-address-auto-https = HTTPS is added automatically for remote addresses.
 conn-local-found-banner = Local server available at { $endpoint }
 conn-local-use = Use
-conn-switch-server = Switch
+conn-switch-server = Switch server
 conn-edit-address = Edit address
 conn-set-default = Set as startup default
 conn-clear-default = Clear startup default
@@ -5521,8 +5522,6 @@ conn-ssh-actual-key = Current host key: { $value }
 login-recognized-as = Recognized as { $device }
 login-device-rename = Rename
 login-device-done = Done
-login-use-ssh = Sign in with SSH key
-login-use-password = Use password instead
 login-new-here = New here?
 login-ssh-refresh-keys = Refresh keys
 login-ssh-loading-auto = Loading keys from SSH agent…
