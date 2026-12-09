@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useGuideHeader } from "@/app/guideContext";
 import { Hint, type HintId } from "@/shared/ui/hint";
 import type { TranslationArgs } from "@/i18n";
 import { uiText } from "@/shared/utils/uiText";
@@ -16,6 +17,7 @@ type PageHeaderProps = {
 };
 
 export function PageHeader({ title, description, hint, hintArgs, descriptionClassName, icon, className }: PageHeaderProps) {
+  useGuideHeader(title);
   const titleClassName = icon || hint
     ? "flex items-center gap-2 text-2xl font-semibold tracking-tight max-sm:text-xl max-sm:break-words"
     : "text-2xl font-semibold tracking-tight max-sm:text-xl max-sm:break-words";

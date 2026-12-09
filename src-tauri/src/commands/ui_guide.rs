@@ -2,7 +2,7 @@
 //! the state of its keyboard dispatcher.
 use crate::state::{AppState, lock_state};
 use komp_app::ui_guide::{GuidePublisher, GuideSession, GuideTask};
-use komp_app::ui_guide_gui::{GuiGuideInputs, GuiSurface};
+use komp_app::ui_guide_gui::{GuiGuideInputs, GuiNavItem, GuiScreen, GuiSurface};
 use std::sync::RwLock;
 use ui_guide::types::ClientKind;
 
@@ -12,6 +12,8 @@ struct LastPublish {
     logged_in: bool,
     table: Option<String>,
     surface: GuiSurface,
+    navigation: Vec<GuiNavItem>,
+    screen: GuiScreen,
     session: Option<GuideSession>,
 }
 
@@ -39,10 +41,9 @@ impl GuiGuideState {
     }
 
     /// Re-resolves keybindings and language from `config.toml` text and refreshes
-    /// both `action_keys` and the latest published snapshot without restarting.
+    /// the latest published snapshot without restarting.
     pub fn reload_from_toml(&self, user_toml: &str) {
         let fresh = GuiGuideInputs::read_for_in_process(super::settings::DEFAULT_CONFIG, user_toml);
-        self.publisher.set_action_keys(fresh.action_keys());
         if let Ok(last) = self.last_publish.read()
             && let Some(last) = last.as_ref()
         {
@@ -51,6 +52,8 @@ impl GuiGuideState {
                 last.logged_in,
                 last.table.as_deref(),
                 &last.surface,
+                &last.navigation,
+                &last.screen,
             );
             self.publisher.publish(snapshot, last.session.clone());
         }
@@ -78,7 +81,6 @@ pub fn start() -> GuiGuideState {
     let publisher = GuidePublisher::default();
     let Some(inputs) = GuiGuideInputs::read(super::settings::DEFAULT_CONFIG, &user) else {
         let inputs = GuiGuideInputs::read_for_in_process(super::settings::DEFAULT_CONFIG, &user);
-        publisher.set_action_keys(inputs.action_keys());
         return GuiGuideState {
             publisher,
             inputs: RwLock::new(inputs),
@@ -87,7 +89,6 @@ pub fn start() -> GuiGuideState {
             _mcp_task: None,
         };
     };
-    publisher.set_action_keys(inputs.action_keys());
     // Tauri's setup hook runs outside its async runtime, and the listener needs it.
     let runtime = tauri::async_runtime::handle();
     let _entered = runtime.inner().enter();
@@ -119,6 +120,8 @@ pub fn ui_guide_publish(
     profile: String,
     table: String,
     surface: GuiSurface,
+    navigation: Option<Vec<GuiNavItem>>,
+    screen: Option<GuiScreen>,
 ) -> Result<(), String> {
     if !(guide.mcp_enabled() || ai.is_enabled()) {
         return Ok(());
@@ -129,6 +132,8 @@ pub fn ui_guide_publish(
         .map(|client| client.channel.clone());
     let logged_in = token.is_some();
     let table_opt = Some(table).filter(|name| !name.is_empty());
+    let navigation = navigation.unwrap_or_default();
+    let screen = screen.unwrap_or_default();
     let session = token.zip(channel).map(|(token, channel)| GuideSession {
         channel,
         token,
@@ -138,13 +143,22 @@ pub fn ui_guide_publish(
         .inputs
         .read()
         .map_err(|_| "UI guide state is unavailable".to_string())?
-        .snapshot(&path, logged_in, table_opt.as_deref(), &surface);
+        .snapshot(
+            &path,
+            logged_in,
+            table_opt.as_deref(),
+            &surface,
+            &navigation,
+            &screen,
+        );
     if let Ok(mut last) = guide.last_publish.write() {
         *last = Some(LastPublish {
             path,
             logged_in,
             table: table_opt,
             surface,
+            navigation,
+            screen,
             session: session.clone(),
         });
     }

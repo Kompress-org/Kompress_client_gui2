@@ -46,6 +46,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { uiText } from "@/shared/utils/uiText";
 import { uiTable } from "@/shared/utils/uiTable";
 import { SectionSwitcher } from "@/shared/layout/SectionSwitcher";
+import { useGuideScreen } from "@/app/guideContext";
 import { Placeholder } from "@/shared/layout/Placeholder";
 import { ConfirmDialog } from "@/shared/layout/ConfirmDialog";
 import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
@@ -343,6 +344,27 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   useEffect(() => {
     if (shownTab !== activeTab) navigate(accountingLocation(profile, selectedPeriodId, shownTab, ""), { replace: true });
   }, [shownTab, activeTab]);
+
+  const guideActions: string[] = [];
+  if (selectedPeriod && (posting || catalog)) guideActions.push(t("accounting-records-menu"));
+  if (!selectedPeriod && canManage) guideActions.push(t("accounting-create-period"));
+  if (selectedPeriod && shownTab === "periods" && canManage) {
+    if (!approval.approved && selectedPeriod.status === PERIOD_OPEN && journals.length === 0) {
+      guideActions.push(t("accounting-edit-profile-dates"));
+    }
+    guideActions.push(t(selectedPeriod.status === PERIOD_OPEN ? "accounting-review-close" : "accounting-reopen"));
+    if (!approval.approved) guideActions.push(t("accounting-approve"));
+  }
+  useGuideScreen({
+    title: t("accounting-title"),
+    sections: sections.map((entry) => ({
+      id: entry.section,
+      label: t(SECTION_LABEL[entry.section]),
+      active: entry.section !== "year_closing" && SECTION_VIEW[entry.section] === shownTab,
+      availability: entry.availability,
+    })),
+    actions: guideActions,
+  });
 
   return <PageLayout>
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">

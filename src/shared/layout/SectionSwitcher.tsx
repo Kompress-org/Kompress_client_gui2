@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
+import { extractGuideText, useGuideSections } from "@/app/guideContext";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { cn } from "@/shared/utils/utils";
 
@@ -40,6 +41,14 @@ export function SectionSwitcher<T extends string>({
   };
 
   const visibleSections = sections.filter((section) => !section.hidden);
+  useGuideSections(
+    visibleSections.map((section) => ({
+      id: section.value,
+      label: extractGuideText(section.label) || section.value,
+      active: section.value === value,
+      availability: { state: "ready" },
+    })),
+  );
 
   const list = visibleSections.length > 1 && (
     <TabsList

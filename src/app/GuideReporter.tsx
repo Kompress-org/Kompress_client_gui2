@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
 import { listen } from "@tauri-apps/api/event";
 import { appApi } from "@/app/api";
+import { guideNavigation, guideScreen, subscribeGuideNavigation, subscribeGuideScreen } from "@/app/guideContext";
 import { guideSurface, subscribeGuideSurface, type GuideSurface } from "@/shared/keybindings/keybindings";
 import { useAuth } from "@/auth/store";
 import { useWorkspace } from "@/workspace/store";
@@ -28,8 +29,10 @@ function Reporter() {
     return state.selectedProfileForTable === state.selectedProfile ? state.selectedTable : "";
   });
   const keyboard = useSyncExternalStore(subscribeGuideSurface, guideSurface);
+  const navigation = useSyncExternalStore(subscribeGuideNavigation, guideNavigation);
+  const screen = useSyncExternalStore(subscribeGuideScreen, guideScreen);
   // Keep the page's real keyboard surface while the AI Helper drawer holds focus,
-  // so `where_am_i`, `active_keys`, and `route_to` reflect the underlying screen.
+  // so `where_am_i` and `active_keys` reflect the underlying screen.
   const pageSurfaceRef = useRef<GuideSurface>(RESTING_SURFACE);
   if (!aiDrawerOpen) {
     pageSurfaceRef.current = keyboard;
@@ -39,10 +42,10 @@ function Reporter() {
     const surface = aiDrawerOpen ? pageSurfaceRef.current : keyboard;
     const timer = setTimeout(() => {
       // Guidance is optional, so a failure here never reaches the user.
-      appApi.uiGuidePublish(pathname, profile, table, surface).catch(() => undefined);
+      appApi.uiGuidePublish(pathname, profile, table, surface, navigation, screen).catch(() => undefined);
     }, REPORT_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [pathname, authenticated, profile, table, keyboard, aiDrawerOpen]);
+  }, [pathname, authenticated, profile, table, keyboard, navigation, screen, aiDrawerOpen]);
 
   return null;
 }
