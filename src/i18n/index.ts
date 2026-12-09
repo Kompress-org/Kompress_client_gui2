@@ -21,14 +21,18 @@ import hintsEn from "../../../komp-app/locales/en/hints.ftl?raw";
 import hintsSk from "../../../komp-app/locales/sk/hints.ftl?raw";
 import hintsCs from "../../../komp-app/locales/cs/hints.ftl?raw";
 import hintsHu from "../../../komp-app/locales/hu/hints.ftl?raw";
+import appMessagesEn from "../../../komp-app/locales/en/messages.ftl?raw";
+import appMessagesSk from "../../../komp-app/locales/sk/messages.ftl?raw";
+import appMessagesCs from "../../../komp-app/locales/cs/messages.ftl?raw";
+import appMessagesHu from "../../../komp-app/locales/hu/messages.ftl?raw";
 
 export type Language = "en" | "sk" | "cs" | "hu";
 export type TranslationArgs = Record<string, FluentVariable>;
 
-const sources: Record<Language, string> = { en: enSource + "\n" + salesEn + "\n" + serverEn + "\n" + messagesEn + "\n" + hintsEn, sk: skSource + "\n" + salesSk + "\n" + serverSk + "\n" + messagesSk + "\n" + hintsSk, cs: csSource + "\n" + salesCs + "\n" + serverCs + "\n" + messagesCs + "\n" + hintsCs, hu: huSource + "\n" + salesHu + "\n" + serverHu + "\n" + messagesHu + "\n" + hintsHu };
-const serverMessageKeys = new Map(new FluentResource(enSource + "\n" + messagesEn + "\n" + serverEn).body.flatMap((message) =>
+const sources: Record<Language, string> = { en: enSource + "\n" + salesEn + "\n" + serverEn + "\n" + messagesEn + "\n" + hintsEn + "\n" + appMessagesEn, sk: skSource + "\n" + salesSk + "\n" + serverSk + "\n" + messagesSk + "\n" + hintsSk + "\n" + appMessagesSk, cs: csSource + "\n" + salesCs + "\n" + serverCs + "\n" + messagesCs + "\n" + hintsCs + "\n" + appMessagesCs, hu: huSource + "\n" + salesHu + "\n" + serverHu + "\n" + messagesHu + "\n" + hintsHu + "\n" + appMessagesHu };
+const serverMessageKeys = new Map(new FluentResource(enSource + "\n" + messagesEn + "\n" + serverEn + "\n" + appMessagesEn).body.flatMap((message) =>
   typeof message.value === "string" ? [[message.value, message.id] as const] : []));
-const serverMessagePatterns = new FluentResource(serverEn + "\n" + messagesEn).body.flatMap((message) => {
+const serverMessagePatterns = new FluentResource(serverEn + "\n" + messagesEn + "\n" + appMessagesEn).body.flatMap((message) => {
   if (!Array.isArray(message.value)) return [];
   const variables: string[] = [];
   let pattern = "^";

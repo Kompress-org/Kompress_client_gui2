@@ -18,7 +18,8 @@ function hintsSource(language: typeof languages[number]) {
 function source(language: typeof languages[number]) {
   return readFileSync(resolve(root, language, "main.ftl"), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/sales/locales", `${language}.ftl`), "utf8")
-    + "\n" + hintsSource(language);
+    + "\n" + hintsSource(language)
+    + "\n" + readFileSync(resolve(sourceRoot, "../../komp-app/locales", language, "messages.ftl"), "utf8");
 }
 
 function messages(input: string) {
