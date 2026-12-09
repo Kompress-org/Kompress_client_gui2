@@ -99,11 +99,13 @@ export type ServerPickerProps = {
   onBack?: () => void;
   onSelectServer: (connection: Connection) => void | Promise<void>;
   externalError?: string;
+  /** Told when adding or editing a server starts or ends, so the host can give the editor more room. */
+  onEditingChange?: (editing: boolean) => void;
 };
 
 type View = { kind: "list" } | { kind: "edit"; server: Connection | null };
 
-export function ServerPicker({ activeId = null, initialEditing = null, onBack, onSelectServer, externalError }: ServerPickerProps) {
+export function ServerPicker({ activeId = null, initialEditing = null, onBack, onSelectServer, externalError, onEditingChange }: ServerPickerProps) {
   useUiLanguage();
   const connection = useConnection();
   const [registry, setRegistry] = useState<Registry | null>(null);
@@ -166,21 +168,27 @@ export function ServerPicker({ activeId = null, initialEditing = null, onBack, o
     void run(async () => { setChoosing(server.id); await onSelectServer(server); });
   }
 
+  function showView(next: View) {
+    setView(next);
+    // Same update as the view change, so the editor's first layout already has the host's room.
+    onEditingChange?.(next.kind === "edit");
+  }
+
   function openEditor(server: Connection | null) {
     setError(""); setNotice("");
-    setView({ kind: "edit", server });
+    showView({ kind: "edit", server });
   }
 
   async function leaveEditor() {
     if (!await confirmUnsavedChanges(editorDirty)) return;
-    setView({ kind: "list" });
+    showView({ kind: "list" });
     void reload().catch(() => undefined);
   }
 
   async function handleSaved(saved: Connection, { online }: { online: boolean }) {
     setStatus(saved.id, online ? "online" : "offline");
     if (online) { await onSelectServer(saved); return; }
-    setView({ kind: "list" });
+    showView({ kind: "list" });
     await reload();
     if (mounted.current) setNotice(uiMessage("ui-message-17b95cdbbfd1"));
   }
@@ -274,9 +282,6 @@ export function ServerPicker({ activeId = null, initialEditing = null, onBack, o
     <div className="flex items-center gap-2">
       {onBack && <Button type="button" variant="ghost" size="icon" className="-ml-2 size-10" aria-label={uiMessage("common-back")} disabled={disabled} onClick={() => void back()}><ArrowLeft /></Button>}
       <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{uiMessage("ui-message-89d099e88aef")}</h2>
-      <Button type="button" size="sm" className="min-h-10 sm:min-h-8" disabled={disabled} onClick={() => openEditor(null)}>
-        <Plus aria-hidden />{uiMessage("ui-message-1099b2a9965f")}
-      </Button>
     </div>
 
     {shownError && <ConnectionErrorSummary raw={shownError} />}
@@ -322,6 +327,9 @@ export function ServerPicker({ activeId = null, initialEditing = null, onBack, o
         </li>;
       })}
     </ul>
+    <Button type="button" variant="outline" className="min-h-11 w-full sm:min-h-9" disabled={disabled} onClick={() => openEditor(null)}>
+      <Plus aria-hidden />{uiMessage("ui-message-1099b2a9965f")}
+    </Button>
     {statusLine}
     {dialogs}
   </div>;

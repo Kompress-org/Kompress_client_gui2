@@ -59,6 +59,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   const [identifierError, setIdentifierError] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [editingServer, setEditingServer] = useState<Connection | null>(null);
+  const [pickerEditing, setPickerEditing] = useState(false);
   const [pickerError, setPickerError] = useState("");
   const identifierRef = useRef<HTMLInputElement>(null);
   const requestInFlight = useRef(false);
@@ -145,6 +146,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
 
   function openPicker(editing: Connection | null = null) {
     setEditingServer(editing);
+    setPickerEditing(editing !== null);
     setPickerError("");
     setPickerOpen(true);
   }
@@ -152,6 +154,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   function closePicker() {
     setPickerOpen(false);
     setEditingServer(null);
+    setPickerEditing(false);
     setPickerError("");
   }
 
@@ -282,9 +285,18 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     if (trusted) await retryConnection();
   }
 
-  const shell = (children: ReactNode, wide = false) => (
+  // Anchored to the top, not centred: when a section grows or shrinks only what is below it moves.
+  const shell = (children: ReactNode) => (
     <div className="h-dvh min-w-0 overflow-y-auto bg-muted">
-      <div className={cn("mx-auto flex min-h-full w-full max-w-md flex-col justify-center p-3 sm:p-6", wide && "md:max-w-3xl")}>{children}</div>
+      <div className="mx-auto w-full max-w-md p-3 sm:p-6 sm:pt-[max(1.5rem,8vh)]">{children}</div>
+    </div>
+  );
+
+  // The sign-in card is one fixed rectangle in every state: only its contents change, and a column
+  // that outgrows it scrolls inside. Phones fill the screen; desktops get a fixed size, centred.
+  const frame = (children: ReactNode) => (
+    <div className="flex h-dvh min-w-0 items-center justify-center bg-muted p-3 sm:p-6">
+      <div className="flex h-full w-full max-w-md min-w-0 md:h-[min(44rem,100%)] md:max-w-3xl">{children}</div>
     </div>
   );
 
@@ -306,28 +318,10 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     </ConfirmDialog>
   );
 
-  if (secondFactor) return shell(
-    <Card className="w-full min-w-0">
-      <CardHeader className="max-sm:px-4"><CardTitle className="flex items-center gap-1.5">{uiMessage("ui-message-7c00476e6d90")}<Hint id="ui-message-ee0b98132eca" /></CardTitle></CardHeader>
-      <CardContent className="max-sm:px-4"><form onSubmit={verifyCode} className="space-y-4">
-        {error && <ErrorAlert>{error}</ErrorAlert>}
-        <Label htmlFor="login-factor-code">{codeKind === "recovery" ? uiMessage("ui-message-5bda8302b5ec") : uiMessage("ui-message-eab111732640")}</Label>
-        <Input id="login-factor-code" autoFocus autoComplete="one-time-code" inputMode={codeKind === "authenticator" ? "numeric" : "text"}
-          className="max-sm:min-h-11" value={code} onChange={e => setCode(e.target.value)} disabled={busy} maxLength={64} />
-        <div className="flex items-center gap-2"><Checkbox id="login-recovery-code" checked={codeKind === "recovery"} disabled={busy}
-          onCheckedChange={checked => { setCodeKind(checked === true ? "recovery" : "authenticator"); setCode(""); }} /><Label htmlFor="login-recovery-code" className="max-sm:leading-snug">{uiMessage("ui-message-883b556c7c47")}</Label></div>
-        <div className="flex gap-2 max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-1"><Button disabled={busy || !code.trim()}>{uiMessage("ui-message-7a970cb4533f")}</Button>
-          <Button type="button" variant="outline" disabled={busy} onClick={async () => {
-            auth.setBusy(true);
-            try { await twoFactor.cancel(); } catch {}
-            finally { setSecondFactor(false); setCode(""); setError(""); auth.setBusy(false); }
-          }}>{uiMessage("ui-message-7526ebb7b96c")}</Button></div>
-      </form></CardContent>
-    </Card>
-  );
-
   // Switching away from a saved server happens inside the server panel, next to the form.
   const pickerInPanel = !resume && pickerOpen && !!conn.active;
+  // Adding or editing a server needs the whole card; the sign-in form returns with the list.
+  const editorInPanel = pickerInPanel && pickerEditing;
   // A first launch without saved servers fails to reach the local default server; that is not an
   // error worth showing, so it lands on the picker. Only the picker's own failures are shown there.
   const showPicker = !resume && !pickerInPanel && (pickerOpen || (!connectionBusy && !conn.identityChange && (conn.status === "choose" || !conn.active)));
@@ -362,21 +356,22 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     : connecting ? { Icon: LoaderCircle, label: t("login-connecting"), strong: false }
     : { Icon: Check, label: t("login-connected"), strong: false };
   // Trust failures belong to the server panel; sign-in failures to the form.
-  const formError = (recovering ? "" : error) || conn.sessionError;
+  const formError = (recovering || secondFactor ? "" : error) || conn.sessionError;
   const panelAction = "h-auto min-h-11 w-full whitespace-normal py-2 sm:min-h-9";
   const spinner = <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />;
 
   const serverPanel = (
     <div className="min-w-0 space-y-2.5">
-      {conn.active && <div className="min-w-0">
-        <h2 id="login-server-name" className="truncate text-base font-semibold" title={conn.active.name}>{conn.active.name}</h2>
-        {conn.endpoint && <p id="login-endpoint" className="truncate font-mono text-xs text-muted-foreground" title={conn.endpoint}>{conn.endpoint}</p>}
-      </div>}
-      <p id="login-connection-status" role="status" aria-live="polite" aria-atomic="true"
-        className={cn("flex min-w-0 items-center gap-1.5 text-[13px] font-medium", status.strong ? "text-foreground" : "text-muted-foreground")}>
-        <status.Icon aria-hidden="true" className={cn("size-3.5 shrink-0", connecting && "animate-spin motion-reduce:animate-none")} />
-        <span className="min-w-0 break-words">{status.label}</span>
-      </p>
+      {/* Name, address and status read as one block of text: one size and font, told apart by colour only. */}
+      <div className="min-w-0 text-sm leading-6">
+        {conn.active && <h2 id="login-server-name" className="truncate font-medium" title={conn.active.name}>{conn.active.name}</h2>}
+        {conn.active && conn.endpoint && <p id="login-endpoint" className="truncate text-muted-foreground" title={conn.endpoint}>{conn.endpoint}</p>}
+        <p id="login-connection-status" role="status" aria-live="polite" aria-atomic="true"
+          className={cn("flex min-w-0 items-center gap-1.5", status.strong ? "text-foreground" : "text-muted-foreground")}>
+          <status.Icon aria-hidden="true" className={cn("size-3.5 shrink-0", connecting && "animate-spin motion-reduce:animate-none")} />
+          <span className="min-w-0 break-words">{status.label}</span>
+        </p>
+      </div>
       {identity && (
         <FeedbackAlert tone="warning">
           <div className="space-y-2 whitespace-normal">
@@ -409,7 +404,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
           </div>
         </FeedbackAlert>
       )}
-      {recovering && error && <ErrorAlert descriptionClassName="break-words leading-normal">{error}</ErrorAlert>}
+      {recovering && !secondFactor && error && <ErrorAlert descriptionClassName="break-words leading-normal">{error}</ErrorAlert>}
       {(recovering || !resume) && <div className="flex flex-col gap-2 pt-1">
         {canTrustIdentity && <Button type="button" className={panelAction} disabled={busy || trustBusy} onClick={() => setTrustOpen(true)}>{uiMessage("ui-message-ddf01f56f42f")}</Button>}
         {canTrustSshHostKey && conn.active && sshMismatch && (
@@ -423,16 +418,36 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
           {connectionBusy ? spinner : <RotateCw aria-hidden="true" />}
           {uiMessage("msg-retry")}
         </Button>}
-        {!resume && <Button type="button" variant="outline" className={panelAction} disabled={auth.busy || trustBusy} onClick={() => openPicker()}>
+        {!resume && <Button type="button" variant="outline" className={panelAction} disabled={auth.busy || trustBusy || secondFactor} onClick={() => openPicker()}>
           <ChevronsUpDown aria-hidden="true" />
           {identity ? uiMessage("ui-message-9403bfa5c0bf") : t("conn-switch-server")}
         </Button>}
-        {canEditAddress && <Button type="button" variant="outline" className={panelAction} disabled={busy || trustBusy} onClick={() => openPicker(conn.active)}>
+        {canEditAddress && <Button type="button" variant="outline" className={panelAction} disabled={busy || trustBusy || secondFactor} onClick={() => openPicker(conn.active)}>
           <Pencil aria-hidden="true" />
           {t("conn-edit-address")}
         </Button>}
       </div>}
     </div>
+  );
+
+  const secondFactorForm = (
+    <form onSubmit={verifyCode} className="min-w-0 space-y-4">
+      <h2 className="flex items-center gap-1.5 text-base font-semibold">{uiMessage("ui-message-7c00476e6d90")}<Hint id="ui-message-ee0b98132eca" /></h2>
+      {error && <ErrorAlert>{error}</ErrorAlert>}
+      <div className="min-w-0 space-y-2">
+        <Label htmlFor="login-factor-code">{codeKind === "recovery" ? uiMessage("ui-message-5bda8302b5ec") : uiMessage("ui-message-eab111732640")}</Label>
+        <Input id="login-factor-code" autoFocus autoComplete="one-time-code" inputMode={codeKind === "authenticator" ? "numeric" : "text"}
+          className="min-h-11" value={code} onChange={e => setCode(e.target.value)} disabled={busy} maxLength={64} />
+      </div>
+      <div className="flex min-h-11 items-center gap-2 sm:min-h-0"><Checkbox id="login-recovery-code" checked={codeKind === "recovery"} disabled={busy}
+        onCheckedChange={checked => { setCodeKind(checked === true ? "recovery" : "authenticator"); setCode(""); }} /><Label htmlFor="login-recovery-code" className="max-sm:leading-snug">{uiMessage("ui-message-883b556c7c47")}</Label></div>
+      <Button className="h-auto min-h-11 w-full whitespace-normal py-2" disabled={busy || !code.trim()}>{uiMessage("ui-message-7a970cb4533f")}</Button>
+      <Button type="button" variant="outline" className="h-auto min-h-11 w-full whitespace-normal py-2" disabled={busy} onClick={async () => {
+        auth.setBusy(true);
+        try { await twoFactor.cancel(); } catch {}
+        finally { setSecondFactor(false); setCode(""); setError(""); auth.setBusy(false); }
+      }}>{uiMessage("ui-message-7526ebb7b96c")}</Button>
+    </form>
   );
 
   const loginForm = (
@@ -552,31 +567,38 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   );
 
   return (<>
-    {shell(
-      <Card className="w-full min-w-0 gap-5 py-5 sm:gap-6 sm:py-6">
-        <CardHeader className="min-w-0 gap-0 px-4 sm:px-6">
+    {frame(
+      <Card className="w-full min-w-0 gap-5 overflow-hidden py-5 sm:gap-6 sm:py-6">
+        <CardHeader className="min-w-0 shrink-0 gap-0 px-4 sm:px-6">
           {brand}
           <CardTitle className="mt-3 flex items-center gap-1.5 break-words text-2xl leading-tight">{t("login-welcome")}<Hint id="login-description" /></CardTitle>
           <p className="mt-1 text-sm text-muted-foreground">{t("login-lede")}</p>
         </CardHeader>
-        <CardContent className="grid min-w-0 items-start gap-5 px-4 sm:px-6 md:grid-cols-2 md:gap-6">
-          {resume?.notice && <div className="min-w-0 md:col-span-2">{resume.notice}</div>}
-          <section aria-labelledby={conn.active && !pickerInPanel ? "login-server-name" : undefined} className="min-w-0 rounded-lg bg-muted p-3.5 sm:p-4">
-            {pickerInPanel ? (
-              <ServerPicker
-                activeId={conn.active?.id}
-                initialEditing={editingServer}
-                onBack={closePicker}
-                onSelectServer={handleSelectServer}
-                externalError={pickerError}
-              />
-            ) : serverPanel}
-          </section>
-          {/* On a phone the picker takes the whole card; the form comes back once a server is chosen. */}
-          <div className={cn("min-w-0", pickerInPanel && "max-md:hidden")}>{loginForm}</div>
+        <CardContent className="flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-4 sm:px-6 md:gap-6 md:overflow-hidden">
+          {resume?.notice && <div className="min-w-0 shrink-0">{resume.notice}</div>}
+          <div className="grid min-w-0 gap-5 md:min-h-0 md:flex-1 md:grid-cols-2 md:grid-rows-[minmax(0,1fr)] md:gap-6">
+            {/* Each column scrolls on its own if it ever outgrows the card; the padding keeps focus rings unclipped. */}
+            <div className={cn("min-w-0 md:-m-1 md:overflow-y-auto md:p-1", editorInPanel && "md:col-span-2")}>
+              <section aria-labelledby={conn.active && !pickerInPanel ? "login-server-name" : undefined} className="min-w-0 rounded-lg bg-muted p-3.5 sm:p-4">
+                {pickerInPanel ? (
+                  <ServerPicker
+                    activeId={conn.active?.id}
+                    initialEditing={editingServer}
+                    onBack={closePicker}
+                    onSelectServer={handleSelectServer}
+                    externalError={pickerError}
+                    onEditingChange={setPickerEditing}
+                  />
+                ) : serverPanel}
+              </section>
+            </div>
+            {/* On a phone the picker takes the whole card; the form comes back once a server is chosen. */}
+            {!editorInPanel && <div className={cn("min-w-0 md:-m-1 md:overflow-y-auto md:p-1", pickerInPanel && "max-md:hidden")}>
+              {secondFactor ? secondFactorForm : loginForm}
+            </div>}
+          </div>
         </CardContent>
       </Card>,
-      true,
     )}
     {confirmTrust}
   </>);

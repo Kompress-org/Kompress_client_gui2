@@ -251,7 +251,14 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
 
   const primaryLabel = authenticatedActive ? uiMessage("reports-save-changes") : submitLabel ?? uiMessage("conn-connect-and-save");
 
-  return <form className="space-y-4" data-dirty={dirty ? "true" : undefined} onSubmit={submit} noValidate>
+  const nameField = <div className="min-w-0 space-y-2">
+    <Label htmlFor="connection-name">{uiMessage("ui-message-e09b37bcc4f3")}</Label>
+    <Input id="connection-name" className="min-h-11" maxLength={120} value={name}
+      onChange={(event) => { setName(event.target.value); setFailure(null); }}
+      placeholder={uiMessage("ui-message-9e380d9991e6")} disabled={disabled} />
+  </div>;
+
+  return <form className="@container space-y-4" data-dirty={dirty ? "true" : undefined} onSubmit={submit} noValidate>
     <div className="grid grid-cols-2 rounded-lg border bg-muted p-1">
       <button
         type="button"
@@ -280,7 +287,8 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
     </div>
 
     {mode === "direct" ? (
-      <div className="space-y-2">
+      <div className="grid gap-4 @xl:grid-cols-2">
+      <div className="min-w-0 space-y-2">
         <Label htmlFor="connection-endpoint">{uiMessage("ui-message-8be89710b2f1")}</Label>
         <Input id="connection-endpoint" className="min-h-11" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus required
           value={endpoint} onChange={(event) => { setEndpoint(event.target.value); setFailure(null); }}
@@ -289,9 +297,12 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
         <p className="text-xs text-muted-foreground">{uiMessage("conn-address-auto-https")}</p>
         {authenticatedActive && <p className="text-xs text-muted-foreground">{uiMessage("ui-message-44ab06380f1c")}</p>}
       </div>
+      {nameField}
+      </div>
     ) : (
       <div className="space-y-4">
-        <div className="space-y-2">
+        <div className="grid gap-4 @xl:grid-cols-2">
+        <div className="min-w-0 space-y-2">
           <Label htmlFor="connection-ssh-user">{uiMessage("conn-ssh-user")}</Label>
           <Input
             id="connection-ssh-user"
@@ -309,7 +320,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_6.5rem]">
+        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[1fr_6.5rem]">
           <div className="space-y-2">
             <Label htmlFor="connection-ssh-host">{uiMessage("conn-ssh-host")}</Label>
             <Input
@@ -339,15 +350,17 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
             />
           </div>
         </div>
+        </div>
 
-        <div className="space-y-2">
+        <div className="grid gap-4 @xl:grid-cols-2">
+        <div className="min-w-0 space-y-2">
           <Label htmlFor="connection-ssh-auth">{uiMessage("conn-ssh-auth-method")}</Label>
           <Select
             value={sshAuthKind}
             onValueChange={(value) => { authKindTouched.current = true; setSshAuthKind(value as SshTunnelAuthKind); setFailure(null); }}
             disabled={transportLocked}
           >
-            <SelectTrigger id="connection-ssh-auth" className="min-h-11 w-full min-w-0">
+            <SelectTrigger id="connection-ssh-auth" className="min-h-11 w-full min-w-0 [&_[data-slot=select-value]]:truncate">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -359,7 +372,8 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
         </div>
 
         {sshAuthKind === "private_key" && <>
-          <div className="space-y-2">
+          {/* Wide layouts put the passphrase beside the method and the pasted key on its own row below. */}
+          <div className="min-w-0 space-y-2 @xl:order-last @xl:col-span-2">
             <Label htmlFor="connection-ssh-key">{uiMessage("conn-ssh-private-key")}</Label>
             {hasSavedKey && authStatus?.key_fingerprint && (
               <p className="break-all text-xs text-muted-foreground">
@@ -379,7 +393,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
               disabled={transportLocked}
             />
           </div>
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <Label htmlFor="connection-ssh-passphrase">{uiMessage("conn-ssh-passphrase")}</Label>
             <Input
               id="connection-ssh-passphrase"
@@ -393,7 +407,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
         </>}
 
         {sshAuthKind === "password" && (
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <Label htmlFor="connection-ssh-password">{uiMessage("conn-ssh-password-label")}</Label>
             {hasSavedPassword && (
               <p className="text-xs text-muted-foreground">{uiMessage("conn-ssh-password-saved")}</p>
@@ -408,6 +422,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
             />
           </div>
         )}
+        </div>
 
         <details className="rounded-md border px-3 py-2 text-sm">
           <summary className="cursor-pointer font-medium text-muted-foreground">{uiMessage("conn-ssh-advanced")}</summary>
@@ -429,15 +444,10 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
         </details>
 
         {authenticatedActive && <p className="text-xs text-muted-foreground">{uiMessage("ui-message-44ab06380f1c")}</p>}
+
+        <div className="grid gap-4 @xl:grid-cols-2">{nameField}</div>
       </div>
     )}
-
-    <div className="space-y-2">
-      <Label htmlFor="connection-name">{uiMessage("ui-message-e09b37bcc4f3")}</Label>
-      <Input id="connection-name" className="min-h-11" maxLength={120} value={name}
-        onChange={(event) => { setName(event.target.value); setFailure(null); }}
-        placeholder={uiMessage("ui-message-9e380d9991e6")} disabled={disabled} />
-    </div>
 
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {failure && <ConnectionErrorSummary raw={failure.raw} />}
