@@ -2,7 +2,7 @@
 //! the state of its keyboard dispatcher.
 use crate::state::{AppState, lock_state};
 use komp_app::ui_guide::{GuidePublisher, GuideSession, GuideTask};
-use komp_app::ui_guide_gui::{GuiGuideInputs, GuiSurface};
+use komp_app::ui_guide_gui::{GuiGuideInputs, GuiNavItem, GuiSurface};
 use std::sync::RwLock;
 use ui_guide::types::ClientKind;
 
@@ -12,6 +12,7 @@ struct LastPublish {
     logged_in: bool,
     table: Option<String>,
     surface: GuiSurface,
+    navigation: Vec<GuiNavItem>,
     session: Option<GuideSession>,
 }
 
@@ -50,6 +51,7 @@ impl GuiGuideState {
                 last.logged_in,
                 last.table.as_deref(),
                 &last.surface,
+                &last.navigation,
             );
             self.publisher.publish(snapshot, last.session.clone());
         }
@@ -116,6 +118,7 @@ pub fn ui_guide_publish(
     profile: String,
     table: String,
     surface: GuiSurface,
+    navigation: Option<Vec<GuiNavItem>>,
 ) -> Result<(), String> {
     if !(guide.mcp_enabled() || ai.is_enabled()) {
         return Ok(());
@@ -126,6 +129,7 @@ pub fn ui_guide_publish(
         .map(|client| client.channel.clone());
     let logged_in = token.is_some();
     let table_opt = Some(table).filter(|name| !name.is_empty());
+    let navigation = navigation.unwrap_or_default();
     let session = token.zip(channel).map(|(token, channel)| GuideSession {
         channel,
         token,
@@ -135,13 +139,14 @@ pub fn ui_guide_publish(
         .inputs
         .read()
         .map_err(|_| "UI guide state is unavailable".to_string())?
-        .snapshot(&path, logged_in, table_opt.as_deref(), &surface);
+        .snapshot(&path, logged_in, table_opt.as_deref(), &surface, &navigation);
     if let Ok(mut last) = guide.last_publish.write() {
         *last = Some(LastPublish {
             path,
             logged_in,
             table: table_opt,
             surface,
+            navigation,
             session: session.clone(),
         });
     }

@@ -10,6 +10,7 @@ import { authApi } from "@/auth/api";
 import type { Availability } from "@/shared/api/transport";
 import { useEnabledModules, useModuleConfiguration, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { allModuleNavItems, type NavItem } from "@/app/moduleNav";
+import { setGuideNavigation, type GuideNavItem } from "@/app/guideContext";
 import { HiddenChip, type HiddenEntry } from "@/shared/layout/HiddenChip";
 import { moduleScope } from "@/modules/shared/modules";
 import { Button } from "@/shared/ui/button";
@@ -492,6 +493,28 @@ export function Sidebar() {
   };
   const dataSection = navSection("data");
   const managementSection = navSection("management");
+
+  useEffect(() => {
+    const ready: Availability = { state: "ready" };
+    const workspaceLabel = t("nav-workspace");
+    const dataLabel = t("nav-data-reports");
+    const diagnosticsLabel = t("nav-diagnostics");
+    const managementLabel = t("nav-management");
+    const entries: GuideNavItem[] = [
+      ...primary.map((item) => ({ path: item.to, label: t(item.labelKey), availability: ready })),
+      { path: "/tables", label: t("nav-all-tables"), availability: ready },
+      ...visibleTools.map((item) => ({ path: item.to, label: t(item.labelKey), section: workspaceLabel, availability: ready })),
+      ...candidates.flatMap((candidate) => {
+        const decided = availability.get(candidate.item.to);
+        if (!decided) return [];
+        const section = candidate.section === "data" ? dataLabel : managementLabel;
+        return [{ path: candidate.item.to, label: t(candidate.item.labelKey), section, availability: decided }];
+      }),
+      ...diagnostics.map((item) => ({ path: item.to, label: t(item.labelKey), section: diagnosticsLabel, availability: ready })),
+      { path: "/settings", label: t("nav-settings"), availability: ready },
+    ];
+    setGuideNavigation(entries);
+  }, [candidates, availability, visibleTools, t]);
 
   return (
     <SidebarRoot variant="sidebar">
