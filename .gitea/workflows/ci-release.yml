@@ -1,6 +1,6 @@
 name: Client GUI2 (Tests & Release Builds)
 
-# Native Gitea Actions workflow inside client-gui2 (GitLab ignores .gitea/workflows/).
+# Native Gitea Actions workflow inside client-gui2.
 # Runs independently on client-gui2 PRs, pushes to main, release tags, and manual dispatch.
 # Checks out sibling workspace crates from kompress, then overlays this repository at client-gui2/.
 #
@@ -55,17 +55,10 @@ jobs:
       - name: Checkout workspace dependencies (kompress)
         uses: actions/checkout@v4
         with:
-          repository: ${{ github.repository_owner }}/komp_ac
+          repository: ${{ github.repository_owner }}/kompress
           ref: main
           submodules: recursive
           token: ${{ secrets.SUBMODULES_TOKEN }}
-        env:
-          # Rewrite GitLab submodule URLs to local Gitea without touching .gitmodules.
-          GIT_CONFIG_COUNT: "2"
-          GIT_CONFIG_KEY_0: url.http://x-access-token:${{ secrets.SUBMODULES_TOKEN }}@127.0.0.1:3000/${{ github.repository_owner }}/.insteadOf
-          GIT_CONFIG_VALUE_0: git@gitlab.com:filipriec/
-          GIT_CONFIG_KEY_1: url.http://x-access-token:${{ secrets.SUBMODULES_TOKEN }}@127.0.0.1:3000/${{ github.repository_owner }}/.insteadOf
-          GIT_CONFIG_VALUE_1: https://gitlab.com/filipriec/
 
       - name: Checkout client-gui2
         uses: actions/checkout@v4
@@ -96,17 +89,10 @@ jobs:
       - name: Checkout workspace dependencies (kompress)
         uses: actions/checkout@v4
         with:
-          repository: ${{ github.repository_owner }}/komp_ac
+          repository: ${{ github.repository_owner }}/kompress
           ref: main
           submodules: recursive
           token: ${{ secrets.SUBMODULES_TOKEN }}
-        env:
-          # Rewrite GitLab submodule URLs to local Gitea without touching .gitmodules.
-          GIT_CONFIG_COUNT: "2"
-          GIT_CONFIG_KEY_0: url.http://x-access-token:${{ secrets.SUBMODULES_TOKEN }}@127.0.0.1:3000/${{ github.repository_owner }}/.insteadOf
-          GIT_CONFIG_VALUE_0: git@gitlab.com:filipriec/
-          GIT_CONFIG_KEY_1: url.http://x-access-token:${{ secrets.SUBMODULES_TOKEN }}@127.0.0.1:3000/${{ github.repository_owner }}/.insteadOf
-          GIT_CONFIG_VALUE_1: https://gitlab.com/filipriec/
 
       - name: Checkout client-gui2
         uses: actions/checkout@v4
@@ -325,17 +311,10 @@ jobs:
       - name: Checkout workspace dependencies (kompress)
         uses: actions/checkout@v4
         with:
-          repository: ${{ github.repository_owner }}/komp_ac
+          repository: ${{ github.repository_owner }}/kompress
           ref: main
           submodules: recursive
           token: ${{ secrets.SUBMODULES_TOKEN }}
-        env:
-          # Rewrite GitLab submodule URLs to local Gitea without touching .gitmodules.
-          GIT_CONFIG_COUNT: "2"
-          GIT_CONFIG_KEY_0: url.http://x-access-token:${{ secrets.SUBMODULES_TOKEN }}@127.0.0.1:3000/${{ github.repository_owner }}/.insteadOf
-          GIT_CONFIG_VALUE_0: git@gitlab.com:filipriec/
-          GIT_CONFIG_KEY_1: url.http://x-access-token:${{ secrets.SUBMODULES_TOKEN }}@127.0.0.1:3000/${{ github.repository_owner }}/.insteadOf
-          GIT_CONFIG_VALUE_1: https://gitlab.com/filipriec/
 
       - name: Checkout client-gui2
         uses: actions/checkout@v4
