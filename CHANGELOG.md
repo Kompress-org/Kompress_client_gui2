@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to the **komp_ac client-gui2** — a Tauri 2 and React
+All notable changes to the **kompress client-gui2** — a Tauri 2 and React
 desktop client — are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
@@ -83,7 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Shared application system** — the client uses the shared `komp-app`
+- **Shared application system** — the client uses the shared `kompress-app`
   abstractions and a common UX configuration, with server-hidden columns and
   stronger invoice handling.
 

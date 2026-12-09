@@ -9,11 +9,11 @@ pub enum ModuleScopeInput {
 }
 
 impl ModuleScopeInput {
-    fn into_proto(self) -> common::proto::komp_ac::table_definition::ModuleScope {
-        use common::proto::komp_ac::table_definition::{ModuleScope, module_scope::Target};
+    fn into_proto(self) -> common::proto::kompress::table_definition::ModuleScope {
+        use common::proto::kompress::table_definition::{ModuleScope, module_scope::Target};
         ModuleScope {
             target: Some(match self {
-                Self::Defaults {} => Target::Defaults(common::proto::komp_ac::common::Empty {}),
+                Self::Defaults {} => Target::Defaults(common::proto::kompress::common::Empty {}),
                 Self::Profile { profile_name } => Target::ProfileName(profile_name),
             }),
         }
@@ -21,9 +21,9 @@ impl ModuleScopeInput {
 }
 
 fn module_configuration_json(
-    response: common::proto::komp_ac::table_definition::ModuleConfiguration,
+    response: common::proto::kompress::table_definition::ModuleConfiguration,
 ) -> Result<serde_json::Value, String> {
-    use common::proto::komp_ac::table_definition::module_scope::Target;
+    use common::proto::kompress::table_definition::module_scope::Target;
     let scope = match response.scope.and_then(|scope| scope.target) {
         Some(Target::Defaults(_)) => ModuleScopeInput::Defaults {},
         Some(Target::ProfileName(profile_name)) => ModuleScopeInput::Profile { profile_name },
@@ -43,7 +43,7 @@ fn module_configuration_json(
 #[cfg(test)]
 mod module_tests {
     use super::*;
-    use common::proto::komp_ac::table_definition::{ModuleConfiguration, module_scope::Target};
+    use common::proto::kompress::table_definition::{ModuleConfiguration, module_scope::Target};
 
     #[test]
     fn module_scopes_preserve_defaults_and_profile_oneof_targets() {
@@ -96,10 +96,10 @@ pub async fn get_module_configuration(
         let client = grpc.as_ref().ok_or("not connected")?;
         (client.channel.clone(), client.auth_token.clone())
     };
-    let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
-    let request = komp_app::transport::authenticated_request(
+    let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
+    let request = kompress_app::transport::authenticated_request(
         token.as_deref(),
-        common::proto::komp_ac::table_definition::GetModuleConfigurationRequest {
+        common::proto::kompress::table_definition::GetModuleConfigurationRequest {
             scope: Some(scope.into_proto()),
         },
     )
@@ -117,17 +117,17 @@ pub async fn set_module_configuration(
     scope: ModuleScopeInput,
     enabled_modules: Vec<String>,
     accounting_currency: String,
-    data_access_updates: Vec<common::proto::komp_ac::table_definition::ModuleDataAccessUpdate>,
+    data_access_updates: Vec<common::proto::kompress::table_definition::ModuleDataAccessUpdate>,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
         let grpc = crate::state::lock_state(&state.grpc, "connection")?;
         let client = grpc.as_ref().ok_or("not connected")?;
         (client.channel.clone(), client.auth_token.clone())
     };
-    let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
-    let request = komp_app::transport::authenticated_request(
+    let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
+    let request = kompress_app::transport::authenticated_request(
         token.as_deref(),
-        common::proto::komp_ac::table_definition::SetModuleConfigurationRequest {
+        common::proto::kompress::table_definition::SetModuleConfigurationRequest {
             data_access_updates,
             accounting_currency,
             scope: Some(scope.into_proto()),
@@ -150,7 +150,7 @@ pub fn parse_invoice_template_contract(
 ) -> Result<Vec<String>, String> {
     use crate::commands::documents::InvoiceTemplateFormat;
     match format {
-        InvoiceTemplateFormat::Typst => komp_app::typst::parse_contract(&template_source)
+        InvoiceTemplateFormat::Typst => kompress_app::typst::parse_contract(&template_source)
             .map(|contract| contract.field_paths)
             .map_err(crate::commands::command_error),
         InvoiceTemplateFormat::Text => common::text_template::fields(&template_source)
@@ -185,7 +185,7 @@ pub async fn apply_invoice_template_table(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let request = common::proto::komp_ac::table_definition::ApplyInvoiceTemplateTableRequest {
+    let request = common::proto::kompress::table_definition::ApplyInvoiceTemplateTableRequest {
         profile_name,
         template_name,
         tables,
@@ -248,12 +248,12 @@ pub async fn put_table_definition(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::komp_ac::table_definition::PutTableDefinitionRequest =
+    let req: common::proto::kompress::table_definition::PutTableDefinitionRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     super::builder::validate_column_link_modes(&req.add_columns)?;
     if let Some(replacement) = &req.replacement {
         for column in &replacement.columns {
-            if let Some(common::proto::komp_ac::table_definition::empty_table_column::Column::NewColumn(column)) = &column.column {
+            if let Some(common::proto::kompress::table_definition::empty_table_column::Column::NewColumn(column)) = &column.column {
                 super::builder::validate_column_link_modes(std::slice::from_ref(column))?;
             }
         }
@@ -279,7 +279,7 @@ pub async fn add_table_columns(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::komp_ac::table_definition::AddTableColumnsRequest =
+    let req: common::proto::kompress::table_definition::AddTableColumnsRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     super::builder::validate_column_link_modes(&req.columns)?;
     let resp = client
@@ -348,7 +348,7 @@ pub async fn get_table_deletion_plan(
     profile_name: String,
     table_name: String,
 ) -> Result<TableDeletionPlan, String> {
-    use common::proto::komp_ac::table_definition as proto;
+    use common::proto::kompress::table_definition as proto;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -403,7 +403,7 @@ pub async fn delete_table(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req = common::proto::komp_ac::table_definition::DeleteTableRequest {
+    let req = common::proto::kompress::table_definition::DeleteTableRequest {
         profile_name,
         table_name,
         expected_table_revision,
@@ -429,7 +429,7 @@ pub async fn delete_profile(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req = common::proto::komp_ac::table_definition::DeleteProfileRequest { profile_name };
+    let req = common::proto::kompress::table_definition::DeleteProfileRequest { profile_name };
     let resp = client
         .delete_profile(req)
         .await
@@ -451,7 +451,7 @@ pub async fn copy_profile(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::komp_ac::table_definition::CopyProfileRequest =
+    let req: common::proto::kompress::table_definition::CopyProfileRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     let resp = client
         .copy_profile(req)
@@ -474,7 +474,7 @@ pub async fn export_profile_blueprint(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::komp_ac::table_definition::ExportProfileBlueprintRequest =
+    let req: common::proto::kompress::table_definition::ExportProfileBlueprintRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     let resp = client
         .export_profile_blueprint(req)
@@ -496,7 +496,7 @@ pub async fn plan_profile_blueprint_import(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::komp_ac::table_definition::PlanProfileBlueprintImportRequest =
+    let req: common::proto::kompress::table_definition::PlanProfileBlueprintImportRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     let resp = client
         .plan_profile_blueprint_import(req)
@@ -518,7 +518,7 @@ pub async fn import_profile_blueprint(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::komp_ac::table_definition::ImportProfileBlueprintRequest =
+    let req: common::proto::kompress::table_definition::ImportProfileBlueprintRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     let resp = client
         .import_profile_blueprint(req)
@@ -560,11 +560,11 @@ pub async fn get_column_history(
     } else {
         None
     };
-    let req = common::proto::komp_ac::table_definition::GetAliasChangeHistoryRequest {
+    let req = common::proto::kompress::table_definition::GetAliasChangeHistoryRequest {
         profile_name,
         table_definition_id,
         column_id: None,
-        alias_kind: common::proto::komp_ac::table_definition::AliasChangeKind::Column as i32,
+        alias_kind: common::proto::kompress::table_definition::AliasChangeKind::Column as i32,
         option_value: None,
         limit: 0,
     };
@@ -588,7 +588,7 @@ pub async fn set_column_presentation(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::komp_ac::table_definition::SetColumnPresentationRequest =
+    let req: common::proto::kompress::table_definition::SetColumnPresentationRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     let resp = client
         .set_column_presentation(req)
@@ -608,11 +608,11 @@ pub async fn set_row_display_columns(
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
-    let req: common::proto::komp_ac::table_definition::SetRowDisplayColumnsRequest =
+    let req: common::proto::kompress::table_definition::SetRowDisplayColumnsRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-    let req = komp_app::transport::authenticated_request(token.as_deref(), req)
+    let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
-    let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
+    let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
     let resp = client
         .set_row_display_columns(req)
         .await
@@ -631,11 +631,11 @@ pub async fn set_table_indexes(
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
-    let req: common::proto::komp_ac::table_definition::SetTableIndexesRequest =
+    let req: common::proto::kompress::table_definition::SetTableIndexesRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-    let req = komp_app::transport::authenticated_request(token.as_deref(), req)
+    let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
-    let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
+    let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
     let resp = client
         .set_table_indexes(req)
         .await
@@ -654,11 +654,11 @@ pub async fn set_column_required(
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
-    let req: common::proto::komp_ac::table_definition::SetColumnRequiredRequest =
+    let req: common::proto::kompress::table_definition::SetColumnRequiredRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-    let req = komp_app::transport::authenticated_request(token.as_deref(), req)
+    let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
-    let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
+    let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
     let resp = client
         .set_column_required(req)
         .await
@@ -677,11 +677,11 @@ pub async fn set_column_ledger_postings(
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
-    let req: common::proto::komp_ac::table_definition::SetColumnLedgerPostingsRequest =
+    let req: common::proto::kompress::table_definition::SetColumnLedgerPostingsRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-    let req = komp_app::transport::authenticated_request(token.as_deref(), req)
+    let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
-    let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
+    let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
     let resp = client
         .set_column_ledger_postings(req)
         .await
@@ -700,11 +700,11 @@ pub async fn set_column_unique(
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
-    let req: common::proto::komp_ac::table_definition::SetColumnUniqueRequest =
+    let req: common::proto::kompress::table_definition::SetColumnUniqueRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-    let req = komp_app::transport::authenticated_request(token.as_deref(), req)
+    let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
-    let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
+    let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
     let resp = client
         .set_column_unique(req)
         .await
@@ -726,7 +726,7 @@ pub async fn set_column_option_aliases(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::komp_ac::table_definition::SetColumnOptionAliasesRequest =
+    let req: common::proto::kompress::table_definition::SetColumnOptionAliasesRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     let resp = client
         .set_column_option_aliases(req)
@@ -749,7 +749,7 @@ pub async fn set_column_form_visibility(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::komp_ac::table_definition::SetColumnFormVisibilityRequest =
+    let req: common::proto::kompress::table_definition::SetColumnFormVisibilityRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     let resp = client
         .set_column_form_visibility(req)
@@ -777,12 +777,12 @@ pub async fn get_table_qr_input_config(
         (c.channel.clone(), c.auth_token.clone())
     };
     let mut client =
-        common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(
+        common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(
             channel,
         );
-    let request = komp_app::transport::authenticated_request(
+    let request = kompress_app::transport::authenticated_request(
         token.as_deref(),
-        common::proto::komp_ac::table_definition::GetTableQrInputConfigRequest {
+        common::proto::kompress::table_definition::GetTableQrInputConfigRequest {
             profile_name,
             table_name,
         },
@@ -818,12 +818,12 @@ pub async fn set_table_qr_input_config(
         (c.channel.clone(), c.auth_token.clone())
     };
     let mut client =
-        common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(
+        common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(
             channel,
         );
-    let request = komp_app::transport::authenticated_request(
+    let request = kompress_app::transport::authenticated_request(
         token.as_deref(),
-        common::proto::komp_ac::table_definition::SetTableQrInputConfigRequest {
+        common::proto::kompress::table_definition::SetTableQrInputConfigRequest {
             profile_name,
             table_name,
             config: Some(config.to_proto()),

@@ -6,12 +6,12 @@ if [[ ! -t 0 ]]; then
   exit 2
 fi
 
-test_dir=$(mktemp -d /tmp/komp-ac-ssh-manual.XXXXXX)
+test_dir=$(mktemp -d /tmp/kompress-ssh-manual.XXXXXX)
 agent_pid=
 cleanup() {
   if [[ -n "$agent_pid" ]]; then kill "$agent_pid" 2>/dev/null || true; fi
   resolved=$(realpath -e "$test_dir" 2>/dev/null) || return
-  if [[ "$resolved" == "$test_dir" && "$resolved" == /tmp/komp-ac-ssh-manual.* ]]; then
+  if [[ "$resolved" == "$test_dir" && "$resolved" == /tmp/kompress-ssh-manual.* ]]; then
     rm -rf -- "$resolved"
   fi
 }

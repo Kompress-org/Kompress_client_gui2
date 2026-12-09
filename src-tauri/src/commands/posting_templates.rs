@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use common::proto::komp_ac::posting_templates::{
+use common::proto::kompress::posting_templates::{
     self as api, posting_templates_client::PostingTemplatesClient,
 };
 use tauri::State;
@@ -54,7 +54,7 @@ async fn normalize_inputs(
     token: Option<&str>,
     payload: &mut api::ApplyPostingTemplateRequest,
 ) -> Result<(), String> {
-    let request = komp_app::transport::authenticated_request(token, api::DescribePostingTemplateRequest {
+    let request = kompress_app::transport::authenticated_request(token, api::DescribePostingTemplateRequest {
         profile_name: payload.profile_name.clone(), template_id: payload.template_id,
     }).map_err(command_error)?;
     let description = service.describe_posting_template(request).await.map_err(command_error)?.into_inner();
@@ -80,7 +80,7 @@ pub async fn describe_posting_template(
         profile_name,
         template_id: self::template_id(&template_id)?,
     };
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     json_with_string_ids(
         service
@@ -103,7 +103,7 @@ pub async fn preview_posting_template(
     let (mut service, token) = service(&state)?;
     let mut payload = apply_request(profile_name, &template_id, document, date, inputs)?;
     normalize_inputs(&mut service, token.as_deref(), &mut payload).await?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     json_with_string_ids(
         service
@@ -128,9 +128,9 @@ pub async fn apply_posting_template(
     let (mut service, token) = service(&state)?;
     let mut payload = apply_request(profile_name, &template_id, document, date, inputs)?;
     normalize_inputs(&mut service, token.as_deref(), &mut payload).await?;
-    let mut request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let mut request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    let operation = komp_app::transport::PostOperation {
+    let operation = kompress_app::transport::PostOperation {
         idempotency_key: operation_id.parse().map_err(command_error)?,
         created_at: operation_created_at.parse().map_err(command_error)?,
     };

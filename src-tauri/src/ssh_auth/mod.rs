@@ -2,8 +2,8 @@ use crate::{
     connection_management::{self as connections, LoginReply},
     state::AppState,
 };
-use common::proto::komp_ac::{connection_management::ClientKind, ssh_auth::KeyInfo};
-use komp_app::{
+use common::proto::kompress::{connection_management::ClientKind, ssh_auth::KeyInfo};
+use kompress_app::{
     connection_management::runtime::VerifiedConnection,
     ssh_auth::{self, AgentKeys, AgentOptions},
 };

@@ -397,7 +397,7 @@ gui-enable-a-foreign-currency = Idegen pénznem engedélyezése
 gui-conversion-audit = Átváltások ellenőrzése
 gui-currency-iso-4217 = Pénznem (ISO-4217)
 gui-record-id = Rekordazonosító
-gui-komp-ac = komp_ac
+gui-kompress = Kompress
 gui-theme-shadcn = Téma · shadcn
 gui-grpc-endpoint = gRPC-végpont
 gui-you-example-com = you@example.com
@@ -624,7 +624,7 @@ gui-directory = Könyvtár
 gui-filename = Fájlnév
 gui-e-g-default = pl. default
 gui-e-g-invoices-or-a-b = pl. invoices vagy a,b
-gui-export-directory-empty-downloads-komp-ac-exports = Exportálási könyvtár… (üresen: Downloads/komp_ac_exports)
+gui-export-directory-empty-downloads-kompress-exports = Exportálási könyvtár… (üresen: Downloads/kompress_exports)
 gui-export-csv = export.csv
 gui-search-commands = Parancsok keresése…
 gui-k = ⌘K
@@ -838,7 +838,7 @@ td-col-collection = Gyűjtemény
 td-col-parent = Szülő
 td-root = gyökér
 td-template-create-heading = Táblák létrehozása számlasablonból
-td-template-hint = Kiolvassa a Typst-sablon <code>#let komp_ac_fields = (…)</code> szerződését. A meglévő táblára és oszlopra illeszkedő útvonal hivatkozássá válik; minden más később pontosítható TEXT-oszlop lesz, és minden <code>[]</code> alárendelt táblává alakul.
+td-template-hint = Kiolvassa a Typst-sablon <code>#let kompress_fields = (…)</code> szerződését. A meglévő táblára és oszlopra illeszkedő útvonal hivatkozássá válik; minden más később pontosítható TEXT-oszlop lesz, és minden <code>[]</code> alárendelt táblává alakul.
 td-row-display-columns = Sormegjelenítési oszlopok
 td-row-display-hint = Vesszővel elválasztva, csak a gyökértáblához.
 td-template-source = Sablon forrása
@@ -1080,7 +1080,7 @@ analytics-links = Kapcsolatok
 analytics-required = kötelező
 analytics-llm-context = Sémakontextus LLM-hez
 analytics-llm-hint = Másolja ki a teljes szöveget, és mellékelje, amikor lekérdezés írását kéri egy LLM-től.
-analytics-llm-prompt-intro = Írj egyetlen, csak olvasható PostgreSQL SELECT-lekérdezést a komp_ac elemzési API-jához.
+analytics-llm-prompt-intro = Írj egyetlen, csak olvasható PostgreSQL SELECT-lekérdezést a Kompress elemzési API-jához.
 analytics-llm-prompt-profile = Profil: { $profile }
 analytics-llm-prompt-rules = Szabályok:
 analytics-llm-prompt-only-sql = - Csak az SQL-lekérdezést add vissza, Markdown-kódblokk és magyarázat nélkül.
@@ -2621,7 +2621,7 @@ print-invoice-preview-pdf = PDF előnézete
 print-invoice-rendering-pdf = PDF előállítása…
 print-invoice-save-pdf = PDF mentése
 print-invoice-preview-unavailable = A beágyazott PDF-megjelenítő nem érhető el. Mentse a PDF-et a rendszer megjelenítőjében való megnyitáshoz.
-invoice-template-render-function-required = Adja hozzá a sablonhoz a „#let komp_ac_render(data) = ...” függvényt.
+invoice-template-render-function-required = Adja hozzá a sablonhoz a „#let kompress_render(data) = ...” függvényt.
 documents-template-version-missing = A dokumentum pontos sablonverziója nem érhető el.
 print-invoice-compiler-mismatch = Ez a sablon Typst { $expected } verzióhoz lett közzétéve, de a telepített fordító verziója { $actual }. Küldés előtt alaposan ellenőrizze a PDF-et.
 invoice-typst-ready = A PDF-fordító használatra kész: { $version }

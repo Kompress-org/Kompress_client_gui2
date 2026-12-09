@@ -1,5 +1,5 @@
 //! XML mappings: records exported and imported as XML documents.
-use common::proto::komp_ac::xml::{self as api, xml_client::XmlClient};
+use common::proto::kompress::xml::{self as api, xml_client::XmlClient};
 use tauri::State;
 
 use crate::{commands::command_error, state::AppState};
@@ -26,7 +26,7 @@ pub async fn xml_list_mappings(
     payload: api::ListXmlMappingsRequest,
 ) -> Result<api::ListXmlMappingsResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .list_xml_mappings(request)
@@ -41,7 +41,7 @@ pub async fn xml_get_mapping(
     payload: api::GetXmlMappingRequest,
 ) -> Result<api::XmlMapping, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .get_xml_mapping(request)
@@ -56,7 +56,7 @@ pub async fn xml_put_mapping(
     payload: api::PutXmlMappingRequest,
 ) -> Result<api::XmlMapping, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .put_xml_mapping(request)
@@ -71,7 +71,7 @@ pub async fn xml_delete_mapping(
     payload: api::DeleteXmlMappingRequest,
 ) -> Result<api::DeleteXmlMappingResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .delete_xml_mapping(request)
@@ -86,7 +86,7 @@ pub async fn xml_export(
     payload: api::ExportXmlRequest,
 ) -> Result<api::ExportXmlResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .export_xml(request)
@@ -101,7 +101,7 @@ pub async fn xml_import(
     payload: api::ImportXmlRequest,
 ) -> Result<api::ImportXmlResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .import_xml(request)
@@ -116,7 +116,7 @@ pub async fn xml_create_tables(
     payload: api::CreateTablesFromXmlRequest,
 ) -> Result<api::CreateTablesFromXmlResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     let response = service
         .create_tables_from_xml(request)
@@ -132,7 +132,7 @@ pub async fn xml_list_imports(
     payload: api::ListXmlImportsRequest,
 ) -> Result<api::ListXmlImportsResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .list_xml_imports(request)
@@ -147,7 +147,7 @@ pub async fn xml_get_import(
     payload: api::GetXmlImportRequest,
 ) -> Result<api::GetXmlImportResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .get_xml_import(request)
@@ -162,7 +162,7 @@ pub async fn xml_revise_import(
     payload: api::ReviseXmlImportRequest,
 ) -> Result<api::XmlImport, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .revise_xml_import(request)

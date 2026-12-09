@@ -14,7 +14,7 @@ pub async fn create_table(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::komp_ac::table_definition::PostTableDefinitionRequest =
+    let req: common::proto::kompress::table_definition::PostTableDefinitionRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     validate_column_link_modes(&req.columns)?;
     let resp = client
@@ -43,10 +43,10 @@ pub async fn list_column_types(state: State<'_, AppState>) -> Result<serde_json:
 }
 
 pub(super) fn validate_column_link_modes(
-    columns: &[common::proto::komp_ac::table_definition::ColumnDefinition],
+    columns: &[common::proto::kompress::table_definition::ColumnDefinition],
 ) -> Result<(), String> {
     use common::field_type::FieldType;
-    use common::proto::komp_ac::table_definition::LinkMode;
+    use common::proto::kompress::table_definition::LinkMode;
 
     for column in columns {
         let mode = LinkMode::try_from(column.link_mode).map_err(crate::commands::command_error)?;
@@ -74,7 +74,7 @@ pub(super) fn validate_column_link_modes(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::proto::komp_ac::table_definition::{ColumnDefinition, LinkMode, LinkedValueDefinition};
+    use common::proto::kompress::table_definition::{ColumnDefinition, LinkMode, LinkedValueDefinition};
 
     #[test]
     fn link_modes_survive_creation_transport_and_reject_invalid_columns() {

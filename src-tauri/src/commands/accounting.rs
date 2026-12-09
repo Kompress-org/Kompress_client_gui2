@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use common::proto::komp_ac::accounting::{
+use common::proto::kompress::accounting::{
     ConfigureAccountingPeriodRequest, ListUnbalancedJournalsRequest,
 };
 use tauri::State;
@@ -258,8 +258,8 @@ pub async fn short_date(
     profile_name: String,
     value: String,
 ) -> Result<Option<String>, String> {
-    use komp_app::short_date::{AccountingYear, ShortDateOrder};
-    if !komp_app::short_date::is_short_date(&value) {
+    use kompress_app::short_date::{AccountingYear, ShortDateOrder};
+    if !kompress_app::short_date::is_short_date(&value) {
         return Ok(None);
     }
     let Ok(response) = client(&state)?.list_accounting_periods(profile_name).await else {
@@ -341,8 +341,8 @@ struct ReportClosingInput {
 impl FinancialReportInput {
     fn into_request(
         self,
-    ) -> Result<common::proto::komp_ac::accounting::FinancialReportRequest, String> {
-        use common::proto::komp_ac::accounting::{
+    ) -> Result<common::proto::kompress::accounting::FinancialReportRequest, String> {
+        use common::proto::kompress::accounting::{
             FinancialReportBasis, FinancialReportRequest, TechnicalClosingJournal,
             TechnicalClosingKind,
         };
@@ -387,7 +387,7 @@ fn financial_request<T>(
     message: T,
 ) -> Result<
     (
-        common::proto::komp_ac::accounting::financial_reports_client::FinancialReportsClient<
+        common::proto::kompress::accounting::financial_reports_client::FinancialReportsClient<
             tonic::transport::Channel,
         >,
         tonic::Request<T>,
@@ -402,10 +402,10 @@ fn financial_request<T>(
         let client = guard.as_ref().ok_or("not connected")?;
         (client.channel.clone(), client.auth_token.clone())
     };
-    let request = komp_app::transport::authenticated_request(token.as_deref(), message)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), message)
         .map_err(crate::commands::command_error)?;
     Ok((
-        common::proto::komp_ac::accounting::financial_reports_client::FinancialReportsClient::new(
+        common::proto::kompress::accounting::financial_reports_client::FinancialReportsClient::new(
             channel,
         ),
         request,
@@ -444,7 +444,7 @@ pub async fn get_financial_report(
     profile_name: String,
     report_id: String,
 ) -> Result<serde_json::Value, String> {
-    let message = common::proto::komp_ac::accounting::GetFinancialReportRequest {
+    let message = common::proto::kompress::accounting::GetFinancialReportRequest {
         profile_name,
         report_id: positive_id(&report_id, "report id")?,
     };
@@ -467,7 +467,7 @@ pub async fn list_financial_reports(
     } else {
         positive_id(&before_id, "before id")?
     };
-    let message = common::proto::komp_ac::accounting::ListFinancialReportsRequest {
+    let message = common::proto::kompress::accounting::ListFinancialReportsRequest {
         profile_name,
         before_id,
         limit: 25,

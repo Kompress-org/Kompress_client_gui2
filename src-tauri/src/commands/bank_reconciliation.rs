@@ -1,4 +1,4 @@
-use common::proto::komp_ac::bank_reconciliation::{
+use common::proto::kompress::bank_reconciliation::{
     self as api, bank_reconciliation_client::BankReconciliationClient,
 };
 use tauri::State;
@@ -17,7 +17,7 @@ pub async fn bank_workspace(
     let mut service = BankReconciliationClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .get_workspace(request)
@@ -39,7 +39,7 @@ pub async fn bank_save_configuration(
     let mut service = BankReconciliationClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let workspace_request = komp_app::transport::authenticated_request(
+    let workspace_request = kompress_app::transport::authenticated_request(
         client.auth_token.as_deref(),
         api::WorkspaceRequest { profile_name: payload.profile_name.clone() },
     ).map_err(command_error)?;
@@ -55,10 +55,10 @@ pub async fn bank_save_configuration(
     ).await.map_err(command_error)?;
     let currency = row.data.get(&column.name).ok_or("Missing bank account currency")?;
     common::iso_money::money_from_strings(currency, opening_balance.trim())?;
-    binding.ledger_opening_balance = Some(common::proto::komp_ac::common::Money {
+    binding.ledger_opening_balance = Some(common::proto::kompress::common::Money {
         amount: opening_balance.trim().to_string(), currency: currency.clone(),
     });
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .save_configuration(request)
@@ -79,7 +79,7 @@ pub async fn bank_preview_import(
     let mut service = BankReconciliationClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .preview_import(request)
@@ -100,7 +100,7 @@ pub async fn bank_commit_import(
     let mut service = BankReconciliationClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .commit_import(request)
@@ -121,7 +121,7 @@ pub async fn bank_statement(
     let mut service = BankReconciliationClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .get_statement(request)
@@ -142,7 +142,7 @@ pub async fn bank_source_file(
     let mut service = BankReconciliationClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .get_source_file(request)
@@ -163,7 +163,7 @@ pub async fn bank_suggest_matches(
     let mut service = BankReconciliationClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .suggest_matches(request)
@@ -184,7 +184,7 @@ pub async fn bank_confirm_match(
     let mut service = BankReconciliationClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .confirm_match(request)
@@ -205,7 +205,7 @@ pub async fn bank_undo_match(
     let mut service = BankReconciliationClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .undo_match(request)
@@ -226,7 +226,7 @@ pub async fn bank_reconcile(
     let mut service = BankReconciliationClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .reconcile(request)
@@ -247,7 +247,7 @@ pub async fn bank_review_account(
     let mut service = BankReconciliationClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .review_account(request)
@@ -268,7 +268,7 @@ pub async fn bank_resolve_transaction(
     let mut service = BankReconciliationClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .resolve_transaction(request)
@@ -291,7 +291,7 @@ pub async fn bank_create_source_record(
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
     let row = super::record::prepare_record_for_write(&state, &mut client, profile_name.clone(), table_name.clone(), data, None).await?;
-    let operation = komp_app::transport::PostOperation {
+    let operation = kompress_app::transport::PostOperation {
         idempotency_key: operation_id.parse().map_err(command_error)?,
         created_at: operation_created_at.parse().map_err(command_error)?,
     };

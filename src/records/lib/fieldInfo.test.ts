@@ -18,7 +18,7 @@ const plain: FieldDefinition = {
   isLink: false, isComputed: false,
 };
 
-// A column as `komp_app::field_info::ColumnInfo` serializes it: snake_case, with `null` for absent values.
+// A column as `kompress_app::field_info::ColumnInfo` serializes it: snake_case, with `null` for absent values.
 function column(overrides: Partial<ColumnInfo> = {}): ColumnInfo {
   return {
     name: "Name", declared_type: "text", storage_type: "TEXT", origin: "plain", filter_category: "editable",
@@ -213,7 +213,7 @@ test("summaries describe links, linked values, overrides, formulas, and validati
   assert.deepEqual(fieldSummaryInfo(withRules({ required: true }), { filterLocked: true }), { ...plainSummary, note: tr("field-summary-locked"), noteTone: "muted" });
 });
 
-test("script inputs show live row values and komp_app operations", () => {
+test("script inputs show live row values and kompress_app operations", () => {
   const field = described(column({
     name: "Total", origin: "script_strict", filter_category: "formulas", editability: "read_only",
     script: {

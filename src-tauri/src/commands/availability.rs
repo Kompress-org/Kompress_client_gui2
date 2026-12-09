@@ -1,4 +1,4 @@
-use komp_app::availability::{
+use kompress_app::availability::{
     AccountingFacts, Availability, NavFacts, SectionAvailability, accounting_sections, nav_entry,
 };
 

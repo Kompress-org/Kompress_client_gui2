@@ -1,8 +1,8 @@
 // Minimal render-capable invoice template for client-gui.
 // Publish it from Design with input table name "invoice".
-// File-format rule: komp_ac_fields must be the first meaningful declaration;
+// File-format rule: kompress_fields must be the first meaningful declaration;
 // only whitespace and comments may precede this literal tuple of field paths.
-#let komp_ac_fields = (
+#let kompress_fields = (
   "number",
   "issued_at",
   "customer_name",
@@ -13,7 +13,7 @@
 
 #let text-value(value) = if value == none { "" } else { str(value) }
 
-#let komp_ac_render(data) = {
+#let kompress_render(data) = {
   let items = data.at("items", default: ())
   set page(paper: "a4", margin: 2cm)
   set text(size: 10pt)

@@ -28,8 +28,8 @@ pub async fn get_record_at_position(
 
 fn parse_navigation_mode(
     value: &str,
-) -> Result<common::proto::komp_ac::tables_data::RowNavigationMode, String> {
-    komp_app::navigation::UnfilteredNavigationMode::parse(value)
+) -> Result<common::proto::kompress::tables_data::RowNavigationMode, String> {
+    kompress_app::navigation::UnfilteredNavigationMode::parse(value)
         .map(Into::into)
         .ok_or_else(|| format!("Unknown record navigation mode: {value}"))
 }
@@ -170,7 +170,7 @@ pub(super) async fn prepare_record(
     profile_name: String,
     table_name: String,
     data: serde_json::Value,
-) -> Result<common::proto::komp_ac::tables_data::PostTableDataRequest, String> {
+) -> Result<common::proto::kompress::tables_data::PostTableDataRequest, String> {
     prepare_record_data(state, client, profile_name, table_name, data).await.map(|(row, _)| row)
 }
 
@@ -181,9 +181,9 @@ pub(super) async fn prepare_record_for_write(
     table_name: String,
     data: serde_json::Value,
     row_id: Option<i64>,
-) -> Result<common::proto::komp_ac::tables_data::PostTableDataRequest, String> {
+) -> Result<common::proto::kompress::tables_data::PostTableDataRequest, String> {
     let (mut row, schema) = prepare_record_data(state, client, profile_name, table_name, data).await?;
-    komp_app::scripts::populate_script_values(client, &mut row, row_id, &schema)
+    kompress_app::scripts::populate_script_values(client, &mut row, row_id, &schema)
         .await.map_err(crate::commands::command_error)?;
     Ok(row)
 }
@@ -196,7 +196,7 @@ async fn prepare_record_data(
     profile_name: String,
     table_name: String,
     data: serde_json::Value,
-) -> Result<(common::proto::komp_ac::tables_data::PostTableDataRequest, common::proto::komp_ac::table_structure::TableStructureResponse), String> {
+) -> Result<(common::proto::kompress::tables_data::PostTableDataRequest, common::proto::kompress::table_structure::TableStructureResponse), String> {
     let scope = state.session_scope(client)?;
     if let Some(schema) = state.table_structures.get(&scope, &profile_name, &table_name) {
         if let Ok(row) = record_request(profile_name.clone(), table_name.clone(), data.clone(), &schema) {
@@ -213,8 +213,8 @@ fn record_request(
     profile_name: String,
     table_name: String,
     mut data: serde_json::Value,
-    schema: &common::proto::komp_ac::table_structure::TableStructureResponse,
-) -> Result<common::proto::komp_ac::tables_data::PostTableDataRequest, String> {
+    schema: &common::proto::kompress::table_structure::TableStructureResponse,
+) -> Result<common::proto::kompress::tables_data::PostTableDataRequest, String> {
     let selections = take_link_selections(&mut data)?;
     let mut raw = json_to_string_map(data)?;
     for column in &schema.columns {
@@ -238,7 +238,7 @@ fn record_request(
             *value = super::accounting::normalize_account_number(value.clone())?;
         }
     }
-    let mut map = komp_app::value::convert_and_validate_data(&raw, schema)
+    let mut map = kompress_app::value::convert_and_validate_data(&raw, schema)
         .map_err(crate::commands::command_error)?;
     for (name, (id, version)) in selections {
         let column = schema.columns.iter().find(|column| column.name == name)
@@ -246,12 +246,12 @@ fn record_request(
         let field_type = common::field_type::FieldType::parse(&column.field_type)
             .map_err(|error| error.to_string())?;
         if !matches!(field_type, common::field_type::FieldType::Link(_))
-            || column.cell_kind != common::proto::komp_ac::common::CellKind::Link as i32 {
+            || column.cell_kind != common::proto::kompress::common::CellKind::Link as i32 {
             return Err(format!("Column '{name}' is not a link"));
         }
-        map.insert(name, komp_app::value::accepted_link_value(id, version)?);
+        map.insert(name, kompress_app::value::accepted_link_value(id, version)?);
     }
-    Ok(common::proto::komp_ac::tables_data::PostTableDataRequest {
+    Ok(common::proto::kompress::tables_data::PostTableDataRequest {
         profile_name,
         table_name,
         data: map,
@@ -357,7 +357,7 @@ pub async fn get_filtered_record(
         .navigation
         .as_ref()
         .ok_or("Server omitted filtered form navigation metadata")?;
-    if navigation.mode != common::proto::komp_ac::tables_data::RowNavigationMode::Position as i32
+    if navigation.mode != common::proto::kompress::tables_data::RowNavigationMode::Position as i32
         || navigation.current != u64::from(offset) + 1
         || navigation.current > navigation.total
     {
@@ -494,9 +494,9 @@ pub async fn get_adjacent_record(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let dir = if direction < 0 {
-        common::proto::komp_ac::tables_data::RowIdDirection::Previous
+        common::proto::kompress::tables_data::RowIdDirection::Previous
     } else {
-        common::proto::komp_ac::tables_data::RowIdDirection::Next
+        common::proto::kompress::tables_data::RowIdDirection::Next
     };
     let resp = client
         .get_adjacent_table_data(
@@ -567,12 +567,12 @@ pub async fn create_record(
         None => crate::grpc::PostOperation::new(),
     };
     let resp = if let Some(choices) = pricing_choices {
-        let mut pricing = common::proto::komp_ac::pricing::pricing_client::PricingClient::new(
+        let mut pricing = common::proto::kompress::pricing::pricing_client::PricingClient::new(
             client.channel.clone(),
         );
-        let mut request = komp_app::transport::authenticated_request(
+        let mut request = kompress_app::transport::authenticated_request(
             client.auth_token.as_deref(),
-            common::proto::komp_ac::pricing::PostPricedRecordRequest {
+            common::proto::kompress::pricing::PostPricedRecordRequest {
                 row: Some(row),
                 choices: super::pricing::choices(choices)?,
             },
@@ -588,11 +588,11 @@ pub async fn create_record(
             .into_inner()
     } else {
         let mut tables =
-            common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(
+            common::proto::kompress::tables_data::tables_data_client::TablesDataClient::new(
                 client.channel.clone(),
             );
         let mut request =
-            komp_app::transport::authenticated_request(client.auth_token.as_deref(), row)
+            kompress_app::transport::authenticated_request(client.auth_token.as_deref(), row)
                 .map_err(crate::commands::command_error)?;
         operation
             .add_metadata(&mut request)
@@ -628,7 +628,7 @@ pub async fn update_record(
     client.auth_token = token;
     let row = prepare_record_for_write(&state, &mut client, profile_name.clone(), table_name.clone(), data, Some(id)).await?;
     let map = row.data;
-    let row = common::proto::komp_ac::tables_data::PutTableDataRequest {
+    let row = common::proto::kompress::tables_data::PutTableDataRequest {
         profile_name: profile_name.clone(),
         table_name: table_name.clone(),
         id,
@@ -636,12 +636,12 @@ pub async fn update_record(
         expected_revision,
     };
     let response = if let Some(choices) = pricing_choices {
-        let mut pricing = common::proto::komp_ac::pricing::pricing_client::PricingClient::new(
+        let mut pricing = common::proto::kompress::pricing::pricing_client::PricingClient::new(
             client.channel.clone(),
         );
-        let request = komp_app::transport::authenticated_request(
+        let request = kompress_app::transport::authenticated_request(
             client.auth_token.as_deref(),
-            common::proto::komp_ac::pricing::PutPricedRecordRequest {
+            common::proto::kompress::pricing::PutPricedRecordRequest {
                 row: Some(row),
                 choices: super::pricing::choices(choices)?,
                 confirmed: expected_affected_profiles.is_some(),
@@ -656,13 +656,13 @@ pub async fn update_record(
             .into_inner()
     } else {
         let mut tables =
-            common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(
+            common::proto::kompress::tables_data::tables_data_client::TablesDataClient::new(
                 client.channel.clone(),
             );
         if let Some(expected_affected_profiles) = expected_affected_profiles {
-            let request = komp_app::transport::authenticated_request(
+            let request = kompress_app::transport::authenticated_request(
                 client.auth_token.as_deref(),
-                common::proto::komp_ac::tables_data::PutTableDataConfirmedRequest {
+                common::proto::kompress::tables_data::PutTableDataConfirmedRequest {
                     update: Some(row),
                     expected_affected_profiles,
                 },
@@ -675,7 +675,7 @@ pub async fn update_record(
                 .into_inner()
         } else {
             let request =
-                komp_app::transport::authenticated_request(client.auth_token.as_deref(), row)
+                kompress_app::transport::authenticated_request(client.auth_token.as_deref(), row)
                     .map_err(crate::commands::command_error)?;
             tables
                 .put_table_data(request)
@@ -700,7 +700,7 @@ pub async fn get_record_update_impact(
         .clone();
     let response = client
         .get_table_update_impact(
-            common::proto::komp_ac::tables_data::TableUpdateImpactRequest {
+            common::proto::kompress::tables_data::TableUpdateImpactRequest {
                 profile_name,
                 table_name,
                 id: parse_record_id(&id)?,
@@ -728,12 +728,12 @@ pub async fn delete_record(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let mut tables = common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(
+    let mut tables = common::proto::kompress::tables_data::tables_data_client::TablesDataClient::new(
         client.channel.clone(),
     );
-    let request = komp_app::transport::authenticated_request(
+    let request = kompress_app::transport::authenticated_request(
         client.auth_token.as_deref(),
-        common::proto::komp_ac::tables_data::DeleteTableDataRequest {
+        common::proto::kompress::tables_data::DeleteTableDataRequest {
             profile_name,
             table_name,
             record_id,
@@ -766,7 +766,7 @@ pub async fn save_row_version(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req = common::proto::komp_ac::tables_data::SaveRowVersionRequest {
+    let req = common::proto::kompress::tables_data::SaveRowVersionRequest {
         profile_name,
         table_name,
         id: record_id,

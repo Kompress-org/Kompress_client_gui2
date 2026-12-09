@@ -6,8 +6,8 @@ describe("authenticated workflow", () => {
 
     await browser.url("#/login");
     await $("#login-identifier").waitForDisplayed({ timeout: 15000 });
-    await $("#login-identifier").setValue(globalThis.process.env.KOMP_E2E_USERNAME ?? "");
-    await $("#login-password").setValue(globalThis.process.env.KOMP_E2E_PASSWORD ?? "");
+    await $("#login-identifier").setValue(globalThis.process.env.KOMPRESS_E2E_USERNAME ?? "");
+    await $("#login-password").setValue(globalThis.process.env.KOMPRESS_E2E_PASSWORD ?? "");
     await $("#login-form button[type='submit']").click();
     await browser.waitUntil(
       async () => (await browser.getUrl()).includes("#/home"),

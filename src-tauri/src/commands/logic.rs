@@ -1,7 +1,7 @@
 #[derive(serde::Serialize)]
 pub struct ReferenceCompletion {
-    query: komp_app::logic::SuggestionQuery,
-    items: Vec<komp_app::logic::SuggestionItem>,
+    query: kompress_app::logic::SuggestionQuery,
+    items: Vec<kompress_app::logic::SuggestionItem>,
     awaiting_table: Option<String>,
 }
 
@@ -9,7 +9,7 @@ pub struct ReferenceCompletion {
 pub fn complete_logic_references(
     source: String,
     cursor: usize,
-    context: komp_app::logic::ReferenceContext,
+    context: kompress_app::logic::ReferenceContext,
 ) -> Option<ReferenceCompletion> {
     let query = context.suggestion_query(&source, cursor.min(source.chars().count()))?;
     let items = context.suggestions(&query.query);
@@ -22,11 +22,11 @@ pub fn complete_logic_references(
 
 #[tauri::command]
 pub fn expand_logic_references(script: String, current_table: String) -> String {
-    komp_app::logic::expand_script_reference_shorthand(&script, &current_table)
+    kompress_app::logic::expand_script_reference_shorthand(&script, &current_table)
 }
 
 use crate::state::AppState;
-use common::proto::komp_ac::table_script::{
+use common::proto::kompress::table_script::{
     ScriptDependency, ScriptDependencyKind, script_dependency::Operation,
 };
 use common::script_operations::{AggregateOperation, LedgerEffectOperation};
@@ -60,7 +60,7 @@ fn validate_script_dependency(dependency: &ScriptDependency) -> Result<(), Strin
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::proto::komp_ac::table_script::{
+    use common::proto::kompress::table_script::{
         AggregateOperation as ProtoAggregate, LedgerEffectOperation as ProtoLedger,
     };
 
@@ -170,12 +170,12 @@ pub async fn post_table_script(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    use common::proto::komp_ac::table_script::ScriptEnforcement;
+    use common::proto::kompress::table_script::ScriptEnforcement;
     if let Some(fields) = payload.as_object_mut() {
         fields.entry("enforcement").or_insert_with(|| (ScriptEnforcement::Strict as i32).into());
         fields.entry("display_equation").or_insert_with(|| String::new().into());
     }
-    let req: common::proto::komp_ac::table_script::PostTableScriptRequest =
+    let req: common::proto::kompress::table_script::PostTableScriptRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     ScriptEnforcement::try_from(req.enforcement).map_err(crate::commands::command_error)?;
     let resp = client

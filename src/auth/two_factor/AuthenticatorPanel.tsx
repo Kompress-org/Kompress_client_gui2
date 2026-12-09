@@ -43,8 +43,8 @@ export function AuthenticatorPanel() {
     return result;
   }
   async function download() {
-    const path = await save({ defaultPath: "komp-ac-recovery-codes.txt", filters: [{ name: uiMessage("reports-datatype-text"), extensions: ["txt"] }] });
-    if (path) await writeTextFile(path, "komp_ac recovery codes\nKeep these somewhere safe. Each code can be used once, together with your password or SSH key.\n\n" + codes.join("\n") + "\n", { createNew: true, mode: 0o600 });
+    const path = await save({ defaultPath: "kompress-recovery-codes.txt", filters: [{ name: uiMessage("reports-datatype-text"), extensions: ["txt"] }] });
+    if (path) await writeTextFile(path, "Kompress recovery codes\nKeep these somewhere safe. Each code can be used once, together with your password or SSH key.\n\n" + codes.join("\n") + "\n", { createNew: true, mode: 0o600 });
   }
   return <>
     <Dialog open={codes.length > 0} onOpenChange={(open) => { if (!open) setEnrollmentCodes([]); }}>

@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use common::proto::komp_ac::table_definition::ManagedTableKind;
+use common::proto::kompress::table_definition::ManagedTableKind;
 use tauri::State;
 
 pub(super) fn parse_managed_table_kind(value: i32) -> Result<ManagedTableKind, String> {
@@ -20,14 +20,14 @@ pub(super) fn catalog_profile_name(profile_name: Option<String>) -> Option<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::proto::komp_ac::table_definition::{
+    use common::proto::kompress::table_definition::{
         ColumnDefinition, LinkedValueDefinition, TableDetail,
     };
 
     #[test]
     fn structure_preserves_link_modes_and_rejects_unknown_modes() {
-        use common::proto::komp_ac::table_definition::LinkMode;
-        use common::proto::komp_ac::table_structure::{TableColumn, TableStructureResponse};
+        use common::proto::kompress::table_definition::LinkMode;
+        use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
 
         let mut structure = TableStructureResponse {
             columns: [LinkMode::Lookup, LinkMode::Copied].into_iter().map(|mode| TableColumn {
@@ -153,7 +153,7 @@ pub async fn get_table_structure(
 /// no page works that out on its own.
 fn table_structure_json(
     table_name: &str,
-    structure: &common::proto::komp_ac::table_structure::TableStructureResponse,
+    structure: &common::proto::kompress::table_structure::TableStructureResponse,
 ) -> Result<serde_json::Value, String> {
     let groups = common::money_layout::money_groups(&structure.columns);
     let names: Vec<String> = structure.columns.iter().map(|column| column.name.clone()).collect();
@@ -162,7 +162,7 @@ fn table_structure_json(
     let ledger_accounts = common::alias::canonical_table_name(table_name) == "ledger_accounts";
     if let Some(columns) = value["columns"].as_array_mut() {
         for (value, column) in columns.iter_mut().zip(&structure.columns) {
-            common::proto::komp_ac::table_definition::LinkMode::try_from(column.link_mode)
+            common::proto::kompress::table_definition::LinkMode::try_from(column.link_mode)
                 .map_err(crate::commands::command_error)?;
             value["currency_choice"] = common::money_layout::is_editable_currency(column).into();
             add_column_kind(
@@ -217,7 +217,7 @@ pub async fn follow_currency_source(
     stored_link: String,
     stored_currency: String,
     paired: String,
-    fill: common::proto::komp_ac::common::CurrencyFill,
+    fill: common::proto::kompress::common::CurrencyFill,
     current_currency: String,
     amounts_held: bool,
 ) -> Result<common::money_layout::FollowedCurrency, String> {
@@ -253,7 +253,7 @@ pub async fn follow_currency_source(
 #[cfg(test)]
 mod money_layout_tests {
     use super::table_structure_json;
-    use common::proto::komp_ac::{
+    use common::proto::kompress::{
         common::CurrencyFill,
         table_structure::{TableColumn, TableStructureResponse},
     };
@@ -322,7 +322,7 @@ pub async fn get_profile_details(
 
 /// Gives every declared column its `account_number` and `link_target`.
 fn add_column_kinds(
-    tables: &[common::proto::komp_ac::table_definition::TableDetail],
+    tables: &[common::proto::kompress::table_definition::TableDetail],
     details: &mut serde_json::Value,
 ) -> Result<(), String> {
     let Some(table_values) = details["tables"].as_array_mut() else {
@@ -353,7 +353,7 @@ fn add_column_kinds(
 /// its `link_column` and `source_column`: the target of the link column the
 /// value is copied through.
 fn add_linked_value_sources(
-    tables: &[common::proto::komp_ac::table_definition::TableDetail],
+    tables: &[common::proto::kompress::table_definition::TableDetail],
     details: &mut serde_json::Value,
 ) -> Result<(), String> {
     let Some(table_values) = details["tables"].as_array_mut() else {
@@ -384,7 +384,7 @@ fn add_linked_value_sources(
     Ok(())
 }
 
-/// What each column of the table is, worked out by `komp_app::field_info` so
+/// What each column of the table is, worked out by `kompress_app::field_info` so
 /// the GUI never classifies a column on its own. Scripts and validations come
 /// from `profile_name`; the structure and table definitions from
 /// `metadata_profile_name` when given. A table whose scripts or validations
@@ -395,7 +395,7 @@ pub async fn get_table_column_info(
     profile_name: String,
     table_name: String,
     metadata_profile_name: Option<String>,
-) -> Result<Vec<komp_app::field_info::ColumnInfo>, String> {
+) -> Result<Vec<kompress_app::field_info::ColumnInfo>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -418,7 +418,7 @@ pub async fn get_table_column_info(
     let details = details.map_err(crate::commands::command_error)?;
     let scripts = match scripts {
         Ok(response) => {
-            komp_app::scripts::scripts_from_response(response).map_err(crate::commands::command_error)?
+            kompress_app::scripts::scripts_from_response(response).map_err(crate::commands::command_error)?
         }
         Err(error) if is_permission_denied(&error) => Vec::new(),
         Err(error) => return Err(crate::commands::command_error(error)),
@@ -428,7 +428,7 @@ pub async fn get_table_column_info(
         Err(error) if is_permission_denied(&error) => Vec::new(),
         Err(error) => return Err(crate::commands::command_error(error)),
     };
-    komp_app::field_info::build_table_column_info(
+    kompress_app::field_info::build_table_column_info(
         &table_name,
         &structure,
         &details.tables,

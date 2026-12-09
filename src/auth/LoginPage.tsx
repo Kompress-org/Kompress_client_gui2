@@ -17,6 +17,7 @@ import { useWorkspace } from "@/workspace/store";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
+import { BrandLogo } from "@/shared/ui/brand-logo";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
@@ -288,7 +289,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     </div>
   );
 
-  const brand = <div className="break-words text-sm font-medium text-muted-foreground">{tr("gui-komp-ac")}</div>;
+  const brand = <BrandLogo role="img" aria-label={tr("gui-kompress")} className="h-5 justify-self-start text-[#0000ff] dark:text-foreground" />;
 
   /** The saved server this sign-in goes to; opens the inline picker unless the app is signing back in. */
   const serverBar = (tone: ServerTone) => {

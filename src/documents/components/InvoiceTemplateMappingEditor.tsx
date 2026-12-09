@@ -317,7 +317,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                       setDraggedSource(source);
                       setSelectedSource(source);
                       event.dataTransfer.effectAllowed = "copy";
-                      event.dataTransfer.setData("application/x-komp-ac-invoice-column", JSON.stringify(source));
+                      event.dataTransfer.setData("application/x-kompress-invoice-column", JSON.stringify(source));
                     }}
                     onDragEnd={() => setDraggedSource(null)}
                     className={`${mappingStyles.sourceRow} ${selected ? "border-ring bg-primary-surface text-primary-surface-foreground" : used ? "border-success-text bg-success-surface text-success-surface-foreground" : "hover:bg-muted"}`}

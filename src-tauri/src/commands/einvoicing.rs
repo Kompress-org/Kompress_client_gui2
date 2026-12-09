@@ -1,6 +1,6 @@
 //! Electronic invoices: formats, channels, checks, deliveries and received
 //! documents.
-use common::proto::komp_ac::einvoicing::{self as api, einvoicing_client::EinvoicingClient};
+use common::proto::kompress::einvoicing::{self as api, einvoicing_client::EinvoicingClient};
 use tauri::State;
 
 use crate::{commands::command_error, state::AppState};
@@ -27,7 +27,7 @@ pub async fn einvoicing_list_formats(
     payload: api::ListFormatsRequest,
 ) -> Result<api::ListFormatsResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .list_formats(request)
@@ -42,7 +42,7 @@ pub async fn einvoicing_list_channels(
     payload: api::ListChannelsRequest,
 ) -> Result<api::ListChannelsResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .list_channels(request)
@@ -57,7 +57,7 @@ pub async fn einvoicing_put_channel(
     payload: api::PutChannelRequest,
 ) -> Result<api::Channel, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .put_channel(request)
@@ -72,7 +72,7 @@ pub async fn einvoicing_delete_channel(
     payload: api::DeleteChannelRequest,
 ) -> Result<api::DeleteChannelResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .delete_channel(request)
@@ -87,7 +87,7 @@ pub async fn einvoicing_check(
     payload: api::CheckDocumentRequest,
 ) -> Result<api::CheckDocumentResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .check_document(request)
@@ -102,7 +102,7 @@ pub async fn einvoicing_send(
     payload: api::SendDocumentRequest,
 ) -> Result<api::SendDocumentResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .send_document(request)
@@ -117,7 +117,7 @@ pub async fn einvoicing_list_deliveries(
     payload: api::ListDeliveriesRequest,
 ) -> Result<api::ListDeliveriesResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .list_deliveries(request)
@@ -132,7 +132,7 @@ pub async fn einvoicing_list_presets(
     payload: api::ListPresetsRequest,
 ) -> Result<api::ListPresetsResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .list_presets(request)
@@ -147,7 +147,7 @@ pub async fn einvoicing_test_channel(
     payload: api::TestChannelRequest,
 ) -> Result<api::TestChannelResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .test_channel(request)
@@ -162,7 +162,7 @@ pub async fn einvoicing_receive(
     payload: api::ReceiveDocumentsRequest,
 ) -> Result<api::ReceiveDocumentsResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .receive_documents(request)
@@ -177,7 +177,7 @@ pub async fn einvoicing_list_received(
     payload: api::ListReceivedDocumentsRequest,
 ) -> Result<api::ListReceivedDocumentsResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .list_received_documents(request)
@@ -192,7 +192,7 @@ pub async fn einvoicing_get_received(
     payload: api::GetReceivedDocumentRequest,
 ) -> Result<api::GetReceivedDocumentResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .get_received_document(request)
@@ -207,7 +207,7 @@ pub async fn einvoicing_list_providers(
     payload: api::ListProvidersRequest,
 ) -> Result<api::ListProvidersResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .list_providers(request)

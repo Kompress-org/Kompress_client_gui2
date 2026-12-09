@@ -49,7 +49,7 @@ export type FieldDefinition = {
   currencyChoice?: boolean;
   /** This column is the row's currency and follows a source, so even read-only it travels with the amounts. */
   sourcedCurrency?: boolean;
-  /** What `komp_app::field_info` says the column is; absent for fields that are no column, such as a fixed currency. */
+  /** What `kompress_app::field_info` says the column is; absent for fields that are no column, such as a fixed currency. */
   columnInfo?: ColumnInfo;
 };
 

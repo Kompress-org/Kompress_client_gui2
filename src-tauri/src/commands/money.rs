@@ -6,7 +6,7 @@ use common::iso_money::{
     format_decimal, money_from_strings, money_text, parse_decimal_exact, round_money,
 };
 use common::money::MoneyRounding;
-use common::proto::komp_ac::single_entry_accounting as single_entry;
+use common::proto::kompress::single_entry_accounting as single_entry;
 use serde::Serialize;
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -103,7 +103,7 @@ mod tests {
         PostingLine {
             target: target as i32,
             category_id: category.into(),
-            amount_accounting: if amount.is_empty() { None } else { Some(common::proto::komp_ac::common::Money { amount: amount.into(), currency: "EUR".into() }) },
+            amount_accounting: if amount.is_empty() { None } else { Some(common::proto::kompress::common::Money { amount: amount.into(), currency: "EUR".into() }) },
             ..Default::default()
         }
     }

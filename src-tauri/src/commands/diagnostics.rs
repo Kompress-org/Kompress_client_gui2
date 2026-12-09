@@ -1,8 +1,8 @@
 use crate::state::AppState;
-use common::proto::komp_ac::auth::{
+use common::proto::kompress::auth::{
     GetInternalErrorRequest, ListInternalErrorsRequest, auth_service_client::AuthServiceClient,
 };
-use komp_app::transport::authenticated_request;
+use kompress_app::transport::authenticated_request;
 use tauri::State;
 
 pub(crate) fn log_client_event(message: &str) {

@@ -33,7 +33,7 @@ pub async fn execute_query(
     profile_name: String,
     sql: String,
     max_rows: u32,
-) -> Result<komp_app::analytics::QueryResult, String> {
+) -> Result<kompress_app::analytics::QueryResult, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -46,7 +46,7 @@ pub async fn execute_query(
         .execute_analytics_query(profile_name, sql, max_rows)
         .await
         .map_err(crate::commands::command_error)?;
-    komp_app::analytics::collect_result(stream)
+    kompress_app::analytics::collect_result(stream)
         .await
         .map_err(crate::commands::command_error)
 }

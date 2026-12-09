@@ -2,8 +2,8 @@ use std::collections::{HashMap, hash_map::Entry};
 use std::sync::Mutex;
 
 use common::field_type::FieldType;
-use komp_app::field_behaviour::phone_number_field_index;
-use komp_app::gui_keymap::{Step, stroke_from_step};
+use kompress_app::field_behaviour::phone_number_field_index;
+use kompress_app::gui_keymap::{Step, stroke_from_step};
 use serde::{Deserialize, Serialize};
 use tui_canvas::canvas::state::SelectionState;
 use tui_canvas::{

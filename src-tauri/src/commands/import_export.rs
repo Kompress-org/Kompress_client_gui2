@@ -1,8 +1,8 @@
 use crate::state::AppState;
 use anyhow::{Context, Result};
-use common::proto::komp_ac::table_structure::TableStructureResponse;
-use komp_app::csv::{CsvRecordReader, write_csv_record};
-use komp_app::import_export::{
+use common::proto::kompress::table_structure::TableStructureResponse;
+use kompress_app::csv::{CsvRecordReader, write_csv_record};
+use kompress_app::import_export::{
     CSV_EXPORT_PREVIEW_ROW_LIMIT, CSV_IMPORT_PREVIEW_ROW_LIMIT, ExportTable, ImportHeader,
     ImportTable, MAX_EXPORT_POSITION, export_column_header_row, export_table_header_row,
     exportable_columns, maximum_export_row_count, parse_target_tables, profile_header_row,
@@ -37,7 +37,7 @@ fn default_output_dir() -> PathBuf {
         .or_else(dirs::home_dir)
         .or_else(|| crate::storage::state_dir().ok())
         .unwrap_or_else(std::env::temp_dir)
-        .join("komp_ac_exports")
+        .join("kompress_exports")
 }
 
 // ---------------------------------------------------------------------------
@@ -222,7 +222,7 @@ async fn stage_chunk(
             let currencies = resolve_import_row_currencies(client, profile_name, table, header, row).await?;
             table_rows.push(row_to_table_data(table, header, row, &currencies)?);
         }
-        let req = common::proto::komp_ac::tables_data::StageTableDataImportRequest {
+        let req = common::proto::kompress::tables_data::StageTableDataImportRequest {
             import_id: import_id.to_string(),
             table_name: table.name.clone(),
             rows: table_rows,

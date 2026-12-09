@@ -1,5 +1,5 @@
 //! Legal archive: immutable records stored on request.
-use common::proto::komp_ac::legal_archive::{self as api, legal_archive_client::LegalArchiveClient};
+use common::proto::kompress::legal_archive::{self as api, legal_archive_client::LegalArchiveClient};
 use tauri::State;
 
 use crate::{commands::command_error, state::AppState};
@@ -26,7 +26,7 @@ pub async fn legal_archive_store_file(
     payload: api::StoreFileRequest,
 ) -> Result<api::Entry, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .store_file(request)
@@ -41,7 +41,7 @@ pub async fn legal_archive_store_document(
     payload: api::StoreDocumentRequest,
 ) -> Result<api::Entry, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .store_document(request)
@@ -56,7 +56,7 @@ pub async fn legal_archive_store_xml(
     payload: api::StoreXmlRequest,
 ) -> Result<api::Entry, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .store_xml(request)
@@ -71,7 +71,7 @@ pub async fn legal_archive_get(
     payload: api::GetEntryRequest,
 ) -> Result<api::Entry, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .get_entry(request)
@@ -86,7 +86,7 @@ pub async fn legal_archive_list(
     payload: api::ListEntriesRequest,
 ) -> Result<api::ListEntriesResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .list_entries(request)
@@ -101,7 +101,7 @@ pub async fn legal_archive_verify_chain(
     payload: api::VerifyChainRequest,
 ) -> Result<api::VerifyChainResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .verify_chain(request)

@@ -1,4 +1,4 @@
-use common::proto::komp_ac::single_entry_accounting::{
+use common::proto::kompress::single_entry_accounting::{
     self as api, single_entry_accounting_client::SingleEntryAccountingClient,
 };
 use tauri::State;
@@ -15,7 +15,7 @@ pub async fn single_entry_save_comparatives(
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
     let mut service = SingleEntryAccountingClient::new(client.channel.clone());
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .save_comparatives(request)
@@ -34,7 +34,7 @@ pub async fn single_entry_save_settings(
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
     let mut service = SingleEntryAccountingClient::new(client.channel.clone());
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .save_settings(request)
@@ -55,7 +55,7 @@ pub async fn single_entry_get_workspace(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .get_workspace(request)
@@ -76,7 +76,7 @@ pub async fn single_entry_open_period(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .open_period(request)
@@ -97,7 +97,7 @@ pub async fn single_entry_save_cash_account(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .save_cash_account(request)
@@ -118,7 +118,7 @@ pub async fn single_entry_save_category(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .save_category(request)
@@ -139,7 +139,7 @@ pub async fn single_entry_save_book_class(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .save_book_class(request)
@@ -160,7 +160,7 @@ pub async fn single_entry_save_form_line(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .save_form_line(request)
@@ -181,7 +181,7 @@ pub async fn single_entry_save_revaluation_rule(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .save_revaluation_rule(request)
@@ -202,7 +202,7 @@ pub async fn single_entry_post(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .post(request)
@@ -223,7 +223,7 @@ pub async fn single_entry_reverse(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .reverse(request)
@@ -244,7 +244,7 @@ pub async fn single_entry_save_obligation(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .save_obligation(request)
@@ -265,7 +265,7 @@ pub async fn single_entry_revalue(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .revalue(request)
@@ -286,7 +286,7 @@ pub async fn single_entry_save_register_item(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .save_register_item(request)
@@ -307,7 +307,7 @@ pub async fn single_entry_get_statements(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .get_statements(request)
@@ -328,7 +328,7 @@ pub async fn single_entry_close_period(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .close_period(request)
@@ -349,7 +349,7 @@ pub async fn single_entry_reopen_period(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .reopen_period(request)
@@ -370,7 +370,7 @@ pub async fn single_entry_get_table_workflow(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .get_table_workflow(request)
@@ -391,7 +391,7 @@ pub async fn single_entry_save_table_workflow(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .save_table_workflow(request)
@@ -412,7 +412,7 @@ pub async fn single_entry_execute_batch(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .execute_batch(request)
@@ -432,7 +432,7 @@ pub async fn single_entry_get_book_summary(
         .ok_or_else(|| "not connected".to_string())?;
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .get_book_summary(request)
@@ -451,7 +451,7 @@ pub async fn single_entry_get_closing_checklist(
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
     let mut service = SingleEntryAccountingClient::new(client.channel.clone());
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .get_closing_checklist(request)
@@ -470,7 +470,7 @@ pub async fn single_entry_save_inventory_count(
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
     let mut service = SingleEntryAccountingClient::new(client.channel.clone());
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .save_inventory_count(request)

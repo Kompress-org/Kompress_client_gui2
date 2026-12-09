@@ -169,7 +169,7 @@ export function SteelEditor(props: SteelEditorProps) {
       client.connect(connection);
       await client.initializing;
       if (disposed || failed) return;
-      view.dispatch({ effects: lsp.reconfigure(client.plugin(`file:///komp-ac/${encodeURIComponent(editorId)}.scm`, "scheme")) });
+      view.dispatch({ effects: lsp.reconfigure(client.plugin(`file:///kompress/${encodeURIComponent(editorId)}.scm`, "scheme")) });
       lspReady = true;
       setLspStatus("steel-lsp-connected");
     }).catch((cause) => {

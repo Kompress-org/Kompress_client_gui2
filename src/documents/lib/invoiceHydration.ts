@@ -75,11 +75,11 @@ export function invoiceCollectionParentColumn(table: unknown, parentTableName: s
 }
 
 export function hasInvoiceRenderFunction(source: string): boolean {
-  return /#let\s+komp_ac_render\s*\(/m.test(source);
+  return /#let\s+kompress_render\s*\(/m.test(source);
 }
 
 export function invoiceContractPaths(source: string): string[] {
-  const declaration = /#let\s+komp_ac_fields\s*=/.exec(source);
+  const declaration = /#let\s+kompress_fields\s*=/.exec(source);
   if (!declaration) return [];
   let offset = declaration.index + declaration[0].length;
   while (/\s/.test(source[offset] ?? "")) offset += 1;

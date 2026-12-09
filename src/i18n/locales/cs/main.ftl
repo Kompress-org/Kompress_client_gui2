@@ -429,7 +429,7 @@ gui-enable-a-foreign-currency = Povolit cizí měnu
 gui-conversion-audit = Audit přepočtu
 gui-currency-iso-4217 = Měna (ISO 4217)
 gui-record-id = ID záznamu
-gui-komp-ac = komp_ac
+gui-kompress = Kompress
 gui-theme-shadcn = Motiv · shadcn
 gui-grpc-endpoint = gRPC endpoint
 gui-you-example-com = you@example.com
@@ -677,7 +677,7 @@ gui-directory = Složka
 gui-filename = Název souboru
 gui-e-g-default = např. default
 gui-e-g-invoices-or-a-b = např. invoices nebo a,b
-gui-export-directory-empty-downloads-komp-ac-exports = Složka exportu… (prázdné = Stažené/komp_ac_exports)
+gui-export-directory-empty-downloads-kompress-exports = Složka exportu… (prázdné = Stažené/kompress_exports)
 gui-export-csv = export.csv
 gui-search-commands = Hledat příkazy…
 gui-k = ⌘K
@@ -918,7 +918,7 @@ td-col-collection = Kolekce
 td-col-parent = Nadřazená
 td-root = kořen
 td-template-create-heading = Vytvořit tabulky z fakturové šablony
-td-template-hint = Načte kontrakt <code>#let komp_ac_fields = (…)</code> z Typst šablony. Cesta, která odpovídá existující tabulce a sloupci, se stane odkazem na ni; vše ostatní se stane sloupcem TEXT, který později upravíte, a každé <code>[]</code> se stane podřízenou tabulkou.
+td-template-hint = Načte kontrakt <code>#let kompress_fields = (…)</code> z Typst šablony. Cesta, která odpovídá existující tabulce a sloupci, se stane odkazem na ni; vše ostatní se stane sloupcem TEXT, který později upravíte, a každé <code>[]</code> se stane podřízenou tabulkou.
 td-table-name = Název tabulky
 td-table-name-hint = Zde přejmenujte tabulku. Odkazy a její definice budou nadále odkazovat na stejnou tabulku.
 td-row-display-columns = Sloupce identifikující řádek
@@ -1200,7 +1200,7 @@ analytics-links = Odkazy
 analytics-required = povinné
 analytics-llm-context = Kontext schématu pro LLM
 analytics-llm-hint = Zkopírujte celý tento text a zahrňte ho, když požádáte LLM o napsání dotazu.
-analytics-llm-prompt-intro = Napiš jeden PostgreSQL dotaz SELECT pouze pro čtení pro analytické API komp_ac.
+analytics-llm-prompt-intro = Napiš jeden PostgreSQL dotaz SELECT pouze pro čtení pro analytické API Kompress.
 analytics-llm-prompt-profile = Profil: { $profile }
 analytics-llm-prompt-rules = Pravidla:
 analytics-llm-prompt-only-sql = - Vrať pouze SQL dotaz bez ohraničení Markdownem a bez vysvětlení.
@@ -2878,7 +2878,7 @@ print-invoice-preview-pdf = Náhled PDF
 print-invoice-rendering-pdf = Vytváří se PDF…
 print-invoice-save-pdf = Uložit PDF
 print-invoice-preview-unavailable = Vestavěný prohlížeč PDF není dostupný. Uložte PDF a otevřete ho v systémovém prohlížeči.
-invoice-template-render-function-required = Do šablony přidejte funkci „#let komp_ac_render(data) = ...“.
+invoice-template-render-function-required = Do šablony přidejte funkci „#let kompress_render(data) = ...“.
 documents-template-version-missing = Přesná verze šablony pro tento dokument není dostupná.
 print-invoice-compiler-mismatch = Tato šablona byla publikována pro Typst { $expected }, ale nainstalovaný kompilátor je { $actual }. Před odesláním PDF důkladně zkontrolujte.
 invoice-typst-ready = Kompilátor PDF je připraven: { $version }

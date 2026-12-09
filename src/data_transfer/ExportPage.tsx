@@ -245,7 +245,7 @@ export default function ExportPage() {
               <Input
                 value={directory}
                 onChange={(e) => setDirectory(e.target.value)}
-                placeholder={tr("gui-export-directory-empty-downloads-komp-ac-exports")}
+                placeholder={tr("gui-export-directory-empty-downloads-kompress-exports")}
                 className="min-w-0 flex-1 font-mono text-xs"
               />
               <Button variant="outline" onClick={pickDir} className="w-full sm:w-auto">

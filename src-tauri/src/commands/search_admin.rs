@@ -1,9 +1,9 @@
 use crate::state::AppState;
-use common::proto::komp_ac::search::{
+use common::proto::kompress::search::{
     ReindexProfileRequest, ReindexResponse, ReindexTableChunkRequest, ReindexTableRequest,
     search_admin_client::SearchAdminClient,
 };
-use komp_app::transport::authenticated_request;
+use kompress_app::transport::authenticated_request;
 use tauri::State;
 
 fn response_json(response: ReindexResponse) -> serde_json::Value {

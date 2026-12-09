@@ -1,5 +1,5 @@
 use crate::{commands::command_error, state::AppState};
-use common::proto::komp_ac::eshop::{self as api, eshop_client::EshopClient};
+use common::proto::kompress::eshop::{self as api, eshop_client::EshopClient};
 use tauri::State;
 
 #[tauri::command]
@@ -17,7 +17,7 @@ pub async fn eshop_get_workspace(
     let mut service = EshopClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(11 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .get_workspace(request)
@@ -41,7 +41,7 @@ pub async fn eshop_connect(
     let mut service = EshopClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(11 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .configure_connection(request)
@@ -65,7 +65,7 @@ pub async fn eshop_create_tables(
     let mut service = EshopClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(11 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     let response = service
         .create_tables(request)
@@ -90,7 +90,7 @@ pub async fn eshop_synchronize(
     let mut service = EshopClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(11 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .synchronize(request)
@@ -114,7 +114,7 @@ pub async fn eshop_refresh_table(
     let mut service = EshopClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(11 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .refresh_table(request)
@@ -146,7 +146,7 @@ pub async fn eshop_watch_sync(
     let mut service = EshopClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(11 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     let mut stream = service
         .watch_sync(request)
@@ -184,7 +184,7 @@ pub async fn eshop_publish(
     let mut service = EshopClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(11 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .publish(request)
@@ -208,7 +208,7 @@ pub async fn eshop_resolve(
     let mut service = EshopClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(11 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .resolve(request)
@@ -232,7 +232,7 @@ pub async fn eshop_upload_image(
     let mut service = EshopClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(11 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .upload_image(request)
@@ -256,7 +256,7 @@ pub async fn eshop_order_action(
     let mut service = EshopClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(11 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .order_action(request)

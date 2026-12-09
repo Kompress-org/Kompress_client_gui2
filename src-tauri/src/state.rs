@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use common::proto::komp_ac::table_structure::TableStructureResponse;
+use common::proto::kompress::table_structure::TableStructureResponse;
 
 use crate::grpc::GrpcClient;
 
@@ -24,7 +24,7 @@ impl AppState {
         let endpoint = std::env::var("GRPC_ENDPOINT")
             .ok()
             .or_else(configured_endpoint)
-            .unwrap_or_else(|| komp_app::transport::DEFAULT_GRPC_ENDPOINT.into());
+            .unwrap_or_else(|| kompress_app::transport::DEFAULT_GRPC_ENDPOINT.into());
         Self {
             connections: tokio::sync::Mutex::new(Default::default()),
             grpc: Arc::new(Mutex::new(None)),

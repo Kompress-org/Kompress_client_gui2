@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 use tauri::Manager;
 
-pub const APP_NAME: &str = "komp_ac_client_gui";
-const SHARED_APP_NAME: &str = "komp_ac_client";
+pub const APP_NAME: &str = "kompress_client_gui";
+const SHARED_APP_NAME: &str = "kompress_client";
 
 static APP_CONFIG_DIR: OnceLock<PathBuf> = OnceLock::new();
 
@@ -60,7 +60,7 @@ pub fn shared_config_dir() -> Result<PathBuf> {
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
-        directories::ProjectDirs::from("com", "komp-ac", SHARED_APP_NAME)
+        directories::ProjectDirs::from("com", "kompress", SHARED_APP_NAME)
             .map(|project| project.config_dir().to_path_buf())
             .or_else(|| APP_CONFIG_DIR.get().map(|dir| dir.join(SHARED_APP_NAME)))
             .context("no shared client config directory")

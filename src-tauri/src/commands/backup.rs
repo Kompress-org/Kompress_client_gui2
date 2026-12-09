@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use common::proto::komp_ac::{
+use common::proto::kompress::{
     backup::{
         BackupType, CreateDatabaseRequest, DatabaseInfo, DatabaseRequest,
         GetOperationStatusRequest, PgBackRestSettings, RestoreDatabaseRequest, StartBackupRequest,
@@ -7,7 +7,7 @@ use common::proto::komp_ac::{
     },
     common::Empty,
 };
-use komp_app::transport::authenticated_request;
+use kompress_app::transport::authenticated_request;
 use std::{net::IpAddr, path::PathBuf};
 use tauri::State;
 
@@ -22,7 +22,7 @@ fn connection(
 }
 
 fn operation_json(
-    operation: common::proto::komp_ac::backup::BackupOperationResponse,
+    operation: common::proto::kompress::backup::BackupOperationResponse,
 ) -> serde_json::Value {
     serde_json::json!({
       "operation_id": operation.operation_id,

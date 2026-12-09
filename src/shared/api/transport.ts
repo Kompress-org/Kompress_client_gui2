@@ -18,7 +18,7 @@ export type AuthSession = {
 };
 
 export type LoginReply = { kind: "authenticated"; session: AuthSession } | { kind: "second_factor" };
-export const authRecoveryEvent = "komp-ac:auth-recovery";
+export const authRecoveryEvent = "kompress:auth-recovery";
 export type AuthRecoveryReason = "unauthenticated" | "endpoint-changed" | "signed-out";
 export type ConnectionHealth = { state: "signed_out" } | { state: "active"; failure: string | null; requires_security_setup: boolean };
 export type AuthRecoveryDetail = { reason: AuthRecoveryReason; session?: AuthSession | null };

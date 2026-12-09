@@ -743,7 +743,7 @@ export default function ServerPage() {
                           <Badge>{tr("server-active")}</Badge>
                         )}
                         {database.application_database && (
-                          <Badge variant="secondary">Komp</Badge>
+                          <Badge variant="secondary">Kompress</Badge>
                         )}
                       </div>
                       <div className={uiText.hint}>

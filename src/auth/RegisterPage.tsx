@@ -7,6 +7,7 @@ import { useWorkspace } from "@/workspace/store";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
+import { BrandLogo } from "@/shared/ui/brand-logo";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
@@ -57,7 +58,7 @@ export default function RegisterPage() {
       <div className="mx-auto flex min-h-full w-full max-w-[1120px] items-center p-[10px]">
         <Card className="my-auto w-full min-w-0 gap-[16px] py-[16px]">
           <CardHeader className="min-w-0 gap-[4px] px-4 sm:px-[24px]">
-            <div className="break-words text-sm font-medium text-muted-foreground">{tr("gui-komp-ac")}</div>
+            <BrandLogo role="img" aria-label={tr("gui-kompress")} className="h-5 justify-self-start text-[#0000ff] dark:text-foreground" />
             <CardTitle className="flex items-center gap-1.5 break-words text-2xl leading-tight">{t("register-title")}<Hint id="register-description" /></CardTitle>
           </CardHeader>
           <CardContent className="min-w-0 space-y-[14px] px-4 sm:px-[24px]">

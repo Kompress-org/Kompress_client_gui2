@@ -1,6 +1,6 @@
 use crate::state::AppState;
 use tauri::State;
-use common::proto::komp_ac::search::{ColumnConstraint, LinkedConstraint, ChildConstraint};
+use common::proto::kompress::search::{ColumnConstraint, LinkedConstraint, ChildConstraint};
 
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -15,7 +15,7 @@ pub(crate) fn field_constraints(fields: &[SearchFieldInput]) -> (Vec<ColumnConst
     for field in fields {
         match field {
             SearchFieldInput::Column { column, value, exact } => {
-                if let Some(constraint) = komp_app::picker_query::search_field_constraint(column, value, *exact) {
+                if let Some(constraint) = kompress_app::picker_query::search_field_constraint(column, value, *exact) {
                     must.push(constraint);
                 }
             }
@@ -32,7 +32,7 @@ pub(crate) fn field_constraints(fields: &[SearchFieldInput]) -> (Vec<ColumnConst
 }
 
 pub(crate) fn search_response_json(
-    response: common::proto::komp_ac::search::SearchResponse,
+    response: common::proto::kompress::search::SearchResponse,
 ) -> Result<serde_json::Value, String> {
     let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
     if let Some(hits) = value
@@ -106,7 +106,7 @@ pub async fn search_table(
         super::accounting::normalize_account_number(text_query)?
     } else { text_query };
     let response = client
-        .search_table(common::proto::komp_ac::search2::Search2Request {
+        .search_table(common::proto::kompress::search2::Search2Request {
             profile_name,
             table_name,
             column_filters: vec![],
@@ -158,12 +158,12 @@ pub async fn search_table_by_column(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let response = client
-        .search_table(common::proto::komp_ac::search2::Search2Request {
+        .search_table(common::proto::kompress::search2::Search2Request {
             profile_name,
             table_name,
-            column_filters: vec![common::proto::komp_ac::search2::ColumnFilter {
+            column_filters: vec![common::proto::kompress::search2::ColumnFilter {
                 column_name,
-                filter_type: common::proto::komp_ac::search2::FilterType::Equals as i32,
+                filter_type: common::proto::kompress::search2::FilterType::Equals as i32,
                 value,
                 value2: None,
             }],
@@ -208,9 +208,9 @@ pub async fn search_versions(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let scope = match version_scope {
-        1 => common::proto::komp_ac::search::SearchVersionScope::SavedVersions,
-        2 => common::proto::komp_ac::search::SearchVersionScope::All,
-        _ => common::proto::komp_ac::search::SearchVersionScope::Current,
+        1 => common::proto::kompress::search::SearchVersionScope::SavedVersions,
+        2 => common::proto::kompress::search::SearchVersionScope::All,
+        _ => common::proto::kompress::search::SearchVersionScope::Current,
     };
     let resp = client
         .search_versions(profile_name, table_name, free_query, limit, offset, scope)
@@ -268,7 +268,7 @@ pub async fn search_journals_page(
     page_size: i32,
     page_token: String,
 ) -> Result<serde_json::Value, String> {
-    use common::proto::komp_ac::accounting::{JournalStatusFilter, SearchJournalsRequest};
+    use common::proto::kompress::accounting::{JournalStatusFilter, SearchJournalsRequest};
     let status = match status.as_str() {
         "all" => JournalStatusFilter::Unspecified,
         "open" => JournalStatusFilter::Open,
@@ -322,15 +322,15 @@ pub async fn search_companies(
     query: String,
 ) -> Result<serde_json::Value, String> {
     use common::company_registry::merge_suggestions;
-    use common::proto::komp_ac::companies::{ListCompanySourcesRequest, SearchCompaniesResponse};
+    use common::proto::kompress::companies::{ListCompanySourcesRequest, SearchCompaniesResponse};
     use std::time::Duration;
     let mut client = {
         let guard = crate::state::lock_state(&state.grpc, "connection")?;
         guard.as_ref().ok_or("not connected")?.clone()
     };
     let directories = match directory {
-        Some(directory) => vec![common::proto::komp_ac::companies::CompanyDirectory::try_from(directory)
-            .ok().filter(|directory| *directory != common::proto::komp_ac::companies::CompanyDirectory::Unspecified)
+        Some(directory) => vec![common::proto::kompress::companies::CompanyDirectory::try_from(directory)
+            .ok().filter(|directory| *directory != common::proto::kompress::companies::CompanyDirectory::Unspecified)
             .ok_or("Invalid company directory")?],
         None => tokio::time::timeout(Duration::from_secs(10), client.list_company_sources(ListCompanySourcesRequest {
             profile_name: profile_name.clone(),
@@ -380,11 +380,11 @@ pub async fn search_companies(
 async fn search_company_directory(
     mut client: crate::grpc::GrpcClient,
     profile_name: String,
-    directory: common::proto::komp_ac::companies::CompanyDirectory,
+    directory: common::proto::kompress::companies::CompanyDirectory,
     query: String,
-) -> Result<common::proto::komp_ac::companies::SearchCompaniesResponse, String> {
+) -> Result<common::proto::kompress::companies::SearchCompaniesResponse, String> {
     use common::company_registry::{RegistryClient, merge_suggestions, validate_key};
-    use common::proto::komp_ac::companies::{
+    use common::proto::kompress::companies::{
         CompanyDirectory, RegistryLookup, SearchCompaniesRequest, SearchCompaniesResponse,
     };
     use std::time::Duration;
@@ -449,9 +449,9 @@ pub async fn select_company(
     profile_name: String,
     source: i32,
     id: String,
-    preview: common::proto::komp_ac::companies::CompanyDetails,
+    preview: common::proto::kompress::companies::CompanyDetails,
 ) -> Result<serde_json::Value, String> {
-    use common::proto::komp_ac::companies::{CompanyDirectory, CompanyKey, SelectCompanyRequest};
+    use common::proto::kompress::companies::{CompanyDirectory, CompanyKey, SelectCompanyRequest};
     let key = CompanyKey { source, id };
     let directory = CompanyDirectory::from_source(common::company_registry::validate_key(&key)?)
         .ok_or("Invalid company source")?;
@@ -501,8 +501,8 @@ mod filter_tests {
         assert_eq!(must.len(), 2);
         assert_eq!(must[0].column, "code");
         assert_eq!(must[0].query, "A");
-        assert_eq!(must[0].mode, common::proto::komp_ac::search::MatchMode::Exact as i32);
-        assert_eq!(must[1].mode, common::proto::komp_ac::search::MatchMode::Fuzzy as i32);
+        assert_eq!(must[0].mode, common::proto::kompress::search::MatchMode::Exact as i32);
+        assert_eq!(must[1].mode, common::proto::kompress::search::MatchMode::Fuzzy as i32);
         assert_eq!(linked.len(), 1);
         assert_eq!(linked[0].link_column, "customer");
         assert_eq!(linked[0].query, "Alice");

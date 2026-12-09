@@ -6,7 +6,7 @@ pub async fn create_profile(
     state: State<'_, AppState>,
     profile_name: String,
     accounting_currency: Option<String>,
-) -> Result<common::proto::komp_ac::table_definition::CreateProfileResponse, String> {
+) -> Result<common::proto::kompress::table_definition::CreateProfileResponse, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -17,7 +17,7 @@ pub async fn create_profile(
     client.auth_token = token;
     client
         .create_profile(
-            common::proto::komp_ac::table_definition::CreateProfileRequest {
+            common::proto::kompress::table_definition::CreateProfileRequest {
                 profile_name,
                 accounting_currency,
             },

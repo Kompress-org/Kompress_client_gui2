@@ -903,7 +903,7 @@ dependencies = [
  "image",
  "isocountry",
  "jiff",
- "komp-app",
+ "kompress-app",
  "lzma-rust2",
  "nucleo",
  "phonenumber",
@@ -3483,7 +3483,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "komp-app"
+name = "kompress-app"
 version = "0.8.71"
 dependencies = [
  "anyhow",

@@ -4,7 +4,7 @@ import { blueprintTableDependencies, blueprintTableLinks, blueprintTableStatus }
 
 const table = (name: string, columns: any[] = [], extra = {}): any => ({ name, columns, ...extra });
 const blueprint = (tables: any[]) => ({
-  format: "komp-ac-profile-blueprint", version: 5, source_profile: "source",
+  format: "kompress-profile-blueprint", version: 5, source_profile: "source",
   profile: { description: null, is_active: true }, modules: [], module_tables: [], reports: [], tables,
 });
 
@@ -23,7 +23,7 @@ test("dependencies use declared links and families, omitting self and available 
 });
 
 test("a table created from a blueprint is complete on return, including an adjusted name", () => {
-  const source = { blueprint: blueprint([table("notes", [])]), filePath: "notes.komp-ac-profile.json", target: "billing", returnTo: "/profile-settings",
+  const source = { blueprint: blueprint([table("notes", [])]), filePath: "notes.kompress-profile.json", target: "billing", returnTo: "/profile-settings",
     created: { 0: { name: "my_notes", profile: "billing", global: false } } };
   assert.deepEqual(blueprintTableStatus(source, 0, "billing").existing, source.created[0]);
   assert.deepEqual(blueprintTableStatus(source, 0, "billing", [source.created[0]]).existing, source.created[0]);

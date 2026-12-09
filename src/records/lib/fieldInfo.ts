@@ -89,7 +89,7 @@ const SUMMARY_INPUTS_SHOWN = 4;
 
 /**
  * What the one-line summary says about a column's script: the one-line formula
- * preview from `komp_app`, else the author's description, else the columns it
+ * preview from `kompress_app`, else the author's description, else the columns it
  * reads.
  */
 function scriptSummaryText(script: ColumnInfo["script"]): Pick<FieldSummaryInfo, "descriptionText" | "formulaPreview"> {
@@ -334,7 +334,7 @@ export type FieldEditabilityKind = "editable" | "auto-editable" | "read-only" | 
 /** What the inspector card shows about a column beyond its tag. */
 export type FieldDetails = {
   editability: FieldEditabilityKind;
-  /** `readableFormula` is the script as readable math, when `komp_app` provided one. */
+  /** `readableFormula` is the script as readable math, when `kompress_app` provided one. */
   script?: { script: string; readableFormula?: string; description: string; clientEvaluable: boolean; overridable: boolean };
   link?: { table: string; mode: LinkMode };
   /** Link columns: the formula calculating the target table's primary display column, when computed. */
@@ -521,7 +521,7 @@ function columnCarrySummary(rule: ColumnCarryRule): string {
 /**
  * What a new row on this table puts in the column. The page's live carry rules
  * win when given, since the user may change them while the table is open;
- * otherwise `komp_app`'s column description says.
+ * otherwise `kompress_app`'s column description says.
  */
 export function carryRuleSummary(field: FieldDefinition, carry?: EffectiveCarryRules | null): string | null {
   if (!carry) return field.columnInfo?.carry ? columnCarrySummary(field.columnInfo.carry) : null;

@@ -1,9 +1,9 @@
 use common::field_type::{ExchangeRatesField, FieldType, RateMode};
 use crate::state::AppState;
-use common::proto::komp_ac::table_structure::{
+use common::proto::kompress::table_structure::{
     GetTableImportDescriptorResponse, ImportFieldDescriptor,
 };
-use common::proto::komp_ac::tables_data::{import_link_match::By, ImportLinkMatch as ProtoLinkMatch, ImportReferenceMatch, TableDataImportRow};
+use common::proto::kompress::tables_data::{import_link_match::By, ImportLinkMatch as ProtoLinkMatch, ImportReferenceMatch, TableDataImportRow};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::{
@@ -73,8 +73,8 @@ struct ImportRowReference {
     column: String,
 }
 
-impl From<common::proto::komp_ac::tables_data::ImportRowReference> for ImportRowReference {
-    fn from(row: common::proto::komp_ac::tables_data::ImportRowReference) -> Self {
+impl From<common::proto::kompress::tables_data::ImportRowReference> for ImportRowReference {
+    fn from(row: common::proto::kompress::tables_data::ImportRowReference) -> Self {
         Self { profile_name: row.profile_name, table: row.table, row_id: row.row_id.to_string(), label: row.label, column: row.column }
     }
 }
@@ -398,10 +398,10 @@ struct PreparedImport {
     empty_columns: Vec<String>,
     missing_required: Vec<String>,
     fields: HashMap<String, ImportFieldDescriptor>,
-    cell_kinds: HashMap<String, common::proto::komp_ac::common::CellKind>,
+    cell_kinds: HashMap<String, common::proto::kompress::common::CellKind>,
     field_types: HashMap<String, String>,
     currencies: HashMap<String, String>,
-    money_columns: HashMap<String, common::proto::komp_ac::table_structure::TableColumn>,
+    money_columns: HashMap<String, common::proto::kompress::table_structure::TableColumn>,
     row_currencies: Vec<HashMap<String, String>>,
     link_matches: Vec<ProtoLinkMatch>,
     reference_match: ImportReferenceMatch,
@@ -455,7 +455,7 @@ pub async fn inspect_import_csv(
                 .is_some_and(common::money_layout::is_editable_currency),
             sortable: schema.columns.iter().find(|column| column.name == field.name)
                 .and_then(|column| {
-                    let cell_kind = common::proto::komp_ac::common::CellKind::try_from(column.cell_kind).ok()?;
+                    let cell_kind = common::proto::kompress::common::CellKind::try_from(column.cell_kind).ok()?;
                     let field_type = FieldType::parse(&column.field_type).ok()?;
                     sort_kind(field, cell_kind, &field_type)
                 }).is_some(),
@@ -771,10 +771,10 @@ enum SortKind {
 
 fn sort_kind(
     field: &ImportFieldDescriptor,
-    cell_kind: common::proto::komp_ac::common::CellKind,
+    cell_kind: common::proto::kompress::common::CellKind,
     field_type: &FieldType,
 ) -> Option<SortKind> {
-    use common::proto::komp_ac::common::CellKind;
+    use common::proto::kompress::common::CellKind;
     if !field.writable || field.link.is_some() || field.module_reference {
         return None;
     }
@@ -902,13 +902,13 @@ async fn prepare_import(
 fn prepare_import_rows(
     source: ImportSource,
     descriptor: GetTableImportDescriptorResponse,
-    schema: common::proto::komp_ac::table_structure::TableStructureResponse,
+    schema: common::proto::kompress::table_structure::TableStructureResponse,
     date_format: ImportDateFormat,
     mappings: &[ImportMapping],
     row_order: ImportRowOrder,
 ) -> Result<PreparedImport, String> {
     let table_name = descriptor.table_name.clone();
-    let cell_kinds = schema.columns.iter().map(|column| common::proto::komp_ac::common::CellKind::try_from(column.cell_kind).map(|kind| (column.name.clone(), kind)).map_err(|error| error.to_string())).collect::<Result<HashMap<_, _>, _>>()?;
+    let cell_kinds = schema.columns.iter().map(|column| common::proto::kompress::common::CellKind::try_from(column.cell_kind).map(|kind| (column.name.clone(), kind)).map_err(|error| error.to_string())).collect::<Result<HashMap<_, _>, _>>()?;
     let field_types: HashMap<String, String> = schema.columns.iter().map(|column| (column.name.clone(), column.field_type.clone())).collect();
     let money_columns = schema.columns.iter().filter(|column| !column.currency_column.is_empty()).map(|column| (column.name.clone(), column.clone())).collect();
     let currencies = schema.columns.into_iter().map(|column| (column.name, column.currency)).collect();
@@ -995,7 +995,7 @@ fn prepare_import_rows(
             }
             link_matches.push(ProtoLinkMatch {
                 link_column: field.name.clone(),
-                by: Some(By::DisplayValue(common::proto::komp_ac::common::Empty {})),
+                by: Some(By::DisplayValue(common::proto::kompress::common::Empty {})),
             });
         }
         if let Some(LinkMatch::Column { column }) = &mapping.link_match {
@@ -1149,14 +1149,14 @@ async fn resolve_import_currencies(
     profile: &str,
     prepared: &mut PreparedImport,
 ) -> Result<(), ImportValidationError> {
-    let mut cache = komp_app::import_export::SourceCurrencyCache::new();
+    let mut cache = kompress_app::import_export::SourceCurrencyCache::new();
     prepared.row_currencies.clear();
     for (row_index, row) in prepared.rows.iter().enumerate() {
         let value = |name: &str| prepared.columns.iter().position(|column| column == name)
             .and_then(|index| row.get(index)).map(String::as_str).unwrap_or("");
         let mut currencies = HashMap::new();
         for (amount, money) in &prepared.money_columns {
-            if money.currency_fill != common::proto::komp_ac::common::CurrencyFill::LockedToSource as i32
+            if money.currency_fill != common::proto::kompress::common::CurrencyFill::LockedToSource as i32
                 || value(amount).trim().is_empty() { continue; }
             let source = &money.currency_source_link;
             let field = prepared.fields.get(source);
@@ -1170,7 +1170,7 @@ async fn resolve_import_currencies(
                 }
             });
             let matched_by_label = prepared.link_matches.iter().any(|link| &link.link_column == source);
-            let currency = komp_app::import_export::resolve_source_currency(
+            let currency = kompress_app::import_export::resolve_source_currency(
                 client, &mut cache, profile, &prepared.table_name, &money.currency_column,
                 amount, source, value(source), account_number, matched_by_label,
             ).await.map_err(|error| ImportValidationError {
@@ -1238,7 +1238,7 @@ fn convert_import_rows(
                     } else { raw };
                     let column_kind = *prepared.cell_kinds.get(column)
                         .ok_or_else(|| (row_index, column.clone(), "Missing column cell kind".to_string()))?;
-                    if column_kind == common::proto::komp_ac::common::CellKind::Unspecified {
+                    if column_kind == common::proto::kompress::common::CellKind::Unspecified {
                         return Err((row_index, column.clone(), "Column cell kind is unspecified".to_string()));
                     }
                     // An account id stays the file's text: accounting resolves
@@ -1263,7 +1263,7 @@ fn convert_import_rows(
                         column_kind,
                         &field_type,
                         if let Some(money) = prepared.money_columns.get(column) {
-                            if money.currency_fill == common::proto::komp_ac::common::CurrencyFill::LockedToSource as i32 {
+                            if money.currency_fill == common::proto::kompress::common::CurrencyFill::LockedToSource as i32 {
                                 prepared.row_currencies.get(row_index).and_then(|currencies| currencies.get(column)).map(String::as_str).unwrap_or("")
                             } else {
                                 prepared.columns.iter().position(|name| name == &money.currency_column)
@@ -1319,7 +1319,7 @@ async fn run_import_job(
     };
     let mut staged = 0usize;
     for chunk in rows.chunks(IMPORT_CHUNK_SIZE) {
-        let request = common::proto::komp_ac::tables_data::StageTableDataImportRequest {
+        let request = common::proto::kompress::tables_data::StageTableDataImportRequest {
             import_id: import_id.clone(),
             table_name: table_name.clone(),
             rows: chunk.to_vec(),
@@ -1524,7 +1524,7 @@ mod tests {
         PreparedImport {
             table_name: "products".to_string(),
             table_revision: 1,
-            cell_kinds: HashMap::from([(name.clone(), common::proto::komp_ac::common::CellKind::Link)]),
+            cell_kinds: HashMap::from([(name.clone(), common::proto::kompress::common::CellKind::Link)]),
             currencies: HashMap::new(),
             money_columns: HashMap::new(),
             row_currencies: Vec::new(),
@@ -1541,14 +1541,14 @@ mod tests {
                     name: name.clone(),
                     storage_type: "BIGINT".to_string(),
                     logical_type: "link(categories)".to_string(),
-                    accepted_kinds: vec![common::proto::komp_ac::common::CellKind::Link as i32, common::proto::komp_ac::common::CellKind::Text as i32],
+                    accepted_kinds: vec![common::proto::kompress::common::CellKind::Link as i32, common::proto::kompress::common::CellKind::Text as i32],
                     link: Some(Default::default()),
                     ..Default::default()
                 },
             )]),
             link_matches: display.then_some(ProtoLinkMatch {
                 link_column: name,
-                by: Some(By::DisplayValue(common::proto::komp_ac::common::Empty {})),
+                by: Some(By::DisplayValue(common::proto::kompress::common::Empty {})),
             }).into_iter().collect(),
             reference_match: ImportReferenceMatch::Key,
             projection_verification_columns: HashSet::new(),
@@ -1563,29 +1563,29 @@ mod tests {
         prepared.csv_rows = vec![2, 3];
         prepared.link_matches.clear();
         prepared.fields = ["amount", "currency"].into_iter().map(|name| (name.into(), ImportFieldDescriptor {
-            name: name.into(), accepted_kinds: vec![common::proto::komp_ac::common::CellKind::Money as i32, common::proto::komp_ac::common::CellKind::Text as i32],
+            name: name.into(), accepted_kinds: vec![common::proto::kompress::common::CellKind::Money as i32, common::proto::kompress::common::CellKind::Text as i32],
             ..Default::default()
         })).collect();
         prepared.field_types = HashMap::from([("amount".into(), "money".into()), ("currency".into(), "currency".into())]);
-        prepared.cell_kinds = HashMap::from([("amount".into(), common::proto::komp_ac::common::CellKind::Money), ("currency".into(), common::proto::komp_ac::common::CellKind::Text)]);
-        prepared.money_columns.insert("amount".into(), common::proto::komp_ac::table_structure::TableColumn {
+        prepared.cell_kinds = HashMap::from([("amount".into(), common::proto::kompress::common::CellKind::Money), ("currency".into(), common::proto::kompress::common::CellKind::Text)]);
+        prepared.money_columns.insert("amount".into(), common::proto::kompress::table_structure::TableColumn {
             currency_column: "currency".into(), ..Default::default()
         });
         let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.problem.title));
         for (row, currency) in rows.iter().zip(["EUR", "CZK"]) {
-            let Some(common::proto::komp_ac::common::cell_value::Kind::Money(money)) = &row.data["amount"].kind else { panic!("money expected") };
+            let Some(common::proto::kompress::common::cell_value::Kind::Money(money)) = &row.data["amount"].kind else { panic!("money expected") };
             assert_eq!(money.currency, currency);
         }
-        prepared.money_columns.get_mut("amount").unwrap().currency_fill = common::proto::komp_ac::common::CurrencyFill::LockedToSource as i32;
+        prepared.money_columns.get_mut("amount").unwrap().currency_fill = common::proto::kompress::common::CurrencyFill::LockedToSource as i32;
         prepared.row_currencies = vec![HashMap::from([("amount".into(), "JPY".into())]); 2];
         let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.problem.title));
-        let Some(common::proto::komp_ac::common::cell_value::Kind::Money(money)) = &rows[0].data["amount"].kind else { panic!("money expected") };
+        let Some(common::proto::kompress::common::cell_value::Kind::Money(money)) = &rows[0].data["amount"].kind else { panic!("money expected") };
         assert_eq!(money.currency, "JPY");
     }
 
     #[test]
     fn imported_dates_use_selected_format_before_typed_conversion() {
-        use common::proto::komp_ac::common::{CellKind, cell_value::Kind};
+        use common::proto::kompress::common::{CellKind, cell_value::Kind};
         for (writable, storage_type) in [(true, "DATE"), (true, "TEXT"), (false, "DATE")] {
             let mut prepared = link_import("09-01-17", false);
             let field = prepared.fields.get_mut("category").unwrap();
@@ -1702,7 +1702,7 @@ mod tests {
                     .unwrap_or_else(|error| panic!("{}", error.problem.title));
                 assert_eq!(
                     rows[0].data["category"],
-                    komp_app::value::convert_input_value("", common::proto::komp_ac::common::CellKind::Integer, &FieldType::BigInt, "", "category").unwrap()
+                    kompress_app::value::convert_input_value("", common::proto::kompress::common::CellKind::Integer, &FieldType::BigInt, "", "category").unwrap()
                 );
             }
         }
@@ -1714,7 +1714,7 @@ mod tests {
 
         assert_eq!(rows[0].link_matches, [ProtoLinkMatch {
             link_column: "category".into(),
-            by: Some(By::DisplayValue(common::proto::komp_ac::common::Empty {})),
+            by: Some(By::DisplayValue(common::proto::kompress::common::Empty {})),
         }]);
         assert_eq!(format!("{:?}", rows[0].data["category"].kind), "Some(Text(\"100\"))");
         let rows = convert_import_rows(&link_import("100", false)).unwrap();
@@ -1752,7 +1752,7 @@ mod tests {
             field.link = None;
             field.module_reference = true;
             prepared.field_types.insert("category".into(), "account".into());
-            prepared.cell_kinds.insert("category".into(), common::proto::komp_ac::common::CellKind::Text);
+            prepared.cell_kinds.insert("category".into(), common::proto::kompress::common::CellKind::Text);
 
             let rows =
                 convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.problem.title));
@@ -1761,7 +1761,7 @@ mod tests {
             assert_eq!(rows[0].reference_match, ImportReferenceMatch::Key as i32);
             assert_eq!(
                 rows[0].data["category"],
-                komp_app::value::convert_input_value(account, common::proto::komp_ac::common::CellKind::Text, &FieldType::Text, "", "category").unwrap()
+                kompress_app::value::convert_input_value(account, common::proto::kompress::common::CellKind::Text, &FieldType::Text, "", "category").unwrap()
             );
         }
     }
@@ -1774,14 +1774,14 @@ mod tests {
         field.logical_type = "account".to_string();
         field.link = None;
         prepared.field_types.insert("category".into(), "account".into());
-        prepared.cell_kinds.insert("category".into(), common::proto::komp_ac::common::CellKind::Text);
+        prepared.cell_kinds.insert("category".into(), common::proto::kompress::common::CellKind::Text);
 
         let rows =
             convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.problem.title));
 
         assert_eq!(
             rows[0].data["category"],
-            komp_app::value::convert_input_value("311402", common::proto::komp_ac::common::CellKind::Text, &FieldType::Text, "", "category").unwrap()
+            kompress_app::value::convert_input_value("311402", common::proto::kompress::common::CellKind::Text, &FieldType::Text, "", "category").unwrap()
         );
     }
 
@@ -1793,9 +1793,9 @@ mod tests {
         field.logical_type = "account".into();
         field.link = None;
         field.module_reference = true;
-        field.accepted_kinds = vec![common::proto::komp_ac::common::CellKind::Text as i32];
+        field.accepted_kinds = vec![common::proto::kompress::common::CellKind::Text as i32];
         prepared.field_types.insert("category".into(), "account".into());
-        prepared.cell_kinds.insert("category".into(), common::proto::komp_ac::common::CellKind::Text);
+        prepared.cell_kinds.insert("category".into(), common::proto::kompress::common::CellKind::Text);
         prepared.reference_match = ImportReferenceMatch::Id;
 
         // Accounting reads the id from the text, for a linked account too.
@@ -1843,7 +1843,7 @@ mod tests {
             },
         )]);
         prepared.field_types = HashMap::from([(name.clone(), "text".to_string())]);
-        prepared.cell_kinds = HashMap::from([(name.clone(), common::proto::komp_ac::common::CellKind::Text)]);
+        prepared.cell_kinds = HashMap::from([(name.clone(), common::proto::kompress::common::CellKind::Text)]);
         prepared.projection_verification_columns = HashSet::from([name.clone()]);
 
         let rows = convert_import_rows(&prepared).unwrap();

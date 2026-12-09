@@ -1,6 +1,6 @@
 # client-gui2
 
-Tauri 2 + shadcn/ui port of `komp_ac/client-gui` (Slint).
+Tauri 2 + shadcn/ui port of `kompress/client-gui` (Slint).
 
 ## Linked values
 
@@ -20,7 +20,7 @@ owning row revision and the selected target version when accepting an update.
 
 ## Stack
 
-- **Backend:** Rust (`src-tauri/`) – reuses `komp_ac/common` protos, same gRPC surface as `client-gui/src/services/grpc_client.rs:1` (tonic Channel, Bearer auth, all table/validation/rates/analytics services). No Slint dependency.
+- **Backend:** Rust (`src-tauri/`) – reuses `kompress/common` protos, same gRPC surface as `client-gui/src/services/grpc_client.rs:1` (tonic Channel, Bearer auth, all table/validation/rates/analytics services). No Slint dependency.
 - **Frontend:** Vite + React 19 + TypeScript + Tailwind + shadcn/ui (Radix). Full shadcn catalog (Button, Card, Badge, Dialog, Table, Tabs, Command, etc.) vs `shadcn-slint` 11 components.
 - **IPC:** `tauri::command` / `invoke` – Slint `gui/app.slint:31` AppWindow callbacks become `src/api/tauri.ts` functions.
 - **State:** Zustand stores (`src/stores/app.ts`) replace `AppWindow` properties (auth, connection, workspace, UI).
@@ -72,11 +72,11 @@ and launches `src-tauri/target/debug/client-gui2`, so saved authentication canno
 leak between specs or affect the signed-in desktop profile. The suite does not
 rebuild the app; prepare a binary containing the changes you want to test before
 running it. Specs live in `e2e/specs`; failure diagnostics are written under
-`/tmp/komp-ac-e2e-logs`. Set `GRPC_ENDPOINT` before running the suite to point
+`/tmp/kompress-e2e-logs`. Set `GRPC_ENDPOINT` before running the suite to point
 authenticated workflows at a disposable backend.
 Unauthenticated tests always run. The backend-backed sign-in test is skipped
-unless all of `KOMP_E2E_GRPC_ENDPOINT`, `KOMP_E2E_USERNAME`, and
-`KOMP_E2E_PASSWORD` are supplied; `GRPC_ENDPOINT` must also point at that same
+unless all of `KOMPRESS_E2E_GRPC_ENDPOINT`, `KOMPRESS_E2E_USERNAME`, and
+`KOMPRESS_E2E_PASSWORD` are supplied; `GRPC_ENDPOINT` must also point at that same
 disposable backend.
 
 For a full SSH-agent sign-in test with the existing
@@ -133,7 +133,7 @@ are pending, and remembered sign-in with the OS credential store.
 
 Native regression tests added for this change (not run here):
 
-- `komp-app`: `startup_uses_default_then_recent_then_only_saved_server`.
+- `kompress-app`: `startup_uses_default_then_recent_then_only_saved_server`.
 - `client-gui2` connection management: `default_discovery_checks_both_loopback_families`,
   `explicit_addresses_do_not_fall_back_to_another_server`, and
   `local_address_fallback_preserves_identity_and_respects_managed_addresses`.

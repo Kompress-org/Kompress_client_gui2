@@ -1,5 +1,5 @@
-use common::proto::komp_ac::common::CurrencyConversionOptions;
-use common::proto::komp_ac::pricing::{self as api, pricing_client::PricingClient};
+use common::proto::kompress::common::CurrencyConversionOptions;
+use common::proto::kompress::pricing::{self as api, pricing_client::PricingClient};
 use serde::Deserialize;
 use tauri::State;
 
@@ -169,7 +169,7 @@ pub async fn get_pricing_setup(
 ) -> Result<serde_json::Value, String> {
     let client = client(&state)?;
     let mut pricing = PricingClient::new(client.channel.clone());
-    let request = komp_app::transport::authenticated_request(
+    let request = kompress_app::transport::authenticated_request(
         client.auth_token.as_deref(),
         api::GetPricingSetupRequest {
             profile_name,
@@ -193,7 +193,7 @@ pub async fn create_pricing_tables(
 ) -> Result<serde_json::Value, String> {
     let client = client(&state)?;
     let mut pricing = PricingClient::new(client.channel.clone());
-    let request = komp_app::transport::authenticated_request(
+    let request = kompress_app::transport::authenticated_request(
         client.auth_token.as_deref(),
         api::CreatePricingTablesRequest {
             profile_name: payload.profile_name,
@@ -239,7 +239,7 @@ pub async fn preview_pricing(
         })
         .collect::<Result<Vec<_>, String>>()?;
     let mut pricing = PricingClient::new(client.channel.clone());
-    let request = komp_app::transport::authenticated_request(
+    let request = kompress_app::transport::authenticated_request(
         client.auth_token.as_deref(),
         api::PreviewPricingRequest {
             profile_name: row.profile_name,
@@ -272,7 +272,7 @@ pub async fn get_pricing_history(
 ) -> Result<serde_json::Value, String> {
     let client = client(&state)?;
     let mut pricing = PricingClient::new(client.channel.clone());
-    let request = komp_app::transport::authenticated_request(
+    let request = kompress_app::transport::authenticated_request(
         client.auth_token.as_deref(),
         api::GetPricingHistoryRequest {
             profile_name,
@@ -309,7 +309,7 @@ mod tests {
                 outcome: api::PricingOutcome::Suggested as i32,
                 missing_column_ids: vec![9007199254740993],
                 fingerprint: "a".repeat(64),
-                suggested_price: Some(common::proto::komp_ac::common::Money {
+                suggested_price: Some(common::proto::kompress::common::Money {
                     amount: "123456789012345678.123456789".into(),
                     currency: "KWD".into(),
                 }),

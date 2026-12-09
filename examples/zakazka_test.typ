@@ -1,4 +1,4 @@
-#let komp_ac_fields = (
+#let kompress_fields = (
   "C.Zakazky",
   "Uctovnictvo.C.Faktury",
   "Uctovnictvo.Datum",
@@ -38,7 +38,7 @@
   if result == none { "" } else { str(result) }
 }
 
-#let komp_ac_render(data) = {
+#let kompress_render(data) = {
   let items = data.at("TOVAR", default: ())
   set page(paper: "a4", margin: 15mm)
   set text(size: 9pt)

@@ -8,7 +8,7 @@ import { cn } from "@/shared/utils/utils";
 export type HintId = string | readonly (string | false | null | undefined)[];
 
 type HintProps = {
-  /** Message(s) from `komp-app/locales/<lang>/hints.ftl`. */
+  /** Message(s) from `kompress-app/locales/<lang>/hints.ftl`. */
   id: HintId;
   args?: TranslationArgs;
   className?: string;

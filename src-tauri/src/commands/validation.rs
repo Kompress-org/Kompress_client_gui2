@@ -38,7 +38,7 @@ pub async fn update_field_validation(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let field_validation: common::proto::komp_ac::table_validation::FieldValidation =
+    let field_validation: common::proto::kompress::table_validation::FieldValidation =
         serde_json::from_value(validation).map_err(crate::commands::command_error)?;
     let resp = client
         .update_field_validation(profile_name, table_name, data_key, field_validation)
@@ -60,7 +60,7 @@ pub async fn upsert_rule(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::komp_ac::table_validation::UpsertValidationRuleRequest =
+    let req: common::proto::kompress::table_validation::UpsertValidationRuleRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     let resp = client
         .upsert_validation_rule(req)
@@ -82,7 +82,7 @@ pub async fn upsert_set(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::komp_ac::table_validation::UpsertValidationSetRequest =
+    let req: common::proto::kompress::table_validation::UpsertValidationSetRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     let resp = client
         .upsert_validation_set(req)
@@ -104,7 +104,7 @@ pub async fn apply_set(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::komp_ac::table_validation::ApplyValidationSetRequest =
+    let req: common::proto::kompress::table_validation::ApplyValidationSetRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     let resp = client
         .apply_validation_set(req)

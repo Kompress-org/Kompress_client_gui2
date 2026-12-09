@@ -1,8 +1,8 @@
 //! Holds the UI guide for the GUI. The webview only reports route, profile, table and
 //! the state of its keyboard dispatcher.
 use crate::state::{AppState, lock_state};
-use komp_app::ui_guide::{GuidePublisher, GuideSession, GuideTask};
-use komp_app::ui_guide_gui::{GuiGuideInputs, GuiNavItem, GuiScreen, GuiSurface};
+use kompress_app::ui_guide::{GuidePublisher, GuideSession, GuideTask};
+use kompress_app::ui_guide_gui::{GuiGuideInputs, GuiNavItem, GuiScreen, GuiSurface};
 use std::sync::RwLock;
 use ui_guide::types::ClientKind;
 
@@ -29,7 +29,7 @@ pub struct GuiGuideState {
 
 impl GuiGuideState {
     pub fn in_process_host(&self) -> std::sync::Arc<dyn ui_guide::GuideHost> {
-        komp_app::ui_guide::in_process_host(self.publisher.clone())
+        kompress_app::ui_guide::in_process_host(self.publisher.clone())
     }
 
     pub fn current_snapshot(&self) -> Option<ui_guide::snapshot::UiSnapshot> {
@@ -92,7 +92,7 @@ pub fn start() -> GuiGuideState {
     // Tauri's setup hook runs outside its async runtime, and the listener needs it.
     let runtime = tauri::async_runtime::handle();
     let _entered = runtime.inner().enter();
-    let task = komp_app::ui_guide::start(&inputs.config, ClientKind::Gui, publisher.clone());
+    let task = kompress_app::ui_guide::start(&inputs.config, ClientKind::Gui, publisher.clone());
     GuiGuideState {
         publisher,
         inputs: RwLock::new(inputs),

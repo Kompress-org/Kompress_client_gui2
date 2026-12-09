@@ -172,7 +172,7 @@ export const webKitWebDriverService: WebdriverIO.ServiceInstance = {
   async onWorkerStart(cid, capability) {
     if (!xvfb) throw new SevereServiceError("Xvfb has not been started");
     const worker: WorkerState = {
-      stateRoot: mkdtempSync(join(tmpdir(), "komp-ac-e2e-")),
+      stateRoot: mkdtempSync(join(tmpdir(), "kompress-e2e-")),
     };
     workers.set(cid, worker);
 

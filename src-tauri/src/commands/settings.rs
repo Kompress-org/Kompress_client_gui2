@@ -1,5 +1,5 @@
-use komp_app::transport::DEFAULT_GRPC_ENDPOINT;
-use komp_app::gui_keymap::{self, Keymap, Preset};
+use kompress_app::transport::DEFAULT_GRPC_ENDPOINT;
+use kompress_app::gui_keymap::{self, Keymap, Preset};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
@@ -172,7 +172,7 @@ fn validate_language(value: String, path: &str) -> Result<String, String> {
 }
 
 fn validate_endpoint(value: &str) -> Result<String, String> {
-    komp_app::transport::normalize_endpoint(value)
+    kompress_app::transport::normalize_endpoint(value)
         .map_err(|error| format!("Invalid config setting 'connection.grpc_endpoint': {error:#}."))
 }
 
@@ -370,7 +370,7 @@ fn record_form_profile(
     doc: &DocumentMut,
     preset: BuiltinCanvasKeybindingPreset,
 ) -> Result<CanvasKeybindingProfile, String> {
-    let parsed = komp_app::keybindings::parse_config(&doc.to_string()).map_err(command_error)?;
+    let parsed = kompress_app::keybindings::parse_config(&doc.to_string()).map_err(command_error)?;
     if !parsed.issues.is_empty() {
         let issues = parsed.issues.iter().map(ToString::to_string).collect::<Vec<_>>();
         return Err(command_error(issues.join("; ")));
@@ -583,7 +583,7 @@ pub(crate) fn form_navigation_file() -> Result<std::path::PathBuf, String> {
 }
 
 fn valid_navigation_mode(value: &str) -> bool {
-    komp_app::navigation::UnfilteredNavigationMode::parse(value).is_some()
+    kompress_app::navigation::UnfilteredNavigationMode::parse(value).is_some()
 }
 
 #[tauri::command]

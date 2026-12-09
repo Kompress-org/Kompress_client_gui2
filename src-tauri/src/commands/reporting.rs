@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use common::proto::komp_ac::analytics::*;
+use common::proto::kompress::analytics::*;
 use tauri::State;
 
 fn client(state: &AppState) -> Result<crate::grpc::GrpcClient, String> {
@@ -149,12 +149,12 @@ pub async fn delete_report_personal_view(
 pub async fn execute_report_dataset(
     state: State<'_, AppState>,
     request: ExecuteReportDatasetRequest,
-) -> Result<komp_app::analytics::QueryResult, String> {
+) -> Result<kompress_app::analytics::QueryResult, String> {
     let stream = client(&state)?
         .execute_report_dataset(request)
         .await
         .map_err(crate::commands::command_error)?;
-    komp_app::analytics::collect_result(stream)
+    kompress_app::analytics::collect_result(stream)
         .await
         .map_err(crate::commands::command_error)
 }

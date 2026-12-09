@@ -1,4 +1,4 @@
-export const applicationErrorEvent = "komp-ac:application-error";
+export const applicationErrorEvent = "kompress:application-error";
 
 export type ApplicationError = {
   title?: string;

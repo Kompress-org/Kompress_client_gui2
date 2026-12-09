@@ -1,9 +1,9 @@
 use crate::state::AppState;
-use common::proto::komp_ac::{
+use common::proto::kompress::{
     backup::{backup_service_client::BackupServiceClient, CompanyFeed, CompanySyncState, CompanySyncStep}, common::Empty,
     search::SearchIndexOperation, search::search_health_client::SearchHealthClient,
 };
-use komp_app::transport::authenticated_request;
+use kompress_app::transport::authenticated_request;
 use tauri::State;
 
 #[tauri::command]
@@ -61,7 +61,7 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
             }))
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let company_status = |status: common::proto::komp_ac::backup::CompanySyncStatus| -> Result<serde_json::Value, String> {
+    let company_status = |status: common::proto::kompress::backup::CompanySyncStatus| -> Result<serde_json::Value, String> {
         let feeds = status.feeds.into_iter().map(|feed| {
             let kind = match CompanyFeed::try_from(feed.feed) {
                 Ok(CompanyFeed::Rpo) => "rpo",

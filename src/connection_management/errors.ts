@@ -103,7 +103,7 @@ export function parseSshHostKeyMismatch(raw: string): SshHostKeyMismatch | null 
 
 export function isAndroidPlatform(): boolean {
   if (typeof window === "undefined") return false;
-  if ((window as { KompacAndroid?: unknown }).KompacAndroid) return true;
+  if ((window as { KompressAndroid?: unknown }).KompressAndroid) return true;
   const userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent ?? "";
   return /android/i.test(userAgent);
 }

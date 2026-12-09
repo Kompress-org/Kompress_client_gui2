@@ -1,9 +1,9 @@
 use crate::{grpc::GrpcClient, state::{AppState, lock_state}};
 use anyhow::{Context, Result, ensure};
-use common::proto::komp_ac::connection_management::{ClientKind, DeviceSession};
+use common::proto::kompress::connection_management::{ClientKind, DeviceSession};
 #[cfg(test)]
-use komp_app::connection_management::runtime::discovery_endpoints;
-use komp_app::connection_management::{
+use kompress_app::connection_management::runtime::discovery_endpoints;
+use kompress_app::connection_management::{
     Connection, ManagedSession, Registry, Startup, Store,
     model::ServerIdentityChanged,
     runtime::{VerifiedConnection, local_fallback, probe},
@@ -18,13 +18,13 @@ pub struct Manager {
     initialized: bool,
     pub selected: Option<Uuid>,
     pub session: Option<Arc<ManagedSession>>,
-    pub pending_login: Option<komp_app::connection_management::runtime::PendingLogin>,
+    pub pending_login: Option<kompress_app::connection_management::runtime::PendingLogin>,
     verified: Option<VerifiedConnection>,
     discovery_endpoint: Option<String>,
 }
 pub fn store() -> Result<Store> {
     let dir = crate::storage::shared_config_dir()?.join("connection_management");
-    komp_app::ssh_tunnel::configure_storage_dir(dir.clone());
+    kompress_app::ssh_tunnel::configure_storage_dir(dir.clone());
     Ok(Store::new(dir))
 }
 impl Manager {
@@ -165,7 +165,7 @@ pub async fn connect_saved(
         let endpoint = manager
             .discovery_endpoint
             .clone()
-            .unwrap_or_else(|| komp_app::transport::DEFAULT_GRPC_ENDPOINT.into());
+            .unwrap_or_else(|| kompress_app::transport::DEFAULT_GRPC_ENDPOINT.into());
         match VerifiedConnection::discover(store.clone(), &endpoint).await {
             Ok(verified) => {
                 manager.selected = Some(verified.connection.id);
@@ -255,7 +255,7 @@ pub async fn connect_saved(
 #[tauri::command]
 pub async fn detect_local_connection(state: State<'_, AppState>) -> Result<Connection, String> {
     let _manager = state.connections.lock().await;
-    komp_app::connection_management::runtime::detect_local(&store().map_err(error)?)
+    kompress_app::connection_management::runtime::detect_local(&store().map_err(error)?)
         .await
         .map_err(error)
 }
@@ -303,7 +303,7 @@ pub async fn trust_server_identity(
         return Err("Disconnect before trusting a different server".into());
     }
     let store = store().map_err(error)?;
-    komp_app::connection_management::runtime::trust_server_identity(
+    kompress_app::connection_management::runtime::trust_server_identity(
         &store, id, expected, actual, endpoint,
     )
     .await
@@ -314,9 +314,9 @@ pub async fn trust_server_identity(
 pub(crate) fn accept_login(
     state: &AppState,
     manager: &mut Manager,
-    attempt: komp_app::connection_management::runtime::LoginAttempt,
+    attempt: kompress_app::connection_management::runtime::LoginAttempt,
 ) -> Result<LoginReply> {
-    use komp_app::connection_management::runtime::LoginAttempt;
+    use kompress_app::connection_management::runtime::LoginAttempt;
     match attempt {
         LoginAttempt::Complete(session) => Ok(LoginReply::Authenticated {
             session: activate(state, manager, session)?,
@@ -380,7 +380,7 @@ pub async fn save_connection(
 ) -> Result<(), String> {
     let manager = state.connections.lock().await;
     connection.endpoint =
-        komp_app::connection_management::model::normalize_endpoint(&connection.endpoint)
+        kompress_app::connection_management::model::normalize_endpoint(&connection.endpoint)
             .map_err(error)?;
     connection.name = connection.name.trim().to_owned();
     let endpoint = connection.endpoint.clone();
@@ -424,12 +424,12 @@ pub async fn save_connection(
         })
         .map_err(error)?;
     if let Some(previous) = previous_endpoint {
-        if komp_app::ssh_tunnel::is_ssh_endpoint(&previous) {
-            komp_app::ssh_tunnel::invalidate_tunnel(&previous).await;
+        if kompress_app::ssh_tunnel::is_ssh_endpoint(&previous) {
+            kompress_app::ssh_tunnel::invalidate_tunnel(&previous).await;
         }
     }
-    if komp_app::ssh_tunnel::is_ssh_endpoint(&endpoint) {
-        komp_app::ssh_tunnel::invalidate_tunnel(&endpoint).await;
+    if kompress_app::ssh_tunnel::is_ssh_endpoint(&endpoint) {
+        kompress_app::ssh_tunnel::invalidate_tunnel(&endpoint).await;
     }
     Ok(())
 }
@@ -456,7 +456,7 @@ pub async fn remove_connection(state: State<'_, AppState>, id: Uuid) -> Result<(
         let credential_store = store.clone();
         tokio::task::spawn_blocking(move || {
             let _lease = lease;
-            komp_app::connection_management::credentials::forget_all(&credential_store, id, server)
+            kompress_app::connection_management::credentials::forget_all(&credential_store, id, server)
         })
         .await
         .map_err(|_| "Credential cleanup worker failed".to_string())?
@@ -466,13 +466,13 @@ pub async fn remove_connection(state: State<'_, AppState>, id: Uuid) -> Result<(
     if manager.selected == Some(id) {
         manager.selected = None;
     }
-    if komp_app::ssh_tunnel::is_ssh_endpoint(&endpoint) {
+    if kompress_app::ssh_tunnel::is_ssh_endpoint(&endpoint) {
         let clear_target = endpoint.clone();
         let _ = tokio::task::spawn_blocking(move || {
-            let _ = komp_app::ssh_tunnel::clear_tunnel_auth(&clear_target);
+            let _ = kompress_app::ssh_tunnel::clear_tunnel_auth(&clear_target);
         })
         .await;
-        komp_app::ssh_tunnel::invalidate_tunnel(&endpoint).await;
+        kompress_app::ssh_tunnel::invalidate_tunnel(&endpoint).await;
     }
     Ok(())
 }
@@ -553,7 +553,7 @@ pub async fn set_endpoint(state: State<'_, AppState>, endpoint: String) -> Resul
         return Err("Use Connections and devices to switch an authenticated connection".into());
     }
     let endpoint =
-        komp_app::connection_management::model::normalize_endpoint(&endpoint).map_err(error)?;
+        kompress_app::connection_management::model::normalize_endpoint(&endpoint).map_err(error)?;
     let store = store().map_err(error)?;
     let id = store
         .update(|r| {
@@ -628,7 +628,7 @@ pub async fn register(
         let verified = VerifiedConnection::open(store().map_err(error)?, id)
             .await
             .map_err(error)?;
-        let mut auth = komp_app::auth::AuthClient::with_channel(verified.channel.clone())
+        let mut auth = kompress_app::auth::AuthClient::with_channel(verified.channel.clone())
             .await
             .map_err(error)?;
         auth.register(
@@ -722,7 +722,7 @@ pub async fn change_password(
 ) -> Result<(), String> {
     let manager = state.connections.lock().await;
     let session = manager.session.as_ref().ok_or("Sign in first")?;
-    let mut auth = komp_app::auth::AuthClient::with_channel(session.channel.clone())
+    let mut auth = kompress_app::auth::AuthClient::with_channel(session.channel.clone())
         .await
         .map_err(error)?;
     auth.change_password(&session.handle, current, replacement, confirmation)
@@ -818,9 +818,9 @@ pub async fn active_connection(state: State<'_, AppState>) -> Result<Option<Conn
 #[tauri::command]
 pub async fn ssh_tunnel_auth_status(
     endpoint: String,
-) -> Result<komp_app::ssh_tunnel::SshTunnelAuthStatus, String> {
+) -> Result<kompress_app::ssh_tunnel::SshTunnelAuthStatus, String> {
     store().map_err(error)?;
-    tokio::task::spawn_blocking(move || komp_app::ssh_tunnel::tunnel_auth_status(&endpoint))
+    tokio::task::spawn_blocking(move || kompress_app::ssh_tunnel::tunnel_auth_status(&endpoint))
         .await
         .map_err(|_| "SSH tunnel credential worker failed".to_string())?
         .map_err(error)
@@ -829,17 +829,17 @@ pub async fn ssh_tunnel_auth_status(
 #[tauri::command]
 pub async fn save_ssh_tunnel_auth(
     endpoint: String,
-    auth: komp_app::ssh_tunnel::SshTunnelAuth,
-) -> Result<komp_app::ssh_tunnel::SshTunnelAuthStatus, String> {
+    auth: kompress_app::ssh_tunnel::SshTunnelAuth,
+) -> Result<kompress_app::ssh_tunnel::SshTunnelAuthStatus, String> {
     store().map_err(error)?;
     let target = endpoint.clone();
     let status = tokio::task::spawn_blocking(move || {
-        komp_app::ssh_tunnel::save_tunnel_auth(&target, auth)
+        kompress_app::ssh_tunnel::save_tunnel_auth(&target, auth)
     })
     .await
     .map_err(|_| "SSH tunnel credential worker failed".to_string())?
     .map_err(error)?;
-    komp_app::ssh_tunnel::invalidate_tunnel(&endpoint).await;
+    kompress_app::ssh_tunnel::invalidate_tunnel(&endpoint).await;
     Ok(status)
 }
 
@@ -847,11 +847,11 @@ pub async fn save_ssh_tunnel_auth(
 pub async fn clear_ssh_tunnel_auth(endpoint: String) -> Result<(), String> {
     store().map_err(error)?;
     let target = endpoint.clone();
-    tokio::task::spawn_blocking(move || komp_app::ssh_tunnel::clear_tunnel_auth(&target))
+    tokio::task::spawn_blocking(move || kompress_app::ssh_tunnel::clear_tunnel_auth(&target))
         .await
         .map_err(|_| "SSH tunnel credential worker failed".to_string())?
         .map_err(error)?;
-    komp_app::ssh_tunnel::invalidate_tunnel(&endpoint).await;
+    kompress_app::ssh_tunnel::invalidate_tunnel(&endpoint).await;
     Ok(())
 }
 
@@ -864,7 +864,7 @@ pub async fn trust_ssh_host_key(
     store().map_err(error)?;
     let target = endpoint.clone();
     tokio::task::spawn_blocking(move || {
-        komp_app::ssh_tunnel::trust_host_key(
+        kompress_app::ssh_tunnel::trust_host_key(
             &target,
             expected_fingerprint.as_deref(),
             &new_fingerprint,
@@ -873,7 +873,7 @@ pub async fn trust_ssh_host_key(
     .await
     .map_err(|_| "SSH host key worker failed".to_string())?
     .map_err(error)?;
-    komp_app::ssh_tunnel::invalidate_tunnel(&endpoint).await;
+    kompress_app::ssh_tunnel::invalidate_tunnel(&endpoint).await;
     Ok(())
 }
 
@@ -956,12 +956,12 @@ mod tests {
     #[test]
     fn default_discovery_checks_both_loopback_families() {
         assert_eq!(
-            discovery_endpoints(komp_app::transport::DEFAULT_GRPC_ENDPOINT),
+            discovery_endpoints(kompress_app::transport::DEFAULT_GRPC_ENDPOINT),
             vec!["http://[::1]:50051", "http://127.0.0.1:50051"]
         );
         assert_eq!(
             discovery_endpoints(""),
-            discovery_endpoints(komp_app::transport::DEFAULT_GRPC_ENDPOINT)
+            discovery_endpoints(kompress_app::transport::DEFAULT_GRPC_ENDPOINT)
         );
     }
 
@@ -975,7 +975,7 @@ mod tests {
     #[test]
     fn local_address_fallback_preserves_identity_and_respects_managed_addresses() {
         let mut connection =
-            Connection::new("Local".into(), komp_app::transport::DEFAULT_GRPC_ENDPOINT).unwrap();
+            Connection::new("Local".into(), kompress_app::transport::DEFAULT_GRPC_ENDPOINT).unwrap();
         let identity = Uuid::new_v4();
         connection.server_id = Some(identity);
         let alternate = local_fallback(&connection).unwrap();

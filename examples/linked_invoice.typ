@@ -1,4 +1,4 @@
-  #let komp_ac_fields = (
+  #let kompress_fields = (
     "customer.name",
     "surname",
     "telephone",
@@ -11,7 +11,7 @@
 
   #let text-value(value) = if value == none { "" } else { str(value) }
 
-  #let komp_ac_render(data) = {
+  #let kompress_render(data) = {
     let customer = data.at("customer", default: (:))
     let items = data.at("items", default: ())
 

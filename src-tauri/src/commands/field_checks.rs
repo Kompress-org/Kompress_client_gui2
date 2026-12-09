@@ -51,7 +51,7 @@ fn today_word_in(
     now: jiff::Timestamp,
 ) -> Result<Option<String>, String> {
     let words = config.and_then(|config| {
-        komp_app::date_words::DateWords::from_config(&config)
+        kompress_app::date_words::DateWords::from_config(&config)
             .map_err(|error| format!("Invalid [date_words] in config.toml: {error}"))
     });
     let words = match words {

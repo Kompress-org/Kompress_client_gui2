@@ -218,7 +218,7 @@ test("defaultDeviceLabel detects the Android bridge", () => {
   assert.equal(isAndroidPlatform(), false);
   assert.equal(defaultDeviceLabel(), "Desktop");
   try {
-    scope.window = { KompacAndroid: {} };
+    scope.window = { KompressAndroid: {} };
     assert.equal(isAndroidPlatform(), true);
     assert.equal(defaultDeviceLabel(), "Android");
   } finally {

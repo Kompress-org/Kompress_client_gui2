@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use komp_app::scripts::evaluate_script_preview_with_overrides;
+use kompress_app::scripts::evaluate_script_preview_with_overrides;
 use tauri::State;
 
 use crate::commands::command_error;
@@ -27,7 +27,7 @@ pub async fn prepare_record_script_preview(
         .cloned()
         .ok_or("not connected")?;
     // Keep i64 identifiers inside the encoded snapshot out of JavaScript's number type.
-    komp_app::scripts::load_script_preview(&mut client, profile_name, table_name, row_id, row_data)
+    kompress_app::scripts::load_script_preview(&mut client, profile_name, table_name, row_id, row_data)
         .await
         .and_then(|snapshot| serde_json::to_string(&snapshot).map_err(Into::into))
         .map_err(command_error)

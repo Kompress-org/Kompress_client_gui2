@@ -29,7 +29,7 @@ export const QR_FIELD_KEYS = [
 
 export type QrFieldKey = (typeof QR_FIELD_KEYS)[number];
 
-/** Matches `komp_ac.table_definition.QrFieldKind` proto numbers (1..20). */
+/** Matches `kompress.table_definition.QrFieldKind` proto numbers (1..20). */
 const PROTO_NUMBER_TO_QR_FIELD: Record<number, QrFieldKey> = {
   1: "invoice_id",
   2: "amount",

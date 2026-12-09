@@ -28,7 +28,7 @@ fn render_workspace() -> Result<RenderWorkspace, String> {
     let nonce = NEXT_WORKSPACE.fetch_add(1, Ordering::Relaxed);
     let timestamp = jiff::Timestamp::now().as_nanosecond();
     let path = std::env::temp_dir().join(format!(
-        "komp-ac-typst-{}-{timestamp}-{nonce}",
+        "kompress-typst-{}-{timestamp}-{nonce}",
         std::process::id()
     ));
     std::fs::create_dir(&path)
@@ -37,7 +37,7 @@ fn render_workspace() -> Result<RenderWorkspace, String> {
 }
 
 fn typst_executable() -> std::ffi::OsString {
-    std::env::var_os("KOMP_AC_TYPST")
+    std::env::var_os("KOMPRESS_TYPST")
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "typst".into())
 }
@@ -71,7 +71,7 @@ fn typst_status_blocking() -> TypstStatus {
         Err(error) => TypstStatus {
             available: false,
             version: String::new(),
-            error: format!("Install 'typst' or set KOMP_AC_TYPST to its executable path: {error}"),
+            error: format!("Install 'typst' or set KOMPRESS_TYPST to its executable path: {error}"),
         },
     }
 }
@@ -104,11 +104,11 @@ fn render_invoice_pdf_blocking(
     template_source: String,
     data_json: String,
 ) -> Result<RenderedInvoicePdf, String> {
-    if !regex::Regex::new(r"(?m)#let\s+komp_ac_render\s*\(")
+    if !regex::Regex::new(r"(?m)#let\s+kompress_render\s*\(")
         .map_err(|error| format!("Invalid render-contract regex: {error}"))?
         .is_match(&template_source)
     {
-        return Err("This template does not expose '#let komp_ac_render(data) = ...'. Publish a render-capable template version before creating a PDF.".into());
+        return Err("This template does not expose '#let kompress_render(data) = ...'. Publish a render-capable template version before creating a PDF.".into());
     }
     let data: serde_json::Value = serde_json::from_str(&data_json)
         .map_err(|e| format!("Invoice data is not valid JSON: {e}"))?;
@@ -125,7 +125,7 @@ fn render_invoice_pdf_blocking(
         .map_err(|e| format!("Failed to prepare the Typst template: {e}"))?;
     std::fs::write(&data_path, data_json)
         .map_err(|e| format!("Failed to prepare invoice data: {e}"))?;
-    std::fs::write(&main_path, "#import \"template.typ\": komp_ac_render\n#let komp_ac_data = json(\"invoice-data.json\")\n#komp_ac_render(komp_ac_data)\n")
+    std::fs::write(&main_path, "#import \"template.typ\": kompress_render\n#let kompress_data = json(\"invoice-data.json\")\n#kompress_render(kompress_data)\n")
     .map_err(|e| format!("Failed to prepare the Typst render entrypoint: {e}"))?;
 
     let pdf = compile_pdf(&workspace, &main_path, &output_path)?;
@@ -182,13 +182,13 @@ fn text_pdf_main(layout: &common::text_pdf::TextPdfLayout) -> String {
     };
     let flipped = layout.orientation == Orientation::Landscape;
     format!(
-        "#set page(paper: \"{paper}\", flipped: {flipped}, margin: (top: {}mm, right: {}mm, bottom: {}mm, left: {}mm))\n#show raw: set text(font: \"DejaVu Sans Mono\", size: {}pt)\n#raw(read(\"document.txt\"), block: true)\n#context [#metadata(counter(page).final().first()) <komp-ac-pages>]\n",
+        "#set page(paper: \"{paper}\", flipped: {flipped}, margin: (top: {}mm, right: {}mm, bottom: {}mm, left: {}mm))\n#show raw: set text(font: \"DejaVu Sans Mono\", size: {}pt)\n#raw(read(\"document.txt\"), block: true)\n#context [#metadata(counter(page).final().first()) <kompress-pages>]\n",
         layout.margin_top_mm, layout.margin_right_mm, layout.margin_bottom_mm,
         layout.margin_left_mm, layout.font_size_pt,
     )
 }
 
-/// The page count the entrypoint records in its `<komp-ac-pages>` label.
+/// The page count the entrypoint records in its `<kompress-pages>` label.
 fn page_count(workspace: &RenderWorkspace, main_path: &std::path::Path) -> Result<u32, String> {
     let output = std::process::Command::new(typst_executable())
         .current_dir(&workspace.0)
@@ -196,7 +196,7 @@ fn page_count(workspace: &RenderWorkspace, main_path: &std::path::Path) -> Resul
         .arg("--root")
         .arg(&workspace.0)
         .arg(main_path)
-        .arg("<komp-ac-pages>")
+        .arg("<kompress-pages>")
         .arg("--field")
         .arg("value")
         .arg("--one")
@@ -228,7 +228,7 @@ fn compile_pdf(
     .arg(&main_path)
     .arg(&output_path)
     .output()
-    .map_err(|e| format!("Could not start the Typst compiler. Install 'typst' or set KOMP_AC_TYPST to its executable path: {e}"))?;
+    .map_err(|e| format!("Could not start the Typst compiler. Install 'typst' or set KOMPRESS_TYPST to its executable path: {e}"))?;
     if !output.status.success() {
         let diagnostics = String::from_utf8_lossy(&output.stderr);
         return Err(format!(
@@ -251,7 +251,7 @@ mod tests {
     #[test]
     fn text_pdf_entrypoint_uses_layout_and_reads_text_as_data() {
         let mut layout = common::text_pdf::TextPdfLayout::default();
-        assert_eq!(super::text_pdf_main(&layout), "#set page(paper: \"a4\", flipped: false, margin: (top: 25mm, right: 15mm, bottom: 20mm, left: 25mm))\n#show raw: set text(font: \"DejaVu Sans Mono\", size: 10pt)\n#raw(read(\"document.txt\"), block: true)\n#context [#metadata(counter(page).final().first()) <komp-ac-pages>]\n");
+        assert_eq!(super::text_pdf_main(&layout), "#set page(paper: \"a4\", flipped: false, margin: (top: 25mm, right: 15mm, bottom: 20mm, left: 25mm))\n#show raw: set text(font: \"DejaVu Sans Mono\", size: 10pt)\n#raw(read(\"document.txt\"), block: true)\n#context [#metadata(counter(page).final().first()) <kompress-pages>]\n");
         layout.paper = common::text_pdf::Paper::Letter;
         layout.orientation = common::text_pdf::Orientation::Landscape;
         assert!(super::text_pdf_main(&layout).contains("paper: \"us-letter\", flipped: true"));

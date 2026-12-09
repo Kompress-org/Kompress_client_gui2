@@ -643,7 +643,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
             <DisclosureTrigger className="cursor-pointer font-medium">{tr("invoice-contract-format-help")}<Hint id="invoice-contract-format-description" /></DisclosureTrigger><DisclosureContent>
             <pre className="mt-2 overflow-x-auto rounded-lg border bg-background p-3">
               <code>
-                #let komp_ac_fields = (&#10;  &quot;invoice.number&quot;,&#10;  &quot;items[].description&quot;,&#10;)&#10;&#10;#let komp_ac_render(data) = [&#10;  = Invoice #data.number&#10;]
+                #let kompress_fields = (&#10;  &quot;invoice.number&quot;,&#10;  &quot;items[].description&quot;,&#10;)&#10;&#10;#let kompress_render(data) = [&#10;  = Invoice #data.number&#10;]
               </code>
             </pre>
           </DisclosureContent></Disclosure>

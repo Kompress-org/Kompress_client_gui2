@@ -1,4 +1,4 @@
-package com.kompac.client
+package com.kompress.client
 
 import android.graphics.Color
 import android.os.Build
@@ -47,7 +47,7 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onWebViewCreate(webView: WebView) {
-    webView.addJavascriptInterface(SystemBars(), "KompacAndroid")
+    webView.addJavascriptInterface(SystemBars(), "KompressAndroid")
 
     // Back first asks the page (src/lib/mobileViewport.ts) to close an open dialog or menu, or to
     // confirm unsaved changes before going back/exiting. Without an answer it behaves like Tauri's
@@ -58,7 +58,7 @@ class MainActivity : TauriActivity() {
         backPending = true
         val canGoBack = webView.canGoBack()
         webView.evaluateJavascript(
-          "typeof window.__kompacAndroidBack === 'function' && window.__kompacAndroidBack($canGoBack) === true"
+          "typeof window.__kompressAndroidBack === 'function' && window.__kompressAndroidBack($canGoBack) === true"
         ) { handled ->
           backPending = false
           when {

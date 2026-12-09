@@ -6,7 +6,7 @@
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
 # Keep the WebView JS bridge in MainActivity (used for theme-matched system bars and unsaved-exit confirmation).
--keepclassmembers class com.kompac.client.MainActivity$SystemBars {
+-keepclassmembers class com.kompress.client.MainActivity$SystemBars {
    @android.webkit.JavascriptInterface public <methods>;
 }
 

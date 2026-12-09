@@ -16,10 +16,10 @@ val tauriProperties = Properties().apply {
 android {
     compileSdk = 36
     ndkVersion = "27.2.12479018"
-    namespace = "com.kompac.client"
+    namespace = "com.kompress.client"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "com.kompac.client"
+        applicationId = "com.kompress.client"
         minSdk = 24
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
@@ -39,7 +39,7 @@ android {
             isMinifyEnabled = false
         }
         getByName("release") {
-            if (project.findProperty("kompac.cleartext")?.toString()?.toBoolean() == true) {
+            if (project.findProperty("kompress.cleartext")?.toString()?.toBoolean() == true) {
                 manifestPlaceholders["usesCleartextTraffic"] = "true"
             }
             isMinifyEnabled = true

@@ -98,7 +98,7 @@ describe("security policy and account lifecycle", () => {
     await browser.execute(() => {
       Object.assign((window as SecurityTestWindow).securityTest, { signedIn: false, role: "superadmin", required: false,
         cachedRequired: false, enabled: false, healthRequired: null, lastPolicy: null, profileRequests: 0 });
-      window.dispatchEvent(new CustomEvent("komp-ac:auth-recovery", { detail: { reason: "signed-out", session: null } }));
+      window.dispatchEvent(new CustomEvent("kompress:auth-recovery", { detail: { reason: "signed-out", session: null } }));
       window.location.hash = "#/login";
     });
     await $("#login-identifier").waitForDisplayed();
@@ -111,7 +111,7 @@ describe("security policy and account lifecycle", () => {
     await browser.execute(() => {
       const target = window as SecurityTestWindow;
       target.securityTest.signedIn = false;
-      window.dispatchEvent(new CustomEvent("komp-ac:auth-recovery", { detail: { reason: "signed-out", session: null } }));
+      window.dispatchEvent(new CustomEvent("kompress:auth-recovery", { detail: { reason: "signed-out", session: null } }));
       target.__TAURI_INTERNALS__.invoke = target.securityTest.originalInvoke;
       window.location.hash = "#/login";
     });

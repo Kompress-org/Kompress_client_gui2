@@ -1510,7 +1510,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       const json = String(response.blueprint_json ?? response.blueprintJson ?? "");
       if (!json) throw new Error(tr("blueprint-empty-response"));
       const path = await save({
-        defaultPath: `${profile}${tableNames.length > 0 ? `-${tableNames[0]}` : ""}.komp-ac-profile.json`,
+        defaultPath: `${profile}${tableNames.length > 0 ? `-${tableNames[0]}` : ""}.kompress-profile.json`,
         filters: [{ name: tr("blueprint-file-filter"), extensions: ["json"] }],
       });
       if (!path) return;

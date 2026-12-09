@@ -24,7 +24,7 @@ pub async fn search_history(
             query,
             Some(50),
             Some(0),
-            common::proto::komp_ac::search::SearchVersionScope::SavedVersions,
+            common::proto::kompress::search::SearchVersionScope::SavedVersions,
         )
         .await
         .map_err(crate::commands::command_error)?;

@@ -56,7 +56,7 @@ test("LINK fields carry the structure mode for forms and grids", () => {
   assert.deepEqual(fields.map((field) => field.linkMode), [0, 1]);
 });
 
-test("buildRecordFieldDefinitions attaches komp_app columnInfo by column name", () => {
+test("buildRecordFieldDefinitions attaches kompress_app columnInfo by column name", () => {
   const info: ColumnInfo = {
     name: "Amount", declared_type: "money", storage_type: "NUMERIC", origin: "plain", filter_category: "editable",
     editability: "editable", link_target: null, link_mode: null, link_display_script: null, coupled_linked_columns: [], linked_value: null,

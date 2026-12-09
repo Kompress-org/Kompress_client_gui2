@@ -1,4 +1,4 @@
-use common::proto::komp_ac::inventory_valuation::{
+use common::proto::kompress::inventory_valuation::{
     self as api, inventory_valuation_client::InventoryValuationClient,
 };
 use tauri::State;
@@ -18,7 +18,7 @@ macro_rules! inventory_command {
                 .cloned()
                 .ok_or_else(|| "not connected".to_string())?;
             let request =
-                komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+                kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
                     .map_err(command_error)?;
             InventoryValuationClient::new(client.channel.clone())
                 .$method(request)

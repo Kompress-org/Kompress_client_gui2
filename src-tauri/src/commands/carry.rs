@@ -3,7 +3,7 @@ use crate::grpc::GrpcClient;
 use crate::state::{AppState, lock_state};
 use common::carry::{self, CarryDestination, CarryRule, CarryRuleKind, CarryRules, CarryTransfer};
 use common::field_type::FieldType;
-use common::proto::komp_ac::carry_rules::{ResetMyCarryRulesRequest, SetCarryRulesRequest, SetMyCarryRulesRequest};
+use common::proto::kompress::carry_rules::{ResetMyCarryRulesRequest, SetCarryRulesRequest, SetMyCarryRulesRequest};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use tauri::State;

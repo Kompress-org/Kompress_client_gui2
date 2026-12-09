@@ -1,6 +1,6 @@
 use crate::state::AppState;
 use common::money::MoneyRounding;
-use common::proto::komp_ac::ecb::{CurrencyCoverageStatus, ImportBatchStatus};
+use common::proto::kompress::ecb::{CurrencyCoverageStatus, ImportBatchStatus};
 use tauri::State;
 
 fn conversion_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
@@ -176,7 +176,7 @@ pub async fn preview_conversion(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::komp_ac::exchange_rates::PreviewDirectConversionRequest =
+    let req: common::proto::kompress::exchange_rates::PreviewDirectConversionRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     let resp = client
         .preview_direct_conversion(req)
@@ -201,7 +201,7 @@ pub async fn list_evidence(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::komp_ac::exchange_rates::ListConversionEvidenceRequest =
+    let req: common::proto::kompress::exchange_rates::ListConversionEvidenceRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     let resp = client
         .list_conversion_evidence(req)

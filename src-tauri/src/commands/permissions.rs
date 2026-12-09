@@ -93,9 +93,9 @@ pub async fn list_grants(
 }
 
 fn build_groups(
-    objects: &[common::proto::komp_ac::auth::GrantableObject],
-    direct: &[common::proto::komp_ac::auth::Permission],
-    effective: &[common::proto::komp_ac::auth::Permission],
+    objects: &[common::proto::kompress::auth::GrantableObject],
+    direct: &[common::proto::kompress::auth::Permission],
+    effective: &[common::proto::kompress::auth::Permission],
 ) -> Vec<serde_json::Value> {
     const ACTIONS: [&str; 7] = [
         "read",
@@ -235,8 +235,8 @@ fn covers(granted: &str, object: &str) -> bool {
 /// parent role, because only the first can be changed from this row.
 struct RowRules<'a> {
     object: &'a str,
-    direct: &'a [common::proto::komp_ac::auth::Permission],
-    effective: &'a [common::proto::komp_ac::auth::Permission],
+    direct: &'a [common::proto::kompress::auth::Permission],
+    effective: &'a [common::proto::kompress::auth::Permission],
 }
 
 impl RowRules<'_> {
@@ -289,9 +289,9 @@ type GrantPairs = Vec<(String, String)>;
 /// that object to remove. Going below what a wider grant or a parent gives is
 /// done with a denial on the object, so the wider grant keeps covering new tables.
 fn plan_grant_changes(
-    objects: &[common::proto::komp_ac::auth::GrantableObject],
-    direct: &[common::proto::komp_ac::auth::Permission],
-    effective: &[common::proto::komp_ac::auth::Permission],
+    objects: &[common::proto::kompress::auth::GrantableObject],
+    direct: &[common::proto::kompress::auth::Permission],
+    effective: &[common::proto::kompress::auth::Permission],
     changes: &[GrantChange],
 ) -> Result<(GrantPairs, GrantPairs), String> {
     let mut revokes = vec![];
@@ -403,12 +403,12 @@ mod tests {
     fn diagnostic_restrictions_are_exposed_in_the_grant_matrix() {
         let object = "diagnostics:internal-errors";
         let groups = build_groups(
-            &[common::proto::komp_ac::auth::GrantableObject {
+            &[common::proto::kompress::auth::GrantableObject {
                 object: object.into(),
                 allowed_actions: vec!["deny_read".into()],
                 ..Default::default()
             }],
-            &[common::proto::komp_ac::auth::Permission {
+            &[common::proto::kompress::auth::Permission {
                 object: object.into(),
                 action: "deny_read".into(),
             }],
@@ -431,7 +431,7 @@ mod tests {
 
     #[test]
     fn levels_map_to_ladder_actions_and_leave_inherited_access_alone() {
-        use common::proto::komp_ac::auth::{GrantableObject, Permission};
+        use common::proto::kompress::auth::{GrantableObject, Permission};
         let permission = |object: &str, action: &str| Permission {
             object: object.into(),
             action: action.into(),
@@ -468,7 +468,7 @@ mod tests {
 
     #[test]
     fn going_below_the_profile_default_stores_denials_on_the_table() {
-        use common::proto::komp_ac::auth::{GrantableObject, Permission};
+        use common::proto::kompress::auth::{GrantableObject, Permission};
         let object = "data:main/invoices";
         let wildcard: Vec<Permission> = ["read", "insert", "update", "delete"]
             .map(|action| Permission { object: "data:main/*".into(), action: action.into() })
@@ -508,7 +508,7 @@ mod tests {
 
     #[test]
     fn rows_report_level_default_and_custom_state() {
-        use common::proto::komp_ac::auth::{GrantableObject, Permission};
+        use common::proto::kompress::auth::{GrantableObject, Permission};
         let permission = |object: &str, action: &str| Permission {
             object: object.into(),
             action: action.into(),
@@ -535,11 +535,11 @@ mod tests {
     #[test]
     fn all_profiles_grants_are_separate_from_the_global_profile() {
         let objects = vec![
-            common::proto::komp_ac::auth::GrantableObject {
+            common::proto::kompress::auth::GrantableObject {
                 object: "data:*".into(),
                 ..Default::default()
             },
-            common::proto::komp_ac::auth::GrantableObject {
+            common::proto::kompress::auth::GrantableObject {
                 object: "data:global/*".into(),
                 profile: "global".into(),
                 ..Default::default()
@@ -831,7 +831,7 @@ pub async fn apply_grant_shortcut(
                 .list_role_permissions(&token, role.clone())
                 .await
                 .map_err(crate::commands::command_error)?;
-            let in_group = |o: &common::proto::komp_ac::auth::GrantableObject| o.profile == target;
+            let in_group = |o: &common::proto::kompress::auth::GrantableObject| o.profile == target;
             match op {
                 "row-full" => (
                     true,

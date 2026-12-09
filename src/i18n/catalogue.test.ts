@@ -12,14 +12,14 @@ const sourceRoot = resolve(i18nRoot, "..");
 const languages = ["en", "sk", "cs", "hu"] as const;
 
 function hintsSource(language: typeof languages[number]) {
-  return readFileSync(resolve(sourceRoot, "../../komp-app/locales", language, "hints.ftl"), "utf8");
+  return readFileSync(resolve(sourceRoot, "../../kompress-app/locales", language, "hints.ftl"), "utf8");
 }
 
 function source(language: typeof languages[number]) {
   return readFileSync(resolve(root, language, "main.ftl"), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/sales/locales", `${language}.ftl`), "utf8")
     + "\n" + hintsSource(language)
-    + "\n" + readFileSync(resolve(sourceRoot, "../../komp-app/locales", language, "messages.ftl"), "utf8");
+    + "\n" + readFileSync(resolve(sourceRoot, "../../kompress-app/locales", language, "messages.ftl"), "utf8");
 }
 
 function messages(input: string) {
@@ -169,7 +169,7 @@ test("every hint is placed and every placement names a hint", () => {
     };
     visit(sourceFile);
   }
-  assert.deepEqual(unknown, [], "hint placements must name a message in komp-app/locales/en/hints.ftl");
+  assert.deepEqual(unknown, [], "hint placements must name a message in kompress-app/locales/en/hints.ftl");
   assert.deepEqual([...hints].filter((id) => !placed.has(id)), [], "every hint in hints.ftl must be placed with a literal id");
 });
 

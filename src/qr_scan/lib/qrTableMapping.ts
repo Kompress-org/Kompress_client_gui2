@@ -6,7 +6,7 @@ import type { ParsedQrData, ParsedQrField } from "./qrPayloadParser.ts";
 
 export type QrColumnMapping = Record<string, string>; // qrFieldKey -> table column name ("" = unmapped)
 
-const STORAGE_PREFIX = "komp_ac:qr-mapping:v1:";
+const STORAGE_PREFIX = "kompress:qr-mapping:v1:";
 
 /** Returns columns that a client can write into when inserting a new row. */
 export function writableQrColumns(columns: readonly ColumnInfo[]): ColumnInfo[] {

@@ -8,9 +8,9 @@ type AndroidShell = {
 
 declare global {
   interface Window {
-    KompacAndroid?: AndroidShell;
+    KompressAndroid?: AndroidShell;
     /** Asked by the Android shell on every Back press; `true` means the page handled it. */
-    __kompacAndroidBack?: (canGoBack: boolean) => boolean;
+    __kompressAndroidBack?: (canGoBack: boolean) => boolean;
   }
 }
 
@@ -187,7 +187,7 @@ function handleAndroidBack(canGoBack: boolean): boolean {
     return true;
   }
   if (hasUnsavedWorkspaceChanges()) {
-    void confirmDiscardUnsavedChanges().then((leave) => { if (leave) window.KompacAndroid?.leaveApp?.(); });
+    void confirmDiscardUnsavedChanges().then((leave) => { if (leave) window.KompressAndroid?.leaveApp?.(); });
     return true;
   }
   return false;
@@ -256,9 +256,9 @@ export function installMobileViewport(): () => void {
   viewport?.addEventListener("scroll", syncKeyboard);
   syncKeyboard();
 
-  const shell = window.KompacAndroid;
+  const shell = window.KompressAndroid;
   const stopSystemBars = shell ? syncAndroidSystemBars(shell) : undefined;
-  window.__kompacAndroidBack = handleAndroidBack;
+  window.__kompressAndroidBack = handleAndroidBack;
 
   return () => {
     window.clearTimeout(revealTimer);
@@ -269,6 +269,6 @@ export function installMobileViewport(): () => void {
     viewport?.removeEventListener("resize", onResize);
     viewport?.removeEventListener("scroll", syncKeyboard);
     stopSystemBars?.();
-    if (window.__kompacAndroidBack === handleAndroidBack) delete window.__kompacAndroidBack;
+    if (window.__kompressAndroidBack === handleAndroidBack) delete window.__kompressAndroidBack;
   };
 }

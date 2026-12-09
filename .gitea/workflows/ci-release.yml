@@ -2,7 +2,7 @@ name: Client GUI2 (Tests & Release Builds)
 
 # Native Gitea Actions workflow inside client-gui2 (GitLab ignores .gitea/workflows/).
 # Runs independently on client-gui2 PRs, pushes to main, release tags, and manual dispatch.
-# Checks out sibling workspace crates from komp_ac, then overlays this repository at client-gui2/.
+# Checks out sibling workspace crates from kompress, then overlays this repository at client-gui2/.
 #
 # Pipeline shape:
 #   push (main / tags) ─┐
@@ -52,7 +52,7 @@ jobs:
     name: Client GUI2 Tests (TS + Rust)
     runs-on: nixos
     steps:
-      - name: Checkout workspace dependencies (komp_ac)
+      - name: Checkout workspace dependencies (kompress)
         uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/komp_ac
@@ -93,7 +93,7 @@ jobs:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'android' || inputs.platforms == '' }}
     runs-on: nixos
     steps:
-      - name: Checkout workspace dependencies (komp_ac)
+      - name: Checkout workspace dependencies (kompress)
         uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/komp_ac
@@ -322,7 +322,7 @@ jobs:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'desktop' || inputs.platforms == '' }}
     runs-on: nixos
     steps:
-      - name: Checkout workspace dependencies (komp_ac)
+      - name: Checkout workspace dependencies (kompress)
         uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/komp_ac

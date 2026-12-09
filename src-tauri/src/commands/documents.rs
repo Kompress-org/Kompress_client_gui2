@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use common::proto::komp_ac::document_data::{DocumentDataChangeKind, DocumentFormat};
+use common::proto::kompress::document_data::{DocumentDataChangeKind, DocumentFormat};
 use tauri::State;
 
 /// The document provider a template is written for, as the UI names it.
@@ -40,7 +40,7 @@ fn document_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, 
             serde_json::Value::Object(object) => {
                 for (name, item) in object.iter_mut() {
                     if name == "pdf_layout" && !item.is_null() {
-                        let proto: common::proto::komp_ac::document_data::TextPdfLayout =
+                        let proto: common::proto::kompress::document_data::TextPdfLayout =
                             serde_json::from_value(item.clone()).map_err(crate::commands::command_error)?;
                         let layout = common::text_pdf::TextPdfLayout::try_from(proto)?;
                         *item = serde_json::to_value(layout).map_err(crate::commands::command_error)?;
@@ -156,7 +156,7 @@ pub async fn register_invoice_template(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let request = common::proto::komp_ac::document_data::RegisterDocumentTemplateRequest {
+    let request = common::proto::kompress::document_data::RegisterDocumentTemplateRequest {
         template_name,
         input_table_name,
         template_source,
@@ -220,7 +220,7 @@ pub async fn generate_invoice_document(
         .get(&table_name)
         .cloned()
         .ok_or_else(|| format!("Table '{profile_name}.{table_name}' was not found"))?;
-    let mut source_records = vec![common::proto::komp_ac::document_data::SourceRecord {
+    let mut source_records = vec![common::proto::kompress::document_data::SourceRecord {
         profile_name: source_profile,
         table_name: table_name.clone(),
         table_def_id,
@@ -244,14 +244,14 @@ pub async fn generate_invoice_document(
                     profile_name, source.table_name
                 )
             })?;
-        source_records.push(common::proto::komp_ac::document_data::SourceRecord {
+        source_records.push(common::proto::kompress::document_data::SourceRecord {
             profile_name: source_profile,
             table_name: source.table_name,
             table_def_id: source_table_id,
             record_id: source_id,
         });
     }
-    let request = common::proto::komp_ac::document_data::SaveDocumentRequest {
+    let request = common::proto::kompress::document_data::SaveDocumentRequest {
         profile_name,
         source_records,
         template_name,
@@ -279,7 +279,7 @@ pub async fn list_documents(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req = common::proto::komp_ac::document_data::GetDocumentsRequest {
+    let req = common::proto::kompress::document_data::GetDocumentsRequest {
         schema_id: None,
         limit: 500,
         template_name: None,
@@ -315,7 +315,7 @@ pub async fn get_document(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req = common::proto::komp_ac::document_data::GetDocumentRequest {
+    let req = common::proto::kompress::document_data::GetDocumentRequest {
         document_id: id,
         profile_name,
     };
@@ -348,7 +348,7 @@ pub async fn get_document_version(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req = common::proto::komp_ac::document_data::GetDocumentVersionRequest {
+    let req = common::proto::kompress::document_data::GetDocumentVersionRequest {
         document_id: id,
         version_number: version,
         profile_name,
@@ -386,7 +386,7 @@ pub async fn get_document_template(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let request = common::proto::komp_ac::document_data::GetDocumentTemplateVersionRequest {
+    let request = common::proto::kompress::document_data::GetDocumentTemplateVersionRequest {
         template_version_id,
         document_id,
         profile_name,
@@ -411,7 +411,7 @@ pub async fn save_document(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::komp_ac::document_data::SaveDocumentRequest =
+    let req: common::proto::kompress::document_data::SaveDocumentRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     let resp = client
         .save_document(req)
@@ -440,7 +440,7 @@ pub async fn update_document(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req = common::proto::komp_ac::document_data::UpdateDocumentRequest {
+    let req = common::proto::kompress::document_data::UpdateDocumentRequest {
         document_id,
         data_json,
         profile_name,

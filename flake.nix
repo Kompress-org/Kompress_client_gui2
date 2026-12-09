@@ -1,5 +1,5 @@
 {
-  description = "Development and build environment for the komp_ac Tauri app";
+  description = "Development and build environment for the kompress Tauri app";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -169,7 +169,7 @@
                 export XDG_DATA_DIRS="''${GSETTINGS_SCHEMAS_PATH}:''${XDG_DATA_DIRS:-}"
               ''}
 
-              echo "komp_ac Tauri development shell"
+              echo "kompress Tauri development shell"
               echo "Run: yarn cache clean && yarn install && yarn tauri dev"
               echo "yarn tauri:appimage"
             '';
@@ -197,7 +197,7 @@
             emulatorSupport = pkgsAndroid.stdenv.hostPlatform.isx86_64
               && pkgsAndroid.stdenv.hostPlatform.isLinux;
             emulatorAbi = "x86_64";
-            avdName = "komp_ac";
+            avdName = "kompress";
             avdApiLevel = "35";
             avdSystemImageType = "google_apis_playstore";
             avdSystemImage = "system-images;android-${avdApiLevel};${avdSystemImageType};${emulatorAbi}";
@@ -329,7 +329,7 @@
                   *) export GRADLE_OPTS="${gradleFlags}''${GRADLE_OPTS:+ $GRADLE_OPTS}" ;;
                 esac
 
-                echo "komp_ac Tauri Desktop + Android development shell"
+                echo "kompress Tauri Desktop + Android development shell"
                 echo "  ANDROID_HOME = $ANDROID_HOME"
                 echo "  NDK_HOME     = $NDK_HOME"
                 echo "  JAVA_HOME    = $JAVA_HOME"

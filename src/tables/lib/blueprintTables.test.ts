@@ -5,7 +5,7 @@ import { blueprintTables, type BlueprintTable } from "./blueprintTables.ts";
 const table = (name: string, global = false): BlueprintTable => ({ name, global, columns: [], scripts: [] });
 const rows = (tables: BlueprintTable[], extra = {}) => {
   const blueprint = {
-    format: "komp-ac-profile-blueprint", version: 5, source_profile: "source", modules: [], module_tables: [], reports: [],
+    format: "kompress-profile-blueprint", version: 5, source_profile: "source", modules: [], module_tables: [], reports: [],
     tables, profile: { description: null, is_active: true, documents_typst: { templates: [], enabled_templates: [], invoice_bindings: [], ...extra } },
   };
   return blueprintTables(blueprint);

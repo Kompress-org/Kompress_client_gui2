@@ -431,7 +431,7 @@ gui-enable-a-foreign-currency = Enable a foreign currency
 gui-conversion-audit = Conversion audit
 gui-currency-iso-4217 = Currency (ISO-4217)
 gui-record-id = Record id
-gui-komp-ac = komp_ac
+gui-kompress = Kompress
 gui-theme-shadcn = Theme · shadcn
 gui-grpc-endpoint = gRPC endpoint
 gui-you-example-com = you@example.com
@@ -677,7 +677,7 @@ gui-directory = Directory
 gui-filename = Filename
 gui-e-g-default = e.g. default
 gui-e-g-invoices-or-a-b = e.g. invoices or a,b
-gui-export-directory-empty-downloads-komp-ac-exports = Export directory… (empty = Downloads/komp_ac_exports)
+gui-export-directory-empty-downloads-kompress-exports = Export directory… (empty = Downloads/kompress_exports)
 gui-export-csv = export.csv
 gui-search-commands = Search commands…
 gui-k = ⌘K
@@ -915,7 +915,7 @@ td-col-collection = Collection
 td-col-parent = Parent
 td-root = root
 td-template-create-heading = Create tables from an invoice template
-td-template-hint = Reads the <code>#let komp_ac_fields = (…)</code> contract out of a Typst template. A path that matches an existing table and column becomes a reference to it; anything else becomes a TEXT column to refine later, and every <code>[]</code> becomes a child table.
+td-template-hint = Reads the <code>#let kompress_fields = (…)</code> contract out of a Typst template. A path that matches an existing table and column becomes a reference to it; anything else becomes a TEXT column to refine later, and every <code>[]</code> becomes a child table.
 td-row-display-columns = Row display columns
 td-row-display-hint = Comma-separated, and only for the root table.
 td-template-source = Template source
@@ -1188,7 +1188,7 @@ analytics-links = Links
 analytics-required = required
 analytics-llm-context = LLM schema context
 analytics-llm-hint = Copy this entire text and include it when asking an LLM to write a query.
-analytics-llm-prompt-intro = Write one read-only PostgreSQL SELECT query for the komp_ac analytics API.
+analytics-llm-prompt-intro = Write one read-only PostgreSQL SELECT query for the Kompress analytics API.
 analytics-llm-prompt-profile = Profile: { $profile }
 analytics-llm-prompt-rules = Rules:
 analytics-llm-prompt-only-sql = - Return only the SQL query, without Markdown fences or explanation.
@@ -2861,7 +2861,7 @@ print-invoice-preview-pdf = Preview PDF
 print-invoice-rendering-pdf = Rendering PDF…
 print-invoice-save-pdf = Save PDF
 print-invoice-preview-unavailable = The embedded PDF viewer is unavailable. Save the PDF to open it in your system viewer.
-invoice-template-render-function-required = Add the function '#let komp_ac_render(data) = ...' to the template.
+invoice-template-render-function-required = Add the function '#let kompress_render(data) = ...' to the template.
 documents-template-version-missing = The exact template version for this document is unavailable.
 print-invoice-compiler-mismatch = This template was published for Typst { $expected }, but the installed compiler is { $actual }. Check the PDF carefully before sending it.
 invoice-typst-ready = PDF compiler ready: { $version }

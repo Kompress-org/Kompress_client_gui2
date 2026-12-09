@@ -2,18 +2,18 @@ import { invoke } from "@/shared/api/transport";
 import type { LinkMode } from "@/tables/lib/linkMode";
 import type { CarryDefaultChange, CarryRuleKind, CarryRules, CarryScope, CarryTransfer, EffectiveCarryRules } from "@/tables/lib/carryMappings";
 
-/** Mirrors `komp_app::field_info::FieldOriginKind`. */
+/** Mirrors `kompress_app::field_info::FieldOriginKind`. */
 export type ColumnOriginKind =
   | "link_lookup" | "link_copied" | "linked_value" | "script_strict" | "script_overridable"
   | "child_reference" | "ledger" | "fx" | "read_only" | "plain";
 
-/** Mirrors `komp_app::field_info::FieldFilterCategory`. */
+/** Mirrors `kompress_app::field_info::FieldFilterCategory`. */
 export type ColumnFilterCategory = "editable" | "links" | "formulas" | "system";
 
-/** Mirrors `komp_app::field_info::FieldEditability`. */
+/** Mirrors `kompress_app::field_info::FieldEditability`. */
 export type ColumnEditability = "editable" | "auto_editable" | "read_only" | "locked";
 
-/** Mirrors `komp_app::field_info::ColumnLinkMode`. */
+/** Mirrors `kompress_app::field_info::ColumnLinkMode`. */
 export type ColumnLinkMode = "lookup" | "copied";
 
 /** Mirrors `common::script_operations::AggregateOperation`. */
@@ -22,7 +22,7 @@ export type ColumnAggregateOperation = "sum" | "min" | "max" | "count" | "count_
 /** Mirrors `common::script_operations::LedgerEffectOperation`. */
 export type ColumnLedgerEffectOperation = "add" | "sub" | "boolean" | "enum";
 
-/** Mirrors `komp_app::field_info::SourceScriptInfo`. */
+/** Mirrors `kompress_app::field_info::SourceScriptInfo`. */
 export type SourceScriptInfo = {
   table: string;
   column: string;
@@ -32,7 +32,7 @@ export type SourceScriptInfo = {
   description: string;
 };
 
-/** Mirrors `komp_app::field_info::LedgerSourceInfo`. */
+/** Mirrors `kompress_app::field_info::LedgerSourceInfo`. */
 export type LedgerSourceInfo = {
   operation: ColumnLedgerEffectOperation;
   table: string;
@@ -42,7 +42,7 @@ export type LedgerSourceInfo = {
   source_script?: SourceScriptInfo | null;
 };
 
-/** Mirrors `komp_app::field_info::LedgerTargetInfo`. */
+/** Mirrors `kompress_app::field_info::LedgerTargetInfo`. */
 export type LedgerTargetInfo = {
   operation: ColumnLedgerEffectOperation;
   target_table: string;
@@ -51,14 +51,14 @@ export type LedgerTargetInfo = {
   date_column?: string | null;
 };
 
-/** Mirrors `komp_app::field_info::ScriptInputKind`. */
+/** Mirrors `kompress_app::field_info::ScriptInputKind`. */
 export type ScriptInputKind =
   | { kind: "this_row"; column: string; source_script: SourceScriptInfo | null; source_ledger?: LedgerSourceInfo[] }
   | { kind: "linked_column"; link_column: string; target_table: string; column: string; source_script: SourceScriptInfo | null; source_ledger?: LedgerSourceInfo[] }
   | { kind: "related_aggregate"; operation: ColumnAggregateOperation; via_table: string; column: string | null }
   | { kind: "quantity_effect"; operation: ColumnLedgerEffectOperation; target_table: string; column: string };
 
-/** Mirrors `komp_app::field_info::LinkedValueSource`. */
+/** Mirrors `kompress_app::field_info::LinkedValueSource`. */
 export type LinkedValueSource = {
   link_column: string;
   source_column: string;
@@ -67,10 +67,10 @@ export type LinkedValueSource = {
   source_script: SourceScriptInfo | null;
 };
 
-/** Mirrors `komp_app::field_info::ChildReferenceInfo`. */
+/** Mirrors `kompress_app::field_info::ChildReferenceInfo`. */
 export type ChildReferenceInfo = { profile: string; table: string; link_column: string };
 
-/** Mirrors `komp_app::field_info::ColumnScriptInfo`. */
+/** Mirrors `kompress_app::field_info::ColumnScriptInfo`. */
 export type ColumnScriptInfo = {
   id: number;
   script: string;
@@ -82,7 +82,7 @@ export type ColumnScriptInfo = {
   inputs: ScriptInputKind[];
 };
 
-/** Mirrors `komp_app::field_info::ColumnValidationRules`. */
+/** Mirrors `kompress_app::field_info::ColumnValidationRules`. */
 export type ColumnValidationRules = {
   required: boolean;
   required_by: string[];
@@ -96,7 +96,7 @@ export type ColumnValidationRules = {
   external_validation: boolean;
 };
 
-/** Mirrors `komp_app::field_info::ColumnCarryRule`. */
+/** Mirrors `kompress_app::field_info::ColumnCarryRule`. */
 export type ColumnCarryRule =
   | { rule: "copy"; source_column: string | null }
   | { rule: "increment"; source_column: string | null }
@@ -104,10 +104,10 @@ export type ColumnCarryRule =
   | { rule: "today" }
   | { rule: "clear" };
 
-/** Mirrors `komp_app::field_info::BooleanLedgerOperator`. */
+/** Mirrors `kompress_app::field_info::BooleanLedgerOperator`. */
 export type ColumnBooleanLedgerOperator = "any" | "all";
 
-/** Mirrors `komp_app::field_info::ColumnInfo`: everything the record form and grid show about one column. */
+/** Mirrors `kompress_app::field_info::ColumnInfo`: everything the record form and grid show about one column. */
 export type ColumnInfo = {
   name: string;
   declared_type: string;
@@ -186,7 +186,7 @@ type SavedCarryRules = { carry: CarryRulesResponse; written_row_version: number 
 export const tablesApi = {
   getTableCatalog: (profileName?: string) => invoke<any>("get_table_catalog", { profileName }),
   getTableStructure: (profileName: string, tableName: string) => invoke<any>("get_table_structure", { profileName, tableName }),
-  /** Columns described by `komp_app::field_info`; the structure and definitions come from `metadataProfileName` when given. */
+  /** Columns described by `kompress_app::field_info`; the structure and definitions come from `metadataProfileName` when given. */
   getTableColumnInfo: (profileName: string, tableName: string, metadataProfileName?: string) =>
     invoke<ColumnInfo[]>("get_table_column_info", { profileName, tableName, metadataProfileName }),
   getTableDefinition: (profileName: string, tableName: string) => invoke<any>("get_table_definition", { profileName, tableName }),

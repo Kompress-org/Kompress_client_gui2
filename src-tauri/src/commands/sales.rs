@@ -1,5 +1,5 @@
 use crate::{commands::command_error, state::AppState};
-use common::proto::komp_ac::sales::{self as api, sales_client::SalesClient};
+use common::proto::kompress::sales::{self as api, sales_client::SalesClient};
 use tauri::State;
 
 #[tauri::command]
@@ -15,7 +15,7 @@ pub async fn sales_setup(
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
     let mut service = SalesClient::new(client.channel.clone());
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
         .get_setup(request)

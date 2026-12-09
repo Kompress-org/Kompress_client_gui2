@@ -22,7 +22,7 @@ export type RecordMetadata = {
   details: any;
   scripts: FormTableScript[];
   rawValidations: FieldValidation[];
-  /** What `komp_app::field_info` says each column is; empty when it could not be loaded. */
+  /** What `kompress_app::field_info` says each column is; empty when it could not be loaded. */
   columnInfo: ColumnInfo[];
   carry: FormStateShape["carry"];
   accountingTable: AccountingTable | undefined;

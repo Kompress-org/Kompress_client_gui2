@@ -1,6 +1,6 @@
 use crate::state::AppState;
 use common::iso_money::{money_from_proto, money_from_proto_in, money_text};
-use common::proto::komp_ac::accounting::{self as proto, accounting_client::AccountingClient};
+use common::proto::kompress::accounting::{self as proto, accounting_client::AccountingClient};
 use serde_json::{Value, json};
 use tauri::State;
 
@@ -13,7 +13,7 @@ fn positive(value: &str) -> Result<i64, String> {
 }
 
 fn display_money(
-    value: &mut Option<common::proto::komp_ac::common::Money>,
+    value: &mut Option<common::proto::kompress::common::Money>,
     currency: Option<&str>,
 ) -> Result<(), String> {
     if let Some(value) = value {
@@ -185,7 +185,7 @@ pub async fn list_carry_accounts(
         .ok_or("not connected")?
         .clone();
     let id = positive(&target_period_id)?;
-    let request = komp_app::transport::authenticated_request(
+    let request = kompress_app::transport::authenticated_request(
         client.auth_token.as_deref(),
         proto::ListCarryAccountsRequest {
             target_period_id: id,
@@ -247,7 +247,7 @@ pub async fn copy_carry_accounts_closing_rules(
         .as_ref()
         .ok_or("not connected")?
         .clone();
-    let request = komp_app::transport::authenticated_request(
+    let request = kompress_app::transport::authenticated_request(
         client.auth_token.as_deref(),
         proto::CopyCarryAccountsClosingRulesRequest {
             target_period_id: positive(&target_period_id)?,
@@ -264,8 +264,8 @@ pub async fn copy_carry_accounts_closing_rules(
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn money(amount: &str, currency: &str) -> Option<common::proto::komp_ac::common::Money> {
-        Some(common::proto::komp_ac::common::Money {
+    fn money(amount: &str, currency: &str) -> Option<common::proto::kompress::common::Money> {
+        Some(common::proto::kompress::common::Money {
             amount: amount.into(),
             currency: currency.into(),
         })

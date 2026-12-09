@@ -1,7 +1,7 @@
 //! The in-app AI helper for the GUI. It calls the UI guide in this process through
 //! `GuiGuideState::in_process_host`, and never touches the `[ui_guide]` MCP socket.
 //! API keys live only in the OS credential store; they never reach config, events or errors.
-use komp_app::ai_helper::{
+use kompress_app::ai_helper::{
     AiHelperConfig, AiProviderKind, AiProviderPreset, ChatMessage, ChatRole, ChatStreamEvent,
     ConnectionTestResult, ModelInfo, TurnRequest,
 };
@@ -98,7 +98,7 @@ async fn resolve_api_key(
     if typed.is_some() {
         return Ok(typed);
     }
-    blocking(move || komp_app::ai_helper::get_api_key(provider)).await
+    blocking(move || kompress_app::ai_helper::get_api_key(provider)).await
 }
 
 fn apply_config(doc: &mut DocumentMut, config: &AiHelperConfig) {
@@ -166,7 +166,7 @@ fn language(language: Option<&str>) -> Language {
 
 #[tauri::command]
 pub fn ai_helper_presets() -> Vec<AiProviderPreset> {
-    komp_app::ai_helper::presets()
+    kompress_app::ai_helper::presets()
 }
 
 #[tauri::command]
@@ -175,7 +175,7 @@ pub async fn ai_helper_get_config(
 ) -> Result<AiHelperSettingsView, String> {
     let config = state.config()?;
     let provider = config.provider;
-    let has_api_key = blocking(move || Ok(komp_app::ai_helper::has_api_key(provider))).await?;
+    let has_api_key = blocking(move || Ok(kompress_app::ai_helper::has_api_key(provider))).await?;
     Ok(AiHelperSettingsView {
         config,
         has_api_key,
@@ -184,7 +184,7 @@ pub async fn ai_helper_get_config(
 
 #[tauri::command]
 pub async fn ai_helper_provider_key_status(provider: AiProviderKind) -> bool {
-    blocking(move || Ok(komp_app::ai_helper::has_api_key(provider)))
+    blocking(move || Ok(kompress_app::ai_helper::has_api_key(provider)))
         .await
         .unwrap_or(false)
 }
@@ -195,7 +195,7 @@ pub async fn ai_helper_delete_api_key(
     state: tauri::State<'_, AiHelperState>,
     provider: AiProviderKind,
 ) -> Result<(), String> {
-    blocking(move || komp_app::ai_helper::delete_api_key(provider)).await?;
+    blocking(move || kompress_app::ai_helper::delete_api_key(provider)).await?;
     let _ = app.emit(
         "ai-helper:config-changed",
         AiHelperConfigChanged {
@@ -224,12 +224,12 @@ pub async fn ai_helper_save_config(
     let has_api_key = blocking(move || {
         let provider = saved.provider;
         if clear_api_key == Some(true) {
-            komp_app::ai_helper::delete_api_key(provider)?;
+            kompress_app::ai_helper::delete_api_key(provider)?;
         } else if let Some(key) = api_key.as_deref().filter(|key| !key.trim().is_empty()) {
-            komp_app::ai_helper::set_api_key(provider, key.trim())?;
+            kompress_app::ai_helper::set_api_key(provider, key.trim())?;
         }
         save_config_file(&saved)?;
-        Ok(komp_app::ai_helper::has_api_key(provider))
+        Ok(kompress_app::ai_helper::has_api_key(provider))
     })
     .await?;
     state.set_config(config.clone())?;
@@ -251,7 +251,7 @@ pub async fn ai_helper_test_connection(
     api_key_override: Option<String>,
 ) -> Result<ConnectionTestResult, String> {
     let key = resolve_api_key(config.provider, api_key_override).await?;
-    komp_app::ai_helper::test_connection(&config, key.as_deref()).await
+    kompress_app::ai_helper::test_connection(&config, key.as_deref()).await
 }
 
 #[tauri::command]
@@ -260,7 +260,7 @@ pub async fn ai_helper_list_models(
     api_key_override: Option<String>,
 ) -> Result<Vec<ModelInfo>, String> {
     let key = resolve_api_key(config.provider, api_key_override).await?;
-    komp_app::ai_helper::list_models(&config, key.as_deref()).await
+    kompress_app::ai_helper::list_models(&config, key.as_deref()).await
 }
 
 /// Starts a turn and returns at once; progress arrives as `ai-helper:stream` events.
@@ -285,7 +285,7 @@ pub async fn ai_helper_send_message(
         return Err("The AI helper is turned off. Turn it on in Settings → AI Helper.".to_string());
     }
     let provider = config.provider;
-    let api_key = blocking(move || komp_app::ai_helper::get_api_key(provider)).await?;
+    let api_key = blocking(move || kompress_app::ai_helper::get_api_key(provider)).await?;
     if config.preset().requires_api_key && api_key.is_none() {
         return Err(MISSING_KEY.to_string());
     }
@@ -311,7 +311,7 @@ pub async fn ai_helper_send_message(
     let id = request_id.clone();
     let task = tauri::async_runtime::spawn(async move {
         let emit_id = id.clone();
-        let result = komp_app::ai_helper::run_turn(host, snapshot, request, move |event| {
+        let result = kompress_app::ai_helper::run_turn(host, snapshot, request, move |event| {
             let _ = app.emit(
                 "ai-helper:stream",
                 AiHelperStreamEnvelope {

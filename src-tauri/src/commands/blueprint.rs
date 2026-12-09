@@ -6,10 +6,10 @@ use std::collections::BTreeMap;
 use common::blueprint::{Blueprint, ParseError};
 use common::field_type::FieldType;
 use common::money::MoneyRounding;
-use common::proto::komp_ac::table_definition::{
+use common::proto::kompress::table_definition::{
     ColumnTypeSpelling, ConversionDefinition, LedgerPostingDefinition, RowCurrencyDefinition,
 };
-use common::proto::komp_ac::table_definition::list_column_types_response::ColumnType;
+use common::proto::kompress::table_definition::list_column_types_response::ColumnType;
 use serde::Serialize;
 use tauri::State;
 
