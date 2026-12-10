@@ -222,6 +222,15 @@ export function RecordFormFields({
               : null;
             const shownDiagnostic = visitedFields.has(f.index) ? f.diagnostic : "";
             const fieldTag = fieldTagInfo(f.def, { overridden: hasVisibleScriptOverride(override), stale: staleLinkColumns.has(f.def.dataKey) });
+            const validation = fieldValidations[f.index];
+            const requiredBy = validation?.required_by ?? [];
+            const isRequired = Boolean(validation?.required);
+            const isConditionallyRequired = !isRequired && requiredBy.length > 0;
+            const requiredTitle = requiredBy.length > 0
+              ? tr("field-rule-required-by", { columns: requiredBy.join(", ") })
+              : isRequired
+                ? tr("field-rule-required")
+                : undefined;
             const problem = shownDiagnostic && <div className="record-field-diagnostic" data-level={f.diagnosticLevel} role="status">{shownDiagnostic}</div>;
             const isEmptyEditableOnPhone = isPhone && !fieldReadOnly && !f.value && !f.linkDisplay && !form.companyQueries?.[f.def.dataKey];
 
@@ -270,12 +279,16 @@ export function RecordFormFields({
                 <div ref={isFieldActive ? activeLabelRef : undefined} className="record-field-label">
                   <span className="record-field-name min-w-0 truncate" title={f.def.originalDisplayName}>
                     {f.def.originalDisplayName}
-                    {(fieldValidations[f.index]?.required || (fieldValidations[f.index]?.required_by?.length ?? 0) > 0) && (
-                      <span className="ml-1 font-normal">
-                        *{(fieldValidations[f.index]?.required_by?.length ?? 0) > 0 && ` (${tr("column-required-by", { columns: fieldValidations[f.index]!.required_by!.join(", ") })})`}
-                      </span>
-                    )}
                   </span>
+                  {(isRequired || isConditionallyRequired) && (
+                    <span
+                      className={`-ml-0.5 shrink-0 font-normal ${isConditionallyRequired ? "cursor-help opacity-65" : ""}`}
+                      title={requiredTitle}
+                      aria-label={requiredTitle}
+                    >
+                      *
+                    </span>
+                  )}
                   {fieldTag && <FieldOriginIcon tag={fieldTag} />}
                   {hasVisibleScriptOverride(override) && (
                     <span className="shrink-0 text-xs text-warning-text" title={tr("record-script-override-detail", { expected: override!.expected!, actual: override!.actual ?? f.value })}>
