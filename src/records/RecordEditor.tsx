@@ -22,7 +22,7 @@ import { recordFormApi, type RecordFormResponse, type RecordFormSync } from "@/r
 import { sameRow, type RowKey } from "@/records/lib/rowKey";
 import type { KeptEdits, RowDraft } from "@/records/buffers";
 import { useCustomEshopAvailability } from "@/modules/eshop/useCustomEshopAvailability";
-import { useCarryRulesUpdate, useWorkspace, workspaceOwnerKey, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/workspace/store";
+import { useCarryRulesUpdate, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/workspace/store";
 import { navigationHistoryStore } from "@/workspace/navigationHistory";
 import { useAuth } from "@/auth/store";
 import { Button } from "@/shared/ui/button";
@@ -108,7 +108,8 @@ import { applyHydratedLink, hydrateLoadedRecord, navigationBounds } from "@/reco
 import { buildRecordCommands } from "@/records/lib/recordCommands";
 import { duplicateRecordForm } from "@/records/lib/recordDuplicate";
 import { recordDisplayLabel } from "@/records/lib/recentRecords";
-import { readRecordViewPreference, resolveInitialRecordView, writeRecordViewPreference } from "@/records/lib/recordViewPreference";
+import { useRecordLayout } from "@/records/lib/recordLayoutStore";
+import { resolveInitialRecordView } from "@/records/lib/recordViewPreference";
 import { RecordTitle, RecordTopBar, RecordViewSwitcher } from "@/records/components/RecordTopBar";
 import { RecordRowRail } from "@/records/components/RecordRowRail";
 import { RecordFilterFields } from "@/records/components/RecordFilterFields";
@@ -183,18 +184,19 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     }
     return { metadata: prefetched?.metadata, navigationMode: prefetched?.navigationMode, hydrated, version: exact?.version };
   });
-  const owner = workspaceOwnerKey(auth.serverId, auth.userId);
   const initialPhone = typeof window !== "undefined" && !!window.matchMedia?.(RECORD_PHONE_MEDIA).matches;
   const [isPhone, setIsPhone] = useState(initialPhone);
-  const initialWideDesktop = typeof window !== "undefined" && !initialPhone && window.innerWidth >= 1200;
+  const sharedView = useRecordLayout((state) => state.viewMode);
+  const sharedLastFormView = useRecordLayout((state) => state.lastFormView);
+  const sharedViewRevision = useRecordLayout((state) => state.viewRevision);
+  const setPreferredView = useRecordLayout((state) => state.setPreferredView);
   const initialView = resolveInitialRecordView({
     searchParam: searchParams.get("view"),
-    stored: readRecordViewPreference(owner, profile, table),
+    stored: sharedView,
     isPhone: initialPhone,
-    isWideDesktop: initialWideDesktop,
   });
   const [viewMode, setViewMode] = useState<RecordViewMode>(initialView);
-  const lastFormViewRef = useRef<"form" | "split">(initialView === "split" ? "split" : "form");
+  const syncedViewRevision = useRef(sharedViewRevision);
   const [gridDirty, setGridDirty] = useState(false);
   const gridSelectedIdRef = useRef("");
   const rememberGridSelection = useCallback((id: string) => { gridSelectedIdRef.current = id; }, []);
@@ -204,8 +206,12 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   useEffect(() => {
     if (!isActive || openedRecord?.key !== buffer.key || handledSearchOpen.current === openedRecord.sequence) return;
     handledSearchOpen.current = openedRecord.sequence;
-    if (!gridDirty && !buffer.saving && viewMode === "grid") setViewMode(isPhone ? "form" : lastFormViewRef.current);
-  }, [buffer.key, buffer.saving, gridDirty, isActive, isPhone, openedRecord, viewMode]);
+    if (!gridDirty && !buffer.saving && viewMode === "grid") {
+      const nextView: RecordViewMode = isPhone ? "form" : sharedLastFormView;
+      setViewMode(nextView);
+      setPreferredView(nextView);
+    }
+  }, [buffer.key, buffer.saving, gridDirty, isActive, isPhone, openedRecord, setPreferredView, sharedLastFormView, viewMode]);
   const [navigationMode, setNavigationMode] = useState<NavigationMode>(initial.navigationMode ?? "id");
   const [navigationConfigPath, setNavigationConfigPath] = useState(initial.metadata ? `${profile}/${table}` : "");
 
@@ -296,22 +302,28 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   const [noticesOpen, setNoticesOpen] = useState(false);
   // Phones: the field whose details and problems the bottom sheet shows, in place of the desktop hint box.
   const [fieldInfo, setFieldInfo] = useState<number | null>(null);
-  // Phones show the side panel instead of the fields, so it starts closed there; wider screens keep it beside them.
-  const [panelOpen, setPanelOpen] = useState(() => !initialPhone);
+  // Inspector open state is shared across all records and starts collapsed until the user opens it.
+  const panelOpen = useRecordLayout((state) => state.inspectorOpen);
+  const setPanelOpen = useRecordLayout((state) => state.setInspectorOpen);
+  const togglePanel = useRecordLayout((state) => state.toggleInspector);
   useEffect(() => {
     const query = typeof window === "undefined" ? undefined : window.matchMedia?.(RECORD_PHONE_MEDIA);
     if (!query) return;
     setIsPhone(query.matches);
-    // Rotating into the phone layout closes the panel so it does not cover the fields, and rotating out
-    // brings it back beside them. A keyboard that shrinks the page into the phone layout leaves it alone.
+    // Rotating into the phone layout closes the panel so it does not cover the fields and exits split view.
+    // Leaving the phone layout respects whatever view and inspector state the user chose.
     const update = () => {
       setIsPhone(query.matches);
-      if (query.matches) setViewMode((current) => current === "split" ? "form" : current);
-      if (!isTextEntry(document.activeElement)) setPanelOpen(!query.matches);
+      if (query.matches) {
+        setViewMode((current) => current === "split" ? "form" : current);
+        if (!isTextEntry(document.activeElement)) setPanelOpen(false);
+      } else if (useRecordLayout.getState().viewMode === "split") {
+        setViewMode((current) => current === "form" ? "split" : current);
+      }
     };
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
-  }, []);
+  }, [setPanelOpen]);
   const [advanceAfterSave, setAdvanceAfterSave] = useState(false);
   const [retreatAfterRevert, setRetreatAfterRevert] = useState(false);
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
@@ -419,6 +431,27 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     ws.updateRecordBuffer(buffer.key, { dirty: viewMode === "grid" ? gridDirty : userDirty });
   }, [buffer.key, userDirty, gridDirty, viewMode, ws.updateRecordBuffer]);
 
+  // Keep already-mounted record tabs in sync when the user switches view mode on any record.
+  useEffect(() => {
+    if (syncedViewRevision.current === sharedViewRevision) return;
+    syncedViewRevision.current = sharedViewRevision;
+    const nextView: RecordViewMode = isPhone && sharedView === "split" ? "form" : sharedView;
+    if (nextView === viewMode) return;
+    if (viewMode !== "grid" && nextView !== "grid") {
+      setViewMode(nextView);
+      return;
+    }
+    const hasUnsaved = viewMode === "grid" ? gridDirty : userDirty;
+    if (hasUnsaved) return;
+    if (viewMode === "grid" && nextView !== "grid") {
+      const current = formRef.current;
+      if (current?.id && !current.hasUnsavedChanges) void loadRecord(current.id, true);
+      else if (current && !current.id && !current.hasUnsavedChanges) void refreshNavigationTotal();
+    }
+    setViewMode(nextView);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedViewRevision, sharedView, isPhone, viewMode, gridDirty, userDirty]);
+
   const currentRecordLabel = useMemo(() => deriveRecordLabel(form), [form]);
   useEffect(() => {
     if (!form) return;
@@ -432,9 +465,9 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
 
   // The grid's selected row is the record the form opens on.
   function openGridRecord(id: string) {
-    const nextView: RecordViewMode = isPhone ? "form" : lastFormViewRef.current;
+    const nextView: RecordViewMode = isPhone ? "form" : sharedLastFormView;
     setViewMode(nextView);
-    writeRecordViewPreference(owner, profile, table, nextView);
+    setPreferredView(nextView);
     nav(`/record?view=${nextView}`, { replace: true });
     navigationHistoryStore.getState().push({ profile, table, recordId: id });
     void loadRecord(id);
@@ -445,9 +478,9 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   function openGridNewRecord() {
     if (gridDirty) { setStatusHint(tr("msg-unsaved-changes-save-or-discard-first")); return; }
     if (!recordAccess.canInsert) { setStatusHint(tr("record-permission-insert-required")); return; }
-    const nextView: RecordViewMode = isPhone ? "form" : lastFormViewRef.current;
+    const nextView: RecordViewMode = isPhone ? "form" : sharedLastFormView;
     setViewMode(nextView);
-    writeRecordViewPreference(owner, profile, table, nextView);
+    setPreferredView(nextView);
     nav(`/record?view=${nextView}`, { replace: true });
     pendingNewRowRef.current = `${profile}/${table}`;
     pendingCarryRef.current = undefined;
@@ -459,9 +492,8 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     if (nextView === viewMode) return;
     // Switching between Form and Split keeps the active form and any edits intact.
     if (viewMode !== "grid" && nextView !== "grid") {
-      lastFormViewRef.current = nextView;
       setViewMode(nextView);
-      writeRecordViewPreference(owner, profile, table, nextView);
+      setPreferredView(nextView);
       nav(`/record?view=${nextView}`, { replace: true });
       return;
     }
@@ -469,9 +501,8 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     if (viewMode === "grid" && gridDirty && held) {
       // As in the TUI, the grid's edited row goes on in the form: the grid keeps its edits as it closes, and arriving brings them back.
       const targetFormView = nextView === "grid" ? "form" : nextView;
-      lastFormViewRef.current = targetFormView;
       setViewMode(targetFormView);
-      writeRecordViewPreference(owner, profile, table, targetFormView);
+      setPreferredView(targetFormView);
       nav(`/record?view=${targetFormView}`, { replace: true });
       if (held.kind === "new") pendingNewRowRef.current = `${profile}/${table}`;
       void loadRecord(held.kind === "record" ? held.id : undefined);
@@ -491,9 +522,8 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       if (current?.id && !current.hasUnsavedChanges) void loadRecord(current.id, true);
       else if (current && !current.id && !current.hasUnsavedChanges) void refreshNavigationTotal();
     }
-    if (nextView !== "grid") lastFormViewRef.current = nextView;
     setViewMode(nextView);
-    writeRecordViewPreference(owner, profile, table, nextView);
+    setPreferredView(nextView);
     nav(`/record?view=${nextView}`, { replace: true });
   }
 
@@ -962,7 +992,11 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       pricing.reset();
       setPricingLinks({ key: "", values: {} });
     }
-    if (viewMode === "grid") setViewMode(isPhone ? "form" : lastFormViewRef.current);
+    if (viewMode === "grid") {
+      const next = isPhone ? "form" : sharedLastFormView;
+      setViewMode(next);
+      setPreferredView(next);
+    }
     pendingNewRowRef.current = request.kind === "new" ? `${profile}/${table}` : "";
     pendingCarryRef.current = request.kind === "new" ? request.initialCarry : undefined;
     void loadRecord(request.kind === "record" ? request.target : undefined, false, { usePrefetch: request.kind === "record" });
@@ -1073,13 +1107,6 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eshopAvailable, profile, table]);
-
-  // Price choices live in the side panel, so editing a priced table brings it back. Not on phones,
-  // where it would take the fields' room above the keyboard; the panel toggle opens it there.
-  const hasPriceTools = pricing.bindings.length > 0;
-  useEffect(() => {
-    if (editing && hasPriceTools && !isPhone) setPanelOpen(true);
-  }, [editing, hasPriceTools, isPhone]);
 
   const visitedRow = form ? `${form.profileName}/${form.tableName}/${form.id}` : "";
   useEffect(() => {
@@ -1463,7 +1490,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   useEffect(() => {
     if (!isActive || !narrowRequest || narrowRequest.key !== buffer.key || handledNarrow.current === narrowRequest.sequence || !form) return;
     handledNarrow.current = narrowRequest.sequence;
-    if (viewMode === "grid") void setRecordView(isPhone ? "form" : lastFormViewRef.current);
+    if (viewMode === "grid") void setRecordView(isPhone ? "form" : sharedLastFormView);
     void applyRecordFilter(narrowRequest.filter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buffer.key, form, isActive, isPhone, narrowRequest, viewMode]);
@@ -2734,7 +2761,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     refreshKey={accountingRefresh + recordDataRevision}
     disabled={busy || editing || dirty || gridDirty || viewingSavedVersion}
     onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
-    onReload={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { if (viewMode === "grid") setViewMode(isPhone ? "form" : lastFormViewRef.current); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
+    onReload={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { if (viewMode === "grid") { const next = isPhone ? "form" : sharedLastFormView; setViewMode(next); setPreferredView(next); } await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
     onProfilePeriod={setAccountingPeriodState}
     onReturn={leaveRecord}
   />;
@@ -2788,7 +2815,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       onNextTab: () => ws.switchRecordBuffer(true),
       onPreviousTab: () => ws.switchRecordBuffer(false),
       onCloseTab: closeCurrentTab,
-      onSwitchToForm: () => gridSelectedIdRef.current && !gridDirty ? openGridRecord(gridSelectedIdRef.current) : void setRecordView(isPhone ? "form" : lastFormViewRef.current),
+      onSwitchToForm: () => gridSelectedIdRef.current && !gridDirty ? openGridRecord(gridSelectedIdRef.current) : void setRecordView(isPhone ? "form" : sharedLastFormView),
       onSwitchToGrid: () => void setRecordView("grid"),
       onSubmitFilter: submitFilterEntry,
       onCancelFilter: cancelFilterEntry,
@@ -2808,7 +2835,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       onFirst: () => void jumpToEdge("first"),
       onLast: () => void jumpToEdge("last"),
       onMoveField: moveFieldEditor,
-      onTogglePanel: () => setPanelOpen((open) => !open),
+      onTogglePanel: togglePanel,
       onSaveVersion: () => setConfirmSaveVersion(true),
       onDelete: () => setConfirmDelete(true),
     },
@@ -3154,7 +3181,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         onLeaveRecord={(path) => { void leaveRecord(path); }}
         onRunCommand={runCommand}
         onSelectView={(next) => { void setRecordView(next); }}
-        onTogglePanel={() => setPanelOpen((open) => !open)}
+        onTogglePanel={togglePanel}
         onDuplicate={handleDuplicate}
         onScanQr={qrInputConfig.enabled && recordAccess.canInsert ? () => setQrDialogOpen(true) : undefined}
         onJumpToRow={(target) => runCommandLine({ kind: "jump_to_row", id: target })}
@@ -3208,7 +3235,6 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
             ) : (
               <RecordFormFields
                 profile={profile}
-                table={table}
                 recordTitle={currentRecordLabel}
                 dirty={dirty}
                 savedVersion={savedVersion}

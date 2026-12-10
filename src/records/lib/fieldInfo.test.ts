@@ -205,6 +205,9 @@ test("summaries describe links, linked values, overrides, formulas, and validati
   const plainSummary = { kind: "plain", kindText: "text" };
   const withRules = (rules: Partial<typeof noRules>) => described(column({ validation: { ...noRules, ...rules } }));
   assert.deepEqual(fieldSummaryInfo(withRules({ required: true })), { ...plainSummary, note: tr("field-summary-required"), noteTone: "muted" });
+  assert.deepEqual(fieldSummaryInfo(withRules({ required_by: ["City", "Country"] })), {
+    ...plainSummary, note: tr("field-rule-required-by", { columns: "City, Country" }), noteTone: "muted",
+  });
   assert.deepEqual(fieldSummaryInfo(withRules({ max_length: 8 })), { ...plainSummary, note: tr("field-summary-validated"), noteTone: "muted" });
   assert.deepEqual(fieldSummaryInfo(withRules({ required: true, external_validation: true })), {
     ...plainSummary, note: tr("field-summary-required-validated"), noteTone: "muted",

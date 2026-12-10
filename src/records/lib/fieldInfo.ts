@@ -179,6 +179,7 @@ function validationNote(rules: ColumnValidationRules | null | undefined): string
   const validated = isValidated(rules);
   if (rules.required && validated) return tr("field-summary-required-validated");
   if (rules.required) return tr("field-summary-required");
+  if (rules.required_by.length > 0) return tr("field-rule-required-by", { columns: rules.required_by.join(", ") });
   return validated ? tr("field-summary-validated") : undefined;
 }
 

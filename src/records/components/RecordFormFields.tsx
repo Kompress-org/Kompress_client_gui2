@@ -14,6 +14,7 @@ import { priceColumn } from "@/modules/pricing/lib/pricingState";
 import { AccountNumberInput } from "@/records/components/AccountNumberInput";
 import { CompanyInput } from "@/records/components/CompanyInput";
 import { FieldDetailsPopover, FieldInspectorCard } from "@/records/components/FieldInspectorCard";
+import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { FieldSummary } from "@/records/components/FieldSummary";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
 import { COMPANY_DIRECTORY_TABLE, companyFieldDirectory, isCompanyTable } from "@/records/lib/companies";
@@ -50,7 +51,6 @@ function recordCanvasText(value: string, cursor: number | null, from: number, to
 
 export type RecordFormFieldsProps = {
   profile: string;
-  table?: string;
   recordTitle?: string;
   dirty?: boolean;
   savedVersion?: number | null;
@@ -105,7 +105,6 @@ export type RecordFormFieldsProps = {
 
 export function RecordFormFields({
   profile,
-  table,
   recordTitle,
   dirty = false,
   savedVersion = null,
@@ -157,9 +156,7 @@ export function RecordFormFields({
   onGoToDefinition,
   onEnterEditAtField,
 }: RecordFormFieldsProps) {
-  const headerTable = table || form.tableName;
   const headerHeading = recordTitle || (form.id ? `#${form.id}` : tr("record-grid-new-row"));
-  const canEditRow = !viewingSavedVersion && (form.id ? recordAccess.canUpdate : recordAccess.canInsert);
 
   return (
     fieldViews.length === 0 ? (
@@ -169,38 +166,32 @@ export function RecordFormFields({
     ) : (
       <>
         {!isPhone && (
-          <div className="mb-2 flex flex-wrap items-center gap-2 border-b px-2 pt-2 pb-2.5">
-            <div className="min-w-0 flex-1">
-              <div className="text-xs text-muted-foreground">{headerTable}</div>
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h2 className="min-w-0 truncate text-base font-semibold" title={headerHeading}>{headerHeading}</h2>
-                {recordTitle && form.id && (
-                  <Badge variant="outline" className="shrink-0 font-mono text-xs">#{form.id}</Badge>
+          <div className="mb-1.5 flex flex-wrap items-center gap-2 border-b px-2 py-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <h2 className="min-w-0 truncate text-base font-semibold" title={headerHeading}>{headerHeading}</h2>
+              {recordTitle && form.id && (
+                <Badge variant="outline" className="shrink-0 font-mono text-xs">#{form.id}</Badge>
+              )}
+            </div>
+            {(dirty || viewingSavedVersion || filterActive) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {dirty && (
+                  <Badge variant="outline" className="text-xs text-warning-text">
+                    {tr("record-header-unsaved")}
+                  </Badge>
+                )}
+                {viewingSavedVersion && (
+                  <Badge variant="secondary" className="font-mono text-xs">
+                    {savedVersion ? tr("dynamic-saved-version", { version: savedVersion }) : tr("gui-saved-version")}
+                  </Badge>
+                )}
+                {filterActive && (
+                  <Badge variant="secondary" className="text-xs">
+                    {tr("record-header-filter-active")}
+                  </Badge>
                 )}
               </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {dirty && (
-                <Badge variant="outline" className="text-xs text-warning-text">
-                  {tr("record-header-unsaved")}
-                </Badge>
-              )}
-              {viewingSavedVersion && (
-                <Badge variant="secondary" className="font-mono text-xs">
-                  {savedVersion ? tr("dynamic-saved-version", { version: savedVersion }) : tr("gui-saved-version")}
-                </Badge>
-              )}
-              {filterActive && (
-                <Badge variant="secondary" className="text-xs">
-                  {tr("record-header-filter-active")}
-                </Badge>
-              )}
-              {!editing && canEditRow && !dirty && (
-                <span className="hidden text-xs text-muted-foreground lg:inline">
-                  {tr("record-header-double-click-hint")}
-                </span>
-              )}
-            </div>
+            )}
           </div>
         )}
         <div
@@ -231,6 +222,15 @@ export function RecordFormFields({
               : null;
             const shownDiagnostic = visitedFields.has(f.index) ? f.diagnostic : "";
             const fieldTag = fieldTagInfo(f.def, { overridden: hasVisibleScriptOverride(override), stale: staleLinkColumns.has(f.def.dataKey) });
+            const validation = fieldValidations[f.index];
+            const requiredBy = validation?.required_by ?? [];
+            const isRequired = Boolean(validation?.required);
+            const isConditionallyRequired = !isRequired && requiredBy.length > 0;
+            const requiredTitle = requiredBy.length > 0
+              ? tr("field-rule-required-by", { columns: requiredBy.join(", ") })
+              : isRequired
+                ? tr("field-rule-required")
+                : undefined;
             const problem = shownDiagnostic && <div className="record-field-diagnostic" data-level={f.diagnosticLevel} role="status">{shownDiagnostic}</div>;
             const isEmptyEditableOnPhone = isPhone && !fieldReadOnly && !f.value && !f.linkDisplay && !form.companyQueries?.[f.def.dataKey];
 
@@ -279,17 +279,17 @@ export function RecordFormFields({
                 <div ref={isFieldActive ? activeLabelRef : undefined} className="record-field-label">
                   <span className="record-field-name min-w-0 truncate" title={f.def.originalDisplayName}>
                     {f.def.originalDisplayName}
-                    {(fieldValidations[f.index]?.required || (fieldValidations[f.index]?.required_by?.length ?? 0) > 0) && (
-                      <span className="ml-1 font-normal">
-                        *{(fieldValidations[f.index]?.required_by?.length ?? 0) > 0 && ` (${tr("column-required-by", { columns: fieldValidations[f.index]!.required_by!.join(", ") })})`}
-                      </span>
-                    )}
                   </span>
-                  {fieldTag && (
-                    <span className="record-field-tag" data-tone={fieldTag.tone} title={fieldTag.title}>
-                      {fieldTag.label}
+                  {(isRequired || isConditionallyRequired) && (
+                    <span
+                      className={`-ml-0.5 shrink-0 font-normal ${isConditionallyRequired ? "cursor-help opacity-65" : ""}`}
+                      title={requiredTitle}
+                      aria-label={requiredTitle}
+                    >
+                      *
                     </span>
                   )}
+                  {fieldTag && <FieldOriginIcon tag={fieldTag} />}
                   {hasVisibleScriptOverride(override) && (
                     <span className="shrink-0 text-xs text-warning-text" title={tr("record-script-override-detail", { expected: override!.expected!, actual: override!.actual ?? f.value })}>
                       {tr("record-script-override")}

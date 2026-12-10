@@ -46,6 +46,7 @@ import { ensureRustChecks } from "@/records/lib/fieldChecks";
 import type { FieldDefinition } from "@/records/lib/state";
 import { fieldSummaryInfo, fieldTagInfo, type FieldTagInfo } from "@/records/lib/fieldInfo";
 import { FieldSummary } from "@/records/components/FieldSummary";
+import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { FieldDetailsPopover } from "@/records/components/FieldInspectorCard";
 import { RecordColumnsMenu } from "@/records/components/RecordColumnsMenu";
 import { RecordCardList, RecordSortSheet, type RecordCardItem, type RecordCardSort } from "@/records/components/grid/RecordCardList";
@@ -201,12 +202,12 @@ function recordDataFromHit(hit: any): Record<string, unknown> {
   return raw?.data && typeof raw.data === "object" ? raw.data : raw;
 }
 
-/** Column name with its origin tag; the grid keeps its own sort and menu around it. */
+/** Column name with its origin icon; the grid keeps its own sort and menu around it. */
 function RecordGridHeaderLabel({ displayName, tag }: CustomInnerHeaderProps & { tag?: FieldTagInfo | null }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <span className="min-w-0 truncate">{displayName}</span>
-      {tag && <span className="record-field-tag" data-tone={tag.tone}>{tag.label}</span>}
+      {tag && <FieldOriginIcon tag={tag} />}
     </span>
   );
 }
