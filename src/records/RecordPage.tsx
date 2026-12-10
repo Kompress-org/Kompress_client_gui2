@@ -43,6 +43,12 @@ export default function RecordPage({ routeActive = true }: { routeActive?: boole
 
   function handleRecordOpened(kind: SearchOpenKind) {
     setSearchOpen(false);
+    setSearchParams((current) => {
+      if (!current.has("view")) return current;
+      const next = new URLSearchParams(current);
+      next.delete("view");
+      return next;
+    }, { replace: true });
     if (kind !== "record") return;
     // The opened buffer is known once Tauri has answered.
     void recordBuffersSettled().then(() => {
@@ -51,12 +57,6 @@ export default function RecordPage({ routeActive = true }: { routeActive?: boole
       const target = workspace.recordBuffers.find((buffer) => buffer.key === key);
       if (!target || target.dirty || target.saving) return;
       setOpenedRecord((current) => ({ key, sequence: (current?.sequence ?? 0) + 1 }));
-      setSearchParams((current) => {
-        if (current.get("view") !== "grid") return current;
-        const next = new URLSearchParams(current);
-        next.delete("view");
-        return next;
-      }, { replace: true });
     });
   }
 

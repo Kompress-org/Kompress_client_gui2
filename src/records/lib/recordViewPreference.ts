@@ -1,8 +1,7 @@
 export type RecordViewPreference = "form" | "split" | "grid";
 
-export function recordViewStorageKey(owner: string, profile: string, table: string): string {
-  return `record:viewMode:${owner}:${profile}:${table}`;
-}
+export const RECORD_VIEW_STORAGE_KEY = "record:viewMode";
+export const RECORD_INSPECTOR_STORAGE_KEY = "record:inspectorOpen";
 
 export function parseRecordViewPreference(raw: string | null | undefined): RecordViewPreference | null {
   if (raw === "form" || raw === "split" || raw === "grid") return raw;
@@ -10,29 +9,50 @@ export function parseRecordViewPreference(raw: string | null | undefined): Recor
 }
 
 export function readRecordViewPreference(
-  owner: string,
-  profile: string,
-  table: string,
   storage: Pick<Storage, "getItem"> | null | undefined = defaultStorage(),
 ): RecordViewPreference | null {
-  if (!owner || !profile || !table || !storage) return null;
+  if (!storage) return null;
   try {
-    return parseRecordViewPreference(storage.getItem(recordViewStorageKey(owner, profile, table)));
+    return parseRecordViewPreference(storage.getItem(RECORD_VIEW_STORAGE_KEY));
   } catch {
     return null;
   }
 }
 
 export function writeRecordViewPreference(
-  owner: string,
-  profile: string,
-  table: string,
   view: RecordViewPreference,
   storage: Pick<Storage, "setItem"> | null | undefined = defaultStorage(),
 ): void {
-  if (!owner || !profile || !table || !storage) return;
+  if (!storage) return;
   try {
-    storage.setItem(recordViewStorageKey(owner, profile, table), view);
+    storage.setItem(RECORD_VIEW_STORAGE_KEY, view);
+  } catch {}
+}
+
+export function parseRecordInspectorPreference(raw: string | null | undefined): boolean | null {
+  if (raw === "true") return true;
+  if (raw === "false") return false;
+  return null;
+}
+
+export function readRecordInspectorPreference(
+  storage: Pick<Storage, "getItem"> | null | undefined = defaultStorage(),
+): boolean | null {
+  if (!storage) return null;
+  try {
+    return parseRecordInspectorPreference(storage.getItem(RECORD_INSPECTOR_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function writeRecordInspectorPreference(
+  open: boolean,
+  storage: Pick<Storage, "setItem"> | null | undefined = defaultStorage(),
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(RECORD_INSPECTOR_STORAGE_KEY, String(open));
   } catch {}
 }
 
@@ -40,7 +60,6 @@ export function resolveInitialRecordView(input: {
   searchParam: string | null | undefined;
   stored: RecordViewPreference | null | undefined;
   isPhone: boolean;
-  isWideDesktop: boolean;
 }): RecordViewPreference {
   const explicit = parseRecordViewPreference(input.searchParam);
   if (input.isPhone) {
@@ -50,7 +69,15 @@ export function resolveInitialRecordView(input: {
   }
   if (explicit) return explicit;
   if (input.stored) return input.stored;
-  return input.isWideDesktop ? "split" : "form";
+  return "form";
+}
+
+export function resolveInitialInspectorOpen(input: {
+  stored: boolean | null | undefined;
+  isPhone: boolean;
+}): boolean {
+  if (input.isPhone) return false;
+  return input.stored ?? false;
 }
 
 function defaultStorage(): Storage | null {
