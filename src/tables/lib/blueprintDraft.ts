@@ -1,4 +1,4 @@
-import type { ConversionDefinition, LedgerPostingDefinition, RowCurrencyDefinition } from "../api";
+import type { AccountingDefinition, ConversionDefinition, LedgerPostingDefinition, RowCurrencyDefinition } from "../api";
 import type { LinkMode } from "./linkMode.ts";
 
 export type TableCreationDraft = {
@@ -20,6 +20,7 @@ export type TableCreationDraft = {
     row_currency: RowCurrencyDefinition | null;
     conversion: ConversionDefinition | null;
     ledger_postings: LedgerPostingDefinition[];
+    accounting?: AccountingDefinition | null;
   }>;
   generatedAliases: Record<string, string>;
   generatedIndexes: string[];

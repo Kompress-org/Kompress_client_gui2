@@ -7,7 +7,8 @@ use common::blueprint::{Blueprint, ParseError};
 use common::field_type::FieldType;
 use common::money::MoneyRounding;
 use common::proto::kompress::table_definition::{
-    ColumnTypeSpelling, ConversionDefinition, LedgerPostingDefinition, RowCurrencyDefinition,
+    AccountingDefinition, ColumnTypeSpelling, ConversionDefinition, LedgerPostingDefinition,
+    RowCurrencyDefinition,
 };
 use common::proto::kompress::table_definition::list_column_types_response::ColumnType;
 use serde::Serialize;
@@ -72,6 +73,7 @@ struct DraftColumn {
     row_currency: Option<RowCurrencyDefinition>,
     conversion: Option<ConversionDefinition>,
     ledger_postings: Vec<LedgerPostingDefinition>,
+    accounting: Option<AccountingDefinition>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -167,6 +169,7 @@ fn table_draft(
                 row_currency: definition.row_currency,
                 conversion: definition.conversion,
                 ledger_postings: definition.ledger_postings,
+                accounting: definition.accounting,
             })
         })
         .collect::<Result<Vec<_>, Unsupported>>()?;
