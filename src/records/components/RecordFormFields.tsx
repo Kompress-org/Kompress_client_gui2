@@ -26,7 +26,7 @@ import { recordCanvasSegments, type FieldView } from "@/records/lib/recordEditor
 import { semanticKindFor } from "@/records/lib/semantics";
 import type { FormStateShape } from "@/records/lib/state";
 import type { FieldValidation } from "@/records/lib/validation";
-import { isNumberValue, valueOverflow } from "@/records/lib/valueOverflow";
+import { isNeverCut, isNumberValue } from "@/records/lib/valueOverflow";
 import type { RecordFormSelection } from "@/records/recordForm";
 import { Placeholder } from "@/shared/layout/Placeholder";
 import { temporalInputType } from "@/shared/temporal/temporal";
@@ -238,8 +238,8 @@ export function RecordFormFields({
             const isEmptyEditableOnPhone = isPhone && !fieldReadOnly && !f.value && !f.linkDisplay && !form.companyQueries?.[f.def.dataKey];
             // Phones show every value on one line and the focused field in full (desktop is meant to follow).
             const kind = semanticKindFor(f.def.dataType);
-            const overflow = valueOverflow(f.def.dataType, kind);
-            const middleCut = isPhone && !isFieldActive && overflow === "middle" && f.value !== "" && f.linkDisplay === undefined
+            const neverCut = isNeverCut(f.def.dataType, kind);
+            const middleCut = isPhone && !isFieldActive && !neverCut && f.value !== "" && f.linkDisplay === undefined
               && !f.def.isAccountNumber && !form.companyQueries?.[f.def.dataKey];
 
             return (
@@ -482,7 +482,7 @@ export function RecordFormFields({
                           className="max-h-[40dvh] text-sm md:text-sm"
                           autoFocus={isFieldActive}
                         />
-                      ) : isPhone && overflow !== "none" && !f.def.dataType.toLowerCase().includes("password") ? (
+                      ) : isPhone && !neverCut && !f.def.dataType.toLowerCase().includes("password") ? (
                         // Wraps instead of scrolling sideways, so the focused field shows its whole value while typing.
                         <WrappingInput
                           {...mobileInputProps(f.def)}
@@ -600,7 +600,7 @@ export function RecordFormFields({
                     <div className={f.def.isLink || f.def.childReference ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
                       <div
                         className="record-field-text min-w-0 flex-1 truncate text-sm"
-                        data-overflow={isPhone ? overflow : undefined}
+                        data-never-cut={(isPhone && neverCut) || undefined}
                         title={f.def.isAccountNumber ? undefined : f.linkDisplay ?? f.displayValue}
                       >
                         {middleCut ? <MiddleEllipsis text={f.displayValue} /> : canvasText ?? (f.def.isAccountNumber && f.value ? <AccountNumber value={f.value} /> : form.companyQueries?.[f.def.dataKey] || (f.linkDisplay ?? (isEmptyEditableOnPhone ? <span className="record-field-placeholder text-muted-foreground">{f.def.originalDisplayName}</span> : (f.value === "" && f.displayValue === "—" ? "\u00a0" : f.displayValue))))}

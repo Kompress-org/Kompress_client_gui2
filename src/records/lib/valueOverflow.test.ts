@@ -1,17 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { middleEllipsisParts } from "../../shared/utils/middleEllipsis.ts";
-import { isNumberValue, valueOverflow } from "./valueOverflow.ts";
+import { isNeverCut, isNumberValue } from "./valueOverflow.ts";
 
-test("identifiers are cut in the middle, prose at the end, numbers and dates never", () => {
-  assert.equal(valueOverflow("iban", "iban"), "middle");
-  assert.equal(valueOverflow("email", "email"), "middle");
-  assert.equal(valueOverflow("gtin13", "gtin-13"), "middle");
-  assert.equal(valueOverflow("text", "plain"), "end");
-  assert.equal(valueOverflow("numeric", "decimal"), "none");
-  assert.equal(valueOverflow("integer", "plain"), "none");
-  assert.equal(valueOverflow("date", "jiff-date"), "none");
-  assert.equal(valueOverflow("timestamptz", "jiff-instant"), "none");
+test("numbers and dates are never cut, every other value may be", () => {
+  assert.equal(isNeverCut("iban", "iban"), false);
+  assert.equal(isNeverCut("email", "email"), false);
+  assert.equal(isNeverCut("text", "plain"), false);
+  assert.equal(isNeverCut("numeric", "decimal"), true);
+  assert.equal(isNeverCut("integer", "plain"), true);
+  assert.equal(isNeverCut("date", "jiff-date"), true);
+  assert.equal(isNeverCut("timestamptz", "jiff-instant"), true);
+});
+
+test("line breaks read as spaces on the one line", () => {
+  assert.deepEqual(middleEllipsisParts("first\r\n\r\nsecond line"), ["first ", "second line"]);
+});
+
+test("prose keeps whole words in its tail", () => {
+  assert.deepEqual(middleEllipsisParts("Deliver to the farm gate,\ncall 30 minutes ahead."), ["Deliver to the farm gate, call 30 minutes ", "ahead."]);
+  assert.deepEqual(middleEllipsisParts("Poľnohospodárske družstvo Horná Ves"), ["Poľnohospodárske družstvo ", "Horná Ves"]);
 });
 
 test("only numbers read right-aligned", () => {

@@ -114,10 +114,10 @@
     display: none;
   }
 
-  /* One line per field: a value that does not fit gives way with an ellipsis, in the middle for
-     identifiers (valueOverflow.ts), while amounts and dates wrap rather than lose digits. The focused
-     field shows its value and its label in full. The desktop record form is meant to adopt this rule. */
-  .record-page .record-field-text[data-overflow="none"],
+  /* One line per field: a value that does not fit is cut in the middle (valueOverflow.ts), while
+     amounts and dates wrap rather than lose digits. The focused field shows its value and its label
+     in full. The desktop record form is meant to adopt this rule. */
+  .record-page .record-field-text[data-never-cut],
   .record-page .record-field-row[data-active="true"] :is(.record-field-text, .record-field-label > .record-field-name) {
     overflow: visible;
     text-overflow: clip;
