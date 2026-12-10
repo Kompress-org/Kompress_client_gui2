@@ -114,6 +114,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [pendingRequired, setPendingRequired] = useState(false);
   const [pendingUnique, setPendingUnique] = useState(false);
   const [pendingRounded, setPendingRounded] = useState(false);
+  const [pendingAccountingNameColumn, setPendingAccountingNameColumn] = useState("");
+  const [pendingAccountingDateColumn, setPendingAccountingDateColumn] = useState("");
   const [createdTable, setCreatedTable] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [types, setTypes] = useState<string[]>([]);
@@ -297,8 +299,11 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       conversion: t === "money" && pendingConversion ? { ...pendingConversion, target_currency: pendingConversion.target_currency || conversionCurrency } : null,
       pushes: postable && pendingPush, ledger_postings: [],
       row_currency: requiresCurrency && !isProjection && pendingPerRow ? rowCurrencyDefinition(pendingPerRow) : null,
+      accounting: t === "accounting" && (pendingAccountingNameColumn || pendingAccountingDateColumn)
+        ? { name_column: pendingAccountingNameColumn, tax_point_date_column: pendingAccountingDateColumn }
+        : null,
     }]);
-    setPendingName(""); setPendingLinkMode(LinkMode.Lookup); setPendingLinkTarget(""); setPendingEnumOptions(""); setPendingFromLink(""); setPendingFromSource(""); setPendingFromMode(LinkMode.Lookup); setPendingCurrency(""); setPendingPerRow(null); setPendingConversion(null); setPendingPush(false); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingBooleanLedger(0); setPendingRequired(false); setPendingUnique(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
+    setPendingName(""); setPendingLinkMode(LinkMode.Lookup); setPendingLinkTarget(""); setPendingEnumOptions(""); setPendingFromLink(""); setPendingFromSource(""); setPendingFromMode(LinkMode.Lookup); setPendingCurrency(""); setPendingPerRow(null); setPendingConversion(null); setPendingPush(false); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingBooleanLedger(0); setPendingRequired(false); setPendingUnique(false); setPendingRounded(false); setPendingAccountingNameColumn(""); setPendingAccountingDateColumn(""); toast.success(tr("msg-column-staged"));
   }
 
   /** Stages a link column to `target`, for a ledger push that needs one. */
@@ -319,7 +324,13 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     const baseType = fieldType.split("(", 1)[0];
     const generated: any[] = column.generated_columns ?? typeMeta[baseType]?.generated_columns ?? typeMeta[baseType]?.generatedColumns ?? [];
     const defaultPrefix = `${baseType}_`;
-    return generated.map((generatedColumn) => {
+    return generated.filter((generatedColumn) => {
+      if (baseType !== "accounting") return true;
+      const generatedName = String(generatedColumn.name ?? "");
+      if (generatedName === "name" && column.accounting?.name_column) return false;
+      if (generatedName === "tax_point_date" && column.accounting?.tax_point_date_column) return false;
+      return true;
+    }).map((generatedColumn) => {
       const generatedName = String(generatedColumn.name ?? "");
       const resolvedName = generatedName.startsWith(defaultPrefix) ? `${column.name}_${generatedName.slice(defaultPrefix.length)}` : generatedName;
       const alias = generatedAliases[resolvedName]?.trim();
@@ -369,10 +380,25 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   function removeColumn(index: number) {
     const removedColumn = columns[index];
     const removedAliasSources = aliasableGeneratedColumnsFor(removedColumn).map((candidate) => candidate.source);
-    const nextColumns = columns.filter((column, columnIndex) => columnIndex !== index && projectionLinkFromColumn(column) !== removedColumn.name);
+    const removedNames = new Set(
+      columns.filter((column, columnIndex) => columnIndex === index || projectionLinkFromColumn(column) === removedColumn.name).map((column) => column.name),
+    );
+    const nextColumns = columns
+      .filter((column, columnIndex) => columnIndex !== index && projectionLinkFromColumn(column) !== removedColumn.name)
+      .map((column) => {
+        if (!column.accounting) return column;
+        const nameColumn = removedNames.has(column.accounting.name_column) ? "" : column.accounting.name_column;
+        const dateColumn = removedNames.has(column.accounting.tax_point_date_column) ? "" : column.accounting.tax_point_date_column;
+        return {
+          ...column,
+          accounting: nameColumn || dateColumn ? { name_column: nameColumn, tax_point_date_column: dateColumn } : null,
+        };
+      });
     const available = new Set(rowDisplayNamesFor(nextColumns));
     setColumns(nextColumns);
     if (removedColumn.name === pendingFromLink) { setPendingFromLink(""); setPendingFromSource(""); }
+    if (removedNames.has(pendingAccountingNameColumn)) setPendingAccountingNameColumn("");
+    if (removedNames.has(pendingAccountingDateColumn)) setPendingAccountingDateColumn("");
     setGeneratedAliases((current) => Object.fromEntries(Object.entries(current).filter(([source]) => !removedAliasSources.includes(source))));
     setRowDisplayColumns((current) => current.filter((column) => available.has(column)));
     setGeneratedIndexes((current) => current.filter((column) => available.has(column)));
@@ -411,7 +437,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     try {
       const res = await tablesApi.createTable({
         table_name: tableName.trim(),
-        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, unique: c.unique, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, conversion: c.conversion ? { ...c.conversion, target_currency: c.conversion.target_currency || conversionCurrency } : undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined }),
+        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, unique: c.unique, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, conversion: c.conversion ? { ...c.conversion, target_currency: c.conversion.target_currency || conversionCurrency } : undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, accounting: c.accounting ?? undefined }),
         indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
@@ -446,6 +472,24 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const pendingConcreteType = pendingGroupMembers.length ? pendingGroupType : pendingType;
   const pendingMeta = typeMeta[pendingConcreteType] ?? {};
   const stagedLinkColumns = projectionLinksFromColumns(columns);
+  const resolvedColumnType = (column: any): string => {
+    if (!column.linked_value) return String(column.field_type ?? "").trim().toLowerCase();
+    const link = stagedLinkColumns.find((candidate) => candidate.name === column.linked_value.link_column);
+    const source = projectionSourceTables
+      .find((sourceTable) => sourceTable.name === link?.target)
+      ?.columns.find((candidate) => candidate.name === column.linked_value.source_column);
+    return String(source?.fieldType ?? "").trim().toLowerCase();
+  };
+  const accountingNameCandidates = columns
+    .filter((column) => !column.compound)
+    .filter((column) => {
+      const effective = resolvedColumnType(column);
+      return effective === "text" || (effective.startsWith("link(") && effective !== "link(ledger_accounts)");
+    })
+    .map((column) => column.name);
+  const accountingDateCandidates = columns
+    .filter((column) => !column.compound && resolvedColumnType(column) === "date")
+    .map((column) => column.name);
   const requiredDates = columns.filter((column) => column.field_type === "date" && column.required).map((column) => column.name);
   const pendingPushOptions = ledgerPushOptions({ canPost: !global && POSTABLE_TYPES.has(pendingType), sourceType: pendingType,
     currency: pendingCurrency.trim().toUpperCase(), links: stagedLinkColumns, targetTables: ledgerTargetTables });
@@ -668,6 +712,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   setPendingRequired(false);
                   setPendingUnique(false);
                   setPendingRounded(false);
+                  setPendingAccountingNameColumn("");
+                  setPendingAccountingDateColumn("");
                 }}
               >
                 <SelectTrigger className="w-full">
@@ -691,6 +737,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     setPendingGroupType(value);
                     setPendingIndexed(false);
                     setPendingUnique(false);
+                    setPendingAccountingNameColumn("");
+                    setPendingAccountingDateColumn("");
                   }}
                 >
                   <SelectTrigger className="w-full">
@@ -705,6 +753,44 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   </SelectContent>
                 </Select>
               </div>
+            )}
+            {pendingConcreteType === "accounting" && (
+              <>
+                <div className="space-y-2">
+                  <Label>{tr("builder-accounting-name-column")}</Label>
+                  <Select
+                    value={pendingAccountingNameColumn || "__generate__"}
+                    onValueChange={(value) => setPendingAccountingNameColumn(value === "__generate__" ? "" : value)}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__generate__">{tr("builder-accounting-generate-name")}</SelectItem>
+                      {accountingNameCandidates.map((columnName) => (
+                        <SelectItem key={columnName} value={columnName}>{columnName}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>{tr("builder-accounting-date-column")}</Label>
+                  <Select
+                    value={pendingAccountingDateColumn || "__generate__"}
+                    onValueChange={(value) => setPendingAccountingDateColumn(value === "__generate__" ? "" : value)}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__generate__">{tr("builder-accounting-generate-date")}</SelectItem>
+                      {accountingDateCandidates.map((columnName) => (
+                        <SelectItem key={columnName} value={columnName}>{columnName}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </>
             )}
             {pendingType === "link" && (
               <div className="space-y-2">
