@@ -9,6 +9,7 @@ import type { AuthSession } from "@/shared/api/transport";
 import { connectionsApi, type Connection } from "@/connection_management/api";
 import { defaultDeviceLabel, isAndroidPlatform, parseSshHostKeyMismatch, summarizeConnectionError } from "@/connection_management/errors";
 import { ServerPicker } from "@/connection_management/ServerPicker";
+import { AuthFrame } from "@/auth/AuthFrame";
 import { openSavedConnection } from "@/connection_management/workflow";
 import { twoFactor, type CodeKind } from "@/auth/two_factor/api";
 import { useAuth } from "@/auth/store";
@@ -292,14 +293,6 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     </div>
   );
 
-  // The sign-in card is one fixed rectangle in every state: only its contents change, and a column
-  // that outgrows it scrolls inside. Phones fill the screen; desktops get a fixed size, centred.
-  const frame = (children: ReactNode) => (
-    <div className="flex h-dvh min-w-0 items-center justify-center bg-muted p-3 sm:p-6">
-      <div className="flex h-full w-full max-w-md min-w-0 md:h-[min(44rem,100%)] md:max-w-3xl">{children}</div>
-    </div>
-  );
-
   const brand = <BrandLogo role="img" aria-label={tr("gui-kompress")} className="h-5 justify-self-start text-[#0000ff] dark:text-foreground" />;
 
   const confirmTrust = (
@@ -566,7 +559,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   );
 
   return (<>
-    {frame(
+    <AuthFrame>
       <Card className="w-full min-w-0 gap-5 overflow-hidden py-5 sm:gap-6 sm:py-6">
         <CardHeader className="min-w-0 shrink-0 gap-0 px-4 sm:px-6">
           {brand}
@@ -597,8 +590,8 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
             </div>}
           </div>
         </CardContent>
-      </Card>,
-    )}
+      </Card>
+    </AuthFrame>
     {confirmTrust}
   </>);
 }

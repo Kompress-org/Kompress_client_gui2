@@ -266,7 +266,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
         disabled={transportLocked}
         onClick={() => { setMode("direct"); setFailure(null); setError(""); }}
         className={cn(
-          "h-(--control-height) rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+          "h-(--control-height) min-w-0 truncate rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
           mode === "direct" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
         )}
       >
@@ -278,7 +278,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
         disabled={transportLocked}
         onClick={() => { setMode("ssh"); setFailure(null); setError(""); }}
         className={cn(
-          "h-(--control-height) rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+          "h-(--control-height) min-w-0 truncate rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
           mode === "ssh" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
         )}
       >
