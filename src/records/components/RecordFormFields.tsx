@@ -1,6 +1,6 @@
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MutableRefObject, RefObject } from "react";
 import { flushSync } from "react-dom";
-import { CircleAlert, ExternalLink, Info, TriangleAlert } from "lucide-react";
+import { CircleAlert, ExternalLink, TriangleAlert } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { rateModeLabel } from "@/modules/exchange_rates/currencyConversion";
@@ -21,7 +21,7 @@ import { COMPANY_DIRECTORY_TABLE, companyFieldDirectory, isCompanyTable } from "
 import { hasVisibleScriptOverride } from "@/records/lib/computedScripts";
 import { fieldSummaryInfo, fieldTagInfo, linkedFieldSource } from "@/records/lib/fieldInfo";
 import type { NewerLinkedValues } from "@/records/lib/linkVersions";
-import { mobileInputProps } from "@/records/lib/mobileInput";
+import { isNumberDataType, mobileInputProps } from "@/records/lib/mobileInput";
 import { hiddenPhoneExtension } from "@/records/lib/phoneExtension";
 import { recordCanvasSegments, type FieldView } from "@/records/lib/recordEditorHelpers";
 import { semanticKindFor } from "@/records/lib/semantics";
@@ -34,10 +34,12 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { DatePicker } from "@/shared/ui/date-picker";
 import { Input } from "@/shared/ui/input";
+import { MiddleEllipsis } from "@/shared/ui/middle-ellipsis";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/shared/ui/sheet";
 import { Textarea } from "@/shared/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
+import { WrappingInput } from "@/shared/ui/wrapping-input";
 
 function recordCanvasText(value: string, cursor: number | null, from: number, to: number) {
   const segments = recordCanvasSegments(value, cursor, from, to);
@@ -233,6 +235,12 @@ export function RecordFormFields({
                 : undefined;
             const problem = shownDiagnostic && <div className="record-field-diagnostic" data-level={f.diagnosticLevel} role="status">{shownDiagnostic}</div>;
             const isEmptyEditableOnPhone = isPhone && !fieldReadOnly && !f.value && !f.linkDisplay && !form.companyQueries?.[f.def.dataKey];
+            // Phones show every value on one line and the focused field in full (desktop is meant to follow).
+            // Amounts and dates are never cut, since a hidden digit reads as a different value. They wrap instead.
+            const numberValue = isNumberDataType(f.def.dataType);
+            const neverCut = numberValue || semanticKindFor(f.def.dataType).startsWith("jiff-");
+            const middleCut = isPhone && !isFieldActive && !neverCut && f.value !== "" && f.linkDisplay === undefined
+              && !f.def.isAccountNumber && !form.companyQueries?.[f.def.dataKey];
 
             return (
               <div
@@ -241,8 +249,15 @@ export function RecordFormFields({
                 data-editable={!fieldReadOnly ? "true" : undefined}
                 data-bool-inline={inlinePhoneBoolean ? "true" : undefined}
                 data-line-selected={(!isPhone && selected && selection?.kind === "lines") || undefined}
+                data-number={(isPhone && numberValue) || undefined}
+                data-problem={isPhone && shownDiagnostic ? (f.diagnosticLevel === "warning" ? "warning" : "error") : undefined}
                 onClick={(event) => {
                   if ((isPhone || coarsePointer()) && event.target instanceof Element && event.target.closest("button, a[href]")) return;
+                  // The label column has no room for an Info button, so the focused field's label opens its details.
+                  if (isPhone && isFieldActive && event.target instanceof Element && event.target.closest(".record-field-label")) {
+                    onOpenFieldInfo(f.index);
+                    return;
+                  }
                   if (isPhone && fieldReadOnly) {
                     onOpenFieldInfo(f.index);
                     return;
@@ -276,7 +291,12 @@ export function RecordFormFields({
                 }}
                 className="record-field-row group"
               >
-                <div ref={isFieldActive ? activeLabelRef : undefined} className="record-field-label">
+                <div
+                  ref={isFieldActive ? activeLabelRef : undefined}
+                  className="record-field-label"
+                  role={isPhone && isFieldActive ? "button" : undefined}
+                  aria-label={isPhone && isFieldActive ? tr("field-inspector-details-title", { column: f.def.originalDisplayName }) : undefined}
+                >
                   <span className="record-field-name min-w-0 truncate" title={f.def.originalDisplayName}>
                     {f.def.originalDisplayName}
                   </span>
@@ -289,13 +309,14 @@ export function RecordFormFields({
                       *
                     </span>
                   )}
-                  {fieldTag && <FieldOriginIcon tag={fieldTag} />}
-                  {hasVisibleScriptOverride(override) && (
+                  {/* A phone label is one line, so its notes show only on the focused field, where it wraps. */}
+                  {fieldTag && (!isPhone || isFieldActive) && <FieldOriginIcon tag={fieldTag} />}
+                  {hasVisibleScriptOverride(override) && (!isPhone || isFieldActive) && (
                     <span className="shrink-0 text-xs text-warning-text" title={tr("record-script-override-detail", { expected: override!.expected!, actual: override!.actual ?? f.value })}>
                       {tr("record-script-override")}
                     </span>
                   )}
-                  {canResetOverride(f) && (
+                  {canResetOverride(f) && (!isPhone || isFieldActive) && (
                     <button
                       type="button"
                       className="shrink-0 text-xs underline"
@@ -314,19 +335,8 @@ export function RecordFormFields({
                       title={tr("gui-modified")}
                     />
                   )}
-                  {shownDiagnostic && isPhone ? (
-                    <button
-                      type="button"
-                      className="record-field-touch inline-flex shrink-0 items-center justify-center rounded"
-                      aria-label={tr("field-inspector-details-title", { column: f.def.originalDisplayName })}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onOpenFieldInfo(f.index);
-                      }}
-                    >
-                      {f.diagnosticLevel === "warning" ? <TriangleAlert className="size-4 text-warning-text" /> : <CircleAlert className="size-4 text-destructive-text" />}
-                    </button>
-                  ) : shownDiagnostic && (
+                  {/* Phones mark a problem inside the value box and spell it out below the value. */}
+                  {shownDiagnostic && !isPhone && (
                     <Tooltip delayDuration={0}>
                       <TooltipTrigger asChild>
                         <span className="inline-flex h-5 w-5 shrink-0 cursor-help items-center justify-center rounded hover:bg-muted">
@@ -340,20 +350,6 @@ export function RecordFormFields({
                         {f.diagnostic}
                       </TooltipContent>
                     </Tooltip>
-                  )}
-                  {isPhone && isFieldActive && (
-                    <button
-                      type="button"
-                      className="record-field-touch ml-auto inline-flex shrink-0 items-center justify-center rounded"
-                      aria-label={tr("field-inspector-details-title", { column: f.def.originalDisplayName })}
-                      title={tr("field-inspector-details-title", { column: f.def.originalDisplayName })}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onOpenFieldInfo(f.index);
-                      }}
-                    >
-                      <Info className="size-4" />
-                    </button>
                   )}
                 </div>
 
@@ -486,6 +482,16 @@ export function RecordFormFields({
                           className="max-h-[40dvh] text-sm md:text-sm"
                           autoFocus={isFieldActive}
                         />
+                      ) : isPhone && !neverCut && !f.def.dataType.toLowerCase().includes("password") ? (
+                        // Wraps instead of scrolling sideways, so the focused field shows its whole value while typing.
+                        <WrappingInput
+                          {...mobileInputProps(f.def)}
+                          value={f.value}
+                          onValueChange={(value) => onUpdateField(f.def.dataKey, value)}
+                          placeholder={f.def.originalDisplayName}
+                          aria-label={f.def.originalDisplayName}
+                          autoFocus={isFieldActive}
+                        />
                       ) : (
                         <Input
                           {...(isPhone || touch ? mobileInputProps(f.def) : {})}
@@ -594,9 +600,10 @@ export function RecordFormFields({
                     <div className={f.def.isLink || f.def.childReference ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
                       <div
                         className="record-field-text min-w-0 flex-1 truncate text-sm"
+                        data-never-cut={(isPhone && neverCut) || undefined}
                         title={f.def.isAccountNumber ? undefined : f.linkDisplay ?? f.displayValue}
                       >
-                        {canvasText ?? (f.def.isAccountNumber && f.value ? <AccountNumber value={f.value} /> : form.companyQueries?.[f.def.dataKey] || (f.linkDisplay ?? (isEmptyEditableOnPhone ? <span className="record-field-placeholder text-muted-foreground">{f.def.originalDisplayName}</span> : (f.value === "" && f.displayValue === "—" ? "\u00a0" : f.displayValue))))}
+                        {middleCut ? <MiddleEllipsis text={f.displayValue} /> : canvasText ?? (f.def.isAccountNumber && f.value ? <AccountNumber value={f.value} /> : form.companyQueries?.[f.def.dataKey] || (f.linkDisplay ?? (isEmptyEditableOnPhone ? <span className="record-field-placeholder text-muted-foreground">{f.def.originalDisplayName}</span> : (f.value === "" && f.displayValue === "—" ? "\u00a0" : f.displayValue))))}
                       </div>
                       {(f.def.isLink || (f.def.childReference && form.id)) && (
                         <Button
@@ -617,6 +624,11 @@ export function RecordFormFields({
                         </Button>
                       )}
                     </div>
+                  )}
+                  {isPhone && shownDiagnostic && (
+                    <span className="record-field-problem-icon" aria-hidden="true">
+                      {f.diagnosticLevel === "warning" ? <TriangleAlert className="size-4" /> : <CircleAlert className="size-4" />}
+                    </span>
                   )}
                 </div>
                 {/* Phones list every visited field's problem so the whole form can be checked at a glance. */}

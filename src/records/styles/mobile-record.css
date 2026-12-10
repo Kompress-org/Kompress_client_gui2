@@ -114,13 +114,34 @@
     display: none;
   }
 
-  /* Values, and labels with their required note, wrap so they read in full without opening the editor. */
-  .record-page .record-field-text,
-  .record-page .record-field-label > .record-field-name {
+  /* One line per field: a value that does not fit is cut in the middle (MiddleEllipsis), while
+     amounts and dates wrap rather than lose digits. The focused field shows its value and its label
+     in full. The desktop record form is meant to adopt this rule. */
+  .record-page .record-field-text[data-never-cut],
+  .record-page .record-field-row[data-active="true"] :is(.record-field-text, .record-field-label > .record-field-name) {
     overflow: visible;
     text-overflow: clip;
-    white-space: normal;
+    white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  .record-page .record-field-row[data-active="true"] .record-field-label {
+    flex-wrap: wrap;
+  }
+
+  /* Amounts read right-aligned, so their digits line up down the form. */
+  .record-page .record-field-row[data-number] :is(.record-field-text, .record-field-value input) {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The wrapping editor of a one-line field fills the value box like an input would. */
+  .record-page .record-field-value textarea[data-slot="wrapping-input"] {
+    min-height: 2rem;
+    padding-block: 0.25rem;
+    line-height: 1.5;
+    color: var(--foreground);
+    caret-color: var(--foreground);
   }
 
   /* Origin tags and formulas are notes on the label, so they sit below its size. */
@@ -460,11 +481,12 @@
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 25%, transparent);
   }
 
+  /* As tall as an editable box, with its text in the same place, so a form reads as one column. */
   .record-page .record-field-row:not([data-editable="true"]) .record-field-value {
-    min-height: 2.5rem;
+    min-height: 2.75rem;
     border-radius: 0.5rem;
     background: color-mix(in srgb, var(--muted) 45%, transparent);
-    padding: 0.25rem 0.5rem;
+    padding: 0.375rem 0.625rem;
   }
 
   /* Inline yes/no buttons carry their own borders, so the value box steps back (including in edit mode). */
@@ -478,6 +500,34 @@
 
   .record-page .record-phone-bool-group button {
     min-height: 2.75rem;
+  }
+
+  /* A problem: a heavier border, an alert icon at the end of the box and the message below the value. */
+  .record-page .record-field-row[data-problem] .record-field-value {
+    position: relative;
+    padding-right: 2.25rem;
+  }
+
+  .record-page .record-field-row[data-problem][data-editable="true"] .record-field-value {
+    border-width: 2px;
+    border-color: var(--destructive-text);
+  }
+
+  .record-page .record-field-row[data-problem="warning"][data-editable="true"] .record-field-value {
+    border-color: var(--warning-text);
+  }
+
+  .record-page .record-field-value > .record-field-problem-icon {
+    position: absolute;
+    top: 0.8125rem;
+    right: 0.625rem;
+    width: auto;
+    color: var(--destructive-text);
+    pointer-events: none;
+  }
+
+  .record-page .record-field-row[data-problem="warning"] .record-field-problem-icon {
+    color: var(--warning-text);
   }
 }
 
@@ -505,8 +555,8 @@
   }
 }
 
-/* Field list on narrow phones: labels above values, origin tags wrapping instead of
-   clipping, and room to scroll the edited field clear of the on-screen keyboard. */
+/* Field list on narrow phones: one row per field, and room to scroll the edited field
+   clear of the on-screen keyboard. */
 @media (max-width: 47.9375rem) {
   .record-page .record-fields-scroll {
     padding-inline: 0.25rem;
@@ -531,22 +581,25 @@
 }
 
 @media (max-width: 47.9375rem) {
+  /* Labels are short, so they get a fixed column on the left and each value sits beside its
+     label. A focused field grows downwards, and its label stays level with the first line. */
   @container (max-width: 30rem) {
     .record-page .record-fields {
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-columns: 8rem minmax(0, 1fr);
+      align-items: start;
+      row-gap: 0.375rem;
     }
 
     .record-page .record-field-label {
-      flex-wrap: wrap;
       row-gap: 0.125rem;
       max-width: none;
-      min-height: auto;
-      padding-top: 0.375rem;
-      padding-right: 0.5rem;
+      min-height: 2.75rem;
+      padding-right: 0;
+      font-size: var(--text-sm);
     }
 
-    .record-page .record-field-value {
-      padding-bottom: 0.375rem;
+    .record-page .record-field-diagnostic {
+      grid-column: 2;
     }
 
     .record-page .record-field-label > span:first-child {

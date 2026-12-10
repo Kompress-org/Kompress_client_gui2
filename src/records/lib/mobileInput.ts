@@ -18,6 +18,12 @@ const DIGIT_TYPES = new Set(["credit_card", "phone_extension"]);
 const INTEGER_TYPES = new Set(["int", "integer", "bigint", "smallint", "serial", "bigserial"]);
 const DECIMAL_TYPES = new Set(["numeric", "decimal", "money", "float", "double", "real"]);
 
+/** Amounts and other numbers: typed on a number pad and, on phones, read right-aligned. */
+export function isNumberDataType(dataType: string): boolean {
+  const type = dataType.trim().toLowerCase();
+  return INTEGER_TYPES.has(type) || DECIMAL_TYPES.has(type);
+}
+
 // iOS decimal and numeric keypads omit the minus sign, which blocks negative accounting entries.
 function isAppleTouchDevice(): boolean {
   if (typeof navigator === "undefined") return false;

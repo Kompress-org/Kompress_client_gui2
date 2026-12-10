@@ -39,7 +39,8 @@ export function useFieldModes(screen: FieldModesScreen, options: { modes: boolea
     });
   }, [keys, editing, normalKeys]);
 
-  // While typing, the field keys move the open editor; a textarea keeps Enter for new lines.
+  // While typing, the field keys move the open editor; a textarea keeps Enter for new lines,
+  // except a WrappingInput, which is one line that only wraps.
   useEffect(() => {
     if (!keys || !editing) return;
     const handler = (event: KeyboardEvent) => {
@@ -48,7 +49,7 @@ export function useFieldModes(screen: FieldModesScreen, options: { modes: boolea
       if (!(target instanceof Element) || !target.closest("[data-record-field-editor]")) return;
       const action = actionIn(event, "ins");
       if (action !== "next_field" && action !== "prev_field") return;
-      if (action === "next_field" && event.key === "Enter" && target instanceof HTMLTextAreaElement) return;
+      if (action === "next_field" && event.key === "Enter" && target instanceof HTMLTextAreaElement && target.dataset.slot !== "wrapping-input") return;
       event.preventDefault();
       screenRef.current.moveEditor(action === "prev_field" ? -1 : 1);
     };
