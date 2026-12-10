@@ -14,6 +14,7 @@ import { priceColumn } from "@/modules/pricing/lib/pricingState";
 import { AccountNumberInput } from "@/records/components/AccountNumberInput";
 import { CompanyInput } from "@/records/components/CompanyInput";
 import { FieldDetailsPopover, FieldInspectorCard } from "@/records/components/FieldInspectorCard";
+import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { FieldSummary } from "@/records/components/FieldSummary";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
 import { COMPANY_DIRECTORY_TABLE, companyFieldDirectory, isCompanyTable } from "@/records/lib/companies";
@@ -285,11 +286,7 @@ export function RecordFormFields({
                       </span>
                     )}
                   </span>
-                  {fieldTag && (
-                    <span className="record-field-tag" data-tone={fieldTag.tone} title={fieldTag.title}>
-                      {fieldTag.label}
-                    </span>
-                  )}
+                  {fieldTag && <FieldOriginIcon tag={fieldTag} />}
                   {hasVisibleScriptOverride(override) && (
                     <span className="shrink-0 text-xs text-warning-text" title={tr("record-script-override-detail", { expected: override!.expected!, actual: override!.actual ?? f.value })}>
                       {tr("record-script-override")}

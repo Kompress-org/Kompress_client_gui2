@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/shared/ui/sheet";
 import { Switch } from "@/shared/ui/switch";
 import { FieldInspectorCard, type NewerLinkInfo } from "@/records/components/FieldInspectorCard";
+import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { fieldFilterCategory, fieldSummaryInfo, fieldTagInfo, linkedFieldSource, type FieldFilterCategory } from "@/records/lib/fieldInfo";
 import type { EffectiveCarryRules } from "@/tables/lib/carryMappings";
 import { hasVisibleScriptOverride, type ScriptOverrideState } from "@/records/lib/computedScripts";
@@ -369,7 +370,7 @@ export function RecordColumnsMenu({
                       <button type="button" className="min-w-0 flex-1 text-left [@media(pointer:coarse)]:min-h-11" onClick={() => onToggleColumn(key, !visible)}>
                         <div className="flex min-w-0 items-center gap-1.5">
                           <span className={`min-w-0 truncate text-sm ${visible ? "" : "text-muted-foreground"}`} title={name}>{name}</span>
-                          {tag && <span className="record-field-tag" data-tone={tag.tone} title={tag.title}>{tag.label}</span>}
+                          {tag && <FieldOriginIcon tag={tag} />}
                         </div>
                         <div className={`truncate text-xs text-muted-foreground ${summary.formulaPreview ? "font-mono" : ""}`} title={subtitle}>{subtitle}</div>
                       </button>
@@ -384,7 +385,7 @@ export function RecordColumnsMenu({
                           ) : (
                             <span className="min-w-0 truncate text-sm" title={name}>{name}</span>
                           )}
-                          {tag && <span className="record-field-tag" data-tone={tag.tone} title={tag.title}>{tag.label}</span>}
+                          {tag && <FieldOriginIcon tag={tag} />}
                         </div>
                         <div className={`truncate text-xs text-muted-foreground ${summary.formulaPreview ? "font-mono" : ""}`} title={subtitle}>{subtitle}</div>
                       </div>
