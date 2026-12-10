@@ -3235,7 +3235,6 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
             ) : (
               <RecordFormFields
                 profile={profile}
-                table={table}
                 recordTitle={currentRecordLabel}
                 dirty={dirty}
                 savedVersion={savedVersion}

@@ -51,7 +51,6 @@ function recordCanvasText(value: string, cursor: number | null, from: number, to
 
 export type RecordFormFieldsProps = {
   profile: string;
-  table?: string;
   recordTitle?: string;
   dirty?: boolean;
   savedVersion?: number | null;
@@ -106,7 +105,6 @@ export type RecordFormFieldsProps = {
 
 export function RecordFormFields({
   profile,
-  table,
   recordTitle,
   dirty = false,
   savedVersion = null,
@@ -158,9 +156,7 @@ export function RecordFormFields({
   onGoToDefinition,
   onEnterEditAtField,
 }: RecordFormFieldsProps) {
-  const headerTable = table || form.tableName;
   const headerHeading = recordTitle || (form.id ? `#${form.id}` : tr("record-grid-new-row"));
-  const canEditRow = !viewingSavedVersion && (form.id ? recordAccess.canUpdate : recordAccess.canInsert);
 
   return (
     fieldViews.length === 0 ? (
@@ -170,38 +166,32 @@ export function RecordFormFields({
     ) : (
       <>
         {!isPhone && (
-          <div className="mb-2 flex flex-wrap items-center gap-2 border-b px-2 pt-2 pb-2.5">
-            <div className="min-w-0 flex-1">
-              <div className="text-xs text-muted-foreground">{headerTable}</div>
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h2 className="min-w-0 truncate text-base font-semibold" title={headerHeading}>{headerHeading}</h2>
-                {recordTitle && form.id && (
-                  <Badge variant="outline" className="shrink-0 font-mono text-xs">#{form.id}</Badge>
+          <div className="mb-1.5 flex flex-wrap items-center gap-2 border-b px-2 py-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <h2 className="min-w-0 truncate text-base font-semibold" title={headerHeading}>{headerHeading}</h2>
+              {recordTitle && form.id && (
+                <Badge variant="outline" className="shrink-0 font-mono text-xs">#{form.id}</Badge>
+              )}
+            </div>
+            {(dirty || viewingSavedVersion || filterActive) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {dirty && (
+                  <Badge variant="outline" className="text-xs text-warning-text">
+                    {tr("record-header-unsaved")}
+                  </Badge>
+                )}
+                {viewingSavedVersion && (
+                  <Badge variant="secondary" className="font-mono text-xs">
+                    {savedVersion ? tr("dynamic-saved-version", { version: savedVersion }) : tr("gui-saved-version")}
+                  </Badge>
+                )}
+                {filterActive && (
+                  <Badge variant="secondary" className="text-xs">
+                    {tr("record-header-filter-active")}
+                  </Badge>
                 )}
               </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {dirty && (
-                <Badge variant="outline" className="text-xs text-warning-text">
-                  {tr("record-header-unsaved")}
-                </Badge>
-              )}
-              {viewingSavedVersion && (
-                <Badge variant="secondary" className="font-mono text-xs">
-                  {savedVersion ? tr("dynamic-saved-version", { version: savedVersion }) : tr("gui-saved-version")}
-                </Badge>
-              )}
-              {filterActive && (
-                <Badge variant="secondary" className="text-xs">
-                  {tr("record-header-filter-active")}
-                </Badge>
-              )}
-              {!editing && canEditRow && !dirty && (
-                <span className="hidden text-xs text-muted-foreground lg:inline">
-                  {tr("record-header-double-click-hint")}
-                </span>
-              )}
-            </div>
+            )}
           </div>
         )}
         <div
