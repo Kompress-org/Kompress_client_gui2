@@ -1,23 +1,23 @@
 import {
   ArrowLeftRight,
   BookOpen,
-  Copy,
   CornerDownRight,
   Link2,
   ListTree,
   Lock,
+  Pin,
   Sigma,
-  Sparkles,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 import type { FieldOriginKind, FieldTagInfo } from "@/records/lib/fieldInfo";
 
 const ORIGIN_ICONS: Record<Exclude<FieldOriginKind, "plain">, LucideIcon> = {
   "link-lookup": Link2,
-  "link-copied": Copy,
+  "link-copied": Pin,
   "linked-value": CornerDownRight,
   "script-strict": Sigma,
-  "script-overridable": Sparkles,
+  "script-overridable": Zap,
   "child-reference": ListTree,
   ledger: BookOpen,
   fx: ArrowLeftRight,
