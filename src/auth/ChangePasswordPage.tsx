@@ -46,17 +46,17 @@ export default function ChangePasswordPage() {
           <form onSubmit={submit} className="space-y-3">
             <div className="space-y-2">
               <Label htmlFor="change-password-current">{tr("field-current-password")}<Hint id="ui-message-34fc3d190e69" /></Label>
-              <Input id="change-password-current" type="password" autoComplete="current-password" className="max-sm:min-h-11" value={current} onChange={(e)=>setCurrent(e.target.value)} />
+              <Input id="change-password-current" type="password" autoComplete="current-password" value={current} onChange={(e)=>setCurrent(e.target.value)} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="change-password-new">{tr("field-new-password")}</Label>
-              <Input id="change-password-new" type="password" autoComplete="new-password" className="max-sm:min-h-11" value={next} onChange={(e)=>setNext(e.target.value)} />
+              <Input id="change-password-new" type="password" autoComplete="new-password" value={next} onChange={(e)=>setNext(e.target.value)} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="change-password-confirm">{tr("field-confirm-new-password")}</Label>
-              <Input id="change-password-confirm" type="password" autoComplete="new-password" className="max-sm:min-h-11" value={confirm} onChange={(e)=>setConfirm(e.target.value)} />
+              <Input id="change-password-confirm" type="password" autoComplete="new-password" value={confirm} onChange={(e)=>setConfirm(e.target.value)} />
             </div>
-            <Button type="submit" className="max-sm:min-h-11 max-sm:w-full" disabled={busy}>{busy?tr("msg-saving"):tr("msg-change-password")}</Button>
+            <Button type="submit" className="max-sm:w-full" disabled={busy}>{busy?tr("msg-saving"):tr("msg-change-password")}</Button>
           </form>
         </CardContent>
       </Card>

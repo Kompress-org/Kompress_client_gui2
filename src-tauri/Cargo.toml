@@ -62,6 +62,9 @@ crc32fast = "1.5.1"
 data-encoding = "2.11.0"
 lzma-rust2 = { version = "0.26", default-features = false, features = ["std"] }
 
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21.1"
+
 [dev-dependencies]
 rxing = { version = "0.9", default-features = false, features = ["decoders", "encoders", "qrcode", "encoding_rs"] }
 

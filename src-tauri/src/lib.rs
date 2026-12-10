@@ -9,6 +9,18 @@ mod grpc;
 mod state;
 mod storage;
 
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kompress_client_MainActivity_initKeyringContext<'local>(
+    mut env: jni::JNIEnv<'local>,
+    _this: jni::objects::JObject<'local>,
+    context: jni::objects::JObject<'local>,
+) {
+    if let Err(error) = kompress_app::keyring_store::init_android_keyring(&mut env, &context) {
+        tracing::error!(%error, "failed to initialize Android keyring store");
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if let Err(error) = tauri::Builder::default()

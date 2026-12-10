@@ -25,6 +25,7 @@ class MainActivity : TauriActivity() {
       navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
     )
     super.onCreate(savedInstanceState)
+    initKeyringContext(applicationContext)
 
     contentView = findViewById(android.R.id.content)
     contentView.setBackgroundColor(Color.BLACK)
@@ -95,6 +96,8 @@ class MainActivity : TauriActivity() {
       window.navigationBarColor = if (dark) Color.TRANSPARENT else Color.argb(0x80, 0x1b, 0x1b, 0x1b)
     }
   }
+
+  private external fun initKeyringContext(context: android.content.Context)
 
   inner class SystemBars {
     @JavascriptInterface

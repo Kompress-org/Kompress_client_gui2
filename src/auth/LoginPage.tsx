@@ -287,12 +287,6 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   }
 
   // Anchored to the top, not centred: when a section grows or shrinks only what is below it moves.
-  const shell = (children: ReactNode) => (
-    <div className="h-dvh min-w-0 overflow-y-auto bg-muted">
-      <div className="mx-auto w-full max-w-md p-3 sm:p-6 sm:pt-[max(1.5rem,8vh)]">{children}</div>
-    </div>
-  );
-
   const brand = <BrandLogo role="img" aria-label={tr("gui-kompress")} className="h-5 justify-self-start text-[#0000ff] dark:text-foreground" />;
 
   const confirmTrust = (
@@ -319,10 +313,11 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   // error worth showing, so it lands on the picker. Only the picker's own failures are shown there.
   const showPicker = !resume && !pickerInPanel && (pickerOpen || (!connectionBusy && !conn.identityChange && (conn.status === "choose" || !conn.active)));
 
-  if (showPicker) return shell(
-    <Card className="w-full min-w-0 gap-4 py-5 sm:py-6">
-      <CardHeader className="min-w-0 px-4 sm:px-6">{brand}</CardHeader>
-      <CardContent className="min-w-0 px-4 sm:px-6">
+  if (showPicker) return (
+    <AuthFrame>
+    <Card className="w-full min-w-0 gap-4 overflow-hidden py-5 sm:py-6">
+      <CardHeader className="min-w-0 shrink-0 px-4 sm:px-6">{brand}</CardHeader>
+      <CardContent className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pb-1 sm:px-6">
         <ServerPicker
           activeId={conn.active?.id}
           initialEditing={editingServer}
@@ -332,6 +327,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
         />
       </CardContent>
     </Card>
+    </AuthFrame>
   );
 
   const identity = conn.identityChange;
