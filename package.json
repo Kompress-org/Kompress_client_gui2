@@ -17,7 +17,7 @@
     "test:temporal": "node --test --experimental-strip-types src/shared/temporal/temporal*.test.ts",
     "test:e2e": "wdio run e2e/wdio.conf.ts",
     "test:connections": "node --test --experimental-strip-types src/connection_management/*.test.ts",
-    "test:forms": "node --test --experimental-strip-types src/records/lib/*.test.ts src/records/history/*.test.ts src/tables/lib/*.test.ts src/scripts/lib/*.test.ts src/auth/permissionExplain.test.ts src/diagnostics/settings/*.test.ts src/modules/accounting/lib/journalPreview.test.ts src/modules/exchange_rates/revaluation.test.ts src/modules/pricing/lib/pricingState.test.ts",
+    "test:forms": "node --test --experimental-strip-types src/records/lib/*.test.ts src/shared/utils/middleEllipsis.test.ts src/records/history/*.test.ts src/tables/lib/*.test.ts src/scripts/lib/*.test.ts src/auth/permissionExplain.test.ts src/diagnostics/settings/*.test.ts src/modules/accounting/lib/journalPreview.test.ts src/modules/exchange_rates/revaluation.test.ts src/modules/pricing/lib/pricingState.test.ts",
     "test:i18n": "node --test --experimental-strip-types src/i18n/catalogue.test.ts",
     "test:qr": "node --test --experimental-strip-types src/qr_scan/lib/*.test.ts",
     "lint": "eslint src --ext ts,tsx --report-unused-disable-directives --max-warnings 0",

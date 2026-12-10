@@ -114,7 +114,7 @@
     display: none;
   }
 
-  /* One line per field: a value that does not fit is cut in the middle (valueOverflow.ts), while
+  /* One line per field: a value that does not fit is cut in the middle (MiddleEllipsis), while
      amounts and dates wrap rather than lose digits. The focused field shows its value and its label
      in full. The desktop record form is meant to adopt this rule. */
   .record-page .record-field-text[data-never-cut],

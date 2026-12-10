@@ -20,13 +20,12 @@ import { COMPANY_DIRECTORY_TABLE, companyFieldDirectory, isCompanyTable } from "
 import { hasVisibleScriptOverride } from "@/records/lib/computedScripts";
 import { fieldSummaryInfo, fieldTagInfo, linkedFieldSource } from "@/records/lib/fieldInfo";
 import type { NewerLinkedValues } from "@/records/lib/linkVersions";
-import { mobileInputProps } from "@/records/lib/mobileInput";
+import { isNumberDataType, mobileInputProps } from "@/records/lib/mobileInput";
 import { hiddenPhoneExtension } from "@/records/lib/phoneExtension";
 import { recordCanvasSegments, type FieldView } from "@/records/lib/recordEditorHelpers";
 import { semanticKindFor } from "@/records/lib/semantics";
 import type { FormStateShape } from "@/records/lib/state";
 import type { FieldValidation } from "@/records/lib/validation";
-import { isNeverCut, isNumberValue } from "@/records/lib/valueOverflow";
 import type { RecordFormSelection } from "@/records/recordForm";
 import { Placeholder } from "@/shared/layout/Placeholder";
 import { temporalInputType } from "@/shared/temporal/temporal";
@@ -237,8 +236,9 @@ export function RecordFormFields({
             const problem = shownDiagnostic && <div className="record-field-diagnostic" data-level={f.diagnosticLevel} role="status">{shownDiagnostic}</div>;
             const isEmptyEditableOnPhone = isPhone && !fieldReadOnly && !f.value && !f.linkDisplay && !form.companyQueries?.[f.def.dataKey];
             // Phones show every value on one line and the focused field in full (desktop is meant to follow).
-            const kind = semanticKindFor(f.def.dataType);
-            const neverCut = isNeverCut(f.def.dataType, kind);
+            // Amounts and dates are never cut, since a hidden digit reads as a different value. They wrap instead.
+            const numberValue = isNumberDataType(f.def.dataType);
+            const neverCut = numberValue || semanticKindFor(f.def.dataType).startsWith("jiff-");
             const middleCut = isPhone && !isFieldActive && !neverCut && f.value !== "" && f.linkDisplay === undefined
               && !f.def.isAccountNumber && !form.companyQueries?.[f.def.dataKey];
 
@@ -249,7 +249,7 @@ export function RecordFormFields({
                 data-editable={!fieldReadOnly ? "true" : undefined}
                 data-bool-inline={inlinePhoneBoolean ? "true" : undefined}
                 data-line-selected={(!isPhone && selected && selection?.kind === "lines") || undefined}
-                data-number={(isPhone && isNumberValue(f.def.dataType, kind)) || undefined}
+                data-number={(isPhone && numberValue) || undefined}
                 data-problem={isPhone && shownDiagnostic ? (f.diagnosticLevel === "warning" ? "warning" : "error") : undefined}
                 onClick={(event) => {
                   if ((isPhone || coarsePointer()) && event.target instanceof Element && event.target.closest("button, a[href]")) return;
