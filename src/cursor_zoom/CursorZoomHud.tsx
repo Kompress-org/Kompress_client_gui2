@@ -17,6 +17,8 @@ const absorbPointerDown = (event: PointerEvent) => {
 /**
  * Compact controls shown while magnified. Rendered outside the transformed body (see
  * CursorZoomController), so it keeps its normal size and stays in the corner of the screen.
+ * It stays faded at rest so it does not compete with toolbars underneath, and turns fully
+ * opaque on hover or keyboard focus.
  */
 export function CursorZoomHud() {
   const { t } = useTranslation();
@@ -31,7 +33,7 @@ export function CursorZoomHud() {
       role="toolbar"
       aria-label={t("cursor-zoom-hud-label")}
       onPointerDown={absorbPointerDown}
-      className="pointer-events-auto fixed bottom-4 left-1/2 z-[2147483000] flex -translate-x-1/2 items-center gap-0.5 rounded-full border bg-popover/95 p-1 pl-3 text-sm text-popover-foreground antialiased shadow-lg backdrop-blur-sm"
+      className="pointer-events-auto fixed bottom-4 left-1/2 z-[2147483000] flex -translate-x-1/2 items-center gap-0.5 rounded-full border bg-popover/95 p-1 pl-3 text-sm text-popover-foreground antialiased shadow-lg backdrop-blur-sm opacity-55 transition-opacity duration-150 hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none"
       style={{ fontFamily: "var(--app-font-family, var(--font-sans))" }}
     >
       <span role="status" aria-live="polite" className="min-w-[4.5ch] pr-1 text-center font-medium tabular-nums">
