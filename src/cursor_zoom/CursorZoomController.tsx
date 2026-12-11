@@ -2,6 +2,7 @@ import Panzoom from "@panzoom/panzoom";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
+  clampPoint,
   clampTranslate,
   edgePanVelocity,
   focalTranslate,
@@ -19,6 +20,8 @@ import { CursorZoomHud } from "@/cursor_zoom/CursorZoomHud";
 const ENTER_MS = 180;
 const EXIT_MS = 160;
 const EASING = "cubic-bezier(0.2, 0, 0, 1)";
+const PULSE_MS = 260;
+const PULSE_SIZE = 44;
 /** Marks the unscaled HUD so hovering it does not move the magnified view. */
 export const CURSOR_ZOOM_HUD_ATTRIBUTE = "data-cursor-zoom-hud";
 
@@ -62,6 +65,7 @@ export function CursorZoomController() {
     let lastEdgeFrame = 0;
     /** Shift is held in follow mode: the view stops following so small targets hold still. */
     let frozen = false;
+    let pulse: { element: HTMLElement; animation: Animation } | null = null;
 
     const panzoom = Panzoom(body, {
       noBind: true,
@@ -142,6 +146,48 @@ export function CursorZoomController() {
       if (velocity.x !== 0 || velocity.y !== 0) edgeFrame = requestAnimationFrame(edgeTick);
     };
 
+    const clearPulse = () => {
+      if (!pulse) return;
+      pulse.animation.cancel();
+      pulse.element.remove();
+      pulse = null;
+    };
+
+    // A brief ring on the magnified spot so the eye finds it at once. It lives in `<html>`,
+    // outside the scaled body, so it is drawn at screen size right around the pointer.
+    const showPulse = (point: Point) => {
+      clearPulse();
+      if (phase !== "on" || !animated()) return;
+      const element = document.createElement("div");
+      if (typeof element.animate !== "function") return;
+      const center = clampPoint(point, viewport());
+      element.setAttribute("aria-hidden", "true");
+      Object.assign(element.style, {
+        position: "fixed",
+        left: `${center.x - PULSE_SIZE / 2}px`,
+        top: `${center.y - PULSE_SIZE / 2}px`,
+        width: `${PULSE_SIZE}px`,
+        height: `${PULSE_SIZE}px`,
+        borderRadius: "9999px",
+        border: "2px solid var(--ring)",
+        pointerEvents: "none",
+        zIndex: "2147483001",
+        opacity: "0",
+      });
+      document.documentElement.appendChild(element);
+      const animation = element.animate(
+        [
+          { transform: "scale(0.55)", opacity: 0.75 },
+          { transform: "scale(1.45)", opacity: 0 },
+        ],
+        { duration: PULSE_MS, easing: EASING },
+      );
+      pulse = { element, animation };
+      animation.onfinish = () => {
+        if (pulse?.animation === animation) clearPulse();
+      };
+    };
+
     // Releasing Shift glides to where the pointer now is instead of jumping there.
     const unfreeze = () => {
       if (!frozen) return;
@@ -170,6 +216,7 @@ export function CursorZoomController() {
     const exit = () => {
       if (phase !== "on") return;
       stopEdgePan();
+      clearPulse();
       overHud = false;
       frozen = false;
       settleUntil = 0;
@@ -278,7 +325,7 @@ export function CursorZoomController() {
     // Registered before the shortcuts, which stop propagation of the keys they handle.
     window.addEventListener("keydown", onKeyDown, { capture: true });
     window.addEventListener("keyup", onKeyUp, { capture: true });
-    const uninstallShortcuts = installCursorZoomShortcuts(window);
+    const uninstallShortcuts = installCursorZoomShortcuts(window, { onZoomIn: showPulse });
     window.addEventListener("pointermove", onPointerMove, { passive: true, capture: true });
     document.documentElement.addEventListener("pointerleave", onPointerLeave);
     window.addEventListener("blur", onBlur);
@@ -298,6 +345,7 @@ export function CursorZoomController() {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onScroll);
       stopEdgePan();
+      clearPulse();
       window.clearTimeout(exitTimer);
       panzoom.destroy();
       panzoom.resetStyle();

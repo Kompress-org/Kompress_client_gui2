@@ -19,12 +19,17 @@ function consume(event: Event) {
   event.stopImmediatePropagation();
 }
 
+export type CursorZoomShortcutOptions = {
+  /** Runs after Alt+Z magnified or zoomed in, with the pointer it focused on. */
+  onZoomIn?: (pointer: { x: number; y: number }) => void;
+};
+
 /**
  * Global magnifier shortcuts. Listening on `window` in the capture phase runs before the app
  * keymap and before Radix's Escape handling (document, capture), so Escape leaves the magnifier
  * without also closing a dialog or popover underneath.
  */
-export function installCursorZoomShortcuts(target: Window): () => void {
+export function installCursorZoomShortcuts(target: Window, options: CursorZoomShortcutOptions = {}): () => void {
   let wheelTotal = 0;
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -36,6 +41,7 @@ export function installCursorZoomShortcuts(target: Window): () => void {
       if (event.repeat) return;
       const pointer = lastPointer();
       useCursorZoom.getState().zoomIn(pointer);
+      options.onZoomIn?.(pointer);
       return;
     }
     const zoom = useCursorZoom.getState();
