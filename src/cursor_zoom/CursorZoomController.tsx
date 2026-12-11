@@ -1,5 +1,6 @@
 import Panzoom from "@panzoom/panzoom";
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import {
   clampTranslate,
   edgePanVelocity,
@@ -13,10 +14,13 @@ import {
 } from "@/cursor_zoom/cursorZoomMath";
 import { lastPointer, rememberPointer, useCursorZoom } from "@/cursor_zoom/cursorZoomStore";
 import { installCursorZoomShortcuts } from "@/cursor_zoom/cursorZoomShortcuts";
+import { CursorZoomHud } from "@/cursor_zoom/CursorZoomHud";
 
 const ENTER_MS = 180;
 const EXIT_MS = 160;
 const EASING = "cubic-bezier(0.2, 0, 0, 1)";
+/** Marks the unscaled HUD so hovering it does not move the magnified view. */
+export const CURSOR_ZOOM_HUD_ATTRIBUTE = "data-cursor-zoom-hud";
 
 function viewport() {
   const root = document.documentElement;
@@ -32,7 +36,8 @@ function clearTransform(elem: HTMLElement) {
 
 /**
  * Magnifies the whole page around the pointer by transforming `document.body`, so Radix portals,
- * dialogs and toasts are magnified with the page.
+ * dialogs and toasts are magnified with the page. The HUD is portalled into `<html>`, outside the
+ * transformed layer, and stays at its normal size.
  *
  * Panzoom only writes the transform: it is created with `noBind` and `disablePan`, so it never
  * listens for pointer input and cannot take clicks, selection, grid drags or editor input.
@@ -40,6 +45,8 @@ function clearTransform(elem: HTMLElement) {
  * and stacking contexts behave exactly as without this feature.
  */
 export function CursorZoomController() {
+  const active = useCursorZoom((state) => state.active);
+
   useEffect(() => {
     const body = document.body;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -48,6 +55,7 @@ export function CursorZoomController() {
     let translate: Point = { x: 0, y: 0 };
     let pointer: Point | null = null;
     let pointerInside = true;
+    let overHud = false;
     let settleUntil = 0;
     let exitTimer = 0;
     let edgeFrame = 0;
@@ -110,7 +118,7 @@ export function CursorZoomController() {
     const edgeTick = (now: number) => {
       edgeFrame = 0;
       const state = useCursorZoom.getState();
-      if (phase !== "on" || state.followCursor || !pointerInside || !pointer) {
+      if (phase !== "on" || state.followCursor || overHud || !pointerInside || !pointer) {
         lastEdgeFrame = 0;
         return;
       }
@@ -134,6 +142,7 @@ export function CursorZoomController() {
 
     const enter = () => {
       window.clearTimeout(exitTimer);
+      overHud = false;
       const state = useCursorZoom.getState();
       translate = focalTranslate(state.anchor ?? focus(), viewport(), state.scale);
       const animate = animated();
@@ -145,6 +154,7 @@ export function CursorZoomController() {
     const exit = () => {
       if (phase !== "on") return;
       stopEdgePan();
+      overHud = false;
       settleUntil = 0;
       translate = { x: 0, y: 0 };
       const animate = animated();
@@ -165,6 +175,10 @@ export function CursorZoomController() {
     };
 
     const onPointerMove = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      overHud = !!target?.closest(`[${CURSOR_ZOOM_HUD_ATTRIBUTE}]`);
+      // Over the HUD the view holds still, so reaching for its buttons does not swing the page away.
+      if (overHud) return;
       pointerInside = true;
       pointer = { x: event.clientX, y: event.clientY };
       rememberPointer(pointer);
@@ -182,6 +196,7 @@ export function CursorZoomController() {
 
     const onPointerLeave = () => {
       pointerInside = false;
+      overHud = false;
       stopEdgePan();
     };
 
@@ -244,5 +259,5 @@ export function CursorZoomController() {
     };
   }, []);
 
-  return null;
+  return active ? createPortal(<CursorZoomHud />, document.documentElement) : null;
 }
