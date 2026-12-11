@@ -5676,3 +5676,9 @@ qr-config-mappings-heading = Default QR field mappings (optional)
 qr-config-mappings-hint = Leave a field on Auto-detect to match columns automatically, or pick a fixed column for all users.
 qr-config-no-writable-columns = This table has no writable columns available for QR mapping.
 qr-config-auto-match = Auto-detect
+
+## Cursor magnifier
+cursor-zoom-section = Magnifier
+cursor-zoom-toggle = Toggle cursor magnifier
+cursor-zoom-exit = Exit magnifier
+cursor-zoom-adjust = Zoom in or out while magnified

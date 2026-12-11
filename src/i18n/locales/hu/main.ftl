@@ -5378,3 +5378,9 @@ qr-config-mappings-heading = Alapértelmezett QR-mező hozzárendelések (opcion
 qr-config-mappings-hint = Hagyja Automatikus módban az automatikus illesztéshez, vagy válasszon rögzített oszlopot minden felhasználó számára.
 qr-config-no-writable-columns = Ennek a táblának nincs írható oszlopa a QR-hozzárendeléshez.
 qr-config-auto-match = Automatikus
+
+## Kurzornagyító
+cursor-zoom-section = Nagyító
+cursor-zoom-toggle = Kurzornagyító be- és kikapcsolása
+cursor-zoom-exit = Kilépés a nagyítóból
+cursor-zoom-adjust = Nagyítás vagy kicsinyítés nagyítás közben

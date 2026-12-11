@@ -12,6 +12,7 @@ import {
   type Point,
 } from "@/cursor_zoom/cursorZoomMath";
 import { lastPointer, rememberPointer, useCursorZoom } from "@/cursor_zoom/cursorZoomStore";
+import { installCursorZoomShortcuts } from "@/cursor_zoom/cursorZoomShortcuts";
 
 const ENTER_MS = 180;
 const EXIT_MS = 160;
@@ -218,6 +219,7 @@ export function CursorZoomController() {
       }
     });
 
+    const uninstallShortcuts = installCursorZoomShortcuts(window);
     window.addEventListener("pointermove", onPointerMove, { passive: true, capture: true });
     document.documentElement.addEventListener("pointerleave", onPointerLeave);
     window.addEventListener("blur", onPointerLeave);
@@ -228,6 +230,7 @@ export function CursorZoomController() {
     return () => {
       disposed = true;
       unsubscribe();
+      uninstallShortcuts();
       window.removeEventListener("pointermove", onPointerMove, { capture: true });
       document.documentElement.removeEventListener("pointerleave", onPointerLeave);
       window.removeEventListener("blur", onPointerLeave);

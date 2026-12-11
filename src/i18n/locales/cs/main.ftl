@@ -5698,3 +5698,9 @@ qr-config-mappings-heading = Výchozí mapování polí QR (volitelné)
 qr-config-mappings-hint = Ponechte pole na Automaticky, nebo vyberte konkrétní sloupec pro všechny uživatele.
 qr-config-no-writable-columns = Tato tabulka nemá žádné zapisovatelné sloupce pro mapování QR.
 qr-config-auto-match = Automaticky
+
+## Lupa u kurzoru
+cursor-zoom-section = Lupa
+cursor-zoom-toggle = Zapnout nebo vypnout lupu u kurzoru
+cursor-zoom-exit = Ukončit lupu
+cursor-zoom-adjust = Přiblížit nebo oddálit během zvětšení
