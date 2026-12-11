@@ -7,7 +7,7 @@ import { AuthenticatorPanel } from "@/auth/two_factor/AuthenticatorPanel";
 import ConnectionsPage from "@/connection_management/ConnectionsPage";
 import { DevicesPanel } from "@/connection_management/DevicesPanel";
 import { AiHelperSettingsTab } from "@/ai_helper/AiHelperSettingsTab";
-import { CursorZoomSettingsCard } from "@/cursor_zoom";
+import { CursorZoomSettingsCard, useCursorZoom } from "@/cursor_zoom";
 import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
 import { Toolbar, ToolbarField } from "@/shared/layout/Toolbar";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -70,7 +70,14 @@ function sameSettings(left: SettingsDraft, right: SettingsDraft) {
     && left.language === right.language
     && left.fontFamily === right.fontFamily
     && left.fontSize === right.fontSize
-    && left.gpu === right.gpu;
+    && left.gpu === right.gpu
+    && left.magnifierZoom === right.magnifierZoom
+    && left.magnifierFollowCursor === right.magnifierFollowCursor;
+}
+
+/** The magnifier uses what config.toml holds, so it follows saves, not the unsaved draft. */
+function applyMagnifier(settings: SettingsDraft) {
+  useCursorZoom.getState().hydratePreferences({ defaultScale: settings.magnifierZoom / 100, followCursor: settings.magnifierFollowCursor });
 }
 
 function applyThemeId(theme: string) {
@@ -90,6 +97,10 @@ function readSessionDraft(fallback: SettingsDraft): SettingsDraft {
       fontFamily: typeof stored.fontFamily === "string" ? stored.fontFamily : fallback.fontFamily,
       fontSize: typeof stored.fontSize === "number" ? stored.fontSize : fallback.fontSize,
       gpu: typeof stored.gpu === "boolean" ? stored.gpu : fallback.gpu,
+      magnifierZoom: typeof stored.magnifierZoom === "number" && Number.isInteger(stored.magnifierZoom) && stored.magnifierZoom >= 150 && stored.magnifierZoom <= 400
+        ? stored.magnifierZoom
+        : fallback.magnifierZoom,
+      magnifierFollowCursor: typeof stored.magnifierFollowCursor === "boolean" ? stored.magnifierFollowCursor : fallback.magnifierFollowCursor,
       endpoint: fallback.endpoint,
     };
   } catch {
@@ -111,8 +122,11 @@ async function writeSettings(candidate: SettingsDraft) {
     "gui.font_family": snapshot.fontFamily,
     "gui.font_size": snapshot.fontSize,
     "gui.use_gpu_renderer": snapshot.gpu,
+    "gui.magnifier_zoom": snapshot.magnifierZoom,
+    "gui.magnifier_follow_cursor": snapshot.magnifierFollowCursor,
     "i18n.language": snapshot.language,
   });
+  applyMagnifier(snapshot);
   try { localStorage.setItem("app:theme", snapshot.theme); } catch {}
   return snapshot;
 }
@@ -236,6 +250,7 @@ export default function SettingsPage() {
       setThemes(availableThemes);
       setLoaded(true);
       setLanguage(configured.language);
+      applyMagnifier(configured);
       if (!sameSettings(next, configured)) applyThemeId(next.theme);
     }).catch((error: any) => {
       if (cancelled) return;
@@ -640,7 +655,12 @@ export default function SettingsPage() {
             </CardContent>
           </Card>
 
-          <CursorZoomSettingsCard />
+          <CursorZoomSettingsCard
+            magnifierZoom={draft.magnifierZoom}
+            magnifierFollowCursor={draft.magnifierFollowCursor}
+            onMagnifierZoomChange={(magnifierZoom) => updateDraft({ magnifierZoom })}
+            onMagnifierFollowCursorChange={(magnifierFollowCursor) => updateDraft({ magnifierFollowCursor })}
+          />
 
           <Card>
             <CardHeader>

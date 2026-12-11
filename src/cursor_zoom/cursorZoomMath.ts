@@ -160,19 +160,11 @@ export type CursorZoomPreferences = {
 
 export const DEFAULT_CURSOR_ZOOM_PREFERENCES: CursorZoomPreferences = { defaultScale: DEFAULT_ZOOM_SCALE, followCursor: true };
 
-/** Reads stored preferences (a JSON string or an object), keeping each valid field and defaulting the rest. */
-export function parseCursorZoomPreferences(raw: unknown): CursorZoomPreferences {
-  let value: unknown = raw;
-  if (typeof raw === "string") {
-    try { value = JSON.parse(raw); } catch { value = null; }
-  }
+/** Normalizes preferences from config.toml, keeping each valid field and defaulting the rest. */
+export function parseCursorZoomPreferences(value: unknown): CursorZoomPreferences {
   const record = value && typeof value === "object" ? value as Record<string, unknown> : {};
   return {
     defaultScale: finite(record.defaultScale) === null ? DEFAULT_CURSOR_ZOOM_PREFERENCES.defaultScale : nearestZoomLevel(record.defaultScale),
     followCursor: typeof record.followCursor === "boolean" ? record.followCursor : DEFAULT_CURSOR_ZOOM_PREFERENCES.followCursor,
   };
-}
-
-export function serializeCursorZoomPreferences(preferences: CursorZoomPreferences): string {
-  return JSON.stringify({ defaultScale: nearestZoomLevel(preferences.defaultScale), followCursor: preferences.followCursor });
 }

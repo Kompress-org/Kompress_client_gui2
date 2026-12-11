@@ -14,7 +14,6 @@ import {
   parseCursorZoomPreferences,
   progressiveZoom,
   rescaleTranslate,
-  serializeCursorZoomPreferences,
   stepEdgePan,
   stepZoomLevel,
   toPanzoomOffset,
@@ -193,14 +192,12 @@ test("points fall back to the viewport centre", () => {
   assert.deepEqual(clampPoint({ x: -5, y: 900 }, viewport), { x: 0, y: 800 });
 });
 
-test("preferences parse with defaults and round-trip", () => {
+test("preferences normalize with defaults", () => {
   assert.deepEqual(parseCursorZoomPreferences(null), DEFAULT_CURSOR_ZOOM_PREFERENCES);
-  assert.deepEqual(parseCursorZoomPreferences("{not json"), DEFAULT_CURSOR_ZOOM_PREFERENCES);
-  assert.deepEqual(parseCursorZoomPreferences('{"defaultScale":3,"followCursor":false}'), { defaultScale: 3, followCursor: false });
+  assert.deepEqual(parseCursorZoomPreferences({ defaultScale: 3, followCursor: false }), { defaultScale: 3, followCursor: false });
   assert.deepEqual(parseCursorZoomPreferences({ defaultScale: 2.6, followCursor: "yes" }), { defaultScale: 2.5, followCursor: true });
   assert.deepEqual(parseCursorZoomPreferences({ defaultScale: 99 }), { defaultScale: 4, followCursor: true });
-  const preferences = { defaultScale: 1.5, followCursor: false };
-  assert.deepEqual(parseCursorZoomPreferences(serializeCursorZoomPreferences(preferences)), preferences);
+  assert.deepEqual(parseCursorZoomPreferences({ defaultScale: Number.NaN }), DEFAULT_CURSOR_ZOOM_PREFERENCES);
 });
 
 test("Panzoom offsets are in unscaled pixels", () => {

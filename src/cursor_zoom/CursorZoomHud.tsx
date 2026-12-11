@@ -3,8 +3,9 @@ import { Minus, MousePointer2, Plus, X } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { MAX_ZOOM_SCALE, MIN_ZOOM_SCALE, zoomPercent } from "@/cursor_zoom/cursorZoomMath";
-import { CURSOR_ZOOM_EXIT_LABEL } from "@/cursor_zoom/cursorZoomKeys";
 import { useCursorZoom } from "@/cursor_zoom/cursorZoomStore";
+import { useMagnifierKeys } from "@/cursor_zoom/useMagnifierKeys";
+import { diagnosticsApi } from "@/diagnostics/api";
 
 // Clicking the HUD must not take focus away from the field the user was working in, nor bubble
 // `pointerdown` to document where Radix's DismissableLayer would close an open dialog or popover.
@@ -25,7 +26,15 @@ export function CursorZoomHud() {
   const scale = useCursorZoom((state) => state.scale);
   const followCursor = useCursorZoom((state) => state.followCursor);
   const { stepScale, setFollowCursor, deactivate } = useCursorZoom.getState();
-  const exitTitle = t("cursor-zoom-exit-hint", { exit: CURSOR_ZOOM_EXIT_LABEL });
+  const keys = useMagnifierKeys();
+  const exitKey = keys.exit;
+  const exitTitle = t("cursor-zoom-exit-hint", { exit: exitKey ?? keys.unbound });
+  // Pan behavior is a config.toml setting, so switching it here saves it like the settings page does.
+  const toggleFollow = () => {
+    const next = !followCursor;
+    setFollowCursor(next);
+    diagnosticsApi.saveSettings({ "gui.magnifier_follow_cursor": next }).catch(() => {});
+  };
 
   return (
     <div
@@ -71,7 +80,7 @@ export function CursorZoomHud() {
         aria-label={t("cursor-zoom-pan-follow")}
         title={t(followCursor ? "cursor-zoom-pan-follow" : "cursor-zoom-pan-anchored")}
         onMouseDown={keepFocus}
-        onClick={() => setFollowCursor(!followCursor)}
+        onClick={toggleFollow}
       >
         <MousePointer2 />
       </Button>
@@ -85,7 +94,7 @@ export function CursorZoomHud() {
         onClick={deactivate}
       >
         <X />
-        <kbd className="font-mono text-xs text-muted-foreground">{CURSOR_ZOOM_EXIT_LABEL}</kbd>
+        {exitKey && <kbd className="font-mono text-xs text-muted-foreground">{exitKey}</kbd>}
       </Button>
     </div>
   );

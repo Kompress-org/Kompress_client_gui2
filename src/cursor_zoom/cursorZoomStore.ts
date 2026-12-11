@@ -1,30 +1,13 @@
 import { create } from "zustand";
 import {
   clampScale,
-  nearestZoomLevel,
+  DEFAULT_CURSOR_ZOOM_PREFERENCES,
   progressiveZoom,
   parseCursorZoomPreferences,
-  serializeCursorZoomPreferences,
   stepZoomLevel,
   type CursorZoomPreferences,
   type Point,
 } from "@/cursor_zoom/cursorZoomMath";
-
-const STORAGE_KEY = "app:cursor-zoom";
-
-function loadPreferences(): CursorZoomPreferences {
-  try {
-    return parseCursorZoomPreferences(localStorage.getItem(STORAGE_KEY));
-  } catch {
-    return parseCursorZoomPreferences(null);
-  }
-}
-
-function savePreferences(preferences: CursorZoomPreferences) {
-  try {
-    localStorage.setItem(STORAGE_KEY, serializeCursorZoomPreferences(preferences));
-  } catch {}
-}
 
 type CursorZoomState = CursorZoomPreferences & {
   active: boolean;
@@ -40,16 +23,16 @@ type CursorZoomState = CursorZoomPreferences & {
   zoomIn: (anchor: Point) => void;
   /** Alt+Shift+Z: zooms out 50 %, exiting from the lowest level. Returns `false` while off. */
   zoomOut: () => boolean;
-  setDefaultScale: (scale: number) => void;
+  /** Applies preferences read from or saved to config.toml (`gui.magnifier_*`). */
+  hydratePreferences: (preferences: Partial<CursorZoomPreferences>) => void;
   setFollowCursor: (followCursor: boolean) => void;
 };
 
-const initialPreferences = loadPreferences();
-
+/** Preferences live in config.toml; App and the settings page hydrate them after loading or saving. */
 export const useCursorZoom = create<CursorZoomState>((set, get) => ({
-  ...initialPreferences,
+  ...DEFAULT_CURSOR_ZOOM_PREFERENCES,
   active: false,
-  scale: initialPreferences.defaultScale,
+  scale: DEFAULT_CURSOR_ZOOM_PREFERENCES.defaultScale,
   anchor: null,
   activate: (anchor) => set({ active: true, anchor, scale: get().defaultScale }),
   deactivate: () => set({ active: false }),
@@ -67,15 +50,13 @@ export const useCursorZoom = create<CursorZoomState>((set, get) => ({
     set(progressiveZoom({ active, scale }, defaultScale, -1));
     return true;
   },
-  setDefaultScale: (scale) => {
-    set({ defaultScale: nearestZoomLevel(scale) });
-    savePreferences(get());
-  },
-  setFollowCursor: (followCursor) => {
-    set({ followCursor });
-    savePreferences(get());
-  },
+  hydratePreferences: (preferences) => set(parseCursorZoomPreferences({ ...pick(get()), ...preferences })),
+  setFollowCursor: (followCursor) => set({ followCursor }),
 }));
+
+function pick({ defaultScale, followCursor }: CursorZoomPreferences): CursorZoomPreferences {
+  return { defaultScale, followCursor };
+}
 
 let pointer: Point | null = null;
 

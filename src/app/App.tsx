@@ -67,6 +67,7 @@ import { ImportCompletionDialog } from "@/shared/layout/ImportCompletionDialog";
 import { ConfirmDialogProvider } from "@/shared/layout/ConfirmDialogProvider";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { useCursorZoom } from "@/cursor_zoom";
 
 const TOP_BAR_HIDDEN_KEY = "ui:topBarHidden";
 
@@ -430,6 +431,7 @@ export default function App() {
       try { localStorage.setItem("app:theme", theme); } catch {}
       void loadTheme(theme, diagnosticsApi.resolveTheme);
       applyTypography(typographyFromSettings(s));
+      useCursorZoom.getState().hydratePreferences({ defaultScale: s.gui.magnifier_zoom / 100, followCursor: s.gui.magnifier_follow_cursor });
       setLanguage(s?.i18n?.language);
       const problems = configProblemCount(s);
       if (problems > 0) {

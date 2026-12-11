@@ -21,7 +21,7 @@ let pendingOwners: LayerOwner[] = [];
 let routingRevision = 0;
 let canvasQueue = Promise.resolve();
 
-export type KeymapMode = "carry_fields" | "confirm" | "general" | "global" | "common" | "nor" | "ins" | "sel" | "tauri" | "command" | "palette" | "picker" | "carry" | "form_search" | "company_completion";
+export type KeymapMode = "carry_fields" | "confirm" | "general" | "global" | "common" | "nor" | "ins" | "sel" | "tauri" | "command" | "palette" | "picker" | "carry" | "form_search" | "company_completion" | "magnify";
 const surfaces: Array<{ modes: KeymapMode[]; text: boolean; root: Element | null }> = [];
 const activeModes = (): KeymapMode[] => surfaces.at(-1)?.modes ?? ["general", "global"];
 
@@ -198,7 +198,12 @@ export function subscribeUnhandledPlainKeys(subscriber: (event: DispatchInput) =
 
 function eventStep(event: KeyboardInput): Step | undefined {
   // WebKitGTK reports Shift+Tab as an unidentified key; only its code says it is Tab.
-  const key = event.key === "Unidentified" && event.code === "Tab" ? "Tab" : event.key;
+  let key = event.key === "Unidentified" && event.code === "Tab" ? "Tab" : event.key;
+  // macOS Option+<letter> types a symbol (Option+Z is "Ω"), so only the physical key names the letter.
+  // A key that already reports a letter keeps it, so QWERTZ Alt+Y (code KeyZ) stays Alt+Y. Ctrl+Alt
+  // is left alone because Windows reports AltGr that way while typing symbols.
+  const physical = event.altKey && !event.ctrlKey && !/^[a-zA-Z]$/.test(key) ? /^Key([A-Z])$/.exec(event.code ?? "") : null;
+  if (physical) key = physical[1].toLowerCase();
   if (!key) return;
   if (["Shift", "Control", "Alt", "Meta", "AltGraph"].includes(key)) return;
   const names: Record<string, string> = { Escape: "esc", ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", " ": "space" };
@@ -400,6 +405,17 @@ export function formatStep(step: Step): string {
   const names: Record<string, string> = { space: "Space", esc: "Esc", pageup: "PgUp", pagedown: "PgDn", up: "Up", down: "Down", left: "Left", right: "Right" };
   const key = names[step.key] ?? (step.key.length === 1 ? step.key : step.key[0].toUpperCase() + step.key.slice(1));
   return [step.ctrl && "Ctrl", step.alt && "Alt", step.shift && "Shift", step.meta && "Meta", (step.ctrl || step.alt || step.meta) && key.length === 1 ? key.toUpperCase() : key].filter(Boolean).join("+");
+}
+
+/** The first key configured for `action` in exactly this mode, for labels of mode-scoped shortcuts. */
+export function keysForIn(mode: KeymapMode, action: string): string | undefined {
+  return allKeysForIn(mode, action)[0];
+}
+
+/** Every key configured for `action` in exactly this mode, formatted for display. */
+export function allKeysForIn(mode: KeymapMode, action: string): string[] {
+  const binding = configured.modes[mode]?.find((binding) => binding.action === action);
+  return binding?.sequences.filter((sequence) => sequence.length > 0).map((sequence) => sequence.map(formatStep).join(" ")) ?? [];
 }
 
 export function keysFor(action: string): string | undefined {

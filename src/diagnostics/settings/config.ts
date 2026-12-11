@@ -6,6 +6,9 @@ export type SettingsDraft = {
   fontFamily: string;
   fontSize: number;
   gpu: boolean;
+  /** Magnifier zoom in percent, from 150 to 400. */
+  magnifierZoom: number;
+  magnifierFollowCursor: boolean;
   endpoint: string;
 };
 
@@ -15,6 +18,8 @@ export type SettingsResponse = {
     font_family: string;
     font_size: number;
     gpu_renderer: boolean;
+    magnifier_zoom: number;
+    magnifier_follow_cursor: boolean;
   };
   i18n: { language: SettingsLanguage; date_order: import("@/shared/temporal/temporal").DateOrder };
   connection: { grpc_endpoint: string };
@@ -84,6 +89,8 @@ export type SettingsPatch = Partial<{
   "gui.font_family": string;
   "gui.font_size": number;
   "gui.use_gpu_renderer": boolean;
+  "gui.magnifier_zoom": number;
+  "gui.magnifier_follow_cursor": boolean;
   "i18n.language": SettingsLanguage;
   "connection.grpc_endpoint": string;
 }>;
@@ -94,6 +101,8 @@ export const DEFAULT_SETTINGS: SettingsDraft = {
   fontFamily: "",
   fontSize: 14,
   gpu: true,
+  magnifierZoom: 200,
+  magnifierFollowCursor: true,
   endpoint: "http://[::1]:50051",
 };
 
@@ -112,6 +121,10 @@ function stringValue(value: unknown, fallback: string, requireValue = false): st
 
 function numberValue(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function magnifierZoomValue(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 150 && value <= 400 ? value : fallback;
 }
 
 function booleanValue(value: unknown, fallback: boolean): boolean {
@@ -138,6 +151,8 @@ export function settingsDraftFromResponse(response: unknown, runtimeEndpoint: st
     fontFamily: stringValue(gui.font_family, DEFAULT_SETTINGS.fontFamily),
     fontSize: numberValue(gui.font_size, DEFAULT_SETTINGS.fontSize),
     gpu: booleanValue(gui.gpu_renderer, DEFAULT_SETTINGS.gpu),
+    magnifierZoom: magnifierZoomValue(gui.magnifier_zoom, DEFAULT_SETTINGS.magnifierZoom),
+    magnifierFollowCursor: booleanValue(gui.magnifier_follow_cursor, DEFAULT_SETTINGS.magnifierFollowCursor),
     endpoint,
   };
 }

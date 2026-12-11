@@ -12,7 +12,6 @@ import { useEnabledModules } from "@/workspace/useModuleConfiguration";
 import { canOpenAccounting } from "@/auth/authz";
 import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer } from "@/shared/utils/unsaved";
 import { recordTabCanClose } from "@/records/lib/recordTabStatus";
-import { CursorZoomShortcutsSection } from "@/cursor_zoom";
 
 export function KeybindingShell() {
   const [open, setOpen] = useState(false);
@@ -73,7 +72,6 @@ export function KeybindingShell() {
             <span>{keybindingLabel(action)}</span><kbd>{sequences.map((sequence) => sequence.map(formatStep).join(" ")).join(" / ")}</kbd>
           </div>)}
         </section>)}
-        <CursorZoomShortcutsSection />
       </DialogContent>
     </Dialog>
     {pending.pending.length > 0 && showKeyHints() && <div className="pointer-events-none fixed right-4 bottom-4 z-50 max-w-sm rounded-md border bg-popover p-3 text-popover-foreground shadow-md" aria-live="polite">

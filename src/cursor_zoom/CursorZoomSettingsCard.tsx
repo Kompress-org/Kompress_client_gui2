@@ -6,21 +6,48 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { uiText } from "@/shared/utils/uiText";
-import { ZOOM_LEVELS } from "@/cursor_zoom/cursorZoomMath";
-import { CURSOR_ZOOM_EXIT_LABEL, CURSOR_ZOOM_FREEZE_LABEL, CURSOR_ZOOM_OUT_LABEL, CURSOR_ZOOM_TOGGLE_LABEL } from "@/cursor_zoom/cursorZoomKeys";
+import { nearestZoomLevel, ZOOM_LEVELS, type CursorZoomPreferences, type Point } from "@/cursor_zoom/cursorZoomMath";
+import { CURSOR_ZOOM_FREEZE_LABEL } from "@/cursor_zoom/cursorZoomKeys";
 import { useCursorZoom } from "@/cursor_zoom/cursorZoomStore";
+import { useMagnifierKeys } from "@/cursor_zoom/useMagnifierKeys";
+
+type CursorZoomSettingsCardProps = {
+  /** Draft `gui.magnifier_zoom`, in percent. */
+  magnifierZoom: number;
+  /** Draft `gui.magnifier_follow_cursor`. */
+  magnifierFollowCursor: boolean;
+  onMagnifierZoomChange: (magnifierZoom: number) => void;
+  onMagnifierFollowCursorChange: (magnifierFollowCursor: boolean) => void;
+};
 
 /**
- * Settings → Appearance card for the cursor magnifier. Preferences are per device and apply
- * immediately, independently of the page's Save button.
+ * Magnifies with the draft preferences so they can be tried before saving, then puts back what
+ * config.toml holds once the magnifier closes, unless a save replaced it meanwhile.
  */
-export function CursorZoomSettingsCard() {
+function tryDraft(anchor: Point, defaultScale: number, followCursor: boolean) {
+  const zoom = useCursorZoom.getState();
+  if (zoom.active) return;
+  const saved = { defaultScale: zoom.defaultScale, followCursor: zoom.followCursor };
+  zoom.hydratePreferences({ defaultScale, followCursor });
+  const tried = useCursorZoom.getState();
+  const trial = { defaultScale: tried.defaultScale, followCursor: tried.followCursor };
+  tried.activate(anchor);
+  const unsubscribe = useCursorZoom.subscribe((state) => {
+    if (state.active) return;
+    unsubscribe();
+    const restore: Partial<CursorZoomPreferences> = {};
+    if (state.defaultScale === trial.defaultScale) restore.defaultScale = saved.defaultScale;
+    if (state.followCursor === trial.followCursor) restore.followCursor = saved.followCursor;
+    if (Object.keys(restore).length > 0) state.hydratePreferences(restore);
+  });
+}
+
+/** Settings → Appearance card for the cursor magnifier. Saved to config.toml with the page's Save button. */
+export function CursorZoomSettingsCard({ magnifierZoom, magnifierFollowCursor, onMagnifierZoomChange, onMagnifierFollowCursorChange }: CursorZoomSettingsCardProps) {
   const { t } = useTranslation();
   const id = useId();
-  const defaultScale = useCursorZoom((state) => state.defaultScale);
-  const followCursor = useCursorZoom((state) => state.followCursor);
-  const { setDefaultScale, setFollowCursor, activate } = useCursorZoom.getState();
-  const shortcuts = { toggle: CURSOR_ZOOM_TOGGLE_LABEL, out: CURSOR_ZOOM_OUT_LABEL, exit: CURSOR_ZOOM_EXIT_LABEL };
+  const keys = useMagnifierKeys();
+  const defaultScale = nearestZoomLevel(magnifierZoom / 100);
 
   return (
     <Card>
@@ -31,7 +58,7 @@ export function CursorZoomSettingsCard() {
       <CardContent className="max-w-md space-y-4">
         <div className="space-y-2">
           <Label htmlFor={`${id}-scale`}>{t("cursor-zoom-settings-default-scale")}</Label>
-          <Select value={String(defaultScale)} onValueChange={(value) => setDefaultScale(Number(value))}>
+          <Select value={String(defaultScale)} onValueChange={(value) => onMagnifierZoomChange(Math.round(Number(value) * 100))}>
             <SelectTrigger id={`${id}-scale`} className="w-28">
               <SelectValue />
             </SelectTrigger>
@@ -44,7 +71,7 @@ export function CursorZoomSettingsCard() {
         </div>
         <div className="space-y-2">
           <Label htmlFor={`${id}-pan`}>{t("cursor-zoom-settings-pan")}</Label>
-          <Select value={followCursor ? "follow" : "anchored"} onValueChange={(value) => setFollowCursor(value === "follow")}>
+          <Select value={magnifierFollowCursor ? "follow" : "anchored"} onValueChange={(value) => onMagnifierFollowCursorChange(value === "follow")}>
             <SelectTrigger id={`${id}-pan`} className="w-full min-w-0">
               <SelectValue />
             </SelectTrigger>
@@ -53,19 +80,17 @@ export function CursorZoomSettingsCard() {
               <SelectItem value="anchored">{t("cursor-zoom-pan-anchored")}</SelectItem>
             </SelectContent>
           </Select>
-          <p className={uiText.hint}>{followCursor ? t("cursor-zoom-pan-follow-help", { freeze: CURSOR_ZOOM_FREEZE_LABEL }) : t("cursor-zoom-pan-anchored-help")}</p>
+          <p className={uiText.hint}>{magnifierFollowCursor ? t("cursor-zoom-pan-follow-help", { freeze: CURSOR_ZOOM_FREEZE_LABEL }) : t("cursor-zoom-pan-anchored-help")}</p>
         </div>
         <div className="space-y-2 rounded-lg border p-3">
-          <p className="text-sm">{t("cursor-zoom-settings-shortcut", shortcuts)}</p>
-          <p className={uiText.hint}>{t("cursor-zoom-settings-device")}</p>
+          <p className="text-sm">{t("cursor-zoom-settings-shortcut", { toggle: keys.toggle, in: keys.in, out: keys.out, exit: keys.exit ?? keys.unbound })}</p>
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={(event) => {
-              if (useCursorZoom.getState().active) return;
               const rect = event.currentTarget.getBoundingClientRect();
-              activate({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+              tryDraft({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, defaultScale, magnifierFollowCursor);
             }}
           >
             <ZoomIn />

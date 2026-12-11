@@ -9,7 +9,7 @@ import {
 test("hydrates the typed nested settings response", () => {
   const settings = settingsDraftFromResponse({
     colors: { theme: "ayu_light" },
-    gui: { font_family: "serif", font_size: 18, gpu_renderer: false },
+    gui: { font_family: "serif", font_size: 18, gpu_renderer: false, magnifier_zoom: 300, magnifier_follow_cursor: false },
     i18n: { language: "sk" },
     connection: { grpc_endpoint: "https://example.test:50051" },
     source: "config",
@@ -21,6 +21,8 @@ test("hydrates the typed nested settings response", () => {
     fontFamily: "serif",
     fontSize: 18,
     gpu: false,
+    magnifierZoom: 300,
+    magnifierFollowCursor: false,
     endpoint: "https://example.test:50051",
   });
 });
@@ -44,7 +46,7 @@ test("ignores malformed response values instead of parsing raw TOML", () => {
   const settings = settingsDraftFromResponse({
     raw: 'theme = "wrong"\nfont_size = 99',
     colors: { theme: "" },
-    gui: { font_family: 12, font_size: "18", gpu_renderer: "false" },
+    gui: { font_family: 12, font_size: "18", gpu_renderer: "false", magnifier_zoom: "300", magnifier_follow_cursor: "false" },
     i18n: { language: "de" },
     connection: { grpc_endpoint: "" },
   }, "");
@@ -64,4 +66,12 @@ test("ignores flat settings response fields", () => {
   }, "");
 
   assert.deepEqual(settings, DEFAULT_SETTINGS);
+});
+
+test("rejects magnifier zoom outside 150 to 400 percent", () => {
+  for (const magnifier_zoom of [100, 149, 401, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(settingsDraftFromResponse({ gui: { magnifier_zoom } }, "").magnifierZoom, DEFAULT_SETTINGS.magnifierZoom);
+  }
+  assert.equal(settingsDraftFromResponse({ gui: { magnifier_zoom: 150 } }, "").magnifierZoom, 150);
+  assert.equal(settingsDraftFromResponse({ gui: { magnifier_zoom: 400 } }, "").magnifierZoom, 400);
 });

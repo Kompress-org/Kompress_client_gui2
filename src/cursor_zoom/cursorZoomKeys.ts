@@ -1,48 +1,8 @@
-// Key matching for the magnifier shortcuts. Pure, so it is unit tested alongside the zoom math.
+// Wheel input for the magnifier. Its keyboard shortcuts come from the app keymap
+// ([keybindings.tauri] and [keybindings.magnify]); this covers only what is not a keybinding.
 
-/** Shown in help, the command palette, the HUD and settings. */
-export const CURSOR_ZOOM_TOGGLE_LABEL = "Alt+Z";
-export const CURSOR_ZOOM_OUT_LABEL = "Alt+Shift+Z";
-export const CURSOR_ZOOM_EXIT_LABEL = "Esc";
-export const CURSOR_ZOOM_STEP_LABEL = "+ / −";
-export const CURSOR_ZOOM_WHEEL_LABEL = "Alt/Ctrl + Wheel";
+/** Holding Shift freezes follow panning. A held modifier, not a keybinding. */
 export const CURSOR_ZOOM_FREEZE_LABEL = "Shift";
-
-type KeyLike = Pick<KeyboardEvent, "code" | "key" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey">;
-
-/**
- * Alt+Z across layouts: matches when the key produces `z`/`Z` (covering QWERTY and SK/CS/HU QWERTZ),
- * and falls back to physical `KeyZ` when Option/Alt produces a non-ASCII symbol (e.g. `Ω` on macOS)
- * without falsely triggering on QWERTZ `Alt+Y` (`code: "KeyZ", key: "y"`).
- */
-function isAltZ(event: KeyLike, shift: boolean): boolean {
-  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey !== shift) return false;
-  const lowerKey = event.key.toLowerCase();
-  if (lowerKey === "z") return true;
-  return event.code === "KeyZ" && !/^[a-z]$/.test(lowerKey);
-}
-
-/** Alt+Z: magnifies, or zooms in another 50 % while magnified. */
-export function isCursorZoomToggle(event: KeyLike): boolean {
-  return isAltZ(event, false);
-}
-
-/** Alt+Shift+Z (macOS Option+Shift+Z): zooms out 50 %, exiting from the lowest level. */
-export function isCursorZoomOut(event: KeyLike): boolean {
-  return isAltZ(event, true);
-}
-
-export function isCursorZoomExit(event: KeyLike): boolean {
-  return event.key === "Escape" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
-}
-
-/** `+`/`=` zooms in and `-` zooms out; modifier chords are left to the rest of the app. */
-export function cursorZoomStepDirection(event: KeyLike): 1 | -1 | 0 {
-  if (event.altKey || event.ctrlKey || event.metaKey) return 0;
-  if (event.key === "+" || event.key === "=") return 1;
-  if (event.key === "-" || event.key === "−") return -1;
-  return 0;
-}
 
 const WHEEL_LINE_PX = 16;
 const WHEEL_PAGE_PX = 400;
