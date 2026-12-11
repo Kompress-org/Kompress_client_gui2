@@ -7,7 +7,7 @@ import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { uiText } from "@/shared/utils/uiText";
 import { ZOOM_LEVELS } from "@/cursor_zoom/cursorZoomMath";
-import { CURSOR_ZOOM_EXIT_LABEL, CURSOR_ZOOM_OUT_LABEL, CURSOR_ZOOM_TOGGLE_LABEL } from "@/cursor_zoom/cursorZoomKeys";
+import { CURSOR_ZOOM_EXIT_LABEL, CURSOR_ZOOM_FREEZE_LABEL, CURSOR_ZOOM_OUT_LABEL, CURSOR_ZOOM_TOGGLE_LABEL } from "@/cursor_zoom/cursorZoomKeys";
 import { useCursorZoom } from "@/cursor_zoom/cursorZoomStore";
 
 /**
@@ -53,7 +53,7 @@ export function CursorZoomSettingsCard() {
               <SelectItem value="anchored">{t("cursor-zoom-pan-anchored")}</SelectItem>
             </SelectContent>
           </Select>
-          <p className={uiText.hint}>{t(followCursor ? "cursor-zoom-pan-follow-help" : "cursor-zoom-pan-anchored-help")}</p>
+          <p className={uiText.hint}>{followCursor ? t("cursor-zoom-pan-follow-help", { freeze: CURSOR_ZOOM_FREEZE_LABEL }) : t("cursor-zoom-pan-anchored-help")}</p>
         </div>
         <div className="space-y-2 rounded-lg border p-3">
           <p className="text-sm">{t("cursor-zoom-settings-shortcut", shortcuts)}</p>

@@ -6,6 +6,7 @@ export const CURSOR_ZOOM_OUT_LABEL = "Alt+Shift+Z";
 export const CURSOR_ZOOM_EXIT_LABEL = "Esc";
 export const CURSOR_ZOOM_STEP_LABEL = "+ / −";
 export const CURSOR_ZOOM_WHEEL_LABEL = "Alt/Ctrl + Wheel";
+export const CURSOR_ZOOM_FREEZE_LABEL = "Shift";
 
 type KeyLike = Pick<KeyboardEvent, "code" | "key" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey">;
 

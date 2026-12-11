@@ -60,6 +60,8 @@ export function CursorZoomController() {
     let exitTimer = 0;
     let edgeFrame = 0;
     let lastEdgeFrame = 0;
+    /** Shift is held in follow mode: the view stops following so small targets hold still. */
+    let frozen = false;
 
     const panzoom = Panzoom(body, {
       noBind: true,
@@ -140,9 +142,23 @@ export function CursorZoomController() {
       if (velocity.x !== 0 || velocity.y !== 0) edgeFrame = requestAnimationFrame(edgeTick);
     };
 
+    // Releasing Shift glides to where the pointer now is instead of jumping there.
+    const unfreeze = () => {
+      if (!frozen) return;
+      frozen = false;
+      const state = useCursorZoom.getState();
+      if (phase !== "on" || !state.followCursor || overHud || !pointer) return;
+      const next = focalTranslate(pointer, viewport(), state.scale);
+      if (samePoint(next, translate)) return;
+      translate = next;
+      settleUntil = animated() ? performance.now() + ENTER_MS : 0;
+      writePan();
+    };
+
     const enter = () => {
       window.clearTimeout(exitTimer);
       overHud = false;
+      frozen = false;
       const state = useCursorZoom.getState();
       translate = focalTranslate(state.anchor ?? focus(), viewport(), state.scale);
       const animate = animated();
@@ -155,6 +171,7 @@ export function CursorZoomController() {
       if (phase !== "on") return;
       stopEdgePan();
       overHud = false;
+      frozen = false;
       settleUntil = 0;
       translate = { x: 0, y: 0 };
       const animate = animated();
@@ -185,6 +202,11 @@ export function CursorZoomController() {
       if (phase !== "on") return;
       const state = useCursorZoom.getState();
       if (state.followCursor) {
+        if (frozen) {
+          // Shift was released outside the window, so its keyup never arrived.
+          if (!event.shiftKey) unfreeze();
+          return;
+        }
         const next = focalTranslate(pointer, viewport(), state.scale);
         if (samePoint(next, translate)) return;
         translate = next;
@@ -200,11 +222,29 @@ export function CursorZoomController() {
       stopEdgePan();
     };
 
+    const onBlur = () => {
+      onPointerLeave();
+      unfreeze();
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Shift" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        if (phase === "on") frozen = true;
+      } else if (frozen && (event.altKey || event.ctrlKey || event.metaKey)) {
+        // A chord such as Alt+Shift+Z is a shortcut, not a request to hold the view.
+        unfreeze();
+      }
+    };
+
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key === "Shift") unfreeze();
+    };
+
     const onResize = () => {
       if (phase !== "on") return;
       const state = useCursorZoom.getState();
       const size = viewport();
-      translate = state.followCursor ? focalTranslate(focus(), size, state.scale) : clampTranslate(translate, size, state.scale);
+      translate = state.followCursor && !frozen ? focalTranslate(focus(), size, state.scale) : clampTranslate(translate, size, state.scale);
       write(state.scale, false);
     };
 
@@ -222,7 +262,8 @@ export function CursorZoomController() {
       }
       if (!state.active || phase !== "on") return;
       if (state.scale !== previous.scale) {
-        translate = state.followCursor
+        // While frozen the view is not tied to the pointer, so it zooms around it like anchored mode.
+        translate = state.followCursor && !frozen
           ? focalTranslate(focus(), viewport(), state.scale)
           : rescaleTranslate(focus(), translate, previous.scale, state.scale, viewport());
         write(state.scale, animated());
@@ -234,10 +275,13 @@ export function CursorZoomController() {
       }
     });
 
+    // Registered before the shortcuts, which stop propagation of the keys they handle.
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    window.addEventListener("keyup", onKeyUp, { capture: true });
     const uninstallShortcuts = installCursorZoomShortcuts(window);
     window.addEventListener("pointermove", onPointerMove, { passive: true, capture: true });
     document.documentElement.addEventListener("pointerleave", onPointerLeave);
-    window.addEventListener("blur", onPointerLeave);
+    window.addEventListener("blur", onBlur);
     window.addEventListener("resize", onResize);
     window.addEventListener("scroll", onScroll, { passive: true });
     if (useCursorZoom.getState().active) enter();
@@ -246,9 +290,11 @@ export function CursorZoomController() {
       disposed = true;
       unsubscribe();
       uninstallShortcuts();
+      window.removeEventListener("keydown", onKeyDown, { capture: true });
+      window.removeEventListener("keyup", onKeyUp, { capture: true });
       window.removeEventListener("pointermove", onPointerMove, { capture: true });
       document.documentElement.removeEventListener("pointerleave", onPointerLeave);
-      window.removeEventListener("blur", onPointerLeave);
+      window.removeEventListener("blur", onBlur);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onScroll);
       stopEdgePan();
