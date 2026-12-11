@@ -7,6 +7,7 @@ import { AuthenticatorPanel } from "@/auth/two_factor/AuthenticatorPanel";
 import ConnectionsPage from "@/connection_management/ConnectionsPage";
 import { DevicesPanel } from "@/connection_management/DevicesPanel";
 import { AiHelperSettingsTab } from "@/ai_helper/AiHelperSettingsTab";
+import { CursorZoomSettingsCard } from "@/cursor_zoom";
 import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
 import { Toolbar, ToolbarField } from "@/shared/layout/Toolbar";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -638,6 +639,8 @@ export default function SettingsPage() {
               </div>
             </CardContent>
           </Card>
+
+          <CursorZoomSettingsCard />
 
           <Card>
             <CardHeader>
