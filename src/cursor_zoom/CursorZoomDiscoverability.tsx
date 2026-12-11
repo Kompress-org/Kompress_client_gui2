@@ -3,6 +3,7 @@ import { useTranslation } from "@/i18n";
 import { CommandGroup, CommandItem, CommandSeparator, CommandShortcut } from "@/shared/ui/command";
 import {
   CURSOR_ZOOM_EXIT_LABEL,
+  CURSOR_ZOOM_OUT_LABEL,
   CURSOR_ZOOM_STEP_LABEL,
   CURSOR_ZOOM_TOGGLE_LABEL,
   CURSOR_ZOOM_WHEEL_LABEL,
@@ -13,8 +14,9 @@ import { toggleCursorZoom } from "@/cursor_zoom/cursorZoomStore";
 export function CursorZoomShortcutsSection() {
   const { t } = useTranslation();
   const rows = [
-    { label: t("cursor-zoom-toggle"), keys: CURSOR_ZOOM_TOGGLE_LABEL },
-    { label: t("cursor-zoom-exit"), keys: `${CURSOR_ZOOM_EXIT_LABEL} / ${CURSOR_ZOOM_TOGGLE_LABEL}` },
+    { label: t("cursor-zoom-magnify"), keys: CURSOR_ZOOM_TOGGLE_LABEL },
+    { label: t("cursor-zoom-step-out"), keys: CURSOR_ZOOM_OUT_LABEL },
+    { label: t("cursor-zoom-exit"), keys: CURSOR_ZOOM_EXIT_LABEL },
     { label: t("cursor-zoom-adjust"), keys: `${CURSOR_ZOOM_STEP_LABEL} / ${CURSOR_ZOOM_WHEEL_LABEL}` },
   ];
   return (

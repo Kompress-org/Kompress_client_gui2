@@ -2,10 +2,11 @@ import {
   accumulateWheel,
   cursorZoomStepDirection,
   isCursorZoomExit,
+  isCursorZoomOut,
   isCursorZoomToggle,
   wheelPixels,
 } from "@/cursor_zoom/cursorZoomKeys";
-import { toggleCursorZoom, useCursorZoom } from "@/cursor_zoom/cursorZoomStore";
+import { lastPointer, useCursorZoom } from "@/cursor_zoom/cursorZoomStore";
 
 const EDITABLE_SELECTOR = "input, textarea, select, [contenteditable]:not([contenteditable='false']), .cm-content";
 
@@ -28,14 +29,23 @@ export function installCursorZoomShortcuts(target: Window): () => void {
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.isComposing) return;
-    // Alt+Z works from inputs and grid cells too: it never types anything.
+    // Alt+Z works from inputs and grid cells too: it never types anything. Held keys do not
+    // repeat, so one press is always exactly one 50 % step.
     if (isCursorZoomToggle(event)) {
       consume(event);
-      if (!event.repeat) toggleCursorZoom();
+      if (event.repeat) return;
+      const pointer = lastPointer();
+      useCursorZoom.getState().zoomIn(pointer);
       return;
     }
     const zoom = useCursorZoom.getState();
+    // Alt+Shift+Z is left alone while magnification is off.
     if (!zoom.active) return;
+    if (isCursorZoomOut(event)) {
+      consume(event);
+      if (!event.repeat) zoom.zoomOut();
+      return;
+    }
     if (isCursorZoomExit(event)) {
       consume(event);
       zoom.deactivate();

@@ -3,7 +3,7 @@ import { Minus, MousePointer2, Plus, X } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { MAX_ZOOM_SCALE, MIN_ZOOM_SCALE, zoomPercent } from "@/cursor_zoom/cursorZoomMath";
-import { CURSOR_ZOOM_EXIT_LABEL, CURSOR_ZOOM_TOGGLE_LABEL } from "@/cursor_zoom/cursorZoomKeys";
+import { CURSOR_ZOOM_EXIT_LABEL } from "@/cursor_zoom/cursorZoomKeys";
 import { useCursorZoom } from "@/cursor_zoom/cursorZoomStore";
 
 // Clicking the HUD must not take focus away from the field the user was working in, nor bubble
@@ -23,7 +23,7 @@ export function CursorZoomHud() {
   const scale = useCursorZoom((state) => state.scale);
   const followCursor = useCursorZoom((state) => state.followCursor);
   const { stepScale, setFollowCursor, deactivate } = useCursorZoom.getState();
-  const exitTitle = t("cursor-zoom-exit-hint", { exit: CURSOR_ZOOM_EXIT_LABEL, toggle: CURSOR_ZOOM_TOGGLE_LABEL });
+  const exitTitle = t("cursor-zoom-exit-hint", { exit: CURSOR_ZOOM_EXIT_LABEL });
 
   return (
     <div

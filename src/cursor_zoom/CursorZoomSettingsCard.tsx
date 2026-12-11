@@ -7,7 +7,7 @@ import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { uiText } from "@/shared/utils/uiText";
 import { ZOOM_LEVELS } from "@/cursor_zoom/cursorZoomMath";
-import { CURSOR_ZOOM_EXIT_LABEL, CURSOR_ZOOM_TOGGLE_LABEL } from "@/cursor_zoom/cursorZoomKeys";
+import { CURSOR_ZOOM_EXIT_LABEL, CURSOR_ZOOM_OUT_LABEL, CURSOR_ZOOM_TOGGLE_LABEL } from "@/cursor_zoom/cursorZoomKeys";
 import { useCursorZoom } from "@/cursor_zoom/cursorZoomStore";
 
 /**
@@ -20,7 +20,7 @@ export function CursorZoomSettingsCard() {
   const defaultScale = useCursorZoom((state) => state.defaultScale);
   const followCursor = useCursorZoom((state) => state.followCursor);
   const { setDefaultScale, setFollowCursor, activate } = useCursorZoom.getState();
-  const shortcuts = { toggle: CURSOR_ZOOM_TOGGLE_LABEL, exit: CURSOR_ZOOM_EXIT_LABEL };
+  const shortcuts = { toggle: CURSOR_ZOOM_TOGGLE_LABEL, out: CURSOR_ZOOM_OUT_LABEL, exit: CURSOR_ZOOM_EXIT_LABEL };
 
   return (
     <Card>
