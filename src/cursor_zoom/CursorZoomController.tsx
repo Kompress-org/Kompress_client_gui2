@@ -1,0 +1,245 @@
+import Panzoom from "@panzoom/panzoom";
+import { useEffect } from "react";
+import {
+  clampTranslate,
+  edgePanVelocity,
+  focalTranslate,
+  MAX_ZOOM_SCALE,
+  rescaleTranslate,
+  samePoint,
+  stepEdgePan,
+  toPanzoomOffset,
+  type Point,
+} from "@/cursor_zoom/cursorZoomMath";
+import { lastPointer, rememberPointer, useCursorZoom } from "@/cursor_zoom/cursorZoomStore";
+
+const ENTER_MS = 180;
+const EXIT_MS = 160;
+const EASING = "cubic-bezier(0.2, 0, 0, 1)";
+
+function viewport() {
+  const root = document.documentElement;
+  return { width: root.clientWidth || window.innerWidth, height: root.clientHeight || window.innerHeight };
+}
+
+function clearTransform(elem: HTMLElement) {
+  elem.style.transform = "";
+  elem.style.transformOrigin = "";
+  elem.style.transition = "";
+  elem.style.willChange = "";
+}
+
+/**
+ * Magnifies the whole page around the pointer by transforming `document.body`, so Radix portals,
+ * dialogs and toasts are magnified with the page.
+ *
+ * Panzoom only writes the transform: it is created with `noBind` and `disablePan`, so it never
+ * listens for pointer input and cannot take clicks, selection, grid drags or editor input.
+ * While magnification is off the body carries no transform at all, so `position: fixed`
+ * and stacking contexts behave exactly as without this feature.
+ */
+export function CursorZoomController() {
+  useEffect(() => {
+    const body = document.body;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let phase: "off" | "on" | "exiting" = "off";
+    let disposed = false;
+    let translate: Point = { x: 0, y: 0 };
+    let pointer: Point | null = null;
+    let pointerInside = true;
+    let settleUntil = 0;
+    let exitTimer = 0;
+    let edgeFrame = 0;
+    let lastEdgeFrame = 0;
+
+    const panzoom = Panzoom(body, {
+      noBind: true,
+      disablePan: true,
+      disableZoom: true,
+      origin: "0 0",
+      minScale: 1,
+      maxScale: MAX_ZOOM_SCALE,
+      animate: false,
+      silent: true,
+      duration: ENTER_MS,
+      easing: EASING,
+      overflow: "",
+      cursor: "",
+      touchAction: "",
+      setTransform: (elem: HTMLElement | SVGElement, { x, y, scale }: { x: number; y: number; scale: number }) => {
+        if (disposed) return;
+        const style = (elem as HTMLElement).style;
+        if (phase === "off") {
+          clearTransform(elem as HTMLElement);
+          return;
+        }
+        // No `will-change: transform`: it would keep the page rasterized at 100 % and scale the
+        // bitmap, blurring exactly the small text the magnifier is meant to make readable.
+        style.transformOrigin = "0 0";
+        style.transform = `scale(${scale}) translate(${x}px, ${y}px)`;
+      },
+    });
+    // Panzoom disables text selection and touch scrolling on the element and its parent; undo that.
+    panzoom.resetStyle();
+
+    const animated = () => !reducedMotion.matches;
+
+    const write = (scale: number, animate: boolean, duration = ENTER_MS) => {
+      const offset = toPanzoomOffset(translate, scale);
+      if (animate && phase === "on") settleUntil = performance.now() + duration;
+      panzoom.reset({ startScale: scale, startX: offset.x, startY: offset.y, force: true, animate, duration, easing: EASING });
+    };
+
+    const writePan = () => {
+      const { scale } = useCursorZoom.getState();
+      // Pointer moves right after entering retarget the entry transition instead of cutting it short.
+      const animate = animated() && performance.now() < settleUntil;
+      const offset = toPanzoomOffset(translate, scale);
+      panzoom.pan(offset.x, offset.y, { force: true, animate, duration: ENTER_MS, easing: EASING });
+    };
+
+    const focus = () => pointer ?? lastPointer();
+
+    const stopEdgePan = () => {
+      if (edgeFrame) cancelAnimationFrame(edgeFrame);
+      edgeFrame = 0;
+      lastEdgeFrame = 0;
+    };
+
+    const edgeTick = (now: number) => {
+      edgeFrame = 0;
+      const state = useCursorZoom.getState();
+      if (phase !== "on" || state.followCursor || !pointerInside || !pointer) {
+        lastEdgeFrame = 0;
+        return;
+      }
+      const elapsed = lastEdgeFrame ? Math.min(now - lastEdgeFrame, 50) : 16;
+      lastEdgeFrame = now;
+      const next = stepEdgePan(translate, pointer, viewport(), state.scale, elapsed);
+      if (samePoint(next, translate)) {
+        lastEdgeFrame = 0;
+        return;
+      }
+      translate = next;
+      writePan();
+      edgeFrame = requestAnimationFrame(edgeTick);
+    };
+
+    const startEdgePan = () => {
+      if (edgeFrame || !pointer) return;
+      const velocity = edgePanVelocity(pointer, viewport());
+      if (velocity.x !== 0 || velocity.y !== 0) edgeFrame = requestAnimationFrame(edgeTick);
+    };
+
+    const enter = () => {
+      window.clearTimeout(exitTimer);
+      const state = useCursorZoom.getState();
+      translate = focalTranslate(state.anchor ?? focus(), viewport(), state.scale);
+      const animate = animated();
+      settleUntil = animate ? performance.now() + ENTER_MS : 0;
+      phase = "on";
+      write(state.scale, animate);
+    };
+
+    const exit = () => {
+      if (phase !== "on") return;
+      stopEdgePan();
+      settleUntil = 0;
+      translate = { x: 0, y: 0 };
+      const animate = animated();
+      if (!animate) {
+        phase = "off";
+        panzoom.reset({ startScale: 1, startX: 0, startY: 0, force: true, animate: false });
+        clearTransform(body);
+        return;
+      }
+      phase = "exiting";
+      write(1, true, EXIT_MS);
+      // Once the exit transition has finished the body loses every trace of the transform.
+      exitTimer = window.setTimeout(() => {
+        if (phase !== "exiting") return;
+        phase = "off";
+        clearTransform(body);
+      }, EXIT_MS + 40);
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      pointerInside = true;
+      pointer = { x: event.clientX, y: event.clientY };
+      rememberPointer(pointer);
+      if (phase !== "on") return;
+      const state = useCursorZoom.getState();
+      if (state.followCursor) {
+        const next = focalTranslate(pointer, viewport(), state.scale);
+        if (samePoint(next, translate)) return;
+        translate = next;
+        writePan();
+      } else {
+        startEdgePan();
+      }
+    };
+
+    const onPointerLeave = () => {
+      pointerInside = false;
+      stopEdgePan();
+    };
+
+    const onResize = () => {
+      if (phase !== "on") return;
+      const state = useCursorZoom.getState();
+      const size = viewport();
+      translate = state.followCursor ? focalTranslate(focus(), size, state.scale) : clampTranslate(translate, size, state.scale);
+      write(state.scale, false);
+    };
+
+    // `<html>` hides overflow but can still be scrolled programmatically, e.g. when focus moves
+    // to an element in the magnified area. That would misalign the view, so undo it.
+    const onScroll = () => {
+      if (phase !== "off" && (window.scrollX !== 0 || window.scrollY !== 0)) window.scrollTo(0, 0);
+    };
+
+    const unsubscribe = useCursorZoom.subscribe((state, previous) => {
+      if (state.active !== previous.active) {
+        if (state.active) enter();
+        else exit();
+        return;
+      }
+      if (!state.active || phase !== "on") return;
+      if (state.scale !== previous.scale) {
+        translate = state.followCursor
+          ? focalTranslate(focus(), viewport(), state.scale)
+          : rescaleTranslate(focus(), translate, previous.scale, state.scale, viewport());
+        write(state.scale, animated());
+      } else if (state.followCursor && !previous.followCursor) {
+        translate = focalTranslate(focus(), viewport(), state.scale);
+        write(state.scale, animated());
+      } else if (!state.followCursor && previous.followCursor) {
+        startEdgePan();
+      }
+    });
+
+    window.addEventListener("pointermove", onPointerMove, { passive: true, capture: true });
+    document.documentElement.addEventListener("pointerleave", onPointerLeave);
+    window.addEventListener("blur", onPointerLeave);
+    window.addEventListener("resize", onResize);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    if (useCursorZoom.getState().active) enter();
+
+    return () => {
+      disposed = true;
+      unsubscribe();
+      window.removeEventListener("pointermove", onPointerMove, { capture: true });
+      document.documentElement.removeEventListener("pointerleave", onPointerLeave);
+      window.removeEventListener("blur", onPointerLeave);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("scroll", onScroll);
+      stopEdgePan();
+      window.clearTimeout(exitTimer);
+      panzoom.destroy();
+      panzoom.resetStyle();
+      clearTransform(body);
+    };
+  }, []);
+
+  return null;
+}

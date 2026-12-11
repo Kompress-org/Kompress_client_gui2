@@ -6,6 +6,7 @@ import "./index.css";
 import { applyCachedTheme } from "@/shared/theme/theme";
 import { DEFAULT_SETTINGS } from "./diagnostics/settings/config";
 import { Toaster } from "@/shared/ui/sonner";
+import { CursorZoomController } from "@/cursor_zoom";
 import { initializeLanguage } from "@/i18n";
 import { showStartupError } from "@/shared/utils/startupError";
 
@@ -24,6 +25,7 @@ ReactDOM.createRoot(document.getElementById("root")!, { onUncaughtError: showSta
     <HashRouter>
       <App />
       <Toaster />
+      <CursorZoomController />
     </HashRouter>
   </React.StrictMode>,
 );
