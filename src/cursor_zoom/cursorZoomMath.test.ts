@@ -104,29 +104,29 @@ test("anchored mode stays still away from the edges and pans gently at them", ()
 });
 
 test("zoom levels step, snap and clamp", () => {
-  assert.equal(stepZoomLevel(2, 1), 2.5);
-  assert.equal(stepZoomLevel(2, -1), 1.5);
-  assert.equal(stepZoomLevel(3, 1), 3.5);
-  assert.equal(stepZoomLevel(3.5, 1), 4);
-  assert.equal(stepZoomLevel(4, -1), 3.5);
+  assert.equal(stepZoomLevel(1.25, 1), 1.5);
+  assert.equal(stepZoomLevel(1.25, -1), 1.25);
+  assert.equal(stepZoomLevel(2, 1), 2.25);
+  assert.equal(stepZoomLevel(2, -1), 1.75);
+  assert.equal(stepZoomLevel(3.75, 1), 4);
+  assert.equal(stepZoomLevel(4, -1), 3.75);
   assert.equal(stepZoomLevel(4, 1), 4);
-  assert.equal(stepZoomLevel(1.5, -1), 1.5);
-  assert.equal(stepZoomLevel(2.2, 1), 2.5);
-  assert.equal(stepZoomLevel(2.2, -1), 2);
+  assert.equal(stepZoomLevel(2.1, 1), 2.25);
+  assert.equal(stepZoomLevel(2.1, -1), 2);
   assert.equal(clampScale(10), 4);
-  assert.equal(clampScale(1), 1.5);
-  assert.equal(clampScale("nope"), 2);
-  assert.equal(nearestZoomLevel(3.2), 3);
-  assert.equal(nearestZoomLevel(3.4), 3.5);
-  assert.equal(nearestZoomLevel(3.8), 4);
-  assert.equal(zoomPercent(2.5), 250);
+  assert.equal(clampScale(1), 1.25);
+  assert.equal(clampScale("nope"), 1.25);
+  assert.equal(nearestZoomLevel(3.1), 3);
+  assert.equal(nearestZoomLevel(3.2), 3.25);
+  assert.equal(nearestZoomLevel(3.9), 4);
+  assert.equal(zoomPercent(1.25), 125);
 });
 
-test("zoom levels are 150 % to 400 % in exact 50 % steps", () => {
-  assert.deepEqual([...ZOOM_LEVELS], [1.5, 2, 2.5, 3, 3.5, 4]);
-  assert.equal(MIN_ZOOM_SCALE, 1.5);
+test("zoom levels are 125 % to 400 % in exact 25 % steps", () => {
+  assert.deepEqual([...ZOOM_LEVELS], [1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.25, 3.5, 3.75, 4]);
+  assert.equal(MIN_ZOOM_SCALE, 1.25);
   assert.equal(MAX_ZOOM_SCALE, 4);
-  for (let index = 1; index < ZOOM_LEVELS.length; index += 1) assert.equal(ZOOM_LEVELS[index] - ZOOM_LEVELS[index - 1], 0.5);
+  for (let index = 1; index < ZOOM_LEVELS.length; index += 1) assert.equal(ZOOM_LEVELS[index] - ZOOM_LEVELS[index - 1], 0.25);
   // Walking up and down visits every level.
   const up: number[] = [MIN_ZOOM_SCALE];
   while (up[up.length - 1] < MAX_ZOOM_SCALE) up.push(stepZoomLevel(up[up.length - 1], 1));
@@ -134,50 +134,50 @@ test("zoom levels are 150 % to 400 % in exact 50 % steps", () => {
   const down: number[] = [MAX_ZOOM_SCALE];
   while (down[down.length - 1] > MIN_ZOOM_SCALE) down.push(stepZoomLevel(down[down.length - 1], -1));
   assert.deepEqual(down, [...ZOOM_LEVELS].reverse());
-  assert.equal(zoomPercent(3.5), 350);
+  assert.equal(zoomPercent(3.75), 375);
 });
 
-test("Alt+Z magnifies at the default level, then zooms in 50 % per press up to the maximum", () => {
+test("Alt+Z magnifies at the default level, then zooms in 25 % per press up to the maximum", () => {
   const off = { active: false, scale: 3 };
-  assert.deepEqual(progressiveZoom(off, 2, 1), { active: true, scale: 2 });
+  assert.deepEqual(progressiveZoom(off, 1.25, 1), { active: true, scale: 1.25 });
   // A stored default between levels snaps to the nearest one.
   assert.deepEqual(progressiveZoom(off, 2.6, 1), { active: true, scale: 2.5 });
-  let state = progressiveZoom(off, 2, 1);
+  let state = progressiveZoom(off, 1.25, 1);
   const visited = [state.scale];
-  for (let press = 0; press < 6; press += 1) {
-    state = progressiveZoom(state, 2, 1);
+  for (let press = 0; press < 13; press += 1) {
+    state = progressiveZoom(state, 1.25, 1);
     visited.push(state.scale);
   }
-  assert.deepEqual(visited, [2, 2.5, 3, 3.5, 4, 4, 4]);
+  assert.deepEqual(visited, [1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.25, 3.5, 3.75, 4, 4, 4]);
   assert.ok(state.active);
   // An off-level scale steps to the next level up.
-  assert.deepEqual(progressiveZoom({ active: true, scale: 2.2 }, 2, 1), { active: true, scale: 2.5 });
+  assert.deepEqual(progressiveZoom({ active: true, scale: 2.1 }, 1.25, 1), { active: true, scale: 2.25 });
 });
 
-test("Alt+Shift+Z zooms out 50 % per press and exits from 150 %", () => {
-  let state = { active: true, scale: 4 };
+test("Alt+Shift+Z zooms out 25 % per press and exits from 125 %", () => {
+  let state = { active: true, scale: 2.25 };
   const visited: number[] = [];
   while (state.active) {
     visited.push(state.scale);
-    state = progressiveZoom(state, 2, -1);
+    state = progressiveZoom(state, 1.25, -1);
   }
-  assert.deepEqual(visited, [4, 3.5, 3, 2.5, 2, 1.5]);
-  assert.deepEqual(state, { active: false, scale: 1.5 });
+  assert.deepEqual(visited, [2.25, 2, 1.75, 1.5, 1.25]);
+  assert.deepEqual(state, { active: false, scale: 1.25 });
   // While off it changes nothing, and in particular does not magnify.
-  const off = { active: false, scale: 2 };
-  assert.equal(progressiveZoom(off, 2, -1), off);
+  const off = { active: false, scale: 1.25 };
+  assert.equal(progressiveZoom(off, 1.25, -1), off);
   // An off-level scale above the minimum steps down instead of exiting.
-  assert.deepEqual(progressiveZoom({ active: true, scale: 1.7 }, 2, -1), { active: true, scale: 1.5 });
+  assert.deepEqual(progressiveZoom({ active: true, scale: 1.4 }, 1.25, -1), { active: true, scale: 1.25 });
   // A scale below the minimum still counts as the minimum.
-  assert.equal(progressiveZoom({ active: true, scale: 1.2 }, 2, -1).active, false);
+  assert.equal(progressiveZoom({ active: true, scale: 1.1 }, 1.25, -1).active, false);
 });
 
 test("stepping in from a magnified spot keeps the content under the pointer", () => {
   const pointer = { x: 700, y: 250 };
-  let scale = 2;
+  let scale = 1.25;
   let translate = focalTranslate(pointer, viewport, scale);
   const content = contentPoint(pointer, translate, scale);
-  for (const next of [2.5, 3, 3.5, 4]) {
+  for (const next of [1.5, 1.75, 2, 2.25, 2.5]) {
     translate = rescaleTranslate(pointer, translate, scale, next, viewport);
     scale = next;
     covers(translate, scale);

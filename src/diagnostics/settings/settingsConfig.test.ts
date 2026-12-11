@@ -68,10 +68,10 @@ test("ignores flat settings response fields", () => {
   assert.deepEqual(settings, DEFAULT_SETTINGS);
 });
 
-test("rejects magnifier zoom outside 150 to 400 percent", () => {
-  for (const magnifier_zoom of [100, 149, 401, Number.NaN, Number.POSITIVE_INFINITY]) {
+test("rejects magnifier zoom outside 125 to 400 percent", () => {
+  for (const magnifier_zoom of [100, 124, 401, Number.NaN, Number.POSITIVE_INFINITY]) {
     assert.equal(settingsDraftFromResponse({ gui: { magnifier_zoom } }, "").magnifierZoom, DEFAULT_SETTINGS.magnifierZoom);
   }
-  assert.equal(settingsDraftFromResponse({ gui: { magnifier_zoom: 150 } }, "").magnifierZoom, 150);
+  assert.equal(settingsDraftFromResponse({ gui: { magnifier_zoom: 125 } }, "").magnifierZoom, 125);
   assert.equal(settingsDraftFromResponse({ gui: { magnifier_zoom: 400 } }, "").magnifierZoom, 400);
 });

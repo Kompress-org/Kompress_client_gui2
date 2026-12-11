@@ -19,9 +19,9 @@ type CursorZoomState = CursorZoomPreferences & {
   toggle: (anchor: Point) => void;
   setScale: (scale: number) => void;
   stepScale: (direction: 1 | -1) => void;
-  /** Alt+Z: magnifies at `anchor`, or zooms in another 50 % while magnified. */
+  /** Alt+Z: magnifies at `anchor`, or zooms in another 25 % while magnified. */
   zoomIn: (anchor: Point) => void;
-  /** Alt+Shift+Z: zooms out 50 %, exiting from the lowest level. Returns `false` while off. */
+  /** Alt+Shift+Z: zooms out 25 %, exiting from the lowest level. Returns `false` while off. */
   zoomOut: () => boolean;
   /** Applies preferences read from or saved to config.toml (`gui.magnifier_*`). */
   hydratePreferences: (preferences: Partial<CursorZoomPreferences>) => void;

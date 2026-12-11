@@ -97,7 +97,7 @@ function readSessionDraft(fallback: SettingsDraft): SettingsDraft {
       fontFamily: typeof stored.fontFamily === "string" ? stored.fontFamily : fallback.fontFamily,
       fontSize: typeof stored.fontSize === "number" ? stored.fontSize : fallback.fontSize,
       gpu: typeof stored.gpu === "boolean" ? stored.gpu : fallback.gpu,
-      magnifierZoom: typeof stored.magnifierZoom === "number" && Number.isInteger(stored.magnifierZoom) && stored.magnifierZoom >= 150 && stored.magnifierZoom <= 400
+      magnifierZoom: typeof stored.magnifierZoom === "number" && Number.isInteger(stored.magnifierZoom) && stored.magnifierZoom >= 125 && stored.magnifierZoom <= 400
         ? stored.magnifierZoom
         : fallback.magnifierZoom,
       magnifierFollowCursor: typeof stored.magnifierFollowCursor === "boolean" ? stored.magnifierFollowCursor : fallback.magnifierFollowCursor,

@@ -7,11 +7,11 @@
 export type Point = { x: number; y: number };
 export type Size = { width: number; height: number };
 
-/** Every step is exactly 50 % of the original size, so Alt+Z and Alt+Shift+Z move in even increments. */
-export const ZOOM_LEVELS = [1.5, 2, 2.5, 3, 3.5, 4] as const;
+/** Every step is exactly 25 % of the original size, so Alt+Z and Alt+Shift+Z move in gentle increments. */
+export const ZOOM_LEVELS = [1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.25, 3.5, 3.75, 4] as const;
 export const MIN_ZOOM_SCALE = ZOOM_LEVELS[0];
 export const MAX_ZOOM_SCALE = ZOOM_LEVELS[ZOOM_LEVELS.length - 1];
-export const DEFAULT_ZOOM_SCALE = 2;
+export const DEFAULT_ZOOM_SCALE = 1.25;
 
 const EPSILON = 1e-6;
 
@@ -46,8 +46,8 @@ export function stepZoomLevel(scale: unknown, direction: 1 | -1): number {
 export type MagnifierState = { active: boolean; scale: number };
 
 /**
- * Alt+Z (`1`) and Alt+Shift+Z (`-1`). Alt+Z starts at the default level, then adds 50 % per press
- * up to the maximum. Alt+Shift+Z removes 50 % per press and exits from the minimum; while
+ * Alt+Z (`1`) and Alt+Shift+Z (`-1`). Alt+Z starts at the default level, then adds 25 % per press
+ * up to the maximum. Alt+Shift+Z removes 25 % per press and exits from the minimum; while
  * magnification is off it changes nothing.
  */
 export function progressiveZoom(state: MagnifierState, defaultScale: number, direction: 1 | -1): MagnifierState {

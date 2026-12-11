@@ -6,7 +6,7 @@ export type SettingsDraft = {
   fontFamily: string;
   fontSize: number;
   gpu: boolean;
-  /** Magnifier zoom in percent, from 150 to 400. */
+  /** Magnifier zoom in percent, from 125 to 400. */
   magnifierZoom: number;
   magnifierFollowCursor: boolean;
   endpoint: string;
@@ -101,7 +101,7 @@ export const DEFAULT_SETTINGS: SettingsDraft = {
   fontFamily: "",
   fontSize: 14,
   gpu: true,
-  magnifierZoom: 200,
+  magnifierZoom: 125,
   magnifierFollowCursor: true,
   endpoint: "http://[::1]:50051",
 };
@@ -124,7 +124,7 @@ function numberValue(value: unknown, fallback: number): number {
 }
 
 function magnifierZoomValue(value: unknown, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value) && value >= 150 && value <= 400 ? value : fallback;
+  return typeof value === "number" && Number.isFinite(value) && value >= 125 && value <= 400 ? value : fallback;
 }
 
 function booleanValue(value: unknown, fallback: boolean): boolean {

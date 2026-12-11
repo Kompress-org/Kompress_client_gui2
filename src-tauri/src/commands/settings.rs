@@ -15,8 +15,8 @@ const DEFAULT_THEME: &str = "modus_vivendi_deuteranopia";
 const DEFAULT_LANGUAGE: &str = "en";
 const DEFAULT_FONT_SIZE: i64 = 14;
 const DEFAULT_GPU_RENDERER: bool = true;
-/// Magnifier zoom as a percentage, from 150 to 400.
-const DEFAULT_MAGNIFIER_ZOOM: i64 = 200;
+/// Magnifier zoom as a percentage, from 125 to 400.
+const DEFAULT_MAGNIFIER_ZOOM: i64 = 125;
 const DEFAULT_MAGNIFIER_FOLLOW_CURSOR: bool = true;
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct SettingsResponse {
@@ -249,7 +249,7 @@ fn settings_from_document(doc: &DocumentMut, source: &'static str) -> SettingsRe
         &DEFAULT_GPU_RENDERER.to_string(),
     );
     let magnifier_zoom =
-        read_integer(doc, &[("gui", "magnifier_zoom")], DEFAULT_MAGNIFIER_ZOOM, 150..=400);
+        read_integer(doc, &[("gui", "magnifier_zoom")], DEFAULT_MAGNIFIER_ZOOM, 125..=400);
     result.gui.magnifier_zoom = checked(
         doc,
         &mut issues,
@@ -513,9 +513,9 @@ fn validate_settings_patch(patch: &Value) -> Result<Vec<(String, String, Item)>,
             "gui.magnifier_zoom" => {
                 let number = value
                     .as_i64()
-                    .ok_or_else(|| invalid_patch_type(key, "an integer from 150 to 400"))?;
-                if !(150..=400).contains(&number) {
-                    return Err(invalid_patch_type(key, "an integer from 150 to 400"));
+                    .ok_or_else(|| invalid_patch_type(key, "an integer from 125 to 400"))?;
+                if !(125..=400).contains(&number) {
+                    return Err(invalid_patch_type(key, "an integer from 125 to 400"));
                 }
                 toml_edit::value(number)
             }
@@ -978,7 +978,7 @@ grpc_endpoint = "ftp://example.test"
         let result = settings_from_document(&doc, "config");
         assert_eq!(result.gui.magnifier_zoom, super::DEFAULT_MAGNIFIER_ZOOM);
         assert_eq!(result.issues[0].path.as_deref(), Some("gui.magnifier_zoom"));
-        assert!(result.issues[0].message.contains("from 150 to 400"));
+        assert!(result.issues[0].message.contains("from 125 to 400"));
     }
 
     #[test]
