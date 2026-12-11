@@ -64,6 +64,7 @@ import {
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { commandLineLabel, typedCommandValue, useCommandLine } from "@/shared/keybindings/commandLine";
 import { useAiHelper } from "@/ai_helper/store";
+import { CursorZoomCommandGroup } from "@/cursor_zoom";
 
 type Entry = { label: string; to: string; icon: any; needPerm?: (p: { object: string; action: string }[]) => boolean };
 
@@ -424,6 +425,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
               {tr("ai-helper-open")}
             </CommandItem>
           </CommandGroup>
+          <CursorZoomCommandGroup onSelect={() => setOpen(false)} />
         </CommandList>
       </CommandDialog>
     </>

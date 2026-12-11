@@ -52,6 +52,9 @@ export function keybindingLabel(action: string): string {
     select: () => tr("keybindings-action-select"),
     save_and_quit: () => tr("keybindings-action-save-and-quit"),
     go_to_definition: () => tr("keybindings-action-go-to-definition"),
+    magnify: () => tr("keybindings-action-magnify"),
+    magnify_in: () => tr("keybindings-action-magnify-in"),
+    magnify_out: () => tr("keybindings-action-magnify-out"),
   };
   return labels[action]?.() ?? action;
 }
@@ -72,6 +75,7 @@ export function keybindingModeLabel(mode: string): string {
     carry: "keybindings-mode-carry",
     form_search: "keybindings-mode-form_search",
     company_completion: "keybindings-mode-company_completion",
+    magnify: "keybindings-mode-magnify",
   };
   return labels[mode] ? tr(labels[mode]) : mode;
 }

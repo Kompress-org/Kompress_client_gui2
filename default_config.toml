@@ -40,6 +40,13 @@ revert_and_previous_entry = ["End"]
 refresh = ["f5"]
 record_panel = ["space+l"]
 edit_field = ["enter"]
+magnify = ["alt+z"]
+
+# GUI-only: active while cursor magnification is on.
+[keybindings.magnify]
+magnify_in = ["+", "="]
+magnify_out = ["alt+shift+z", "-"]
+exit = ["esc"]
 
 # INS MODE: moving between fields while editing a record.
 [keybindings.ins]

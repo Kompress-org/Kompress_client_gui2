@@ -2,6 +2,7 @@ use kompress_app::transport::DEFAULT_GRPC_ENDPOINT;
 use kompress_app::gui_keymap::{self, Keymap, Preset};
 use serde::Serialize;
 use serde_json::Value;
+use std::ops::RangeInclusive;
 use std::path::Path;
 use toml_edit::{DocumentMut, Item};
 use tui_pages::keybindings::canvas_profile_from_keymap;
@@ -14,6 +15,9 @@ const DEFAULT_THEME: &str = "modus_vivendi_deuteranopia";
 const DEFAULT_LANGUAGE: &str = "en";
 const DEFAULT_FONT_SIZE: i64 = 14;
 const DEFAULT_GPU_RENDERER: bool = true;
+/// Magnifier zoom as a percentage, from 150 to 400.
+const DEFAULT_MAGNIFIER_ZOOM: i64 = 200;
+const DEFAULT_MAGNIFIER_FOLLOW_CURSOR: bool = true;
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct SettingsResponse {
     pub colors: ColorsSettings,
@@ -50,6 +54,8 @@ pub struct GuiSettings {
     pub font_family: String,
     pub font_size: i64,
     pub gpu_renderer: bool,
+    pub magnifier_zoom: i64,
+    pub magnifier_follow_cursor: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -79,6 +85,8 @@ fn defaults(source: &'static str) -> SettingsResponse {
             font_family: String::new(),
             font_size: DEFAULT_FONT_SIZE,
             gpu_renderer: DEFAULT_GPU_RENDERER,
+            magnifier_zoom: DEFAULT_MAGNIFIER_ZOOM,
+            magnifier_follow_cursor: DEFAULT_MAGNIFIER_FOLLOW_CURSOR,
         },
         i18n: I18nSettings {
             language: DEFAULT_LANGUAGE.to_string(),
@@ -134,6 +142,7 @@ fn read_integer(
     doc: &DocumentMut,
     candidates: &[(&str, &str)],
     fallback: i64,
+    range: RangeInclusive<i64>,
 ) -> Result<i64, String> {
     let Some((item, path)) = find_setting(doc, candidates) else {
         return Ok(fallback);
@@ -141,9 +150,11 @@ fn read_integer(
     let value = item
         .as_integer()
         .ok_or_else(|| format!("Invalid config setting '{path}': expected an integer."))?;
-    if !(10..=24).contains(&value) {
+    if !range.contains(&value) {
         return Err(format!(
-            "Invalid config setting '{path}': expected an integer from 10 to 24."
+            "Invalid config setting '{path}': expected an integer from {} to {}.",
+            range.start(),
+            range.end()
         ));
     }
     Ok(value)
@@ -219,7 +230,7 @@ fn settings_from_document(doc: &DocumentMut, source: &'static str) -> SettingsRe
         checked(doc, &mut issues, "colors.theme", theme, DEFAULT_THEME.into(), DEFAULT_THEME);
     let font_family = read_string(doc, &[("gui", "font_family")], "");
     result.gui.font_family = checked(doc, &mut issues, "gui.font_family", font_family, String::new(), "");
-    let font_size = read_integer(doc, &[("gui", "font_size")], DEFAULT_FONT_SIZE);
+    let font_size = read_integer(doc, &[("gui", "font_size")], DEFAULT_FONT_SIZE, 10..=24);
     result.gui.font_size = checked(
         doc,
         &mut issues,
@@ -236,6 +247,29 @@ fn settings_from_document(doc: &DocumentMut, source: &'static str) -> SettingsRe
         gpu_renderer,
         DEFAULT_GPU_RENDERER,
         &DEFAULT_GPU_RENDERER.to_string(),
+    );
+    let magnifier_zoom =
+        read_integer(doc, &[("gui", "magnifier_zoom")], DEFAULT_MAGNIFIER_ZOOM, 150..=400);
+    result.gui.magnifier_zoom = checked(
+        doc,
+        &mut issues,
+        "gui.magnifier_zoom",
+        magnifier_zoom,
+        DEFAULT_MAGNIFIER_ZOOM,
+        &DEFAULT_MAGNIFIER_ZOOM.to_string(),
+    );
+    let magnifier_follow_cursor = read_boolean(
+        doc,
+        &[("gui", "magnifier_follow_cursor")],
+        DEFAULT_MAGNIFIER_FOLLOW_CURSOR,
+    );
+    result.gui.magnifier_follow_cursor = checked(
+        doc,
+        &mut issues,
+        "gui.magnifier_follow_cursor",
+        magnifier_follow_cursor,
+        DEFAULT_MAGNIFIER_FOLLOW_CURSOR,
+        &DEFAULT_MAGNIFIER_FOLLOW_CURSOR.to_string(),
     );
     let language = read_string(doc, &[("i18n", "language")], DEFAULT_LANGUAGE)
         .and_then(|language| validate_language(language, "i18n.language"));
@@ -470,11 +504,20 @@ fn validate_settings_patch(patch: &Value) -> Result<Vec<(String, String, Item)>,
                 }
                 toml_edit::value(number)
             }
-            "gui.use_gpu_renderer" => {
+            "gui.use_gpu_renderer" | "gui.magnifier_follow_cursor" => {
                 let enabled = value
                     .as_bool()
                     .ok_or_else(|| invalid_patch_type(key, "true or false"))?;
                 toml_edit::value(enabled)
+            }
+            "gui.magnifier_zoom" => {
+                let number = value
+                    .as_i64()
+                    .ok_or_else(|| invalid_patch_type(key, "an integer from 150 to 400"))?;
+                if !(150..=400).contains(&number) {
+                    return Err(invalid_patch_type(key, "an integer from 150 to 400"));
+                }
+                toml_edit::value(number)
             }
             "i18n.language" => {
                 let item = validate_patch_string(key, value)?;
@@ -909,6 +952,33 @@ grpc_endpoint = "ftp://example.test"
         assert_eq!(doc["gui"]["use_gpu_renderer"].as_bool(), Some(true));
         apply_settings_patch(&mut doc, &json!({"gui.use_gpu_renderer": false})).unwrap();
         assert_eq!(doc["gui"]["use_gpu_renderer"].as_bool(), Some(false));
+    }
+
+    #[test]
+    fn magnifier_settings_round_trip_and_reject_out_of_range_values() {
+        let mut doc = DocumentMut::new();
+        apply_settings_patch(
+            &mut doc,
+            &json!({"gui.magnifier_zoom": 300, "gui.magnifier_follow_cursor": false}),
+        )
+        .unwrap();
+        let reloaded: DocumentMut = doc.to_string().parse().unwrap();
+        let result = settings_from_document(&reloaded, "config");
+        assert_eq!(result.gui.magnifier_zoom, 300);
+        assert!(!result.gui.magnifier_follow_cursor);
+        assert!(result.issues.is_empty());
+
+        let before = doc.to_string();
+        assert!(apply_settings_patch(&mut doc, &json!({"gui.magnifier_zoom": 100})).is_err());
+        assert!(apply_settings_patch(&mut doc, &json!({"gui.magnifier_zoom": 2.5})).is_err());
+        assert!(apply_settings_patch(&mut doc, &json!({"gui.magnifier_follow_cursor": "yes"})).is_err());
+        assert_eq!(doc.to_string(), before);
+
+        let doc: DocumentMut = "[gui]\nmagnifier_zoom = 500\n".parse().unwrap();
+        let result = settings_from_document(&doc, "config");
+        assert_eq!(result.gui.magnifier_zoom, super::DEFAULT_MAGNIFIER_ZOOM);
+        assert_eq!(result.issues[0].path.as_deref(), Some("gui.magnifier_zoom"));
+        assert!(result.issues[0].message.contains("from 150 to 400"));
     }
 
     #[test]

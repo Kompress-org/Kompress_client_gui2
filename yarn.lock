@@ -1021,6 +1021,11 @@
     "@nodelib/fs.scandir" "2.1.5"
     fastq "^1.6.0"
 
+"@panzoom/panzoom@^4.6.2":
+  version "4.6.2"
+  resolved "https://registry.yarnpkg.com/@panzoom/panzoom/-/panzoom-4.6.2.tgz#7104b5f1d67aac3aec83c3bd2c42b33ffd0b4125"
+  integrity sha512-Zn3B5/hwa6eYIPRSKX0xf2clv8nviTX8AnAU5kU/EugiTDhG41ya2wlBqYrZJYCWQROr/5XkWObZhIkepi89qw==
+
 "@pkgjs/parseargs@^0.11.0":
   version "0.11.0"
   resolved "https://registry.yarnpkg.com/@pkgjs/parseargs/-/parseargs-0.11.0.tgz#a77ea742fab25775145434eb1d2328cf5013ac33"

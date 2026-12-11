@@ -495,3 +495,51 @@ test("guideSurface reports live registered actions sorted without duplicates", (
     assert.deepEqual(engine.guideSurface().actions, []);
   }
 });
+
+function configureMagnifier() {
+  engine.configureKeybindings({ preset: "default", show_key_hints: true, unavailable: [], issues: [], conflicts: [], modes: {
+    tauri: [{ action: "magnify", source: "default_config", sequences: [[step("z", { alt: true })]] }],
+    magnify: [
+      { action: "magnify_in", source: "default_config", sequences: [[step("+")], [step("=")]] },
+      { action: "magnify_out", source: "default_config", sequences: [[step("z", { alt: true, shift: true })], [step("-")]] },
+      { action: "exit", source: "default_config", sequences: [[step("esc")]] },
+    ],
+    general: [{ action: "exit", source: "default_config", sequences: [[step("q", { ctrl: true })]] }],
+  } });
+}
+
+test("Alt+letter matches on QWERTY, QWERTZ and macOS Option layouts", () => {
+  configureMagnifier();
+  try {
+    assert.equal(engine.actionIn(event("z", { code: "KeyZ", altKey: true }), "tauri"), "magnify");
+    // macOS Option+Z and Option+Shift+Z type symbols, so only the physical key names the letter.
+    assert.equal(engine.actionIn(event("Ω", { code: "KeyZ", altKey: true }), "tauri"), "magnify");
+    assert.equal(engine.actionIn(event("¸", { code: "KeyZ", altKey: true, shiftKey: true }), "magnify", "tauri"), "magnify_out");
+    // QWERTZ: the key labelled Z sits at physical KeyY and reports "z".
+    assert.equal(engine.actionIn(event("z", { code: "KeyY", altKey: true }), "tauri"), "magnify");
+    assert.equal(engine.actionIn(event("Z", { code: "KeyY", altKey: true, shiftKey: true }), "magnify", "tauri"), "magnify_out");
+    // QWERTZ: the key labelled Y sits at physical KeyZ and must stay Alt+Y.
+    assert.equal(engine.actionIn(event("y", { code: "KeyZ", altKey: true }), "tauri"), undefined);
+    assert.equal(engine.actionIn(event("z", { code: "KeyZ" }), "tauri"), undefined);
+    // Windows reports AltGr as Ctrl+Alt while typing symbols; those are not remapped to letters.
+    assert.equal(engine.actionIn(event("|", { code: "KeyZ", altKey: true, ctrlKey: true }), "tauri"), undefined);
+  } finally { engine.configureKeybindings(undefined); }
+});
+
+test("magnifier mode keys resolve in order and label from their own mode", () => {
+  configureMagnifier();
+  try {
+    assert.equal(engine.actionIn(event("z", { code: "KeyZ", altKey: true }), "magnify", "tauri"), "magnify");
+    assert.equal(engine.actionIn(event("+"), "magnify", "tauri"), "magnify_in");
+    assert.equal(engine.actionIn(event("="), "magnify", "tauri"), "magnify_in");
+    assert.equal(engine.actionIn(event("-"), "magnify", "tauri"), "magnify_out");
+    assert.equal(engine.actionIn(event("Escape"), "magnify", "tauri"), "exit");
+    assert.equal(engine.keysForIn("magnify", "exit"), "Esc");
+    assert.equal(engine.keysForIn("general", "exit"), "Ctrl+Q");
+    assert.equal(engine.keysForIn("tauri", "magnify"), "Alt+Z");
+    assert.equal(engine.keysForIn("magnify", "magnify_out"), "Alt+Shift+Z");
+    assert.deepEqual(engine.allKeysForIn("magnify", "magnify_in"), ["+", "="]);
+    assert.equal(engine.keysForIn("magnify", "magnify"), undefined);
+    assert.deepEqual(engine.allKeysForIn("magnify", "unknown"), []);
+  } finally { engine.configureKeybindings(undefined); }
+});
