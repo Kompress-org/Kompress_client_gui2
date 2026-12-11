@@ -17,9 +17,9 @@ import { lastPointer, rememberPointer, useCursorZoom } from "@/cursor_zoom/curso
 import { installCursorZoomShortcuts } from "@/cursor_zoom/cursorZoomShortcuts";
 import { CursorZoomHud } from "@/cursor_zoom/CursorZoomHud";
 
-const ENTER_MS = 180;
-const EXIT_MS = 160;
-const EASING = "cubic-bezier(0.2, 0, 0, 1)";
+const ENTER_MS = 220;
+const EXIT_MS = 180;
+const EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 const PULSE_MS = 260;
 const PULSE_SIZE = 44;
 /** Marks the unscaled HUD so hovering it does not move the magnified view. */
@@ -90,8 +90,10 @@ export function CursorZoomController() {
         }
         // No `will-change: transform`: it would keep the page rasterized at 100 % and scale the
         // bitmap, blurring exactly the small text the magnifier is meant to make readable.
+        // `translate(...) scale(...)` keeps screen translation linear during CSS transitions, so the
+        // point under the cursor stays pinned in place instead of swooping sideways mid-animation.
         style.transformOrigin = "0 0";
-        style.transform = `scale(${scale}) translate(${x}px, ${y}px)`;
+        style.transform = `translate(${x * scale}px, ${y * scale}px) scale(${scale})`;
       },
     });
     // Panzoom disables text selection and touch scrolling on the element and its parent; undo that.
@@ -107,10 +109,11 @@ export function CursorZoomController() {
 
     const writePan = () => {
       const { scale } = useCursorZoom.getState();
-      // Pointer moves right after entering retarget the entry transition instead of cutting it short.
-      const animate = animated() && performance.now() < settleUntil;
+      // Pointer moves right after entering retarget the remaining transition instead of restarting or cutting it short.
+      const remaining = animated() ? Math.round(settleUntil - performance.now()) : 0;
+      const animate = remaining > 16;
       const offset = toPanzoomOffset(translate, scale);
-      panzoom.pan(offset.x, offset.y, { force: true, animate, duration: ENTER_MS, easing: EASING });
+      panzoom.pan(offset.x, offset.y, { force: true, animate, duration: animate ? remaining : 0, easing: EASING });
     };
 
     const focus = () => pointer ?? lastPointer();
@@ -201,14 +204,35 @@ export function CursorZoomController() {
       writePan();
     };
 
+    const finishExit = () => {
+      if (phase !== "exiting") return;
+      window.clearTimeout(exitTimer);
+      body.removeEventListener("transitionend", onExitTransitionEnd);
+      phase = "off";
+      clearTransform(body);
+    };
+
+    const onExitTransitionEnd = (event: TransitionEvent) => {
+      if (event.target === body && event.propertyName === "transform") finishExit();
+    };
+
     const enter = () => {
       window.clearTimeout(exitTimer);
+      body.removeEventListener("transitionend", onExitTransitionEnd);
+      const wasOff = phase === "off";
       overHud = false;
       frozen = false;
       const state = useCursorZoom.getState();
       translate = focalTranslate(state.anchor ?? focus(), viewport(), state.scale);
       const animate = animated();
-      settleUntil = animate ? performance.now() + ENTER_MS : 0;
+      if (wasOff && animate) {
+        // Seed a matching transform function list and origin before transitioning, so the browser
+        // interpolates straight into the cursor from (0, 0, 1) instead of decomposing `none`.
+        body.style.transition = "none";
+        body.style.transformOrigin = "0 0";
+        body.style.transform = "translate(0px, 0px) scale(1)";
+        void body.offsetWidth;
+      }
       phase = "on";
       write(state.scale, animate);
     };
@@ -229,13 +253,10 @@ export function CursorZoomController() {
         return;
       }
       phase = "exiting";
+      body.addEventListener("transitionend", onExitTransitionEnd);
       write(1, true, EXIT_MS);
       // Once the exit transition has finished the body loses every trace of the transform.
-      exitTimer = window.setTimeout(() => {
-        if (phase !== "exiting") return;
-        phase = "off";
-        clearTransform(body);
-      }, EXIT_MS + 40);
+      exitTimer = window.setTimeout(finishExit, EXIT_MS + 60);
     };
 
     const onPointerMove = (event: PointerEvent) => {
@@ -347,6 +368,7 @@ export function CursorZoomController() {
       stopEdgePan();
       clearPulse();
       window.clearTimeout(exitTimer);
+      body.removeEventListener("transitionend", onExitTransitionEnd);
       panzoom.destroy();
       panzoom.resetStyle();
       clearTransform(body);
