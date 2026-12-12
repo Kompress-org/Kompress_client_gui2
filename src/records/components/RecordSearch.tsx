@@ -60,6 +60,22 @@ function hitContent(hit: SearchHit): Record<string, string> {
   }
 }
 
+function hitDisplayValues(hit: SearchHit): string[] {
+  const values = hit.row_display_values ?? hit.rowDisplayValues;
+  return Array.isArray(values) ? values.map(String) : [];
+}
+
+/** Choosing a row for a link instead of opening it: the data search with its scope locked to the link's table. */
+export type SearchPick = {
+  table: string;
+  field: string;
+  initialQuery?: string;
+  onChoose: (id: string, displayValues: string[]) => void;
+  onCancel: () => void;
+  /** On touch screens the panel opens on the list without the keyboard, and the keyboard's Search key only hides it. */
+  touch?: boolean;
+};
+
 type RecordSearchProps = {
   profile: string;
   catalogProfile: string;
@@ -70,14 +86,16 @@ type RecordSearchProps = {
   narrowTable: string;
   onNarrow: (filter: { query: string; fields: SearchField[] }) => void;
   activeFilter: { query: string; fields: SearchField[] } | null;
+  pick?: SearchPick;
 };
 
-export function RecordSearch({ profile, catalogProfile, initialTable, requestedMode, open, onRecordOpened, narrowTable, onNarrow, activeFilter }: RecordSearchProps) {
+export function RecordSearch({ profile, catalogProfile, initialTable, requestedMode, open, onRecordOpened, narrowTable, onNarrow, activeFilter, pick }: RecordSearchProps) {
   const ws = useWorkspace();
   const session = useWorkspaceSession();
-  const modeRequest = open ? requestedMode : null;
+  const picking = !!pick;
+  const modeRequest = open ? picking ? "data" : requestedMode : null;
   const [previousModeRequest, setPreviousModeRequest] = useState(modeRequest);
-  const [mode, setMode] = useState<SearchMode>(modeRequest ?? (initialTable ? "data" : "tables"));
+  const [mode, setMode] = useState<SearchMode>(picking ? "data" : modeRequest ?? (initialTable ? "data" : "tables"));
   if (previousModeRequest !== modeRequest) {
     setPreviousModeRequest(modeRequest);
     if (modeRequest) setMode(modeRequest);
@@ -86,13 +104,14 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   const [tableError, setTableError] = useState("");
   const [tableHighlight, setTableHighlight] = useState<number | null>(null);
   const [tableSamples, setTableSamples] = useState<Record<string, SearchHit[] | null>>({});
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(pick?.initialQuery ?? "");
   const [tableFilter, setTableFilter] = useState<string>(initialTable || "__all__");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [submittedSearch, setSubmittedSearch] = useState<SearchQuery | null>(null);
   const [validatingKey, setValidatingKey] = useState<string | null>(null);
   const activeCatalogProfile = mode === "tables" ? catalogProfile : profile;
-  const catalog = useMemo(() => activeCatalogProfile ? session?.tableCatalog(activeCatalogProfile) : undefined, [session, activeCatalogProfile]);
+  // A locked scope needs no table list.
+  const catalog = useMemo(() => !picking && activeCatalogProfile ? session?.tableCatalog(activeCatalogProfile) : undefined, [picking, session, activeCatalogProfile]);
   const catalogTables = useWorkspaceResource(catalog);
   const [catalogFailure, setCatalogFailure] = useState<{ catalog: typeof catalog; error: string }>();
   const catalogError = catalogFailure?.catalog === catalog ? catalogFailure?.error : undefined;
@@ -108,6 +127,8 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   const validationSequence = useRef(0);
   const catalogSequence = useRef(0);
   const scopeChosen = useRef(false);
+  // Whether a row was moved to with the keys since the list last changed.
+  const movedByKey = useRef(false);
   const openRef = useRef(open);
   openRef.current = open;
 
@@ -139,7 +160,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   }
 
   useEffect(() => {
-    if (open) (mode === "tables" ? tableInputRef : inputRef).current?.select();
+    if (open && !pick?.touch) (mode === "tables" ? tableInputRef : inputRef).current?.select();
     return () => {
       searchSequence.current += 1;
       validationSequence.current += 1;
@@ -164,7 +185,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
 
   const selectedResult = current === null ? null : results[current];
   useEffect(() => {
-    if (!open || mode !== "data" || !selectedResult || selectedResult.stale || selectedResult.assessment.kind === "stale") return;
+    if (!open || mode !== "data" || picking || !selectedResult || selectedResult.stale || selectedResult.assessment.kind === "stale") return;
     const { assessment, profile_name: resultProfile, table_name: table } = selectedResult;
     const timer = setTimeout(() => prefetchTableOpen(session, resultProfile,
       resultProfile === "global" ? catalogProfile || "global" : resultProfile, table,
@@ -318,7 +339,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     // Without a workspace, the line under the input says so.
     if (!submitted.profile) { clearDataResults(); return; }
     // Across all tables there is nothing to list until something is typed; `:number` only opens on Enter.
-    if ((!submitted.query && submitted.fields.length === 0 && submitted.table === "__all__") || directRecordNumber(submitted.query)) {
+    if ((!submitted.query && submitted.fields.length === 0 && submitted.table === "__all__") || (!picking && directRecordNumber(submitted.query))) {
       clearDataResults();
       return;
     }
@@ -332,8 +353,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
       const hits = res.hits ?? [];
       // Tantivy search is same engine as picker — row_display_values is the label
       const mapped: SearchResult[] = hits.map((h, index) => {
-        const values = h.row_display_values ?? h.rowDisplayValues;
-        const label = Array.isArray(values) ? values.map(String).join(" · ") : "";
+        const label = hitDisplayValues(h).join(" · ");
         return {
           key: `${requestId}:${nextOffset + index}`,
           table_name: hitText(h.table_name ?? h.tableName, tableName ?? ""),
@@ -348,6 +368,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
       else {
         setResults(mapped);
         setHighlightedIndex(mapped.length > 0 ? 0 : null);
+        movedByKey.current = false;
       }
       setSubmittedSearch(submitted);
       const total = res.total_hits ?? res.totalHits;
@@ -363,7 +384,9 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   // The list follows the query as it is typed, like the TUI's picker.
   useEffect(() => {
     if (!open || mode !== "data") return;
-    const id = setTimeout(() => void doSearch(), q.trim() || fields.length > 0 ? 250 : 0);
+    // A query handed over with the panel is searched at once; typing waits for a pause.
+    const delay = (q.trim() && q === pick?.initialQuery) || !(q.trim() || fields.length > 0) ? 0 : 250;
+    const id = setTimeout(() => void doSearch(), delay);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mode, q, tableFilter, profile, activeFilter, narrowTable]);
@@ -399,6 +422,10 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
       void doSearch("retry");
       return;
     }
+    if (pick && result.assessment.kind === "saved_version") {
+      setError(tr("msg-saved-versions-cannot-be-linked-as-current-records"));
+      return;
+    }
     setValidatingKey(result.key);
     try {
       if (!result.profile_name || !result.table_name) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
@@ -408,6 +435,10 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
         if (!responseMatchesSearchHit(response, result.assessment.id)) throw new Error(tr("msg-search-hit-no-longer-matches-the-current-row"));
       }
       if (!resultsRef.current.some((item) => item.key === result.key)) return;
+      if (pick) {
+        pick.onChoose(result.assessment.id, hitDisplayValues(result.raw));
+        return;
+      }
       const version = result.assessment.kind === "saved_version" ? result.assessment.version : undefined;
       if (!ws.openExactRecord(result.profile_name, result.table_name, result.assessment.id, version)) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
       onRecordOpened("record");
@@ -421,6 +452,9 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     }
   }
 
+  // Choosing a link has no record to jump to, so `:number` is searched as typed there.
+  const navigationNumber = mode === "data" && !picking ? directRecordNumber(q) : null;
+
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     const action = listAction(event, "picker");
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -429,13 +463,21 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
       if (results.length === 0) return;
       event.preventDefault();
       const next = nextPickerIndex(current, results.length, action === "move_next" || action === "command_autocomplete" ? 1 : -1);
+      movedByKey.current = true;
       setHighlightedIndex(next);
       if (next !== null) loadMoreNear(next);
     } else if (action === "select") {
       event.preventDefault();
-      const navigationNumber = directRecordNumber(q);
+      // The touch keyboard's Search key puts the keyboard away to show the list; it chooses only a row moved to.
+      if (pick?.touch && !movedByKey.current) {
+        event.currentTarget.blur();
+        return;
+      }
       if (navigationNumber) void openNavigationNumber(navigationNumber);
       else if (current !== null && results[current]) void openResult(results[current]);
+    } else if (pick && action === "exit") {
+      event.preventDefault();
+      pick.onCancel();
     }
   }
 
@@ -476,20 +518,26 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     return { title: values[0] ?? `#${String(hit.id)}`, detail: values.slice(1, 4).join(" · ") };
   }
 
-  const navigationNumber = mode === "data" ? directRecordNumber(q) : null;
-
   return (
     <div className="space-y-4 max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col" data-record-search>
-      <div role="group" className="inline-flex rounded-md border bg-muted p-0.5 max-md:self-start" aria-label={tr("record-search-mode-label")}>
-        <Button type="button" size="sm" variant={mode === "tables" ? "default" : "ghost"} aria-pressed={mode === "tables"} className="[@media(pointer:coarse)]:min-h-11" onClick={() => changeMode("tables")}>
-          <Table2 />
-          {tr("record-search-tables")}
-        </Button>
-        <Button type="button" size="sm" variant={mode === "data" ? "default" : "ghost"} aria-pressed={mode === "data"} className="[@media(pointer:coarse)]:min-h-11" onClick={() => changeMode("data")}>
-          <Search />
-          {tr("record-search-data")}
-        </Button>
-      </div>
+      {pick ? (
+        // Says what is being chosen, where Space P shows its Tables and Data toggle.
+        <div className="flex min-w-0 items-center gap-2 rounded-md border bg-accent/40 px-2 py-1.5 text-sm">
+          <Badge>{tr("record-pick-choose")}</Badge>
+          <span className="min-w-0 truncate font-medium" title={`${pick.field} → ${pick.table}`}>{pick.field} → {pick.table}</span>
+        </div>
+      ) : (
+        <div role="group" className="inline-flex rounded-md border bg-muted p-0.5 max-md:self-start" aria-label={tr("record-search-mode-label")}>
+          <Button type="button" size="sm" variant={mode === "tables" ? "default" : "ghost"} aria-pressed={mode === "tables"} className="[@media(pointer:coarse)]:min-h-11" onClick={() => changeMode("tables")}>
+            <Table2 />
+            {tr("record-search-tables")}
+          </Button>
+          <Button type="button" size="sm" variant={mode === "data" ? "default" : "ghost"} aria-pressed={mode === "data"} className="[@media(pointer:coarse)]:min-h-11" onClick={() => changeMode("data")}>
+            <Search />
+            {tr("record-search-data")}
+          </Button>
+        </div>
+      )}
       {mode === "tables" ? (
         <div className="space-y-2 max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col">
           <div className="relative min-w-0">
@@ -647,7 +695,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                 aria-label={tr("nav-search")}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder={tr("gui-search-e-g-acme-status-active-or-6")}
+                placeholder={pick ? tr("gui-search-related-records") : tr("gui-search-e-g-acme-status-active-or-6")}
                 onKeyDown={handleSearchKeyDown}
                 className={`pl-9 max-md:h-11 max-md:text-[max(1rem,16px)] ${q ? "max-md:pr-11" : ""}`}
                 autoComplete="off"
@@ -693,7 +741,8 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                 clearDataResults();
               }}
             >
-              <SelectTrigger className="w-auto max-w-[40%] max-md:min-w-0 max-md:max-w-none max-md:flex-1 [@media(pointer:coarse)]:min-h-11" aria-label={tr("record-search-scope")} disabled={catalogLoading}>
+              {/* The strip above already names the locked table. */}
+              <SelectTrigger className={`w-auto max-w-[40%] max-md:min-w-0 max-md:max-w-none max-md:flex-1 [@media(pointer:coarse)]:min-h-11 ${picking ? "hidden" : ""}`} aria-label={tr("record-search-scope")} disabled={catalogLoading}>
                 <SelectValue placeholder={tr("grants-label-all-tables")} />
               </SelectTrigger>
               <SelectContent data-record-search>
@@ -757,6 +806,8 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                 const label = recordFormatting.label(r.raw, r.label, r.table_name);
                 const stale = r.stale || r.assessment.kind === "stale";
                 const card = phoneResultCard(r, label);
+                // A link points at the current row, so a saved version is shown but cannot be chosen.
+                const unavailable = picking && r.assessment.kind === "saved_version";
                 const status = validatingKey === r.key
                   ? <span className="shrink-0 text-xs text-muted-foreground">{tr("msg-checking")}</span>
                   : (stale || r.assessment.kind === "saved_version") && (
@@ -770,9 +821,11 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                     id={`${resultsId}-result-${index}`}
                     role="option"
                     aria-selected={current === index}
+                    aria-disabled={unavailable || undefined}
+                    title={unavailable ? tr("msg-saved-versions-cannot-be-linked-as-current-records") : undefined}
                     onMouseEnter={() => setHighlightedIndex(index)}
-                    onClick={() => void openResult(r)}
-                    className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:items-center max-md:border-b max-md:py-2.5 max-md:last:border-b-0 max-md:active:bg-accent ${current === index ? "bg-accent text-accent-foreground" : ""}`}
+                    onClick={() => { if (!unavailable) void openResult(r); }}
+                    className={`flex min-w-0 ${unavailable ? "cursor-not-allowed opacity-60" : "cursor-pointer"} items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:items-center max-md:border-b max-md:py-2.5 max-md:last:border-b-0 max-md:active:bg-accent ${current === index ? "bg-accent text-accent-foreground" : ""}`}
                   >
                     <div className="contents max-md:hidden">
                       <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
@@ -794,7 +847,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
               })}
               {results.length === 0 && (
                 <p className="px-3 py-2 text-sm text-muted-foreground" role="status">
-                  {loading ? tr("msg-searching") : !q.trim() && tableFilter === "__all__" ? tr("msg-enter-a-search-query") : directRecordNumber(q) ? tr("record-search-data-hint") : tr("msg-no-results")}
+                  {loading ? tr("msg-searching") : !q.trim() && tableFilter === "__all__" ? tr("msg-enter-a-search-query") : navigationNumber ? tr("record-search-data-hint") : tr("msg-no-results")}
                 </p>
               )}
             </div>

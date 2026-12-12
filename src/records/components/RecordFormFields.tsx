@@ -1,4 +1,4 @@
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MutableRefObject, RefObject } from "react";
+import { useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { CircleAlert, ExternalLink, TriangleAlert } from "lucide-react";
 import { translate as tr } from "@/i18n";
@@ -100,7 +100,7 @@ export type RecordFormFieldsProps = {
   onUpdateCompanyQuery: (dataKey: string, query: string) => void;
   onUpdateLinkField: (fieldIndex: number, id: string, displayValues: string[]) => void;
   onOpenCompanyCreate: () => void;
-  onOpenLinkPicker: (dataKey: string, targetTable: string) => void;
+  onOpenLinkPicker: (dataKey: string, targetTable: string, query?: string) => void;
   onGoToDefinition: (field: FieldView) => void;
   onEnterEditAtField?: (index: number) => void;
 };
@@ -158,6 +158,8 @@ export function RecordFormFields({
   onGoToDefinition,
   onEnterEditAtField,
 }: RecordFormFieldsProps) {
+  // What was last typed into each link field, so Pick… searches for it like the list's own last row does.
+  const typedLinkQueries = useRef<Record<string, string>>({});
   const headerHeading = recordTitle || (form.id ? `#${form.id}` : tr("record-grid-new-row"));
 
   return (
@@ -440,11 +442,13 @@ export function RecordFormFields({
                           selected={!!f.value}
                           selectedDisplay={f.linkDisplay ?? ""}
                           onClearSelection={() => onUpdateField(f.def.dataKey, "")}
-                          onSelect={(id, displayValues) => onUpdateLinkField(f.index, id, displayValues)}
+                          onSelect={(id, displayValues) => { delete typedLinkQueries.current[f.def.dataKey]; onUpdateLinkField(f.index, id, displayValues); }}
+                          onQueryChange={(text) => { typedLinkQueries.current[f.def.dataKey] = text; }}
                           placeholder={f.def.originalDisplayName}
                           autoFocus
                           problem={problem}
                           isPhone={isPhone}
+                          onOpenPicker={(query) => onOpenLinkPicker(f.def.dataKey, f.def.linkTargetTable!, query)}
                         />
                       )}
                       {f.def.linkTargetTable && !isCompanyTable(f.def.linkTargetTable) && (
@@ -453,7 +457,7 @@ export function RecordFormFields({
                           variant="outline"
                           size="sm"
                           className="h-6 shrink-0 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-                          onClick={() => onOpenLinkPicker(f.def.dataKey, f.def.linkTargetTable!)}
+                          onClick={() => onOpenLinkPicker(f.def.dataKey, f.def.linkTargetTable!, f.value ? "" : typedLinkQueries.current[f.def.dataKey]?.trim() ?? "")}
                         >
                           {tr("gui-pick")}
                         </Button>

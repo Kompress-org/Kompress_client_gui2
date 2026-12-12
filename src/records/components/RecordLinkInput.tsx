@@ -1,5 +1,6 @@
 import { listAction } from "@/shared/keybindings/keybindings";
 import { Command, CommandItem, CommandList } from "@/shared/ui/command";
+import { RecordPickDialog } from "@/records/components/RecordPickDialog";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { recordsApi } from "@/records/api";
@@ -9,6 +10,7 @@ import { keepInputFocusOnTouch, nextPickerIndex } from "@/records/lib/pickerNavi
 import { Input } from "@/shared/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
 import { useIsMobile } from "@/shared/utils/use-mobile";
+import { Search } from "lucide-react";
 
 export function RecordLinkInput({
   profile,
@@ -23,6 +25,7 @@ export function RecordLinkInput({
   autoFocus,
   problem,
   isPhone,
+  onOpenPicker,
 }: {
   profile: string;
   targetTable: string;
@@ -37,6 +40,8 @@ export function RecordLinkInput({
   problem?: ReactNode;
   /** Phones list each suggestion as two stacked lines instead of side-by-side columns; without it the viewport width decides. */
   isPhone?: boolean;
+  /** Opens the Space P choose panel with the typed text; without it the field opens the panel itself. */
+  onOpenPicker?: (query: string) => void;
 }) {
   const recordFormatting = useRecordFormatting(profile);
   const compactViewport = useIsMobile();
@@ -50,8 +55,11 @@ export function RecordLinkInput({
   const [columns, setColumns] = useState<string[]>(displayColumns);
   const [suggestions, setSuggestions] = useState<LinkSuggestion[]>([]);
   const [highlighted, setHighlighted] = useState<number | null>(null);
+  const [pickerQuery, setPickerQuery] = useState<string | null>(null);
   const requestSequence = useRef(0);
   const typed = useRef(false);
+  // Focus coming back from the choose panel must not reopen the list it was opened from.
+  const returningFromPicker = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [activeOptionId, setActiveOptionId] = useState<string>();
   useEffect(() => {
@@ -59,8 +67,9 @@ export function RecordLinkInput({
     setActiveOptionId(highlighted === null ? undefined : menuRef.current?.querySelector<HTMLElement>(`[cmdk-item][data-value="${highlighted}"]`)?.id);
   }, [highlighted, suggestions, focused, dismissed]);
 
+  // Shows the chosen value unless the user is typing, also when the panel chose it while the field kept focus.
   useEffect(() => {
-    if (!focused) setQuery(selectedDisplay);
+    if (!focused || !typed.current) setQuery(selectedDisplay);
   }, [focused, selectedDisplay]);
 
   useEffect(() => {
@@ -70,8 +79,8 @@ export function RecordLinkInput({
     setError("");
     const timer = window.setTimeout(async () => {
       try {
-        const backendQuery = query.trim().split(/\s+/)[0] ?? "";
-        const response = await recordsApi.searchTable(profile, targetTable, backendQuery, 60);
+        // The same full-text search as Space P, so a row is found by what its links point at, not only its own values.
+        const response = await recordsApi.search(profile, targetTable, query.trim(), [], 60, 0);
         if (requestId !== requestSequence.current) return;
         const normalized = linkSuggestionsFromResponse(response, displayColumns, query);
         setColumns(normalized.columns);
@@ -98,6 +107,17 @@ export function RecordLinkInput({
     onSelect(suggestion.id, suggestion.values);
   }
 
+  // The last row of the list hands the typed text to the Space P choose panel, which shows every column of a row.
+  function openPicker() {
+    const typedQuery = typed.current ? query.trim() : "";
+    typed.current = false;
+    returningFromPicker.current = true;
+    setDismissed(true);
+    setHighlighted(null);
+    if (onOpenPicker) onOpenPicker(typedQuery);
+    else setPickerQuery(typedQuery);
+  }
+
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     const action = listAction(event, "picker");
     if (action === "exit") {
@@ -107,20 +127,20 @@ export function RecordLinkInput({
       return;
     }
     if (action === "move_next" || action === "move_previous") {
-      if (suggestions.length === 0) return;
       event.preventDefault();
       setDismissed(false);
-      setHighlighted(nextPickerIndex(current, suggestions.length, action === "move_next" ? 1 : -1));
+      setHighlighted(nextPickerIndex(current, suggestions.length + 1, action === "move_next" ? 1 : -1));
       return;
     }
-    // Tab on the value the field already holds just moves on.
-    if (action === "command_autocomplete" && current !== null && current === keptIndex) {
+    // Tab on the value the field already holds, or on the row opening the panel, just moves on.
+    if (action === "command_autocomplete" && current !== null && (current === keptIndex || current === pickerIndex)) {
       setDismissed(true);
       return;
     }
     if ((action === "select" || action === "command_autocomplete") && current !== null) {
       event.preventDefault();
-      choose(suggestions[current]);
+      if (current === pickerIndex) openPicker();
+      else if (suggestions[current]) choose(suggestions[current]);
     }
   }
 
@@ -128,8 +148,14 @@ export function RecordLinkInput({
   // Like the TUI's lists, an open list always has a row selected, so Enter and Tab take the row that is shown selected.
   // Until something is typed, that row is the value the field already holds.
   const keptIndex = selected && !typed.current ? suggestions.findIndex((suggestion) => selectedText(suggestion) === selectedDisplay) : -1;
-  const current = open && suggestions.length > 0 ? highlighted ?? Math.max(keptIndex, 0) : null;
+  // With nothing found for typed text, Enter opens the panel instead of leaving the field.
+  const pickerIndex = suggestions.length;
+  const current = !open ? null
+    : highlighted !== null ? Math.min(highlighted, pickerIndex)
+    : suggestions.length > 0 ? Math.max(keptIndex, 0)
+    : typed.current && !busy ? pickerIndex : null;
   return (
+    <>
     <Popover open={open} onOpenChange={(nextOpen) => { if (!nextOpen) setFocused(false); }}>
       <PopoverAnchor asChild>
         <Input
@@ -137,12 +163,18 @@ export function RecordLinkInput({
           onChange={(event) => {
             if (selected) onClearSelection();
             typed.current = true;
+            returningFromPicker.current = false;
             setHighlighted(null);
             setQuery(event.target.value);
             onQueryChange?.(event.target.value);
             setDismissed(false);
           }}
           onFocus={(event) => {
+            if (returningFromPicker.current) {
+              returningFromPicker.current = false;
+              setFocused(true);
+              return;
+            }
             typed.current = false;
             setFocused(true);
             setDismissed(false);
@@ -228,10 +260,38 @@ export function RecordLinkInput({
               {busy ? tr("msg-searching") : error || tr("msg-no-results-2")}
             </div>
           )}
+          <CommandItem
+            value={String(pickerIndex)}
+            onSelect={openPicker}
+            className="flex min-h-9 w-full items-center gap-2 border-t px-3 py-2 text-primary max-md:min-h-11"
+            onPointerDown={keepInputFocusOnTouch}
+            onPointerMove={() => setHighlighted(pickerIndex)}
+            tabIndex={-1}
+          >
+            <Search className="size-4 shrink-0" />
+            {/* Phones show no preview pane, so the row does not promise one there. */}
+            <span className="truncate">{tr(stacked ? "record-link-search-in-picker-phone" : "record-link-search-in-picker")}</span>
+          </CommandItem>
           </CommandList>
         </Command>
       </PopoverContent>
     </Popover>
+    {!onOpenPicker && (
+      <RecordPickDialog
+        open={pickerQuery !== null}
+        onOpenChange={(nextOpen) => { if (!nextOpen) setPickerQuery(null); }}
+        profile={profile}
+        fieldName={placeholder ?? targetTable}
+        targetTable={targetTable}
+        initialQuery={pickerQuery ?? ""}
+        isPhone={isPhone}
+        onChoose={(id, values) => {
+          setQuery(linkSelectedValue(values) || id);
+          onSelect(id, values);
+        }}
+      />
+    )}
+    </>
   );
 }
 
