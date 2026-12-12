@@ -3344,6 +3344,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
             fieldViews={fieldViews}
             active={active}
             fieldInfo={fieldInfo}
+            showActiveDiagnostic={visitedFields.has(active)}
             newerLinksByColumn={newerLinksByColumn}
             fieldValuesByKey={fieldValuesByKey}
             fieldLinkDisplayByKey={fieldLinkDisplayByKey}

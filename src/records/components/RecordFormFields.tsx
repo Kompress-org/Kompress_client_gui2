@@ -331,27 +331,32 @@ export function RecordFormFields({
                       {tr("record-script-reset")}
                     </button>
                   )}
-                  {f.modified && (
-                    <span
-                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
-                      title={tr("gui-modified")}
-                    />
-                  )}
-                  {/* Phones mark a problem inside the value box and spell it out below the value. */}
-                  {shownDiagnostic && !isPhone && (
-                    <Tooltip delayDuration={0}>
-                      <TooltipTrigger asChild>
-                        <span className="inline-flex h-5 w-5 shrink-0 cursor-help items-center justify-center rounded hover:bg-muted">
-                          {f.diagnosticLevel === "warning" ? <TriangleAlert className="h-3.5 w-3.5 text-warning-text" /> : <CircleAlert className="h-3.5 w-3.5 text-destructive-text" />}
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent
-                        side="right"
-                        className="max-w-[min(320px,calc(100vw-1rem))] whitespace-pre-wrap break-words text-xs"
-                      >
-                        {f.diagnostic}
-                      </TooltipContent>
-                    </Tooltip>
+                  {/* Marks that come and go while editing sit in the label's right padding, so the label column never changes width. */}
+                  {(f.modified || (shownDiagnostic && !isPhone)) && (
+                    <span className="record-field-marks">
+                      {f.modified && (
+                        <span
+                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
+                          title={tr("gui-modified")}
+                        />
+                      )}
+                      {/* Phones mark a problem inside the value box and spell it out below the value. */}
+                      {shownDiagnostic && !isPhone && (
+                        <Tooltip delayDuration={0}>
+                          <TooltipTrigger asChild>
+                            <span className="inline-flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded hover:bg-muted">
+                              {f.diagnosticLevel === "warning" ? <TriangleAlert className="h-3.5 w-3.5 text-warning-text" /> : <CircleAlert className="h-3.5 w-3.5 text-destructive-text" />}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent
+                            side="right"
+                            className="max-w-[min(320px,calc(100vw-1rem))] whitespace-pre-wrap break-words text-xs"
+                          >
+                            {f.diagnostic}
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
+                    </span>
                   )}
                 </div>
 
@@ -635,8 +640,9 @@ export function RecordFormFields({
                     </span>
                   )}
                 </div>
-                {/* Phones list every visited field's problem so the whole form can be checked at a glance. */}
-                {(isFieldActive || isPhone) && problem}
+                {/* Phones list every visited field's problem so the whole form can be checked at a glance.
+                    Desktop shows the active field's problem in the field hint, so no row opens below it. */}
+                {isPhone && problem}
               </div>
             );
           })}
@@ -654,6 +660,8 @@ export type RecordFieldDetailsProps = {
   fieldViews: FieldView[];
   active: number;
   fieldInfo: number | null;
+  /** The active field was visited, so its problem is shown. */
+  showActiveDiagnostic: boolean;
   newerLinksByColumn: Record<string, NewerLinkedValues>;
   fieldValuesByKey: Record<string, string>;
   fieldLinkDisplayByKey: Record<string, string>;
@@ -674,6 +682,7 @@ export function RecordFieldDetails({
   fieldViews,
   active,
   fieldInfo,
+  showActiveDiagnostic,
   newerLinksByColumn,
   fieldValuesByKey,
   fieldLinkDisplayByKey,
@@ -689,6 +698,7 @@ export function RecordFieldDetails({
   const activeOverride = activeField && form.scriptOverrides?.[activeField.def.dataKey];
   const activeSummary = activeField && summaryFor(activeField);
   const activeNewerLinkColumn = activeField && (activeField.def.isLink ? activeField.def.dataKey : linkedFieldSource(activeField.def)?.linkColumn);
+  const activeDiagnostic = !isPhone && showActiveDiagnostic && activeField ? activeField.diagnostic : "";
 
   const infoField = isPhone && fieldInfo !== null ? fieldViews[fieldInfo] : undefined;
   const infoOverride = infoField && form.scriptOverrides?.[infoField.def.dataKey];
@@ -696,9 +706,10 @@ export function RecordFieldDetails({
 
   return (
     <>
-      {activeField && activeSummary && (
+      {activeField && (activeSummary || activeDiagnostic) && (
         <div className="record-field-hint">
-          <span className="flex min-w-0 max-w-full items-center gap-2">
+          {activeDiagnostic && <div className="record-field-diagnostic" data-level={activeField.diagnosticLevel} role="status">{activeDiagnostic}</div>}
+          {activeSummary && <span className="flex min-w-0 max-w-full items-center gap-2">
             <FieldSummary name={activeField.def.originalDisplayName} summary={activeSummary} script={activeField.def.columnInfo?.script?.script} />
             <FieldDetailsPopover
               field={activeField.def}
@@ -715,7 +726,7 @@ export function RecordFieldDetails({
               onJumpToField={onSelectFieldByKey}
               onResetOverride={canResetOverride(activeField) && !busy ? () => onResetOverride(activeField.index) : undefined}
             />
-          </span>
+          </span>}
           {form.id && pricing.bindings.filter((binding) => priceColumn(binding) === activeField.def.dataKey).map((binding) => (
             <PriceDecisionDetails key={binding.id} pricing={pricing} binding={binding} />
           ))}

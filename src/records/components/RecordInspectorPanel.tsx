@@ -171,9 +171,10 @@ export function RecordInspectorPanel({
           />
         </div>
       )}
-      {(tableHasLedger || tableHasConversion) && editing && !viewingSavedVersion && (
+      {/* Outside edit mode a disabled copy keeps its place, so saving does not pull the tools below it up. */}
+      {(tableHasLedger || tableHasConversion) && !viewingSavedVersion && (
         <div className="flex justify-end">
-          <RecordConversionDialog
+          {editing ? <RecordConversionDialog
             key={`${form.id}:${form.rowRevision}`}
             profile={profile}
             table={table}
@@ -182,7 +183,7 @@ export function RecordInspectorPanel({
             saveError={error}
             openRequest={rateChoiceRequest}
             onSave={onConversionSave}
-          />
+          /> : <Button variant="outline" size="sm" disabled>{tr("conversion-confirm-save")}</Button>}
         </div>
       )}
       {pricing.bindings.map((binding) => {

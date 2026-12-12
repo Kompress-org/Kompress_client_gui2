@@ -377,8 +377,9 @@ export function RecordTopBar({
                 {tr("qr-scan-action")}
               </Button>
             )}
-            {editing || dirty ? (
-              <>
+            {/* The edit and read buttons share one cell as wide as the wider set, so saving never re-wraps the bar. */}
+            <div className="grid">
+              <div className={`col-start-1 row-start-1 flex items-center gap-1 ${editing || dirty ? "" : "invisible"}`}>
                 <Button
                   type="button"
                   size="sm"
@@ -399,33 +400,31 @@ export function RecordTopBar({
                 >
                   {tr("gui-save-next")}
                 </Button>
-                {dirty ? (
+                <div className="grid">
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-7"
+                    className={`col-start-1 row-start-1 h-7 ${dirty ? "" : "invisible"}`}
                     disabled={busy || viewingSavedVersion}
                     onClick={() => onRunCommand("discard")}
                   >
                     <RotateCcw className="size-3.5" />
                     {tr("common-discard")}
                   </Button>
-                ) : (
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-7"
+                    className={`col-start-1 row-start-1 h-7 ${dirty ? "invisible" : ""}`}
                     onClick={() => onRunCommand("done")}
                   >
                     <Check className="size-3.5" />
                     {tr("record-command-done")}
                   </Button>
-                )}
-              </>
-            ) : (
-              <>
+                </div>
+              </div>
+              <div className={`col-start-1 row-start-1 flex items-center gap-1 ${editing || dirty ? "invisible" : ""}`}>
                 <Button
                   type="button"
                   size="sm"
@@ -449,8 +448,8 @@ export function RecordTopBar({
                     {tr("record-command-duplicate")}
                   </Button>
                 )}
-              </>
-            )}
+              </div>
+            </div>
           </div>
 
           {/* Center: Find, Filter & active filter chip */}

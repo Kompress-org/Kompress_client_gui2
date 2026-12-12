@@ -114,6 +114,12 @@
     display: none;
   }
 
+  /* A phone label has no right padding to hold the modified dot, so it stays beside the name. */
+  .record-page .record-field-marks {
+    position: static;
+    transform: none;
+  }
+
   /* One line per field: a value that does not fit is cut in the middle (MiddleEllipsis), while
      amounts and dates wrap rather than lose digits. The focused field shows its value and its label
      in full. The desktop record form is meant to adopt this rule. */

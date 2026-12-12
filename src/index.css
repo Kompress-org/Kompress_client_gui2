@@ -517,12 +517,25 @@ html {
 }
 
 .record-field-label {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.375rem;
   max-width: 20rem;
   padding-right: 1.625rem;
   color: var(--muted-foreground);
+}
+
+/* The modified dot and the problem icon fill the label's right padding instead of widening
+   the label column, which would shift every value sideways when they come and go. */
+.record-field-marks {
+  position: absolute;
+  top: 50%;
+  right: 0.125rem;
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  transform: translateY(-50%);
 }
 
 /* Plain-language origin of a column's value, shown inside field inspector cards. */
@@ -705,6 +718,11 @@ html {
 /* Further details, such as a saved price decision, sit on their own line below the summary. */
 .record-field-hint > div {
   flex-basis: 100%;
+}
+
+/* The active field's problem leads the hint rather than opening a row below the field. */
+.record-field-hint > .record-field-diagnostic {
+  padding-inline: 0;
 }
 
 /* The active column's name and kind on one line; a long formula is cut short rather than wrapped. */
@@ -973,6 +991,15 @@ body:has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toa
   }
 
   .record-field-hint {
+    display: none;
+  }
+
+  /* Only the active field's problem stays, since it has no row of its own. */
+  .record-field-hint:has(> .record-field-diagnostic) {
+    display: flex;
+  }
+
+  .record-field-hint > :not(.record-field-diagnostic) {
     display: none;
   }
 }
