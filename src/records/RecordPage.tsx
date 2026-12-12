@@ -42,10 +42,12 @@ export default function RecordPage({ routeActive = true }: { routeActive?: boole
   }
 
   function handleRecordOpened(kind: SearchOpenKind) {
-    setSearchOpen(false);
+    // One update: each setSearchParams starts from this render's params, so a
+    // second call would put `search` back.
     setSearchParams((current) => {
-      if (!current.has("view")) return current;
       const next = new URLSearchParams(current);
+      next.delete("search");
+      next.delete("search_mode");
       next.delete("view");
       return next;
     }, { replace: true });
