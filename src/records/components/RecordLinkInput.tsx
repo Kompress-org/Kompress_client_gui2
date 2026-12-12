@@ -70,8 +70,8 @@ export function RecordLinkInput({
     setError("");
     const timer = window.setTimeout(async () => {
       try {
-        const backendQuery = query.trim().split(/\s+/)[0] ?? "";
-        const response = await recordsApi.searchTable(profile, targetTable, backendQuery, 60);
+        // The same full-text search as Space P, so a row is found by what its links point at, not only its own values.
+        const response = await recordsApi.search(profile, targetTable, query.trim(), [], 60, 0);
         if (requestId !== requestSequence.current) return;
         const normalized = linkSuggestionsFromResponse(response, displayColumns, query);
         setColumns(normalized.columns);
