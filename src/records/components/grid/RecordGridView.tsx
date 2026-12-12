@@ -39,7 +39,7 @@ import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
 import { fetchTableMetadata } from "@/records/lib/recordPrefetch";
 import { clearDependentScriptFields, type FormTableScript } from "@/records/lib/scripts";
-import { applyScriptUpdates, ComputedScriptRunner, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, scriptPreviewInput, type ScriptOverrideState } from "@/records/lib/computedScripts";
+import { applyScriptUpdates, ComputedScriptRunner, copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, scriptPreviewInput, type ScriptOverrideState } from "@/records/lib/computedScripts";
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
 import { ensureRustChecks } from "@/records/lib/fieldChecks";
@@ -270,7 +270,7 @@ function rowChanged(row: GridRow, baseline: GridRow | undefined, fields: readonl
 }
 
 function fieldError(field: FieldDefinition, value: string, validation?: FieldValidation | null): string | null {
-  if (field.linkedValue) return null;
+  if (field.linkedValue && (!field.linkedValue.overridable || value === "")) return null;
   const configuredError = validation ? validateFieldValue(field, value, validation) : null;
   if (configuredError) return configuredError;
   return diagnosticsFor(semanticKindFor(field.dataType), value).find((diagnostic) => diagnostic.level === "error")?.message ?? null;
@@ -909,6 +909,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       const rowOverrides = gridScriptOverrides(row);
       const baselineRow = baselineRef.current.get(row.__key);
       const payload = Object.fromEntries(fields.flatMap((field, index) => {
+        if (field.linkedValue?.overridable) return [];
         const override = rowOverrides[field.dataKey];
         const untouchedPreserved = row.__new !== "true" && Boolean(override?.preserved) && row[field.dataKey] === baselineRow?.[field.dataKey];
         return (!field.isComputed || field.sourcedCurrency || field.sourceCurrency) && !field.dataKey.startsWith("__") && (!validations[index]?.locked || field.sourcedCurrency || field.sourceCurrency)
@@ -917,6 +918,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           && (field.sourceCurrency || !conversionInputLocked(fields, field, (key) => row[key] ?? "") || row[field.dataKey] !== baselineRow?.[field.dataKey])
           ? [[field.dataKey, row[field.dataKey] ?? ""]]
           : [];
+      }));
+      Object.assign(payload, copiedOverrideWrites({
+        fields, values, scriptOverrides: rowOverrides,
+        baselineValues: fields.map((field) => row.__new === "true" ? "" : baselineRow?.[field.dataKey] ?? ""),
       }));
       ready.push({ row, payload });
     }

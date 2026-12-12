@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
-import { applyScriptPreview, hasVisibleScriptOverride, initializeScriptOverrides, keepCleanAfterPreview, markScriptOverride, resetScriptOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, scriptPreviewInput } from "./computedScripts.ts";
+import { applyCopiedValue, applyScriptPreview, copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, keepCleanAfterPreview, markScriptOverride, resetScriptOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, scriptOverridesFromResponse, scriptPreviewInput } from "./computedScripts.ts";
 
 import { loadSource } from "../../shared/test/loadSource.ts";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
 
 const { clearDependentScriptFields } = loadSource("records/lib/scripts") as typeof import("./scripts.ts");
+const { applyLinkedSourceValues } = loadSource("records/lib/linkVersions") as typeof import("./linkVersions.ts");
 
 const scripts: FormTableScript[] = [{
   id: 1, targetColumn: "total", targetColumnType: "INT", script: "(+ @amount 1)", description: "", displayEquation: "",
@@ -344,4 +345,62 @@ test("a strict or overridable script calculating 0 on an autofilled new row keep
   assert.equal(next.values[1], "0");
   assert.deepEqual(next.baselineValues, ["", "0", "", ""]);
   assert.deepEqual(next.autofilledValues, ["", "0", "7", ""]);
+});
+
+function copiedForm(): FormStateShape {
+  const state = form();
+  state.fields[1] = { ...state.fields[1], isComputed: false, linkedValue: { linkColumn: "customer", sourceColumn: "total", overridable: true } };
+  state.values[1] = "2";
+  return state;
+}
+
+test("an overridable copy writes only an override or a value moved off its stored one", () => {
+  const state = copiedForm();
+  initializeScriptOverrides(state, []);
+  assert.deepEqual(state.scriptOverrides?.total, { expected: "2", preserved: true });
+  assert.deepEqual(copiedOverrideWrites(state), {});
+  state.values[1] = "5";
+  markScriptOverride(state, 1, []);
+  assert.ok(hasVisibleScriptOverride(state.scriptOverrides?.total));
+  assert.deepEqual(copiedOverrideWrites(state), { total: "5" });
+  state.values[1] = "2";
+  markScriptOverride(state, 1, []);
+  assert.deepEqual(state.scriptOverrides?.total, { expected: "2", preserved: true });
+  state.values[1] = "";
+  markScriptOverride(state, 1, []);
+  assert.deepEqual(state.scriptOverrides?.total, { expected: "2", preserved: true });
+  state.values[1] = "5";
+  markScriptOverride(state, 1, []);
+  resetScriptOverride(state, 1);
+  assert.equal(state.values[1], "2");
+  assert.deepEqual(state.scriptOverrides?.total, { expected: "2", preserved: true });
+  assert.deepEqual(copiedOverrideWrites(state), {});
+  state.baselineValues[1] = "5";
+  assert.deepEqual(copiedOverrideWrites(state), { total: "" });
+});
+
+test("a stored copied override has no override time and survives only on its stored link row", () => {
+  const state = copiedForm();
+  state.values[1] = "5";
+  initializeScriptOverrides(state, [], { script_overrides: [{ column: "total", expected_value: "2", actual_value: "5", overridden_at: "", source: 1 }] });
+  assert.deepEqual(state.scriptOverrides?.total, { expected: "2", actual: "5" });
+  assert.equal(scriptOverridesFromResponse({ script_overrides: [{ column: "total", expected_value: "2", actual_value: "5", overridden_at: "2026-10-15T09:30:00Z", source: 0 }] }).total.overriddenAt, "2026-10-15T09:30:00Z");
+  assert.equal(applyCopiedValue(state, 1, "3", true), true);
+  assert.deepEqual(state.scriptOverrides?.total, { expected: "3", actual: "5" });
+  assert.equal(applyCopiedValue(state, 1, "4", false), false);
+  assert.deepEqual(state.scriptOverrides?.total, { expected: "4", preserved: true });
+});
+
+test("an overridable copy keeps its override until its link moves to another row", () => {
+  const state = copiedForm();
+  state.values[1] = "5";
+  state.baselineValues = [...state.values];
+  state.scriptOverrides = { total: { expected: "2", actual: "5" } };
+  applyLinkedSourceValues(state, "customer", { total: "3" });
+  assert.equal(state.values[1], "5");
+  assert.deepEqual(state.scriptOverrides.total, { expected: "3", actual: "5" });
+  state.values[2] = "8";
+  applyLinkedSourceValues(state, "customer", { total: "4" });
+  assert.equal(state.values[1], "4");
+  assert.deepEqual(state.scriptOverrides.total, { expected: "4", preserved: true });
 });

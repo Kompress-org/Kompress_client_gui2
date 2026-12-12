@@ -28,10 +28,10 @@ export function buildRecordFieldDefinitions(
     if (column.name) detailColumns.set(column.name, column);
   }
 
-  const projections = new Map<string, { linkColumn: string; sourceColumn: string }>();
+  const projections = new Map<string, { linkColumn: string; sourceColumn: string; overridable?: boolean }>();
   for (const column of tableDetail?.columns ?? []) {
     const linked = column.linked_value;
-    if (linked) projections.set(column.name, { linkColumn: linked.link_column, sourceColumn: linked.source_column });
+    if (linked) projections.set(column.name, { linkColumn: linked.link_column, sourceColumn: linked.source_column, ...(linked.overridable ? { overridable: true } : {}) });
   }
 
   const computedTargets = new Set(scripts.filter((script) => script.clientEvaluable && isStrictScript(script)).map((script) => script.targetColumn));
@@ -82,7 +82,7 @@ export function buildRecordFieldDefinitions(
     // the value is server-owned. Only the explicit read_only signal and
     // computed scripts make a record field non-editable.
     const linkedValue = projections.get(column.name);
-    const isComputed = !!(column.read_only ?? column.readOnly ?? behavior?.read_only ?? behavior?.readOnly) || !!linkedValue || isComputedScript;
+    const isComputed = !!(column.read_only ?? column.readOnly ?? behavior?.read_only ?? behavior?.readOnly) || (!!linkedValue && !linkedValue.overridable) || isComputedScript;
     definitions.push({
       ...(logicalType === "company_source" && generatedFrom ? { companySource: {
         linkColumn: generatedFrom,

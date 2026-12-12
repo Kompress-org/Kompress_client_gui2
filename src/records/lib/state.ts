@@ -40,7 +40,8 @@ export type FieldDefinition = {
   linkDisplayColumns?: string[];
   linkDisplayTypes?: string[];
   childReference?: { table: string; column: string; profile: string };
-  linkedValue?: { linkColumn: string; sourceColumn: string };
+  /** `overridable`: a COPIED value the row may override, editable like an overridable script target. */
+  linkedValue?: { linkColumn: string; sourceColumn: string; overridable?: boolean };
   /** The currency a fixed money column is in. No column holds it; it is only shown. */
   fixedCurrency?: string;
   /** A read-only source currency field with no stored column. */
@@ -139,6 +140,11 @@ export function createEmptyFormState(
 export function isDerivedFieldValue(state: FormStateShape, index: number): boolean {
   const field = state.fields[index];
   if (!field) return true;
+  if (field.linkedValue?.overridable) {
+    // An overridable copy is the user's when overridden, or reset on a stored row.
+    const override = state.scriptOverrides?.[field.dataKey];
+    return !(override && (!override.preserved || (!!state.id && (state.values[index] ?? "") !== (state.baselineValues[index] ?? ""))));
+  }
   if (
     state.referenceDisplayFields.has(index)
     || state.childReferenceFields.has(index)
@@ -219,6 +225,10 @@ export function setFieldValue(state: FormStateShape, index: number, value: strin
         if (!isDependent) return;
         state.values[fieldIndex] = "";
         delete state.linkDisplayMap[fieldIndex];
+        if (field.linkedValue?.overridable && state.scriptOverrides?.[field.dataKey]) {
+          state.scriptOverrides = { ...state.scriptOverrides };
+          delete state.scriptOverrides[field.dataKey];
+        }
         if (field.isLink && !clearedLinks.has(field.dataKey)) {
           clearedLinks.add(field.dataKey);
           expanded = true;
@@ -262,7 +272,7 @@ export function isCarryWritable(state: FormStateShape, index: number): boolean {
   if (isFilterLockedField(state, index)) return false;
   if (state.referenceDisplayFields.has(index)) return false;
   if (state.childReferenceFields.has(index)) return false;
-  if (state.serverOwnedFields.has(index) || f.linkedValue || f.childReference) return false;
+  if (state.serverOwnedFields.has(index) || (f.linkedValue && !f.linkedValue.overridable) || f.childReference) return false;
   return true;
 }
 

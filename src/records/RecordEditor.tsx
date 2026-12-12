@@ -1,4 +1,4 @@
-import { hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, resetScriptOverride } from "@/records/lib/computedScripts";
+import { copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, resetScriptOverride } from "@/records/lib/computedScripts";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/shared/keybindings/keybindings";
 import { useFieldModes, type FieldModesScreen } from "@/records/lib/fieldModes";
@@ -1976,8 +1976,10 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     // 1) Server-driven validation first — mirrors `validate_form_before_save` (validation.rs)
     const validationError = validateFormBeforeSave(
       form.fields.map((f) => ({ dataKey: f.dataKey, dataType: f.dataType })),
-      form.values,
-      fieldValidationsRef.current.map((validation, index) => form.fields[index]?.linkedValue
+      form.values.map((value, index) => (form.fields[index]?.linkedValue?.overridable && value === ""
+        ? form.scriptOverrides?.[form.fields[index].dataKey]?.expected ?? ""
+        : value)),
+      fieldValidationsRef.current.map((validation, index) => (form.fields[index]?.linkedValue && !form.fields[index]?.linkedValue?.overridable)
         || tableScriptsRef.current.some((script) => script.clientEvaluable && isStrictScript(script) && script.targetColumn === form.fields[index]?.dataKey) ? null : validation),
     );
     if (validationError) {
@@ -2061,7 +2063,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     try {
       const data: Record<string, unknown> = {};
       form.fields.forEach((f, idx) => {
-        if (f.childReference) return;
+        if (f.childReference || f.linkedValue?.overridable) return;
         if (form.quantityLedgerFields.has(idx) || (f.isComputed || form.serverOwnedFields.has(idx)) && !f.sourcedCurrency && !f.sourceCurrency) return;
         // Tauri calculates unpinned targets against the submitted row.
         if (!Object.hasOwn(form.scriptOverrides ?? {}, f.dataKey) && tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === f.dataKey)) return;
@@ -2069,6 +2071,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
           && form.values[idx] === form.baselineValues[idx]) return;
         data[f.dataKey] = form.values[idx] ?? "";
       });
+      Object.assign(data, copiedOverrideWrites(form));
       Object.assign(data, pendingPricingLinks);
       let savedRecordId = form.id;
       const pricingChoices = pricing.choicesForSave();

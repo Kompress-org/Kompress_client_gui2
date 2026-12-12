@@ -70,3 +70,11 @@ test("buildRecordFieldDefinitions attaches kompress_app columnInfo by column nam
   assert.deepEqual(amount.columnInfo, info);
   assert.equal(note.columnInfo, undefined);
 });
+
+test("an overridable copied value stays editable and keeps its label", () => {
+  const columns = [{ name: "Address", field_type: "text", linked_value: { link_column: "Customer", source_column: "Street", overridable: true } }];
+  const [field] = buildRecordFieldDefinitions(columns, { tables: [{ name: "Parent", columns }] }, "Parent");
+  assert.equal(field.displayName, "Address [linked]");
+  assert.equal(field.isComputed, false);
+  assert.deepEqual(field.linkedValue, { linkColumn: "Customer", sourceColumn: "Street", overridable: true });
+});

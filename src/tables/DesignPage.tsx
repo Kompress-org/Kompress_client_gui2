@@ -76,7 +76,7 @@ type DetailColumn = {
   generated: boolean;
   read_only: boolean;
   generated_from: string;
-  linked_value?: { link_column: string; source_column: string; mode: LinkMode };
+  linked_value?: { link_column: string; source_column: string; mode: LinkMode; overridable?: boolean };
   child_reference?: ChildReferenceDefinition;
   profile_scoped: boolean;
   renameable: boolean;
@@ -139,6 +139,11 @@ function isAutomaticallyIndexedColumn(column: DetailColumn): boolean {
   return column.system || column.unique || fieldType === "account" || fieldType === "link" || fieldType.startsWith("link(");
 }
 
+/** A linked value without a stored column, which a table with rows can still drop. */
+function isVirtualLinkedValue(col: DetailColumn | undefined): boolean {
+  return !!col?.linked_value && !col.linked_value.overridable;
+}
+
 function flagsFor(col: DetailColumn): string[] {
   const flags: string[] = [];
   if (col.currency) flags.push(col.currency);
@@ -147,6 +152,7 @@ function flagsFor(col: DetailColumn): string[] {
   if (col.field_type.toLowerCase().startsWith("link(")) flags.push(tr(linkModeLabelKey(col.link_mode)));
   if (col.quantity_ledger) flags.push(tr("column-flag-quantity-ledger"));
   if (col.unique) flags.push(tr("column-flag-unique"));
+  if (col.linked_value?.overridable) flags.push(tr("column-flag-overridable"));
   if (col.read_only) flags.push(tr("column-flag-read-only"));
   if (col.child_reference) flags.push(tr("column-flag-child-reference"));
   if (col.linked_value) flags.push(tr("builder-from-type"), tr(linkedValueModeLabelKey(col.linked_value.mode)), tr("column-flag-generated-from", { source: `${col.linked_value.link_column} → ${col.linked_value.source_column}` }));
@@ -220,6 +226,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [newPerRow, setNewPerRow] = useState<PerRowCurrency | null>(null);
   const [newFromSource, setNewFromSource] = useState("");
   const [newFromMode, setNewFromMode] = useState<LinkMode>(LinkMode.Lookup);
+  const [newFromOverridable, setNewFromOverridable] = useState(false);
 
   const [copyDestination, setCopyDestination] = useState("");
   const [copyNewTarget, setCopyNewTarget] = useState("");
@@ -762,7 +769,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         name,
         field_type: fieldType,
         link_mode: selectedType === "link" ? newLinkMode : LinkMode.Lookup,
-        linked_value: isProjection ? { link_column: newFromLink, source_column: newFromSource, mode: newFromMode } : null,
+        linked_value: isProjection ? { link_column: newFromLink, source_column: newFromSource, mode: newFromMode, overridable: newFromMode === LinkMode.Copied && newFromOverridable } : null,
         indexed: !isProjection && !compound && !newAutomaticallyIndexed && !newIsUnique && newIndexed,
         quantity_ledger: !isProjection && newQuantityLedger,
         boolean_ledger: isProjection ? 0 as const : newBooleanLedger,
@@ -784,6 +791,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setNewName("");
     setNewLinkMode(LinkMode.Lookup);
     setNewFromMode(LinkMode.Lookup);
+    setNewFromOverridable(false);
     setNewCurrency("");
     setNewPerRow(null); setNewConversion(null); setNewPush(false);
     setNewIndexed(false);
@@ -898,7 +906,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError(tr("msg-stage-an-addition-removal-or-table-rename-first"));
       return;
     }
-    const projectionRemoval = operation === "remove" && removals.every((id) => !!columns.find((column) => Number(column.column_id) === id)?.linked_value);
+    const projectionRemoval = operation === "remove" && removals.every((id) => isVirtualLinkedValue(columns.find((column) => Number(column.column_id) === id)));
     if (operation === "add" ? !canAddColumns : !(canReplaceDefinition && (!hasData || projectionRemoval))) {
       setError(tr("msg-system-tables-cannot-be-modified"));
       return;
@@ -1744,13 +1752,19 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                             </SelectContent>
                           </Select>
                           <Label>{tr("link-mode")}</Label>
-                          <Select value={String(newFromMode)} onValueChange={(value) => setNewFromMode(linkModeFromSelect(value))}>
+                          <Select value={String(newFromMode)} onValueChange={(value) => { const mode = linkModeFromSelect(value); setNewFromMode(mode); if (mode !== LinkMode.Copied) setNewFromOverridable(false); }}>
                             <SelectTrigger><SelectValue /></SelectTrigger>
                             <SelectContent>
                               <SelectItem value="0">{tr("linked-value-mode-lookup")}</SelectItem>
                               <SelectItem value="1">{tr("linked-value-mode-copied")}</SelectItem>
                             </SelectContent>
                           </Select>
+                          {newFromMode === LinkMode.Copied && (
+                            <Label className="flex items-start gap-2 text-sm">
+                              <Checkbox checked={newFromOverridable} onCheckedChange={(checked) => setNewFromOverridable(!!checked)} />
+                              <span>{tr("linked-value-overridable")}</span>
+                            </Label>
+                          )}
                         </div>
                       )}
                       {newTypeRequiresCurrency && (
@@ -2251,7 +2265,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         <Label className="flex items-center gap-2 text-xs shrink-0">
                           <Checkbox
                             checked={col.selected_for_removal}
-                            disabled={!col.removable || !canReplaceDefinition || (hasData && !col.linked_value)}
+                            disabled={!col.removable || !canReplaceDefinition || (hasData && !isVirtualLinkedValue(col))}
                             onCheckedChange={() => {
                               setColumns((prev) => prev.map((c) => c.column_id === col.column_id
                                 ? { ...c, selected_for_removal: !c.selected_for_removal }
@@ -2291,7 +2305,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     <Button
                       variant="destructive"
                       disabled={busy || !canReplaceDefinition || !columns.some((column) => column.selected_for_removal)
-                        || (hasData && columns.some((column) => column.selected_for_removal && !column.linked_value))}
+                        || (hasData && columns.some((column) => column.selected_for_removal && !isVirtualLinkedValue(column)))}
                       onClick={() => {
                         const removals = columns.filter((column) => column.selected_for_removal);
                         void (async () => {
@@ -2449,7 +2463,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       <span className="min-w-0 flex-1 truncate text-sm font-semibold">{column.name}</span>
                       <span className="truncate text-xs text-muted-foreground">
                         {column.linked_value
-                      ? `${column.linked_value.link_column} → ${column.linked_value.source_column}`
+                      ? `${column.linked_value.link_column} → ${column.linked_value.source_column}${column.linked_value.overridable ? ` · ${tr("column-flag-overridable")}` : ""}`
                       : column.field_type}
                       </span>
                       {column.conversion && <Badge variant="outline">{tr("builder-conversion-generated", { name: column.conversion.column || `${column.name} in ${column.conversion.target_currency}` })}</Badge>}
@@ -2539,7 +2553,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   </span>
                   <div className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">
                     {col.child_reference ? `${tr("column-flag-child-reference")} · ${col.child_reference.table_name} → ${col.child_reference.link_column}`
-                      : col.linked_value ? `${tr("builder-from-type")} · ${tr(linkedValueModeLabelKey(col.linked_value.mode))}` : `${col.field_type}${col.field_type.startsWith("link(") ? ` · ${tr(linkModeLabelKey(col.link_mode))}` : ""}`}
+                      : col.linked_value ? `${tr("builder-from-type")} · ${tr(linkedValueModeLabelKey(col.linked_value.mode))}${col.linked_value.overridable ? ` · ${tr("column-flag-overridable")}` : ""}` : `${col.field_type}${col.field_type.startsWith("link(") ? ` · ${tr(linkModeLabelKey(col.link_mode))}` : ""}`}
                   </div>
                   <Input
                     value={stagedAliases[col.column_id] ?? col.name}

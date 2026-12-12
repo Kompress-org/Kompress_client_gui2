@@ -125,9 +125,10 @@ export function fieldTagInfo(field: FieldDefinition, opts: { overridden?: boolea
       const linked = linkedFieldSource(field);
       const linkColumn = linked?.linkColumn ?? "";
       const source = linked?.source ?? "";
-      const titleKey = linked?.mode === LinkMode.Copied ? "field-tag-from-copied-title"
+      const titleKey = field.linkedValue?.overridable ? "field-tag-from-overridable-title"
+        : linked?.mode === LinkMode.Copied ? "field-tag-from-copied-title"
         : linked?.mode === LinkMode.Lookup ? "field-tag-from-lookup-title" : "field-tag-from-title";
-      return tag(tr("field-tag-from", { link: linkColumn }), tr(titleKey, { link: linkColumn, source }));
+      return tag(tr("field-tag-from", { link: linkColumn }), tr(titleKey, { link: linkColumn, source }), opts.overridden ? "warning" : "muted");
     }
     case "script-strict": {
       const script = info?.script;
@@ -214,7 +215,9 @@ export function fieldSummaryInfo(field: FieldDefinition, opts: FieldSummaryOptio
       const source = linked?.source ?? "";
       const key = linked?.mode === LinkMode.Copied ? "field-summary-from-copied"
         : linked?.mode === LinkMode.Lookup ? "field-summary-from-lookup" : "field-summary-from";
-      return summary(tr(key, { link, source }), { typeText: type, ...(newer ?? muted(undefined)) });
+      const expected = field.linkedValue?.overridable ? opts.override?.expected : undefined;
+      const overridden = expected !== undefined ? warning(tr("field-summary-copied-overridden", { expected })) : null;
+      return summary(tr(key, { link, source }), { typeText: type, ...(newer ?? overridden ?? muted(undefined)) });
     }
     case "script-strict":
       return summary(tr(script?.client_evaluable === false ? "field-summary-formula-server" : "field-summary-formula-locked"), { typeText: type, ...formula, ...muted(undefined) });
