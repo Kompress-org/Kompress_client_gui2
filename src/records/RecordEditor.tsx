@@ -65,6 +65,8 @@ import { activeRecordFilterFromCarry, normalizeRecordFilterQuery } from "@/recor
 import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
 import { recordTabCanClose } from "@/records/lib/recordTabStatus";
 import { requestConfirm } from "@/shared/utils/confirmService";
+import { confirmDatesOutsidePeriod } from "@/records/components/confirmDatesOutsidePeriod";
+import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
 import { conversionInputLocked, clearRateModeInputs, rateModeLabel, rateModeValues } from "@/modules/exchange_rates/currencyConversion";
 import type { CurrencySource } from "@/records/lib/moneyLayout";
@@ -2022,6 +2024,26 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
           return;
         }
       }
+    }
+    // A changed date outside the accounting period is allowed once the user confirms it.
+    // The retry that saves for other profiles follows a save that was confirmed already.
+    if (expectedAffectedProfiles === null) {
+      const dates = form.fields.flatMap((field, index) => {
+        const value = form.values[index] ?? "";
+        return semanticKindFor(field.dataType) === "jiff-date" && isCanonicalDate(value) && value !== form.baselineValues[index] && !field.isComputed
+          && !form.referenceDisplayFields.has(index) && !form.childReferenceFields.has(index)
+          && !form.serverOwnedFields.has(index) && !form.quantityLedgerFields.has(index)
+          ? [{ index, label: field.displayName, value }]
+          : [];
+      });
+      let declined: number | null;
+      try {
+        declined = await confirmDatesOutsidePeriod(profile, dates);
+      } catch (error) {
+        showSaveError(translateError(error));
+        return;
+      }
+      if (declined !== null) { setActive(dates[declined].index); return; }
     }
     setBusy(true);
     setError("");

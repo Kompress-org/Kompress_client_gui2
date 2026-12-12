@@ -43,6 +43,8 @@ export const recordsApi = {
   fxRuleIssue: (values: Record<string, string>) => invoke<string | null>("fx_rule_issue", { values }),
   todayWordDate: (value: string, timezone: string) => invoke<string | null>("today_word_date", { value, timezone }),
   shortDate: (profileName: string, value: string) => invoke<string | null>("short_date", { profileName, value }),
+  datesOutsideAccountingPeriod: (profileName: string, dates: string[]) =>
+    invoke<{ period_start: string; period_end: string; outside: number[] } | null>("dates_outside_accounting_period", { profileName, dates }),
   getRecordCount: (profileName: string, tableName: string) => invoke<number>("get_record_count", { profileName, tableName }),
   getRecordAtPosition: (profileName: string, tableName: string, position: number) =>
     invoke<any>("get_record_at_position", { profileName, tableName, position }),

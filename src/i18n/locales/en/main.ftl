@@ -3365,6 +3365,9 @@ conversion-evidence-no-access = You do not have permission to read this conversi
 conversion-confirm-profiles = This row version is used by these profiles: { $profiles }. Confirm updating it with the selected rate.
 conversion-confirm-save = Confirm and save
 record-confirm-profiles = This row version is used by these profiles: { $profiles }. Saving changes it for them too.
+record-date-outside-period-title = Date outside the accounting period
+record-date-outside-period = The accounting period is from { $start } through { $end }. These dates are outside it. Save them anyway?
+record-date-outside-period-save = Save anyway
 
 diagnostics-lookup = Look up error
 permission-action-deny_read = Deny lookup

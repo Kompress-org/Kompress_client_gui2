@@ -258,20 +258,11 @@ pub async fn short_date(
     profile_name: String,
     value: String,
 ) -> Result<Option<String>, String> {
-    use kompress_app::short_date::{AccountingYear, ShortDateOrder};
+    use kompress_app::short_date::ShortDateOrder;
     if !kompress_app::short_date::is_short_date(&value) {
         return Ok(None);
     }
-    let Ok(response) = client(&state)?.list_accounting_periods(profile_name).await else {
-        return Ok(None);
-    };
-    let [period] = response.periods.as_slice() else {
-        return Ok(None);
-    };
-    let (Ok(start), Ok(end)) = (period.period_start.parse(), period.period_end.parse()) else {
-        return Ok(None);
-    };
-    let Some(year) = AccountingYear::new(start, end) else {
+    let Some(year) = accounting_year(&state, profile_name).await? else {
         return Ok(None);
     };
     let order = match super::settings::load_date_order()? {
@@ -283,6 +274,66 @@ pub async fn short_date(
         Some(Err(hint)) => Err(hint.to_string()),
         None => Ok(None),
     }
+}
+
+/// The profile's one accounting period, or `None` when it has none, several,
+/// or this user cannot read them.
+async fn accounting_year(
+    state: &State<'_, AppState>,
+    profile_name: String,
+) -> Result<Option<kompress_app::short_date::AccountingYear>, String> {
+    let Ok(response) = client(state)?.list_accounting_periods(profile_name).await else {
+        return Ok(None);
+    };
+    let [period] = response.periods.as_slice() else {
+        return Ok(None);
+    };
+    let (Ok(start), Ok(end)) = (period.period_start.parse(), period.period_end.parse()) else {
+        return Ok(None);
+    };
+    Ok(kompress_app::short_date::AccountingYear::new(start, end))
+}
+
+/// The dates a form is about to save that fall outside the accounting period.
+#[derive(serde::Serialize)]
+pub struct DatesOutsidePeriod {
+    period_start: String,
+    period_end: String,
+    /// Positions in the `dates` that were asked about.
+    outside: Vec<usize>,
+}
+
+/// Which of `dates` (`YYYY-MM-DD`) are outside the profile's accounting period,
+/// so the form can ask before it saves them. Such a date is still allowed.
+/// `None` when every date is inside, or when the profile has no accounting
+/// period this user can read.
+#[tauri::command]
+pub async fn dates_outside_accounting_period(
+    state: State<'_, AppState>,
+    profile_name: String,
+    dates: Vec<String>,
+) -> Result<Option<DatesOutsidePeriod>, String> {
+    let dates = dates
+        .iter()
+        .map(|date| date.parse::<jiff::civil::Date>().map_err(|error| format!("invalid date {date}: {error}")))
+        .collect::<Result<Vec<_>, _>>()?;
+    if dates.is_empty() {
+        return Ok(None);
+    }
+    let Some(year) = accounting_year(&state, profile_name).await? else {
+        return Ok(None);
+    };
+    let outside = dates
+        .iter()
+        .enumerate()
+        .filter(|(_, date)| !year.contains(**date))
+        .map(|(index, _)| index)
+        .collect::<Vec<_>>();
+    Ok((!outside.is_empty()).then(|| DatesOutsidePeriod {
+        period_start: year.start().to_string(),
+        period_end: year.end().to_string(),
+        outside,
+    }))
 }
 
 #[tauri::command]

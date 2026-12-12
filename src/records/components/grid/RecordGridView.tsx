@@ -43,6 +43,8 @@ import { applyScriptUpdates, ComputedScriptRunner, hasVisibleScriptOverride, ini
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
 import { ensureRustChecks } from "@/records/lib/fieldChecks";
+import { confirmDatesOutsidePeriod } from "@/records/components/confirmDatesOutsidePeriod";
+import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import type { FieldDefinition } from "@/records/lib/state";
 import { fieldSummaryInfo, fieldTagInfo, type FieldTagInfo } from "@/records/lib/fieldInfo";
 import { FieldSummary } from "@/records/components/FieldSummary";
@@ -857,6 +859,20 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     gridRef.current?.api?.stopEditing();
     const pending = rowsRef.current.filter((row) => dirtyKeys.has(row.__key));
     if (pending.length === 0) return true;
+    // A changed date outside the accounting period is allowed once the user confirms it, once for all rows.
+    const dates = pending.flatMap((row) => fields.flatMap((field) => {
+      const value = row[field.dataKey] ?? "";
+      return semanticKindFor(field.dataType) === "jiff-date" && !field.isComputed && isCanonicalDate(value)
+        && value !== baselineRef.current.get(row.__key)?.[field.dataKey]
+        ? [{ label: field.displayName, value }]
+        : [];
+    }));
+    try {
+      if (await confirmDatesOutsidePeriod(profile, dates) !== null) return false;
+    } catch (error) {
+      setError(translateError(error));
+      return false;
+    }
     let rateChoiceNeeded = false;
     setSaving(true);
     setError("");
