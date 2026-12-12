@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { translate as tr } from "@/i18n";
 import { CurrencySourceNotice } from "@/modules/exchange_rates/components/CurrencySourceNotice";
-import { LinkPicker } from "@/records/components/LinkPicker";
+import { RecordPickDialog } from "@/records/components/RecordPickDialog";
 import { conflictClassificationLabel } from "@/records/lib/hydrateRecord";
 import { newerLinkedValues } from "@/records/lib/linkVersions";
 import type { ConflictState } from "@/records/lib/recordEditorHelpers";
@@ -34,6 +34,7 @@ export type RecordModalsProps = {
   onAcceptLinkedVersion: (linkColumn: string, id: string, version: string) => void;
   linkPickerOpen: boolean;
   onLinkPickerOpenChange: (open: boolean) => void;
+  linkPickerProfile: string;
   linkPickerField: string;
   linkPickerTarget: string;
   onSelectLink: (id: string, displayValues: string[]) => void;
@@ -64,6 +65,7 @@ export function RecordModals({
   onAcceptLinkedVersion,
   linkPickerOpen,
   onLinkPickerOpenChange,
+  linkPickerProfile,
   linkPickerField,
   linkPickerTarget,
   onSelectLink,
@@ -147,13 +149,14 @@ export function RecordModals({
         </DialogContent>
       </Dialog>
 
-      <LinkPicker
+      <RecordPickDialog
         open={isActive && editing && !viewingSavedVersion && linkPickerOpen}
         onOpenChange={onLinkPickerOpenChange}
+        profile={linkPickerProfile}
         fieldName={linkPickerField}
         targetTable={linkPickerTarget}
         isPhone={isPhone}
-        onSelect={onSelectLink}
+        onChoose={onSelectLink}
       />
 
       <Dialog

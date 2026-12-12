@@ -3414,6 +3414,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         onAcceptLinkedVersion={(linkColumn, id, version) => { void acceptLinkedVersion(linkColumn, id, version); }}
         linkPickerOpen={linkPickerOpen}
         onLinkPickerOpenChange={setLinkPickerOpen}
+        linkPickerProfile={profile}
         linkPickerField={linkPickerField}
         linkPickerTarget={linkPickerTarget}
         onSelectLink={(id, displayValues) => {
