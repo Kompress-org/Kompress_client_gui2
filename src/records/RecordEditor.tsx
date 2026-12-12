@@ -329,6 +329,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const [linkPickerField, setLinkPickerField] = useState("");
   const [linkPickerTarget, setLinkPickerTarget] = useState("");
+  const [linkPickerQuery, setLinkPickerQuery] = useState("");
   const [viewingSavedVersion, setViewingSavedVersion] = useState(!!initial.hydrated && !!initial.version);
   const [savedVersion, setSavedVersion] = useState<number | null>(initial.hydrated ? initial.version ?? null : null);
   const [exactPositionKnown, setExactPositionKnown] = useState(initial.hydrated?.exactPositionKnown ?? true);
@@ -3293,9 +3294,10 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
                 }}
                 onUpdateLinkField={updateLinkField}
                 onOpenCompanyCreate={() => ws.openRecordBuffer(profile, COMPANY_DIRECTORY_TABLE, true)}
-                onOpenLinkPicker={(dataKey, targetTable) => {
+                onOpenLinkPicker={(dataKey, targetTable, query) => {
                   setLinkPickerField(dataKey);
                   setLinkPickerTarget(targetTable);
+                  setLinkPickerQuery(query ?? "");
                   setLinkPickerOpen(true);
                 }}
                 onGoToDefinition={handleGoToDefinition}
@@ -3417,6 +3419,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         linkPickerProfile={profile}
         linkPickerField={linkPickerField}
         linkPickerTarget={linkPickerTarget}
+        linkPickerQuery={linkPickerQuery}
         onSelectLink={(id, displayValues) => {
           const fieldIndex = form?.fields.findIndex((field) => field.dataKey === linkPickerField) ?? -1;
           if (fieldIndex >= 0) updateLinkField(fieldIndex, id, displayValues);

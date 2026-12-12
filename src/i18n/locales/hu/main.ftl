@@ -657,6 +657,7 @@ record-search-newest-rows = Legújabb sorok
 record-search-open-number = Rekord megnyitása: { $number }
 record-pick-choose = Választás
 record-pick-title = Választás: { $field }
+record-link-search-in-picker = Keresés a választóban előnézettel
 gui-search-workspace = Keresés a munkaterületen…
 gui-k-2 = k
 gui-collapsed = : összecsukva ?

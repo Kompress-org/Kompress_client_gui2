@@ -100,7 +100,7 @@ export type RecordFormFieldsProps = {
   onUpdateCompanyQuery: (dataKey: string, query: string) => void;
   onUpdateLinkField: (fieldIndex: number, id: string, displayValues: string[]) => void;
   onOpenCompanyCreate: () => void;
-  onOpenLinkPicker: (dataKey: string, targetTable: string) => void;
+  onOpenLinkPicker: (dataKey: string, targetTable: string, query?: string) => void;
   onGoToDefinition: (field: FieldView) => void;
   onEnterEditAtField?: (index: number) => void;
 };
@@ -445,6 +445,7 @@ export function RecordFormFields({
                           autoFocus
                           problem={problem}
                           isPhone={isPhone}
+                          onOpenPicker={(query) => onOpenLinkPicker(f.def.dataKey, f.def.linkTargetTable!, query)}
                         />
                       )}
                       {f.def.linkTargetTable && !isCompanyTable(f.def.linkTargetTable) && (

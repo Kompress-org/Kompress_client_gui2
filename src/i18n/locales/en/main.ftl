@@ -710,6 +710,7 @@ record-search-newest-rows = Newest rows
 record-search-open-number = Open record { $number }
 record-pick-choose = Choose
 record-pick-title = Choose { $field }
+record-link-search-in-picker = Search in picker with preview
 gui-search-workspace = Search workspace…
 gui-k-2 = k
 gui-collapsed = : collapsed ?

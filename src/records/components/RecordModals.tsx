@@ -37,6 +37,7 @@ export type RecordModalsProps = {
   linkPickerProfile: string;
   linkPickerField: string;
   linkPickerTarget: string;
+  linkPickerQuery: string;
   onSelectLink: (id: string, displayValues: string[]) => void;
   conflictState: ConflictState | null;
   onSetConflictState: Dispatch<SetStateAction<ConflictState | null>>;
@@ -68,6 +69,7 @@ export function RecordModals({
   linkPickerProfile,
   linkPickerField,
   linkPickerTarget,
+  linkPickerQuery,
   onSelectLink,
   conflictState,
   onSetConflictState,
@@ -155,6 +157,7 @@ export function RecordModals({
         profile={linkPickerProfile}
         fieldName={linkPickerField}
         targetTable={linkPickerTarget}
+        initialQuery={linkPickerQuery}
         isPhone={isPhone}
         onChoose={onSelectLink}
       />

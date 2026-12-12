@@ -710,6 +710,7 @@ record-search-newest-rows = Nejnovější řádky
 record-search-open-number = Otevřít záznam { $number }
 record-pick-choose = Vybrat
 record-pick-title = Vybrat { $field }
+record-link-search-in-picker = Hledat ve výběru s náhledem
 gui-search-workspace = Hledat v pracovním prostoru…
 gui-k-2 = k
 gui-collapsed = : collapsed ?
