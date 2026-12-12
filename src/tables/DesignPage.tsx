@@ -43,7 +43,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { hasValidColumnDisplayNameBoundary } from "@/tables/lib/columnDisplayNames";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
-import { isLinkedValueType, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type LedgerTargetTable, type ProjectionLink, type ProjectionSourceTable } from "@/tables/lib/linkProjections";
+import { isLinkedValueType, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, linkTargetFromFieldType, type LedgerTargetTable, type ProjectionLink, type ProjectionSourceTable } from "@/tables/lib/linkProjections";
 
 import { PhysicalDefinitionEditor } from "@/tables/components/PhysicalDefinitionEditor";
 import { CashRoundingSettings } from "@/tables/components/CashRoundingSettings";
@@ -127,6 +127,11 @@ function blueprintErrorMessage(error: unknown): string {
 function isAutomaticallyIndexedFieldType(fieldType: unknown): boolean {
   const normalized = String(fieldType ?? "").trim().toLowerCase();
   return normalized === "account" || normalized === "link" || normalized.startsWith("link(");
+}
+
+/** The column type catalog keys every link as `link`, whatever its target. */
+function columnTypeKey(fieldType: string): string {
+  return linkTargetFromFieldType(fieldType) ? "link" : fieldType.trim().toLowerCase();
 }
 
 function isAutomaticallyIndexedColumn(column: DetailColumn): boolean {
@@ -289,8 +294,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const canDeleteTable = supports(CatalogFeature.DeleteTable);
   const uniqueCandidates = columns.filter((column) => !column.child_reference && (column.unique || (!column.system && !column.generated
     && !column.generated_from && !column.linked_value && !column.quantity_ledger
-    && !!(columnTypeMeta[column.field_type.trim().toLowerCase()]?.allows_unique
-      ?? columnTypeMeta[column.field_type.trim().toLowerCase()]?.allowsUnique))));
+    && !!(columnTypeMeta[columnTypeKey(column.field_type)]?.allows_unique
+      ?? columnTypeMeta[columnTypeKey(column.field_type)]?.allowsUnique))));
   const canSetDataEntry = !!displayedTable && supports(CatalogFeature.WriteRows)
     && (canManageTables || permitsTable(auth.permissions, displayedTable.profile, displayedTable.table, "read"));
   const hasColumnSettings = canAddColumns || canReplaceDefinition || canRequireColumns;
