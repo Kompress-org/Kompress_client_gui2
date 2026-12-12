@@ -755,6 +755,9 @@ export default function AdminPage() {
           <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageScripts} onClick={() => nav("/logic")}>
             {tr("gui-logic")}
           </Button>
+          <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageScripts} onClick={() => nav("/interactions")}>
+            {tr("nav-interactions")}
+          </Button>
           <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageValidations} onClick={() => nav("/validation")}>
             {tr("nav-validations")}
           </Button>

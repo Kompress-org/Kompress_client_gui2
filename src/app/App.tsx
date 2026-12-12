@@ -89,6 +89,7 @@ const pageLoaders = {
   DesignPage: () => import("@/tables/DesignPage"),
   BuilderPage: () => import("@/tables/BuilderPage"),
   LogicPage: () => import("@/scripts/LogicPage"),
+  InteractionsPage: () => import("@/interactions/InteractionsPage"),
   ValidationPage: () => import("@/validation/ValidationPage"),
   RatesPage: () => import("@/modules/exchange_rates/RatesPage"),
   EshopPage: () => import("@/modules/eshop/EshopPage"),
@@ -121,6 +122,7 @@ const PostingTemplatesPage = lazy(pageLoaders.PostingTemplatesPage);
 const DesignPage = lazy(pageLoaders.DesignPage);
 const BuilderPage = lazy(pageLoaders.BuilderPage);
 const LogicPage = lazy(pageLoaders.LogicPage);
+const InteractionsPage = lazy(pageLoaders.InteractionsPage);
 const ValidationPage = lazy(pageLoaders.ValidationPage);
 const RatesPage = lazy(pageLoaders.RatesPage);
 const SalesPage = lazy(pageLoaders.SalesPage);
@@ -693,6 +695,7 @@ export default function App() {
                 <Route path="/profile-settings" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_PROFILE)}><DesignPage key="profile" scope="profile" /></Require>} />
                 <Route path="/create-table" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_TABLE)}><BuilderPage /></Require>} />
                 <Route path="/logic" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_SCRIPT)}><LogicPage /></Require>} />
+                <Route path="/interactions" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_SCRIPT)}><InteractionsPage /></Require>} />
                 <Route path="/validation" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_VALIDATION)}><ValidationPage /></Require>} />
                 <Route path="/exchange-rates" element={<Require allowWhileSecurityPending check={canReadExchangeRates}><RatesPage /></Require>} />
                 <Route path="/sales" element={<Protected><SalesPage /></Protected>} />

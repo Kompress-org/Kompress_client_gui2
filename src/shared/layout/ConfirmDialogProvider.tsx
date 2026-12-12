@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { translate as tr } from "@/i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { registerConfirmHandler } from "@/shared/utils/confirmService";
+import { InteractionDialog } from "./InteractionDialog";
+import { registerConfirmHandler, registerInteractionDialogHandler, type InteractionDialogRequest } from "@/shared/utils/confirmService";
 
 export type ConfirmOptions = {
   title: ReactNode;
@@ -49,6 +50,26 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
     return () => registerConfirmHandler(null);
   }, [confirm]);
 
+  const [interaction, setInteraction] = useState<InteractionDialogRequest | null>(null);
+  const interactionResolver = useRef<((buttonId: string | null) => void) | null>(null);
+
+  const askInteraction = useCallback((next: InteractionDialogRequest) => new Promise<string | null>((resolve) => {
+    interactionResolver.current?.(null);
+    interactionResolver.current = resolve;
+    setInteraction(next);
+  }), []);
+
+  const settleInteraction = useCallback((buttonId: string | null) => {
+    interactionResolver.current?.(buttonId);
+    interactionResolver.current = null;
+    setInteraction(null);
+  }, []);
+
+  useEffect(() => {
+    registerInteractionDialogHandler(askInteraction);
+    return () => registerInteractionDialogHandler(null);
+  }, [askInteraction]);
+
   return (
     <ConfirmContext.Provider value={contextValue}>
       {children}
@@ -64,6 +85,7 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
       >
         {request?.children}
       </ConfirmDialog>
+      <InteractionDialog request={interaction} onChoose={settleInteraction} />
     </ConfirmContext.Provider>
   );
 }

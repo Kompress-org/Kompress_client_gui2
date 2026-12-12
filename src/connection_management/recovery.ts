@@ -6,7 +6,7 @@ const readCommands = new Set([
   "get_record_update_impact", "resolve_record_navigation_number", "resolve_conversion_evidence_target",
   "count_child_records", "search", "search_table", "search_table_by_column", "search_versions", "search_history",
   "get_carry_rules", "get_record_navigation", "get_column_history", "list_column_types",
-  "get_table_scripts", "get_table_validation", "list_validation_rules", "list_validation_sets",
+  "get_table_scripts", "get_table_interactions", "get_table_validation", "list_validation_rules", "list_validation_sets",
   "list_roles", "list_users", "list_grants", "security_settings", "totp_status", "device_sessions",
   "get_server_health", "get_backup_operation", "list_server_databases", "list_server_database_dumps",
   "list_internal_errors", "get_internal_error", "get_import_progress", "get_current_import_progress",

@@ -19,6 +19,7 @@ pub mod health;
 pub mod history;
 pub mod import_export;
 pub mod import_workflow;
+pub mod interactions;
 pub mod inventory;
 pub mod logic;
 pub mod permissions;

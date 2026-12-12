@@ -29,7 +29,7 @@ import {
 } from "@/shared/ui/dropdown-menu";
 import {
   House, Table2, Database, FileInput, FileOutput, Files, FileText, History, Printer, QrCode,
-  ShieldCheck, SlidersHorizontal, TableProperties, Workflow, ListChecks, ChartNoAxesCombined, ServerCog, CircleAlert,
+  ShieldCheck, SlidersHorizontal, TableProperties, Workflow, ListChecks, MessageSquareWarning, ChartNoAxesCombined, ServerCog, CircleAlert,
   Settings, LogOut, ChevronDown, ChevronsUpDown, LayoutDashboard, Plus, Star,
 } from "lucide-react";
 import { useEffect, useState, useMemo } from "react";
@@ -82,6 +82,7 @@ const admin: NavItem[] = [
   { to: "/profile-settings", labelKey: "nav-profile-settings", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_PROFILE) },
   { to: "/create-table", labelKey: "nav-create-table", icon: TableProperties, needPerm: (p) => canManage(p, STRUCT_TABLE) },
   { to: "/logic", labelKey: "nav-table-logic", icon: Workflow, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
+  { to: "/interactions", labelKey: "nav-interactions", icon: MessageSquareWarning, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
   { to: "/validation", labelKey: "nav-validations", icon: ListChecks, needPerm: (p) => canManage(p, STRUCT_VALIDATION) },
   { to: "/errors", labelKey: "nav-errors", icon: CircleAlert },
   { to: "/server", labelKey: "nav-server", icon: ServerCog },

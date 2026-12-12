@@ -66,6 +66,10 @@ import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffe
 import { recordTabCanClose } from "@/records/lib/recordTabStatus";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { confirmDatesOutsidePeriod } from "@/records/components/confirmDatesOutsidePeriod";
+import { runTableInteractions } from "@/records/components/runTableInteractions";
+import { interactionsApi, showInteractionDialog } from "@/interactions/api";
+import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
+import { interactionColumnsFor, interactionValuesFor, type MoneyCurrency } from "@/records/lib/interactionColumns";
 import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
 import { conversionInputLocked, clearRateModeInputs, rateModeLabel, rateModeValues } from "@/modules/exchange_rates/currencyConversion";
@@ -234,6 +238,12 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   const [tableScripts, setTableScripts] = useState<FormTableScript[]>(initial.metadata?.scripts ?? []);
   const tableScriptsRef = useRef<FormTableScript[]>([]);
   tableScriptsRef.current = tableScripts;
+  const [tableInteractions, setTableInteractions] = useState<TableInteractionRule[]>(initial.metadata?.interactions ?? []);
+  const tableInteractionsRef = useRef<TableInteractionRule[]>(tableInteractions);
+  tableInteractionsRef.current = tableInteractions;
+  const [moneyCurrencies, setMoneyCurrencies] = useState<Record<string, MoneyCurrency>>(initial.metadata?.moneyCurrencies ?? {});
+  const moneyCurrenciesRef = useRef<Record<string, MoneyCurrency>>(moneyCurrencies);
+  moneyCurrenciesRef.current = moneyCurrencies;
   const [fieldValidations, setFieldValidations] = useState<Array<FieldValidation | null>>(initial.hydrated?.fieldValidations ?? []);
   const fieldValidationsRef = useRef<Array<FieldValidation | null>>([]);
   fieldValidationsRef.current = fieldValidations;
@@ -744,6 +754,8 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       const next = hydrated.form;
       setAccountingTable(metadata.accountingTable);
       setTableScripts(metadata.scripts);
+      setTableInteractions(metadata.interactions);
+      setMoneyCurrencies(metadata.moneyCurrencies);
       setTableHasConversion(metadata.hasConversion);
       setCurrencySources(metadata.currencySources);
       setFieldValidations(hydrated.fieldValidations);
@@ -2027,6 +2039,91 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         }
       }
     }
+    let saveValues = [...form.values];
+    let saveOverrides = { ...(form.scriptOverrides ?? {}) };
+    // Interactive dialog rules run before the save (and before the accounting-period check,
+    // so a button that cancels or fills fields takes effect first). Skip on profile-impact retries.
+    if (expectedAffectedProfiles === null && hasInteractionRules(tableInteractionsRef.current, "before_save")) {
+      const valueOf = (dataKey: string) => {
+        const index = form.fields.findIndex((field) => field.dataKey === dataKey);
+        return index >= 0 ? (saveValues[index] ?? "") : "";
+      };
+      const baselineOf = (dataKey: string) => {
+        const index = form.fields.findIndex((field) => field.dataKey === dataKey);
+        return index >= 0 ? (form.baselineValues[index] ?? "") : "";
+      };
+      setBusy(true);
+      let interactionResult;
+      try {
+        interactionResult = await runTableInteractions({
+          rules: tableInteractionsRef.current,
+          tableName: table,
+          event: "before_save",
+          isNewRow: !form.id,
+          columns: interactionColumnsFor(form.fields, moneyCurrenciesRef.current, valueOf),
+          values: interactionValuesFor(form.fields, valueOf),
+          originalValues: form.id ? interactionValuesFor(form.fields, baselineOf) : {},
+          stepFn: interactionsApi.stepTableInteractions,
+          promptFn: showInteractionDialog,
+          loopMessage: tr("interactions-loop-limit"),
+          onApplyFields: (updates) => {
+            const nextValues = [...saveValues];
+            const touchedIndices: number[] = [];
+            for (const update of updates) {
+              const index = form.fields.findIndex((field) => field.dataKey === update.column);
+              if (index >= 0) {
+                nextValues[index] = update.value;
+                touchedIndices.push(index);
+              }
+            }
+            saveValues = nextValues;
+            const snapshot = {
+              fields: form.fields,
+              values: nextValues,
+              scriptOverrides: { ...saveOverrides },
+            };
+            for (const index of touchedIndices) {
+              markScriptOverride(snapshot, index, tableScriptsRef.current);
+              clearDependentScriptFields(snapshot, index, tableScriptsRef.current);
+            }
+            saveValues = [...snapshot.values];
+            saveOverrides = { ...snapshot.scriptOverrides };
+            setForm((current) => {
+              if (!current || current.id !== form.id) return current;
+              const next: FormStateShape = {
+                ...current,
+                values: [...saveValues],
+                scriptOverrides: { ...saveOverrides },
+                hasUnsavedChanges: true,
+              };
+              return next;
+            });
+            return interactionValuesFor(form.fields, valueOf);
+          },
+        });
+      } catch (error) {
+        setBusy(false);
+        showSaveError(translateError(error));
+        return;
+      }
+      if (interactionResult.status === "cancel") {
+        setBusy(false);
+        if (interactionResult.focusColumn) {
+          const focusIndex = form.fields.findIndex((field) => field.dataKey === interactionResult.focusColumn);
+          if (focusIndex >= 0) setActive(focusIndex);
+        }
+        return;
+      }
+      if (interactionResult.status === "stay_on_form") {
+        setBusy(false);
+        return;
+      }
+      if (interactionResult.status === "block") {
+        setBusy(false);
+        showSaveError(interactionResult.message);
+        return;
+      }
+    }
     // A changed date outside the accounting period is allowed once the user confirms it.
     // The retry that saves for other profiles follows a save that was confirmed already.
     // Global tables have no accounting period, and a posting date outside it is a hard error.
@@ -2035,12 +2132,12 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       // Only the dates the save submits (mirrors the payload filter below; a locked conversion
       // input is submitted when it changed, and only changed dates are asked about).
       const dates = form.fields.flatMap((field, index) => {
-        const value = form.values[index] ?? "";
+        const value = saveValues[index] ?? "";
         return semanticKindFor(field.dataType) === "jiff-date" && isCanonicalDate(value) && value !== form.baselineValues[index] && !field.isComputed
           && !field.childReference && field.dataKey !== postingDateColumn
           && !form.referenceDisplayFields.has(index) && !form.childReferenceFields.has(index)
           && !form.serverOwnedFields.has(index) && !form.quantityLedgerFields.has(index)
-          && !(!Object.hasOwn(form.scriptOverrides ?? {}, field.dataKey) && tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === field.dataKey))
+          && !(!Object.hasOwn(saveOverrides, field.dataKey) && tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === field.dataKey))
           ? [{ index, label: field.displayName, value }]
           : [];
       });
@@ -2066,10 +2163,10 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         if (f.childReference || f.linkedValue?.overridable) return;
         if (form.quantityLedgerFields.has(idx) || (f.isComputed || form.serverOwnedFields.has(idx)) && !f.sourcedCurrency && !f.sourceCurrency) return;
         // Tauri calculates unpinned targets against the submitted row.
-        if (!Object.hasOwn(form.scriptOverrides ?? {}, f.dataKey) && tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === f.dataKey)) return;
-        if (!f.sourceCurrency && conversionInputLocked(form.fields, f, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "")
-          && form.values[idx] === form.baselineValues[idx]) return;
-        data[f.dataKey] = form.values[idx] ?? "";
+        if (!Object.hasOwn(saveOverrides, f.dataKey) && tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === f.dataKey)) return;
+        if (!f.sourceCurrency && conversionInputLocked(form.fields, f, (key) => saveValues[form.fields.findIndex((field) => field.dataKey === key)] ?? "")
+          && saveValues[idx] === form.baselineValues[idx]) return;
+        data[f.dataKey] = saveValues[idx] ?? "";
       });
       Object.assign(data, copiedOverrideWrites(form));
       Object.assign(data, pendingPricingLinks);
@@ -2102,7 +2199,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
           next.stickyValues = { ...form.stickyValues };
           next.lastRowValues = { ...form.lastRowValues };
           next.linkDisplayMap = { ...form.linkDisplayMap };
-          next.values = [...form.values];
+          next.values = [...saveValues];
           next.baselineValues = [...form.baselineValues];
           syncBaseline(next);
           setForm(next);
@@ -2567,6 +2664,37 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     if (mutationGuard) { setError(mutationGuard); return; }
     setBusy(true);
     try {
+      if (form && hasInteractionRules(tableInteractionsRef.current, "before_delete")) {
+        const valueOf = (dataKey: string) => {
+          const index = form.fields.findIndex((field) => field.dataKey === dataKey);
+          return index >= 0 ? (form.values[index] ?? "") : "";
+        };
+        const interactionResult = await runTableInteractions({
+          rules: tableInteractionsRef.current,
+          tableName: table,
+          event: "before_delete",
+          isNewRow: false,
+          columns: interactionColumnsFor(form.fields, moneyCurrenciesRef.current, valueOf),
+          values: interactionValuesFor(form.fields, valueOf),
+          originalValues: {},
+          stepFn: interactionsApi.stepTableInteractions,
+          promptFn: showInteractionDialog,
+          loopMessage: tr("interactions-loop-limit"),
+        });
+        if (interactionResult.status === "cancel" || interactionResult.status === "stay_on_form") {
+          setConfirmDelete(false);
+          if (interactionResult.status === "cancel" && interactionResult.focusColumn) {
+            const focusIndex = form.fields.findIndex((field) => field.dataKey === interactionResult.focusColumn);
+            if (focusIndex >= 0) setActive(focusIndex);
+          }
+          return;
+        }
+        if (interactionResult.status === "block") {
+          setConfirmDelete(false);
+          setError(interactionResult.message);
+          return;
+        }
+      }
       await recordsApi.deleteRecord(profile, table, recordId, form?.rowRevision ?? 0);
       announceRecordWrite();
       setConfirmDelete(false);
