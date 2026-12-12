@@ -3107,6 +3107,12 @@ conversion-evidence-no-access = Nincs olvasási jogosultsága ehhez az átvált�
 conversion-confirm-profiles = Ezt a sorverziót ezek a profilok használják: { $profiles }. Erősítse meg a frissítést a kiválasztott árfolyammal.
 conversion-confirm-save = Megerősítés és mentés
 record-confirm-profiles = Ezt a sorverziót ezek a profilok használják: { $profiles }. A mentés náluk is módosítja.
+record-date-outside-period-title = Dátum a számviteli időszakon kívül
+record-date-outside-period = A számviteli időszak { $start } és { $end } között van. { $count ->
+    [one] Ez a dátum kívül esik rajta. Mégis menti?
+   *[other] Ezek a dátumok kívül esnek rajta. Mégis menti őket?
+  }
+record-date-outside-period-save = Mentés így is
 diagnostics-lookup = Hiba keresése
 design-system-structure = · rendszertábla (kiszolgáló által kezelt szerkezet)
 design-no-catalog-settings = Ehhez a táblához nincsenek elérhető beállítások.

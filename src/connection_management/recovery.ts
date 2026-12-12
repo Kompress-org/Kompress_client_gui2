@@ -17,6 +17,7 @@ const readCommands = new Set([
   "single_entry_get_book_summary", "single_entry_get_closing_checklist",
   "search_journals", "search_journals_page", "get_journal", "get_accounting_period",
   "get_accounting_status", "get_profile_approval", "get_trial_balance", "list_accounting_periods",
+  "dates_outside_accounting_period",
   "list_unbalanced_journals", "list_period_balances", "list_carry_forward",
   "get_financial_report", "list_financial_reports", "get_catalog", "list_report_assets",
   "get_report_asset", "list_report_versions", "get_report_personal_views", "execute_report_dataset",

@@ -43,6 +43,9 @@ import { applyScriptUpdates, ComputedScriptRunner, hasVisibleScriptOverride, ini
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
 import { ensureRustChecks } from "@/records/lib/fieldChecks";
+import { confirmDatesOutsidePeriod, type DateToSave } from "@/records/components/confirmDatesOutsidePeriod";
+import { accountingTables } from "@/modules/accounting/lib/accountingWorkspace";
+import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import type { FieldDefinition } from "@/records/lib/state";
 import { fieldSummaryInfo, fieldTagInfo, type FieldTagInfo } from "@/records/lib/fieldInfo";
 import { FieldSummary } from "@/records/components/FieldSummary";
@@ -291,8 +294,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     currencySources: CurrencySource[];
     hasConversion: boolean;
     displayColumns: string[];
+    global: boolean;
+    postingDateColumn: string | undefined;
   } | null>(null);
   const initialMetadataRef = useRef(initialMetadata);
+  // What the save's accounting-period date check skips: global tables and the posting date.
+  const periodCheckRef = useRef<{ global: boolean; postingDateColumn: string | undefined }>({ global: false, postingDateColumn: undefined });
+  const savingRef = useRef(false);
   const recordDataRevision = useWorkspace((state) => state.recordDataRevision);
   const bumpRecordDataRevision = useWorkspace((state) => state.bumpRecordDataRevision);
   const lastSeenDataRevisionRef = useRef(recordDataRevision);
@@ -516,7 +524,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           : field), structure);
         const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;
         const displayColumns: string[] = tableDetail?.row_display_columns ?? tableDetail?.rowDisplayColumns ?? [];
-        return { profile, table, complete, fields: nextFields, validations: nextValidations, scripts, hasConversion: hasMoneyConversion(columns), currencySources: currencySourcesOf(structure), displayColumns };
+        const accountingTable = accountingTables(details, profile).find((candidate) => candidate.name === table);
+        const postingDateColumn = accountingTable?.kind === "posting" ? accountingTable.accountingDateColumn : undefined;
+        return { profile, table, complete, fields: nextFields, validations: nextValidations, scripts, hasConversion: hasMoneyConversion(columns), currencySources: currencySourcesOf(structure), displayColumns, global: Boolean(tableDetail?.global), postingDateColumn };
       };
       const [metadata, searchResponse] = await Promise.all([
         loadMetadata(),
@@ -538,6 +548,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       baselineRef.current = nextBaselines;
       setFields(nextFields);
       setDisplayColumns(metadata.displayColumns);
+      periodCheckRef.current = { global: metadata.global, postingDateColumn: metadata.postingDateColumn };
       // A new search starts the cards from the top; a silent reload keeps how many are shown.
       if (!silent) setCardLimit(CARD_BATCH);
       setTableScripts(metadata.scripts);
@@ -852,17 +863,29 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }
 
   async function saveChanges(): Promise<boolean> {
+    if (savingRef.current) return false;
     for (const entry of scriptRunners.current.values()) entry.runner.cancel();
     scriptRunners.current.clear();
     gridRef.current?.api?.stopEditing();
     const pending = rowsRef.current.filter((row) => dirtyKeys.has(row.__key));
     if (pending.length === 0) return true;
+    // Saving from here on, so a second save cannot start while the rows are checked or the dialog is open.
+    savingRef.current = true;
+    try {
+      return await savePendingRows(pending);
+    } finally {
+      savingRef.current = false;
+    }
+  }
+
+  async function savePendingRows(pending: GridRow[]): Promise<boolean> {
     let rateChoiceNeeded = false;
     setSaving(true);
     setError("");
     onSaveStateChange(true, "");
     const failed = new Map<string, string>();
     const saved = new Map<string, GridRow>();
+    const ready: Array<{ row: GridRow; payload: Record<string, string> }> = [];
 
     for (const row of pending) {
       if (row.__new === "true" ? !canInsert : !canUpdate) {
@@ -895,6 +918,64 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           ? [[field.dataKey, row[field.dataKey] ?? ""]]
           : [];
       }));
+      ready.push({ row, payload });
+    }
+
+    // A changed date outside the accounting period is allowed once the user confirms it, once for all rows
+    // that passed their checks. Only submitted dates count; global tables have no period, and a posting
+    // date outside it is a hard server error rather than a question.
+    const { global, postingDateColumn } = periodCheckRef.current;
+    if (!global && profile !== "global") {
+      const titleFields = displayColumns.flatMap((column) => fieldByKey.get(column) ?? []);
+      const rowName = (row: GridRow) => {
+        const titled = titleFields.map((field) => {
+          const raw = row[field.dataKey] ?? "";
+          return field.isLink ? row[linkLabelKey(field.dataKey)] || raw : formatFieldValue(raw, field.dataType);
+        }).filter((value) => value.trim() !== "");
+        if (titled.length > 0) return titled.join(" · ");
+        return row.__new === "true" ? tr("record-grid-new-row") : `#${row.__id}`;
+      };
+      const dates: Array<DateToSave & { rowKey: string; dataKey: string }> = ready.flatMap(({ row, payload }) => fields.flatMap((field) => {
+        const value = payload[field.dataKey];
+        return value !== undefined && field.dataKey !== postingDateColumn && semanticKindFor(field.dataType) === "jiff-date"
+          && isCanonicalDate(value) && value !== baselineRef.current.get(row.__key)?.[field.dataKey]
+          ? [{ label: `${rowName(row)} · ${field.displayName}`, value, rowKey: row.__key, dataKey: field.dataKey }]
+          : [];
+      }));
+      let declined: number | null;
+      try {
+        declined = await confirmDatesOutsidePeriod(profile, dates);
+      } catch (error) {
+        setRowErrors(failed);
+        const message = translateError(error);
+        setError(message);
+        setSaving(false);
+        onSaveStateChange(false, message);
+        return false;
+      }
+      if (declined !== null) {
+        // Nothing is saved; the rows that failed their checks still show why.
+        setRowErrors(failed);
+        const saveError = failed.size > 0 ? tr("record-grid-save-errors", { count: failed.size }) : "";
+        setError(saveError);
+        setSaving(false);
+        onSaveStateChange(false, saveError);
+        const { rowKey, dataKey } = dates[declined];
+        const api = gridRef.current?.api;
+        const rowIndex = api?.getRowNode(rowKey)?.rowIndex;
+        if (api && rowIndex != null) {
+          if (hiddenColumns.has(dataKey)) handleToggleColumn(dataKey, true);
+          window.setTimeout(() => {
+            api.ensureIndexVisible(rowIndex);
+            api.ensureColumnVisible(dataKey);
+            api.setFocusedCell(rowIndex, dataKey);
+          });
+        }
+        return false;
+      }
+    }
+
+    for (const { row, payload } of ready) {
       try {
         const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
         if (createOperation) createOperations.current.set(row.__key, createOperation);

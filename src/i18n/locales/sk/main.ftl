@@ -3381,6 +3381,12 @@ conversion-evidence-no-access = Nemáte oprávnenie čítať túto tabuľku podk
 conversion-confirm-profiles = Túto verziu riadka používajú profily: { $profiles }. Potvrďte jej aktualizáciu s vybraným kurzom.
 conversion-confirm-save = Potvrdiť a uložiť
 record-confirm-profiles = Túto verziu riadka používajú profily: { $profiles }. Uložením sa zmení aj pre ne.
+record-date-outside-period-title = Dátum mimo účtovného obdobia
+record-date-outside-period = Účtovné obdobie je od { $start } do { $end }. { $count ->
+    [one] Tento dátum je mimo neho. Chcete ho napriek tomu uložiť?
+   *[other] Tieto dátumy sú mimo neho. Chcete ich napriek tomu uložiť?
+  }
+record-date-outside-period-save = Napriek tomu uložiť
 
 diagnostics-lookup = Vyhľadať chybu
 permission-action-deny_read = Zakázať prístup
