@@ -81,6 +81,7 @@ struct DraftLinkedValue {
     link_column: String,
     source_column: String,
     mode: i32,
+    overridable: bool,
 }
 
 /// Why a table cannot be loaded into the form, naming what does not fit.
@@ -157,6 +158,7 @@ fn table_draft(
                     link_column: linked.link_column.clone(),
                     source_column: linked.source_column.clone(),
                     mode: linked.mode as i32,
+                    overridable: linked.overridable,
                 }),
                 indexed: table.indexes.contains(&column.name),
                 quantity_ledger: column.quantity_ledger,
@@ -248,7 +250,7 @@ mod tests {
         assert!(draft.columns[1].indexed);
         assert_eq!(draft.columns[2].field_type, "");
         assert_eq!(draft.columns[2].linked_value, Some(DraftLinkedValue {
-            link_column: "Customer".into(), source_column: "City".into(), mode: 1,
+            link_column: "Customer".into(), source_column: "City".into(), mode: 1, overridable: false,
         }));
         assert!(draft.columns[3].compound);
         assert_eq!(draft.generated_aliases, BTreeMap::from([("debit".into(), "Debit EUR".into())]));

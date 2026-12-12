@@ -100,12 +100,12 @@ mod tests {
             assert!(validate_column_link_modes(&[column]).is_err());
         }
         let projection = ColumnDefinition {
-            linked_value: Some(LinkedValueDefinition { link_column: "Customer".into(), source_column: "Name".into(), mode: LinkMode::Copied as i32 }),
+            linked_value: Some(LinkedValueDefinition { link_column: "Customer".into(), source_column: "Name".into(), mode: LinkMode::Copied as i32, overridable: false }),
             ..Default::default()
         };
         validate_column_link_modes(&[projection.clone()]).unwrap();
         assert_eq!(serde_json::to_value(&projection).unwrap()["linked_value"],
-            serde_json::json!({ "link_column": "Customer", "source_column": "Name", "mode": LinkMode::Copied as i32 }));
+            serde_json::json!({ "link_column": "Customer", "source_column": "Name", "mode": LinkMode::Copied as i32, "overridable": false }));
         let copied_link = ColumnDefinition {
             name: "Customer".into(), field_type: "link(customers)".into(), link_mode: LinkMode::Copied as i32,
             ..Default::default()

@@ -8,6 +8,8 @@ export type ScriptOverrideWarning = {
   expected_value: string;
   actual_value: string;
   overridden_at: string;
+  /** 0 for a script, 1 for a copied linked value. */
+  source?: number;
 };
 
 /** `exact` matches a picked link's id; `display` is only what the filter shows for it. */

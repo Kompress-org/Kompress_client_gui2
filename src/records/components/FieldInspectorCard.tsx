@@ -370,6 +370,15 @@ export function FieldInspectorCard({
           : linked.mode === LinkMode.Lookup ? tr("field-inspector-from-lookup-explain")
           : tr("field-inspector-from-explain")}</p>
         {linked.sourceScript && <SourceFormulaBlock source={linked.sourceScript} resetKey={field.dataKey} />}
+        {overridden && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-warning/40 px-2 py-1">
+            <span>{tr("field-inspector-copied")} <span className="font-mono">{override!.expected}</span></span>
+            <span className="text-warning-text">{tr("field-inspector-current")} <span className="font-mono">{override!.actual ?? valuesByKey?.[field.dataKey] ?? ""}</span></span>
+            {onResetOverride && (
+              <Button type="button" size="sm" variant="outline" className="ml-auto h-7 px-2 text-sm [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3" onClick={onResetOverride}>{tr("record-copied-reset")}</Button>
+            )}
+          </div>
+        )}
       </div>,
     );
   }

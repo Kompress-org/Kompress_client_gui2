@@ -97,6 +97,7 @@ function TableDefinition({ table }: { table: any }) {
             {column.required && <Badge variant="outline">{tr("td-required")}</Badge>}
             {column.boolean_ledger && <Badge variant="outline">{tr("blueprint-detail-boolean-ledger")}: {column.boolean_ledger}</Badge>}
             {column.unique && <Badge variant="outline">{tr("td-unique")}</Badge>}
+            {column.linked_value?.overridable && <Badge variant="outline">{tr("column-flag-overridable")}</Badge>}
             {column.quantity_ledger && <Badge variant="outline">{tr("td-quantity-ledger")}</Badge>}
             {column.rounding === "half_up" && <Badge variant="outline">{tr("td-rounding")}</Badge>}
             {table.hidden_from_forms?.includes(column.name) && <Badge variant="outline">{tr("blueprint-detail-hidden")}</Badge>}

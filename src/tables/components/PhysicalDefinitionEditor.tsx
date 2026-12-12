@@ -58,7 +58,7 @@ export function PhysicalDefinitionEditor({ ledgerLinks, ledgerTargetTables, ledg
             <span className="w-6 text-xs text-muted-foreground">{index + 1}</span>
             <span className="min-w-0 flex-1 break-words font-medium">{row.column.name}</span>
             <span className={uiText.hint}>{row.column.linked_value
-              ? `${row.column.linked_value.link_column} → ${row.column.linked_value.source_column}`
+              ? `${row.column.linked_value.link_column} → ${row.column.linked_value.source_column}${row.column.linked_value.overridable ? ` · ${tr("column-flag-overridable")}` : ""}`
               : row.column.field_type}</span>
             {row.column.link_mode !== undefined && row.column.field_type.toLowerCase().startsWith("link(") && <Badge variant="secondary">{tr(linkModeLabelKey(row.column.link_mode))}</Badge>}
             {row.kind === "new" && <Badge variant="secondary"><Plus className="mr-1 h-3 w-3" />{tr("physical-new-column")}</Badge>}

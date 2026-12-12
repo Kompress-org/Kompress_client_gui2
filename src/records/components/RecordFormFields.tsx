@@ -328,7 +328,7 @@ export function RecordFormFields({
                         onResetOverride(f.index);
                       }}
                     >
-                      {tr("record-script-reset")}
+                      {f.def.linkedValue?.overridable ? tr("record-copied-reset") : tr("record-script-reset")}
                     </button>
                   )}
                   {/* Marks that come and go while editing sit in the label's right padding, so the label column never changes width. */}

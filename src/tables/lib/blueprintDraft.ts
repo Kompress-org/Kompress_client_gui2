@@ -8,7 +8,7 @@ export type TableCreationDraft = {
     name: string;
     field_type: string;
     link_mode?: LinkMode;
-    linked_value: { link_column: string; source_column: string; mode: LinkMode } | null;
+    linked_value: { link_column: string; source_column: string; mode: LinkMode; overridable: boolean } | null;
     indexed: boolean;
     quantity_ledger: boolean;
     required: boolean;

@@ -1,4 +1,5 @@
 import { LinkMode } from "../../tables/lib/linkMode.ts";
+import { applyCopiedValue } from "./computedScripts.ts";
 import { normalizeRecordId } from "./openExactRecord.ts";
 import { applyLinkHydration, recomputeUnsavedChanges, type FormStateShape, type PendingLinkHydration } from "./state.ts";
 import { linkProjectionUpdates, linkSelectedValue } from "./linkSuggestions.ts";
@@ -21,10 +22,15 @@ export function recordResolvedLinks(response: any): Record<string, ResolvedLink>
 }
 
 export function applyLinkedSourceValues(state: FormStateShape, linkColumn: string, data: Record<string, string>): void {
+  // A stored row keeps its overrides while its link still points where it did.
+  const linkIndex = state.fields.findIndex((field) => field.dataKey === linkColumn);
+  const sameRow = !!state.id && linkIndex >= 0 && state.values[linkIndex] === state.baselineValues?.[linkIndex];
   state.fields.forEach((field, index) => {
     const source = field.linkedValue;
     if (source?.linkColumn === linkColumn && Object.hasOwn(data, source.sourceColumn)) {
-      state.values[index] = String(data[source.sourceColumn] ?? "");
+      const copied = String(data[source.sourceColumn] ?? "");
+      if (source.overridable && applyCopiedValue(state, index, copied, sameRow)) return;
+      state.values[index] = copied;
     }
   });
 }
