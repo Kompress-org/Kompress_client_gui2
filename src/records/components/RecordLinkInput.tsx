@@ -58,6 +58,8 @@ export function RecordLinkInput({
   const [pickerQuery, setPickerQuery] = useState<string | null>(null);
   const requestSequence = useRef(0);
   const typed = useRef(false);
+  // Focus coming back from the choose panel must not reopen the list it was opened from.
+  const returningFromPicker = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [activeOptionId, setActiveOptionId] = useState<string>();
   useEffect(() => {
@@ -65,8 +67,9 @@ export function RecordLinkInput({
     setActiveOptionId(highlighted === null ? undefined : menuRef.current?.querySelector<HTMLElement>(`[cmdk-item][data-value="${highlighted}"]`)?.id);
   }, [highlighted, suggestions, focused, dismissed]);
 
+  // Shows the chosen value unless the user is typing, also when the panel chose it while the field kept focus.
   useEffect(() => {
-    if (!focused) setQuery(selectedDisplay);
+    if (!focused || !typed.current) setQuery(selectedDisplay);
   }, [focused, selectedDisplay]);
 
   useEffect(() => {
@@ -108,6 +111,7 @@ export function RecordLinkInput({
   function openPicker() {
     const typedQuery = typed.current ? query.trim() : "";
     typed.current = false;
+    returningFromPicker.current = true;
     setDismissed(true);
     setHighlighted(null);
     if (onOpenPicker) onOpenPicker(typedQuery);
@@ -128,15 +132,15 @@ export function RecordLinkInput({
       setHighlighted(nextPickerIndex(current, suggestions.length + 1, action === "move_next" ? 1 : -1));
       return;
     }
-    // Tab on the value the field already holds just moves on.
-    if (action === "command_autocomplete" && current !== null && current === keptIndex) {
+    // Tab on the value the field already holds, or on the row opening the panel, just moves on.
+    if (action === "command_autocomplete" && current !== null && (current === keptIndex || current === pickerIndex)) {
       setDismissed(true);
       return;
     }
     if ((action === "select" || action === "command_autocomplete") && current !== null) {
       event.preventDefault();
       if (current === pickerIndex) openPicker();
-      else choose(suggestions[current]);
+      else if (suggestions[current]) choose(suggestions[current]);
     }
   }
 
@@ -144,8 +148,12 @@ export function RecordLinkInput({
   // Like the TUI's lists, an open list always has a row selected, so Enter and Tab take the row that is shown selected.
   // Until something is typed, that row is the value the field already holds.
   const keptIndex = selected && !typed.current ? suggestions.findIndex((suggestion) => selectedText(suggestion) === selectedDisplay) : -1;
-  const current = open ? highlighted ?? (suggestions.length > 0 ? Math.max(keptIndex, 0) : null) : null;
+  // With nothing found for typed text, Enter opens the panel instead of leaving the field.
   const pickerIndex = suggestions.length;
+  const current = !open ? null
+    : highlighted !== null ? Math.min(highlighted, pickerIndex)
+    : suggestions.length > 0 ? Math.max(keptIndex, 0)
+    : typed.current && !busy ? pickerIndex : null;
   return (
     <>
     <Popover open={open} onOpenChange={(nextOpen) => { if (!nextOpen) setFocused(false); }}>
@@ -155,12 +163,18 @@ export function RecordLinkInput({
           onChange={(event) => {
             if (selected) onClearSelection();
             typed.current = true;
+            returningFromPicker.current = false;
             setHighlighted(null);
             setQuery(event.target.value);
             onQueryChange?.(event.target.value);
             setDismissed(false);
           }}
           onFocus={(event) => {
+            if (returningFromPicker.current) {
+              returningFromPicker.current = false;
+              setFocused(true);
+              return;
+            }
             typed.current = false;
             setFocused(true);
             setDismissed(false);
@@ -255,7 +269,8 @@ export function RecordLinkInput({
             tabIndex={-1}
           >
             <Search className="size-4 shrink-0" />
-            <span className="truncate">{tr("record-link-search-in-picker")}</span>
+            {/* Phones show no preview pane, so the row does not promise one there. */}
+            <span className="truncate">{tr(stacked ? "record-link-search-in-picker-phone" : "record-link-search-in-picker")}</span>
           </CommandItem>
           </CommandList>
         </Command>

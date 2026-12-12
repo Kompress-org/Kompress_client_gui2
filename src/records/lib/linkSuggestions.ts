@@ -41,7 +41,6 @@ export function linkSuggestionsFromResponse(
   const firstHitColumns = stringArray(hits[0]?.row_display_columns ?? hits[0]?.rowDisplayColumns);
   const columns = configuredColumns.length > 0 ? [...configuredColumns] : firstHitColumns;
   const typed = query.trim().toLocaleLowerCase();
-  const tokens = typed.split(/\s+/).filter(Boolean);
   const seen = new Set<string>();
   const suggestions: LinkSuggestion[] = [];
 
@@ -55,10 +54,8 @@ export function linkSuggestionsFromResponse(
     const values = columns.length > 0
       ? columns.map((column, index) => byColumn.has(column) ? byColumn.get(column)! : hitValues[index] ?? "")
       : hitValues;
+    // The full-text search also matches columns the row does not show, so nothing is filtered out here.
     const display = linkDisplayValue(values) || id;
-    // The full-text search also matches columns the row does not show, so only a row shown by its id is filtered here.
-    const searchable = display.toLocaleLowerCase();
-    if (columns.length === 0 && !tokens.every((token) => searchable.includes(token))) continue;
     seen.add(id);
     suggestions.push({ id, values, display });
   }

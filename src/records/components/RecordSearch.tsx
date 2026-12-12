@@ -72,6 +72,8 @@ export type SearchPick = {
   initialQuery?: string;
   onChoose: (id: string, displayValues: string[]) => void;
   onCancel: () => void;
+  /** On touch screens the panel opens on the list without the keyboard, and the keyboard's Search key only hides it. */
+  touch?: boolean;
 };
 
 type RecordSearchProps = {
@@ -125,6 +127,8 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   const validationSequence = useRef(0);
   const catalogSequence = useRef(0);
   const scopeChosen = useRef(false);
+  // Whether a row was moved to with the keys since the list last changed.
+  const movedByKey = useRef(false);
   const openRef = useRef(open);
   openRef.current = open;
 
@@ -156,7 +160,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   }
 
   useEffect(() => {
-    if (open) (mode === "tables" ? tableInputRef : inputRef).current?.select();
+    if (open && !pick?.touch) (mode === "tables" ? tableInputRef : inputRef).current?.select();
     return () => {
       searchSequence.current += 1;
       validationSequence.current += 1;
@@ -364,6 +368,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
       else {
         setResults(mapped);
         setHighlightedIndex(mapped.length > 0 ? 0 : null);
+        movedByKey.current = false;
       }
       setSubmittedSearch(submitted);
       const total = res.total_hits ?? res.totalHits;
@@ -379,7 +384,9 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   // The list follows the query as it is typed, like the TUI's picker.
   useEffect(() => {
     if (!open || mode !== "data") return;
-    const id = setTimeout(() => void doSearch(), q.trim() || fields.length > 0 ? 250 : 0);
+    // A query handed over with the panel is searched at once; typing waits for a pause.
+    const delay = (q.trim() && q === pick?.initialQuery) || !(q.trim() || fields.length > 0) ? 0 : 250;
+    const id = setTimeout(() => void doSearch(), delay);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mode, q, tableFilter, profile, activeFilter, narrowTable]);
@@ -456,10 +463,16 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
       if (results.length === 0) return;
       event.preventDefault();
       const next = nextPickerIndex(current, results.length, action === "move_next" || action === "command_autocomplete" ? 1 : -1);
+      movedByKey.current = true;
       setHighlightedIndex(next);
       if (next !== null) loadMoreNear(next);
     } else if (action === "select") {
       event.preventDefault();
+      // The touch keyboard's Search key puts the keyboard away to show the list; it chooses only a row moved to.
+      if (pick?.touch && !movedByKey.current) {
+        event.currentTarget.blur();
+        return;
+      }
       if (navigationNumber) void openNavigationNumber(navigationNumber);
       else if (current !== null && results[current]) void openResult(results[current]);
     } else if (pick && action === "exit") {
@@ -728,7 +741,8 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                 clearDataResults();
               }}
             >
-              <SelectTrigger className="w-auto max-w-[40%] max-md:min-w-0 max-md:max-w-none max-md:flex-1 [@media(pointer:coarse)]:min-h-11" aria-label={tr("record-search-scope")} disabled={catalogLoading || picking}>
+              {/* The strip above already names the locked table. */}
+              <SelectTrigger className={`w-auto max-w-[40%] max-md:min-w-0 max-md:max-w-none max-md:flex-1 [@media(pointer:coarse)]:min-h-11 ${picking ? "hidden" : ""}`} aria-label={tr("record-search-scope")} disabled={catalogLoading}>
                 <SelectValue placeholder={tr("grants-label-all-tables")} />
               </SelectTrigger>
               <SelectContent data-record-search>
@@ -792,6 +806,8 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                 const label = recordFormatting.label(r.raw, r.label, r.table_name);
                 const stale = r.stale || r.assessment.kind === "stale";
                 const card = phoneResultCard(r, label);
+                // A link points at the current row, so a saved version is shown but cannot be chosen.
+                const unavailable = picking && r.assessment.kind === "saved_version";
                 const status = validatingKey === r.key
                   ? <span className="shrink-0 text-xs text-muted-foreground">{tr("msg-checking")}</span>
                   : (stale || r.assessment.kind === "saved_version") && (
@@ -805,9 +821,11 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                     id={`${resultsId}-result-${index}`}
                     role="option"
                     aria-selected={current === index}
+                    aria-disabled={unavailable || undefined}
+                    title={unavailable ? tr("msg-saved-versions-cannot-be-linked-as-current-records") : undefined}
                     onMouseEnter={() => setHighlightedIndex(index)}
-                    onClick={() => void openResult(r)}
-                    className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:items-center max-md:border-b max-md:py-2.5 max-md:last:border-b-0 max-md:active:bg-accent ${current === index ? "bg-accent text-accent-foreground" : ""}`}
+                    onClick={() => { if (!unavailable) void openResult(r); }}
+                    className={`flex min-w-0 ${unavailable ? "cursor-not-allowed opacity-60" : "cursor-pointer"} items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:items-center max-md:border-b max-md:py-2.5 max-md:last:border-b-0 max-md:active:bg-accent ${current === index ? "bg-accent text-accent-foreground" : ""}`}
                   >
                     <div className="contents max-md:hidden">
                       <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
