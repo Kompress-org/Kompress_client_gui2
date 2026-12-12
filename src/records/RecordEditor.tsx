@@ -2027,23 +2027,32 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     }
     // A changed date outside the accounting period is allowed once the user confirms it.
     // The retry that saves for other profiles follows a save that was confirmed already.
-    if (expectedAffectedProfiles === null) {
+    // Global tables have no accounting period, and a posting date outside it is a hard error.
+    if (expectedAffectedProfiles === null && !form.isGlobal && profile !== "global") {
+      const postingDateColumn = accountingTable?.kind === "posting" ? accountingTable.accountingDateColumn : undefined;
+      // Only the dates the save submits (mirrors the payload filter below; a locked conversion
+      // input is submitted when it changed, and only changed dates are asked about).
       const dates = form.fields.flatMap((field, index) => {
         const value = form.values[index] ?? "";
         return semanticKindFor(field.dataType) === "jiff-date" && isCanonicalDate(value) && value !== form.baselineValues[index] && !field.isComputed
+          && !field.childReference && field.dataKey !== postingDateColumn
           && !form.referenceDisplayFields.has(index) && !form.childReferenceFields.has(index)
           && !form.serverOwnedFields.has(index) && !form.quantityLedgerFields.has(index)
+          && !(!Object.hasOwn(form.scriptOverrides ?? {}, field.dataKey) && tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === field.dataKey))
           ? [{ index, label: field.displayName, value }]
           : [];
       });
+      // Busy while the dialog is open, so a second save or a background shortcut cannot run.
+      setBusy(true);
       let declined: number | null;
       try {
         declined = await confirmDatesOutsidePeriod(profile, dates);
       } catch (error) {
+        setBusy(false);
         showSaveError(translateError(error));
         return;
       }
-      if (declined !== null) { setActive(dates[declined].index); return; }
+      if (declined !== null) { setBusy(false); setActive(dates[declined].index); return; }
     }
     setBusy(true);
     setError("");

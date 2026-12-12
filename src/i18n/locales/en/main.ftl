@@ -3366,7 +3366,10 @@ conversion-confirm-profiles = This row version is used by these profiles: { $pro
 conversion-confirm-save = Confirm and save
 record-confirm-profiles = This row version is used by these profiles: { $profiles }. Saving changes it for them too.
 record-date-outside-period-title = Date outside the accounting period
-record-date-outside-period = The accounting period is from { $start } through { $end }. These dates are outside it. Save them anyway?
+record-date-outside-period = The accounting period is from { $start } through { $end }. { $count ->
+    [one] This date is outside it. Save it anyway?
+   *[other] These dates are outside it. Save them anyway?
+  }
 record-date-outside-period-save = Save anyway
 
 diagnostics-lookup = Look up error

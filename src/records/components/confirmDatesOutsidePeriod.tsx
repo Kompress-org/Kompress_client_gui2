@@ -18,9 +18,9 @@ export async function confirmDatesOutsidePeriod(profile: string, dates: readonly
   if (!answer || answer.outside.length === 0) return null;
   const confirmed = await requestConfirm({
     title: tr("record-date-outside-period-title"),
-    description: tr("record-date-outside-period", { start: formatTemporal(answer.period_start), end: formatTemporal(answer.period_end) }),
+    description: tr("record-date-outside-period", { count: answer.outside.length, start: formatTemporal(answer.period_start), end: formatTemporal(answer.period_end) }),
     children: (
-      <ul className="list-disc space-y-1 pl-5 text-sm">
+      <ul className="max-h-56 list-disc space-y-1 overflow-y-auto pl-5 text-sm">
         {answer.outside.map((index) => <li key={index}>{dates[index].label}: {formatTemporal(dates[index].value)}</li>)}
       </ul>
     ),
