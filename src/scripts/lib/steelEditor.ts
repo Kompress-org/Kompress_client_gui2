@@ -412,10 +412,8 @@ export function completeSteel(source: string, cursorPosition: number, context: S
     const hasClosingQuote = stringToken.kind === "string" && stringToken.text.endsWith('"');
     const contentEnd = hasClosingQuote ? stringToken.end - 1 : stringToken.end;
     const beforeString = source.slice(0, stringToken.start);
-    const isColumnArgument =
-      /\(\s*steel_get_column\s+"(?:\\.|[^"\\])*"\s+$/.test(beforeString) ||
-      /\(\s*steel_get_column\s+$/.test(beforeString);
-    if (isColumnArgument && cursor >= contentStart && cursor <= contentEnd) {
+    const isOwnColumnArgument = /\(\s*steel_get_column\s+$/.test(beforeString);
+    if (isOwnColumnArgument && cursor >= contentStart && cursor <= contentEnd) {
       const prefix = source.slice(contentStart, cursor);
       const replacement = { start: contentStart, end: contentEnd };
       return columns
@@ -427,11 +425,9 @@ export function completeSteel(source: string, cursorPosition: number, context: S
     return [];
   }
   const before = source.slice(0, cursor);
-  const columnString =
-    /\(\s*steel_get_column\s+"(?:\\.|[^"\\])*"\s+"([^"\\]*)$/.exec(before) ??
-    /\(\s*steel_get_column\s+"([^"\\]*)$/.exec(before);
-  if (columnString) {
-    const prefix = columnString[1];
+  const ownColumnString = /\(\s*steel_get_column\s+"([^"\\]*)$/.exec(before);
+  if (ownColumnString) {
+    const prefix = ownColumnString[1];
     const replacement = { start: cursor - prefix.length, end: cursor };
     return columns
       .filter((column) => column.name.toLowerCase().startsWith(prefix.toLowerCase()))

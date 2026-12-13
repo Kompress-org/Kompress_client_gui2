@@ -82,18 +82,18 @@ test("completes built-in forms with a replacement range", () => {
   assert.ok(completeSteel("(@co", 4).some((candidate) => candidate.label === "@count_rows"));
 });
 
-test("completes current table columns inside column strings and as structured access expressions", () => {
+test("completes current table columns inside 1-arg column strings and as structured access expressions", () => {
   const context = { currentTable: "invoice", columns: [{ name: "amount", type: "DECIMAL" }, "account_id", "amount"] };
-  const inString = '(steel_get_column "invoice" "am';
-  assert.deepEqual(completeSteel(inString, inString.length, context), [{
+  const ownString = '(steel_get_column "am';
+  assert.deepEqual(completeSteel(ownString, ownString.length, context), [{
     label: "amount",
     kind: "column",
     detail: "Current table column · DECIMAL",
     insertText: "amount",
-    replacement: { start: inString.length - 2, end: inString.length },
+    replacement: { start: ownString.length - 2, end: ownString.length },
   }]);
 
-  const completeInPlace = '(steel_get_column "invoice" "amount")';
+  const completeInPlace = '(steel_get_column "amount")';
   const midStringCursor = completeInPlace.indexOf("amount") + 2;
   const midString = completeSteel(completeInPlace, midStringCursor, context).find((item) => item.label === "amount");
   assert.deepEqual(midString?.replacement, {
@@ -105,14 +105,9 @@ test("completes current table columns inside column strings and as structured ac
     completeInPlace,
   );
 
-  const ownString = '(steel_get_column "am';
-  assert.deepEqual(completeSteel(ownString, ownString.length, context), [{
-    label: "amount",
-    kind: "column",
-    detail: "Current table column · DECIMAL",
-    insertText: "amount",
-    replacement: { start: ownString.length - 2, end: ownString.length },
-  }]);
+  // 2-arg steel_get_column targets a declared link, so current-table columns are not suggested as its 2nd argument.
+  const linkedString = '(steel_get_column "other" "am';
+  assert.deepEqual(completeSteel(linkedString, linkedString.length, context), []);
 
   const bare = "(decimal-add acc 1)";
   const account = completeSteel(bare, 16, context).find((item) => item.label === "account_id");

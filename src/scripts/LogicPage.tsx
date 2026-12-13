@@ -285,7 +285,7 @@ export default function LogicPage() {
       if (definition.columns?.some((candidate: any) => candidate.name === column && candidate.child_reference)) {
         throw new Error(tr("msg-choose-a-target-column"));
       }
-      const expanded = await scriptsApi.expandLogicReferences(source, parts.table);
+      const expanded = await scriptsApi.expandLogicReferences(source);
       if (!isCurrent()) return;
       const expandedIssue = obviousSteelIssue(expanded);
       if (expandedIssue) throw new Error(expandedIssue);
