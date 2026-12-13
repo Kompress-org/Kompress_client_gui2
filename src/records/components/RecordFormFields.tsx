@@ -26,12 +26,13 @@ import {
   pinnedLinkGroups,
   type AccountingPeriodSummary,
   type ConversionEvidenceInfo,
+  type EffectivePinnedLinkField,
   type TargetTableFormatter,
+  type UiHelperOwnColumn,
 } from "@/records/lib/linkedRowInfo";
 import type { NewerLinkedValues } from "@/records/lib/linkVersions";
 import { isNumberDataType, mobileInputProps } from "@/records/lib/mobileInput";
 import { hiddenPhoneExtension } from "@/records/lib/phoneExtension";
-import type { PinnedLinkField } from "@/records/lib/recordViewPreference";
 import { recordCanvasSegments, type FieldView } from "@/records/lib/recordEditorHelpers";
 import { semanticKindFor } from "@/records/lib/semantics";
 import type { FormStateShape } from "@/records/lib/state";
@@ -681,7 +682,8 @@ export type RecordFieldDetailsProps = {
   onResetOverride: (index: number) => void;
   onSetFieldInfo: (index: number | null) => void;
   onSelectFieldByKey: (dataKey: string) => void;
-  pinnedLinkFields: readonly PinnedLinkField[];
+  pinnedLinkFields: readonly EffectivePinnedLinkField[];
+  uiHelperOwnColumns?: readonly UiHelperOwnColumn[];
   onTogglePinnedLinkField: (linkColumn: string, sourceColumn: string) => void;
   targetFormatter: TargetTableFormatter;
   accountingPeriod?: AccountingPeriodSummary | null;
@@ -710,6 +712,7 @@ export function RecordFieldDetails({
   onSetFieldInfo,
   onSelectFieldByKey,
   pinnedLinkFields,
+  uiHelperOwnColumns,
   onTogglePinnedLinkField,
   targetFormatter,
   accountingPeriod,
@@ -734,6 +737,24 @@ export function RecordFieldDetails({
     () => (!isPhone && pinnedLinkFields.length > 0 ? pinnedLinkGroups(form, pinnedLinkFields, targetFormatter, fieldLinkDisplayByKey) : []),
     [isPhone, form, pinnedLinkFields, targetFormatter, fieldLinkDisplayByKey],
   );
+  const pinnedOwnColumns = useMemo(() => {
+    if (isPhone || !uiHelperOwnColumns?.length) return [];
+    return uiHelperOwnColumns.flatMap((item) => {
+      const view = fieldViews.find((f) => f.def.dataKey === item.column);
+      if (view) {
+        const display = view.linkDisplay || view.displayValue || view.value;
+        return [{ column: item.column, label: item.label || view.def.originalDisplayName, value: display, clickable: true }];
+      }
+      const hiddenIndex = form.fields.findIndex((f) => f.dataKey === item.column);
+      if (hiddenIndex < 0) return [];
+      const def = form.fields[hiddenIndex];
+      const raw = form.values[hiddenIndex] ?? "";
+      const display = raw && targetFormatter.formatField
+        ? targetFormatter.formatField(form.tableName, def.dataKey, raw)
+        : raw;
+      return [{ column: item.column, label: item.label || def.originalDisplayName, value: display, clickable: false }];
+    });
+  }, [isPhone, uiHelperOwnColumns, fieldViews, form, targetFormatter]);
   const activePeriod = activeField
     ? accountingPeriodForField(form.tableName, activeField.def.dataKey, activeField.value, accountingDateColumn, accountingPeriod)
     : null;
@@ -741,13 +762,14 @@ export function RecordFieldDetails({
   const infoField = isPhone && fieldInfo !== null ? fieldViews[fieldInfo] : undefined;
   const infoOverride = infoField && form.scriptOverrides?.[infoField.def.dataKey];
   const infoNewerLinkColumn = infoField && (infoField.def.isLink ? infoField.def.dataKey : linkedFieldSource(infoField.def)?.linkColumn);
+  const hasPinnedStrip = pinnedGroups.length > 0 || pinnedOwnColumns.length > 0;
 
   return (
     <>
-      {activeField && !isPhone && (activeSummary || activeDiagnostic || pinnedGroups.length > 0) && (
+      {activeField && !isPhone && (activeSummary || activeDiagnostic || hasPinnedStrip) && (
         <div className="record-field-hint">
           {activeDiagnostic && <div className="record-field-diagnostic" data-level={activeField.diagnosticLevel} role="status">{activeDiagnostic}</div>}
-          {pinnedGroups.length > 0 && (
+          {hasPinnedStrip && (
             <div className="record-pinned-strip">
               {pinnedGroups.map((group) => (
                 <span key={group.linkColumn} className="inline-flex min-w-0 items-center gap-2">
@@ -763,21 +785,39 @@ export function RecordFieldDetails({
                   </button>
                   {group.entries.map((entry) => (
                     <span key={entry.sourceColumn} className="inline-flex shrink-0 items-center gap-1">
-                      <span className="text-muted-foreground">{entry.sourceColumn}</span>
+                      <span className="text-muted-foreground">{entry.label || entry.sourceColumn}</span>
                       <span className={`font-mono ${entry.changed ? "text-warning-text" : entry.loading ? "text-muted-foreground" : "text-foreground"}`}>
                         {entry.value || "—"}
                       </span>
-                      <button
-                        type="button"
-                        className="inline-flex size-4 items-center justify-center rounded text-muted-foreground opacity-60 hover:bg-background hover:text-foreground hover:opacity-100"
-                        aria-label={tr("data-menu-unpin-field", { column: entry.sourceColumn })}
-                        title={tr("data-menu-unpin-field", { column: entry.sourceColumn })}
-                        onClick={() => onTogglePinnedLinkField(group.linkColumn, entry.sourceColumn)}
-                      >
-                        <PinOff className="size-2.5" aria-hidden />
-                      </button>
+                      {!entry.locked && (
+                        <button
+                          type="button"
+                          className="inline-flex size-4 items-center justify-center rounded text-muted-foreground opacity-60 hover:bg-background hover:text-foreground hover:opacity-100"
+                          aria-label={tr("data-menu-unpin-field", { column: entry.label || entry.sourceColumn })}
+                          title={tr("data-menu-unpin-field", { column: entry.label || entry.sourceColumn })}
+                          onClick={() => onTogglePinnedLinkField(group.linkColumn, entry.sourceColumn)}
+                        >
+                          <PinOff className="size-2.5" aria-hidden />
+                        </button>
+                      )}
                     </span>
                   ))}
+                </span>
+              ))}
+              {pinnedOwnColumns.map((item) => (
+                <span key={`own:${item.column}`} className="inline-flex shrink-0 items-center gap-1">
+                  {item.clickable ? (
+                    <button
+                      type="button"
+                      className="text-muted-foreground hover:text-foreground"
+                      onClick={() => onSelectFieldByKey(item.column)}
+                    >
+                      {item.label}
+                    </button>
+                  ) : (
+                    <span className="text-muted-foreground">{item.label}</span>
+                  )}
+                  <span className="font-mono text-foreground">{item.value || "—"}</span>
                 </span>
               ))}
             </div>

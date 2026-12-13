@@ -28,5 +28,9 @@ export function useRecordFormatting(profile: string) {
     return parts.length ? parts.join(" · ") : fallback;
   };
   const columns = (table: string) => tables.find((item) => item.name === table)?.columns?.map((column) => column.name) ?? [];
-  return { field, label, labelParts, displayColumns, columns };
+  const uiHelper = (table: string) => {
+    const found = tables.find((item) => item.name === table);
+    return found?.ui_helper ?? found?.uiHelper;
+  };
+  return { field, label, labelParts, displayColumns, columns, uiHelper };
 }
