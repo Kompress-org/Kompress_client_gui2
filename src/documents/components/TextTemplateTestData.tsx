@@ -1,5 +1,6 @@
 import { useId, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import type { TextTemplateOutline } from "@/documents/api";
+import { linkedParentPath } from "@/documents/lib/invoiceHydration";
 import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -22,7 +23,10 @@ export function TextTemplateTestData(props: Props) {
   const id = useId();
   let sample: unknown = {};
   try { if (props.outline.tags.length) sample = JSON.parse(props.sampleJson); } catch { /* No sample yet. */ }
-  const linkedParents = new Set(props.outline.tags.filter((tag) => tag.link).map((tag) => tag.path.slice(0, -(tag.link!.column.length + 1))));
+  const linkedParents = new Set(props.outline.tags.flatMap((tag) => {
+    const parent = linkedParentPath(tag);
+    return parent === null ? [] : [parent];
+  }));
   const tables = [...new Set(props.outline.tags.flatMap((tag) => tag.link ? [tag.link.table] : []))];
   const fields = (value: unknown, path: string, schema: string, label = ""): Array<{ path: string; label: string; value: string }> => {
     if (linkedParents.has(schema)) return [];

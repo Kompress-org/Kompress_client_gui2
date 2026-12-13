@@ -12,6 +12,12 @@ export function pathSegments(fieldPath: string): string[] {
   return segments;
 }
 
+export function linkedParentPath(tag: { path: string; link: { column: string } | null }): string | null {
+  if (!tag.link) return null;
+  const suffix = `.${tag.link.column}`;
+  return tag.path.endsWith(suffix) ? tag.path.slice(0, -suffix.length) : null;
+}
+
 export type InvoiceCollectionScope = {
   collectionPath: string;
   collectionKey: string;
