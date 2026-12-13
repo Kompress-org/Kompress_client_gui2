@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Code2, Copy, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Eye, Plus, Save, Trash2 } from "lucide-react";
+import type { CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import { translate as tr, translateError } from "@/i18n";
 import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { SteelEditor } from "@/scripts/components/SteelEditor";
+import { requestInteractionDialog } from "@/shared/utils/confirmService";
 import { Button } from "@/shared/ui/button";
 import { Badge } from "@/shared/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -15,38 +17,29 @@ import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Switch } from "@/shared/ui/switch";
+import { Textarea } from "@/shared/ui/textarea";
 import { CatalogFeature, supportsCatalogFeature } from "@/shared/utils/protocolEnums";
 import { tablesApi } from "@/tables/api";
 import { editableTableColumns, tableParts } from "@/tables/lib/tableColumns";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { useWorkspace } from "@/workspace/store";
 import { interactionsApi } from "./api";
-import { ConditionGroupEditor, createDefaultClause } from "./ConditionGroupEditor";
-import { DialogEditor } from "./DialogEditor";
-import { createInteractionSteelCompletionSource } from "./interactionSteelCompletions";
 import {
-  INTERACTION_SAVE_SCOPES,
-  INTERACTION_TRIGGER_EVENTS,
-  ruleDialogs,
+  DIALOG_TONES,
+  type DialogTone,
   type InteractionColumn,
-  type InteractionDialog,
-  type InteractionSaveScope,
-  type InteractionTriggerEvent,
   type TableInteractionRule,
 } from "./types";
 
-const EVENT_LABEL_KEY: Record<InteractionTriggerEvent, string> = {
-  before_save: "interactions-event-before-save",
-  before_delete: "interactions-event-before-delete",
+const TONE_LABEL_KEY: Record<DialogTone, string> = {
+  info: "interactions-tone-info",
+  warning: "interactions-tone-warning",
+  danger: "interactions-tone-danger",
 };
 
-const SCOPE_LABEL_KEY: Record<InteractionSaveScope, string> = {
-  both: "interactions-scope-both",
-  create: "interactions-scope-create",
-  update: "interactions-scope-update",
-};
+const NO_FOCUS = "__none__";
 
-function uniqueId(base: string, taken: ReadonlySet<string>): string {
+function uniqueName(base: string, taken: ReadonlySet<string>): string {
   if (!taken.has(base)) return base;
   let n = 2;
   while (taken.has(`${base}-${n}`)) n += 1;
@@ -61,46 +54,46 @@ function columnsFromStructure(structure: any, details: any, tableName: string): 
   }));
 }
 
+function steelString(text: string): string {
+  return JSON.stringify(text);
+}
+
+function defaultConditionFor(columns: readonly InteractionColumn[]): string {
+  const first = columns[0];
+  if (!first) return "#true";
+  if (first.field_type === "money" && first.currency) {
+    return `(or (blank? ${steelString(first.name)}) (money-eq @${first.name} (money-new ${steelString(first.currency)} 0)))`;
+  }
+  if (first.field_type === "numeric" || first.field_type === "int" || first.field_type === "bigint") {
+    return `(or (blank? ${steelString(first.name)}) (decimal-eq @${first.name} (decimal "0")))`;
+  }
+  return `(blank? ${steelString(first.name)})`;
+}
+
 function createNewRule(existing: readonly TableInteractionRule[], columns: readonly InteractionColumn[]): TableInteractionRule {
-  const ruleNames = new Set(existing.map((rule) => rule.name));
-  const dialogIds = new Set(existing.flatMap((rule) => ruleDialogs(rule).map((dialog) => dialog.id)));
-  const name = uniqueId("rule", ruleNames);
-  const dialogId = uniqueId("confirm-dialog", dialogIds);
-  const firstColumn = columns[0]?.name ?? "";
+  const names = new Set(existing.map((rule) => rule.name));
+  const firstColumn = columns[0]?.name;
   return {
-    name,
+    name: uniqueName("rule", names),
     description: "",
     enabled: true,
     position: existing.length,
-    event: "before_save",
-    save_scope: "both",
     only_when_changed_columns: [],
-    condition: {
-      kind: "simple",
-      combinator: "any",
-      items: [createDefaultClause(columns)],
-    },
-    dialog: {
-      id: dialogId,
-      title: tr("interactions-default-dialog-title"),
-      body: "",
-      tone: "warning",
-      buttons: [
-        {
-          id: "proceed",
-          label: tr("interactions-default-proceed-label"),
-          variant: "default",
-          continuation: { kind: "proceed" },
-        },
-        {
-          id: "cancel",
-          label: tr("common-cancel"),
-          variant: "outline",
-          continuation: firstColumn ? { kind: "cancel", focus_column: firstColumn } : { kind: "cancel" },
-        },
-      ],
-    },
-    extra_dialogs: [],
+    condition_script: defaultConditionFor(columns),
+    title: tr("interactions-default-dialog-title"),
+    body: "",
+    tone: "warning",
+    ...(firstColumn ? { focus_column: firstColumn } : {}),
+  };
+}
+
+function blankCompletionSource(context: CompletionContext): CompletionResult | null {
+  const word = context.matchBefore(/[A-Za-z_][A-Za-z0-9_?!-]*/);
+  if (!word || (word.from === word.to && !context.explicit)) return null;
+  if (!"blank?".startsWith(word.text.toLowerCase())) return null;
+  return {
+    from: word.from,
+    options: [{ label: "blank?", type: "function", detail: '(blank? "Column") -> bool' }],
   };
 }
 
@@ -115,7 +108,6 @@ export default function InteractionsPage() {
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [converting, setConverting] = useState(false);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const loadSeq = useRef(0);
@@ -182,21 +174,10 @@ export default function InteractionsPage() {
     void loadTableData();
   }, [loadTableData]);
 
-  const allDialogIds = useMemo(
-    () => rules.flatMap((rule) => ruleDialogs(rule).map((dialog) => dialog.id)).filter(Boolean),
-    [rules],
-  );
   const steelColumns = useMemo(
     () => columns.map((column) => ({ name: column.name, type: column.field_type })),
     [columns],
   );
-  const steelContextRef = useRef({ columns: columns.map((column) => column.name), dialogIds: allDialogIds });
-  steelContextRef.current = { columns: columns.map((column) => column.name), dialogIds: allDialogIds };
-  const interactionCompletions = useMemo(
-    () => createInteractionSteelCompletionSource(() => steelContextRef.current),
-    [],
-  );
-
   const selectedRule = selectedIndex >= 0 && selectedIndex < rules.length ? rules[selectedIndex] : null;
   const tableShortName = tableParts(selectedTable)?.table ?? "";
 
@@ -223,57 +204,31 @@ export default function InteractionsPage() {
   function duplicateRule(index: number) {
     const source = rules[index];
     if (!source) return;
-    const ruleNames = new Set(rules.map((rule) => rule.name));
-    const dialogIds = new Set(allDialogIds);
-    const idMap = new Map<string, string>();
-    const cloneDialog = (dialog: InteractionDialog): InteractionDialog => {
-      const id = uniqueId(dialog.id || "dialog", dialogIds);
-      dialogIds.add(id);
-      if (dialog.id) idMap.set(dialog.id, id);
-      return { ...structuredClone(dialog), id };
-    };
-    const remapDialogTargets = (dialog: InteractionDialog): InteractionDialog => ({
-      ...dialog,
-      buttons: dialog.buttons.map((button) => (
-        button.continuation.kind === "open_dialog" && idMap.has(button.continuation.dialog_id)
-          ? { ...button, continuation: { kind: "open_dialog", dialog_id: idMap.get(button.continuation.dialog_id)! } }
-          : button
-      )),
-    });
-    const clonedPrimary = cloneDialog(source.dialog);
-    const clonedExtras = (source.extra_dialogs ?? []).map(cloneDialog);
-    const copy: TableInteractionRule = {
+    const names = new Set(rules.map((rule) => rule.name));
+    const clone: TableInteractionRule = {
       ...structuredClone(source),
-      name: uniqueId(`${source.name}-copy`, ruleNames),
+      name: uniqueName(`${source.name || "rule"}-copy`, names),
       position: rules.length,
-      dialog: remapDialogTargets(clonedPrimary),
-      extra_dialogs: clonedExtras.map(remapDialogTargets),
     };
-    setRules((current) => [...current, copy]);
+    setRules((current) => [...current, clone]);
     setSelectedIndex(rules.length);
     setOk("");
   }
 
   function removeRule(index: number) {
-    setRules((current) => current.filter((_, idx) => idx !== index));
-    setSelectedIndex((current) => {
-      const remaining = rules.length - 1;
-      if (remaining <= 0) return -1;
-      return Math.min(current, remaining - 1);
-    });
+    const next = rules.filter((_, idx) => idx !== index).map((rule, idx) => ({ ...rule, position: idx }));
+    setRules(next);
+    setSelectedIndex(next.length === 0 ? -1 : Math.min(index, next.length - 1));
     setOk("");
   }
 
   function moveRule(index: number, direction: -1 | 1) {
     const target = index + direction;
     if (target < 0 || target >= rules.length) return;
-    setRules((current) => {
-      const next = [...current];
-      [next[index], next[target]] = [next[target], next[index]];
-      return next.map((rule, position) => ({ ...rule, position }));
-    });
-    if (selectedIndex === index) setSelectedIndex(target);
-    else if (selectedIndex === target) setSelectedIndex(index);
+    const next = [...rules];
+    [next[index], next[target]] = [next[target], next[index]];
+    setRules(next.map((rule, idx) => ({ ...rule, position: idx })));
+    setSelectedIndex(target);
     setOk("");
   }
 
@@ -284,77 +239,46 @@ export default function InteractionsPage() {
     updateSelectedRule({ only_when_changed_columns: next });
   }
 
-  function switchConditionMode(mode: "simple" | "steel") {
-    if (!selectedRule || selectedRule.condition.kind === mode) return;
-    if (mode === "simple") {
-      updateSelectedRule({
-        condition: { kind: "simple", combinator: "any", items: [createDefaultClause(columns)] },
-      });
-    } else {
-      updateSelectedRule({
-        condition: { kind: "steel", script: columns[0] ? `(blank? "${columns[0].name}")` : "#true" },
-      });
-    }
-  }
-
-  async function convertToSteel() {
-    if (!selectedRule || selectedRule.condition.kind !== "simple" || !tableShortName) return;
-    setConverting(true);
-    setError("");
-    try {
-      const script = await interactionsApi.convertConditionToSteel(
-        tableShortName,
-        { combinator: selectedRule.condition.combinator, items: selectedRule.condition.items },
-        columns,
-      );
-      updateSelectedRule({ condition: { kind: "steel", script } });
-    } catch (err) {
-      setError(translateError(err));
-    } finally {
-      setConverting(false);
-    }
-  }
-
-  function addExtraDialog() {
+  function insertPlaceholder(column: string) {
     if (!selectedRule) return;
-    const taken = new Set(allDialogIds);
-    const id = uniqueId("follow-up", taken);
-    const extra: InteractionDialog = {
-      id,
-      title: tr("interactions-default-dialog-title"),
-      body: "",
-      tone: "info",
-      buttons: [
-        { id: "ok", label: tr("interactions-default-proceed-label"), variant: "default", continuation: { kind: "proceed" } },
-      ],
-    };
-    updateSelectedRule({ extra_dialogs: [...(selectedRule.extra_dialogs ?? []), extra] });
+    const token = `{${column}}`;
+    updateSelectedRule({ body: selectedRule.body ? `${selectedRule.body} ${token}` : token });
   }
 
-  async function saveAll() {
-    const dot = selectedTable.indexOf(".");
-    if (dot === -1 || !session?.isCurrent()) {
-      setError(tr("msg-choose-a-table"));
-      return;
-    }
-    const profile = selectedTable.slice(0, dot);
-    const table = selectedTable.slice(dot + 1);
-    const normalized: TableInteractionRule[] = rules.map((rule, position) => ({
-      ...rule,
-      position,
-      save_scope: rule.event === "before_delete" ? "both" : rule.save_scope,
-      only_when_changed_columns: rule.event === "before_delete" ? [] : (rule.only_when_changed_columns ?? []),
-      extra_dialogs: rule.extra_dialogs ?? [],
-    }));
-    setSaving(true);
+  async function previewSelectedRule() {
+    if (!selectedRule) return;
+    await requestInteractionDialog({
+      title: selectedRule.title || tr("interactions-preview-untitled"),
+      body: selectedRule.body,
+      tone: selectedRule.tone,
+      buttons: [
+        { id: "cancel", label: tr("common-cancel"), variant: "outline" },
+        {
+          id: "proceed",
+          label: tr("interactions-default-proceed-label"),
+          variant: selectedRule.tone === "danger" ? "destructive" : "default",
+        },
+      ],
+    });
+  }
+
+  async function saveRules() {
+    const parts = tableParts(selectedTable);
+    if (!parts) return;
     setError("");
     setOk("");
+    const normalized = rules.map((rule, index) => ({
+      ...rule,
+      position: index,
+      only_when_changed_columns: (rule.only_when_changed_columns ?? []).filter(Boolean),
+      focus_column: rule.focus_column || undefined,
+    }));
+    setSaving(true);
     try {
-      await interactionsApi.validateTableInteractionRules(table, normalized, columns);
-      const res = await interactionsApi.setTableInteractions(profile, table, normalized, rowVersion);
-      setRowVersion(res.row_version);
+      await interactionsApi.validateTableInteractionRules(parts.table, normalized, columns);
+      const saved = await interactionsApi.setTableInteractions(parts.profile, parts.table, normalized, rowVersion);
       setRules(normalized);
-      useWorkspace.getState().bumpSchemaRevision();
+      setRowVersion(saved.row_version);
       setOk(tr("interactions-saved"));
     } catch (err) {
       setError(translateError(err));
@@ -364,294 +288,225 @@ export default function InteractionsPage() {
   }
 
   return (
-    <PageLayout>
+    <PageLayout maxWidth="wide">
       <PageHeaderRow>
-        <PageHeader title={tr("nav-interactions")} description={tr("interactions-subtitle")} />
+        <PageHeader title={tr("nav-interactions")} subtitle={tr("interactions-subtitle")} />
         <div className="flex flex-wrap items-center gap-2">
           <Select value={selectedTable} onValueChange={handleSelectTable}>
-            <SelectTrigger className="w-60">
-              <SelectValue placeholder={tr("msg-choose-a-table")} />
+            <SelectTrigger className="w-[260px]">
+              <SelectValue placeholder={tr("logic-choose-table")} />
             </SelectTrigger>
             <SelectContent>
-              {availableTables.map((entry) => (
-                <SelectItem key={entry} value={entry}>{entry}</SelectItem>
+              {availableTables.map((item) => (
+                <SelectItem key={item} value={item}>{item}</SelectItem>
               ))}
             </SelectContent>
           </Select>
-          <RefreshButton
-            label={tr("gui-refresh-table")}
-            loading={busy}
-            disabled={!selectedTable || saving}
-            onRefresh={() => loadTableData(true)}
-          />
-          <Button type="button" onClick={() => void saveAll()} disabled={!selectedTable || busy || saving}>
-            <Save className="mr-1.5 h-4 w-4" />
+          <RefreshButton onClick={() => void loadTableData(true)} spinning={busy} />
+          <Button type="button" onClick={() => void saveRules()} disabled={!selectedTable || busy || saving}>
+            <Save className="mr-1.5 size-4" />
             {saving ? tr("interactions-saving") : tr("interactions-save")}
           </Button>
         </div>
       </PageHeaderRow>
 
       {error && <ErrorAlert>{error}</ErrorAlert>}
-      {ok && <FeedbackAlert tone="success">{ok}</FeedbackAlert>}
+      {ok && <FeedbackAlert variant="success">{ok}</FeedbackAlert>}
 
       {!selectedTable ? (
-        <FeedbackAlert tone="info">{tr("interactions-choose-table-hint")}</FeedbackAlert>
+        <Card>
+          <CardContent className="py-8 text-center text-sm text-muted-foreground">
+            {tr("interactions-choose-table-hint")}
+          </CardContent>
+        </Card>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+        <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
+          <Card className="h-fit">
+            <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
               <CardTitle className="text-base">{tr("interactions-rules-list")}</CardTitle>
-              <Button type="button" size="sm" variant="outline" onClick={addRule} disabled={busy}>
-                <Plus className="mr-1 h-3.5 w-3.5" />
+              <Button type="button" size="sm" variant="outline" onClick={addRule}>
+                <Plus className="mr-1 size-3.5" />
                 {tr("interactions-add-rule")}
               </Button>
             </CardHeader>
-            <CardContent className="space-y-2">
+            <CardContent className="space-y-1.5">
               {rules.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{tr("interactions-no-rules")}</p>
+                <p className="py-4 text-center text-xs text-muted-foreground">{tr("interactions-no-rules")}</p>
               ) : (
                 rules.map((rule, index) => (
                   <div
-                    key={index}
-                    className={`rounded-md border p-2.5 transition-colors ${selectedIndex === index ? "border-primary bg-accent/40" : "hover:bg-muted/40"}`}
+                    key={`${rule.name}-${index}`}
+                    className={`flex items-center gap-1 rounded-md border px-2 py-1.5 text-sm ${
+                      index === selectedIndex ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40"
+                    }`}
                   >
                     <button
                       type="button"
-                      className="w-full text-left"
+                      className="min-w-0 flex-1 text-left"
                       onClick={() => setSelectedIndex(index)}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-medium text-sm">{rule.name || tr("interactions-unnamed-rule")}</span>
-                        <Badge variant={rule.enabled ? "secondary" : "outline"}>
-                          {tr(EVENT_LABEL_KEY[rule.event])}
-                        </Badge>
+                      <div className="truncate font-medium">{rule.name || tr("interactions-unnamed-rule")}</div>
+                      <div className="mt-0.5 flex flex-wrap gap-1">
+                        <Badge variant="outline" className="text-[10px]">{tr(TONE_LABEL_KEY[rule.tone])}</Badge>
+                        {!rule.enabled && (
+                          <Badge variant="secondary" className="text-[10px]">{tr("common-disabled")}</Badge>
+                        )}
                       </div>
-                      {rule.description && (
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground">{rule.description}</p>
-                      )}
                     </button>
-                    <div className="mt-2 flex items-center justify-between gap-1 border-t pt-1.5">
-                      <Switch
-                        checked={rule.enabled}
-                        onCheckedChange={(enabled) => setRules((current) => current.map((item, idx) => (idx === index ? { ...item, enabled } : item)))}
-                        aria-label={tr("interactions-rule-enabled")}
-                      />
-                      <div className="flex items-center gap-0.5">
-                        <Button type="button" size="icon" variant="ghost" className="h-7 w-7" disabled={index === 0} onClick={() => moveRule(index, -1)} aria-label={tr("interactions-move-up")}>
-                          <ArrowUp className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button type="button" size="icon" variant="ghost" className="h-7 w-7" disabled={index === rules.length - 1} onClick={() => moveRule(index, 1)} aria-label={tr("interactions-move-down")}>
-                          <ArrowDown className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={() => duplicateRule(index)} aria-label={tr("interactions-duplicate-rule")}>
-                          <Copy className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={() => removeRule(index)} aria-label={tr("common-remove")}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </div>
+                    <Button type="button" size="icon" variant="ghost" className="size-7" onClick={() => moveRule(index, -1)} disabled={index === 0} title={tr("interactions-move-up")}>
+                      <ArrowUp className="size-3.5" />
+                    </Button>
+                    <Button type="button" size="icon" variant="ghost" className="size-7" onClick={() => moveRule(index, 1)} disabled={index === rules.length - 1} title={tr("interactions-move-down")}>
+                      <ArrowDown className="size-3.5" />
+                    </Button>
+                    <Button type="button" size="icon" variant="ghost" className="size-7" onClick={() => duplicateRule(index)} title={tr("interactions-duplicate-rule")}>
+                      <Copy className="size-3.5" />
+                    </Button>
+                    <Button type="button" size="icon" variant="ghost" className="size-7" onClick={() => removeRule(index)} title={tr("common-delete")}>
+                      <Trash2 className="size-3.5" />
+                    </Button>
                   </div>
                 ))
               )}
             </CardContent>
           </Card>
 
-          {selectedRule ? (
-            <div className="space-y-4">
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base">{tr("interactions-trigger-section")}</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label>{tr("interactions-rule-name")}</Label>
-                      <Input
-                        value={selectedRule.name}
-                        onChange={(event) => updateSelectedRule({ name: event.target.value })}
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label>{tr("interactions-rule-description")}</Label>
-                      <Input
-                        value={selectedRule.description}
-                        onChange={(event) => updateSelectedRule({ description: event.target.value })}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label>{tr("interactions-trigger-event")}</Label>
-                      <Select
-                        value={selectedRule.event}
-                        onValueChange={(event) => {
-                          const nextEvent = event as InteractionTriggerEvent;
-                          updateSelectedRule({
-                            event: nextEvent,
-                            ...(nextEvent === "before_delete" ? { save_scope: "both", only_when_changed_columns: [] } : {}),
-                          });
-                        }}
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {INTERACTION_TRIGGER_EVENTS.map((event) => (
-                            <SelectItem key={event} value={event}>{tr(EVENT_LABEL_KEY[event])}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    {selectedRule.event === "before_save" && (
-                      <div className="space-y-1.5">
-                        <Label>{tr("interactions-save-scope")}</Label>
-                        <Select
-                          value={selectedRule.save_scope}
-                          onValueChange={(save_scope) => updateSelectedRule({ save_scope: save_scope as InteractionSaveScope })}
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {INTERACTION_SAVE_SCOPES.map((scope) => (
-                              <SelectItem key={scope} value={scope}>{tr(SCOPE_LABEL_KEY[scope])}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    )}
-                  </div>
-
-                  {selectedRule.event === "before_save" && columns.length > 0 && (
-                    <div className="space-y-1.5">
-                      <Label>{tr("interactions-only-when-changed")}</Label>
-                      <p className="text-xs text-muted-foreground">{tr("interactions-only-when-changed-hint")}</p>
-                      <div className="flex flex-wrap gap-3 pt-1">
-                        {columns.map((column) => {
-                          const checked = (selectedRule.only_when_changed_columns ?? []).includes(column.name);
-                          return (
-                            <label key={column.name} className="flex cursor-pointer items-center gap-1.5 text-sm">
-                              <Checkbox checked={checked} onCheckedChange={() => toggleChangedColumn(column.name)} />
-                              <span>{column.name}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
-                  <CardTitle className="text-base">{tr("interactions-condition-section")}</CardTitle>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={selectedRule.condition.kind === "simple" ? "default" : "outline"}
-                      onClick={() => switchConditionMode("simple")}
-                    >
-                      {tr("interactions-mode-no-code")}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={selectedRule.condition.kind === "steel" ? "default" : "outline"}
-                      onClick={() => switchConditionMode("steel")}
-                    >
-                      {tr("interactions-mode-steel")}
-                    </Button>
-                    {selectedRule.condition.kind === "simple" && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={converting}
-                        onClick={() => void convertToSteel()}
-                      >
-                        <Code2 className="mr-1.5 h-3.5 w-3.5" />
-                        {tr("interactions-convert-to-steel")}
-                      </Button>
-                    )}
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  {selectedRule.condition.kind === "simple" ? (
-                    <ConditionGroupEditor
-                      group={{ combinator: selectedRule.condition.combinator, items: selectedRule.condition.items }}
-                      columns={columns}
-                      onChange={(nextGroup) => updateSelectedRule({ condition: { kind: "simple", ...nextGroup } })}
-                    />
-                  ) : (
-                    <div className="space-y-2">
-                      <SteelEditor
-                        compact
-                        label={null}
-                        value={selectedRule.condition.script}
-                        onChange={(script) => updateSelectedRule({ condition: { kind: "steel", script } })}
-                        columns={steelColumns}
-                        currentTable={tableShortName}
-                        extraCompletions={interactionCompletions}
-                      />
-                      <p className="text-xs text-muted-foreground">{tr("interactions-steel-condition-hint")}</p>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base">{tr("interactions-dialog-section")}</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <DialogEditor
-                    dialog={selectedRule.dialog}
-                    tableName={tableShortName}
-                    columns={columns}
-                    allDialogIds={allDialogIds}
-                    onChange={(dialog) => updateSelectedRule({ dialog })}
-                  />
-
-                  <div className="space-y-3 border-t pt-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
-                        <h4 className="text-sm font-medium">{tr("interactions-extra-dialogs")}</h4>
-                        <Hint id="interactions-extra-dialogs-hint" />
-                      </div>
-                      <Button type="button" size="sm" variant="outline" onClick={addExtraDialog}>
-                        <Plus className="mr-1 h-3.5 w-3.5" />
-                        {tr("interactions-add-extra-dialog")}
-                      </Button>
-                    </div>
-                    {(selectedRule.extra_dialogs ?? []).map((extraDialog, extraIndex) => (
-                      <DialogEditor
-                        key={extraIndex}
-                        dialog={extraDialog}
-                        tableName={tableShortName}
-                        columns={columns}
-                        allDialogIds={allDialogIds}
-                        onChange={(nextDialog) => updateSelectedRule({
-                          extra_dialogs: (selectedRule.extra_dialogs ?? []).map((item, idx) => (idx === extraIndex ? nextDialog : item)),
-                        })}
-                        onRemove={() => updateSelectedRule({
-                          extra_dialogs: (selectedRule.extra_dialogs ?? []).filter((_, idx) => idx !== extraIndex),
-                        })}
-                      />
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          ) : (
+          {!selectedRule ? (
             <Card>
               <CardContent className="py-10 text-center text-sm text-muted-foreground">
                 {tr("interactions-select-or-add")}
               </CardContent>
             </Card>
+          ) : (
+            <div className="space-y-4">
+              <Card>
+                <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
+                  <CardTitle className="text-base">{tr("interactions-trigger-section")}</CardTitle>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Switch checked={selectedRule.enabled} onCheckedChange={(checked) => updateSelectedRule({ enabled: checked })} />
+                    <span>{tr("interactions-rule-enabled")}</span>
+                  </label>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div className="space-y-1">
+                      <Label>{tr("interactions-rule-name")}</Label>
+                      <Input value={selectedRule.name} onChange={(e) => updateSelectedRule({ name: e.target.value })} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label>{tr("interactions-rule-description")}</Label>
+                      <Input value={selectedRule.description} onChange={(e) => updateSelectedRule({ description: e.target.value })} />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>{tr("interactions-only-when-changed")}</Label>
+                    <Hint>{tr("interactions-only-when-changed-hint")}</Hint>
+                    <div className="flex flex-wrap gap-3 pt-1">
+                      {columns.map((column) => {
+                        const checked = (selectedRule.only_when_changed_columns ?? []).includes(column.name);
+                        return (
+                          <label key={column.name} className="flex items-center gap-1.5 text-xs">
+                            <Checkbox checked={checked} onCheckedChange={() => toggleChangedColumn(column.name)} />
+                            <span>{column.name}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base">{tr("interactions-condition-section")}</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  <SteelEditor
+                    value={selectedRule.condition_script}
+                    onChange={(condition_script) => updateSelectedRule({ condition_script })}
+                    columns={steelColumns}
+                    currentTable={tableShortName}
+                    extraCompletions={blankCompletionSource}
+                    compact
+                  />
+                  <Hint>{tr("interactions-steel-condition-hint")}</Hint>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
+                  <CardTitle className="text-base">{tr("interactions-dialog-section")}</CardTitle>
+                  <Button type="button" size="sm" variant="outline" onClick={() => void previewSelectedRule()}>
+                    <Eye className="mr-1.5 size-3.5" />
+                    {tr("interactions-preview")}
+                  </Button>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div className="space-y-1">
+                      <Label>{tr("interactions-dialog-tone")}</Label>
+                      <Select value={selectedRule.tone} onValueChange={(tone) => updateSelectedRule({ tone: tone as DialogTone })}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {DIALOG_TONES.map((tone) => (
+                            <SelectItem key={tone} value={tone}>{tr(TONE_LABEL_KEY[tone])}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1">
+                      <Label>{tr("interactions-focus-column")}</Label>
+                      <Select
+                        value={selectedRule.focus_column ?? NO_FOCUS}
+                        onValueChange={(value) => updateSelectedRule({ focus_column: value === NO_FOCUS ? undefined : value })}
+                      >
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NO_FOCUS}>{tr("interactions-focus-none")}</SelectItem>
+                          {columns.map((column) => (
+                            <SelectItem key={column.name} value={column.name}>{column.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <Label>{tr("interactions-dialog-title")}</Label>
+                    <Input
+                      value={selectedRule.title}
+                      onChange={(e) => updateSelectedRule({ title: e.target.value })}
+                      placeholder={tr("interactions-dialog-title-placeholder")}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>{tr("interactions-dialog-body")}</Label>
+                    <Textarea
+                      rows={3}
+                      value={selectedRule.body}
+                      onChange={(e) => updateSelectedRule({ body: e.target.value })}
+                      placeholder={tr("interactions-dialog-body-placeholder")}
+                    />
+                  </div>
+                  {columns.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs text-muted-foreground">{tr("interactions-insert-placeholder")}</span>
+                      {columns.map((column) => (
+                        <Button
+                          key={column.name}
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          className="h-6 px-2 text-xs"
+                          onClick={() => insertPlaceholder(column.name)}
+                        >
+                          {`{${column.name}}`}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           )}
         </div>
       )}

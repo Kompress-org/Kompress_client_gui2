@@ -89,7 +89,7 @@ function TableDefinition({ table }: { table: any }) {
           {table.interactions.map((rule: any, index: number) => (
             <li key={index}>
               <span className="font-medium">{rule.name}</span>
-              {rule.dialog?.title ? `: ${rule.dialog.title}` : ""}
+              {rule.title ? `: ${rule.title}` : ""}
             </li>
           ))}
         </ul>

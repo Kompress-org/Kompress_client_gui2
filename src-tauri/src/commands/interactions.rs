@@ -1,12 +1,9 @@
-//! Interactive dialogs and triggers: reading and storing a table's rules,
-//! stepping a save or delete through them, and the editor's helpers.
+//! Save warning rules: reading and storing a table's rules, evaluating them
+//! before saving a record, and validating them in the editor.
 
 use std::collections::HashMap;
 
-use common::interaction::{ConditionGroup, InteractionTriggerEvent, TableInteractionRule};
-use common::interaction_eval::{
-    InteractionEvalRequest, InteractionStepOutcome, PendingDialogChoice,
-};
+use common::interaction::{InteractionEvalRequest, TableInteractionRule, TriggeredWarning};
 use kompress_app::interactions::InteractionColumn;
 use serde::Serialize;
 use tauri::State;
@@ -76,45 +73,23 @@ pub async fn set_table_interactions(
 
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
-pub async fn step_table_interactions(
+pub async fn evaluate_table_warnings(
     rules: Vec<TableInteractionRule>,
     table_name: String,
-    event: InteractionTriggerEvent,
     is_new_row: bool,
     columns: Vec<InteractionColumn>,
     values: HashMap<String, String>,
     original_values: HashMap<String, String>,
-    completed_rules: Vec<String>,
-    choices: HashMap<String, String>,
-    pending_choice: Option<PendingDialogChoice>,
-) -> Result<InteractionStepOutcome, String> {
+) -> Result<Vec<TriggeredWarning>, String> {
     tokio::task::spawn_blocking(move || {
         let request = InteractionEvalRequest {
             table_name,
-            event,
             is_new_row,
             columns: kompress_app::interactions::column_metas(&columns)?,
             values,
             original_values,
-            completed_rules,
-            choices,
-            pending_choice,
         };
-        kompress_app::interactions::step_table_interactions(&rules, &request)
-    })
-    .await
-    .map_err(command_error)?
-    .map_err(command_error)
-}
-
-#[tauri::command]
-pub async fn convert_interaction_condition_to_steel(
-    table_name: String,
-    condition: ConditionGroup,
-    columns: Vec<InteractionColumn>,
-) -> Result<String, String> {
-    tokio::task::spawn_blocking(move || {
-        kompress_app::interactions::convert_condition_to_steel(&table_name, &condition, &columns)
+        kompress_app::interactions::evaluate_table_warnings(&rules, &request)
     })
     .await
     .map_err(command_error)?
