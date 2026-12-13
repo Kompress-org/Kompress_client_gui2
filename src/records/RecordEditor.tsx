@@ -114,10 +114,10 @@ import { buildRecordCommands } from "@/records/lib/recordCommands";
 import { duplicateRecordForm } from "@/records/lib/recordDuplicate";
 import { recordDisplayLabel } from "@/records/lib/recentRecords";
 import { useRecordLayout } from "@/records/lib/recordLayoutStore";
-import { dataMenuTableKey, type PinnedLinkField } from "@/records/lib/recordDataMenuPreference";
-import { conversionGroupForField, normalizeConversionEvidence, type AccountingPeriodMenuInfo, type ConversionEvidenceInfo } from "@/records/lib/dataMenu";
+import { useConversionProof } from "@/records/lib/useConversionProof";
+import type { AccountingPeriodSummary } from "@/records/lib/linkedRowInfo";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
-import { resolveInitialRecordView } from "@/records/lib/recordViewPreference";
+import { pinnedTableKey, resolveInitialRecordView, type PinnedLinkField } from "@/records/lib/recordViewPreference";
 import { RecordTitle, RecordTopBar, RecordViewSwitcher } from "@/records/components/RecordTopBar";
 import { RecordRowRail } from "@/records/components/RecordRowRail";
 import { RecordFilterFields } from "@/records/components/RecordFilterFields";
@@ -321,45 +321,21 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   const panelOpen = useRecordLayout((state) => state.inspectorOpen);
   const setPanelOpen = useRecordLayout((state) => state.setInspectorOpen);
   const togglePanel = useRecordLayout((state) => state.toggleInspector);
-  // Desktop Data Menu: expanded state is shared across tabs, pinned linked-record columns are kept per table.
-  const dataMenuExpanded = useRecordLayout((state) => state.dataMenuExpanded);
-  const toggleDataMenuExpanded = useRecordLayout((state) => state.toggleDataMenuExpanded);
   const pinnedLinkFieldsByTable = useRecordLayout((state) => state.pinnedLinkFields);
   const togglePinnedLinkField = useRecordLayout((state) => state.togglePinnedLinkField);
-  const unpinLinkField = useRecordLayout((state) => state.unpinLinkField);
   const recordFormatting = useRecordFormatting(metadataProfile);
-  // Saved conversion proofs for the Data Menu, loaded only while a field of a converted amount with proof is active.
-  const conversionProofCache = useRef(new Map<string, ConversionEvidenceInfo | null>());
-  useEffect(() => { conversionProofCache.current.clear(); }, [session]);
-  const [conversionProof, setConversionProof] = useState<{ key: string; evidence: ConversionEvidenceInfo | null; loading: boolean } | null>(null);
-  const proofGroup = form && form.id && !isPhone && isActive && viewMode !== "grid" ? conversionGroupForField(form.fields, active) : null;
-  const proofColumn = proofGroup ? proofGroup.convertedKey ?? proofGroup.amountKey : "";
-  const proofIndex = proofGroup?.proofKey && form ? form.fields.findIndex((field) => field.dataKey === proofGroup.proofKey) : -1;
-  const proofId = proofIndex >= 0 && form ? (form.values[proofIndex] ?? "").trim() : "";
-  const proofRequestKey = proofGroup && proofId && form ? JSON.stringify([profile, table, form.id, proofColumn, proofId]) : "";
-  useEffect(() => {
-    if (!proofRequestKey) return;
-    const [profileName, tableName, recordId, columnName, evidenceId] = JSON.parse(proofRequestKey) as string[];
-    const cached = conversionProofCache.current.get(proofRequestKey);
-    if (cached !== undefined) {
-      setConversionProof({ key: proofRequestKey, evidence: cached, loading: false });
-      return;
-    }
-    let cancelled = false;
-    setConversionProof({ key: proofRequestKey, evidence: null, loading: true });
-    exchangeRatesApi.listEvidence({ profile_name: profileName, table_name: tableName, record_id: recordId, column_name: columnName, limit: 20 })
-      .then((response: any) => {
-        const items: unknown[] = response?.evidence ?? [];
-        const evidence = items.map(normalizeConversionEvidence).find((item) => item?.evidenceId === evidenceId) ?? null;
-        conversionProofCache.current.set(proofRequestKey, evidence);
-        if (!cancelled) setConversionProof({ key: proofRequestKey, evidence, loading: false });
-      })
-      .catch(() => {
-        if (!cancelled) setConversionProof({ key: proofRequestKey, evidence: null, loading: false });
-      });
-    return () => { cancelled = true; };
-  }, [proofRequestKey]);
-  const activeConversionProof = conversionProof && conversionProof.key === proofRequestKey ? conversionProof : null;
+  const targetFormatter = useMemo(
+    () => ({ formatField: recordFormatting.field, tableColumns: recordFormatting.columns }),
+    [recordFormatting.field, recordFormatting.columns],
+  );
+  const conversionProof = useConversionProof({
+    session,
+    enabled: !isPhone && isActive && viewMode !== "grid",
+    profile,
+    table,
+    form,
+    active,
+  });
   useEffect(() => {
     const query = typeof window === "undefined" ? undefined : window.matchMedia?.(RECORD_PHONE_MEDIA);
     if (!query) return;
@@ -3244,9 +3220,9 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   const fieldLinkDisplayByKey = Object.fromEntries(fieldViews.flatMap((f) => f.linkDisplay === undefined ? [] : [[f.def.dataKey, f.linkDisplay]]));
   const modifiedFieldKeys = new Set(fieldViews.filter((f) => f.modified).map((f) => f.def.dataKey));
   const newerLinksByColumn = Object.fromEntries(newerLinks.map((link) => [link.linkColumn, link]));
-  const dataMenuKey = dataMenuTableKey(form.ownerProfile, form.tableName);
-  const pinnedLinkFields = pinnedLinkFieldsByTable[dataMenuKey] ?? NO_PINNED_LINK_FIELDS;
-  const accountingPeriodMenu: AccountingPeriodMenuInfo | null = accountingPeriod ? {
+  const pinKey = pinnedTableKey(form.ownerProfile, form.tableName);
+  const pinnedLinkFields = pinnedLinkFieldsByTable[pinKey] ?? NO_PINNED_LINK_FIELDS;
+  const accountingPeriodSummary: AccountingPeriodSummary | null = accountingPeriod ? {
     id: accountingPeriod.id,
     start: accountingPeriod.period_start,
     end: accountingPeriod.period_end,
@@ -3471,16 +3447,13 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
             onResetOverride={resetFieldOverride}
             onSetFieldInfo={setFieldInfo}
             onSelectFieldByKey={selectFieldByKey}
-            dataMenuExpanded={dataMenuExpanded}
-            onToggleDataMenu={toggleDataMenuExpanded}
             pinnedLinkFields={pinnedLinkFields}
-            onTogglePinnedLinkField={(linkColumn, sourceColumn) => togglePinnedLinkField(dataMenuKey, linkColumn, sourceColumn)}
-            onUnpinLinkField={(linkColumn, sourceColumn) => unpinLinkField(dataMenuKey, linkColumn, sourceColumn)}
-            targetFormatter={{ formatField: recordFormatting.field, tableColumns: recordFormatting.columns }}
-            accountingPeriod={accountingPeriodMenu}
+            onTogglePinnedLinkField={(linkColumn, sourceColumn) => togglePinnedLinkField(pinKey, linkColumn, sourceColumn)}
+            targetFormatter={targetFormatter}
+            accountingPeriod={accountingPeriodSummary}
             accountingDateColumn={accountingTable?.accountingDateColumn}
-            conversionEvidence={activeConversionProof?.evidence ?? null}
-            conversionEvidenceLoading={activeConversionProof?.loading ?? false}
+            conversionEvidence={conversionProof.evidence}
+            conversionEvidenceLoading={conversionProof.loading}
           />
         </section>
 

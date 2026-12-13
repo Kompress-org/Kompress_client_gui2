@@ -1,14 +1,16 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Copy, Info } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, Info, Pin, PinOff } from "lucide-react";
 import { toast } from "sonner";
 import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+import { formatTemporal } from "@/shared/temporal/temporal";
 import {
   carryRuleSummary, classifyFieldOrigin, coupledLinkedColumns, downstreamScriptTargets, fieldDetails, fieldTagInfo,
   linkedFieldSource, scriptInputEntries, validationRuleLines,
   type FieldDetails, type LedgerSourceEntry, type LedgerTargetEntry, type SourceFormula,
 } from "@/records/lib/fieldInfo";
+import type { AccountingPeriodSummary, ConversionEvidenceInfo, LinkedRowSnapshot, LinkedRowStatus } from "@/records/lib/linkedRowInfo";
 import type { EffectiveCarryRules } from "@/tables/lib/carryMappings";
 import type { ResolvedLink } from "@/records/lib/linkVersions";
 import type { FieldDefinition } from "@/records/lib/state";
@@ -24,7 +26,13 @@ export type FieldInspectorCardProps = {
   modifiedKeys?: ReadonlySet<string>;
   override?: { expected?: string; actual?: string } | null;
   resolvedLink?: ResolvedLink | null;
+  linkedRow?: LinkedRowSnapshot | null;
+  pinnedColumns?: ReadonlySet<string>;
+  onTogglePin?: (sourceColumn: string) => void;
   newerLink?: NewerLinkInfo | null;
+  conversionEvidence?: ConversionEvidenceInfo | null;
+  conversionEvidenceLoading?: boolean;
+  accountingPeriod?: AccountingPeriodSummary | null;
   filterLocked?: boolean;
   carry?: EffectiveCarryRules | null;
   facts?: Array<[string, string]>;
@@ -203,9 +211,19 @@ function LedgerTargetsList({ targets }: { targets: LedgerTargetEntry[] }) {
   );
 }
 
+function linkedStatusText(status: LinkedRowStatus): { text: string; className: string } | null {
+  switch (status) {
+    case "deleted": return { text: tr("data-menu-status-deleted"), className: "text-destructive-text" };
+    case "restricted": return { text: tr("data-menu-status-restricted"), className: "text-warning-text" };
+    case "unavailable": return { text: tr("data-menu-status-unavailable"), className: "text-muted-foreground" };
+    default: return null;
+  }
+}
+
 /** Everything the record page knows about one column: where its value comes from, what it feeds, and its rules. */
 export function FieldInspectorCard({
-  field, fields, valuesByKey, linkDisplayByKey, modifiedKeys, override, resolvedLink, newerLink,
+  field, fields, valuesByKey, linkDisplayByKey, modifiedKeys, override, resolvedLink, linkedRow,
+  pinnedColumns, onTogglePin, newerLink, conversionEvidence, conversionEvidenceLoading, accountingPeriod,
   filterLocked, carry, facts, onJumpToField, onResetOverride,
 }: FieldInspectorCardProps) {
   const kind = classifyFieldOrigin(field);
@@ -456,8 +474,19 @@ export function FieldInspectorCard({
   }
   if (kind === "readonly") origin.push(<p key="readonly">{tr("field-inspector-readonly-explain")}</p>);
 
+  const linkedStatus = linkedRow ? linkedStatusText(linkedRow.status) : null;
+  const proofRows: Array<[string, string]> = conversionEvidence ? [
+    ...(conversionEvidence.originalAmount ? [[tr("data-menu-fx-original"), `${conversionEvidence.originalAmount}${conversionEvidence.originalCurrency ? ` ${conversionEvidence.originalCurrency}` : ""}`] as [string, string]] : []),
+    ...(conversionEvidence.convertedAmount ? [[tr("data-menu-fx-converted"), `${conversionEvidence.convertedAmount}${conversionEvidence.convertedCurrency ? ` ${conversionEvidence.convertedCurrency}` : ""}`] as [string, string]] : []),
+    ...(conversionEvidence.foreignUnits && conversionEvidence.accountingUnits ? [[tr("data-menu-fx-rate"), `${conversionEvidence.foreignUnits}${conversionEvidence.foreignCurrency ? ` ${conversionEvidence.foreignCurrency}` : ""} = ${conversionEvidence.accountingUnits}${conversionEvidence.convertedCurrency ? ` ${conversionEvidence.convertedCurrency}` : ""}`] as [string, string]] : []),
+    ...(conversionEvidence.basisDate ? [[tr("data-menu-fx-basis-date"), formatTemporal(conversionEvidence.basisDate)] as [string, string]] : []),
+    ...(conversionEvidence.rateDate ? [[tr("data-menu-fx-rate-date"), formatTemporal(conversionEvidence.rateDate)] as [string, string]] : []),
+    ...(conversionEvidence.sourceId ? [[tr("data-menu-fx-source"), conversionEvidence.sourceId] as [string, string]] : []),
+    ...(conversionEvidence.selectionReason ? [[tr("conversion-reason"), conversionEvidence.selectionReason] as [string, string]] : []),
+    [tr("data-menu-fx-proof"), `#${conversionEvidence.evidenceId}`],
+  ] : [];
   const lockedText = filterLocked ? tr("field-inspector-filter-locked") : details.editability === "locked" ? tr("field-inspector-validation-locked") : "";
-  const hasRules = rules.length > 0 || !!carryText || shownFacts.length > 0 || !!lockedText;
+  const hasRules = rules.length > 0 || !!carryText || shownFacts.length > 0 || !!lockedText || !!accountingPeriod;
 
   return (
     <div className="space-y-3 text-sm">
@@ -474,6 +503,57 @@ export function FieldInspectorCard({
         )}
       </header>
       {origin.length > 0 && <Section title={tr("field-inspector-how-it-works")}>{origin}</Section>}
+      {linkedRow && (linkedStatus || linkedRow.columns.length > 0) && (
+        <Section title={`${linkedRow.targetTable}${linkedRow.recordId ? ` #${linkedRow.recordId}` : ""}`}>
+          {linkedStatus && <p className={linkedStatus.className}>{linkedStatus.text}</p>}
+          {linkedRow.columns.length > 0 && (
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
+              {linkedRow.columns.map((col) => {
+                const pinned = !!pinnedColumns?.has(col.column);
+                const pinLabel = pinned
+                  ? tr("data-menu-unpin-field", { column: col.column })
+                  : tr("data-menu-pin-field", { column: col.column });
+                return (
+                  <div key={col.column} className="contents">
+                    <dt className="truncate text-muted-foreground" title={col.column}>{col.column}</dt>
+                    <dd className={`min-w-0 truncate font-mono ${col.changed ? "text-warning-text" : ""}`} title={col.value || "—"}>
+                      {col.value || "—"}
+                    </dd>
+                    {onTogglePin ? (
+                      <button
+                        type="button"
+                        className={`inline-flex size-6 items-center justify-center rounded hover:bg-muted ${pinned ? "text-primary" : "text-muted-foreground"}`}
+                        aria-pressed={pinned}
+                        aria-label={pinLabel}
+                        title={pinLabel}
+                        onClick={() => onTogglePin(col.column)}
+                      >
+                        {pinned ? <PinOff className="size-3.5" aria-hidden /> : <Pin className="size-3.5" aria-hidden />}
+                      </button>
+                    ) : <span />}
+                  </div>
+                );
+              })}
+            </dl>
+          )}
+        </Section>
+      )}
+      {(proofRows.length > 0 || conversionEvidenceLoading) && (
+        <Section title={tr("data-menu-fx-proof")}>
+          {proofRows.length > 0 ? (
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+              {proofRows.map(([label, value]) => (
+                <div key={label} className="contents">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="min-w-0 truncate font-mono" title={value}>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="text-muted-foreground">{tr("common-loading")}</p>
+          )}
+        </Section>
+      )}
       {ledgerTargets.length > 0 && (
         <Section title={tr("field-inspector-updates-ledgers")}>
           <LedgerTargetsList targets={ledgerTargets} />
@@ -491,8 +571,16 @@ export function FieldInspectorCard({
             {rules.map((rule) => <li key={rule}>{rule}</li>)}
             {carryText && <li>{tr("field-inspector-new-row", { rule: carryText })}</li>}
           </ul>
-          {shownFacts.length > 0 && (
+          {(accountingPeriod || shownFacts.length > 0) && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+              {accountingPeriod && (
+                <div className="contents">
+                  <dt className="text-muted-foreground">{tr("data-menu-accounting-period")}</dt>
+                  <dd className={`min-w-0 truncate ${accountingPeriod.status === "closed" ? "text-warning-text" : ""}`}>
+                    {`${formatTemporal(accountingPeriod.start)} – ${formatTemporal(accountingPeriod.end)} · ${accountingPeriod.status === "open" ? tr("data-menu-period-open") : tr("data-menu-period-closed")}`}
+                  </dd>
+                </div>
+              )}
               {shownFacts.map(([label, value]) => (
                 <div key={label} className="contents">
                   <dt className="text-muted-foreground">{label}</dt>

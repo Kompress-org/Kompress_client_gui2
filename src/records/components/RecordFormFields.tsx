@@ -1,6 +1,6 @@
-import { useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from "react";
+import { useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { CircleAlert, ExternalLink, TriangleAlert } from "lucide-react";
+import { CircleAlert, ExternalLink, Pin, PinOff, TriangleAlert } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { rateModeLabel } from "@/modules/exchange_rates/currencyConversion";
@@ -13,19 +13,25 @@ import { catalogReferenceChoices } from "@/modules/pricing/lib/catalogReferences
 import { priceColumn } from "@/modules/pricing/lib/pricingState";
 import { AccountNumberInput } from "@/records/components/AccountNumberInput";
 import { CompanyInput } from "@/records/components/CompanyInput";
-import { FieldInspectorCard } from "@/records/components/FieldInspectorCard";
+import { FieldDetailsPopover, FieldInspectorCard } from "@/records/components/FieldInspectorCard";
 import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { FieldSummary } from "@/records/components/FieldSummary";
-import { RecordDataMenu } from "@/records/components/RecordDataMenu";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
 import { COMPANY_DIRECTORY_TABLE, companyFieldDirectory, isCompanyTable } from "@/records/lib/companies";
 import { hasVisibleScriptOverride } from "@/records/lib/computedScripts";
-import type { AccountingPeriodMenuInfo, ConversionEvidenceInfo, TargetTableFormatter } from "@/records/lib/dataMenu";
 import { fieldSummaryInfo, fieldTagInfo, linkedFieldSource } from "@/records/lib/fieldInfo";
+import {
+  accountingPeriodForField,
+  linkedRowSnapshot,
+  pinnedLinkGroups,
+  type AccountingPeriodSummary,
+  type ConversionEvidenceInfo,
+  type TargetTableFormatter,
+} from "@/records/lib/linkedRowInfo";
 import type { NewerLinkedValues } from "@/records/lib/linkVersions";
 import { isNumberDataType, mobileInputProps } from "@/records/lib/mobileInput";
 import { hiddenPhoneExtension } from "@/records/lib/phoneExtension";
-import type { PinnedLinkField } from "@/records/lib/recordDataMenuPreference";
+import type { PinnedLinkField } from "@/records/lib/recordViewPreference";
 import { recordCanvasSegments, type FieldView } from "@/records/lib/recordEditorHelpers";
 import { semanticKindFor } from "@/records/lib/semantics";
 import type { FormStateShape } from "@/records/lib/state";
@@ -675,13 +681,10 @@ export type RecordFieldDetailsProps = {
   onResetOverride: (index: number) => void;
   onSetFieldInfo: (index: number | null) => void;
   onSelectFieldByKey: (dataKey: string) => void;
-  dataMenuExpanded: boolean;
-  onToggleDataMenu: () => void;
   pinnedLinkFields: readonly PinnedLinkField[];
   onTogglePinnedLinkField: (linkColumn: string, sourceColumn: string) => void;
-  onUnpinLinkField: (linkColumn: string, sourceColumn: string) => void;
   targetFormatter: TargetTableFormatter;
-  accountingPeriod?: AccountingPeriodMenuInfo | null;
+  accountingPeriod?: AccountingPeriodSummary | null;
   accountingDateColumn?: string;
   conversionEvidence?: ConversionEvidenceInfo | null;
   conversionEvidenceLoading?: boolean;
@@ -706,11 +709,8 @@ export function RecordFieldDetails({
   onResetOverride,
   onSetFieldInfo,
   onSelectFieldByKey,
-  dataMenuExpanded,
-  onToggleDataMenu,
   pinnedLinkFields,
   onTogglePinnedLinkField,
-  onUnpinLinkField,
   targetFormatter,
   accountingPeriod,
   accountingDateColumn,
@@ -722,6 +722,21 @@ export function RecordFieldDetails({
   const activeSummary = activeField && summaryFor(activeField);
   const activeNewerLinkColumn = activeField && (activeField.def.isLink ? activeField.def.dataKey : linkedFieldSource(activeField.def)?.linkColumn);
   const activeDiagnostic = !isPhone && showActiveDiagnostic && activeField ? activeField.diagnostic : "";
+  const activeLinkedRow = useMemo(
+    () => (!isPhone && activeField?.def.isLink ? linkedRowSnapshot(form, activeField.def, targetFormatter) : null),
+    [isPhone, form, activeField, targetFormatter],
+  );
+  const activePinnedColumns = useMemo(() => {
+    if (!activeField?.def.isLink) return undefined;
+    return new Set(pinnedLinkFields.filter((p) => p.linkColumn === activeField.def.dataKey).map((p) => p.sourceColumn));
+  }, [activeField, pinnedLinkFields]);
+  const pinnedGroups = useMemo(
+    () => (!isPhone && pinnedLinkFields.length > 0 ? pinnedLinkGroups(form, pinnedLinkFields, targetFormatter, fieldLinkDisplayByKey) : []),
+    [isPhone, form, pinnedLinkFields, targetFormatter, fieldLinkDisplayByKey],
+  );
+  const activePeriod = activeField
+    ? accountingPeriodForField(form.tableName, activeField.def.dataKey, activeField.value, accountingDateColumn, accountingPeriod)
+    : null;
 
   const infoField = isPhone && fieldInfo !== null ? fieldViews[fieldInfo] : undefined;
   const infoOverride = infoField && form.scriptOverrides?.[infoField.def.dataKey];
@@ -729,41 +744,77 @@ export function RecordFieldDetails({
 
   return (
     <>
-      {/* Phones show the same details in the sheet below, so the Data Menu is desktop only. */}
-      {activeField && !isPhone && (
-        <RecordDataMenu
-          form={form}
-          activeField={activeField}
-          activeSummary={activeSummary}
-          activeDiagnostic={activeDiagnostic}
-          expanded={dataMenuExpanded}
-          onToggleExpanded={onToggleDataMenu}
-          pinnedFields={pinnedLinkFields}
-          onTogglePin={onTogglePinnedLinkField}
-          onUnpin={onUnpinLinkField}
-          formatter={targetFormatter}
-          pricing={pricing}
-          accountingPeriod={accountingPeriod}
-          accountingDateColumn={accountingDateColumn}
-          conversionEvidence={conversionEvidence}
-          conversionEvidenceLoading={conversionEvidenceLoading}
-          onSelectFieldByKey={onSelectFieldByKey}
-          inspectorProps={{
-            field: activeField.def,
-            fields: form.fields,
-            valuesByKey: fieldValuesByKey,
-            linkDisplayByKey: fieldLinkDisplayByKey,
-            modifiedKeys: modifiedFieldKeys,
-            override: hasVisibleScriptOverride(activeOverride) ? activeOverride : null,
-            resolvedLink: activeField.def.isLink ? form.resolvedLinks?.[activeField.def.dataKey] ?? null : null,
-            newerLink: activeNewerLinkColumn ? newerLinksByColumn[activeNewerLinkColumn] ?? null : null,
-            filterLocked: activeField.filterLocked,
-            carry: form.carry,
-            facts: activeField.facts,
-            onJumpToField: onSelectFieldByKey,
-            onResetOverride: canResetOverride(activeField) && !busy ? () => onResetOverride(activeField.index) : undefined,
-          }}
-        />
+      {activeField && !isPhone && (activeSummary || activeDiagnostic || pinnedGroups.length > 0) && (
+        <div className="record-field-hint">
+          {activeDiagnostic && <div className="record-field-diagnostic" data-level={activeField.diagnosticLevel} role="status">{activeDiagnostic}</div>}
+          {pinnedGroups.length > 0 && (
+            <div className="record-pinned-strip">
+              {pinnedGroups.map((group) => (
+                <span key={group.linkColumn} className="inline-flex min-w-0 items-center gap-2">
+                  <button
+                    type="button"
+                    className="inline-flex shrink-0 items-center gap-1 text-muted-foreground hover:text-foreground"
+                    title={tr("data-menu-jump-to-link", { column: group.linkLabel })}
+                    onClick={() => onSelectFieldByKey(group.linkColumn)}
+                  >
+                    <Pin className="size-3 shrink-0" aria-hidden />
+                    <span className="font-medium">{group.linkLabel}</span>
+                    {group.linkDisplay && <span className="max-w-36 truncate font-mono text-foreground/80">· {group.linkDisplay}</span>}
+                  </button>
+                  {group.entries.map((entry) => (
+                    <span key={entry.sourceColumn} className="inline-flex shrink-0 items-center gap-1">
+                      <span className="text-muted-foreground">{entry.sourceColumn}</span>
+                      <span className={`font-mono ${entry.changed ? "text-warning-text" : entry.loading ? "text-muted-foreground" : "text-foreground"}`}>
+                        {entry.value || "—"}
+                      </span>
+                      <button
+                        type="button"
+                        className="inline-flex size-4 items-center justify-center rounded text-muted-foreground opacity-60 hover:bg-background hover:text-foreground hover:opacity-100"
+                        aria-label={tr("data-menu-unpin-field", { column: entry.sourceColumn })}
+                        title={tr("data-menu-unpin-field", { column: entry.sourceColumn })}
+                        onClick={() => onTogglePinnedLinkField(group.linkColumn, entry.sourceColumn)}
+                      >
+                        <PinOff className="size-2.5" aria-hidden />
+                      </button>
+                    </span>
+                  ))}
+                </span>
+              ))}
+            </div>
+          )}
+          {activeSummary && <span className="flex min-w-0 max-w-full items-center gap-2">
+            <FieldSummary name={activeField.def.originalDisplayName} summary={activeSummary} script={activeField.def.columnInfo?.script?.script} />
+            {activeField.facts.length > 0 && (
+              <span className="min-w-0 truncate text-xs text-muted-foreground" title={activeField.facts.map(([k, v]) => `${k}: ${v}`).join(" · ")}>
+                · {activeField.facts.map(([k, v]) => `${k}: ${v}`).join(" · ")}
+              </span>
+            )}
+            <FieldDetailsPopover
+              field={activeField.def}
+              fields={form.fields}
+              valuesByKey={fieldValuesByKey}
+              linkDisplayByKey={fieldLinkDisplayByKey}
+              modifiedKeys={modifiedFieldKeys}
+              override={hasVisibleScriptOverride(activeOverride) ? activeOverride : null}
+              resolvedLink={activeField.def.isLink ? form.resolvedLinks?.[activeField.def.dataKey] ?? null : null}
+              linkedRow={activeLinkedRow}
+              pinnedColumns={activePinnedColumns}
+              onTogglePin={activeField.def.isLink ? (col) => onTogglePinnedLinkField(activeField.def.dataKey, col) : undefined}
+              newerLink={activeNewerLinkColumn ? newerLinksByColumn[activeNewerLinkColumn] ?? null : null}
+              conversionEvidence={conversionEvidence}
+              conversionEvidenceLoading={conversionEvidenceLoading}
+              accountingPeriod={activePeriod}
+              filterLocked={activeField.filterLocked}
+              carry={form.carry}
+              facts={activeField.facts}
+              onJumpToField={onSelectFieldByKey}
+              onResetOverride={canResetOverride(activeField) && !busy ? () => onResetOverride(activeField.index) : undefined}
+            />
+          </span>}
+          {form.id && pricing.bindings.filter((binding) => priceColumn(binding) === activeField.def.dataKey).map((binding) => (
+            <PriceDecisionDetails key={binding.id} pricing={pricing} binding={binding} />
+          ))}
+        </div>
       )}
       {/* Phones hide the hint box above; the field's Info button and problem icon open the same details here. */}
       <Sheet open={isActive && !!infoField} onOpenChange={(open) => { if (!open) onSetFieldInfo(null); }}>

@@ -716,7 +716,7 @@ html {
 }
 
 /* Further details, such as a saved price decision, sit on their own line below the summary. */
-.record-field-hint:not([data-expanded="true"]) > div {
+.record-field-hint > div {
   flex-basis: 100%;
 }
 
@@ -725,144 +725,15 @@ html {
   padding-inline: 0;
 }
 
-/* The Data Menu keeps the hint's corner. Collapsed it is the one-line hint plus pinned values;
-   expanded it is a compact panel of aligned key/value rows that scrolls inside itself.
-   It stays below popovers and toasts, which open over it. */
-.record-data-menu {
-  z-index: 10;
-}
-
-.record-data-menu[data-expanded="true"] {
-  flex-direction: column;
-  flex-wrap: nowrap;
-  align-items: stretch;
-  gap: 0;
-  width: min(26rem, calc(100% - 1.5rem));
-  max-height: min(24rem, 52vh);
-  border-color: color-mix(in oklab, var(--border) 70%, var(--foreground));
-  background: var(--popover);
-  padding: 0;
-  color: var(--popover-foreground);
-  box-shadow: 0 6px 18px -8px color-mix(in oklab, var(--foreground) 35%, transparent);
+.record-pinned-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+  border-bottom: 1px dashed var(--border);
+  padding-bottom: 0.25rem;
   font-size: 0.75rem;
-  line-height: 1.25rem;
-}
-
-.record-data-menu-header {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-  border-bottom: 1px solid var(--border);
-  background: var(--muted);
-  padding: 0.125rem 0.25rem 0.125rem 0.625rem;
-}
-
-.record-data-menu-body {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 0.375rem;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 0.375rem 0.625rem 0.5rem;
-}
-
-.record-data-menu-body > .record-field-diagnostic {
-  padding-inline: 0;
-}
-
-.record-data-menu-section + .record-data-menu-section {
-  border-top: 1px dashed var(--border);
-  padding-top: 0.375rem;
-}
-
-.record-data-menu-section[data-pinned="true"] {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.record-data-menu-group-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  min-width: 0;
-  margin-bottom: 0.125rem;
-  color: var(--muted-foreground);
-  font-size: 0.6875rem;
-  font-weight: 500;
-}
-
-/* One shared label column, so values line up like the terminal client's data menu. */
-.record-data-menu-grid {
-  display: grid;
-  grid-template-columns: minmax(5rem, max-content) minmax(0, 1fr) auto;
-  column-gap: 0.75rem;
-  row-gap: 0.0625rem;
-  margin: 0;
-}
-
-.record-data-menu-row,
-.record-data-menu-pin-row {
-  display: contents;
-}
-
-.record-data-menu-row > dt,
-.record-data-menu-pin-row > dt {
-  max-width: 10rem;
-}
-
-.record-data-menu-row > dd {
-  grid-column: 2 / -1;
-  margin: 0;
-}
-
-.record-data-menu-pin-row > dd {
-  margin: 0;
-}
-
-.record-data-menu-pin {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: 0.25rem;
-  color: var(--muted-foreground);
-  opacity: 0.45;
-}
-
-.record-data-menu-pin-row:hover .record-data-menu-pin,
-.record-data-menu-pin:focus-visible,
-.record-data-menu-pin[data-pinned="true"] {
-  opacity: 1;
-}
-
-.record-data-menu-pin:hover {
-  background: var(--muted);
-  color: var(--foreground);
-}
-
-.record-data-menu-pin[data-pinned="true"] {
-  color: var(--primary);
-}
-
-.record-data-menu-pinned-strip {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-  font-size: 0.75rem;
-}
-
-/* The last fields can still scroll above an expanded menu. */
-.record-fields-pane:has(.record-data-menu[data-expanded="true"]) .record-fields-scroll,
-.record-body:has(.record-data-menu[data-expanded="true"]) .record-fields-scroll {
-  padding-bottom: calc(min(24rem, 52vh) + 1rem);
 }
 
 /* The active column's name and kind on one line; a long formula is cut short rather than wrapped. */
@@ -1141,32 +1012,6 @@ body:has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toa
 
   .record-field-hint > :not(.record-field-diagnostic) {
     display: none;
-  }
-
-  /* An expanded Data Menu keeps only the problem from its body too. */
-  .record-data-menu[data-expanded="true"]:has(> .record-data-menu-body > .record-field-diagnostic) {
-    display: flex;
-    width: auto;
-    max-height: none;
-    border-color: var(--border);
-    background: var(--muted);
-    box-shadow: none;
-    padding: 0.25rem 0.625rem;
-  }
-
-  .record-data-menu[data-expanded="true"] > .record-data-menu-body:has(> .record-field-diagnostic) {
-    display: flex;
-    padding: 0;
-    overflow: visible;
-  }
-
-  .record-data-menu-body > :not(.record-field-diagnostic) {
-    display: none;
-  }
-
-  .record-fields-pane:has(.record-data-menu[data-expanded="true"]) .record-fields-scroll,
-  .record-body:has(.record-data-menu[data-expanded="true"]) .record-fields-scroll {
-    padding-bottom: 3.5rem;
   }
 }
 
