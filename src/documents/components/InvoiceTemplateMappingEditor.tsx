@@ -21,6 +21,7 @@ import {
   type TemplateColumnDraft,
   type TemplateModuleMapping,
 } from "@/documents/lib/invoiceTemplateMapping";
+import { pathSegments } from "@/documents/lib/invoiceHydration";
 
 type Props = {
   profileName: string;
@@ -126,8 +127,8 @@ export function InvoiceTemplateMappingEditor(props: Props) {
   }
 
   function relativeFieldSegments(fieldPath: string, scope: string): string[] {
-    const segments = fieldPath.split(".");
-    return scope ? segments.slice(scope.split(".").length) : segments;
+    const segments = pathSegments(fieldPath);
+    return scope ? segments.slice(pathSegments(scope).length) : segments;
   }
 
   function selectFieldSource(fieldPath: string, sourceTableName: string, sourceColumnName?: string) {

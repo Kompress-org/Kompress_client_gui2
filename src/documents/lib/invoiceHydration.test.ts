@@ -49,6 +49,13 @@ test("projects local and linked source columns into the template field paths", (
     surname: "Novak",
     items: [{ good: { good_name: "Laptop", price: "900" } }],
   });
+  assert.deepEqual(projectInvoiceTemplateData({
+    adresar: { "tel.": "+421 900" },
+  }, [
+    { fieldPath: "adresar.tel.", collectionPath: "", columnName: "adresar", sourceTableName: "adresar", sourceColumnName: "tel." },
+  ]), {
+    adresar: { "tel.": "+421 900" },
+  });
 });
 
 test("normalizes Search2 rows and preserves string IDs", () => {

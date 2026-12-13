@@ -22,7 +22,7 @@ export function TextTemplateTestData(props: Props) {
   const id = useId();
   let sample: unknown = {};
   try { if (props.outline.tags.length) sample = JSON.parse(props.sampleJson); } catch { /* No sample yet. */ }
-  const linkedParents = new Set(props.outline.tags.filter((tag) => tag.link).map((tag) => tag.path.slice(0, tag.path.lastIndexOf("."))));
+  const linkedParents = new Set(props.outline.tags.filter((tag) => tag.link).map((tag) => tag.path.slice(0, -(tag.link!.column.length + 1))));
   const tables = [...new Set(props.outline.tags.flatMap((tag) => tag.link ? [tag.link.table] : []))];
   const fields = (value: unknown, path: string, schema: string, label = ""): Array<{ path: string; label: string; value: string }> => {
     if (linkedParents.has(schema)) return [];
