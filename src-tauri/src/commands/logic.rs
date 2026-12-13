@@ -21,8 +21,8 @@ pub fn complete_logic_references(
 }
 
 #[tauri::command]
-pub fn expand_logic_references(script: String, current_table: String) -> String {
-    kompress_app::logic::expand_script_reference_shorthand(&script, &current_table)
+pub fn expand_logic_references(script: String) -> String {
+    kompress_app::logic::expand_script_reference_shorthand(&script)
 }
 
 use crate::state::AppState;

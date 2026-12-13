@@ -297,7 +297,7 @@ function validateCompletedForm(frame: FormFrame, close: SteelToken, source: stri
   const count = frame.args.length;
   const arity = (expected: string) => output.push(diagnostic(starts, "invalid-arity", tr("steel-form-expects", { form: head, expected }), formSpan.start, formSpan.end));
   if (head === "steel_get_column") {
-    if (count !== 2 || frame.args.some((item) => item.kind !== "string")) {
+    if ((count !== 1 && count !== 2) || frame.args.some((item) => item.kind !== "string")) {
       output.push(diagnostic(starts, "invalid-column-access", tr("steel-get-column-arguments"), formSpan.start, formSpan.end));
     }
   } else if (head === "if" && count !== 3) arity(tr("steel-arity-condition-branches"));
@@ -412,8 +412,8 @@ export function completeSteel(source: string, cursorPosition: number, context: S
     const hasClosingQuote = stringToken.kind === "string" && stringToken.text.endsWith('"');
     const contentEnd = hasClosingQuote ? stringToken.end - 1 : stringToken.end;
     const beforeString = source.slice(0, stringToken.start);
-    const isColumnArgument = /\(\s*steel_get_column\s+"(?:\\.|[^"\\])*"\s+$/.test(beforeString);
-    if (isColumnArgument && cursor >= contentStart && cursor <= contentEnd) {
+    const isOwnColumnArgument = /\(\s*steel_get_column\s+$/.test(beforeString);
+    if (isOwnColumnArgument && cursor >= contentStart && cursor <= contentEnd) {
       const prefix = source.slice(contentStart, cursor);
       const replacement = { start: contentStart, end: contentEnd };
       return columns
@@ -425,9 +425,9 @@ export function completeSteel(source: string, cursorPosition: number, context: S
     return [];
   }
   const before = source.slice(0, cursor);
-  const secondColumnString = /\(\s*steel_get_column\s+"(?:\\.|[^"\\])*"\s+"([^"\\]*)$/.exec(before);
-  if (secondColumnString) {
-    const prefix = secondColumnString[1];
+  const ownColumnString = /\(\s*steel_get_column\s+"([^"\\]*)$/.exec(before);
+  if (ownColumnString) {
+    const prefix = ownColumnString[1];
     const replacement = { start: cursor - prefix.length, end: cursor };
     return columns
       .filter((column) => column.name.toLowerCase().startsWith(prefix.toLowerCase()))
@@ -442,13 +442,12 @@ export function completeSteel(source: string, cursorPosition: number, context: S
 
   for (const column of columns) {
     if (!column.name.toLowerCase().includes(prefix)) continue;
-    const quotedTable = JSON.stringify(context.currentTable ?? "table_name");
     const quotedColumn = JSON.stringify(column.name);
     items.push({
       label: column.name,
       kind: "column",
       detail: column.type ? tr("steel-current-table-column-type", { type: column.type }) : tr("steel-current-table-column"),
-      insertText: `(steel_get_column ${quotedTable} ${quotedColumn})`,
+      insertText: `(steel_get_column ${quotedColumn})`,
       replacement,
     });
   }
