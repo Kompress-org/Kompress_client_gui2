@@ -124,6 +124,8 @@ type ProfileDetails = {
     }[];
     row_display_columns?: string[];
     scripts?: unknown[];
+    ui_helper?: unknown;
+    uiHelper?: unknown;
   }[];
 };
 

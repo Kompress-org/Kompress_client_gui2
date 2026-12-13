@@ -115,7 +115,11 @@ import { duplicateRecordForm } from "@/records/lib/recordDuplicate";
 import { recordDisplayLabel } from "@/records/lib/recentRecords";
 import { useRecordLayout } from "@/records/lib/recordLayoutStore";
 import { useConversionProof } from "@/records/lib/useConversionProof";
-import type { AccountingPeriodSummary } from "@/records/lib/linkedRowInfo";
+import {
+  mergePinnedLinkFields,
+  parseTableUiHelper,
+  type AccountingPeriodSummary,
+} from "@/records/lib/linkedRowInfo";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { pinnedTableKey, resolveInitialRecordView, type PinnedLinkField } from "@/records/lib/recordViewPreference";
 import { RecordTitle, RecordTopBar, RecordViewSwitcher } from "@/records/components/RecordTopBar";
@@ -3221,7 +3225,10 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   const modifiedFieldKeys = new Set(fieldViews.filter((f) => f.modified).map((f) => f.def.dataKey));
   const newerLinksByColumn = Object.fromEntries(newerLinks.map((link) => [link.linkColumn, link]));
   const pinKey = pinnedTableKey(form.ownerProfile, form.tableName);
-  const pinnedLinkFields = pinnedLinkFieldsByTable[pinKey] ?? NO_PINNED_LINK_FIELDS;
+  const rawUiHelper = recordFormatting.uiHelper(form.tableName)
+    ?? metadataRef.current?.details?.tables?.find((item: any) => item?.name === form.tableName)?.ui_helper;
+  const tableUiHelper = parseTableUiHelper(rawUiHelper);
+  const pinnedLinkFields = mergePinnedLinkFields(tableUiHelper.linkedFields, pinnedLinkFieldsByTable[pinKey] ?? NO_PINNED_LINK_FIELDS);
   const accountingPeriodSummary: AccountingPeriodSummary | null = accountingPeriod ? {
     id: accountingPeriod.id,
     start: accountingPeriod.period_start,
@@ -3448,6 +3455,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
             onSetFieldInfo={setFieldInfo}
             onSelectFieldByKey={selectFieldByKey}
             pinnedLinkFields={pinnedLinkFields}
+            uiHelperOwnColumns={tableUiHelper.ownColumns}
             onTogglePinnedLinkField={(linkColumn, sourceColumn) => togglePinnedLinkField(pinKey, linkColumn, sourceColumn)}
             targetFormatter={targetFormatter}
             accountingPeriod={accountingPeriodSummary}

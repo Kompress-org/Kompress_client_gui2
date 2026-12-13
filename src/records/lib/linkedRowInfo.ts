@@ -21,13 +21,28 @@ export type LinkedRowSnapshot = {
   columns: LinkedRowColumn[];
 };
 
+export type EffectivePinnedLinkField = PinnedLinkField & {
+  label?: string;
+  locked?: boolean;
+};
+
+export type UiHelperOwnColumn = {
+  column: string;
+  label?: string;
+};
+
+export type TableUiHelper = {
+  linkedFields: Array<PinnedLinkField & { label?: string }>;
+  ownColumns: UiHelperOwnColumn[];
+};
+
 export type PinnedLinkGroup = {
   linkColumn: string;
   linkLabel: string;
   targetTable: string;
   linkDisplay: string;
   status?: LinkedRowStatus;
-  entries: Array<{ sourceColumn: string; value: string; changed?: boolean; loading?: boolean }>;
+  entries: Array<{ sourceColumn: string; label?: string; locked?: boolean; value: string; changed?: boolean; loading?: boolean }>;
 };
 
 export type ConversionFieldGroup = {
@@ -148,10 +163,72 @@ export function linkedRowSnapshot(
   return null;
 }
 
+/** Parses a table's `ui_helper` (from TableDetail or blueprint) into Data Menu defaults. */
+export function parseTableUiHelper(raw: unknown): TableUiHelper {
+  const empty: TableUiHelper = { linkedFields: [], ownColumns: [] };
+  if (!raw || typeof raw !== "object") return empty;
+  const obj = raw as Record<string, unknown>;
+  const items = Array.isArray(obj.data_menu)
+    ? obj.data_menu
+    : Array.isArray(obj.dataMenu)
+      ? obj.dataMenu
+      : [];
+  const linkedFields: Array<PinnedLinkField & { label?: string }> = [];
+  const ownColumns: UiHelperOwnColumn[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (!item || typeof item !== "object") continue;
+    const entry = item as Record<string, unknown>;
+    const kind = String(entry.kind ?? "").trim().toLowerCase();
+    const rawLabel = typeof entry.label === "string" ? entry.label.trim() : "";
+    const label = rawLabel || undefined;
+    if (kind === "linked_column") {
+      const linkColumn = String(entry.link_column ?? entry.linkColumn ?? "").trim();
+      const sourceColumn = String(entry.source_column ?? entry.sourceColumn ?? "").trim();
+      if (!linkColumn || !sourceColumn) continue;
+      const key = `linked:${linkColumn}\0${sourceColumn}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      linkedFields.push(label ? { linkColumn, sourceColumn, label } : { linkColumn, sourceColumn });
+    } else if (kind === "column") {
+      const column = String(entry.column ?? "").trim();
+      if (!column) continue;
+      const key = `col:${column}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      ownColumns.push(label ? { column, label } : { column });
+    }
+  }
+  return { linkedFields, ownColumns };
+}
+
+/** Combines table-level blueprint defaults (locked) with user-pinned columns, deduplicating. */
+export function mergePinnedLinkFields(
+  defaults: readonly (PinnedLinkField & { label?: string })[],
+  userPins: readonly PinnedLinkField[],
+): EffectivePinnedLinkField[] {
+  if (!defaults.length && !userPins.length) return [];
+  const merged: EffectivePinnedLinkField[] = [];
+  const seen = new Set<string>();
+  for (const item of defaults) {
+    const key = `${item.linkColumn}\0${item.sourceColumn}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push({ ...item, locked: true });
+  }
+  for (const item of userPins) {
+    const key = `${item.linkColumn}\0${item.sourceColumn}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(item);
+  }
+  return merged;
+}
+
 /** Groups pinned linked-record columns for the current form, formatted for display. */
 export function pinnedLinkGroups(
   form: Pick<FormStateShape, "fields" | "values" | "linkDisplayMap" | "resolvedLinks" | "hydratedLinkData">,
-  pins: readonly PinnedLinkField[],
+  pins: readonly EffectivePinnedLinkField[],
   formatter: TargetTableFormatter = {},
   linkDisplayByKey?: Record<string, string>,
 ): PinnedLinkGroup[] {
@@ -180,12 +257,17 @@ export function pinnedLinkGroups(
       groups.set(field.dataKey, group);
     }
     const found = snapshot?.columns.find((col) => col.column === pin.sourceColumn);
+    const meta = {
+      sourceColumn: pin.sourceColumn,
+      ...(pin.label ? { label: pin.label } : {}),
+      ...(pin.locked ? { locked: true } : {}),
+    };
     if (found) {
-      group.entries.push({ sourceColumn: pin.sourceColumn, value: found.value, changed: found.changed });
+      group.entries.push({ ...meta, value: found.value, changed: found.changed });
     } else if (rawId && !snapshot) {
-      group.entries.push({ sourceColumn: pin.sourceColumn, value: "…", loading: true });
+      group.entries.push({ ...meta, value: "…", loading: true });
     } else {
-      group.entries.push({ sourceColumn: pin.sourceColumn, value: "" });
+      group.entries.push({ ...meta, value: "" });
     }
   }
   return [...groups.values()];
