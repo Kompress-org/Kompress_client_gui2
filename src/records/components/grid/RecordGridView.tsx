@@ -46,7 +46,7 @@ import { ensureRustChecks } from "@/records/lib/fieldChecks";
 import { confirmDatesOutsidePeriod, type DateToSave } from "@/records/components/confirmDatesOutsidePeriod";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
-import { interactionValuesFor, type MoneyCurrency } from "@/records/lib/interactionColumns";
+import type { MoneyCurrency } from "@/records/lib/interactionColumns";
 import { accountingTables } from "@/modules/accounting/lib/accountingWorkspace";
 import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import type { FieldDefinition } from "@/records/lib/state";
@@ -958,8 +958,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       }
     };
 
-    // Interactive dialog rules run per row before writes, so a button can fill fields or stop the save.
-    if (hasInteractionRules(interactionsRef.current, "before_save")) {
+    // Save-warning rules run per row before writes.
+    if (hasInteractionRules(interactionsRef.current)) {
       for (const entry of ready) {
         const baselineRow = baselineRef.current.get(entry.row.__key);
         const valueOf = (key: string) => entry.row[key] ?? "";
@@ -969,23 +969,12 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           interactionResult = await runRecordInteractions({
             rules: interactionsRef.current,
             tableName: table,
-            event: "before_save",
             isNewRow: entry.row.__new === "true",
             fields,
             moneyCurrencies: moneyCurrenciesRef.current,
             valueOf,
             baselineOf: entry.row.__new === "true" ? undefined : baselineOf,
             rowLabel: rowName(entry.row),
-            onApplyFields: (updates) => {
-              const updatedRow: GridRow = { ...entry.row };
-              for (const update of updates) {
-                updatedRow[update.column] = update.value;
-                entry.payload[update.column] = update.value;
-              }
-              entry.row = updatedRow;
-              setRows((current) => current.map((candidate) => candidate.__key === updatedRow.__key ? updatedRow : candidate));
-              return interactionValuesFor(fields, (key) => entry.row[key] ?? "");
-            },
           });
         } catch (error) {
           setRowErrors(failed);
@@ -995,21 +984,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           onSaveStateChange(false, message);
           return false;
         }
-        if (interactionResult.status === "cancel" || interactionResult.status === "stay_on_form") {
+        if (interactionResult.status === "cancel") {
           setRowErrors(failed);
           const saveError = failed.size > 0 ? tr("record-grid-save-errors", { count: failed.size }) : "";
           setError(saveError);
           setSaving(false);
           onSaveStateChange(false, saveError);
-          if (interactionResult.status === "cancel") focusGridCell(entry.row.__key, interactionResult.focusColumn);
-          return false;
-        }
-        if (interactionResult.status === "block") {
-          failed.set(entry.row.__key, interactionResult.message);
-          setRowErrors(failed);
-          setError(interactionResult.message);
-          setSaving(false);
-          onSaveStateChange(false, interactionResult.message);
+          focusGridCell(entry.row.__key, interactionResult.focusColumn);
           return false;
         }
       }

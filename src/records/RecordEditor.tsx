@@ -68,7 +68,7 @@ import { requestConfirm } from "@/shared/utils/confirmService";
 import { confirmDatesOutsidePeriod } from "@/records/components/confirmDatesOutsidePeriod";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
-import { interactionValuesFor, type MoneyCurrency } from "@/records/lib/interactionColumns";
+import type { MoneyCurrency } from "@/records/lib/interactionColumns";
 import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
 import { conversionInputLocked, clearRateModeInputs, rateModeLabel, rateModeValues } from "@/modules/exchange_rates/currencyConversion";
@@ -2038,11 +2038,10 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         }
       }
     }
-    let saveValues = [...form.values];
-    let saveOverrides = { ...(form.scriptOverrides ?? {}) };
-    // Interactive dialog rules run before the save (and before the accounting-period check,
-    // so a button that cancels or fills fields takes effect first). Skip on profile-impact retries.
-    if (expectedAffectedProfiles === null && hasInteractionRules(tableInteractionsRef.current, "before_save")) {
+    const saveValues = form.values;
+    const saveOverrides = form.scriptOverrides ?? {};
+    // Save-warning rules run before the save (skip on profile-impact retries).
+    if (expectedAffectedProfiles === null && hasInteractionRules(tableInteractionsRef.current)) {
       const valueOf = (dataKey: string) => {
         const index = form.fields.findIndex((field) => field.dataKey === dataKey);
         return index >= 0 ? (saveValues[index] ?? "") : "";
@@ -2057,46 +2056,11 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         interactionResult = await runRecordInteractions({
           rules: tableInteractionsRef.current,
           tableName: table,
-          event: "before_save",
           isNewRow: !form.id,
           fields: form.fields,
           moneyCurrencies: moneyCurrenciesRef.current,
           valueOf,
           baselineOf: form.id ? baselineOf : undefined,
-          onApplyFields: (updates) => {
-            const nextValues = [...saveValues];
-            const touchedIndices: number[] = [];
-            for (const update of updates) {
-              const index = form.fields.findIndex((field) => field.dataKey === update.column);
-              if (index >= 0) {
-                nextValues[index] = update.value;
-                touchedIndices.push(index);
-              }
-            }
-            saveValues = nextValues;
-            const snapshot = {
-              fields: form.fields,
-              values: nextValues,
-              scriptOverrides: { ...saveOverrides },
-            };
-            for (const index of touchedIndices) {
-              markScriptOverride(snapshot, index, tableScriptsRef.current);
-              clearDependentScriptFields(snapshot, index, tableScriptsRef.current);
-            }
-            saveValues = [...snapshot.values];
-            saveOverrides = { ...snapshot.scriptOverrides };
-            setForm((current) => {
-              if (!current || current.id !== form.id) return current;
-              const next: FormStateShape = {
-                ...current,
-                values: [...saveValues],
-                scriptOverrides: { ...saveOverrides },
-                hasUnsavedChanges: true,
-              };
-              return next;
-            });
-            return interactionValuesFor(form.fields, valueOf);
-          },
         });
       } catch (error) {
         setBusy(false);
@@ -2109,15 +2073,6 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
           const focusIndex = form.fields.findIndex((field) => field.dataKey === interactionResult.focusColumn);
           if (focusIndex >= 0) setActive(focusIndex);
         }
-        return;
-      }
-      if (interactionResult.status === "stay_on_form") {
-        setBusy(false);
-        return;
-      }
-      if (interactionResult.status === "block") {
-        setBusy(false);
-        showSaveError(interactionResult.message);
         return;
       }
     }
@@ -2662,68 +2617,6 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     if (mutationGuard) { setError(mutationGuard); return; }
     setBusy(true);
     try {
-      if (form && hasInteractionRules(tableInteractionsRef.current, "before_delete")) {
-        let deleteValues = [...form.values];
-        let deleteOverrides = { ...(form.scriptOverrides ?? {}) };
-        const valueOf = (dataKey: string) => {
-          const index = form.fields.findIndex((field) => field.dataKey === dataKey);
-          return index >= 0 ? (deleteValues[index] ?? "") : "";
-        };
-        const interactionResult = await runRecordInteractions({
-          rules: tableInteractionsRef.current,
-          tableName: table,
-          event: "before_delete",
-          isNewRow: false,
-          fields: form.fields,
-          moneyCurrencies: moneyCurrenciesRef.current,
-          valueOf,
-          onApplyFields: (updates) => {
-            const nextValues = [...deleteValues];
-            const touchedIndices: number[] = [];
-            for (const update of updates) {
-              const index = form.fields.findIndex((field) => field.dataKey === update.column);
-              if (index >= 0) {
-                nextValues[index] = update.value;
-                touchedIndices.push(index);
-              }
-            }
-            const snapshot = {
-              fields: form.fields,
-              values: nextValues,
-              scriptOverrides: { ...deleteOverrides },
-            };
-            for (const index of touchedIndices) {
-              markScriptOverride(snapshot, index, tableScriptsRef.current);
-              clearDependentScriptFields(snapshot, index, tableScriptsRef.current);
-            }
-            deleteValues = [...snapshot.values];
-            deleteOverrides = { ...snapshot.scriptOverrides };
-            setForm((current) => {
-              if (!current || current.id !== form.id) return current;
-              return {
-                ...current,
-                values: [...deleteValues],
-                scriptOverrides: { ...deleteOverrides },
-                hasUnsavedChanges: true,
-              };
-            });
-            return interactionValuesFor(form.fields, valueOf);
-          },
-        });
-        if (interactionResult.status === "cancel" || interactionResult.status === "stay_on_form") {
-          setConfirmDelete(false);
-          if (interactionResult.status === "cancel" && interactionResult.focusColumn) {
-            const focusIndex = form.fields.findIndex((field) => field.dataKey === interactionResult.focusColumn);
-            if (focusIndex >= 0) setActive(focusIndex);
-          }
-          return;
-        }
-        if (interactionResult.status === "block") {
-          setConfirmDelete(false);
-          setError(interactionResult.message);
-          return;
-        }
-      }
       await recordsApi.deleteRecord(profile, table, recordId, form?.rowRevision ?? 0);
       announceRecordWrite();
       setConfirmDelete(false);
