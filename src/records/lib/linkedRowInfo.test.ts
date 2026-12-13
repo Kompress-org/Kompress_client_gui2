@@ -4,7 +4,7 @@ import { loadSource } from "../../shared/test/loadSource.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 
 const {
-  accountingPeriodForField, conversionGroupForField, linkedRowSnapshot, normalizeConversionEvidence, pinnedLinkGroups,
+  accountingPeriodForField, conversionGroupForField, linkedRowSnapshot, mergePinnedLinkFields, normalizeConversionEvidence, parseTableUiHelper, pinnedLinkGroups,
 } = loadSource("records/lib/linkedRowInfo") as typeof import("./linkedRowInfo.ts");
 const { createEmptyFormState, setFieldValue } = loadSource("records/lib/state") as typeof import("./state.ts");
 const { applyHydratedLinkResponse } = loadSource("records/lib/linkVersions") as typeof import("./linkVersions.ts");
@@ -134,4 +134,45 @@ test("pinned link field preferences parse, deduplicate and round-trip", () => {
   const storage = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } };
   writePinnedLinkFields(parsed, storage);
   assert.deepEqual(readPinnedLinkFields(storage), parsed);
+});
+
+test("table ui_helper parses defaults and merges with user pins without duplicates", () => {
+  const helper = parseTableUiHelper({
+    data_menu: [
+      { kind: "linked_column", link_column: "C.Karty", source_column: "Datum", label: "Dátum karty" },
+      { kind: "linked_column", link_column: "C.Karty", source_column: "Pocet_MJ", label: "Na sklade" },
+      { kind: "linked_column", link_column: "C.Karty", source_column: "Datum", label: "Duplicate" },
+      { kind: "column", column: "NC", label: "Celkom" },
+    ],
+  });
+  assert.deepEqual(helper.linkedFields, [
+    { linkColumn: "C.Karty", sourceColumn: "Datum", label: "Dátum karty" },
+    { linkColumn: "C.Karty", sourceColumn: "Pocet_MJ", label: "Na sklade" },
+  ]);
+  assert.deepEqual(helper.ownColumns, [{ column: "NC", label: "Celkom" }]);
+
+  const merged = mergePinnedLinkFields(helper.linkedFields, [
+    { linkColumn: "C.Karty", sourceColumn: "Datum" },
+    { linkColumn: "C.Karty", sourceColumn: "Nazov" },
+  ]);
+  assert.deepEqual(merged, [
+    { linkColumn: "C.Karty", sourceColumn: "Datum", label: "Dátum karty", locked: true },
+    { linkColumn: "C.Karty", sourceColumn: "Pocet_MJ", label: "Na sklade", locked: true },
+    { linkColumn: "C.Karty", sourceColumn: "Nazov" },
+  ]);
+
+  const form = tovarForm();
+  setFieldValue(form, 1, "12", true);
+  applyHydratedLinkResponse(form, 1, "12", {
+    data: { id: "12", Nazov: "Karta 12", Datum: "2026-09-18", Pocet_MJ: "5" },
+    row_display_values: ["Karta 12"],
+  });
+  withDateOrder("day-month-year", () => {
+    const [group] = pinnedLinkGroups(form, merged, formatter);
+    assert.deepEqual(group.entries.map((e) => [e.label ?? e.sourceColumn, e.value, !!e.locked]), [
+      ["Dátum karty", "18-09-2026", true],
+      ["Na sklade", "5", true],
+      ["Nazov", "Karta 12", false],
+    ]);
+  });
 });
