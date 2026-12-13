@@ -114,6 +114,9 @@ import { buildRecordCommands } from "@/records/lib/recordCommands";
 import { duplicateRecordForm } from "@/records/lib/recordDuplicate";
 import { recordDisplayLabel } from "@/records/lib/recentRecords";
 import { useRecordLayout } from "@/records/lib/recordLayoutStore";
+import { dataMenuTableKey, type PinnedLinkField } from "@/records/lib/recordDataMenuPreference";
+import { conversionGroupForField, normalizeConversionEvidence, type AccountingPeriodMenuInfo, type ConversionEvidenceInfo } from "@/records/lib/dataMenu";
+import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { resolveInitialRecordView } from "@/records/lib/recordViewPreference";
 import { RecordTitle, RecordTopBar, RecordViewSwitcher } from "@/records/components/RecordTopBar";
 import { RecordRowRail } from "@/records/components/RecordRowRail";
@@ -142,6 +145,7 @@ function deriveRecordLabel(form: FormStateShape | null, rawResponse?: any): stri
 
 /** Phone layouts from `styles/mobile-record.css`: portrait phones and short landscape phones. */
 const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse)";
+const NO_PINNED_LINK_FIELDS: readonly PinnedLinkField[] = [];
 /** Touch screens, where one tap on a value opens its editor; mice and trackpads keep the read-mode click. */
 const coarsePointer = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 const RecordGridView = lazy(() => import("@/records/components/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
@@ -317,6 +321,45 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   const panelOpen = useRecordLayout((state) => state.inspectorOpen);
   const setPanelOpen = useRecordLayout((state) => state.setInspectorOpen);
   const togglePanel = useRecordLayout((state) => state.toggleInspector);
+  // Desktop Data Menu: expanded state is shared across tabs, pinned linked-record columns are kept per table.
+  const dataMenuExpanded = useRecordLayout((state) => state.dataMenuExpanded);
+  const toggleDataMenuExpanded = useRecordLayout((state) => state.toggleDataMenuExpanded);
+  const pinnedLinkFieldsByTable = useRecordLayout((state) => state.pinnedLinkFields);
+  const togglePinnedLinkField = useRecordLayout((state) => state.togglePinnedLinkField);
+  const unpinLinkField = useRecordLayout((state) => state.unpinLinkField);
+  const recordFormatting = useRecordFormatting(metadataProfile);
+  // Saved conversion proofs for the Data Menu, loaded only while a field of a converted amount with proof is active.
+  const conversionProofCache = useRef(new Map<string, ConversionEvidenceInfo | null>());
+  useEffect(() => { conversionProofCache.current.clear(); }, [session]);
+  const [conversionProof, setConversionProof] = useState<{ key: string; evidence: ConversionEvidenceInfo | null; loading: boolean } | null>(null);
+  const proofGroup = form && form.id && !isPhone && isActive && viewMode !== "grid" ? conversionGroupForField(form.fields, active) : null;
+  const proofColumn = proofGroup ? proofGroup.convertedKey ?? proofGroup.amountKey : "";
+  const proofIndex = proofGroup?.proofKey && form ? form.fields.findIndex((field) => field.dataKey === proofGroup.proofKey) : -1;
+  const proofId = proofIndex >= 0 && form ? (form.values[proofIndex] ?? "").trim() : "";
+  const proofRequestKey = proofGroup && proofId && form ? JSON.stringify([profile, table, form.id, proofColumn, proofId]) : "";
+  useEffect(() => {
+    if (!proofRequestKey) return;
+    const [profileName, tableName, recordId, columnName, evidenceId] = JSON.parse(proofRequestKey) as string[];
+    const cached = conversionProofCache.current.get(proofRequestKey);
+    if (cached !== undefined) {
+      setConversionProof({ key: proofRequestKey, evidence: cached, loading: false });
+      return;
+    }
+    let cancelled = false;
+    setConversionProof({ key: proofRequestKey, evidence: null, loading: true });
+    exchangeRatesApi.listEvidence({ profile_name: profileName, table_name: tableName, record_id: recordId, column_name: columnName, limit: 20 })
+      .then((response: any) => {
+        const items: unknown[] = response?.evidence ?? [];
+        const evidence = items.map(normalizeConversionEvidence).find((item) => item?.evidenceId === evidenceId) ?? null;
+        conversionProofCache.current.set(proofRequestKey, evidence);
+        if (!cancelled) setConversionProof({ key: proofRequestKey, evidence, loading: false });
+      })
+      .catch(() => {
+        if (!cancelled) setConversionProof({ key: proofRequestKey, evidence: null, loading: false });
+      });
+    return () => { cancelled = true; };
+  }, [proofRequestKey]);
+  const activeConversionProof = conversionProof && conversionProof.key === proofRequestKey ? conversionProof : null;
   useEffect(() => {
     const query = typeof window === "undefined" ? undefined : window.matchMedia?.(RECORD_PHONE_MEDIA);
     if (!query) return;
@@ -1781,6 +1824,10 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         const index = next.fields.findIndex((field) => field.dataKey === key);
         setFieldValue(next, index, "", true);
         delete next.resolvedLinks?.[key];
+        if (next.hydratedLinkData?.[key]) {
+          next.hydratedLinkData = { ...next.hydratedLinkData };
+          delete next.hydratedLinkData[key];
+        }
         delete next.linkDisplayMap[index];
       });
       // Clear transitive Steel dependents — mirrors client/src/pages/forms/scripts.rs::clear_dependent_script_fields
@@ -1867,6 +1914,10 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     setCurrencyNotice(null);
     next.companyQueries = { ...draft.companyQueries };
     next.createOperation = draft.createOperation;
+    next.hydratedLinkData = Object.fromEntries(Object.entries(current.hydratedLinkData ?? {}).filter(([key, entry]) => {
+      const index = next.fields.findIndex((field) => field.dataKey === key);
+      return index >= 0 && normalizeRecordId((next.values[index] ?? "").trim()) === entry.id;
+    }));
     recomputeUnsavedChanges(next);
     setForm(next);
     hydrateFormLinksAsync(next);
@@ -1938,6 +1989,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       const link = next.resolvedLinks[linkColumn];
       if (link?.newer && String(link.newer.version) === version) {
         next.resolvedLinks[linkColumn] = { ...link, saved: link.newer, newer: null, status: 0 };
+        next.hydratedLinkData = { ...next.hydratedLinkData, [linkColumn]: { id: String(link.id), data: { ...link.newer.data } } };
         applyLinkedSourceValues(next, linkColumn, link.newer.data);
         hydrateSavedLinks(next);
       }
@@ -2236,6 +2288,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       // The same row keeps its counts on screen until they are counted again.
       if (form.id === target) next.childReferenceFields.forEach((index) => { next.values[index] = form.values[index]; });
       next.resolvedLinks = recordResolvedLinks(response);
+      next.hydratedLinkData = {};
       initializeScriptOverrides(next, tableScriptsRef.current, response);
       syncBaseline(next);
       await hydrateLinks(next);
@@ -2387,6 +2440,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
             createOperation: undefined,
           };
           next.resolvedLinks = recordResolvedLinks(last);
+          next.hydratedLinkData = {};
           initializeScriptOverrides(next, tableScriptsRef.current, last);
           syncBaseline(next);
           await hydrateLinks(next);
@@ -2477,6 +2531,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         createOperation: undefined,
       };
       next.resolvedLinks = recordResolvedLinks(r);
+      next.hydratedLinkData = {};
       initializeScriptOverrides(next, tableScriptsRef.current, r);
       syncBaseline(next);
       await hydrateLinks(next);
@@ -3189,6 +3244,14 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   const fieldLinkDisplayByKey = Object.fromEntries(fieldViews.flatMap((f) => f.linkDisplay === undefined ? [] : [[f.def.dataKey, f.linkDisplay]]));
   const modifiedFieldKeys = new Set(fieldViews.filter((f) => f.modified).map((f) => f.def.dataKey));
   const newerLinksByColumn = Object.fromEntries(newerLinks.map((link) => [link.linkColumn, link]));
+  const dataMenuKey = dataMenuTableKey(form.ownerProfile, form.tableName);
+  const pinnedLinkFields = pinnedLinkFieldsByTable[dataMenuKey] ?? NO_PINNED_LINK_FIELDS;
+  const accountingPeriodMenu: AccountingPeriodMenuInfo | null = accountingPeriod ? {
+    id: accountingPeriod.id,
+    start: accountingPeriod.period_start,
+    end: accountingPeriod.period_end,
+    status: accountingPeriod.status === PERIOD_OPEN ? "open" : "closed",
+  } : null;
   const touch = coarsePointer();
   if (fieldEditing === null) multilineEditorRef.current = null;
   const multilineEditor = (f: FieldView) => {
@@ -3408,6 +3471,16 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
             onResetOverride={resetFieldOverride}
             onSetFieldInfo={setFieldInfo}
             onSelectFieldByKey={selectFieldByKey}
+            dataMenuExpanded={dataMenuExpanded}
+            onToggleDataMenu={toggleDataMenuExpanded}
+            pinnedLinkFields={pinnedLinkFields}
+            onTogglePinnedLinkField={(linkColumn, sourceColumn) => togglePinnedLinkField(dataMenuKey, linkColumn, sourceColumn)}
+            onUnpinLinkField={(linkColumn, sourceColumn) => unpinLinkField(dataMenuKey, linkColumn, sourceColumn)}
+            targetFormatter={{ formatField: recordFormatting.field, tableColumns: recordFormatting.columns }}
+            accountingPeriod={accountingPeriodMenu}
+            accountingDateColumn={accountingTable?.accountingDateColumn}
+            conversionEvidence={activeConversionProof?.evidence ?? null}
+            conversionEvidenceLoading={activeConversionProof?.loading ?? false}
           />
         </section>
 

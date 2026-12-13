@@ -8,6 +8,8 @@ export type LinkVersion = {
   version: string | number;
   data: Record<string, string>;
   row_display_values: string[];
+  /** Columns the server reports as changed against the saved version (set on `newer`). */
+  changed_fields?: string[];
 };
 
 export type ResolvedLink = {
@@ -45,6 +47,10 @@ export function applyLinkedSourceLinks(state: FormStateShape, linkColumn: string
     if (!link?.saved || String(link.id) !== state.values[index]) return;
     const parts = link.saved.row_display_values ?? [];
     state.linkDisplayMap[index] = linkSelectedValue(parts) || state.values[index];
+    state.hydratedLinkData = {
+      ...state.hydratedLinkData,
+      [field.dataKey]: { id: String(link.id), data: { ...link.saved.data } },
+    };
     for (const [displayIndex, value] of linkProjectionUpdates(dataKeys, field.dataKey, parts)) {
       state.values[displayIndex] = value;
     }
@@ -58,10 +64,13 @@ export function applyHydratedLinkResponse(state: FormStateShape, fieldIndex: num
   try {
     const field = state.fields[fieldIndex];
     const data: Record<string, string> = response.row?.data ?? response.data ?? {};
+    const normalizedData: Record<string, string> = {};
+    for (const [key, value] of Object.entries(data)) normalizedData[key] = value == null ? "" : String(value);
     const parts: string[] = response.row_display_values ?? response.rowDisplayValues
-      ?? (field.linkDisplayColumns ?? []).map((column) => String(data[column] ?? ""));
+      ?? (field.linkDisplayColumns ?? []).map((column) => normalizedData[column] ?? "");
     applyLinkHydration(state, fieldIndex, parts.length ? parts : [id]);
-    applyLinkedSourceValues(state, field.dataKey, data);
+    state.hydratedLinkData = { ...state.hydratedLinkData, [field.dataKey]: { id, data: normalizedData } };
+    applyLinkedSourceValues(state, field.dataKey, normalizedData);
     applyLinkedSourceLinks(state, field.dataKey, recordResolvedLinks(response));
     return true;
   } catch {
@@ -119,10 +128,12 @@ export function mergeHydratedLinks(
     ...previous,
     values: [...previous.values],
     linkDisplayMap: { ...previous.linkDisplayMap },
+    hydratedLinkData: previous.hydratedLinkData,
   };
   let changed = false;
   const beforeValues = previous.values;
   const beforeDisplay = previous.linkDisplayMap;
+  const beforeHydrated = previous.hydratedLinkData;
   hydrateSavedLinks(merged);
   for (const { link, response } of fetched) {
     if (applyHydratedLinkResponse(merged, link.fieldIndex, link.id, response)) {
@@ -131,7 +142,8 @@ export function mergeHydratedLinks(
   }
   if (!changed) {
     changed = merged.values.some((value, index) => value !== beforeValues[index])
-      || Object.keys(merged.linkDisplayMap).some((key) => merged.linkDisplayMap[Number(key)] !== beforeDisplay[Number(key)]);
+      || Object.keys(merged.linkDisplayMap).some((key) => merged.linkDisplayMap[Number(key)] !== beforeDisplay[Number(key)])
+      || merged.hydratedLinkData !== beforeHydrated;
   }
   if (!changed) return previous;
   recomputeUnsavedChanges(merged);

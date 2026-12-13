@@ -88,6 +88,8 @@ export type FormStateShape = {
   linkDisplayMap: Record<number, string>; // fieldIndex -> joined Row display column values
   companyQueries?: Record<string, string>;
   resolvedLinks?: Record<string, ResolvedLink>;
+  /** Full target-row column values fetched during link hydration (for live Data Menu & pinned link fields). */
+  hydratedLinkData?: Record<string, { id: string; data: Record<string, string> }>;
   // server-owned / computed bookkeeping that gates carry
   quantityLedgerFields: Set<number>;
   serverOwnedFields: Set<number>;
@@ -211,6 +213,10 @@ export function setFieldValue(state: FormStateShape, index: number, value: strin
     delete state.companyQueries[companyLink];
     state.resolvedLinks = { ...state.resolvedLinks };
     delete state.resolvedLinks[companyLink];
+    if (state.hydratedLinkData?.[companyLink]) {
+      state.hydratedLinkData = { ...state.hydratedLinkData };
+      delete state.hydratedLinkData[companyLink];
+    }
   }
 
   if (state.fields[index]?.isLink) {
@@ -234,6 +240,18 @@ export function setFieldValue(state: FormStateShape, index: number, value: strin
           expanded = true;
         }
       });
+    }
+    if (state.hydratedLinkData) {
+      let copied = false;
+      for (const linkKey of clearedLinks) {
+        if (linkKey in state.hydratedLinkData) {
+          if (!copied) {
+            state.hydratedLinkData = { ...state.hydratedLinkData };
+            copied = true;
+          }
+          delete state.hydratedLinkData[linkKey];
+        }
+      }
     }
   }
   // clear link display when FK changes — mirrors clear_reference_display
@@ -306,6 +324,7 @@ export function resetToEmpty(state: FormStateShape): void {
   state.currentPosition = state.totalCount > 0 ? state.totalCount + 1 : 1;
   state.linkDisplayMap = {};
   state.resolvedLinks = {};
+  state.hydratedLinkData = {};
 }
 
 export function beginNewRow(state: FormStateShape): void {

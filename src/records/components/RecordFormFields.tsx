@@ -13,16 +13,19 @@ import { catalogReferenceChoices } from "@/modules/pricing/lib/catalogReferences
 import { priceColumn } from "@/modules/pricing/lib/pricingState";
 import { AccountNumberInput } from "@/records/components/AccountNumberInput";
 import { CompanyInput } from "@/records/components/CompanyInput";
-import { FieldDetailsPopover, FieldInspectorCard } from "@/records/components/FieldInspectorCard";
+import { FieldInspectorCard } from "@/records/components/FieldInspectorCard";
 import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { FieldSummary } from "@/records/components/FieldSummary";
+import { RecordDataMenu } from "@/records/components/RecordDataMenu";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
 import { COMPANY_DIRECTORY_TABLE, companyFieldDirectory, isCompanyTable } from "@/records/lib/companies";
 import { hasVisibleScriptOverride } from "@/records/lib/computedScripts";
+import type { AccountingPeriodMenuInfo, ConversionEvidenceInfo, TargetTableFormatter } from "@/records/lib/dataMenu";
 import { fieldSummaryInfo, fieldTagInfo, linkedFieldSource } from "@/records/lib/fieldInfo";
 import type { NewerLinkedValues } from "@/records/lib/linkVersions";
 import { isNumberDataType, mobileInputProps } from "@/records/lib/mobileInput";
 import { hiddenPhoneExtension } from "@/records/lib/phoneExtension";
+import type { PinnedLinkField } from "@/records/lib/recordDataMenuPreference";
 import { recordCanvasSegments, type FieldView } from "@/records/lib/recordEditorHelpers";
 import { semanticKindFor } from "@/records/lib/semantics";
 import type { FormStateShape } from "@/records/lib/state";
@@ -672,6 +675,16 @@ export type RecordFieldDetailsProps = {
   onResetOverride: (index: number) => void;
   onSetFieldInfo: (index: number | null) => void;
   onSelectFieldByKey: (dataKey: string) => void;
+  dataMenuExpanded: boolean;
+  onToggleDataMenu: () => void;
+  pinnedLinkFields: readonly PinnedLinkField[];
+  onTogglePinnedLinkField: (linkColumn: string, sourceColumn: string) => void;
+  onUnpinLinkField: (linkColumn: string, sourceColumn: string) => void;
+  targetFormatter: TargetTableFormatter;
+  accountingPeriod?: AccountingPeriodMenuInfo | null;
+  accountingDateColumn?: string;
+  conversionEvidence?: ConversionEvidenceInfo | null;
+  conversionEvidenceLoading?: boolean;
 };
 
 export function RecordFieldDetails({
@@ -693,6 +706,16 @@ export function RecordFieldDetails({
   onResetOverride,
   onSetFieldInfo,
   onSelectFieldByKey,
+  dataMenuExpanded,
+  onToggleDataMenu,
+  pinnedLinkFields,
+  onTogglePinnedLinkField,
+  onUnpinLinkField,
+  targetFormatter,
+  accountingPeriod,
+  accountingDateColumn,
+  conversionEvidence,
+  conversionEvidenceLoading,
 }: RecordFieldDetailsProps) {
   const activeField = fieldViews[active];
   const activeOverride = activeField && form.scriptOverrides?.[activeField.def.dataKey];
@@ -706,31 +729,41 @@ export function RecordFieldDetails({
 
   return (
     <>
-      {activeField && (activeSummary || activeDiagnostic) && (
-        <div className="record-field-hint">
-          {activeDiagnostic && <div className="record-field-diagnostic" data-level={activeField.diagnosticLevel} role="status">{activeDiagnostic}</div>}
-          {activeSummary && <span className="flex min-w-0 max-w-full items-center gap-2">
-            <FieldSummary name={activeField.def.originalDisplayName} summary={activeSummary} script={activeField.def.columnInfo?.script?.script} />
-            <FieldDetailsPopover
-              field={activeField.def}
-              fields={form.fields}
-              valuesByKey={fieldValuesByKey}
-              linkDisplayByKey={fieldLinkDisplayByKey}
-              modifiedKeys={modifiedFieldKeys}
-              override={hasVisibleScriptOverride(activeOverride) ? activeOverride : null}
-              resolvedLink={activeField.def.isLink ? form.resolvedLinks?.[activeField.def.dataKey] ?? null : null}
-              newerLink={activeNewerLinkColumn ? newerLinksByColumn[activeNewerLinkColumn] ?? null : null}
-              filterLocked={activeField.filterLocked}
-              carry={form.carry}
-              facts={activeField.facts}
-              onJumpToField={onSelectFieldByKey}
-              onResetOverride={canResetOverride(activeField) && !busy ? () => onResetOverride(activeField.index) : undefined}
-            />
-          </span>}
-          {form.id && pricing.bindings.filter((binding) => priceColumn(binding) === activeField.def.dataKey).map((binding) => (
-            <PriceDecisionDetails key={binding.id} pricing={pricing} binding={binding} />
-          ))}
-        </div>
+      {/* Phones show the same details in the sheet below, so the Data Menu is desktop only. */}
+      {activeField && !isPhone && (
+        <RecordDataMenu
+          form={form}
+          activeField={activeField}
+          activeSummary={activeSummary}
+          activeDiagnostic={activeDiagnostic}
+          expanded={dataMenuExpanded}
+          onToggleExpanded={onToggleDataMenu}
+          pinnedFields={pinnedLinkFields}
+          onTogglePin={onTogglePinnedLinkField}
+          onUnpin={onUnpinLinkField}
+          formatter={targetFormatter}
+          pricing={pricing}
+          accountingPeriod={accountingPeriod}
+          accountingDateColumn={accountingDateColumn}
+          conversionEvidence={conversionEvidence}
+          conversionEvidenceLoading={conversionEvidenceLoading}
+          onSelectFieldByKey={onSelectFieldByKey}
+          inspectorProps={{
+            field: activeField.def,
+            fields: form.fields,
+            valuesByKey: fieldValuesByKey,
+            linkDisplayByKey: fieldLinkDisplayByKey,
+            modifiedKeys: modifiedFieldKeys,
+            override: hasVisibleScriptOverride(activeOverride) ? activeOverride : null,
+            resolvedLink: activeField.def.isLink ? form.resolvedLinks?.[activeField.def.dataKey] ?? null : null,
+            newerLink: activeNewerLinkColumn ? newerLinksByColumn[activeNewerLinkColumn] ?? null : null,
+            filterLocked: activeField.filterLocked,
+            carry: form.carry,
+            facts: activeField.facts,
+            onJumpToField: onSelectFieldByKey,
+            onResetOverride: canResetOverride(activeField) && !busy ? () => onResetOverride(activeField.index) : undefined,
+          }}
+        />
       )}
       {/* Phones hide the hint box above; the field's Info button and problem icon open the same details here. */}
       <Sheet open={isActive && !!infoField} onOpenChange={(open) => { if (!open) onSetFieldInfo(null); }}>
