@@ -1,11 +1,14 @@
+import { useMemo, useRef } from "react";
 import { ArrowDown, ArrowUp, Eye, Plus, Trash2 } from "lucide-react";
 import { translate as tr } from "@/i18n";
+import { SteelEditor } from "@/scripts/components/SteelEditor";
 import { requestInteractionDialog } from "@/shared/utils/confirmService";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Textarea } from "@/shared/ui/textarea";
+import { createInteractionSteelCompletionSource } from "./interactionSteelCompletions";
 import {
   BUTTON_VARIANTS,
   DIALOG_TONES,
@@ -69,15 +72,26 @@ function defaultContinuation(
 
 type DialogEditorProps = {
   dialog: InteractionDialog;
+  tableName?: string;
   columns: readonly InteractionColumn[];
   allDialogIds: readonly string[];
   onChange: (next: InteractionDialog) => void;
   onRemove?: () => void;
 };
 
-export function DialogEditor({ dialog, columns, allDialogIds, onChange, onRemove }: DialogEditorProps) {
+export function DialogEditor({ dialog, tableName, columns, allDialogIds, onChange, onRemove }: DialogEditorProps) {
   const columnNames = columns.map((column) => column.name);
   const otherDialogIds = allDialogIds.filter((id) => id && id !== dialog.id);
+  const steelColumns = useMemo(
+    () => columns.map((column) => ({ name: column.name, type: column.field_type })),
+    [columns],
+  );
+  const steelContextRef = useRef({ columns: columnNames, dialogIds: allDialogIds });
+  steelContextRef.current = { columns: columnNames, dialogIds: allDialogIds };
+  const interactionCompletions = useMemo(
+    () => createInteractionSteelCompletionSource(() => steelContextRef.current),
+    [],
+  );
 
   function updateButton(index: number, patch: Partial<DialogButton>) {
     onChange({
@@ -472,12 +486,14 @@ export function DialogEditor({ dialog, columns, allDialogIds, onChange, onRemove
 
                   {continuation.kind === "steel" && (
                     <div className="space-y-1">
-                      <Textarea
+                      <SteelEditor
+                        compact
+                        label={null}
                         value={continuation.script}
-                        onChange={(event) => updateButton(index, { continuation: { kind: "steel", script: event.target.value } })}
-                        rows={3}
-                        className="font-mono text-xs"
-                        placeholder='(apply-fields (list (set-field "PC" @NC)) "stay_on_form")'
+                        onChange={(script) => updateButton(index, { continuation: { kind: "steel", script } })}
+                        columns={steelColumns}
+                        currentTable={tableName}
+                        extraCompletions={interactionCompletions}
                       />
                       <p className="text-xs text-muted-foreground">{tr("interactions-steel-button-hint")}</p>
                     </div>

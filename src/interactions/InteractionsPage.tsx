@@ -4,23 +4,26 @@ import { translate as tr, translateError } from "@/i18n";
 import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
+import { SteelEditor } from "@/scripts/components/SteelEditor";
 import { Button } from "@/shared/ui/button";
 import { Badge } from "@/shared/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { Hint } from "@/shared/ui/hint";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Switch } from "@/shared/ui/switch";
-import { Textarea } from "@/shared/ui/textarea";
 import { CatalogFeature, supportsCatalogFeature } from "@/shared/utils/protocolEnums";
 import { tablesApi } from "@/tables/api";
-import { moneyCurrenciesOf } from "@/records/lib/interactionColumns";
+import { editableTableColumns, tableParts } from "@/tables/lib/tableColumns";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { useWorkspace } from "@/workspace/store";
 import { interactionsApi } from "./api";
 import { ConditionGroupEditor, createDefaultClause } from "./ConditionGroupEditor";
 import { DialogEditor } from "./DialogEditor";
+import { createInteractionSteelCompletionSource } from "./interactionSteelCompletions";
 import {
   INTERACTION_SAVE_SCOPES,
   INTERACTION_TRIGGER_EVENTS,
@@ -50,34 +53,12 @@ function uniqueId(base: string, taken: ReadonlySet<string>): string {
   return `${base}-${n}`;
 }
 
-const SYSTEM_COLUMNS = new Set(["id", "deleted", "created_at", "row_revision"]);
-
 function columnsFromStructure(structure: any, details: any, tableName: string): InteractionColumn[] {
-  const moneyCurrencies = moneyCurrenciesOf(structure);
-  const tableDetail = (details?.tables ?? []).find((candidate: any) => candidate.name === tableName);
-  const detailColumns = new Map<string, any>();
-  for (const column of tableDetail?.columns ?? []) {
-    if (column.name) detailColumns.set(column.name, column);
-  }
-  const rawColumns: any[] = structure?.columns ?? structure?.table_structure?.columns ?? [];
-  return rawColumns
-    .filter((column) => {
-      if (typeof column.name !== "string" || column.name.startsWith("__") || SYSTEM_COLUMNS.has(column.name)) return false;
-      const detail = detailColumns.get(column.name);
-      const childRef = column.child_reference ?? column.childReference ?? detail?.child_reference ?? detail?.childReference;
-      return !childRef;
-    })
-    .map((column) => {
-      const detail = detailColumns.get(column.name);
-      const currency = moneyCurrencies[column.name];
-      const fixedCode = currency?.kind === "fixed" ? currency.code : (detail?.currency ?? column.currency ?? null);
-      const logicalType = detail?.field_type ?? detail?.fieldType ?? column.field_type ?? column.fieldType ?? column.data_type ?? column.dataType ?? "text";
-      return {
-        name: column.name,
-        field_type: logicalType,
-        ...(fixedCode ? { currency: fixedCode } : {}),
-      };
-    });
+  return editableTableColumns(structure, details, tableName).map((column) => ({
+    name: column.name,
+    field_type: column.fieldType ?? column.storageType ?? "text",
+    ...(column.currency ? { currency: column.currency } : {}),
+  }));
 }
 
 function createNewRule(existing: readonly TableInteractionRule[], columns: readonly InteractionColumn[]): TableInteractionRule {
@@ -165,25 +146,24 @@ export default function InteractionsPage() {
     void loadTables();
   }, [loadTables]);
 
-  const loadTableData = useCallback(async () => {
+  const loadTableData = useCallback(async (force = false) => {
     const seq = ++loadSeq.current;
     setError("");
     setOk("");
-    const dot = selectedTable.indexOf(".");
-    if (!session?.isCurrent() || dot === -1) {
+    const parts = tableParts(selectedTable);
+    if (!session?.isCurrent() || !parts) {
       setColumns([]);
       setRules([]);
       setSelectedIndex(0);
       return;
     }
-    const profile = selectedTable.slice(0, dot);
-    const table = selectedTable.slice(dot + 1);
+    const { profile, table } = parts;
     const metadataProfile = profile === "global" ? ws.selectedProfile || profile : profile;
     setBusy(true);
     try {
       const [structure, details, loaded] = await Promise.all([
         tablesApi.getTableStructure(metadataProfile, table),
-        session.profileDetails(metadataProfile).fetch(),
+        session.profileDetails(metadataProfile).fetch({ force }),
         interactionsApi.getTableInteractions(profile, table),
       ]);
       if (seq !== loadSeq.current || !session.isCurrent()) return;
@@ -206,14 +186,24 @@ export default function InteractionsPage() {
     () => rules.flatMap((rule) => ruleDialogs(rule).map((dialog) => dialog.id)).filter(Boolean),
     [rules],
   );
+  const steelColumns = useMemo(
+    () => columns.map((column) => ({ name: column.name, type: column.field_type })),
+    [columns],
+  );
+  const steelContextRef = useRef({ columns: columns.map((column) => column.name), dialogIds: allDialogIds });
+  steelContextRef.current = { columns: columns.map((column) => column.name), dialogIds: allDialogIds };
+  const interactionCompletions = useMemo(
+    () => createInteractionSteelCompletionSource(() => steelContextRef.current),
+    [],
+  );
 
   const selectedRule = selectedIndex >= 0 && selectedIndex < rules.length ? rules[selectedIndex] : null;
-  const tableShortName = selectedTable.includes(".") ? selectedTable.slice(selectedTable.indexOf(".") + 1) : "";
+  const tableShortName = tableParts(selectedTable)?.table ?? "";
 
   function handleSelectTable(value: string) {
-    const dot = value.indexOf(".");
-    if (dot === -1) return;
-    ws.setSelectedTable(value.slice(dot + 1), value.slice(0, dot));
+    const parts = tableParts(value);
+    if (!parts) return;
+    ws.setSelectedTable(parts.table, parts.profile);
   }
 
   function updateSelectedRule(patch: Partial<TableInteractionRule>) {
@@ -235,17 +225,29 @@ export default function InteractionsPage() {
     if (!source) return;
     const ruleNames = new Set(rules.map((rule) => rule.name));
     const dialogIds = new Set(allDialogIds);
+    const idMap = new Map<string, string>();
     const cloneDialog = (dialog: InteractionDialog): InteractionDialog => {
       const id = uniqueId(dialog.id || "dialog", dialogIds);
       dialogIds.add(id);
+      if (dialog.id) idMap.set(dialog.id, id);
       return { ...structuredClone(dialog), id };
     };
+    const remapDialogTargets = (dialog: InteractionDialog): InteractionDialog => ({
+      ...dialog,
+      buttons: dialog.buttons.map((button) => (
+        button.continuation.kind === "open_dialog" && idMap.has(button.continuation.dialog_id)
+          ? { ...button, continuation: { kind: "open_dialog", dialog_id: idMap.get(button.continuation.dialog_id)! } }
+          : button
+      )),
+    });
+    const clonedPrimary = cloneDialog(source.dialog);
+    const clonedExtras = (source.extra_dialogs ?? []).map(cloneDialog);
     const copy: TableInteractionRule = {
       ...structuredClone(source),
       name: uniqueId(`${source.name}-copy`, ruleNames),
       position: rules.length,
-      dialog: cloneDialog(source.dialog),
-      extra_dialogs: (source.extra_dialogs ?? []).map(cloneDialog),
+      dialog: remapDialogTargets(clonedPrimary),
+      extra_dialogs: clonedExtras.map(remapDialogTargets),
     };
     setRules((current) => [...current, copy]);
     setSelectedIndex(rules.length);
@@ -376,6 +378,12 @@ export default function InteractionsPage() {
               ))}
             </SelectContent>
           </Select>
+          <RefreshButton
+            label={tr("gui-refresh-table")}
+            loading={busy}
+            disabled={!selectedTable || saving}
+            onRefresh={() => loadTableData(true)}
+          />
           <Button type="button" onClick={() => void saveAll()} disabled={!selectedTable || busy || saving}>
             <Save className="mr-1.5 h-4 w-4" />
             {saving ? tr("interactions-saving") : tr("interactions-save")}
@@ -580,12 +588,14 @@ export default function InteractionsPage() {
                     />
                   ) : (
                     <div className="space-y-2">
-                      <Textarea
+                      <SteelEditor
+                        compact
+                        label={null}
                         value={selectedRule.condition.script}
-                        onChange={(event) => updateSelectedRule({ condition: { kind: "steel", script: event.target.value } })}
-                        rows={5}
-                        className="font-mono text-xs"
-                        placeholder='(or (blank? "PC") (money-eq @PC (money-new "EUR" (decimal "0"))))'
+                        onChange={(script) => updateSelectedRule({ condition: { kind: "steel", script } })}
+                        columns={steelColumns}
+                        currentTable={tableShortName}
+                        extraCompletions={interactionCompletions}
                       />
                       <p className="text-xs text-muted-foreground">{tr("interactions-steel-condition-hint")}</p>
                     </div>
@@ -600,6 +610,7 @@ export default function InteractionsPage() {
                 <CardContent className="space-y-4">
                   <DialogEditor
                     dialog={selectedRule.dialog}
+                    tableName={tableShortName}
                     columns={columns}
                     allDialogIds={allDialogIds}
                     onChange={(dialog) => updateSelectedRule({ dialog })}
@@ -607,9 +618,9 @@ export default function InteractionsPage() {
 
                   <div className="space-y-3 border-t pt-4">
                     <div className="flex items-center justify-between">
-                      <div>
+                      <div className="flex items-center gap-1.5">
                         <h4 className="text-sm font-medium">{tr("interactions-extra-dialogs")}</h4>
-                        <p className="text-xs text-muted-foreground">{tr("interactions-extra-dialogs-hint")}</p>
+                        <Hint id="interactions-extra-dialogs-hint" />
                       </div>
                       <Button type="button" size="sm" variant="outline" onClick={addExtraDialog}>
                         <Plus className="mr-1 h-3.5 w-3.5" />
@@ -620,6 +631,7 @@ export default function InteractionsPage() {
                       <DialogEditor
                         key={extraIndex}
                         dialog={extraDialog}
+                        tableName={tableShortName}
                         columns={columns}
                         allDialogIds={allDialogIds}
                         onChange={(nextDialog) => updateSelectedRule({
