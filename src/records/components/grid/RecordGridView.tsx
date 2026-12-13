@@ -44,10 +44,9 @@ import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
 import { ensureRustChecks } from "@/records/lib/fieldChecks";
 import { confirmDatesOutsidePeriod, type DateToSave } from "@/records/components/confirmDatesOutsidePeriod";
-import { runTableInteractions } from "@/records/components/runTableInteractions";
-import { interactionsApi, showInteractionDialog } from "@/interactions/api";
+import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
-import { interactionColumnsFor, interactionValuesFor, type MoneyCurrency } from "@/records/lib/interactionColumns";
+import { interactionValuesFor, type MoneyCurrency } from "@/records/lib/interactionColumns";
 import { accountingTables } from "@/modules/accounting/lib/accountingWorkspace";
 import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import type { FieldDefinition } from "@/records/lib/state";
@@ -967,18 +966,16 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const baselineOf = (key: string) => baselineRow?.[key] ?? "";
         let interactionResult;
         try {
-          interactionResult = await runTableInteractions({
+          interactionResult = await runRecordInteractions({
             rules: interactionsRef.current,
             tableName: table,
             event: "before_save",
             isNewRow: entry.row.__new === "true",
-            columns: interactionColumnsFor(fields, moneyCurrenciesRef.current, valueOf),
-            values: interactionValuesFor(fields, valueOf),
-            originalValues: entry.row.__new === "true" ? {} : interactionValuesFor(fields, baselineOf),
+            fields,
+            moneyCurrencies: moneyCurrenciesRef.current,
+            valueOf,
+            baselineOf: entry.row.__new === "true" ? undefined : baselineOf,
             rowLabel: rowName(entry.row),
-            loopMessage: tr("interactions-loop-limit"),
-            stepFn: interactionsApi.stepTableInteractions,
-            promptFn: showInteractionDialog,
             onApplyFields: (updates) => {
               const updatedRow: GridRow = { ...entry.row };
               for (const update of updates) {

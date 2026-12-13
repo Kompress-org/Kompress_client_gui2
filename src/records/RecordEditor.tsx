@@ -66,10 +66,9 @@ import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffe
 import { recordTabCanClose } from "@/records/lib/recordTabStatus";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { confirmDatesOutsidePeriod } from "@/records/components/confirmDatesOutsidePeriod";
-import { runTableInteractions } from "@/records/components/runTableInteractions";
-import { interactionsApi, showInteractionDialog } from "@/interactions/api";
+import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
-import { interactionColumnsFor, interactionValuesFor, type MoneyCurrency } from "@/records/lib/interactionColumns";
+import { interactionValuesFor, type MoneyCurrency } from "@/records/lib/interactionColumns";
 import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
 import { conversionInputLocked, clearRateModeInputs, rateModeLabel, rateModeValues } from "@/modules/exchange_rates/currencyConversion";
@@ -2055,17 +2054,15 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       setBusy(true);
       let interactionResult;
       try {
-        interactionResult = await runTableInteractions({
+        interactionResult = await runRecordInteractions({
           rules: tableInteractionsRef.current,
           tableName: table,
           event: "before_save",
           isNewRow: !form.id,
-          columns: interactionColumnsFor(form.fields, moneyCurrenciesRef.current, valueOf),
-          values: interactionValuesFor(form.fields, valueOf),
-          originalValues: form.id ? interactionValuesFor(form.fields, baselineOf) : {},
-          stepFn: interactionsApi.stepTableInteractions,
-          promptFn: showInteractionDialog,
-          loopMessage: tr("interactions-loop-limit"),
+          fields: form.fields,
+          moneyCurrencies: moneyCurrenciesRef.current,
+          valueOf,
+          baselineOf: form.id ? baselineOf : undefined,
           onApplyFields: (updates) => {
             const nextValues = [...saveValues];
             const touchedIndices: number[] = [];
@@ -2234,6 +2231,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       description: tr("record-confirm-profiles", { profiles: confirmProfiles.join(", ") }),
       confirmLabel: tr("conversion-confirm-save"),
       cancelLabel: tr("common-cancel"),
+      tone: "warning",
     })) return await handleSave(confirmProfiles);
   }
 
@@ -2665,21 +2663,52 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     setBusy(true);
     try {
       if (form && hasInteractionRules(tableInteractionsRef.current, "before_delete")) {
+        let deleteValues = [...form.values];
+        let deleteOverrides = { ...(form.scriptOverrides ?? {}) };
         const valueOf = (dataKey: string) => {
           const index = form.fields.findIndex((field) => field.dataKey === dataKey);
-          return index >= 0 ? (form.values[index] ?? "") : "";
+          return index >= 0 ? (deleteValues[index] ?? "") : "";
         };
-        const interactionResult = await runTableInteractions({
+        const interactionResult = await runRecordInteractions({
           rules: tableInteractionsRef.current,
           tableName: table,
           event: "before_delete",
           isNewRow: false,
-          columns: interactionColumnsFor(form.fields, moneyCurrenciesRef.current, valueOf),
-          values: interactionValuesFor(form.fields, valueOf),
-          originalValues: {},
-          stepFn: interactionsApi.stepTableInteractions,
-          promptFn: showInteractionDialog,
-          loopMessage: tr("interactions-loop-limit"),
+          fields: form.fields,
+          moneyCurrencies: moneyCurrenciesRef.current,
+          valueOf,
+          onApplyFields: (updates) => {
+            const nextValues = [...deleteValues];
+            const touchedIndices: number[] = [];
+            for (const update of updates) {
+              const index = form.fields.findIndex((field) => field.dataKey === update.column);
+              if (index >= 0) {
+                nextValues[index] = update.value;
+                touchedIndices.push(index);
+              }
+            }
+            const snapshot = {
+              fields: form.fields,
+              values: nextValues,
+              scriptOverrides: { ...deleteOverrides },
+            };
+            for (const index of touchedIndices) {
+              markScriptOverride(snapshot, index, tableScriptsRef.current);
+              clearDependentScriptFields(snapshot, index, tableScriptsRef.current);
+            }
+            deleteValues = [...snapshot.values];
+            deleteOverrides = { ...snapshot.scriptOverrides };
+            setForm((current) => {
+              if (!current || current.id !== form.id) return current;
+              return {
+                ...current,
+                values: [...deleteValues],
+                scriptOverrides: { ...deleteOverrides },
+                hasUnsavedChanges: true,
+              };
+            });
+            return interactionValuesFor(form.fields, valueOf);
+          },
         });
         if (interactionResult.status === "cancel" || interactionResult.status === "stay_on_form") {
           setConfirmDelete(false);

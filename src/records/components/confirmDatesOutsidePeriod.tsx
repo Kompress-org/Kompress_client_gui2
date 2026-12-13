@@ -26,6 +26,7 @@ export async function confirmDatesOutsidePeriod(profile: string, dates: readonly
     ),
     confirmLabel: tr("record-date-outside-period-save"),
     cancelLabel: tr("common-cancel"),
+    tone: "warning",
   });
   return confirmed ? null : answer.outside[0];
 }
