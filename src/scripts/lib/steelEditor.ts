@@ -104,8 +104,6 @@ const BUILTINS: readonly Builtin[] = [
   { label: "and", kind: "form", detailKey: "ui-boolean-conjunction" },
   { label: "or", kind: "form", detailKey: "ui-boolean-disjunction" },
   { label: "not", kind: "function", detailKey: "ui-boolean-negation" },
-  { label: "steel_get_own_column", kind: "function", detailKey: "ui-read-own-table-column" },
-  { label: "steel_get_linked_column", kind: "function", detailKey: "ui-read-linked-table-column" },
   { label: "steel_get_column", kind: "function", detailKey: "ui-read-an-allowlisted-table-column" },
   { label: "@sum", kind: "function", detailKey: "ui-sum-a-related-column-via-an-anchor" },
   { label: "@min", kind: "function", detailKey: "ui-find-the-minimum-related-value-via-an-anchor" },
@@ -298,16 +296,8 @@ function validateCompletedForm(frame: FormFrame, close: SteelToken, source: stri
   const head = frame.head.text;
   const count = frame.args.length;
   const arity = (expected: string) => output.push(diagnostic(starts, "invalid-arity", tr("steel-form-expects", { form: head, expected }), formSpan.start, formSpan.end));
-  if (head === "steel_get_own_column") {
-    if (count !== 1 || frame.args.some((item) => item.kind !== "string")) {
-      output.push(diagnostic(starts, "invalid-column-access", tr("steel-get-own-column-arguments"), formSpan.start, formSpan.end));
-    }
-  } else if (head === "steel_get_linked_column") {
-    if (count !== 2 || frame.args.some((item) => item.kind !== "string")) {
-      output.push(diagnostic(starts, "invalid-column-access", tr("steel-get-linked-column-arguments"), formSpan.start, formSpan.end));
-    }
-  } else if (head === "steel_get_column") {
-    if (count !== 2 || frame.args.some((item) => item.kind !== "string")) {
+  if (head === "steel_get_column") {
+    if ((count !== 1 && count !== 2) || frame.args.some((item) => item.kind !== "string")) {
       output.push(diagnostic(starts, "invalid-column-access", tr("steel-get-column-arguments"), formSpan.start, formSpan.end));
     }
   } else if (head === "if" && count !== 3) arity(tr("steel-arity-condition-branches"));
@@ -424,7 +414,7 @@ export function completeSteel(source: string, cursorPosition: number, context: S
     const beforeString = source.slice(0, stringToken.start);
     const isColumnArgument =
       /\(\s*steel_get_column\s+"(?:\\.|[^"\\])*"\s+$/.test(beforeString) ||
-      /\(\s*steel_get_own_column\s+$/.test(beforeString);
+      /\(\s*steel_get_column\s+$/.test(beforeString);
     if (isColumnArgument && cursor >= contentStart && cursor <= contentEnd) {
       const prefix = source.slice(contentStart, cursor);
       const replacement = { start: contentStart, end: contentEnd };
@@ -439,7 +429,7 @@ export function completeSteel(source: string, cursorPosition: number, context: S
   const before = source.slice(0, cursor);
   const columnString =
     /\(\s*steel_get_column\s+"(?:\\.|[^"\\])*"\s+"([^"\\]*)$/.exec(before) ??
-    /\(\s*steel_get_own_column\s+"([^"\\]*)$/.exec(before);
+    /\(\s*steel_get_column\s+"([^"\\]*)$/.exec(before);
   if (columnString) {
     const prefix = columnString[1];
     const replacement = { start: cursor - prefix.length, end: cursor };
@@ -461,7 +451,7 @@ export function completeSteel(source: string, cursorPosition: number, context: S
       label: column.name,
       kind: "column",
       detail: column.type ? tr("steel-current-table-column-type", { type: column.type }) : tr("steel-current-table-column"),
-      insertText: `(steel_get_own_column ${quotedColumn})`,
+      insertText: `(steel_get_column ${quotedColumn})`,
       replacement,
     });
   }
