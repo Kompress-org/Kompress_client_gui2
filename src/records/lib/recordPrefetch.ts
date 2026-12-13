@@ -2,6 +2,8 @@ import { tablesApi, type ColumnInfo } from "@/tables/api";
 import { workspaceApi } from "@/workspace/api";
 import { scriptsApi } from "@/scripts/api";
 import { validationApi } from "@/validation/api";
+import { interactionsApi } from "@/interactions/api";
+import type { TableInteractionRule } from "@/interactions/types";
 import { recordsApi } from "@/records/api";
 import { accountingTables, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
 import { hasMoneyConversion } from "@/modules/exchange_rates/currencyConversion";
@@ -9,6 +11,7 @@ import type { WorkspaceSession } from "@/workspace/workspaceCache";
 import { useWorkspace } from "@/workspace/store";
 import { hydrateSavedLinks, recordResolvedLinks } from "./linkVersions";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "./moneyLayout";
+import { moneyCurrenciesOf, type MoneyCurrency } from "./interactionColumns";
 import { buildRecordFieldDefinitions } from "./recordFields";
 import { formScriptsFromResponse, type FormTableScript } from "./scripts";
 import { createEmptyFormState, pendingLinkHydrations, type FormStateShape } from "./state";
@@ -29,6 +32,9 @@ export type RecordMetadata = {
   hasConversion: boolean;
   hasLedger: boolean;
   currencySources: CurrencySource[];
+  /** The table's interactive dialog rules; empty when they could not be loaded. */
+  interactions: TableInteractionRule[];
+  moneyCurrencies: Record<string, MoneyCurrency>;
   ownerProfile: string;
 };
 
@@ -105,7 +111,7 @@ export function invalidateRecordNavigation(tablePath?: string): void {
 async function loadMetadata(session: Session, profile: string, metadataProfile: string, table: string, { force }: FetchOptions): Promise<RecordMetadata> {
   requireCurrent(session);
   let complete = true;
-  const [structure, details, scripts, validation, columnInfo, carryRules] = await Promise.all([
+  const [structure, details, scripts, validation, columnInfo, carryRules, interactions] = await Promise.all([
     tablesApi.getTableStructure(metadataProfile, table).catch(() => { complete = false; return { columns: [] }; }),
     (session ? session.profileDetails(metadataProfile).fetch({ force }) : workspaceApi.getProfileDetails(metadataProfile))
       .catch(() => { complete = false; return null; }),
@@ -113,6 +119,8 @@ async function loadMetadata(session: Session, profile: string, metadataProfile: 
     validationApi.getTableValidation(profile, table).catch(() => { complete = false; return { fields: [] }; }),
     tablesApi.getTableColumnInfo(profile, table, metadataProfile).catch((): ColumnInfo[] => { complete = false; return []; }),
     tablesApi.getCarryRules(profile, table),
+    interactionsApi.getTableInteractions(profile, table).then(({ rules }) => rules)
+      .catch((): TableInteractionRule[] => { complete = false; return []; }),
   ]);
   requireCurrent(session);
   const tableDetail = details?.tables?.find((candidate: { name: string }) => candidate.name === table);
@@ -130,6 +138,8 @@ async function loadMetadata(session: Session, profile: string, metadataProfile: 
     hasConversion: hasMoneyConversion(structure.columns ?? structure.table_structure?.columns ?? []),
     hasLedger,
     currencySources: currencySourcesOf(structure),
+    interactions,
+    moneyCurrencies: moneyCurrenciesOf(structure),
     ownerProfile: tableDetail?.global ? tableDetail.profile_name ?? tableDetail.profileName ?? profile : profile,
   };
   if (!complete) throw new Incomplete(metadata);

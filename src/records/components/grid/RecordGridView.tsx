@@ -44,6 +44,9 @@ import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
 import { ensureRustChecks } from "@/records/lib/fieldChecks";
 import { confirmDatesOutsidePeriod, type DateToSave } from "@/records/components/confirmDatesOutsidePeriod";
+import { runRecordInteractions } from "@/records/components/runRecordInteractions";
+import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
+import { interactionValuesFor, type MoneyCurrency } from "@/records/lib/interactionColumns";
 import { accountingTables } from "@/modules/accounting/lib/accountingWorkspace";
 import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import type { FieldDefinition } from "@/records/lib/state";
@@ -291,6 +294,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     fields: FieldDefinition[];
     validations: Array<FieldValidation | null>;
     scripts: FormTableScript[];
+    interactions: TableInteractionRule[];
+    moneyCurrencies: Record<string, MoneyCurrency>;
     currencySources: CurrencySource[];
     hasConversion: boolean;
     displayColumns: string[];
@@ -300,6 +305,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const initialMetadataRef = useRef(initialMetadata);
   // What the save's accounting-period date check skips: global tables and the posting date.
   const periodCheckRef = useRef<{ global: boolean; postingDateColumn: string | undefined }>({ global: false, postingDateColumn: undefined });
+  const interactionsRef = useRef<TableInteractionRule[]>([]);
+  const moneyCurrenciesRef = useRef<Record<string, MoneyCurrency>>({});
   const savingRef = useRef(false);
   const recordDataRevision = useWorkspace((state) => state.recordDataRevision);
   const bumpRecordDataRevision = useWorkspace((state) => state.bumpRecordDataRevision);
@@ -508,7 +515,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         metadataFetched = true;
         const handed = initialMetadataRef.current;
         initialMetadataRef.current = undefined;
-        const { structure, details, scripts, rawValidations, columnInfo, complete } = !refreshMetadata && handed?.profile === profile && handed.table === table
+        const { structure, details, scripts, rawValidations, columnInfo, interactions, moneyCurrencies, complete } = !refreshMetadata && handed?.profile === profile && handed.table === table
           ? { ...handed, complete: true }
           : await fetchTableMetadata(session, schemaRevisionAtStart, profile, profile, table, { force: refreshMetadata });
         const columns: any[] = structure?.columns ?? structure?.table_structure?.columns ?? [];
@@ -526,7 +533,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const displayColumns: string[] = tableDetail?.row_display_columns ?? tableDetail?.rowDisplayColumns ?? [];
         const accountingTable = accountingTables(details, profile).find((candidate) => candidate.name === table);
         const postingDateColumn = accountingTable?.kind === "posting" ? accountingTable.accountingDateColumn : undefined;
-        return { profile, table, complete, fields: nextFields, validations: nextValidations, scripts, hasConversion: hasMoneyConversion(columns), currencySources: currencySourcesOf(structure), displayColumns, global: Boolean(tableDetail?.global), postingDateColumn };
+        return { profile, table, complete, fields: nextFields, validations: nextValidations, scripts, interactions, moneyCurrencies, hasConversion: hasMoneyConversion(columns), currencySources: currencySourcesOf(structure), displayColumns, global: Boolean(tableDetail?.global), postingDateColumn };
       };
       const [metadata, searchResponse] = await Promise.all([
         loadMetadata(),
@@ -549,6 +556,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       setFields(nextFields);
       setDisplayColumns(metadata.displayColumns);
       periodCheckRef.current = { global: metadata.global, postingDateColumn: metadata.postingDateColumn };
+      interactionsRef.current = metadata.interactions;
+      moneyCurrenciesRef.current = metadata.moneyCurrencies;
       // A new search starts the cards from the top; a silent reload keeps how many are shown.
       if (!silent) setCardLimit(CARD_BATCH);
       setTableScripts(metadata.scripts);
@@ -926,20 +935,91 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       ready.push({ row, payload });
     }
 
+    const titleFields = displayColumns.flatMap((column) => fieldByKey.get(column) ?? []);
+    const rowName = (row: GridRow) => {
+      const titled = titleFields.map((field) => {
+        const raw = row[field.dataKey] ?? "";
+        return field.isLink ? row[linkLabelKey(field.dataKey)] || raw : formatFieldValue(raw, field.dataType);
+      }).filter((value) => value.trim() !== "");
+      if (titled.length > 0) return titled.join(" · ");
+      return row.__new === "true" ? tr("record-grid-new-row") : `#${row.__id}`;
+    };
+    const focusGridCell = (rowKey: string, dataKey: string | null) => {
+      if (!dataKey) return;
+      const api = gridRef.current?.api;
+      const rowIndex = api?.getRowNode(rowKey)?.rowIndex;
+      if (api && rowIndex != null) {
+        if (hiddenColumns.has(dataKey)) handleToggleColumn(dataKey, true);
+        window.setTimeout(() => {
+          api.ensureIndexVisible(rowIndex);
+          api.ensureColumnVisible(dataKey);
+          api.setFocusedCell(rowIndex, dataKey);
+        });
+      }
+    };
+
+    // Interactive dialog rules run per row before writes, so a button can fill fields or stop the save.
+    if (hasInteractionRules(interactionsRef.current, "before_save")) {
+      for (const entry of ready) {
+        const baselineRow = baselineRef.current.get(entry.row.__key);
+        const valueOf = (key: string) => entry.row[key] ?? "";
+        const baselineOf = (key: string) => baselineRow?.[key] ?? "";
+        let interactionResult;
+        try {
+          interactionResult = await runRecordInteractions({
+            rules: interactionsRef.current,
+            tableName: table,
+            event: "before_save",
+            isNewRow: entry.row.__new === "true",
+            fields,
+            moneyCurrencies: moneyCurrenciesRef.current,
+            valueOf,
+            baselineOf: entry.row.__new === "true" ? undefined : baselineOf,
+            rowLabel: rowName(entry.row),
+            onApplyFields: (updates) => {
+              const updatedRow: GridRow = { ...entry.row };
+              for (const update of updates) {
+                updatedRow[update.column] = update.value;
+                entry.payload[update.column] = update.value;
+              }
+              entry.row = updatedRow;
+              setRows((current) => current.map((candidate) => candidate.__key === updatedRow.__key ? updatedRow : candidate));
+              return interactionValuesFor(fields, (key) => entry.row[key] ?? "");
+            },
+          });
+        } catch (error) {
+          setRowErrors(failed);
+          const message = translateError(error);
+          setError(message);
+          setSaving(false);
+          onSaveStateChange(false, message);
+          return false;
+        }
+        if (interactionResult.status === "cancel" || interactionResult.status === "stay_on_form") {
+          setRowErrors(failed);
+          const saveError = failed.size > 0 ? tr("record-grid-save-errors", { count: failed.size }) : "";
+          setError(saveError);
+          setSaving(false);
+          onSaveStateChange(false, saveError);
+          if (interactionResult.status === "cancel") focusGridCell(entry.row.__key, interactionResult.focusColumn);
+          return false;
+        }
+        if (interactionResult.status === "block") {
+          failed.set(entry.row.__key, interactionResult.message);
+          setRowErrors(failed);
+          setError(interactionResult.message);
+          setSaving(false);
+          onSaveStateChange(false, interactionResult.message);
+          return false;
+        }
+      }
+    }
+
     // A changed date outside the accounting period is allowed once the user confirms it, once for all rows
     // that passed their checks. Only submitted dates count; global tables have no period, and a posting
     // date outside it is a hard server error rather than a question.
     const { global, postingDateColumn } = periodCheckRef.current;
     if (!global && profile !== "global") {
-      const titleFields = displayColumns.flatMap((column) => fieldByKey.get(column) ?? []);
-      const rowName = (row: GridRow) => {
-        const titled = titleFields.map((field) => {
-          const raw = row[field.dataKey] ?? "";
-          return field.isLink ? row[linkLabelKey(field.dataKey)] || raw : formatFieldValue(raw, field.dataType);
-        }).filter((value) => value.trim() !== "");
-        if (titled.length > 0) return titled.join(" · ");
-        return row.__new === "true" ? tr("record-grid-new-row") : `#${row.__id}`;
-      };
       const dates: Array<DateToSave & { rowKey: string; dataKey: string }> = ready.flatMap(({ row, payload }) => fields.flatMap((field) => {
         const value = payload[field.dataKey];
         return value !== undefined && field.dataKey !== postingDateColumn && semanticKindFor(field.dataType) === "jiff-date"
@@ -966,16 +1046,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         setSaving(false);
         onSaveStateChange(false, saveError);
         const { rowKey, dataKey } = dates[declined];
-        const api = gridRef.current?.api;
-        const rowIndex = api?.getRowNode(rowKey)?.rowIndex;
-        if (api && rowIndex != null) {
-          if (hiddenColumns.has(dataKey)) handleToggleColumn(dataKey, true);
-          window.setTimeout(() => {
-            api.ensureIndexVisible(rowIndex);
-            api.ensureColumnVisible(dataKey);
-            api.setFocusedCell(rowIndex, dataKey);
-          });
-        }
+        focusGridCell(rowKey, dataKey);
         return false;
       }
     }

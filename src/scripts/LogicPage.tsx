@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction 
 import { useSearchParams } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { tablesApi } from "@/tables/api";
+import { editableTableColumns, tableDefinition, tableParts } from "@/tables/lib/tableColumns";
 import { scriptsApi } from "@/scripts/api";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { SteelEditor } from "@/scripts/components/SteelEditor";
@@ -36,36 +37,12 @@ import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 
 type EditorColumn = SteelColumn;
 
-const SYSTEM_COLUMNS = new Set(["id", "deleted", "created_at", "row_revision"]);
-
-function tableParts(value: string): { profile: string; table: string } | null {
-  const dot = value.indexOf(".");
-  if (dot <= 0 || dot === value.length - 1) return null;
-  return { profile: value.slice(0, dot), table: value.slice(dot + 1) };
-}
-
-function tableDefinition(details: any, table: string) {
-  return (details?.tables ?? details?.profile?.tables ?? []).find(
-    (candidate: any) => (candidate?.name ?? candidate?.table_name ?? candidate?.tableName) === table,
-  );
-}
-
 function columnsFromResponses(structure: any, details: any, table: string): EditorColumn[] {
-  const detail = tableDefinition(details, table);
-  const sources: any[][] = [structure?.columns, structure?.table_structure?.columns, structure?.tableStructure?.columns, detail?.columns].filter(Array.isArray);
-  const columns = new Map<string, EditorColumn>();
-  for (const source of sources) {
-    for (const raw of source) {
-      const name = String(raw?.name ?? raw?.column_name ?? raw?.columnName ?? "").trim();
-      if (raw?.child_reference ?? raw?.childReference) continue;
-      if (!name || SYSTEM_COLUMNS.has(name) || raw?.system === true || raw?.is_system === true || raw?.isSystem === true) continue;
-      // Only a field type: the structure's data_type is the storage type, not one.
-      const fieldType = raw?.field_type ?? raw?.fieldType ?? raw?.logical_type ?? raw?.logicalType;
-      const existing = columns.get(name);
-      columns.set(name, { name, type: fieldType ? String(fieldType) : existing?.type });
-    }
-  }
-  return Array.from(columns.values());
+  return editableTableColumns(structure, details, table).map((column) => ({
+    name: column.name,
+    // Only a field type: the structure's data_type is the storage type, not one.
+    type: column.fieldType,
+  }));
 }
 
 function obviousSteelIssue(source: string): string | null {

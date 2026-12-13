@@ -1,9 +1,11 @@
-import { useDialogContent } from "@/shared/utils/use-dialog-content";
 import type { ReactNode } from "react";
-import { Loader2 } from "lucide-react";
 import { translate as tr } from "@/i18n";
-import { Button } from "@/shared/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { InteractionDialog } from "./InteractionDialog";
+import {
+  CONFIRM_BUTTON_ID,
+  confirmToInteractionRequest,
+  type InteractionDialogTone,
+} from "@/shared/utils/confirmService";
 
 type ConfirmDialogProps = {
   open: boolean;
@@ -14,11 +16,13 @@ type ConfirmDialogProps = {
   confirmLabel: ReactNode;
   cancelLabel?: ReactNode;
   destructive?: boolean;
+  tone?: InteractionDialogTone;
   busy?: boolean;
   disabled?: boolean;
   onConfirm: () => void;
 };
 
+/** Two-button confirmation wrapper over the shared InteractionDialog primitive. */
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -28,39 +32,28 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel = tr("common-cancel"),
   destructive = false,
+  tone,
   busy = false,
   disabled = false,
   onConfirm,
 }: ConfirmDialogProps) {
-  const content = useDialogContent(open, { title, description, children, confirmLabel, cancelLabel, destructive, busy, disabled });
-  const changeOpen = (nextOpen: boolean) => {
-    if (!nextOpen && busy) return;
-    onOpenChange(nextOpen);
-  };
+  const request = open
+    ? confirmToInteractionRequest(
+        { title, description, children, confirmLabel, cancelLabel, destructive, tone, busy, disabled },
+        { confirmLabel, cancelLabel },
+      )
+    : null;
 
   return (
-    <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{content.title}</DialogTitle>
-          {content.description && <DialogDescription>{content.description}</DialogDescription>}
-        </DialogHeader>
-        {content.children}
-        <DialogFooter>
-          <Button type="button" variant="outline" disabled={content.busy} onClick={() => onOpenChange(false)}>
-            {content.cancelLabel}
-          </Button>
-          <Button
-            type="button"
-            variant={content.destructive ? "destructive" : "default"}
-            disabled={content.busy || content.disabled}
-            onClick={onConfirm}
-          >
-            {content.busy && <Loader2 className="animate-spin" />}
-            {content.confirmLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <InteractionDialog
+      request={request}
+      onChoose={(buttonId) => {
+        if (buttonId === CONFIRM_BUTTON_ID) {
+          onConfirm();
+        } else {
+          onOpenChange(false);
+        }
+      }}
+    />
   );
 }

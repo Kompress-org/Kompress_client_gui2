@@ -83,6 +83,18 @@ function TableDefinition({ table }: { table: any }) {
       hidden_from_forms: table.hidden_from_forms, option_aliases: table.option_aliases }).filter(([, value]) => value !== undefined))} />
     {table.root_table && <Values value={{ root_table: table.root_table }} />}
     {!!table.row_display_columns?.length && <Values value={{ row_display_columns: table.row_display_columns }} />}
+    {!!table.interactions?.length && (
+      <Section title="nav-interactions" count={table.interactions.length}>
+        <ul className="list-disc space-y-1 pl-5">
+          {table.interactions.map((rule: any, index: number) => (
+            <li key={index}>
+              <span className="font-medium">{rule.name}</span>
+              {rule.dialog?.title ? `: ${rule.dialog.title}` : ""}
+            </li>
+          ))}
+        </ul>
+      </Section>
+    )}
     <Table>
       <TableHeader><TableRow>
         <TableHead>{tr("td-col-name")}</TableHead>

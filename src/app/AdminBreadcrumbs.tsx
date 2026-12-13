@@ -14,6 +14,7 @@ const ADMIN_TOOLS: Record<string, { labelKey: string; tableScoped: boolean }> = 
   "/table-settings": { labelKey: "nav-design", tableScoped: true },
   "/create-table": { labelKey: "nav-create-table", tableScoped: false },
   "/logic": { labelKey: "nav-table-logic", tableScoped: true },
+  "/interactions": { labelKey: "nav-interactions", tableScoped: true },
   "/validation": { labelKey: "nav-validations", tableScoped: true },
   "/exchange-rates": { labelKey: "nav-rates", tableScoped: false },
   "/errors": { labelKey: "nav-errors", tableScoped: false },
