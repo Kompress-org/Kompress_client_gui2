@@ -5711,3 +5711,7 @@ cursor-zoom-pan-anchored-help = The view stays on the spot where you started. Ho
 cursor-zoom-settings-shortcut = Press { $toggle } to magnify the spot under the cursor, and press it again to zoom in by another 25%. { $out } zooms out by 25% and exits at 125%. { $exit } exits right away. While magnified, you can also hold Alt or Ctrl and scroll to change the magnification, or press { $in } to zoom in.
 cursor-zoom-settings-try = Try it here
 cursor-zoom-key-unbound = unassigned
+ui-read-own-table-column = Read a column from the current row
+ui-read-linked-table-column = Read a column through a link
+steel-get-own-column-arguments = steel_get_own_column expects one string argument: column.
+steel-get-linked-column-arguments = steel_get_linked_column expects exactly two string arguments: link and column.

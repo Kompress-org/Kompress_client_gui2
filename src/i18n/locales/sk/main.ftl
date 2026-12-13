@@ -5732,3 +5732,7 @@ cursor-zoom-pan-anchored-help = Zobrazenie zostane na mieste, kde ste začali. P
 cursor-zoom-settings-shortcut = Stlačením { $toggle } zväčšíte miesto pod kurzorom a každým ďalším stlačením priblížite o ďalších 25 %. Skratkou { $out } oddialite o 25 % a pri 125 % lupu ukončíte. Klávesom { $exit } lupu ukončíte okamžite. Počas zväčšenia môžete úroveň meniť aj kolieskom myši so stlačeným Alt alebo Ctrl, prípadne priblížiť klávesmi { $in }.
 cursor-zoom-settings-try = Vyskúšať tu
 cursor-zoom-key-unbound = nepriradené
+ui-read-own-table-column = Načítať stĺpec aktuálneho riadku
+ui-read-linked-table-column = Načítať stĺpec cez odkaz
+steel-get-own-column-arguments = steel_get_own_column očakáva jeden textový argument: stĺpec.
+steel-get-linked-column-arguments = steel_get_linked_column očakáva presne dva textové argumenty: odkaz a stĺpec.

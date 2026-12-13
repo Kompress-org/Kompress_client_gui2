@@ -47,6 +47,10 @@ test("reports precise structural and lexical diagnostics without claiming author
 
 test("checks supported column access, form arity, aggregate anchors, and one top-level expression", () => {
   assert.deepEqual(diagnoseSteel('(steel_get_column "invoice")').map((item) => item.code), ["invalid-column-access"]);
+  assert.deepEqual(diagnoseSteel('(steel_get_own_column "amount" "extra")').map((item) => item.code), ["invalid-column-access"]);
+  assert.deepEqual(diagnoseSteel('(steel_get_own_column "amount")'), []);
+  assert.deepEqual(diagnoseSteel('(steel_get_linked_column "Tovar")').map((item) => item.code), ["invalid-column-access"]);
+  assert.deepEqual(diagnoseSteel('(steel_get_linked_column "Tovar" "Kod")'), []);
   assert.deepEqual(diagnoseSteel("(if #true 1)").map((item) => item.code), ["invalid-arity"]);
   assert.deepEqual(diagnoseSteel("(decimal-add @sum(lines.amount))").map((item) => item.code), ["invalid-aggregate"]);
   assert.deepEqual(diagnoseSteel("(decimal-add 1 2) (decimal-mul 3 4)").map((item) => item.code), ["malformed-form"]);
@@ -102,9 +106,18 @@ test("completes current table columns inside column strings and as structured ac
     completeInPlace,
   );
 
+  const ownString = '(steel_get_own_column "am';
+  assert.deepEqual(completeSteel(ownString, ownString.length, context), [{
+    label: "amount",
+    kind: "column",
+    detail: "Current table column · DECIMAL",
+    insertText: "amount",
+    replacement: { start: ownString.length - 2, end: ownString.length },
+  }]);
+
   const bare = "(decimal-add acc 1)";
   const account = completeSteel(bare, 16, context).find((item) => item.label === "account_id");
-  assert.equal(account?.insertText, '(steel_get_column "invoice" "account_id")');
+  assert.equal(account?.insertText, '(steel_get_own_column "account_id")');
   assert.deepEqual(account?.replacement, { start: 13, end: 16 });
   assert.deepEqual(completeSteel("; stee", 6, context), []);
 });

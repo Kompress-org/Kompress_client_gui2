@@ -5413,3 +5413,7 @@ cursor-zoom-pan-anchored-help = A nézet ott marad, ahol a nagyítást elkezdte.
 cursor-zoom-settings-shortcut = A(z) { $toggle } megnyomásával felnagyíthatja a kurzor alatti területet, minden további megnyomással pedig újabb 25%-kal nagyít. A(z) { $out } 25%-kal kicsinyít, és 125%-nál kilép. A(z) { $exit } megnyomásával azonnal kiléphet. Nagyítás közben az Alt vagy Ctrl lenyomva tartásával görgetve is változtathatja a nagyítás mértékét, a(z) { $in } billentyűkkel pedig tovább nagyíthat.
 cursor-zoom-settings-try = Kipróbálás itt
 cursor-zoom-key-unbound = nincs hozzárendelve
+ui-read-own-table-column = Oszlop olvasása az aktuális sorból
+ui-read-linked-table-column = Oszlop olvasása hivatkozáson keresztül
+steel-get-own-column-arguments = A steel_get_own_column egyetlen szöveges argumentumot vár: egy oszlopot.
+steel-get-linked-column-arguments = A steel_get_linked_column pontosan két szöveges argumentumot vár: egy hivatkozást és egy oszlopot.

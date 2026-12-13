@@ -5733,3 +5733,7 @@ cursor-zoom-pan-anchored-help = Zobrazení zůstane na místě, kde jste začali
 cursor-zoom-settings-shortcut = Stisknutím { $toggle } zvětšíte místo pod kurzorem a každým dalším stisknutím přiblížíte o dalších 25 %. Zkratkou { $out } oddálíte o 25 % a při 125 % lupu ukončíte. Klávesou { $exit } lupu ukončíte okamžitě. Během zvětšení můžete úroveň měnit také kolečkem myši se stisknutým Alt nebo Ctrl, případně přiblížit klávesami { $in }.
 cursor-zoom-settings-try = Vyzkoušet zde
 cursor-zoom-key-unbound = nepřiřazeno
+ui-read-own-table-column = Načíst sloupec aktuálního řádku
+ui-read-linked-table-column = Načíst sloupec přes odkaz
+steel-get-own-column-arguments = steel_get_own_column očekává jeden textový argument: sloupec.
+steel-get-linked-column-arguments = steel_get_linked_column očekává přesně dva textové argumenty: odkaz a sloupec.
