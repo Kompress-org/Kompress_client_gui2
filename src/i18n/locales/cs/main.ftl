@@ -5772,3 +5772,21 @@ interactions-focus-column = Přesunout kurzor na sloupec
 interactions-focus-none = Nepřesouvat kurzor
 interactions-default-dialog-title = Potvrďte uložení záznamu
 interactions-default-proceed-label = Přesto uložit
+
+# Record Data Menu
+data-menu-status-deleted = Aktuální řádek byl smazán
+data-menu-status-restricted = Podrobnosti cíle jsou omezené
+data-menu-status-unavailable = Aktuální řádek není dostupný
+data-menu-accounting-period = Účetní období
+data-menu-period-open = Otevřené
+data-menu-period-closed = Uzavřené
+data-menu-fx-original = Původní částka
+data-menu-fx-converted = Přepočtená částka
+data-menu-fx-rate = Kurz
+data-menu-fx-basis-date = Rozhodné datum
+data-menu-fx-rate-date = Datum kurzu
+data-menu-fx-source = Zdroj kurzu
+data-menu-fx-proof = Doklad
+data-menu-pin-field = Připnout { $column }
+data-menu-unpin-field = Odepnout { $column }
+data-menu-jump-to-link = Přejít na { $column }

@@ -108,6 +108,8 @@ export type RecordGridMetadata = {
   scripts: FormTableScript[];
   rawValidations: FieldValidation[];
   columnInfo: ColumnInfo[];
+  interactions: TableInteractionRule[];
+  moneyCurrencies: Record<string, MoneyCurrency>;
 };
 
 type Props = {

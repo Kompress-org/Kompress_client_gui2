@@ -1,10 +1,13 @@
 import { create } from "zustand";
 import {
+  readPinnedLinkFields,
   readRecordInspectorPreference,
   readRecordViewPreference,
   resolveInitialInspectorOpen,
+  writePinnedLinkFields,
   writeRecordInspectorPreference,
   writeRecordViewPreference,
+  type PinnedLinkFieldsByTable,
   type RecordViewPreference,
 } from "@/records/lib/recordViewPreference";
 
@@ -19,9 +22,12 @@ export type RecordLayoutState = {
   viewRevision: number;
   /** User-chosen inspector open state synced across all record tabs. Default: false (collapsed). */
   inspectorOpen: boolean;
+  /** Per-table pinned linked-record columns shown in the bottom-right corner strip. */
+  pinnedLinkFields: PinnedLinkFieldsByTable;
   setPreferredView: (view: RecordViewPreference) => void;
   setInspectorOpen: (open: boolean | ((current: boolean) => boolean)) => void;
   toggleInspector: () => void;
+  togglePinnedLinkField: (tableKey: string, linkColumn: string, sourceColumn: string) => void;
 };
 
 const initialPhone = typeof window !== "undefined" && !!window.matchMedia?.(RECORD_PHONE_MEDIA).matches;
@@ -36,6 +42,7 @@ export const useRecordLayout = create<RecordLayoutState>((set) => ({
   lastFormView: initialView === "split" ? "split" : "form",
   viewRevision: 0,
   inspectorOpen: initialInspectorOpen,
+  pinnedLinkFields: readPinnedLinkFields(),
   setPreferredView: (view) =>
     set((state) => {
       writeRecordViewPreference(view);
@@ -57,5 +64,18 @@ export const useRecordLayout = create<RecordLayoutState>((set) => ({
       const next = !state.inspectorOpen;
       writeRecordInspectorPreference(next);
       return { inspectorOpen: next };
+    }),
+  togglePinnedLinkField: (tableKey, linkColumn, sourceColumn) =>
+    set((state) => {
+      const current = state.pinnedLinkFields[tableKey] ?? [];
+      const exists = current.some((p) => p.linkColumn === linkColumn && p.sourceColumn === sourceColumn);
+      const nextList = exists
+        ? current.filter((p) => !(p.linkColumn === linkColumn && p.sourceColumn === sourceColumn))
+        : [...current, { linkColumn, sourceColumn }];
+      const nextMap = { ...state.pinnedLinkFields };
+      if (nextList.length > 0) nextMap[tableKey] = nextList;
+      else delete nextMap[tableKey];
+      writePinnedLinkFields(nextMap);
+      return { pinnedLinkFields: nextMap };
     }),
 }));

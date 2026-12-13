@@ -5452,3 +5452,21 @@ interactions-focus-column = Fókusz oszlopra
 interactions-focus-none = Ne váltson fókuszt
 interactions-default-dialog-title = Erősítse meg a rekord mentését
 interactions-default-proceed-label = Mentés mégis
+
+# Record Data Menu
+data-menu-status-deleted = Az aktuális sor törölve
+data-menu-status-restricted = A cél részletei korlátozottak
+data-menu-status-unavailable = Az aktuális sor nem érhető el
+data-menu-accounting-period = Könyvelési időszak
+data-menu-period-open = Nyitott
+data-menu-period-closed = Lezárt
+data-menu-fx-original = Eredeti összeg
+data-menu-fx-converted = Átváltott összeg
+data-menu-fx-rate = Árfolyam
+data-menu-fx-basis-date = Alapnap
+data-menu-fx-rate-date = Árfolyam dátuma
+data-menu-fx-source = Árfolyamforrás
+data-menu-fx-proof = Igazolás
+data-menu-pin-field = { $column } kitűzése
+data-menu-unpin-field = { $column } levétele
+data-menu-jump-to-link = Ugrás ide: { $column }

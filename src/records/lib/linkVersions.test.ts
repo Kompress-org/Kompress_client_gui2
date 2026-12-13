@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createEmptyFormState, setFieldValue, type FieldDefinition, type FormStateShape } from "./state.ts";
-import { acceptLinkVersionData, applyHydratedLinkResponse, applyLinkedSourceLinks, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordResolvedLinks } from "./linkVersions.ts";
+import { loadSource } from "../../shared/test/loadSource.ts";
+import type { FieldDefinition, FormStateShape } from "./state.ts";
+
+// `state.ts` imports the i18n directory, which only the Vite-style loader resolves.
+const { createEmptyFormState, resetToEmpty, setFieldValue } = loadSource("records/lib/state") as typeof import("./state.ts");
+const {
+  acceptLinkVersionData, applyHydratedLinkResponse, applyLinkedSourceLinks, applyLinkedSourceValues, hydrateSavedLinks,
+  mergeHydratedLinks, newerLinkedValues, recordResolvedLinks,
+} = loadSource("records/lib/linkVersions") as typeof import("./linkVersions.ts");
 
 function form(): FormStateShape {
   return {
@@ -192,4 +199,65 @@ test("async link hydration merges into newer form state after concurrent edits w
   }]);
   assert.equal(unchanged, changedLink);
   assert.equal(unchanged?.values[2], "");
+});
+
+test("hydrated link rows are kept for the Data Menu, chained links included, and dropped when their link changes", () => {
+  const fields: FieldDefinition[] = [
+    { originalDisplayName: "Karta", displayName: "Karta", dataKey: "Karta", dataType: "bigint", isLink: true, linkTargetTable: "Skladova_karta", linkDisplayColumns: ["C.Karty"], isComputed: false },
+    { originalDisplayName: "C.Tovaru", displayName: "C.Tovaru", dataKey: "C.Tovaru", dataType: "bigint", isLink: true, linkTargetTable: "Sk_Osnova", linkDisplayColumns: ["C.Tovaru"], linkedValue: { linkColumn: "Karta", sourceColumn: "C.Tovaru" }, isComputed: true },
+    { originalDisplayName: "Sklad", displayName: "Sklad", dataKey: "Sklad", dataType: "bigint", isLink: true, linkTargetTable: "Sklady", linkDisplayColumns: ["Nazov"], isComputed: false },
+  ];
+  const state = createEmptyFormState("rok_2017", "Prijem", fields);
+  setFieldValue(state, 0, "12", true);
+  setFieldValue(state, 2, "3", true);
+  assert.equal(applyHydratedLinkResponse(state, 0, "12", {
+    data: { "C.Karty": "K-12", "C.Tovaru": "5", Pocet_MJ: 4, Poznamka: null },
+    row_display_values: ["K-12"],
+    resolved_links: {
+      "C.Tovaru": { id: "5", status: 0, saved: { version: "1", data: { Tovar: "Skrutka M8" }, row_display_values: ["101"] } },
+    },
+  }), true);
+  assert.equal(applyHydratedLinkResponse(state, 2, "3", { data: { Nazov: "Hlavny" } }), true);
+  assert.deepEqual(state.hydratedLinkData, {
+    Karta: { id: "12", data: { "C.Karty": "K-12", "C.Tovaru": "5", Pocet_MJ: "4", Poznamka: "" } },
+    "C.Tovaru": { id: "5", data: { Tovar: "Skrutka M8" } },
+    Sklad: { id: "3", data: { Nazov: "Hlavny" } },
+  });
+
+  // Earlier states keep their rows: clearing copies the map rather than editing it.
+  const before = state.hydratedLinkData;
+  setFieldValue(state, 0, "13", true);
+  assert.notEqual(state.hydratedLinkData, before);
+  assert.deepEqual(Object.keys(before!), ["Karta", "C.Tovaru", "Sklad"]);
+  assert.deepEqual(state.hydratedLinkData, { Sklad: { id: "3", data: { Nazov: "Hlavny" } } }, "the link and the link it fills are cleared, others stay");
+
+  resetToEmpty(state);
+  assert.deepEqual(state.hydratedLinkData, {});
+});
+
+test("async hydration merges hydrated link rows into the newer state and leaves an unchanged state alone", () => {
+  const fields: FieldDefinition[] = [
+    { originalDisplayName: "Sklad", displayName: "Sklad", dataKey: "Sklad", dataType: "bigint", isLink: true, linkTargetTable: "Sklady", linkDisplayColumns: ["Nazov"], isComputed: false },
+    { originalDisplayName: "C.Karty", displayName: "C.Karty", dataKey: "C.Karty", dataType: "bigint", isLink: true, linkTargetTable: "Skladova_karta", linkDisplayColumns: ["Nazov"], isComputed: false },
+  ];
+  const atPick = createEmptyFormState("sklad", "Tovar", fields);
+  setFieldValue(atPick, 0, "3", true);
+  applyHydratedLinkResponse(atPick, 0, "3", { data: { Nazov: "Hlavny" } });
+  setFieldValue(atPick, 1, "12", true);
+  const latest: FormStateShape = { ...atPick, values: [...atPick.values], linkDisplayMap: { ...atPick.linkDisplayMap } };
+
+  const fetched = [{
+    link: { fieldIndex: 1, tableName: "Skladova_karta", id: "12", version: 0 },
+    response: { data: { Nazov: "Karta", Datum: "2026-09-18", Pocet_MJ: "5" }, row_display_values: ["Karta"] },
+  }];
+  const merged = mergeHydratedLinks(latest, atPick, fetched);
+  assert.ok(merged && merged !== latest);
+  assert.deepEqual(merged.hydratedLinkData, {
+    Sklad: { id: "3", data: { Nazov: "Hlavny" } },
+    "C.Karty": { id: "12", data: { Nazov: "Karta", Datum: "2026-09-18", Pocet_MJ: "5" } },
+  });
+  assert.equal(latest.hydratedLinkData?.["C.Karty"], undefined, "the previous state is not edited");
+
+  // Applying the same result again changes nothing, so the state object is kept.
+  assert.equal(mergeHydratedLinks(merged, atPick, fetched), merged);
 });

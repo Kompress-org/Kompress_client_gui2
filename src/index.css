@@ -725,6 +725,17 @@ html {
   padding-inline: 0;
 }
 
+.record-pinned-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+  border-bottom: 1px dashed var(--border);
+  padding-bottom: 0.25rem;
+  font-size: 0.75rem;
+}
+
 /* The active column's name and kind on one line; a long formula is cut short rather than wrapped. */
 .record-field-summary {
   display: flex;

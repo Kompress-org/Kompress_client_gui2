@@ -105,6 +105,7 @@ export function hydrateLoadedRecord(
   }
   if (next.id && linkRecords) {
     next.resolvedLinks = recordResolvedLinks(loaded);
+    next.hydratedLinkData = {};
     initializeScriptOverrides(next, scripts, loaded);
     syncBaseline(next);
     hydrateSavedLinks(next);

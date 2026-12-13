@@ -114,7 +114,10 @@ import { buildRecordCommands } from "@/records/lib/recordCommands";
 import { duplicateRecordForm } from "@/records/lib/recordDuplicate";
 import { recordDisplayLabel } from "@/records/lib/recentRecords";
 import { useRecordLayout } from "@/records/lib/recordLayoutStore";
-import { resolveInitialRecordView } from "@/records/lib/recordViewPreference";
+import { useConversionProof } from "@/records/lib/useConversionProof";
+import type { AccountingPeriodSummary } from "@/records/lib/linkedRowInfo";
+import { useRecordFormatting } from "@/records/useRecordFormatting";
+import { pinnedTableKey, resolveInitialRecordView, type PinnedLinkField } from "@/records/lib/recordViewPreference";
 import { RecordTitle, RecordTopBar, RecordViewSwitcher } from "@/records/components/RecordTopBar";
 import { RecordRowRail } from "@/records/components/RecordRowRail";
 import { RecordFilterFields } from "@/records/components/RecordFilterFields";
@@ -142,6 +145,7 @@ function deriveRecordLabel(form: FormStateShape | null, rawResponse?: any): stri
 
 /** Phone layouts from `styles/mobile-record.css`: portrait phones and short landscape phones. */
 const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse)";
+const NO_PINNED_LINK_FIELDS: readonly PinnedLinkField[] = [];
 /** Touch screens, where one tap on a value opens its editor; mice and trackpads keep the read-mode click. */
 const coarsePointer = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 const RecordGridView = lazy(() => import("@/records/components/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
@@ -317,6 +321,21 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   const panelOpen = useRecordLayout((state) => state.inspectorOpen);
   const setPanelOpen = useRecordLayout((state) => state.setInspectorOpen);
   const togglePanel = useRecordLayout((state) => state.toggleInspector);
+  const pinnedLinkFieldsByTable = useRecordLayout((state) => state.pinnedLinkFields);
+  const togglePinnedLinkField = useRecordLayout((state) => state.togglePinnedLinkField);
+  const recordFormatting = useRecordFormatting(metadataProfile);
+  const targetFormatter = useMemo(
+    () => ({ formatField: recordFormatting.field, tableColumns: recordFormatting.columns }),
+    [recordFormatting.field, recordFormatting.columns],
+  );
+  const conversionProof = useConversionProof({
+    session,
+    enabled: !isPhone && isActive && viewMode !== "grid",
+    profile,
+    table,
+    form,
+    active,
+  });
   useEffect(() => {
     const query = typeof window === "undefined" ? undefined : window.matchMedia?.(RECORD_PHONE_MEDIA);
     if (!query) return;
@@ -1781,6 +1800,10 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         const index = next.fields.findIndex((field) => field.dataKey === key);
         setFieldValue(next, index, "", true);
         delete next.resolvedLinks?.[key];
+        if (next.hydratedLinkData?.[key]) {
+          next.hydratedLinkData = { ...next.hydratedLinkData };
+          delete next.hydratedLinkData[key];
+        }
         delete next.linkDisplayMap[index];
       });
       // Clear transitive Steel dependents — mirrors client/src/pages/forms/scripts.rs::clear_dependent_script_fields
@@ -1867,6 +1890,10 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     setCurrencyNotice(null);
     next.companyQueries = { ...draft.companyQueries };
     next.createOperation = draft.createOperation;
+    next.hydratedLinkData = Object.fromEntries(Object.entries(current.hydratedLinkData ?? {}).filter(([key, entry]) => {
+      const index = next.fields.findIndex((field) => field.dataKey === key);
+      return index >= 0 && normalizeRecordId((next.values[index] ?? "").trim()) === entry.id;
+    }));
     recomputeUnsavedChanges(next);
     setForm(next);
     hydrateFormLinksAsync(next);
@@ -1938,6 +1965,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       const link = next.resolvedLinks[linkColumn];
       if (link?.newer && String(link.newer.version) === version) {
         next.resolvedLinks[linkColumn] = { ...link, saved: link.newer, newer: null, status: 0 };
+        next.hydratedLinkData = { ...next.hydratedLinkData, [linkColumn]: { id: String(link.id), data: { ...link.newer.data } } };
         applyLinkedSourceValues(next, linkColumn, link.newer.data);
         hydrateSavedLinks(next);
       }
@@ -2236,6 +2264,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
       // The same row keeps its counts on screen until they are counted again.
       if (form.id === target) next.childReferenceFields.forEach((index) => { next.values[index] = form.values[index]; });
       next.resolvedLinks = recordResolvedLinks(response);
+      next.hydratedLinkData = {};
       initializeScriptOverrides(next, tableScriptsRef.current, response);
       syncBaseline(next);
       await hydrateLinks(next);
@@ -2387,6 +2416,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
             createOperation: undefined,
           };
           next.resolvedLinks = recordResolvedLinks(last);
+          next.hydratedLinkData = {};
           initializeScriptOverrides(next, tableScriptsRef.current, last);
           syncBaseline(next);
           await hydrateLinks(next);
@@ -2477,6 +2507,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
         createOperation: undefined,
       };
       next.resolvedLinks = recordResolvedLinks(r);
+      next.hydratedLinkData = {};
       initializeScriptOverrides(next, tableScriptsRef.current, r);
       syncBaseline(next);
       await hydrateLinks(next);
@@ -3006,7 +3037,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     // The grid starts from the metadata the form already has, when both read the same profile.
     const cached = metadataRef.current;
     const gridMetadata: RecordGridMetadata | undefined = cached?.key === JSON.stringify([profile, metadataProfile, table]) && metadataProfile === profile
-      ? { profile, table, structure: cached.structure, details: cached.details, scripts: cached.scripts, rawValidations: cached.rawValidations, columnInfo: cached.columnInfo }
+      ? { profile, table, structure: cached.structure, details: cached.details, scripts: cached.scripts, rawValidations: cached.rawValidations, columnInfo: cached.columnInfo, interactions: cached.interactions, moneyCurrencies: cached.moneyCurrencies }
       : undefined;
     const checkingGridAccess = busy || (accountingTable?.kind === "posting" && accountingPeriodState === null);
     return (
@@ -3189,6 +3220,14 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   const fieldLinkDisplayByKey = Object.fromEntries(fieldViews.flatMap((f) => f.linkDisplay === undefined ? [] : [[f.def.dataKey, f.linkDisplay]]));
   const modifiedFieldKeys = new Set(fieldViews.filter((f) => f.modified).map((f) => f.def.dataKey));
   const newerLinksByColumn = Object.fromEntries(newerLinks.map((link) => [link.linkColumn, link]));
+  const pinKey = pinnedTableKey(form.ownerProfile, form.tableName);
+  const pinnedLinkFields = pinnedLinkFieldsByTable[pinKey] ?? NO_PINNED_LINK_FIELDS;
+  const accountingPeriodSummary: AccountingPeriodSummary | null = accountingPeriod ? {
+    id: accountingPeriod.id,
+    start: accountingPeriod.period_start,
+    end: accountingPeriod.period_end,
+    status: accountingPeriod.status === PERIOD_OPEN ? "open" : "closed",
+  } : null;
   const touch = coarsePointer();
   if (fieldEditing === null) multilineEditorRef.current = null;
   const multilineEditor = (f: FieldView) => {
@@ -3408,6 +3447,13 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
             onResetOverride={resetFieldOverride}
             onSetFieldInfo={setFieldInfo}
             onSelectFieldByKey={selectFieldByKey}
+            pinnedLinkFields={pinnedLinkFields}
+            onTogglePinnedLinkField={(linkColumn, sourceColumn) => togglePinnedLinkField(pinKey, linkColumn, sourceColumn)}
+            targetFormatter={targetFormatter}
+            accountingPeriod={accountingPeriodSummary}
+            accountingDateColumn={accountingTable?.accountingDateColumn}
+            conversionEvidence={conversionProof.evidence}
+            conversionEvidenceLoading={conversionProof.loading}
           />
         </section>
 

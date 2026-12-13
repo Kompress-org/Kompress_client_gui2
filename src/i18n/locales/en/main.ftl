@@ -5750,3 +5750,21 @@ interactions-focus-column = Focus column
 interactions-focus-none = Do not move focus
 interactions-default-dialog-title = Please confirm before saving
 interactions-default-proceed-label = Save anyway
+
+# Record Data Menu
+data-menu-status-deleted = Current row deleted
+data-menu-status-restricted = Target details restricted
+data-menu-status-unavailable = Current row unavailable
+data-menu-accounting-period = Accounting period
+data-menu-period-open = Open
+data-menu-period-closed = Closed
+data-menu-fx-original = Original amount
+data-menu-fx-converted = Converted amount
+data-menu-fx-rate = Rate
+data-menu-fx-basis-date = Basis date
+data-menu-fx-rate-date = Rate date
+data-menu-fx-source = Rate source
+data-menu-fx-proof = Proof
+data-menu-pin-field = Pin { $column }
+data-menu-unpin-field = Unpin { $column }
+data-menu-jump-to-link = Go to { $column }
