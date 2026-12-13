@@ -288,9 +288,9 @@ export default function InteractionsPage() {
   }
 
   return (
-    <PageLayout maxWidth="wide">
+    <PageLayout>
       <PageHeaderRow>
-        <PageHeader title={tr("nav-interactions")} subtitle={tr("interactions-subtitle")} />
+        <PageHeader title={tr("nav-interactions")} description={tr("interactions-subtitle")} />
         <div className="flex flex-wrap items-center gap-2">
           <Select value={selectedTable} onValueChange={handleSelectTable}>
             <SelectTrigger className="w-[260px]">
@@ -302,7 +302,7 @@ export default function InteractionsPage() {
               ))}
             </SelectContent>
           </Select>
-          <RefreshButton onClick={() => void loadTableData(true)} spinning={busy} />
+          <RefreshButton label={tr("common-refresh")} loading={busy} onRefresh={() => loadTableData(true)} />
           <Button type="button" onClick={() => void saveRules()} disabled={!selectedTable || busy || saving}>
             <Save className="mr-1.5 size-4" />
             {saving ? tr("interactions-saving") : tr("interactions-save")}
@@ -311,7 +311,7 @@ export default function InteractionsPage() {
       </PageHeaderRow>
 
       {error && <ErrorAlert>{error}</ErrorAlert>}
-      {ok && <FeedbackAlert variant="success">{ok}</FeedbackAlert>}
+      {ok && <FeedbackAlert tone="success">{ok}</FeedbackAlert>}
 
       {!selectedTable ? (
         <Card>
@@ -399,8 +399,10 @@ export default function InteractionsPage() {
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <Label>{tr("interactions-only-when-changed")}</Label>
-                    <Hint>{tr("interactions-only-when-changed-hint")}</Hint>
+                    <Label className="inline-flex items-center gap-1.5">
+                      {tr("interactions-only-when-changed")}
+                      <Hint id="interactions-only-when-changed-hint" />
+                    </Label>
                     <div className="flex flex-wrap gap-3 pt-1">
                       {columns.map((column) => {
                         const checked = (selectedRule.only_when_changed_columns ?? []).includes(column.name);
@@ -418,7 +420,10 @@ export default function InteractionsPage() {
 
               <Card>
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-base">{tr("interactions-condition-section")}</CardTitle>
+                  <CardTitle className="flex items-center gap-1.5 text-base">
+                    {tr("interactions-condition-section")}
+                    <Hint id="interactions-steel-condition-hint" />
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2">
                   <SteelEditor
@@ -429,7 +434,6 @@ export default function InteractionsPage() {
                     extraCompletions={blankCompletionSource}
                     compact
                   />
-                  <Hint>{tr("interactions-steel-condition-hint")}</Hint>
                 </CardContent>
               </Card>
 

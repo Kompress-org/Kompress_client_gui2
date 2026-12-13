@@ -3061,7 +3061,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
     // The grid starts from the metadata the form already has, when both read the same profile.
     const cached = metadataRef.current;
     const gridMetadata: RecordGridMetadata | undefined = cached?.key === JSON.stringify([profile, metadataProfile, table]) && metadataProfile === profile
-      ? { profile, table, structure: cached.structure, details: cached.details, scripts: cached.scripts, rawValidations: cached.rawValidations, columnInfo: cached.columnInfo }
+      ? { profile, table, structure: cached.structure, details: cached.details, scripts: cached.scripts, rawValidations: cached.rawValidations, columnInfo: cached.columnInfo, interactions: cached.interactions, moneyCurrencies: cached.moneyCurrencies }
       : undefined;
     const checkingGridAccess = busy || (accountingTable?.kind === "posting" && accountingPeriodState === null);
     return (

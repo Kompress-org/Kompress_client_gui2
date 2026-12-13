@@ -61,12 +61,12 @@ describe("createSharedSchemeLsp", () => {
 
   it("broadcasts failures to all mounted editors and reconnects on retry", async () => {
     let attempt = 0;
-    let triggerError: ((msg: string) => void) | null = null;
+    const errorTrigger: { current: ((msg: string) => void) | null } = { current: null };
 
     const manager = createSharedSchemeLsp({
       async connect(onError) {
         attempt += 1;
-        triggerError = onError;
+        errorTrigger.current = onError;
         if (attempt === 1) throw new Error("not installed");
         return {
           send() {},
@@ -101,7 +101,7 @@ describe("createSharedSchemeLsp", () => {
     assert.equal(statesA.at(-1)?.status, "steel-lsp-connected");
     assert.equal(statesB.at(-1)?.status, "steel-lsp-connected");
 
-    triggerError?.("server exited");
+    errorTrigger.current?.("server exited");
     assert.equal(statesA.at(-1)?.status, "steel-lsp-unavailable");
     assert.equal(statesB.at(-1)?.status, "steel-lsp-unavailable");
 
