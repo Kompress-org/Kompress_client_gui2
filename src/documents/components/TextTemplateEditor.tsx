@@ -5,8 +5,13 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { acceptCompletion, autocompletion, completionKeymap, completionStatus, startCompletion, type Completion, type CompletionSource } from "@codemirror/autocomplete";
 import { setDiagnostics } from "@codemirror/lint";
 import { documentsApi, type TextTemplateOutline, type TextTemplatePreviewSegment, type TextTemplateTag } from "@/documents/api";
+import { linkedParentPath } from "@/documents/lib/invoiceHydration";
 import { recordsApi } from "@/records/api";
 import { translate as tr } from "@/i18n";
+
+// Matches an open single-line placeholder up to the cursor, stopping before
+// braces, `:width`, or a line break so spaces inside column names still complete.
+const OPEN_PLACEHOLDER = /\{\{[ \t]*([#/]?)[ \t]*([^{}:\r\n]*)$/;
 
 type Props = {
   value: string;
@@ -91,9 +96,9 @@ export function TextTemplateEditor(props: Props) {
     let disposed = false;
     // Placeholders are written with spaces inside the braces: {{ name }}, {{ #list }}, {{ /list }}.
     const completion: CompletionSource = (context) => {
-      const match = context.matchBefore(/\{\{\s*[#/]?\s*[^{}\s]*/);
+      const match = context.matchBefore(OPEN_PLACEHOLDER);
       if (!match) return null;
-      const [, , mode = "", , partial = ""] = /^\{\{(\s*)([#/]?)(\s*)([^{}\s]*)$/.exec(match.text) ?? [];
+      const [, mode = "", partial = ""] = OPEN_PLACEHOLDER.exec(match.text) ?? [];
       const inner = match.from + 2;
       const from = match.to - partial.length;
       const stack: string[] = [];
@@ -135,11 +140,16 @@ export function TextTemplateEditor(props: Props) {
         },
       });
       let options: Completion[];
-      if (mode === "/") options = stack.length ? [option(stack[stack.length - 1], stack[stack.length - 1], "", "close", "list")] : [];
-      else if (mode === "#") options = [...lists].map((name) => option(name, name, "", "open", "list"));
-      else {
+      if (mode === "/") {
+        if (/\s/.test(partial)) return null;
+        options = stack.length ? [option(stack[stack.length - 1], stack[stack.length - 1], "", "close", "list")] : [];
+      } else if (mode === "#") {
+        if (/\s/.test(partial)) return null;
+        options = [...lists].map((name) => option(name, name, "", "open", "list"));
+      } else {
         const table = latest.current.tables.find((table) => partial.startsWith(`${table.name}.`));
         if (table) return { from: from + table.name.length + 1, options: table.columns.map((column) => option(column.name, `${table.name}.${column.name}`, "", "field", "column")) };
+        if (/\s/.test(partial)) return null;
         options = [...fields].map((name) => option(name, name, "", "field", "field"));
         options.push(...latest.current.tables.map((table) => option(`${table.name}.`, `${table.name}.`, "", "continue", "table")), option("#", "#", "", "continue", "list"));
       }
@@ -162,7 +172,7 @@ export function TextTemplateEditor(props: Props) {
               latest.current.onChange(update.state.doc.toString());
               // Inside an open {{ … the suggestions follow typing and deleting alike.
               const head = update.state.selection.main.head;
-              if (completionStatus(update.state) === null && /\{\{\s*[#/]?\s*[^{}\s]*$/.test(update.state.sliceDoc(Math.max(0, head - 256), head))) queueMicrotask(() => { if (!disposed) startCompletion(view); });
+              if (completionStatus(update.state) === null && OPEN_PLACEHOLDER.test(update.state.sliceDoc(Math.max(0, head - 256), head))) queueMicrotask(() => { if (!disposed) startCompletion(view); });
             }
           }),
         ],
@@ -222,7 +232,7 @@ export function TextTemplateEditor(props: Props) {
           let target = sample;
           for (const part of parts) {
             schema += Array.isArray(target) ? "[]" : `${schema ? "." : ""}${part}`;
-            if (outline.tags.some((tag) => tag.link && tag.path.slice(0, tag.path.lastIndexOf(".")) === schema)) linked = true;
+            if (outline.tags.some((tag) => linkedParentPath(tag) === schema)) linked = true;
             target = target && Object.prototype.hasOwnProperty.call(target, part) ? target[part] : undefined;
           }
           if (linked) continue;

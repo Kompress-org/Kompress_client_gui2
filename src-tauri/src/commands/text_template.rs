@@ -73,20 +73,18 @@ pub fn text_template_outline(source: String, tables: Vec<OutlineTable>) -> Templ
             .into_iter()
             .map(|tag| {
                 let link = if tag.kind == TagKind::Field {
-                    let parts: Vec<_> = tag.relative.split('.').collect();
-                    if parts.len() == 2
-                        && tables.iter().any(|table| {
-                            table.name == parts[0]
-                                && table.columns.iter().any(|column| column == parts[1])
-                        })
-                    {
-                        Some(OutlineLink {
-                            table: parts[0].into(),
-                            column: parts[1].into(),
-                        })
-                    } else {
-                        None
-                    }
+                    tag.relative.split_once('.').and_then(|(table_name, column_name)| {
+                        tables
+                            .iter()
+                            .any(|table| {
+                                table.name == table_name
+                                    && table.columns.iter().any(|column| column == column_name)
+                            })
+                            .then(|| OutlineLink {
+                                table: table_name.into(),
+                                column: column_name.into(),
+                            })
+                    })
                 } else {
                     None
                 };
@@ -165,13 +163,16 @@ fn build_sample(
     };
     let mut data = Value::Object(Map::new());
     for path in fields {
-        let parts: Vec<_> = path.split('.').collect();
-        let linked = parts
-            .len()
-            .checked_sub(2)
-            .filter(|&index| !parts[index].ends_with("[]"))
-            .and_then(|index| linked_rows.get(parts[index]))
-            .and_then(|row| row.get(parts[parts.len() - 1]))
+        let parts: Vec<_> = common::typst_contract::path_segments(&path)
+            .unwrap_or_else(|_| path.split('.').collect());
+        let tail_start = parts
+            .iter()
+            .rposition(|part| part.ends_with("[]"))
+            .map_or(0, |index| index + 1);
+        let relative = parts[tail_start..].join(".");
+        let linked = relative
+            .split_once('.')
+            .and_then(|(table, column)| linked_rows.get(table)?.get(column))
             .map(|value| match value {
                 Value::String(text) => text.clone(),
                 Value::Null => String::new(),
@@ -396,6 +397,41 @@ mod tests {
             json!({
                 "table": {"number": "12", "flag": "true", "empty": ""},
                 "rows": [{"name": "name 1", "table": {"number": "12"}}]
+            })
+        );
+    }
+
+    #[test]
+    fn dotted_and_spaced_column_names_link_and_populate_samples() {
+        let source = "{{ adresar.tel. }} {{ Zakazka.C.Faktury }} {{ #polozky }}{{ Tovar.DPH % }}{{ /polozky }}";
+        let outline = text_template_outline(
+            source.into(),
+            vec![
+                OutlineTable { name: "adresar".into(), columns: vec!["tel.".into()] },
+                OutlineTable { name: "Zakazka".into(), columns: vec!["C.Faktury".into()] },
+                OutlineTable { name: "Tovar".into(), columns: vec!["DPH %".into()] },
+            ],
+        );
+        assert!(outline.problem.is_none());
+        assert_eq!(
+            outline
+                .tags
+                .iter()
+                .filter_map(|tag| tag.link.as_ref().map(|link| (link.table.as_str(), link.column.as_str())))
+                .collect::<Vec<_>>(),
+            [("adresar", "tel."), ("Zakazka", "C.Faktury"), ("Tovar", "DPH %")]
+        );
+        let linked = HashMap::from([
+            ("adresar".into(), json!({"tel.": "+421 900"}).as_object().unwrap().clone()),
+            ("Zakazka".into(), json!({"C.Faktury": "1508"}).as_object().unwrap().clone()),
+            ("Tovar".into(), json!({"DPH %": "23"}).as_object().unwrap().clone()),
+        ]);
+        assert_eq!(
+            build_sample(source, &HashMap::from([("polozky[]".into(), 1)]), &linked),
+            json!({
+                "adresar": {"tel.": "+421 900"},
+                "Zakazka": {"C": {"Faktury": "1508"}},
+                "polozky": [{"Tovar": {"DPH %": "23"}}]
             })
         );
     }

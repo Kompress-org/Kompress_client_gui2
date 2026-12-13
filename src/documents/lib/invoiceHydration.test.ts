@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hasInvoiceRenderFunction, invoiceCollectionParentColumn, invoiceCollectionScopes, invoiceContractPaths, projectInvoiceTemplateData, rowFromSearchHit } from "./invoiceHydration.ts";
+import { hasInvoiceRenderFunction, invoiceCollectionParentColumn, invoiceCollectionScopes, invoiceContractPaths, linkedParentPath, projectInvoiceTemplateData, rowFromSearchHit } from "./invoiceHydration.ts";
 
 test("recognizes the PDF render contract", () => {
   assert.equal(hasInvoiceRenderFunction("#let kompress_render(data) = [Invoice]"), true);
@@ -49,9 +49,23 @@ test("projects local and linked source columns into the template field paths", (
     surname: "Novak",
     items: [{ good: { good_name: "Laptop", price: "900" } }],
   });
+  assert.deepEqual(projectInvoiceTemplateData({
+    adresar: { "tel.": "+421 900" },
+  }, [
+    { fieldPath: "adresar.tel.", collectionPath: "", columnName: "adresar", sourceTableName: "adresar", sourceColumnName: "tel." },
+  ]), {
+    adresar: { "tel.": "+421 900" },
+  });
 });
 
 test("normalizes Search2 rows and preserves string IDs", () => {
   assert.deepEqual(rowFromSearchHit({ id: "9223372036854775807", content_json: '{"name":"Line"}' }), { id: "9223372036854775807", name: "Line" });
   assert.equal(rowFromSearchHit({ content_json: "bad" }), null);
+});
+
+test("extracts linked parent schema path for plain, dotted, and spaced columns", () => {
+  assert.equal(linkedParentPath({ path: "adresar.tel.", link: { column: "tel." } }), "adresar");
+  assert.equal(linkedParentPath({ path: "Zakazka.C.Faktury", link: { column: "C.Faktury" } }), "Zakazka");
+  assert.equal(linkedParentPath({ path: "polozky[].Tovar.DPH %", link: { column: "DPH %" } }), "polozky[].Tovar");
+  assert.equal(linkedParentPath({ path: "cislo", link: null }), null);
 });

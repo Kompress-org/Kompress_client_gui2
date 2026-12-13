@@ -1,5 +1,23 @@
 import { canonicalTableName } from "../../tables/lib/tableNames.ts";
 
+export function pathSegments(fieldPath: string): string[] {
+  const segments: string[] = [];
+  let start = 0;
+  for (let index = fieldPath.indexOf("."); index !== -1; index = fieldPath.indexOf(".", index + 1)) {
+    if (index + 1 === fieldPath.length) break;
+    segments.push(fieldPath.slice(start, index));
+    start = index + 1;
+  }
+  segments.push(fieldPath.slice(start));
+  return segments;
+}
+
+export function linkedParentPath(tag: { path: string; link: { column: string } | null }): string | null {
+  if (!tag.link) return null;
+  const suffix = `.${tag.link.column}`;
+  return tag.path.endsWith(suffix) ? tag.path.slice(0, -suffix.length) : null;
+}
+
 export type InvoiceCollectionScope = {
   collectionPath: string;
   collectionKey: string;
@@ -32,8 +50,8 @@ export function projectInvoiceTemplateData(data: Record<string, unknown>, bindin
   if (bindings.length === 0) return data;
   const projected: Record<string, unknown> = {};
   for (const binding of bindings) {
-    const collections = binding.collectionPath ? binding.collectionPath.split(".").map((segment) => segment.replace(/\[\]$/, "")) : [];
-    const relativePath = binding.fieldPath.split(".").slice(collections.length).map((segment) => segment.replace(/\[\]$/, ""));
+    const collections = binding.collectionPath ? pathSegments(binding.collectionPath).map((segment) => segment.replace(/\[\]$/, "")) : [];
+    const relativePath = pathSegments(binding.fieldPath).slice(collections.length).map((segment) => segment.replace(/\[\]$/, ""));
     const apply = (source: Record<string, unknown>, target: Record<string, unknown>, depth: number) => {
       if (depth < collections.length) {
         const key = collections[depth];

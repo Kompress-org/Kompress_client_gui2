@@ -1,6 +1,7 @@
 import { translate as uiMessage } from "../../i18n";
 import { canonicalTableName, hasValidTableNameSyntax } from "../../tables/lib/tableNames.ts";
 import { hasValidColumnDisplayNameBoundary } from "../../tables/lib/columnDisplayNames.ts";
+import { pathSegments } from "./invoiceHydration.ts";
 
 import type { ModuleColumnRole, ModuleDescriptor } from "../../modules/shared/modules.ts";
 
@@ -61,7 +62,7 @@ function identifier(value: string, fallback: string): string {
 export function collectionScopes(fieldPath: string): string[] {
   const scopes: string[] = [];
   const prefix: string[] = [];
-  for (const segment of fieldPath.split(".")) {
+  for (const segment of pathSegments(fieldPath)) {
     prefix.push(segment);
     if (segment.endsWith("[]")) scopes.push(prefix.join("."));
   }
@@ -111,7 +112,7 @@ export function createInvoiceTemplateMapping(fieldPaths: string[], inputTableNam
     }
     for (const [index, fieldPath] of fieldPaths.entries()) {
       if (fieldScope(fieldPath) !== scope) continue;
-      const leaf = fieldPath.split(".").at(-1) ?? "field";
+      const leaf = pathSegments(fieldPath).at(-1) ?? "field";
       const name = uniqueName(identifier(leaf, "field"), usedNames);
       const id = `${scope}:field:${index}`;
       columns.push({ id, name, fieldType: "text", currency: "", required: false, indexed: false, quantityLedger: false, booleanLedger: 0, rounded: false, parentLink: false });
@@ -229,6 +230,11 @@ export function buildInvoiceTemplateMapping(draft: InvoiceTemplateMappingDraft, 
     return { field_path: fieldPath, collection_path: binding.scope, column_name: column.name, module_role: null, source_table_name: binding.sourceTableName, source_column_name: binding.sourceColumnName };
   });
 
+  const sourceBoundLinkColumns = new Set(
+    draft.bindings
+      .filter((binding) => binding.columnId && binding.sourceTableName)
+      .map((binding) => `${binding.scope}\0${binding.columnId}`),
+  );
   const tables = draft.tables.map((table) => {
     const parent = table.scope ? tableByScope.get(table.parentScope ?? "") : null;
     return {
@@ -242,6 +248,7 @@ export function buildInvoiceTemplateMapping(draft: InvoiceTemplateMappingDraft, 
           quantity_ledger: column.quantityLedger,
           currency: column.currency,
           required: column.parentLink || column.required,
+          link_mode: !column.parentLink && sourceBoundLinkColumns.has(`${table.scope}\0${column.id}`) ? 1 : 0,
           boolean_ledger: column.booleanLedger,
         })),
         indexes: table.columns.filter((column) => column.indexed && !column.parentLink).map((column) => column.name),

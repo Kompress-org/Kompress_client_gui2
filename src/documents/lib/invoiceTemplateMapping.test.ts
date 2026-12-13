@@ -66,17 +66,21 @@ test("preserves broad column display names in table definitions and references",
 
 test("automatically maps exact qualified sources and preserves dotted and spaced column names", () => {
   const draft = createSourceMappedInvoiceDraft([
-    "adresar.Firma", "adresar.ICO", "TOVAR[].Skladova_karta.C.Karty", "TOVAR[].Skladova_karta.DPH %",
+    "adresar.Firma", "adresar.ICO", "adresar.tel.", "TOVAR[].Skladova_karta.C.Karty", "TOVAR[].Skladova_karta.DPH %",
   ], "Zakazka", [
-    { name: "adresar", columns: [{ name: "Firma", fieldType: "text" }, { name: "ICO", fieldType: "text" }] },
+    { name: "adresar", columns: [{ name: "Firma", fieldType: "text" }, { name: "ICO", fieldType: "text" }, { name: "tel.", fieldType: "text" }] },
     { name: "Skladova_karta", columns: [{ name: "C.Karty", fieldType: "text" }, { name: "DPH %", fieldType: "numeric" }] },
   ]);
   const payload = buildInvoiceTemplateMapping(draft, "demo", "Zakazka");
-  assert.deepEqual(payload.fieldBindings.map((binding) => binding.source_column_name), ["Firma", "ICO", "C.Karty", "DPH %"]);
+  assert.deepEqual(payload.fieldBindings.map((binding) => binding.source_column_name), ["Firma", "ICO", "tel.", "C.Karty", "DPH %"]);
   assert.equal(draft.bindings[0].columnId, draft.bindings[1].columnId);
-  assert.equal(draft.bindings[2].columnId, draft.bindings[3].columnId);
+  assert.equal(draft.bindings[0].columnId, draft.bindings[2].columnId);
+  assert.equal(draft.bindings[3].columnId, draft.bindings[4].columnId);
   assert.equal(draft.tables[0].columns.length, 1);
   assert.equal(draft.tables[1].columns.length, 2);
+  assert.equal(payload.tables[0].definition.columns[0].link_mode, 1);
+  assert.equal(payload.tables[1].definition.columns[0].link_mode, 0);
+  assert.equal(payload.tables[1].definition.columns[1].link_mode, 1);
 });
 
 test("creates accountant-entry columns for unqualified, missing, and ambiguous sources", () => {
