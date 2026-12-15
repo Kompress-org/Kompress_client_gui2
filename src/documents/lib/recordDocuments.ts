@@ -19,7 +19,6 @@ export type DocumentRecordLike = Record<string, unknown> & {
   row_version?: string | number;
   document_version?: number;
   draft_version?: number;
-  history?: DocumentEdition[];
   archive_entry_id?: string | null;
   state?: number;
   finalized_at?: string | null;
@@ -132,53 +131,19 @@ export function documentHistory(history: readonly DocumentEdition[]) {
   });
 }
 
-export type DocumentView = number | "draft" | { issue: number };
-
-export function activeDraft(history: readonly DocumentEdition[] = []) {
-  const head = history.at(-1);
-  return head && !head.finalized ? head.last_revision : undefined;
-}
-
-// A saved doc_runs link pins an issue, while the snapshot API takes a revision.
-export function documentRevision(history: readonly DocumentEdition[], view: DocumentView) {
-  if (typeof view === "number") return view;
-  if (view === "draft") return activeDraft(history);
-  return history.find((edition) => edition.finalized && edition.document_version === view.issue)?.last_revision;
-}
-
-type DocumentStatus = "draft" | "finalized" | "archived";
-
-export function documentListStatus(state: DocumentStatus, history?: readonly DocumentEdition[]) {
-  const pendingDraft = state === "finalized" && activeDraft(history) !== undefined;
-  return {
-    pendingDraft,
-    matches: (filter: DocumentStatus) => state === filter || (filter === "draft" && pendingDraft),
-  };
-}
-
 export function documentActions(history: readonly DocumentEdition[], revision: number, archived: boolean) {
-  const draft = activeDraft(history);
-  const issued = history.filter((edition) => edition.finalized);
-  const latest = issued.at(-1)?.last_revision;
-  const edit = !archived && revision === draft;
+  const head = history.at(-1);
+  const current = head !== undefined && head.last_revision === revision && !archived;
+  const issued = history.some((edition) => edition.last_revision === revision && edition.finalized);
   return {
-    output: issued.some((edition) => edition.last_revision === revision),
-    edit,
-    discard: edit && latest !== undefined,
-    correct: !archived && revision === latest && draft === undefined,
-    historical: revision !== latest && revision !== draft,
-    openDraft: draft !== undefined && revision !== draft,
-    openIssued: latest !== undefined && revision !== latest,
+    output: issued,
+    edit: current && !head.finalized,
+    discard: current && !head.finalized && head.document_version > 1,
+    correct: current && issued,
   };
 }
 
-export function recordDocumentRoute(profile: string, table: string, id: string, savedVersion?: number | null) {
+export function recordDocumentRoute(profile: string, table: string, id: string) {
   if (!profile || !table || !id) return "/documents?lookup=1";
-  if (canonicalTableName(table) === "doc_runs") {
-    const params = new URLSearchParams({ profile, document: id });
-    if (savedVersion) params.set("issue", String(savedVersion));
-    return `/documents?${params}`;
-  }
-  if (savedVersion) return "/documents?lookup=1";
   return `/documents?${new URLSearchParams({ lookup: "1", profile, table, record: id })}`;
 }

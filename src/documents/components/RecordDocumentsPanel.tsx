@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, FileText, RefreshCw } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { documentsApi } from "@/documents/api";
-import { documentListStatus, filterDocumentsForRecord, type NormalizedRecordDocument } from "@/documents/lib/recordDocuments";
+import { filterDocumentsForRecord, type NormalizedRecordDocument } from "@/documents/lib/recordDocuments";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
@@ -93,14 +93,12 @@ export function RecordDocumentsPanel({
         </div>
       ) : docs.length === 0 ? (
         <div className="rounded-md border border-dashed bg-muted px-3 py-4 text-center text-xs text-muted-foreground">
-          {tr("record-documents-empty")}
+          {recordId ? tr("record-documents-empty") : tr("record-documents-save-first")}
         </div>
       ) : (
         <div className="divide-y rounded-md border">
           {docs.map((doc) => {
             const stored = Boolean(doc.raw.archive_entry_id);
-            const { pendingDraft } = documentListStatus(stored ? "archived" : doc.state, doc.raw.history);
-            const route = `/documents?profile=${encodeURIComponent(profile)}&document=${encodeURIComponent(doc.id)}`;
             return (
               <div key={doc.id} className="space-y-1.5 px-3 py-2">
                 <div className="flex items-center gap-1.5">
@@ -123,16 +121,11 @@ export function RecordDocumentsPanel({
                     variant="secondary"
                     className="h-7 text-xs"
                     disabled={disabled}
-                    onClick={() => onOpenRoute(route)}
+                    onClick={() => onOpenRoute(`/documents?profile=${encodeURIComponent(profile)}&document=${encodeURIComponent(doc.id)}`)}
                   >
                     <ExternalLink className="size-3.5" />
                     {tr("record-documents-open-in-documents")}
                   </Button>
-                  {pendingDraft && (
-                    <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={disabled} onClick={() => onOpenRoute(`${route}&draft=1`)}>
-                      {tr("documents-open-draft")}
-                    </Button>
-                  )}
                 </div>
               </div>
             );

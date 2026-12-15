@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ChevronLeft, Ellipsis, FilePlus, Files, FileText, FileUp, FolderOpen, RefreshCw } from "lucide-react";
 import { canManage, STRUCT_TABLE } from "@/auth/authz";
@@ -9,7 +9,6 @@ import { DocumentDetail } from "@/documents/components/DocumentDetail";
 import { DocumentTemplatesSection, type DocumentTemplatesMode } from "@/documents/components/DocumentTemplatesSection";
 import { RecordDocumentDialog } from "@/documents/components/RecordDocumentDialog";
 import { documentSourceKey, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
-import type { DocumentView } from "@/documents/lib/recordDocuments";
 import { translate as tr, translateError } from "@/i18n";
 import { moduleScope } from "@/modules/shared/modules";
 import { recordsApi } from "@/records/api";
@@ -107,7 +106,7 @@ export default function DocumentsPage() {
   const section = canManageTemplates && params.get("section") === "templates" ? "templates" : "documents";
   const workspaceProfile = ws.selectedProfileForTable || ws.selectedProfile;
   const profile = params.get("profile") || workspaceProfile;
-  const table = profile === workspaceProfile && ws.selectedTable !== "doc_runs" ? ws.selectedTable : "";
+  const table = profile === workspaceProfile ? ws.selectedTable : "";
   const [wholeProfile, setWholeProfile] = useState(false);
   const scopedTable = wholeProfile ? "" : table;
   const scope = scopedTable ? `${profile}/${scopedTable}` : profile;
@@ -115,21 +114,15 @@ export default function DocumentsPage() {
   const [locked, setLocked] = useState(false);
   const [editing, setEditing] = useState(false);
   const selected = params.get("document") ?? "";
-  const revision = useMemo<DocumentView | undefined>(() => {
-    if (params.has("issue")) return { issue: Number(params.get("issue")) };
-    if (params.has("draft")) return "draft";
-    return Number(params.get("revision")) || undefined;
-  }, [params]);
+  const revision = Number(params.get("revision")) || undefined;
   const lookup = params.has("lookup");
   const list = useDocumentList(section === "documents" ? profile : "", scopedTable, refresh);
 
-  function select(id = "", version?: DocumentView, targetProfile = profile) {
+  function select(id = "", version?: number, targetProfile = profile) {
     const next = new URLSearchParams();
     if (targetProfile !== workspaceProfile || id) next.set("profile", targetProfile);
     if (id) next.set("document", id);
-    if (version === "draft") next.set("draft", "1");
-    else if (typeof version === "object") next.set("issue", String(version.issue));
-    else if (version) next.set("revision", String(version));
+    if (version) next.set("revision", String(version));
     setParams(next, { replace: true });
   }
 
@@ -194,7 +187,7 @@ export default function DocumentsPage() {
                 profile={profile} id={selected} revision={revision} name={list.name} listActions={listActions}
                 onSelect={(version) => select(selected, version)}
                 onBack={() => select()}
-                onChanged={(view) => { select(selected, view); setRefresh((n) => n + 1); }}
+                onChanged={() => { select(selected); setRefresh((n) => n + 1); }}
                 onLock={setLocked} onEditing={setEditing}
               />}
             </div>
@@ -202,10 +195,9 @@ export default function DocumentsPage() {
           {lookup && <RecordDocumentDialog
             initialProfile={profile} initialTable={params.get("table") || table} initialRecordId={params.get("record") ?? ""}
             onClose={() => select(selected, revision)}
-            onOpen={(target, id, sourceTable) => {
+            onOpen={(target, id, version, sourceTable) => {
               if (sourceTable !== table) setWholeProfile(true);
-              select(id, undefined, target);
-              setRefresh((n) => n + 1);
+              select(id, version, target);
             }}
           />}
         </TabsContent>

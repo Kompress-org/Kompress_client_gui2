@@ -2744,7 +2744,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
 
   function openRecordDocument() {
     const id = viewMode === "grid" ? gridSelectedIdRef.current : recordId;
-    void leaveRecord(recordDocumentRoute(profile, table, id, viewingSavedVersion ? savedVersion : null));
+    void leaveRecord(recordDocumentRoute(profile, table, viewingSavedVersion ? "" : id));
   }
 
   async function leaveRecord(path: string | number) {
@@ -3090,12 +3090,12 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   );
 
   const recordTitle = (text: string) => <RecordTitle text={text} isPhone={isPhone} tabSwitcher={tabSwitcher} />;
-  const documentsButton = (!viewingSavedVersion || table === "doc_runs") && enabledModules.some((id) => id === "documents_text" || id === "documents_typst") && (
+  const documentsButton = !viewingSavedVersion && enabledModules.some((id) => id === "documents_text" || id === "documents_typst") && (
     <Button
       type="button" variant="ghost" size={isPhone ? "icon" : "sm"}
       className={isPhone ? "size-10 shrink-0" : "h-7"}
       title={tr("nav-documents")} aria-label={tr("nav-documents")}
-      disabled={busy || (viewMode === "grid" ? !gridHasSelection || gridDirty : !recordId || dirty)}
+      disabled={busy || buffer.saving || (viewMode === "grid" ? !gridHasSelection || gridDirty : !recordId || dirty)}
       onClick={openRecordDocument}
     >
       <Files />

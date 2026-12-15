@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { Archive, CheckCircle2, FilePenLine, Search, SearchX, X } from "lucide-react";
 import { documentStatus, documentTitle, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
-import { documentListStatus } from "@/documents/lib/recordDocuments";
 import { translate as tr } from "@/i18n";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
@@ -43,13 +42,13 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
 }) {
   const [filter, setFilter] = useState("");
   const [status, setStatus] = useState<Status>("all");
-  const rows = useMemo(() => docs.map((doc) => ({ doc, title: documentTitle(doc), states: documentListStatus(documentStatus(doc), doc.history) })), [docs]);
+  const rows = useMemo(() => docs.map((doc) => ({ doc, title: documentTitle(doc), state: documentStatus(doc) })), [docs]);
   const query = filter.trim().toLocaleLowerCase();
   const matches = rows.filter(({ doc, title }) => !query ||
     `${title} #${doc.document_id} ${name(doc)}`.toLocaleLowerCase().includes(query)
     || doc.source_records.some((source) => `${source.table_name} #${source.record_id}`.toLocaleLowerCase().includes(query))
     || doc.data_json.toLocaleLowerCase().includes(query));
-  const filtered = status === "all" ? matches : matches.filter((row) => row.states.matches(status));
+  const filtered = status === "all" ? matches : matches.filter((row) => row.state === status);
 
   return (
     <section aria-label={tr("nav-documents")} className="@container/list min-w-0 overflow-hidden rounded-xl border bg-card">
@@ -63,7 +62,7 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
           {statuses.map((item) => (
             <Button key={item} size="sm" className="min-w-0 gap-1 px-1.5 text-xs" variant={status === item ? "secondary" : "ghost"} aria-pressed={status === item} onClick={() => setStatus(item)}>
               <span className="truncate">{statusLabel(item)}</span>
-              <span className="text-muted-foreground tabular-nums">{item === "all" ? matches.length : matches.filter((row) => row.states.matches(item)).length}</span>
+              <span className="text-muted-foreground tabular-nums">{item === "all" ? matches.length : matches.filter((row) => row.state === item).length}</span>
             </Button>
           ))}
         </div>
@@ -80,7 +79,7 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
               </tr>
             </thead>
             <tbody className="block divide-y @2xl/list:table-row-group">
-              {filtered.map(({ doc, title, states }) => {
+              {filtered.map(({ doc, title }) => {
                 const id = doc.document_id;
                 const current = id === selected;
                 const source = name(doc);
@@ -92,10 +91,7 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
                       </button>
                     </td>
                     <td className="truncate text-muted-foreground" title={source}>{source}</td>
-                    <td>
-                      <DocumentStatus document={doc} />
-                      {states.pendingDraft && <p className="mt-1 text-xs text-warning-text">{tr("documents-pending-draft")}</p>}
-                    </td>
+                    <td><DocumentStatus document={doc} /></td>
                     <td className="text-xs text-muted-foreground">{formatLocalDateTime(doc.updated_at || doc.created_at, "minute")}</td>
                   </tr>
                 );

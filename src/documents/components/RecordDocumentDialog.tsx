@@ -20,7 +20,7 @@ export function RecordDocumentDialog({ initialProfile, initialTable, initialReco
   initialTable: string;
   initialRecordId: string;
   onClose: () => void;
-  onOpen: (profile: string, id: string, table: string) => void;
+  onOpen: (profile: string, id: string, revision: number, table: string) => void;
 }) {
   const ws = useWorkspace();
   const session = useWorkspaceSession();
@@ -58,7 +58,7 @@ export function RecordDocumentDialog({ initialProfile, initialTable, initialReco
       const { document } = await documentsApi.getRecordDocument(profile, template.templateName, template.templateVersionId, id);
       if (current !== request.current || !session?.isCurrent()) return;
       if (!document) throw new Error(tr("documents-snapshot-not-found"));
-      onOpen(profile, document.document_id, template.inputTableName);
+      onOpen(profile, document.document_id, document.version_number, template.inputTableName);
     } catch (cause) {
       if (current === request.current) setError(translateError(cause));
     } finally {
