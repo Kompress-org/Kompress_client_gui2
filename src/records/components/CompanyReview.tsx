@@ -130,7 +130,7 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
         if (result.outcome === ApplyOutcome.Applied) continue;
         failures[result.rowId] = result.outcome === ApplyOutcome.Stale ? tr("record-changed-after-load")
           : result.outcome === ApplyOutcome.NotFound ? tr("registry-missing")
-          : result.outcome === ApplyOutcome.Unavailable ? tr("companies-registry-unavailable")
+          : result.outcome === ApplyOutcome.Unavailable && !result.error ? tr("companies-registry-unavailable")
           : result.error ? translateError(result.error) : tr("error-unknown");
       }
       setFailed(current => ({ ...current, ...failures }));
