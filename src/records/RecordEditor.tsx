@@ -1,3 +1,4 @@
+import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
 import { copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, resetScriptOverride } from "@/records/lib/computedScripts";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/shared/keybindings/keybindings";
@@ -2736,6 +2737,11 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) setError(tr("msg-cannot-open-the-selected-record"));
   }
 
+  function openRecordDocument() {
+    const id = viewMode === "grid" ? gridSelectedIdRef.current : recordId;
+    void leaveRecord(recordDocumentRoute(profile, table, viewingSavedVersion ? "" : id));
+  }
+
   async function leaveRecord(path: string | number) {
     if (!await confirmDiscardUnsavedChanges()) return;
     if (typeof path === "number") nav(path); else nav(path);
@@ -2974,7 +2980,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     actions: {
       onFind,
       onFindTables,
-      onPrint: () => void leaveRecord("/print"),
+      onPrint: openRecordDocument,
       onNextTab: () => ws.switchRecordBuffer(true),
       onPreviousTab: () => ws.switchRecordBuffer(false),
       onCloseTab: closeCurrentTab,
@@ -3021,7 +3027,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       case "revert_and_previous_entry": runCommand("discardPrevious"); return;
       case "delete_entry": runCommand("delete"); return;
       case "save_version": runCommand("saveVersion"); return;
-      case "print": void leaveRecord("/print"); return;
+      case "print": openRecordDocument(); return;
       case "keybindings": void leaveRecord("/diagnostics/keybindings"); return;
       case "toggle_filter": runCommand("filter"); return;
       case "next_buffer": ws.switchRecordBuffer(true); return;

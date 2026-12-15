@@ -83,7 +83,6 @@ const pageLoaders = {
   QrScanPage: () => import("@/qr_scan/QrScanPage"),
   DocumentsPage: () => import("@/documents/DocumentsPage"),
   HistoryPage: () => import("@/records/history/HistoryPage"),
-  PrintPage: () => import("@/documents/PrintPage"),
   PermissionsPage: () => import("@/auth/PermissionsPage"),
   AdminPage: () => import("@/workspace/AdminPage"),
   PostingTemplatesPage: () => import("@/modules/accounting/PostingTemplatesPage"),
@@ -116,7 +115,6 @@ const ExportPage = lazy(pageLoaders.ExportPage);
 const QrScanPage = lazy(pageLoaders.QrScanPage);
 const DocumentsPage = lazy(pageLoaders.DocumentsPage);
 const HistoryPage = lazy(pageLoaders.HistoryPage);
-const PrintPage = lazy(pageLoaders.PrintPage);
 const PermissionsPage = lazy(pageLoaders.PermissionsPage);
 const AdminPage = lazy(pageLoaders.AdminPage);
 const PostingTemplatesPage = lazy(pageLoaders.PostingTemplatesPage);
@@ -333,7 +331,7 @@ export default function App() {
 
   useEffect(() => {
     if (!ready || !auth.authenticated) return;
-    const accountantPages = ["TablesPage", "RecordPage", "DocumentsPage", "HistoryPage", "PrintPage"] as const;
+    const accountantPages = ["TablesPage", "RecordPage", "DocumentsPage", "HistoryPage"] as const;
     const accountantPageNames = new Set<string>(accountantPages);
     const loadRecordGrid = () => import("@/records/components/grid/RecordGridView");
     const queue: Array<() => Promise<unknown>> = auth.role === "accountant"
@@ -696,7 +694,6 @@ export default function App() {
                 <Route path="/qr-scan" element={<Protected><QrScanPage /></Protected>} />
                 <Route path="/documents" element={<Protected><DocumentsPage /></Protected>} />
                 <Route path="/history" element={<Protected><HistoryPage /></Protected>} />
-                <Route path="/print" element={<Protected><PrintPage /></Protected>} />
                 <Route path="/permissions" element={<Require allowWhileSecurityPending check={(permissions) => auth.role === "superadmin" || canOpenPermissions(permissions)}><PermissionsPage /></Require>} />
                 <Route path="/admin" element={<Protected allowWhileSecurityPending><AdminPage /></Protected>} />
                 <Route path="/posting-templates" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_PROFILE)}><PostingTemplatesPage /></Require>} />
