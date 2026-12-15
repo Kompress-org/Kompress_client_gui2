@@ -7,7 +7,7 @@ import { moduleScope } from "@/modules/shared/modules";
 import { canManage, permitsTable, STRUCT_TABLE } from "@/auth/authz";
 import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
 import { formatTemporal } from "@/shared/temporal/temporal";
-import { documentActions, documentRevisions, type DocumentEdition } from "@/documents/lib/recordDocuments";
+import { documentActions, documentHistory, type DocumentEdition } from "@/documents/lib/recordDocuments";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { Textarea } from "@/shared/ui/textarea";
 import { translate as tr, translateError } from "@/i18n";
@@ -19,6 +19,8 @@ import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor"
 import { useAuth } from "@/auth/store";
 import { useWorkspace } from "@/workspace/store";
 import { Button } from "@/shared/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
@@ -29,7 +31,7 @@ import { ScrollArea } from "@/shared/ui/scroll-area";
 import { save } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
-import { Files, FileText, FilePlus, FileUp, Archive, SearchX, ChevronLeft, Printer, FileDown, ExternalLink } from "lucide-react";
+import { Files, FileText, FilePlus, FileUp, Archive, SearchX, ChevronDown, ChevronLeft, ChevronRight, Printer, FileDown, ExternalLink } from "lucide-react";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { uiText } from "@/shared/utils/uiText";
@@ -51,11 +53,71 @@ function readDocument(document: Record<string, any>): DocumentSnapshot {
   }
 }
 
+function revisionLabel(draft: number | null) {
+  return draft === null ? tr("record-documents-state-finalized") : `${tr("documents-state-draft")} ${draft}`;
+}
+
 function stateLabel(document: DocumentSnapshot) {
   if (document.archive_entry_id) return tr("documents-state-archived");
-  return document.state === DocumentState.Finalized
-    ? tr("record-documents-state-finalized")
-    : `${tr("documents-state-draft")} ${document.draft_version}`;
+  return revisionLabel(document.state === DocumentState.Finalized ? null : document.draft_version);
+}
+
+function VersionHistory({ document, disabled, onSelect }: {
+  document: DocumentSnapshot;
+  disabled: boolean;
+  onSelect: (revision: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  function row(revision: number, label: string) {
+    const selected = document.version_number === revision;
+    return (
+      <Button
+        key={revision}
+        variant={selected ? "secondary" : "ghost"}
+        size="sm"
+        className="w-full justify-start"
+        aria-current={selected || undefined}
+        onClick={() => {
+          setOpen(false);
+          if (!selected) onSelect(revision);
+        }}
+      >
+        {label}
+      </Button>
+    );
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button className="ml-auto" size="sm" variant="outline" disabled={disabled}>
+          {tr("documents-history")} · v{document.document_version} <ChevronDown />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="max-h-80 overflow-y-auto p-1" aria-label={tr("documents-history")}>
+        {open && documentHistory(document.history).map(({ version, revision, draft, drafts }) => (
+          <Collapsible key={version} defaultOpen={drafts.some((item) => item.revision === document.version_number)}>
+            <div className="grid grid-cols-[2rem_1fr]">
+              {drafts.length > 0 && (
+                <CollapsibleTrigger asChild>
+                  <Button size="icon-sm" variant="ghost" className="group" aria-label={tr("documents-draft-history", { version: String(version) })}>
+                    <ChevronRight className="group-data-[state=open]:rotate-90" />
+                  </Button>
+                </CollapsibleTrigger>
+              )}
+              <div className="col-start-2">
+                {row(revision, `v${version} · ${revisionLabel(draft)}`)}
+              </div>
+            </div>
+            <CollapsibleContent className="ml-12 border-l pl-1">
+              {drafts.map((item) => row(item.revision, revisionLabel(item.draft)))}
+            </CollapsibleContent>
+          </Collapsible>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 export default function DocumentsPage() {
@@ -533,19 +595,11 @@ export default function DocumentsPage() {
               </CardTitle>
               {selectedDocument && (
                 <>
-                  <select
-                    className="ml-auto rounded-md border bg-background p-2 text-sm"
-                    aria-label={tr("documents-history")}
+                  <VersionHistory
+                    document={selectedDocument}
                     disabled={pending || editing !== null}
-                    value={selectedVersion ?? ""}
-                    onChange={(event) => void openDoc(selectedId, Number(event.target.value))}
-                  >
-                    {documentRevisions(history).reverse().map((entry) => (
-                      <option key={entry.revision} value={entry.revision}>
-                        v{entry.version} · {entry.finalized ? tr("record-documents-state-finalized") : `${tr("documents-state-draft")} ${entry.draft}`}
-                      </option>
-                    ))}
-                  </select>
+                    onSelect={(revision) => void openDoc(selectedId, revision)}
+                  />
                   <Badge variant="outline">{stateLabel(selectedDocument)}</Badge>
                   {firstSource(selectedDocument) && (
                     <Button size="sm" variant="link" disabled={dirty || changing} onClick={() => openSourceRecord(firstSource(selectedDocument))}>

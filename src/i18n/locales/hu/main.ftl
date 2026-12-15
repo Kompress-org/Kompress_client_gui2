@@ -4907,6 +4907,7 @@ year-closing-issue-direct = A közvetlenül átvitt számlák összege nem nulla
 year-closing-direct-total = { $closing } / { $opening } nélkül, összesen
 
 documents-history = Verzióelőzmények
+documents-draft-history = A(z) { $version }. verzió piszkozatai
 documents-correct = Szerkesztés új piszkozatként
 documents-save-draft = Piszkozat mentése
 documents-discard = Piszkozat elvetése

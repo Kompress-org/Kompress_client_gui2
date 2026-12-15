@@ -115,16 +115,20 @@ export type DocumentEdition = {
   finalized: boolean;
 };
 
-export function documentRevisions(history: readonly DocumentEdition[]) {
-  return history.flatMap((edition) => Array.from(
-    { length: edition.last_revision - edition.first_revision + 1 },
-    (_, index) => ({
-      revision: edition.first_revision + index,
+export function documentHistory(history: readonly DocumentEdition[]) {
+  return history.slice().reverse().map((edition) => {
+    // The last revision is the issued version or current draft. Show it only once.
+    const earlier = edition.last_revision - edition.first_revision;
+    return {
       version: edition.document_version,
-      draft: index + 1,
-      finalized: edition.finalized && edition.first_revision + index === edition.last_revision,
-    }),
-  ));
+      revision: edition.last_revision,
+      draft: edition.finalized ? null : earlier + 1,
+      drafts: Array.from({ length: earlier }, (_, index) => ({
+        revision: edition.last_revision - index - 1,
+        draft: earlier - index,
+      })),
+    };
+  });
 }
 
 export function documentActions(history: readonly DocumentEdition[], revision: number, archived: boolean) {

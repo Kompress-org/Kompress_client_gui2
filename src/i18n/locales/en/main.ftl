@@ -5205,6 +5205,7 @@ year-closing-issue-direct = Directly carried accounts do not sum to zero; nothin
 year-closing-direct-total = Without { $closing } / { $opening }, total
 
 documents-history = Version history
+documents-draft-history = Draft revisions for v{ $version }
 documents-correct = Edit as new draft
 documents-save-draft = Save draft
 documents-discard = Discard draft

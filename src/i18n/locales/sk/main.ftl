@@ -5222,6 +5222,7 @@ year-closing-issue-direct = Priamo prenášané účty nedávajú spolu nulu; ne
 year-closing-direct-total = Bez { $closing } / { $opening }, spolu
 
 documents-history = História verzií
+documents-draft-history = Koncepty verzie { $version }
 documents-correct = Upraviť ako nový návrh
 documents-save-draft = Uložiť návrh
 documents-discard = Zahodiť návrh

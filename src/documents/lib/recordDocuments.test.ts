@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   documentActions,
-  documentRevisions,
+  documentHistory,
   documentMatchesRecord,
   filterDocumentsForRecord,
   filterHistoryHitsForRecord,
@@ -64,11 +64,9 @@ test("document revisions keep issued numbers independent of saved and discarded 
     { document_version: 1, first_revision: 1, last_revision: 2, finalized: true },
     { document_version: 2, first_revision: 5, last_revision: 6, finalized: false },
   ];
-  assert.deepEqual(documentRevisions(history), [
-    { revision: 1, version: 1, draft: 1, finalized: false },
-    { revision: 2, version: 1, draft: 2, finalized: true },
-    { revision: 5, version: 2, draft: 1, finalized: false },
-    { revision: 6, version: 2, draft: 2, finalized: false },
+  assert.deepEqual(documentHistory(history), [
+    { version: 2, revision: 6, draft: 2, drafts: [{ revision: 5, draft: 1 }] },
+    { version: 1, revision: 2, draft: null, drafts: [{ revision: 1, draft: 1 }] },
   ]);
   assert.equal(documentActions(history, 1, false).output, false);
   assert.deepEqual(documentActions(history, 2, false), { output: true, edit: false, discard: false, correct: false });
@@ -78,4 +76,15 @@ test("document revisions keep issued numbers independent of saved and discarded 
   assert.equal(documentActions(history, 6, false).correct, true);
   assert.deepEqual(documentActions(history, 6, true), { output: true, edit: false, discard: false, correct: false });
   assert.equal(documentActions([], 6, false).output, false);
+});
+
+test("document history groups earlier drafts newest first and omits empty expanders", () => {
+  const versions = documentHistory([
+    { document_version: 1, first_revision: 1, last_revision: 1, finalized: true },
+    { document_version: 2, first_revision: 4, last_revision: 6, finalized: true },
+  ]);
+  assert.deepEqual(versions, [
+    { version: 2, revision: 6, draft: null, drafts: [{ revision: 5, draft: 2 }, { revision: 4, draft: 1 }] },
+    { version: 1, revision: 1, draft: null, drafts: [] },
+  ]);
 });

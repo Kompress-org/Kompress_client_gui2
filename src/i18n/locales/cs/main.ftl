@@ -5223,6 +5223,7 @@ year-closing-issue-direct = Přímo převáděné účty nedávají dohromady nu
 year-closing-direct-total = Bez { $closing } / { $opening }, celkem
 
 documents-history = Historie verzí
+documents-draft-history = Koncepty verze { $version }
 documents-correct = Upravit jako nový návrh
 documents-save-draft = Uložit návrh
 documents-discard = Zahodit návrh
