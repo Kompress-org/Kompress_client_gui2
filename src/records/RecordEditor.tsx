@@ -127,7 +127,8 @@ import { RecordRowRail } from "@/records/components/RecordRowRail";
 import { RecordFilterFields } from "@/records/components/RecordFilterFields";
 import { RecordFieldDetails, RecordFormFields } from "@/records/components/RecordFormFields";
 import { RecordInspectorPanel } from "@/records/components/RecordInspectorPanel";
-import { RecordModals } from "@/records/components/RecordModals";
+import { historyPreviewValue, normalizeHistoryPreview } from "@/records/history/historyPreview";
+import { RecordModals, RecordValueComparison } from "@/records/components/RecordModals";
 import { QrScanRecordDialog } from "@/qr_scan/components/QrScanRecordDialog";
 import { useTableQrInputConfig } from "@/qr_scan/lib/useQrTables";
 
@@ -163,12 +164,54 @@ export type RecordEditorProps = {
   onFilterChange: (bufferKey: string, filter: ActiveRecordFilter | null) => void;
   onFind: () => void;
   onFindTables: () => void;
+  onReviewCompanies: () => void;
   onReady?: (bufferKey: string) => void;
   /** Opens the sheet listing every tab; phones show it in place of the tab strip. */
   tabSwitcher?: RecordTabSwitcher;
 };
 
-export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables, onReady, tabSwitcher }: RecordEditorProps) {
+type ComparisonProps = {
+  profile: string;
+  table: string;
+  rowId: string;
+  values: { column: string; saved: string; latest: string }[];
+};
+
+export function RecordEditor(props: RecordEditorProps | { comparison: ComparisonProps }) {
+  if ("comparison" in props) return <RecordComparison {...props.comparison} />;
+  return <EditableRecord {...props} />;
+}
+
+// Reviewing a proposal never opens a writable buffer or replaces a user's draft.
+function RecordComparison({ profile, table, rowId, values }: ComparisonProps) {
+  const formatting = useRecordFormatting(profile);
+  const [record, setRecord] = useState<ReturnType<typeof normalizeHistoryPreview>>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    void recordsApi.getRecord(profile, table, rowId).then(response => {
+      if (!cancelled) setRecord(normalizeHistoryPreview(response));
+    }).catch(cause => { if (!cancelled) setError(translateError(cause)); });
+    return () => { cancelled = true; };
+  }, [profile, table, rowId]);
+  return <div className="space-y-3">
+    {!!values.length && <div className="rounded-lg border border-warning-text bg-warning-surface p-3 text-warning-surface-foreground">
+      <RecordValueComparison values={values} />
+    </div>}
+    {error && <ErrorAlert>{error}</ErrorAlert>}
+    {record && <details>
+      <summary className="cursor-pointer text-sm font-medium">{table} · #{rowId}</summary>
+      <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2 py-2 text-sm [overflow-wrap:anywhere]">
+        {record.fields.map(({ name, value }) => <div key={name} className="contents">
+          <dt className="text-muted-foreground">{name}</dt>
+          <dd>{formatting.field(table, name, historyPreviewValue(value))}</dd>
+        </div>)}
+      </dl>
+    </details>}
+  </div>;
+}
+
+function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables, onReviewCompanies, onReady, tabSwitcher }: RecordEditorProps) {
   useKeybindingSettings();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const ws = useWorkspace();
@@ -3273,6 +3316,7 @@ export function RecordEditor({ buffer, isActive, searchOpen, openedRecord, narro
   return (
     <div className="record-shell" data-mode={barMode}>
       <RecordTopBar
+        onReviewCompanies={onReviewCompanies}
         profile={profile}
         table={table}
         titleText={titleText}

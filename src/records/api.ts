@@ -1,6 +1,7 @@
 import { invoke, wireRecordId, type RecordId } from "@/shared/api/transport";
 import type { PricingChoice } from "@/modules/pricing/lib/pricing";
 import type { CompanyDirectory, CompanySearch, CompanySelection, CompanySuggestion } from "@/records/lib/companies";
+import type { CompanyApproval, CompanyResult, CompanyTarget, CompanyUpdatePage } from "@/records/lib/companyUpdates";
 import type { SaveOperation } from "@/records/lib/saveOperation";
 
 export type ScriptOverrideWarning = {
@@ -84,6 +85,10 @@ export const recordsApi = {
 
   searchCompanies: (profileName: string, directory: CompanyDirectory | undefined, query: string) =>
     invoke<CompanySearch>("search_companies", { profileName, directory: directory ?? null, query }),
+  listCompanyUpdates: (target: CompanyTarget, afterRowId: string) =>
+    invoke<CompanyUpdatePage>("list_company_updates", { target, afterRowId }),
+  applyCompanyUpdates: (target: CompanyTarget, approvals: CompanyApproval[]) =>
+    invoke<CompanyResult[]>("apply_company_updates", { target, approvals }),
   selectCompany: (profileName: string, company: CompanySuggestion) =>
     invoke<CompanySelection>("select_company", { profileName, source: company.key.source, id: company.key.id, preview: company.details }),
   followCurrencySource: (
