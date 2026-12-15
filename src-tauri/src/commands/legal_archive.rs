@@ -38,8 +38,20 @@ pub async fn legal_archive_store_file(
 #[tauri::command]
 pub async fn legal_archive_store_document(
     state: State<'_, AppState>,
-    payload: api::StoreDocumentRequest,
+    profile_name: String,
+    document_id: String,
+    expected_version_number: i32,
+    rendered_output: Vec<u8>,
+    renderer_version: String,
 ) -> Result<api::Entry, String> {
+    let payload = api::StoreDocumentRequest {
+        profile_name,
+        document_id: document_id.parse::<i64>().map_err(command_error)?,
+        expected_version_number,
+        rendered_output,
+        renderer_version,
+        ..Default::default()
+    };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;

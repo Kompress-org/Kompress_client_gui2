@@ -17,6 +17,9 @@ export type DocumentRecordLike = Record<string, unknown> & {
   versionNumber?: string | number;
   version?: string | number;
   row_version?: string | number;
+  document_version?: number;
+  draft_version?: number;
+  archive_entry_id?: string | null;
   state?: number;
   finalized_at?: string | null;
   finalizedAt?: string | null;
@@ -103,4 +106,39 @@ export function filterHistoryHitsForRecord<T extends Record<string, unknown>>(
     const id = String(hit.id ?? hit.record_id ?? hit.recordId ?? hit.row_id ?? hit.rowId ?? "").trim();
     return id === expected;
   });
+}
+
+export type DocumentEdition = {
+  document_version: number;
+  first_revision: number;
+  last_revision: number;
+  finalized: boolean;
+};
+
+export function documentHistory(history: readonly DocumentEdition[]) {
+  return history.slice().reverse().map((edition) => {
+    // The last revision is the issued version or current draft. Show it only once.
+    const earlier = edition.last_revision - edition.first_revision;
+    return {
+      version: edition.document_version,
+      revision: edition.last_revision,
+      draft: edition.finalized ? null : earlier + 1,
+      drafts: Array.from({ length: earlier }, (_, index) => ({
+        revision: edition.last_revision - index - 1,
+        draft: earlier - index,
+      })),
+    };
+  });
+}
+
+export function documentActions(history: readonly DocumentEdition[], revision: number, archived: boolean) {
+  const head = history.at(-1);
+  const current = head !== undefined && head.last_revision === revision && !archived;
+  const issued = history.some((edition) => edition.last_revision === revision && edition.finalized);
+  return {
+    output: issued,
+    edit: current && !head.finalized,
+    discard: current && !head.finalized && head.document_version > 1,
+    correct: current && issued,
+  };
 }

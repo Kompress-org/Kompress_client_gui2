@@ -28,30 +28,9 @@ fn parse_document_change_kind(value: i32) -> Result<DocumentDataChangeKind, Stri
     }
 }
 
-#[derive(serde::Deserialize)]
-pub struct InvoiceDocumentSource {
-    profile_name: String,
-    table_name: String,
-    table_def_id: String,
-    record_id: String,
-}
-
 fn positive_id(value: &str) -> Result<i64, String> {
     value.trim().parse::<i64>().ok().filter(|id| *id > 0)
         .ok_or_else(|| format!("Invalid document source or template ID: {value}"))
-}
-
-impl TryFrom<InvoiceDocumentSource> for common::proto::kompress::document_data::SourceRecord {
-    type Error = String;
-
-    fn try_from(source: InvoiceDocumentSource) -> Result<Self, String> {
-        Ok(Self {
-            profile_name: source.profile_name,
-            table_name: source.table_name,
-            table_def_id: positive_id(&source.table_def_id)?,
-            record_id: positive_id(&source.record_id)?,
-        })
-    }
 }
 
 fn document_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
@@ -81,6 +60,7 @@ fn document_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, 
                         "id" | "template_id"
                             | "document_id"
                             | "snapshot_id"
+                            | "archive_entry_id"
                             | "schema_id"
                             | "template_version_id"
                             | "table_def_id"
@@ -192,7 +172,7 @@ pub async fn register_invoice_template(
 }
 
 #[tauri::command]
-pub async fn prepare_invoice_document(
+pub async fn get_record_document(
     state: State<'_, AppState>,
     profile_name: String,
     template_name: String,
@@ -213,43 +193,8 @@ pub async fn prepare_invoice_document(
         expected_template_version_id: positive_id(&expected_template_version_id)?,
         record_id: positive_id(&record_id)?,
     };
-    let prepared = client.prepare_document(request).await.map_err(crate::commands::command_error)?;
-    document_json(prepared)
-}
-
-#[tauri::command]
-pub async fn generate_invoice_document(
-    state: State<'_, AppState>,
-    profile_name: String,
-    template_name: String,
-    expected_template_version_id: String,
-    data_json: String,
-    source_records: Vec<InvoiceDocumentSource>,
-) -> Result<serde_json::Value, String> {
-    let (channel, token) = {
-        let g = crate::state::lock_state(&state.grpc, "connection")?;
-        let c = g.as_ref().ok_or("not connected")?;
-        (c.channel.clone(), c.auth_token.clone())
-    };
-    let mut client =
-        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-    client.auth_token = token;
-    let source_records = source_records.into_iter()
-        .map(common::proto::kompress::document_data::SourceRecord::try_from)
-        .collect::<Result<Vec<_>, _>>()?;
-    let expected_template_version_id = positive_id(&expected_template_version_id)?;
-    let request = common::proto::kompress::document_data::SaveDocumentRequest {
-        profile_name,
-        source_records,
-        template_name,
-        data_json,
-        expected_template_version_id,
-    };
-    let resp = client
-        .save_document(request)
-        .await
-        .map_err(crate::commands::command_error)?;
-    document_json(resp)
+    let response = client.get_record_document(request).await.map_err(crate::commands::command_error)?;
+    document_json(response)
 }
 
 #[tauri::command]
@@ -257,6 +202,7 @@ pub async fn list_documents(
     state: State<'_, AppState>,
     profile_name: String,
     table_name: Option<String>,
+    record_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -272,6 +218,7 @@ pub async fn list_documents(
         template_name: None,
         source_profile_name: Some(profile_name.clone()),
         source_table_name: table_name,
+        source_record_id: record_id.as_deref().map(positive_id).transpose()?,
         profile_name,
     };
     let resp = client
@@ -282,6 +229,14 @@ pub async fn list_documents(
         parse_document_change_kind(document.change_kind)?;
     }
     document_json(resp)
+}
+
+fn prepare_document_detail(document: &mut common::proto::kompress::document_data::Document) -> Result<(), String> {
+    parse_document_change_kind(document.change_kind)?;
+    // Format the editable copy here to preserve integers outside JavaScript's safe range.
+    let data: serde_json::Value = serde_json::from_str(&document.data_json).map_err(crate::commands::command_error)?;
+    document.data_json = serde_json::to_string_pretty(&data).map_err(crate::commands::command_error)?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -306,12 +261,12 @@ pub async fn get_document(
         document_id: id,
         profile_name,
     };
-    let resp = client
+    let mut resp = client
         .get_document(req)
         .await
         .map_err(crate::commands::command_error)?;
-    if let Some(document) = &resp.document {
-        parse_document_change_kind(document.change_kind)?;
+    if let Some(document) = &mut resp.document {
+        prepare_document_detail(document)?;
     }
     document_json(resp)
 }
@@ -340,12 +295,12 @@ pub async fn get_document_version(
         version_number: version,
         profile_name,
     };
-    let resp = client
+    let mut resp = client
         .get_document_version(req)
         .await
         .map_err(crate::commands::command_error)?;
-    if let Some(document) = &resp.document {
-        parse_document_change_kind(document.change_kind)?;
+    if let Some(document) = &mut resp.document {
+        prepare_document_detail(document)?;
     }
     document_json(resp)
 }
@@ -356,6 +311,7 @@ pub async fn get_document_template(
     profile_name: String,
     document_id: String,
     template_version_id: String,
+    version_number: i32,
 ) -> Result<serde_json::Value, String> {
     let document_id = document_id
         .trim()
@@ -377,6 +333,7 @@ pub async fn get_document_template(
         template_version_id,
         document_id,
         profile_name,
+        version_number,
     };
     let resp = client
         .get_document_template_version(request)
@@ -385,26 +342,36 @@ pub async fn get_document_template(
     document_json(resp)
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DocumentAction {
+    StartDraft,
+    DiscardDraft,
+    Finalize,
+}
+
 #[tauri::command]
-pub async fn save_document(
+pub async fn change_document_state(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
-    let (channel, token) = {
-        let g = crate::state::lock_state(&state.grpc, "connection")?;
-        let c = g.as_ref().ok_or("not connected")?;
-        (c.channel.clone(), c.auth_token.clone())
+    action: DocumentAction,
+    profile_name: String,
+    document_id: String,
+    expected_version_number: i32,
+) -> Result<(), String> {
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
+        .as_ref()
+        .ok_or("not connected")?
+        .clone();
+    let request = common::proto::kompress::document_data::DocumentRevisionRequest {
+        profile_name,
+        document_id: positive_id(&document_id)?,
+        expected_version_number,
     };
-    let mut client =
-        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-    client.auth_token = token;
-    let req: common::proto::kompress::document_data::SaveDocumentRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-    let resp = client
-        .save_document(req)
-        .await
-        .map_err(crate::commands::command_error)?;
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    match action {
+        DocumentAction::StartDraft => client.start_document_draft(request).await.map(|_| ()),
+        DocumentAction::DiscardDraft => client.discard_document_draft(request).await.map(|_| ()),
+        DocumentAction::Finalize => client.finalize_document(request).await.map(|_| ()),
+    }.map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
@@ -443,26 +410,25 @@ pub async fn update_document(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::proto::kompress::document_data::{PrepareDocumentResponse, SourceRecord};
+    use common::proto::kompress::document_data::{Document, SourceRecord};
 
     #[test]
-    fn prepared_sources_keep_global_ownership_and_exact_ids_when_saved() {
+    fn document_sources_keep_global_ownership_and_exact_ids() {
         let source = SourceRecord {
             profile_name: "global".into(),
             table_name: "adresar".into(),
             table_def_id: 9_007_199_254_740_993,
             record_id: i64::MAX,
         };
-        let response = document_json(PrepareDocumentResponse {
+        let response = document_json(Document {
             source_records: vec![source.clone()],
             ..Default::default()
         }).unwrap();
-        let mut wire = response["source_records"][0].clone();
+        let wire = response["source_records"][0].clone();
         assert_eq!(wire["record_id"], i64::MAX.to_string());
-        let decoded: InvoiceDocumentSource = serde_json::from_value(wire.clone()).unwrap();
-        assert_eq!(SourceRecord::try_from(decoded).unwrap(), source);
-        wire["record_id"] = serde_json::json!("0");
-        let invalid: InvoiceDocumentSource = serde_json::from_value(wire).unwrap();
-        assert!(SourceRecord::try_from(invalid).is_err());
+        assert_eq!(wire["profile_name"], source.profile_name);
+        assert_eq!(wire["table_def_id"], source.table_def_id.to_string());
+        assert_eq!(positive_id(wire["record_id"].as_str().unwrap()).unwrap(), source.record_id);
+        assert!(positive_id("0").is_err());
     }
 }
