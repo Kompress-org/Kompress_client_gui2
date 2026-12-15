@@ -2852,6 +2852,7 @@ text-template-kind-fields = Polia
 text-template-kind-lists = Zoznamy
 text-template-kind-tables = Tabuľky
 text-template-kind-columns = Stĺpce
+text-template-invalid-link = Cestu { $path } nemožno načítať. Skontrolujte každé prepojenie a názov posledného stĺpca.
 design-documents-without-table = Vyberte tabuľku na správu názvu, stĺpcov, indexov a histórie.
 design-select-table-for-section = Vyberte tabuľku, aby ste mohli používať túto sekciu.
 design-table-selection-heading = Nastavenia tabuľky

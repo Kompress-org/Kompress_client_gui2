@@ -21,7 +21,7 @@ import {
   type TemplateColumnDraft,
   type TemplateModuleMapping,
 } from "@/documents/lib/invoiceTemplateMapping";
-import { pathSegments } from "@/documents/lib/invoiceHydration";
+import { pathSegments, type TextSourceTable } from "@/documents/lib/invoiceHydration";
 
 type Props = {
   profileName: string;
@@ -40,10 +40,7 @@ type Props = {
   onSubmit: (mapping: ApplyInvoiceTemplateMapping) => Promise<void>;
 };
 
-export type InvoiceSourceTable = {
-  name: string;
-  columns: Array<{ name: string; fieldType: string }>;
-};
+export type InvoiceSourceTable = TextSourceTable;
 
 function baseType(fieldType: string): string {
   return fieldType.toLocaleLowerCase().startsWith("link(") ? "link" : fieldType.toLocaleLowerCase();

@@ -2596,6 +2596,7 @@ text-template-kind-fields = Mezők
 text-template-kind-lists = Listák
 text-template-kind-tables = Táblák
 text-template-kind-columns = Oszlopok
+text-template-invalid-link = A(z) { $path } útvonal nem követhető. Ellenőrizze a hivatkozásokat és az utolsó oszlop nevét.
 design-documents-without-table = Válasszon táblát a nevének, oszlopainak, indexeinek és előzményeinek kezeléséhez.
 design-select-table-for-section = A szakasz használatához válasszon táblát.
 design-table-selection-heading = Táblabeállítások

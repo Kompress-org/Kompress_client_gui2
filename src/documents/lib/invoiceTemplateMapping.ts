@@ -134,7 +134,7 @@ export function createSourceMappedInvoiceDraft(
     binding.columnId = null;
     const relativePath = binding.scope ? binding.fieldPath.slice(binding.scope.length + 1) : binding.fieldPath;
     const parts = pathSegments(relativePath);
-    if (parts.length !== 2) continue;
+    if (parts.length < 2) continue;
     const [tableName, columnName] = parts;
     const matches = sources.flatMap((source) => {
       if (source.name !== tableName) return [];

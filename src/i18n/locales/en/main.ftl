@@ -2836,6 +2836,7 @@ text-template-kind-fields = Fields
 text-template-kind-lists = Lists
 text-template-kind-tables = Tables
 text-template-kind-columns = Columns
+text-template-invalid-link = Cannot follow { $path }. Check each link and the final column name.
 design-documents-without-table = Select a table to manage its name, columns, indexes, and history.
 design-select-table-for-section = Select a table to use this section.
 design-table-selection-heading = Table settings

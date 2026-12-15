@@ -168,6 +168,7 @@ fn build_sample(
             .map_or(0, |index| index + 1);
         let linked = match &parts[tail_start..] {
             [table, column] => linked_rows.get(table).and_then(|row| row.get(column)),
+            [_, _, .., column] => linked_rows.get(&path).and_then(|row| row.get(column)),
             _ => None,
         }.map(|value| match value {
             Value::String(text) => text.clone(),
@@ -395,6 +396,20 @@ mod tests {
                 "rows": [{"name": "name 1", "table": {"number": "12"}}]
             })
         );
+    }
+
+    #[test]
+    fn linked_sample_rows_are_selected_by_field_inside_collections() {
+        let rows = HashMap::from([(
+            r#"items[].Orders.Buyer."C.Name""#.into(),
+            json!({"C.Name": "Lisa"}).as_object().unwrap().clone(),
+        )]);
+        let sample = build_sample(
+            r#"{{#items}}{{ Orders.Buyer."C.Name" }}{{/items}}"#,
+            &HashMap::from([("items[]".into(), 1)]),
+            &rows,
+        );
+        assert_eq!(sample, json!({"items": [{"Orders": {"Buyer": {"C.Name": "Lisa"}}}]}));
     }
 
     #[test]

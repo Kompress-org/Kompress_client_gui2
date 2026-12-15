@@ -5,8 +5,9 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { acceptCompletion, autocompletion, completionKeymap, completionStatus, startCompletion, type Completion, type CompletionSource } from "@codemirror/autocomplete";
 import { setDiagnostics } from "@codemirror/lint";
 import { documentsApi, type TextTemplateOutline, type TextTemplatePreviewSegment, type TextTemplateTag } from "@/documents/api";
-import { linkedParentPath, textColumnPath } from "@/documents/lib/invoiceHydration";
+import { linkedParentPath, textColumnCompletion, textColumnPath, textSourceRoute, type TextSourceTable } from "@/documents/lib/invoiceHydration";
 import { recordsApi } from "@/records/api";
+import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import { translate as tr } from "@/i18n";
 
 // Matches an open single-line placeholder up to the cursor, stopping before
@@ -16,7 +17,7 @@ const OPEN_PLACEHOLDER = /\{\{[ \t]*([#/]?)[ \t]*([^{}:\r\n]*)$/;
 type Props = {
   value: string;
   onChange(value: string): void;
-  tables: Array<{ name: string; columns: Array<{ name: string; fieldType: string }> }>;
+  tables: TextSourceTable[];
   profile: string;
   onFieldsChange(fields: string[]): void;
   onSampleChange(json: string): void;
@@ -147,8 +148,18 @@ export function TextTemplateEditor(props: Props) {
         if (/\s/.test(partial)) return null;
         options = [...lists].map((name) => option(name, name, "", "open", "list"));
       } else {
-        const table = latest.current.tables.find((table) => partial.startsWith(`${table.name}.`));
-        if (table) return { from: from + table.name.length + 1, options: table.columns.map((column) => option(column.name, textColumnPath(table.name, column.name), "", "field", "column")) };
+        const source = textColumnCompletion(latest.current.tables, partial);
+        if (source) {
+          const { table, prefix } = source;
+          options = table.columns.flatMap((column) => {
+            const path = textColumnPath(prefix, column.name);
+            const field = option(column.name, path, "", "field", "column");
+            return column.linkTarget
+              ? [option(column.name + ".", path + ".", column.linkTarget, "continue", "column"), field]
+              : [field];
+          });
+          return { from: from + prefix.length + 1, options };
+        }
         if (/\s/.test(partial)) return null;
         options = [...fields].map((name) => option(name, name, "", "field", "field"));
         options.push(...latest.current.tables.map((table) => option(`${table.name}.`, `${table.name}.`, "", "continue", "table")), option("#", "#", "", "continue", "list"));
@@ -199,6 +210,18 @@ export function TextTemplateEditor(props: Props) {
       void (async () => {
         const outline = await documentsApi.textTemplateOutline(props.value, props.tables.map((table) => ({ name: table.name, columns: table.columns.map((column) => column.name) })));
         if (cancelled) return;
+        const routes = new Map<string, Array<{ column: string; target: TextSourceTable }>>();
+        for (const tag of outline.tags) {
+          if (tag.kind !== "field" || tag.link) continue;
+          const route = textSourceRoute(props.tables, tag.relative);
+          if (!route) continue;
+          if (route.kind === "invalid") {
+            outline.problem ??= { from: tag.from, to: tag.to, message: tr("text-template-invalid-link", { path: tag.relative }) };
+            break;
+          }
+          tag.link = { table: route.table, column: route.column };
+          routes.set(tag.path, route.steps);
+        }
         outlineRef.current = outline;
         const view = viewRef.current;
         if (view && view.state.doc.toString() === props.value) {
@@ -211,16 +234,34 @@ export function TextTemplateEditor(props: Props) {
         latest.current.onOutline(outline);
         if (outline.problem) return;
         latest.current.onFieldsChange(outline.fields);
-        const rows = await Promise.all(tables.map(async (table) => {
+        const readSample = (table: string, profile: string, id?: string) => {
           const position = props.positions[table] ?? 1;
-          const key = JSON.stringify([props.profile, table, position]);
+          const key = JSON.stringify([profile, table, id ?? position]);
           let row = rowCache.current.get(key);
           if (!row) {
-            row = recordsApi.getRecordAtPosition(props.profile, table, position).then((response) => response?.row?.data ?? response?.data ?? {}).catch(() => ({}));
+            const request = id ? recordsApi.getRecord(profile, table, id) : recordsApi.getRecordAtPosition(profile, table, position);
+            row = request.then((response) => response?.row?.data ?? response?.data ?? {}).catch(() => ({}));
             rowCache.current.set(key, row);
           }
-          return [table, await row] as const;
+          return row;
+        };
+        const rows = new Map<string, Record<string, unknown>>();
+        await Promise.all(tables.map(async (table) => {
+          const profile = props.tables.find((source) => source.name === table)?.profileName ?? props.profile;
+          rows.set(table, await readSample(table, profile));
         }));
+        for (const tag of outline.tags) {
+          const steps = routes.get(tag.path);
+          if (!steps || !tag.link || rows.has(tag.path)) continue;
+          let row = rows.get(tag.link.table)!;
+          for (const { column, target } of steps) {
+            if (cancelled) return;
+            const id = normalizeRecordId(row[column]);
+            if (!id) { row = {}; break; }
+            row = await readSample(target.name, target.profileName ?? props.profile, id);
+          }
+          rows.set(tag.path, { [tag.link.column]: row[tag.link.column] ?? null });
+        }
         if (cancelled) return;
         const json = await documentsApi.textTemplateSample(props.value, props.listRows, Object.fromEntries(rows));
         if (cancelled) return;

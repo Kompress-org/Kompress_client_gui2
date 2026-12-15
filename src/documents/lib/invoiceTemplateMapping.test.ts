@@ -83,6 +83,17 @@ test("automatically maps exact qualified sources and preserves dotted and spaced
   assert.equal(payload.tables[1].definition.columns[1].link_mode, 1);
 });
 
+test("a nested source binds to its first link and preserves the full path", () => {
+  const path = 'lines[].Orders.Buyer.Country."C.Name"';
+  const draft = createSourceMappedInvoiceDraft([path], "Invoice", [
+    { name: "Orders", columns: [{ name: "Buyer", fieldType: "link(Customers)" }] },
+  ]);
+  const [binding] = buildInvoiceTemplateMapping(draft, "demo", "Invoice").fieldBindings;
+  assert.equal(binding.field_path, path);
+  assert.equal(binding.source_table_name, "Orders");
+  assert.equal(binding.source_column_name, "Buyer");
+});
+
 test("creates accountant-entry columns for unqualified, missing, and ambiguous sources", () => {
   const draft = createSourceMappedInvoiceDraft(["Datum", "adresar.Unknown", "adresar.ICO", "PocetMJ"], "Zakazka", [
     { name: "adresar", columns: [{ name: "ICO", fieldType: "text" }] },

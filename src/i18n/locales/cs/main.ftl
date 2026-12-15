@@ -2853,6 +2853,7 @@ text-template-kind-fields = Pole
 text-template-kind-lists = Seznamy
 text-template-kind-tables = Tabulky
 text-template-kind-columns = Sloupce
+text-template-invalid-link = Cestu { $path } nelze načíst. Zkontrolujte každé propojení a název posledního sloupce.
 design-documents-without-table = Vyberte tabulku pro správu názvu, sloupců, indexů a historie.
 design-select-table-for-section = Vyberte tabulku, abyste mohli používat tuto sekci.
 design-table-selection-heading = Nastavení tabulky
