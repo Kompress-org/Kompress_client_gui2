@@ -32,7 +32,6 @@ const PAGE_LABELS: Record<string, string> = {
   "/qr-scan": "nav-qr-scan",
   "/documents": "nav-documents",
   "/history": "nav-history",
-  "/print": "nav-print",
   "/analytics": "nav-analytics",
   "/accounting": "nav-accounting",
   "/posting-templates": "posting-templates-admin-title",

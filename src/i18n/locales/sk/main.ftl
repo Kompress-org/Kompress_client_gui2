@@ -5249,6 +5249,17 @@ year-closing-carry-direct = Preniesť priamo
 year-closing-issue-direct = Priamo prenášané účty nedávajú spolu nulu; neprenieslo sa nič
 year-closing-direct-total = Bez { $closing } / { $opening }, spolu
 
+documents-all = Všetky
+documents-drafts = Koncepty
+documents-archived = Archivované
+documents-source = Zdrojový záznam
+documents-status = Stav
+documents-updated = Upravené
+documents-empty = V tomto zobrazení nie sú žiadne dokumenty. Vyberte inú tabuľku alebo otvorte záznam.
+documents-open-record = Otvoriť zo záznamu
+documents-record-hint = Vyberte tabuľku a zadajte ID záznamu, ku ktorému hľadáte dokument.
+documents-invalid-value = Ak chcete aktualizovať náhľad, opravte zvýraznené pole.
+documents-latest = Prejsť na najnovšiu verziu
 documents-history = História verzií
 documents-draft-history = Koncepty verzie { $version }
 documents-correct = Upraviť ako nový návrh

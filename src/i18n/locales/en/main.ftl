@@ -5232,6 +5232,17 @@ year-closing-carry-direct = Carry directly
 year-closing-issue-direct = Directly carried accounts do not sum to zero; nothing was carried for them
 year-closing-direct-total = Without { $closing } / { $opening }, total
 
+documents-all = All
+documents-drafts = Drafts
+documents-archived = Archived
+documents-source = Source record
+documents-status = Status
+documents-updated = Updated
+documents-empty = No documents in this view. Try another table or open a record.
+documents-open-record = Open from record
+documents-record-hint = Select a table and enter the record ID to find its document.
+documents-invalid-value = Correct the highlighted field to update the preview.
+documents-latest = Go to latest version
 documents-history = Version history
 documents-draft-history = Draft revisions for v{ $version }
 documents-correct = Edit as new draft

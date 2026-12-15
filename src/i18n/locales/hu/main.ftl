@@ -4934,6 +4934,17 @@ year-closing-carry-direct = Közvetlen átvitel
 year-closing-issue-direct = A közvetlenül átvitt számlák összege nem nulla; semmi sem lett átvive
 year-closing-direct-total = { $closing } / { $opening } nélkül, összesen
 
+documents-all = Összes
+documents-drafts = Piszkozatok
+documents-archived = Archivált
+documents-source = Forrásrekord
+documents-status = Állapot
+documents-updated = Módosítva
+documents-empty = Ebben a nézetben nincs dokumentum. Válasszon másik táblát vagy nyisson meg egy rekordot.
+documents-open-record = Megnyitás rekordból
+documents-record-hint = Válasszon táblát, majd adja meg a rekord azonosítóját a dokumentum megkereséséhez.
+documents-invalid-value = Az előnézet frissítéséhez javítsa a kiemelt mezőt.
+documents-latest = Ugrás a legújabb verzióra
 documents-history = Verzióelőzmények
 documents-draft-history = A(z) { $version }. verzió piszkozatai
 documents-correct = Szerkesztés új piszkozatként

@@ -142,3 +142,8 @@ export function documentActions(history: readonly DocumentEdition[], revision: n
     correct: current && issued,
   };
 }
+
+export function recordDocumentRoute(profile: string, table: string, id: string) {
+  if (!profile || !table || !id) return "/documents?lookup=1";
+  return `/documents?${new URLSearchParams({ lookup: "1", profile, table, record: id })}`;
+}

@@ -23,8 +23,9 @@ export function pathSegments(fieldPath: string): string[] {
 }
 
 export function textColumnCompletion(tables: TextSourceTable[], partial: string) {
-  let table = tables.find((candidate) => partial.startsWith(candidate.name + "."));
-  if (!table) return null;
+  const root = tables.find((candidate) => partial.startsWith(candidate.name + "."));
+  if (!root) return null;
+  let table: TextSourceTable = root;
   let prefix = table.name;
   while (true) {
     const link = table.columns.find((column) =>
@@ -39,8 +40,9 @@ export function textColumnCompletion(tables: TextSourceTable[], partial: string)
 
 export function textSourceRoute(tables: TextSourceTable[], relative: string) {
   const [name, ...columns] = pathSegments(relative);
-  let table = tables.find((candidate) => candidate.name === name);
-  if (!table || columns.length < 2) return null;
+  const root = tables.find((candidate) => candidate.name === name);
+  if (!root || columns.length < 2) return null;
+  let table: TextSourceTable = root;
   const steps: Array<{ column: string; target: TextSourceTable }> = [];
   for (const column of columns.slice(0, -1)) {
     const link = table.columns.find((candidate) => candidate.name === column);
