@@ -107,6 +107,7 @@ export type RecordTopBarProps = {
   viewMode: RecordViewMode;
   tabSwitcher?: RecordTabSwitcher;
   carrySettings: ReactNode;
+  documentsButton: ReactNode;
   reportReturn?: { profile?: unknown; path?: unknown; title?: unknown } | null;
   accountingContext?: AccountingRecordContext;
   accountingPeriodId?: string;
@@ -159,6 +160,7 @@ export function RecordTopBar({
   viewMode,
   tabSwitcher,
   carrySettings,
+  documentsButton,
   reportReturn,
   accountingContext,
   accountingPeriodId,
@@ -273,6 +275,7 @@ export function RecordTopBar({
             <RecordTitle text={titleText} isPhone tabSwitcher={tabSwitcher} />
             {carrySettings}
             <div className="ml-auto flex shrink-0 items-center gap-1">
+              {documentsButton}
               {onScanQr && recordAccess.canInsert && !viewingSavedVersion && (
                 <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" disabled={busy || !canScanQr} aria-label={tr("qr-scan-action")} title={tr("qr-scan-action")} onClick={onScanQr}>
                   <QrCode className="size-4" />
@@ -494,6 +497,7 @@ export function RecordTopBar({
                 </button>
               </span>
             )}
+            {documentsButton}
             {carrySettings}
           </div>
 
