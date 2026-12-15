@@ -27,7 +27,7 @@ export function DocumentStatus({ document }: { document: DocumentSnapshot }) {
   return (
     <Badge variant={status === "archived" ? "secondary" : "outline"} className="shrink-0">
       <Icon className={status === "draft" ? "text-warning-text" : status === "finalized" ? "text-success-text" : ""} />
-      {status === "draft" ? `${tr("documents-state-draft")} ${document.draft_version}` : statusLabel(status)}
+      {status === "draft" ? tr("documents-state-draft") : statusLabel(status)}
     </Badge>
   );
 }
@@ -87,7 +87,7 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
                   <tr key={id} className={cn("relative grid gap-1 p-3 hover:bg-accent focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring @2xl/list:table-row @2xl/list:[&>td]:p-3", current && "bg-accent text-accent-foreground")}>
                     <td className="min-w-0">
                       <button type="button" className="block w-full truncate text-left font-semibold outline-none after:absolute after:inset-0 enabled:cursor-pointer" aria-current={current || undefined} aria-label={`${title} · ${source}`} disabled={disabled} onClick={() => onOpen(id)}>
-                        {title} <span className="text-xs font-normal text-muted-foreground">v{doc.document_version}</span>
+                        {title}
                       </button>
                     </td>
                     <td className="truncate text-muted-foreground" title={source}>{source}</td>

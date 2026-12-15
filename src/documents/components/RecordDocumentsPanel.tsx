@@ -104,12 +104,11 @@ export function RecordDocumentsPanel({
                 <div className="flex items-center gap-1.5">
                   <FileText className="size-3.5 shrink-0 text-primary-text" />
                   <span className="font-mono text-xs font-medium">#{doc.id}</span>
-                  <span className="font-mono text-xs text-muted-foreground">v{doc.raw.document_version}</span>
                   {doc.templateName && (
                     <span className="min-w-0 truncate text-xs text-muted-foreground">{doc.templateName}</span>
                   )}
                   <Badge variant={stored ? "secondary" : "outline"} className="ml-auto shrink-0 text-[11px]">
-                    {stored ? tr("documents-state-archived") : doc.state === "finalized" ? tr("record-documents-state-finalized") : `${tr("documents-state-draft")} ${doc.raw.draft_version}`}
+                    {stored ? tr("documents-state-archived") : doc.state === "finalized" ? tr("record-documents-state-finalized") : tr("documents-state-draft")}
                   </Badge>
                 </div>
                 {doc.timestamp && (

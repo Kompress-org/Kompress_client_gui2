@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ChevronLeft, FilePlus, Files, FileText, FileUp, FolderOpen } from "lucide-react";
+import { ChevronLeft, Ellipsis, FilePlus, Files, FileText, FileUp, FolderOpen, RefreshCw } from "lucide-react";
 import { canManage, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { documentsApi } from "@/documents/api";
@@ -16,7 +16,8 @@ import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
-import { RefreshButton } from "@/shared/layout/RefreshButton";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { SectionSwitcher } from "@/shared/layout/SectionSwitcher";
 import { Button } from "@/shared/ui/button";
 import { TabsContent } from "@/shared/ui/tabs";
@@ -125,6 +126,21 @@ export default function DocumentsPage() {
     setParams(next, { replace: true });
   }
 
+  const listActions = (
+    <>
+      <DropdownMenuItem disabled={locked || list.busy || !profile} onSelect={() => setRefresh((n) => n + 1)}>
+        <RefreshCw />{tr("gui-refresh")}
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={locked} onSelect={() => {
+        const next = new URLSearchParams(params);
+        next.set("lookup", "1");
+        setParams(next, { replace: true });
+      }}>
+        <FolderOpen />{tr("documents-open-record")}
+      </DropdownMenuItem>
+    </>
+  );
+
   return (
     <PageLayout>
       <SectionSwitcher
@@ -140,22 +156,24 @@ export default function DocumentsPage() {
           <PageHeaderRow>
             <PageHeader icon={<Files className="size-6 text-primary-text" />} title={tr("nav-documents")} hint="documents-page-description" hintArgs={{ scope }} description={scope} />
             <div className="flex flex-wrap items-center gap-2">
-              {table && <div className="flex flex-wrap rounded-md border p-0.5">
-                {[false, true].map((whole) => (
-                  <Button key={String(whole)} size="sm" variant={whole === wholeProfile ? "secondary" : "ghost"} aria-pressed={whole === wholeProfile}
-                    disabled={locked} onClick={() => { if (whole !== wholeProfile) { setWholeProfile(whole); select(); } }}>
-                    {whole ? tr("documents-whole-profile") : tr("documents-current-table")}
-                  </Button>
-                ))}
-              </div>}
-              <RefreshButton label={tr("gui-refresh")} loading={list.busy} disabled={!profile || locked} onRefresh={() => setRefresh((n) => n + 1)} />
-              <Button variant="outline" disabled={locked} onClick={() => {
-                const next = new URLSearchParams(params);
-                next.set("lookup", "1");
-                setParams(next, { replace: true });
-              }}>
-                <FolderOpen />{tr("documents-open-record")}
-              </Button>
+              {table && (
+                <Select value={wholeProfile ? "profile" : "table"} disabled={locked} onValueChange={(value) => {
+                  setWholeProfile(value === "profile");
+                  select();
+                }}>
+                  <SelectTrigger aria-label={tr("documents-scope")}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="table">{tr("documents-current-table")}</SelectItem>
+                    <SelectItem value="profile">{tr("documents-whole-profile")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+              {(!selected || !profile) && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild><Button variant="outline"><Ellipsis />{tr("gui-more")}</Button></DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">{listActions}</DropdownMenuContent>
+                </DropdownMenu>
+              )}
             </div>
           </PageHeaderRow>
           {list.error && <ErrorAlert>{list.error}</ErrorAlert>}
@@ -166,7 +184,7 @@ export default function DocumentsPage() {
               </div>
               {selected && <DocumentDetail
                 key={JSON.stringify([profile, selected, revision, refresh])}
-                profile={profile} id={selected} revision={revision} name={list.name}
+                profile={profile} id={selected} revision={revision} name={list.name} listActions={listActions}
                 onSelect={(version) => select(selected, version)}
                 onBack={() => select()}
                 onChanged={() => { select(selected); setRefresh((n) => n + 1); }}

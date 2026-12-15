@@ -108,7 +108,7 @@ export function RecordDocumentDialog({ initialProfile, initialTable, initialReco
               {compatibleTemplates.length > 1 && <Label>{tr("print-invoice-template-placeholder")}</Label>}
               {compatibleTemplates.map((template) => (
                 <Button key={template.templateVersionId} variant="outline" className="justify-start" onClick={() => void loadRecord(template, recordId)}>
-                  <Files /><span className="truncate">{template.templateName} · v{template.version}</span>
+                  <Files /><span className="truncate">{template.templateName}</span>
                 </Button>
               ))}
               {!compatibleTemplates.length && !error && <p className="text-sm">{tr("print-invoice-no-compatible-template")}</p>}
@@ -179,8 +179,6 @@ export function RecordDocumentDialog({ initialProfile, initialTable, initialReco
                   {compatibleTemplates.map((template) => (
                     <SelectItem key={template.templateName} value={template.templateName}>
                       {template.templateName}
-                      {" · v"}
-                      {template.version}
                     </SelectItem>
                   ))}
                 </SelectContent>

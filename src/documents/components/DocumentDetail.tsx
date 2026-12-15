@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { Archive, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileDown, FileText, Printer } from "lucide-react";
+import { Archive, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileDown, FilePenLine, FileText, History, Pencil, Printer } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { toast } from "sonner";
@@ -22,8 +22,7 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { confirmUnsavedChanges } from "@/shared/utils/unsaved";
@@ -35,13 +34,11 @@ function revisionLabel(draft: number | null) {
   return draft === null ? tr("record-documents-state-finalized") : `${tr("documents-state-draft")} ${draft}`;
 }
 
-function VersionHistory({ document, disabled, onSelect }: {
+function VersionHistory({ document, onClose, onSelect }: {
   document: DocumentSnapshot;
-  disabled: boolean;
+  onClose: () => void;
   onSelect: (revision: number) => void;
 }) {
-  const [open, setOpen] = useState(false);
-
   function row(revision: number, label: string) {
     const selected = document.version_number === revision;
     return (
@@ -52,7 +49,7 @@ function VersionHistory({ document, disabled, onSelect }: {
         className="w-full justify-start"
         aria-current={selected || undefined}
         onClick={() => {
-          setOpen(false);
+          onClose();
           if (!selected) onSelect(revision);
         }}
       >
@@ -62,14 +59,10 @@ function VersionHistory({ document, disabled, onSelect }: {
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button className="ml-auto" size="sm" variant="outline" disabled={disabled}>
-          {tr("documents-history")} <ChevronDown />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="max-h-80 overflow-y-auto p-1" aria-label={tr("documents-history")}>
-        {open && documentHistory(document.history).map(({ version, revision, draft, drafts }) => (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent aria-describedby={undefined}>
+        <DialogHeader><DialogTitle>{tr("documents-history")}</DialogTitle></DialogHeader>
+        {documentHistory(document.history).map(({ version, revision, draft, drafts }) => (
           <Collapsible key={version} defaultOpen={drafts.some((item) => item.revision === document.version_number)}>
             <div className="grid grid-cols-[2rem_1fr]">
               {drafts.length > 0 && (
@@ -88,16 +81,17 @@ function VersionHistory({ document, disabled, onSelect }: {
             </CollapsibleContent>
           </Collapsible>
         ))}
-      </PopoverContent>
-    </Popover>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, onChanged, onLock, onEditing }: {
+export function DocumentDetail({ profile, id, revision, name, listActions, onBack, onSelect, onChanged, onLock, onEditing }: {
   profile: string;
   id: string;
   revision?: number;
   name: (document: DocumentSnapshot) => string;
+  listActions: ReactNode;
   onBack: () => void;
   onSelect: (revision?: number) => void;
   onChanged: () => void;
@@ -112,6 +106,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
   const [error, setError] = useState("");
   const [changing, setChanging] = useState(false);
   const [changes, setChanges] = useState<DraftChanges | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [layout, setLayout] = useState<TextPdfLayout | null>(null);
   const pdfViewer = useRef<HTMLObjectElement>(null);
@@ -153,7 +148,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
       const title = action === "finalize" ? tr("documents-finalize") : action === "archive" ? tr("legal-archive-store") : tr("documents-discard");
       const description = action === "finalize" ? tr("documents-finalize-warning")
         : action === "archive" ? tr("documents-archive-warning") : tr("documents-discard-warning");
-      if (!await requestConfirm({ title: `${title} · #${id} v${doc.document_version}`, description, confirmLabel: title, destructive: action === "discard_draft" })) return;
+      if (!await requestConfirm({ title: `${title} · ${documentTitle(doc)}`, description, confirmLabel: title, destructive: action === "discard_draft" })) return;
     }
     if (!active.current) return;
     setChanging(true);
@@ -211,7 +206,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
     try {
       const text = preview.kind === "text" && !pdfLayout;
       const extension = text ? "txt" : "pdf";
-      const file = `${invoiceFileStem("invoice", id, content)}-v${doc.document_version}.${extension}`;
+      const file = `${invoiceFileStem("invoice", id, content)}.${extension}`;
       const path = await save({ defaultPath: file, filters: [{ name: text ? "Text" : "PDF", extensions: [extension] }] });
       if (!path) return;
       if (preview.kind === "pdf") await writeFile(path, preview.bytes);
@@ -243,14 +238,14 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
           <Button size="icon-sm" variant="ghost" aria-label={tr("nav-documents")} title={tr("nav-documents")} disabled={dirty || changing} onClick={onBack}><ChevronLeft /></Button>
           {doc && <>
             <div className="min-w-0 flex-1 basis-32">
-              <h2 className="truncate font-semibold">{documentTitle(doc)} <span className="text-sm font-normal text-muted-foreground">v{doc.document_version}</span></h2>
+              <h2 className="truncate font-semibold">{documentTitle(doc)}</h2>
               <p className="truncate text-xs text-muted-foreground" title={name(doc)}>{name(doc)}</p>
             </div>
             <DocumentStatus document={doc} />
-            <VersionHistory document={doc} disabled={changing || editing} onSelect={onSelect} />
+            {historical && <span className="text-xs text-muted-foreground">{tr("documents-previous-version")}</span>}
           </>}
         </div>
-        {doc && <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {editing ? <>
             <Button size="sm" disabled={!dirty || changing || !canEdit || data === null} onClick={() => void changeDocument("save")}>{tr("documents-save-draft")}</Button>
             <Button size="sm" variant="outline" disabled={changing} onClick={async () => {
@@ -261,34 +256,47 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
             </Button>
             {dirty && <span className="text-xs text-muted-foreground">{tr("gui-unsaved")}</span>}
           </> : <>
-            {historical && <Button size="sm" variant="secondary" disabled={changing} onClick={() => onSelect()}>{tr("documents-latest")}</Button>}
-            {canEdit && actions.edit && <>
-              <Button size="sm" disabled={changing || !ready} onClick={() => void changeDocument("finalize")}>{tr("documents-finalize")} v{doc.document_version}</Button>
-              <Button size="sm" variant="outline" disabled={changing} onClick={() => { setShowPreview(false); setChanges(new Map()); }}>{tr("gui-edit")}</Button>
-            </>}
-            {actions.output && <>
-              <Button size="sm" disabled={changing || !ready} onClick={printDocument}><Printer />{tr("nav-print")}</Button>
-              <Button size="sm" variant="outline" disabled={changing || !ready} onClick={() => void download()}>
-                <FileDown />{preview?.kind === "text" ? tr("print-invoice-save-text") : tr("print-invoice-save-pdf")}
+            {canEdit && actions.edit && (
+              <Button size="sm" disabled={changing || !ready} onClick={() => void changeDocument("finalize")}>
+                {tr("documents-finalize")}
               </Button>
-              {preview?.kind === "text" && <Button size="sm" variant="outline" disabled={changing || !ready} onClick={() => setLayout(preview.layout ?? DEFAULT_TEXT_PDF_LAYOUT)}>
-                <FileText />{tr("documents-generate-pdf")}
-              </Button>}
-            </>}
-            {canEdit && actions.correct && <Button size="sm" variant="outline" disabled={changing} onClick={() => void changeDocument("start_draft")}>{tr("documents-correct")}</Button>}
-            {source && <Button size="sm" variant="link" className="ml-auto" disabled={changing} onClick={openSource}><ExternalLink />{tr("documents-open-row")}</Button>}
-            {((canEdit && actions.discard) || (actions.correct && canArchive)) && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild><Button size="icon-sm" variant="ghost" aria-label={tr("gui-more")} disabled={changing}><Ellipsis /></Button></DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {actions.discard && <DropdownMenuItem variant="destructive" onSelect={() => void changeDocument("discard_draft")}>{tr("documents-discard")}</DropdownMenuItem>}
-                  {actions.correct && canArchive && <DropdownMenuItem disabled={!ready} onSelect={() => void changeDocument("archive")}><Archive />{tr("legal-archive-store")}</DropdownMenuItem>}
-                </DropdownMenuContent>
-              </DropdownMenu>
             )}
+            {actions.output && <Button size="sm" disabled={changing || !ready} onClick={printDocument}><Printer />{tr("nav-print")}</Button>}
+            {historical && !actions.output && <Button size="sm" disabled={changing} onClick={() => onSelect()}>{tr("documents-latest")}</Button>}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="outline" disabled={changing}><Ellipsis />{tr("gui-more")}</Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {canEdit && actions.edit && <DropdownMenuItem onSelect={() => { setShowPreview(false); setChanges(new Map()); }}>
+                  <Pencil />{tr("gui-edit")}
+                </DropdownMenuItem>}
+                {actions.output && (
+                  <DropdownMenuItem disabled={!ready} onSelect={() => void download()}>
+                    <FileDown />{preview?.kind === "text" ? tr("print-invoice-save-text") : tr("print-invoice-save-pdf")}
+                  </DropdownMenuItem>
+                )}
+                {actions.output && preview?.kind === "text" && (
+                  <DropdownMenuItem disabled={!ready} onSelect={() => setLayout(preview.layout ?? DEFAULT_TEXT_PDF_LAYOUT)}>
+                    <FileText />{tr("documents-generate-pdf")}
+                  </DropdownMenuItem>
+                )}
+                {canEdit && actions.correct && <DropdownMenuItem onSelect={() => void changeDocument("start_draft")}>
+                  <FilePenLine />{tr("documents-correct")}
+                </DropdownMenuItem>}
+                {historical && actions.output && <DropdownMenuItem onSelect={() => onSelect()}>{tr("documents-latest")}</DropdownMenuItem>}
+                {doc && <DropdownMenuItem onSelect={() => setHistoryOpen(true)}><History />{tr("documents-history")}</DropdownMenuItem>}
+                {source && <DropdownMenuItem onSelect={openSource}><ExternalLink />{tr("documents-open-row")}</DropdownMenuItem>}
+                {canEdit && actions.discard && <DropdownMenuItem variant="destructive" onSelect={() => void changeDocument("discard_draft")}>{tr("documents-discard")}</DropdownMenuItem>}
+                {actions.correct && canArchive && <DropdownMenuItem disabled={!ready} onSelect={() => void changeDocument("archive")}><Archive />{tr("legal-archive-store")}</DropdownMenuItem>}
+                {doc && <DropdownMenuSeparator />}
+                {listActions}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </>}
-        </div>}
+        </div>
       </div>
+      {doc && historyOpen && <VersionHistory document={doc} onClose={() => setHistoryOpen(false)} onSelect={onSelect} />}
       {error && !layout && <ErrorAlert>{error}</ErrorAlert>}
       {previewError && <ErrorAlert>{previewError}</ErrorAlert>}
       <div className={cn("grid min-w-0", editing && "@[44rem]/detail:grid-cols-[minmax(0,1fr)_minmax(17rem,36%)]")}>
