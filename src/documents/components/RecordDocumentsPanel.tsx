@@ -38,7 +38,7 @@ export function RecordDocumentsPanel({
     setLoadingDocs(true);
     setDocsError("");
     try {
-      const res = await documentsApi.listDocuments(profile, table);
+      const res = await documentsApi.listDocuments(profile, table, recordId);
       if (req !== docsRequest.current) return;
       const list = Array.isArray(res?.documents) ? res.documents : Array.isArray(res) ? res : [];
       setDocs(filterDocumentsForRecord(list, profile, table, recordId));

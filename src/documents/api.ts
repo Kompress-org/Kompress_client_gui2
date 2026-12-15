@@ -40,8 +40,8 @@ export type InvoiceTemplateFormat = "typst" | "text";
 export type DocumentAction = "start_draft" | "discard_draft" | "finalize";
 
 export const documentsApi = {
-  listDocuments: (profileName: string, tableName: string | null) =>
-    invoke<any>("list_documents", { profileName, tableName }),
+  listDocuments: (profileName: string, tableName: string | null, recordId: string | null = null) =>
+    invoke<any>("list_documents", { profileName, tableName, recordId }),
   listEnabledDocumentTemplates: (profileName: string) =>
     invoke<any>("list_enabled_document_templates", { profileName }),
   listDocumentTemplates: (format: InvoiceTemplateFormat, search = "") =>
