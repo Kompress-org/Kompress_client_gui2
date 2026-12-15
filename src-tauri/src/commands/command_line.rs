@@ -10,7 +10,6 @@ pub enum CommandLineAction {
     Revert,
     RevertAndPreviousEntry,
     DeleteEntry,
-    SaveVersion,
     Print,
     Keybindings,
     ToggleFilter,
@@ -21,7 +20,7 @@ pub enum CommandLineAction {
 }
 
 /// The commands the GUI command line knows; default aliases come from `default_config.toml`.
-const COMMANDS: [(&str, CommandLineAction); 12] = [
+const COMMANDS: [(&str, CommandLineAction); 11] = [
     ("save", CommandLineAction::Save),
     ("save_and_next_entry", CommandLineAction::SaveAndNextEntry),
     ("revert", CommandLineAction::Revert),
@@ -30,7 +29,6 @@ const COMMANDS: [(&str, CommandLineAction); 12] = [
         CommandLineAction::RevertAndPreviousEntry,
     ),
     ("delete_entry", CommandLineAction::DeleteEntry),
-    ("save_version", CommandLineAction::SaveVersion),
     ("print", CommandLineAction::Print),
     ("keybindings", CommandLineAction::Keybindings),
     ("toggle_filter", CommandLineAction::ToggleFilter),
@@ -216,8 +214,6 @@ mod tests {
             ),
             ("delete", CommandLineAction::DeleteEntry),
             ("delete_entry", CommandLineAction::DeleteEntry),
-            ("save-version", CommandLineAction::SaveVersion),
-            ("save_version", CommandLineAction::SaveVersion),
             ("print", CommandLineAction::Print),
             ("keybindings", CommandLineAction::Keybindings),
             ("filter", CommandLineAction::ToggleFilter),
@@ -239,6 +235,8 @@ mod tests {
         }
         assert_eq!(registry.resolve("  w  "), Some(CommandLineAction::Save));
         assert_eq!(registry.resolve("W"), None);
+        assert_eq!(registry.resolve("save-version"), None);
+        assert_eq!(registry.resolve("save_version"), None);
     }
 
     #[test]

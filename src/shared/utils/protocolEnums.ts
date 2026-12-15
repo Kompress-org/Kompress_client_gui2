@@ -21,7 +21,6 @@ export function parseManagedTableKind(value: unknown): ManagedTableKind {
 export const CatalogFeature = {
   WriteRows: 1,
   DeleteRows: 2,
-  SaveRowVersions: 3,
   ColumnPresentation: 4,
   ColumnRequired: 5,
   ColumnFormVisibility: 6,
