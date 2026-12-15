@@ -17,7 +17,6 @@ test("record capabilities mirror the server table actions", () => {
     canInsert: true,
     canUpdate: true,
     canDelete: false,
-    canSaveVersion: true,
     canImport: true,
   });
 });

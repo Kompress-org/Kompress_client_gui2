@@ -176,7 +176,6 @@ pub fn run() {
             commands::record::update_record,
             commands::record::get_record_update_impact,
             commands::record::delete_record,
-            commands::record::save_row_version,
             commands::record::get_record_version,
             commands::search::search_companies,
             commands::search::select_company,

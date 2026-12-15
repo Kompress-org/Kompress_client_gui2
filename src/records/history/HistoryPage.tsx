@@ -209,7 +209,7 @@ export default function HistoryPage() {
               <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
               <p className="text-sm font-medium">{tr("gui-no-saved-versions")}</p>
               <p className={uiText.hint}>
-                {q.trim() ? tr("msg-no-saved-versions-match-this-query") : tr("msg-save-version-on-record-page")}
+                {q.trim() ? tr("msg-no-saved-versions-match-this-query") : tr("record-history-automatic")}
               </p>
             </div>
           ) : (

@@ -41,8 +41,7 @@ export type RecordInspectorPanelProps = {
   gridDirty: boolean;
   viewingSavedVersion: boolean;
   mutationGuard: string | null;
-  saveVersionBlockedReason?: string;
-  recordAccess: { canInsert: boolean; canUpdate: boolean; canSaveVersion: boolean };
+  recordAccess: { canInsert: boolean; canUpdate: boolean };
   recordDataRevision: number;
   error: string;
   rateChoiceRequest: number;
@@ -68,7 +67,6 @@ export type RecordInspectorPanelProps = {
   onSalesReload: () => Promise<void>;
   onPostingApplied: (id?: string) => Promise<void>;
   onConversionSave: (expectedAffectedProfiles: string[] | null) => Promise<boolean | void>;
-  onSaveVersion: () => void;
   onOpenVersion: (target: ExactRecordTarget) => void;
   onOpenRoute: (path: string) => void;
 };
@@ -90,7 +88,6 @@ export function RecordInspectorPanel({
   gridDirty,
   viewingSavedVersion,
   mutationGuard,
-  saveVersionBlockedReason,
   recordAccess,
   recordDataRevision,
   error,
@@ -117,7 +114,6 @@ export function RecordInspectorPanel({
   onSalesReload,
   onPostingApplied,
   onConversionSave,
-  onSaveVersion,
   onOpenVersion,
   onOpenRoute,
 }: RecordInspectorPanelProps) {
@@ -339,13 +335,8 @@ export function RecordInspectorPanel({
             profile={profile}
             table={table}
             recordId={form.id}
-            viewingSavedVersion={viewingSavedVersion}
-            canSaveVersion={recordAccess.canSaveVersion}
-            saveVersionBlockedReason={saveVersionBlockedReason}
             busy={busy}
-            disabled={editing || dirty || gridDirty}
             recordDataRevision={recordDataRevision}
-            onSaveVersion={onSaveVersion}
             onOpenVersion={onOpenVersion}
           />
         )}

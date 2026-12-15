@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookmarkCheck, ChevronDown, ChevronRight, ExternalLink, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, RefreshCw } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { filterHistoryHitsForRecord } from "@/documents/lib/recordDocuments";
 import { recordsApi } from "@/records/api";
@@ -31,13 +31,8 @@ export type RecordHistoryPanelProps = {
   profile: string;
   table: string;
   recordId: string;
-  viewingSavedVersion: boolean;
-  canSaveVersion: boolean;
-  saveVersionBlockedReason?: string;
   busy: boolean;
-  disabled?: boolean;
   recordDataRevision: number;
-  onSaveVersion: () => void;
   onOpenVersion: (target: ExactRecordTarget) => void;
 };
 
@@ -45,13 +40,8 @@ export function RecordHistoryPanel({
   profile,
   table,
   recordId,
-  viewingSavedVersion,
-  canSaveVersion,
-  saveVersionBlockedReason,
   busy,
-  disabled = false,
   recordDataRevision,
-  onSaveVersion,
   onOpenVersion,
 }: RecordHistoryPanelProps) {
   const formatting = useRecordFormatting(profile);
@@ -140,8 +130,6 @@ export function RecordHistoryPanel({
     );
   }
 
-  const saveDisabled = !canSaveVersion || Boolean(saveVersionBlockedReason) || viewingSavedVersion || busy || disabled;
-
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -151,32 +139,18 @@ export function RecordHistoryPanel({
         <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[11px] leading-none">
           {rows.length}
         </Badge>
-        <div className="ml-auto flex items-center gap-1">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 text-xs"
-            disabled={saveDisabled}
-            title={saveVersionBlockedReason || tr("gui-save-version")}
-            onClick={onSaveVersion}
-          >
-            <BookmarkCheck className="size-3.5" />
-            {tr("gui-save-version")}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="size-7"
-            disabled={loading}
-            aria-label={tr("common-refresh")}
-            title={tr("common-refresh")}
-            onClick={() => void loadHistory()}
-          >
-            <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
-          </Button>
-        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className="ml-auto size-7"
+          disabled={loading}
+          aria-label={tr("common-refresh")}
+          title={tr("common-refresh")}
+          onClick={() => void loadHistory()}
+        >
+          <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+        </Button>
       </div>
 
       {error && (
@@ -190,7 +164,8 @@ export function RecordHistoryPanel({
         </div>
       ) : rows.length === 0 ? (
         <div className="rounded-md border border-dashed bg-muted px-3 py-4 text-center text-xs text-muted-foreground">
-          {tr("record-history-empty")}
+          <p className="font-medium">{tr("record-history-empty")}</p>
+          <p className="mt-1">{tr("record-history-automatic")}</p>
         </div>
       ) : (
         <div className="divide-y rounded-md border">

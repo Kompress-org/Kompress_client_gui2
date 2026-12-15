@@ -20,10 +20,9 @@ export type BuildRecordCommandsArgs = {
   form: FormStateShape | null;
   filterEntry: FilterSlot[] | null;
   recordFilter: ActiveRecordFilter | null;
-  recordAccess: { canInsert: boolean; canUpdate: boolean; canDelete: boolean; canSaveVersion: boolean };
+  recordAccess: { canInsert: boolean; canUpdate: boolean; canDelete: boolean };
   previousRecordDisabled: boolean;
   nextRecordDisabled: boolean;
-  saveVersionBlockedReason?: string;
   hasSidePanel: boolean;
   panelOpen: boolean;
   activeField: FieldView | undefined;
@@ -57,7 +56,6 @@ export type BuildRecordCommandsArgs = {
     onLast: () => void;
     onMoveField: (direction: -1 | 1) => void;
     onTogglePanel: () => void;
-    onSaveVersion: () => void;
     onDelete: () => void;
   };
 };
@@ -66,7 +64,7 @@ export function buildRecordCommands(args: BuildRecordCommandsArgs): RecordComman
   const {
     viewMode, gridDirty, dirty, userDirty, filterDirty, editing, busy, isPhone,
     viewingSavedVersion, conflictReady, recordId, form, filterEntry, recordFilter,
-    recordAccess, previousRecordDisabled, nextRecordDisabled, saveVersionBlockedReason,
+    recordAccess, previousRecordDisabled, nextRecordDisabled,
     hasSidePanel, panelOpen, activeField, refreshIcon, newIcon, actions,
   } = args;
 
@@ -137,7 +135,6 @@ export function buildRecordCommands(args: BuildRecordCommandsArgs): RecordComman
     ...fieldSteps,
     ...(hasSidePanel ? [{ id: "panel", label: panelOpen ? tr("record-panel-hide") : tr("record-panel-show"), keys: keysFor("record_panel"), group: "view" as const, run: actions.onTogglePanel }] : []),
     ...(viewingSavedVersion ? [] : [
-      { id: "saveVersion", label: tr("gui-save-version"), blocked: working ?? noRow ?? (!recordAccess.canSaveVersion ? tr("record-permission-save-version-required") : undefined) ?? saveVersionBlockedReason ?? editingBlock, group: "record" as const, run: actions.onSaveVersion },
       { id: "delete", label: tr("td-tab-delete"), blocked: working ?? noRow ?? (!recordAccess.canDelete ? tr("record-permission-delete-required") : undefined) ?? (dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined) ?? editingBlock, group: "danger" as const, run: actions.onDelete },
     ]),
     ...appCommands,

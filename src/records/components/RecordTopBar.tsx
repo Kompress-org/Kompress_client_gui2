@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowLeft,
-  BookmarkCheck,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -116,8 +115,7 @@ export type RecordTopBarProps = {
   dirty: boolean;
   viewingSavedVersion: boolean;
   conflictReady: boolean;
-  saveVersionBlockedReason?: string;
-  recordAccess: { canInsert: boolean; canUpdate: boolean; canDelete: boolean; canSaveVersion: boolean };
+  recordAccess: { canInsert: boolean; canUpdate: boolean; canDelete: boolean };
   panelOpen: boolean;
   inspectorBadgeCount?: number;
   filterDirty: boolean;
@@ -168,7 +166,6 @@ export function RecordTopBar({
   dirty,
   viewingSavedVersion,
   conflictReady,
-  saveVersionBlockedReason,
   recordAccess,
   panelOpen,
   inspectorBadgeCount = 0,
@@ -226,7 +223,6 @@ export function RecordTopBar({
   const canCreateNew = !viewingSavedVersion && recordAccess.canInsert && !editing && !(!form.id && form.hasUnsavedChanges);
   const canScanQr = canCreateNew || (!viewingSavedVersion && recordAccess.canInsert && editing && !form.id);
   const canDuplicate = Boolean(form.id) && !viewingSavedVersion && recordAccess.canInsert && !editing && !dirty && !busy;
-  const canSaveVersion = Boolean(form.id) && !viewingSavedVersion && recordAccess.canSaveVersion && !saveVersionBlockedReason && !busy && !editing && !dirty;
   const canDelete = Boolean(form.id) && !viewingSavedVersion && recordAccess.canDelete && !busy && !editing && !dirty;
   const pagerEdgeDisabled = busy || viewingSavedVersion || filterEntryActive || (recordFilter ? form.totalCount === 0 : !form.id && form.totalCount === 0);
 
@@ -652,10 +648,6 @@ export function RecordTopBar({
                     {tr("registry-review-open")}
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuItem disabled={!canSaveVersion} onSelect={() => onRunCommand("saveVersion")}>
-                  <BookmarkCheck />
-                  {tr("gui-save-version")}
-                </DropdownMenuItem>
                 <DropdownMenuItem onSelect={onOpenDataEntrySettings}>
                   <Settings2 />
                   {tr("settings-data-entry")}

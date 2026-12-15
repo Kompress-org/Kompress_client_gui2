@@ -58,7 +58,7 @@ import { SCRIPT_RECOMPUTE_DELAY } from "@/records/lib/computedScripts";
 import { carryFieldsFor, carrySourceValues } from "@/tables/lib/carryMappings";
 import { rememberCarryForm } from "@/tables/lib/carryForm";
 import { validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/records/lib/validation";
-import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/records/lib/openExactRecord";
+import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, type ExactRecordTarget } from "@/records/lib/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave } from "@/records/lib/conflict";
 import { adjacentEditableField, firstEditableField } from "@/records/lib/keyboard";
 import { isMultilineField } from "@/records/lib/mobileInput";
@@ -74,7 +74,7 @@ import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
 import { conversionInputLocked, clearRateModeInputs, rateModeLabel, rateModeValues } from "@/modules/exchange_rates/currencyConversion";
 import type { CurrencySource } from "@/records/lib/moneyLayout";
-import { saveVersionGuard, recordMutationGuard } from "@/records/lib/recordArchivePolicy";
+import { recordMutationGuard } from "@/records/lib/recordArchivePolicy";
 import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordResolvedLinks, type HydratedLinkResult } from "@/records/lib/linkVersions";
 import { RecordCommandBar, type RecordBarConfirm, type RecordPhoneNav } from "@/records/components/RecordCommandBar";
 import type { CommandLineAction } from "@/shared/keybindings/commandLine";
@@ -360,7 +360,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const [accountingPeriodState, setAccountingPeriodState] = useState<ProfilePeriodState | null>(null);
   const accountingPeriod = accountingPeriodState?.kind === "configured" ? accountingPeriodState.period : undefined;
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [confirmSaveVersion, setConfirmSaveVersion] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
   // Phones: the field whose details and problems the bottom sheet shows, in place of the desktop hint box.
@@ -473,7 +472,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     ? (hasUnsavedChangesBeyondFilterLock(form) || pricing.dirty || Object.keys(pendingPricingLinks).length > 0)
     : dirty;
   const mutationGuard = recordMutationGuard({ viewingSavedVersion });
-  const saveVersionBlockedReason = saveVersionGuard({ viewingSavedVersion, dirty });
   const recordAccess = tableCapabilities(auth.permissions, profile, table);
   const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
     form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]),
@@ -1111,7 +1109,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const refreshDecision = recordRefreshDecision({
     shown: viewMode !== "grid", editing, fieldEditing: fieldEditing !== null, busy, saving: !!buffer.saving,
     conflict: conflictState !== null, viewingSavedVersion, filterEntry: filterEntry !== null, linkPickerOpen,
-    confirmOpen: confirmDelete || confirmSaveVersion, shownKeptRow: shownKeptRowRef.current !== null, unsaved: dirty,
+    confirmOpen: confirmDelete, shownKeptRow: shownKeptRowRef.current !== null, unsaved: dirty,
   });
   useEffect(() => {
     const current = formRef.current;
@@ -1591,16 +1589,15 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   }, [retreatAfterRevert, busy, form]);
 
   useEffect(() => {
-    if (!isActive || (!confirmDelete && !confirmSaveVersion)) return;
+    if (!isActive || !confirmDelete) return;
     const dismissConfirmation = (event: KeyboardEvent) => {
       if (actionIn(event, "general") !== "exit") return;
       event.preventDefault();
       setConfirmDelete(false);
-      setConfirmSaveVersion(false);
     };
     window.addEventListener("keydown", dismissConfirmation);
     return () => window.removeEventListener("keydown", dismissConfirmation);
-  }, [confirmDelete, confirmSaveVersion, isActive]);
+  }, [confirmDelete, isActive]);
 
   useEffect(() => {
     if (!isActive || !filterEntry) return;
@@ -1619,7 +1616,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       runCommandRef.current(id);
     };
     const handlers: Record<string, () => void> = {};
-    if (!confirmDelete && !confirmSaveVersion) {
+    if (!confirmDelete) {
       handlers.enter_command_mode = () => setCommandsOpen(true);
       handlers.refresh = run("refresh");
       if (dirty && !busy) handlers.save = run("save");
@@ -1638,7 +1635,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       }
     }
     return registerActions(handlers);
-  }, [isActive, editing, dirty, busy, viewMode, confirmDelete, confirmSaveVersion, filterEntry]);
+  }, [isActive, editing, dirty, busy, viewMode, confirmDelete, filterEntry]);
 
   const canvasMode = canvasPosition?.rowId === canvasRowId ? canvasPosition.mode : "nor";
   const recordFieldModes: FieldModesScreen = {
@@ -1654,13 +1651,13 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     moveEditor: (direction) => setFilterActive((previous) => (previous + direction + (filterEntry?.length ?? 0)) % Math.max(1, filterEntry?.length ?? 0)),
   };
   useFieldModes(filterEntry ? filterFieldModes : recordFieldModes, {
-    modes: isActive, keys: isActive && viewMode !== "grid" && !confirmDelete && !confirmSaveVersion,
+    modes: isActive, keys: isActive && viewMode !== "grid" && !confirmDelete,
     extraModes: filterEntry ? ["form_search"] : [],
     selecting: !filterEntry && viewMode !== "grid" && canvasMode === "sel",
   });
 
   const canvasEnabled = isActive && viewMode !== "grid" && !editing && !filterEntry && !searchOpen && fieldViews.length > 0
-    && !confirmDelete && !confirmSaveVersion && !commandsOpen && !noticesOpen && !conflictState;
+    && !confirmDelete && !commandsOpen && !noticesOpen && !conflictState;
   const canvasSync: RecordFormSync | null = form && {
     rowId: canvasRowId,
     fields: fieldViews.map((field) => ({
@@ -2707,32 +2704,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     }
   }
 
-  async function handleSaveVersion() {
-    if (!recordId) return;
-    if (!recordAccess.canSaveVersion) { setConfirmSaveVersion(false); setError(tr("record-permission-save-version-required")); return; }
-    const blocked = saveVersionGuard({ viewingSavedVersion, dirty: !!form?.hasUnsavedChanges });
-    if (blocked) { setConfirmSaveVersion(false); setError(blocked); return; }
-    setBusy(true);
-    try {
-      const response: any = await recordsApi.saveRowVersion(profile, table, recordId, form?.rowRevision ?? 0);
-      announceRecordWrite();
-      void refreshNavigationTotal();
-      setConfirmSaveVersion(false);
-      setViewingSavedVersion(true);
-      setSavedVersion(normalizeRecordVersion(response?.saved_version ?? response?.savedVersion));
-      setEditing(false);
-      setLinkPickerOpen(false);
-      setConfirmDelete(false);
-      setConflictState(null);
-      setConflictReady(false);
-      toast.success(tr("gui-saved-version"));
-    } catch (e: any) {
-      setError(translateError(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function openExactRecordNow(target: ExactRecordTarget) {
     if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) setError(tr("msg-cannot-open-the-selected-record"));
   }
@@ -2971,7 +2942,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     recordAccess,
     previousRecordDisabled,
     nextRecordDisabled,
-    saveVersionBlockedReason: saveVersionBlockedReason ?? undefined,
     hasSidePanel: true,
     panelOpen,
     activeField: fieldViews[active],
@@ -3005,7 +2975,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       onLast: () => void jumpToEdge("last"),
       onMoveField: moveFieldEditor,
       onTogglePanel: togglePanel,
-      onSaveVersion: () => setConfirmSaveVersion(true),
       onDelete: () => setConfirmDelete(true),
     },
   });
@@ -3026,7 +2995,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       case "revert": runCommand("discard"); return;
       case "revert_and_previous_entry": runCommand("discardPrevious"); return;
       case "delete_entry": runCommand("delete"); return;
-      case "save_version": runCommand("saveVersion"); return;
       case "print": openRecordDocument(); return;
       case "keybindings": void leaveRecord("/diagnostics/keybindings"); return;
       case "toggle_filter": runCommand("filter"); return;
@@ -3190,7 +3158,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const staleLinkColumns = new Set(newerLinks.map((link) => link.linkColumn));
   const noticeCount = newerLinks.length + (fxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
   const barError = error || computedScriptError;
-  const barMode = confirmDelete || confirmSaveVersion ? "confirm" : (filterEntry ? filterEditing : editing) ? "edit" : dirty ? "unsaved" : "read";
+  const barMode = confirmDelete ? "confirm" : (filterEntry ? filterEditing : editing) ? "edit" : dirty ? "unsaved" : "read";
   const barStatus = barError ? barError
     : statusHint ? statusHint
     // Touch screens name the bar's Filter/Save and Cancel buttons instead of keyboard shortcuts.
@@ -3213,12 +3181,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     keepLabel: tr("gui-keep"),
     onYes: () => void handleDelete(),
     onKeep: () => setConfirmDelete(false),
-  } : confirmSaveVersion && !viewingSavedVersion ? {
-    text: `${tr("msg-save-version")}${recordId}? ${tr("gui-existing-refs-keep-this-version")}`,
-    yesLabel: tr("gui-save-version"),
-    keepLabel: tr("common-cancel"),
-    onYes: () => void handleSaveVersion(),
-    onKeep: () => setConfirmSaveVersion(false),
   } : null;
   barConfirmRef.current = barConfirm;
   // Phones move between rows and run primary actions from the dedicated click-only bottom bar.
@@ -3339,7 +3301,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         dirty={dirty}
         viewingSavedVersion={viewingSavedVersion}
         conflictReady={conflictReady}
-        saveVersionBlockedReason={saveVersionBlockedReason ?? undefined}
         recordAccess={recordAccess}
         panelOpen={panelOpen}
         filterDirty={filterDirty}
@@ -3532,7 +3493,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           gridDirty={gridDirty}
           viewingSavedVersion={viewingSavedVersion}
           mutationGuard={mutationGuard}
-          saveVersionBlockedReason={saveVersionBlockedReason ?? undefined}
           recordAccess={recordAccess}
           recordDataRevision={recordDataRevision}
           error={error}
@@ -3559,7 +3519,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           onSalesReload={async () => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(formRef.current?.id || undefined); }}
           onPostingApplied={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(id ?? (formRef.current?.id || undefined)); }}
           onConversionSave={handleSave}
-          onSaveVersion={() => setConfirmSaveVersion(true)}
           onOpenVersion={(target) => openExactRecordNow(target)}
           onOpenRoute={(path) => { void leaveRecord(path); }}
         />

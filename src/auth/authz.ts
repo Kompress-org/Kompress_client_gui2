@@ -85,18 +85,15 @@ export type TableCapabilities = {
   canInsert: boolean;
   canUpdate: boolean;
   canDelete: boolean;
-  canSaveVersion: boolean;
   canImport: boolean;
 };
 
 export function tableCapabilities(perms: Permission[], profile: string, table: string): TableCapabilities {
-  const canUpdate = permitsTable(perms, profile, table, "update");
   return {
     canRead: permitsTable(perms, profile, table, "read"),
     canInsert: permitsTable(perms, profile, table, "insert"),
-    canUpdate,
+    canUpdate: permitsTable(perms, profile, table, "update"),
     canDelete: permitsTable(perms, profile, table, "delete"),
-    canSaveVersion: canUpdate,
     canImport: permitsTable(perms, profile, table, "import"),
   };
 }

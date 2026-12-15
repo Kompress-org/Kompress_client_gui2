@@ -750,36 +750,6 @@ pub async fn delete_record(
 }
 
 #[tauri::command]
-pub async fn save_row_version(
-    state: State<'_, AppState>,
-    profile_name: String,
-    table_name: String,
-    record_id: String,
-    expected_revision: i64,
-) -> Result<serde_json::Value, String> {
-    let record_id = parse_record_id(&record_id)?;
-    let (channel, token) = {
-        let g = crate::state::lock_state(&state.grpc, "connection")?;
-        let c = g.as_ref().ok_or("not connected")?;
-        (c.channel.clone(), c.auth_token.clone())
-    };
-    let mut client =
-        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-    client.auth_token = token;
-    let req = common::proto::kompress::tables_data::SaveRowVersionRequest {
-        profile_name,
-        table_name,
-        id: record_id,
-        expected_revision,
-    };
-    let resp = client
-        .save_row_version(req)
-        .await
-        .map_err(crate::commands::command_error)?;
-    record_response_json(resp)
-}
-
-#[tauri::command]
 pub async fn get_record_version(
     state: State<'_, AppState>,
     profile_name: String,
