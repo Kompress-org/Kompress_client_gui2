@@ -37,23 +37,28 @@ export const DEFAULT_TEXT_PDF_LAYOUT: TextPdfLayout = {
 
 export type InvoiceTemplateFormat = "typst" | "text";
 
+export type DocumentAction = "start_draft" | "discard_draft" | "finalize";
+
 export const documentsApi = {
-  listDocuments: (profileName: string, tableName: string | null) =>
-    invoke<any>("list_documents", { profileName, tableName }),
+  listDocuments: (profileName: string, tableName: string | null, recordId: string | null = null) =>
+    invoke<any>("list_documents", { profileName, tableName, recordId }),
   listEnabledDocumentTemplates: (profileName: string) =>
     invoke<any>("list_enabled_document_templates", { profileName }),
   listDocumentTemplates: (format: InvoiceTemplateFormat, search = "") =>
     invoke<any>("list_document_templates", { search, format }),
   registerInvoiceTemplate: (templateName: string, inputTableName: string, templateSource: string, rendererVersion: string, format: InvoiceTemplateFormat, pdfLayout?: TextPdfLayout) =>
     invoke<any>("register_invoice_template", { templateName, inputTableName, templateSource, rendererVersion, format, pdfLayout }),
-  generateInvoiceDocument: (profileName: string, tableName: string, recordId: RecordId, templateName: string, expectedTemplateVersionId: RecordId, dataJson: string, additionalSources: Array<{ table_name: string; record_id: string }>) =>
-    invoke<any>("generate_invoice_document", { profileName, tableName, recordId: wireRecordId(recordId), templateName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), dataJson, additionalSources }),
+  getRecordDocument: (profileName: string, templateName: string, expectedTemplateVersionId: RecordId, recordId: RecordId) =>
+    invoke<{ document: { document_id: string; version_number: number } | null }>("get_record_document", {
+      profileName, templateName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), recordId: wireRecordId(recordId),
+    }),
   getDocument: (profileName: string, id: RecordId) => invoke<any>("get_document", { profileName, id: wireRecordId(id) }),
   getDocumentVersion: (profileName: string, id: RecordId, version: number) =>
     invoke<any>("get_document_version", { profileName, id: wireRecordId(id), version }),
-  getDocumentTemplate: (profileName: string, documentId: RecordId, templateVersionId: RecordId) =>
-    invoke<any>("get_document_template", { profileName, documentId: wireRecordId(documentId), templateVersionId: wireRecordId(templateVersionId) }),
-  saveDocument: (payload: any) => invoke<any>("save_document", { payload }),
+  getDocumentTemplate: (profileName: string, documentId: RecordId, templateVersionId: RecordId, versionNumber: number) =>
+    invoke<any>("get_document_template", { profileName, versionNumber, documentId: wireRecordId(documentId), templateVersionId: wireRecordId(templateVersionId) }),
+  changeState: (action: DocumentAction, profileName: string, documentId: RecordId, expectedVersionNumber: number) =>
+    invoke<void>("change_document_state", { action, profileName, documentId: wireRecordId(documentId), expectedVersionNumber }),
   updateDocument: (profileName: string, documentId: RecordId, expectedVersionNumber: number, dataJson: string) =>
     invoke<any>("update_document", { profileName, expectedVersionNumber, documentId: wireRecordId(documentId), dataJson }),
   parseInvoiceTemplateContract: (templateSource: string, format: InvoiceTemplateFormat) =>
@@ -64,6 +69,8 @@ export const documentsApi = {
   getTypstStatus: () => invoke<{ available: boolean; version: string; error: string }>("get_typst_status"),
   renderTextPdf: (text: string, layout: TextPdfLayout | null) =>
     invoke<{ pdf: number[]; pages: number }>("render_text_pdf", { text, layout }),
+  previewInvoiceDraft: (templateSource: string, dataJson: string) =>
+    invoke<number[][]>("preview_invoice_draft", { templateSource, dataJson }),
   renderInvoicePdf: (templateSource: string, dataJson: string) =>
     invoke<{ pdf: number[]; compiler_version: string }>("render_invoice_pdf", { templateSource, dataJson }),
   textTemplateOutline: (source: string, tables: Array<{ name: string; columns: string[] }>) =>

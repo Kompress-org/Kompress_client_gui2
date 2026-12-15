@@ -204,6 +204,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
     }
     let compilerVersion = "";
     if (documentFormat === "text") {
+      if (textOutline.problem) throw new Error(textOutline.problem.message);
       setTemplatePreviewText(await documentsApi.renderTextInvoice(templateSource, JSON.stringify(sample)));
     } else {
       const rendered = await documentsApi.renderInvoicePdf(templateSource, JSON.stringify(sample));
@@ -313,8 +314,9 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
       setLinkTargets(linkTargetsFromCatalog(catalog, "", false));
       setInvoiceSourceTables((details.tables ?? []).filter((candidate: any) => parseManagedTableKind(candidate.table_kind ?? candidate.tableKind) === ManagedTableKind.Dynamic).map((candidate: any) => ({
         name: String(candidate.name),
+        profileName: candidate.profile_name || profile,
         columns: (candidate.columns ?? []).filter((column: any) => !column.child_reference)
-          .map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text") })),
+          .map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text"), linkTarget: column.link_target ?? undefined })),
       })));
     }).catch((cause: any) => {
       if (isCurrent()) setError(translateError(cause));

@@ -133,10 +133,11 @@ export function createSourceMappedInvoiceDraft(
   for (const binding of draft.bindings) {
     binding.columnId = null;
     const relativePath = binding.scope ? binding.fieldPath.slice(binding.scope.length + 1) : binding.fieldPath;
+    const parts = pathSegments(relativePath);
+    if (parts.length < 2) continue;
+    const [tableName, columnName] = parts;
     const matches = sources.flatMap((source) => {
-      const prefix = `${source.name}.`;
-      if (!relativePath.startsWith(prefix)) return [];
-      const columnName = relativePath.slice(prefix.length);
+      if (source.name !== tableName) return [];
       return source.columns.filter((column) => column.name === columnName).map((column) => ({ source, column }));
     });
     if (matches.length !== 1) continue;
@@ -156,7 +157,7 @@ export function createSourceMappedInvoiceDraft(
   for (const binding of draft.bindings) {
     if (binding.columnId) continue;
     const table = draft.tables.find((candidate) => candidate.scope === binding.scope)!;
-    const relativePath = binding.scope ? binding.fieldPath.slice(binding.scope.length + 1) : binding.fieldPath;
+    const relativePath = pathSegments(binding.scope ? binding.fieldPath.slice(binding.scope.length + 1) : binding.fieldPath).join(".");
     const used = new Set(table.columns.map((column) => column.name));
     let name = relativePath;
     let suffix = 2;

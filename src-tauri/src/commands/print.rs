@@ -100,10 +100,29 @@ pub async fn render_invoice_pdf(
         .map_err(|error| format!("Typst rendering task failed: {error}"))?
 }
 
-fn render_invoice_pdf_blocking(
+#[tauri::command]
+pub async fn preview_invoice_draft(
     template_source: String,
     data_json: String,
-) -> Result<RenderedInvoicePdf, String> {
+) -> Result<Vec<Vec<u8>>, String> {
+    tokio::task::spawn_blocking(move || -> Result<Vec<Vec<u8>>, String> {
+        let workspace = prepare_invoice(template_source, data_json)?;
+        let main = workspace.0.join("main.typ");
+        compile(&workspace, &main, &workspace.0.join("page-{n}.png"))?;
+        let mut pages = Vec::new();
+        loop {
+            let path = workspace.0.join(format!("page-{}.png", pages.len() + 1));
+            if !path.exists() && !pages.is_empty() {
+                return Ok(pages);
+            }
+            pages.push(std::fs::read(path).map_err(|error| error.to_string())?);
+        }
+    })
+    .await
+    .map_err(|error| format!("Typst preview failed: {error}"))?
+}
+
+fn prepare_invoice(template_source: String, data_json: String) -> Result<RenderWorkspace, String> {
     if !regex::Regex::new(r"(?m)#let\s+kompress_render\s*\(")
         .map_err(|error| format!("Invalid render-contract regex: {error}"))?
         .is_match(&template_source)
@@ -120,7 +139,6 @@ fn render_invoice_pdf_blocking(
     let template_path = workspace.0.join("template.typ");
     let data_path = workspace.0.join("invoice-data.json");
     let main_path = workspace.0.join("main.typ");
-    let output_path = workspace.0.join("invoice.pdf");
     std::fs::write(&template_path, template_source)
         .map_err(|e| format!("Failed to prepare the Typst template: {e}"))?;
     std::fs::write(&data_path, data_json)
@@ -128,7 +146,15 @@ fn render_invoice_pdf_blocking(
     std::fs::write(&main_path, "#import \"template.typ\": kompress_render\n#let kompress_data = json(\"invoice-data.json\")\n#kompress_render(kompress_data)\n")
     .map_err(|e| format!("Failed to prepare the Typst render entrypoint: {e}"))?;
 
-    let pdf = compile_pdf(&workspace, &main_path, &output_path)?;
+    Ok(workspace)
+}
+
+fn render_invoice_pdf_blocking(
+    template_source: String,
+    data_json: String,
+) -> Result<RenderedInvoicePdf, String> {
+    let workspace = prepare_invoice(template_source, data_json)?;
+    let pdf = compile_pdf(&workspace, &workspace.0.join("main.typ"), &workspace.0.join("invoice.pdf"))?;
     let executable = typst_executable();
     let version = std::process::Command::new(&executable)
         .arg("--version")
@@ -214,11 +240,11 @@ fn page_count(workspace: &RenderWorkspace, main_path: &std::path::Path) -> Resul
         .map_err(|e| format!("Typst returned an invalid page count: {e}"))
 }
 
-fn compile_pdf(
+fn compile(
     workspace: &RenderWorkspace,
     main_path: &std::path::Path,
     output_path: &std::path::Path,
-) -> Result<Vec<u8>, String> {
+) -> Result<(), String> {
     let executable = typst_executable();
     let output = std::process::Command::new(&executable)
     .current_dir(&workspace.0)
@@ -236,6 +262,15 @@ fn compile_pdf(
             diagnostics.chars().take(8000).collect::<String>()
         ));
     }
+    Ok(())
+}
+
+fn compile_pdf(
+    workspace: &RenderWorkspace,
+    main_path: &std::path::Path,
+    output_path: &std::path::Path,
+) -> Result<Vec<u8>, String> {
+    compile(workspace, main_path, output_path)?;
     let pdf = std::fs::read(&output_path)
         .map_err(|e| format!("Typst reported success but its PDF could not be read: {e}"))?;
     if !pdf.starts_with(b"%PDF-") {

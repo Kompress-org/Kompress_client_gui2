@@ -17,8 +17,8 @@ export const legalArchiveApi = {
     search_text: file.search_text ?? "", metadata_json: file.metadata_json ?? "", retain_until: file.retain_until ?? "" } }),
   archiveStoreXml: (profile_name: string, mapping: string, record_id: number, title = "") =>
     invoke<Entry>("legal_archive_store_xml", { payload: { profile_name, mapping, record_id, title } }),
-  archiveStoreDocument: (profile_name: string, document_id: number, expected_version_number: number, rendered_output: Uint8Array = new Uint8Array(), renderer_version = "", title = "", search_text = "", retain_until = "") =>
-    invoke<Entry>("legal_archive_store_document", { payload: { profile_name, document_id, expected_version_number, rendered_output: Array.from(rendered_output), renderer_version, title, search_text, retain_until } }),
+  archiveStoreDocument: (profileName: string, documentId: string, expectedVersionNumber: number, renderedOutput: Uint8Array, rendererVersion: string) =>
+    invoke<Entry>("legal_archive_store_document", { profileName, documentId, expectedVersionNumber, renderedOutput: Array.from(renderedOutput), rendererVersion }),
   archiveEntry: (profile_name: string, id: number) => invoke<Entry>("legal_archive_get", { payload: { profile_name, id } }),
   archiveEntries: (profile_name: string, kind: number, before_id = 0, source: SourceRecord | null = null, query = "") =>
     invoke<EntryPage>("legal_archive_list", { payload: { profile_name, kind, before_id, limit: 100, source, query } }),
