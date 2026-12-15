@@ -106,7 +106,8 @@ export function useCompanyUpdates() {
   const loaded = review && scan?.review === review ? scan : undefined;
   const failed = feed?.scope === scope && feed.failed;
   return {
-    groups: loaded?.groups ?? [], tableName: summary?.groups[0]?.target.table_name,
+    groups: loaded?.groups ?? [],
+    directory: scope ? { pending: summary ? total : undefined, disconnected: !!failed } : undefined,
     errors: failed ? [tr("companies-registry-unavailable")] : loaded?.errors ?? [],
     count: loaded ? loaded.groups.reduce((n, group) => n + group.rows.length, 0) : total,
     loading: !!scope && reviewing && !loaded && !failed,

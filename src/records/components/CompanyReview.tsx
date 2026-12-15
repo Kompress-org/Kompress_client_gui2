@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { translate as tr, translateError } from "@/i18n";
 import { recordsApi } from "@/records/api";
 import { RecordEditor } from "@/records/RecordEditor";
+import { RecordValueComparison } from "@/records/components/RecordModals";
 import { CompanyAttribution } from "@/records/components/CompanyInput";
 import { CompanySource, CompanyStatus, type CompanyDetails } from "@/records/lib/companies";
 import {
@@ -17,7 +19,8 @@ import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { requestConfirm } from "@/shared/utils/confirmService";
-import { useWorkspace, type RecordBuffer } from "@/workspace/store";
+import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
+import { recordBuffersSettled, useWorkspace, type RecordBuffer } from "@/workspace/store";
 
 function hasDraft(buffers: RecordBuffer[], target: CompanyTarget, id: string) {
   return buffers.some(buffer => buffer.profile === target.profile_name && buffer.table === target.table_name
@@ -42,12 +45,17 @@ function label(group: CompanyGroup, field: keyof CompanyDetails) {
   return group.labels[field] ?? tr(`registry-field-${field.replaceAll("_", "-")}`);
 }
 
-function summary(group: CompanyGroup, row: CompanyChange) {
+function comparison(group: CompanyGroup, row: CompanyChange) {
   if (row.outcome === CheckOutcome.NotFound) return tr("registry-missing");
   if (row.outcome === CheckOutcome.Unavailable) return tr("companies-registry-unavailable");
-  if (!canApprove(row)) return tr("registry-unsupported");
-  const fields = changedCompanyFields(row).map(field => label(group, field)).join(", ");
-  return row.outcome === CheckOutcome.Terminated ? tr("registry-terminated") + " · " + fields : fields;
+  const proposed = row.proposed;
+  if (!proposed || !canApprove(row)) return tr("registry-unsupported");
+  return <>
+    {row.outcome === CheckOutcome.Terminated && <p className="text-warning-text">{tr("registry-terminated")}</p>}
+    <RecordValueComparison values={changedCompanyFields(row).map(field => ({
+      column: label(group, field), saved: display(row.current, field), latest: display(proposed, field),
+    }))} />
+  </>;
 }
 
 const PAGE = 25;
@@ -86,6 +94,7 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
   const { target } = group;
   const { profile_name: profile, table_name: table, link_column: link } = target;
   const rows = group.rows.slice(index * PAGE, (index + 1) * PAGE);
+  const navigate = useNavigate();
   const buffers = useWorkspace(s => s.recordBuffers);
   const [selected, setSelected] = useState<string[]>([]);
   const [opened, open] = useState("");
@@ -94,6 +103,18 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
   const available = rows.filter(row => canApprove(row) && !hasDraft(buffers, target, row.rowId) && !failed[row.rowId]);
   const chosen = available.filter(row => selected.includes(row.rowId));
   const detail = rows.find(row => row.rowId === opened);
+
+  async function openRecord(rowId: string) {
+    if (busy || !await confirmDiscardUnsavedChanges() || !updates.current()) return;
+    const workspace = useWorkspace.getState();
+    if (profile !== "global" && profile !== workspace.selectedProfile) workspace.setSelectedProfile(profile);
+    if (!workspace.openExactRecord(profile, table, rowId)) {
+      setError(tr("msg-cannot-open-the-selected-record"));
+      return;
+    }
+    await recordBuffersSettled();
+    if (updates.current()) navigate("/record");
+  }
 
   async function apply(approved: CompanyChange[]) {
     if (busy || !approved.length || !updates.current()) return;
@@ -174,20 +195,19 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
                 {row.current.name} · #{row.rowId}
               </button>
               <div className="text-xs text-muted-foreground">{row.source === CompanySource.SlovakRpo ? "RPO" : "ARES"} · {row.current.registration_number}</div>
+              <Button type="button" size="sm" variant="outline" className="mt-2" disabled={busy} onClick={() => void openRecord(row.rowId)}>
+                {tr("accounting-edit-records")}
+              </Button>
             </TableCell>
             <TableCell className="whitespace-normal">
-              {summary(group, row)}
+              {comparison(group, row)}
               {draft && <p className="text-warning-text">{tr("record-buffer-unsaved")}</p>}
               {failed[row.rowId] && <p className="text-destructive-text">{failed[row.rowId]} {tr("common-refresh")}</p>}
             </TableCell>
           </TableRow>
           {detail && detail === row && <TableRow><TableCell colSpan={3} className="space-y-3 whitespace-normal p-4">
             <h3 className="font-medium">{detail.current.name} · #{detail.rowId}</h3>
-            <RecordEditor key={detail.rowId} comparison={{ profile, table, rowId: detail.rowId,
-              values: detail.proposed ? changedCompanyFields(detail).map(field => ({
-                column: label(group, field), saved: display(detail.current, field), latest: display(detail.proposed!, field),
-              })) : [],
-            }} />
+            <RecordEditor key={detail.rowId} comparison={{ profile, table, rowId: detail.rowId }} />
             <div className="flex flex-wrap justify-end gap-2">
               <Button variant="outline" disabled={busy} onClick={() => updates.resolve(group, [detail.rowId])}>{tr("registry-keep")}</Button>
               <Button disabled={busy || !available.includes(detail)} onClick={() => void apply([detail])}>{tr("registry-accept")}</Button>

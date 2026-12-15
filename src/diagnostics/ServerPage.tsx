@@ -2,6 +2,8 @@ import { translate as uiMessage } from "../i18n";
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
+import { Link } from "react-router-dom";
+import { registryReviewPath, type CompanyUpdates } from "@/records/useCompanyUpdates";
 import { diagnosticsApi, type PgBackRestSettings } from "@/diagnostics/api";
 import { translate as tr, translateError, translateSystemMessage } from "@/i18n";
 import { canManage, canManageBackup, STRUCT_PROFILE, STRUCT_TABLE } from "@/auth/authz";
@@ -241,7 +243,7 @@ function OperationCard({ operation }: { operation: Operation }) {
   );
 }
 
-export default function ServerPage() {
+export default function ServerPage({ directory }: { directory: CompanyUpdates["directory"] }) {
   const auth = useAuth();
   const confirm = useConfirm();
   const [tab, setTab] = useState<ServerTab>("health");
@@ -586,6 +588,29 @@ export default function ServerPage() {
                   </Button>
                 )}
               </div>
+              {directory && (
+                <div className="rounded-md border p-3" aria-live="polite">
+                  <div className="mb-2 text-sm font-medium">{tr("modules-company-directory")}</div>
+                  {directory.disconnected ? (
+                    <Badge variant="secondary">{tr("connection-reconnecting")}</Badge>
+                  ) : directory.pending === undefined ? (
+                    <Badge variant="secondary">{tr("msg-loading")}</Badge>
+                  ) : directory.pending === 0 ? (
+                    <>
+                      <Badge className="bg-success-surface text-success-surface-foreground">{tr("server-directory-synced")}</Badge>
+                      <div className="mt-1 text-xs text-muted-foreground">{tr("registry-empty")}</div>
+                    </>
+                  ) : (
+                    <>
+                      <Badge className="bg-warning-surface text-warning-surface-foreground">{tr("server-directory-attention")}</Badge>
+                      <div className="mt-1 text-xs text-muted-foreground">{tr("registry-review-count", { count: directory.pending })}</div>
+                      <Button asChild variant="outline" size="sm" className="mt-2">
+                        <Link to={registryReviewPath}>{tr("registry-review-open")}</Link>
+                      </Button>
+                    </>
+                  )}
+                </div>
+              )}
               <div className="rounded-md border p-3">
                 <div className="mb-2 text-sm font-medium">{tr("server-pgbackrest")}</div>
                 {health && !health.pgbackrest_enabled

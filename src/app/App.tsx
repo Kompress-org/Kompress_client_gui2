@@ -11,7 +11,7 @@ import { PageLayout, PageViewport } from "@/shared/layout/PageLayout";
 import { configureDateOrder, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { useSyncExternalStore } from "react";
 import { useCustomEshopAvailability } from "@/modules/eshop/useCustomEshopAvailability";
-import { registryReviewPath, useCompanyUpdates } from "@/records/useCompanyUpdates";
+import { useCompanyUpdates } from "@/records/useCompanyUpdates";
 import { useEshopSyncNotices } from "@/modules/eshop/useEshopSyncNotices";
 import { translate as tr, translateError } from "@/i18n";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -619,7 +619,7 @@ export default function App() {
         className="safe-area-inset h-[var(--visual-viewport-height,100dvh)] min-h-0 max-w-full overflow-hidden bg-background"
       >
         <KeybindingShell />
-        <Sidebar />
+        <Sidebar pendingCompanies={companyUpdates.directory?.pending} />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <Collapsible data-app-topbar="" open={!topBarHidden} onOpenChange={(open) => toggleTopBar(!open)} className="relative shrink-0 bg-background">
             <CollapsibleContent forceMount className="data-[state=closed]:hidden">
@@ -638,13 +638,6 @@ export default function App() {
                     </div>
                     {!onRecordPage && <TableSelector />}
                   </div>
-                  {(companyUpdates.count > 0 || companyUpdates.errors.length > 0) && (
-                    <Button variant="outline" size="sm" className="max-w-48 text-warning-text" onClick={() => nav(registryReviewPath)}
-                      title={t("registry-review-open")} aria-label={t("registry-review-open")}>
-                      <span className="truncate">{companyUpdates.tableName ?? t("modules-company-directory")}</span>
-                      {companyUpdates.count || "!"}
-                    </Button>
-                  )}
                   <SidebarSearch />
                   <AiHelperTrigger />
                 </div>
@@ -714,7 +707,7 @@ export default function App() {
                 <Route path="/errors" element={<Protected><ErrorsPage /></Protected>} />
                 <Route path="/analytics" element={<Protected><AnalyticsPage /></Protected>} />
                 <Route path="/accounting" element={<Require check={canOpenAccounting}><AccountingPage /></Require>} />
-                <Route path="/server" element={<Protected allowWhileSecurityPending><ServerPage /></Protected>} />
+                <Route path="/server" element={<Protected allowWhileSecurityPending><ServerPage directory={companyUpdates.directory} /></Protected>} />
                 <Route path="*" element={<Navigate to="/home" replace />} />
               </Routes>
               </Suspense>

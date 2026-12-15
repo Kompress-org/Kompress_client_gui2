@@ -129,7 +129,7 @@ import { RecordFilterFields } from "@/records/components/RecordFilterFields";
 import { RecordFieldDetails, RecordFormFields } from "@/records/components/RecordFormFields";
 import { RecordInspectorPanel } from "@/records/components/RecordInspectorPanel";
 import { historyPreviewValue, normalizeHistoryPreview } from "@/records/history/historyPreview";
-import { RecordModals, RecordValueComparison } from "@/records/components/RecordModals";
+import { RecordModals } from "@/records/components/RecordModals";
 import { QrScanRecordDialog } from "@/qr_scan/components/QrScanRecordDialog";
 import { useTableQrInputConfig } from "@/qr_scan/lib/useQrTables";
 
@@ -175,7 +175,6 @@ type ComparisonProps = {
   profile: string;
   table: string;
   rowId: string;
-  values: { column: string; saved: string; latest: string }[];
 };
 
 export function RecordEditor(props: RecordEditorProps | { comparison: ComparisonProps }) {
@@ -184,7 +183,7 @@ export function RecordEditor(props: RecordEditorProps | { comparison: Comparison
 }
 
 // Reviewing a proposal never opens a writable buffer or replaces a user's draft.
-function RecordComparison({ profile, table, rowId, values }: ComparisonProps) {
+function RecordComparison({ profile, table, rowId }: ComparisonProps) {
   const formatting = useRecordFormatting(profile);
   const [record, setRecord] = useState<ReturnType<typeof normalizeHistoryPreview>>(null);
   const [error, setError] = useState("");
@@ -196,9 +195,6 @@ function RecordComparison({ profile, table, rowId, values }: ComparisonProps) {
     return () => { cancelled = true; };
   }, [profile, table, rowId]);
   return <div className="space-y-3">
-    {!!values.length && <div className="rounded-lg border border-warning-text bg-warning-surface p-3 text-warning-surface-foreground">
-      <RecordValueComparison values={values} />
-    </div>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {record && <details>
       <summary className="cursor-pointer text-sm font-medium">{table} · #{rowId}</summary>

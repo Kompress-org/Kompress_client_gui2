@@ -91,7 +91,18 @@ function isLockedSidebarTable(table: WorkspaceTable): boolean {
   return parseManagedTableKind(table.table_kind ?? table.tableKind) === ManagedTableKind.SystemLocked;
 }
 
-function NavRow({ item, onNavigate }: { item: NavItem; onNavigate: () => void }) {
+function PendingCompanies({ count }: { count: number }) {
+  const { t } = useTranslation();
+  const label = t("registry-review-count", { count });
+  return (
+    <span className="ml-auto shrink-0 rounded-full bg-warning px-1.5 text-xs font-medium tabular-nums text-warning-foreground" title={label}>
+      <span aria-hidden="true">{count}</span>
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+function NavRow({ item, onNavigate, pendingCompanies = 0 }: { item: NavItem; onNavigate: () => void; pendingCompanies?: number }) {
   const ws = useWorkspace();
   const nav = useNavigate();
   const location = useLocation();
@@ -127,7 +138,8 @@ function NavRow({ item, onNavigate }: { item: NavItem; onNavigate: () => void })
           }}
         >
           <Icon />
-          <span>{label}</span>
+          <span className="truncate">{label}</span>
+          {pendingCompanies > 0 && <PendingCompanies count={pendingCompanies} />}
         </NavLink>
       </SidebarMenuButton>
       {item.settingsTo && (
@@ -152,7 +164,8 @@ function NavRow({ item, onNavigate }: { item: NavItem; onNavigate: () => void })
   );
 }
 
-function NavSection({ label, storageKey, items, hidden = [], onNavigate }: {
+function NavSection({ label, storageKey, items, hidden = [], onNavigate, pendingCompanies = 0 }: {
+  pendingCompanies?: number;
   label: string;
   storageKey: string;
   items: NavItem[];
@@ -183,13 +196,16 @@ function NavSection({ label, storageKey, items, hidden = [], onNavigate }: {
         <SidebarGroupLabel asChild className="h-7">
           <CollapsibleTrigger>
             {label}
+            {!open && pendingCompanies > 0 && <PendingCompanies count={pendingCompanies} />}
             <ChevronDown className="ml-auto transition-transform group-data-[state=open]/collapsible:rotate-180" />
           </CollapsibleTrigger>
         </SidebarGroupLabel>
         <CollapsibleContent>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
-              {items.map((item) => <NavRow key={item.to} item={item} onNavigate={onNavigate} />)}
+              {items.map((item) => (
+                <NavRow key={item.to} item={item} onNavigate={onNavigate} pendingCompanies={item.to === "/server" ? pendingCompanies : 0} />
+              ))}
             </SidebarMenu>
             <HiddenChip entries={hidden} />
           </SidebarGroupContent>
@@ -447,7 +463,7 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ pendingCompanies }: { pendingCompanies?: number }) {
   const auth = useAuth();
   const { setOpenMobile, isMobile } = useSidebar();
   const onClose = () => setOpenMobile(false);
@@ -543,7 +559,7 @@ export function Sidebar() {
         <NavSection label={t("nav-workspace")} storageKey="ui:sidebarMoreOpen" items={visibleTools} onNavigate={onClose} />
         <NavSection label={t("nav-data-reports")} storageKey="ui:sidebarDataOpen" items={dataSection.items} hidden={dataSection.hidden} onNavigate={onClose} />
         <NavSection label={t("nav-diagnostics")} storageKey="ui:sidebarDiagnosticsOpen" items={diagnostics} onNavigate={onClose} />
-        <NavSection label={t("nav-management")} storageKey="ui:sidebarManagementOpen" items={managementSection.items} hidden={managementSection.hidden} onNavigate={onClose} />
+        <NavSection label={t("nav-management")} storageKey="ui:sidebarManagementOpen" items={managementSection.items} hidden={managementSection.hidden} pendingCompanies={pendingCompanies} onNavigate={onClose} />
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
