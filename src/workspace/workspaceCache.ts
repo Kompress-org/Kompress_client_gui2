@@ -120,6 +120,7 @@ type ProfileDetails = {
     columns?: {
       name: string;
       field_type?: string;
+      linked_value?: { link_column: string; source_column: string } | null;
       child_reference?: { profile_name: string; table_name: string; link_column: string } | null;
     }[];
     row_display_columns?: string[];

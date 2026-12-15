@@ -11,6 +11,7 @@ import { PageLayout, PageViewport } from "@/shared/layout/PageLayout";
 import { configureDateOrder, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { useSyncExternalStore } from "react";
 import { useCustomEshopAvailability } from "@/modules/eshop/useCustomEshopAvailability";
+import { registryReviewPath, useCompanyUpdates } from "@/records/useCompanyUpdates";
 import { useEshopSyncNotices } from "@/modules/eshop/useEshopSyncNotices";
 import { translate as tr, translateError } from "@/i18n";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -291,6 +292,7 @@ export default function App() {
   const connectionLock = useSyncExternalStore(connectionOutage.subscribe, connectionOutage.lock);
   const customEshopAvailable = useCustomEshopAvailability();
   useEshopSyncNotices();
+  const companyUpdates = useCompanyUpdates();
   const auth = useAuth();
   const ui = useUi();
   const nav = useNavigate();
@@ -638,6 +640,13 @@ export default function App() {
                     </div>
                     {!onRecordPage && <TableSelector />}
                   </div>
+                  {(companyUpdates.count > 0 || companyUpdates.errors.length > 0) && (
+                    <Button variant="outline" size="sm" className="max-w-48 text-warning-text" onClick={() => nav(registryReviewPath)}
+                      title={t("registry-review-open")} aria-label={t("registry-review-open")}>
+                      <span className="truncate">{companyUpdates.tableName ?? t("modules-company-directory")}</span>
+                      {companyUpdates.count || "!"}
+                    </Button>
+                  )}
                   <SidebarSearch />
                   <AiHelperTrigger />
                 </div>
@@ -666,7 +675,7 @@ export default function App() {
               <PageViewport flush>
                 {recordPageShown && breadcrumbBar}
                 <Suspense fallback={<PageLayout><LoadingStatus label={t("app-loading")} /></PageLayout>}>
-                  <RecordPage routeActive={recordPageShown} />
+                  <RecordPage routeActive={recordPageShown} companyUpdates={companyUpdates} />
                 </Suspense>
               </PageViewport>
             </div>

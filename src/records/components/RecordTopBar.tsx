@@ -27,6 +27,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { isCompanyTable } from "@/records/lib/companies";
 import { translate as tr } from "@/i18n";
 import { accountingLocation, type AccountingRecordContext } from "@/modules/accounting/lib/accountingWorkspace";
 import { RecordColumnsMenu } from "@/records/components/RecordColumnsMenu";
@@ -143,6 +144,7 @@ export type RecordTopBarProps = {
   onDuplicate: () => void;
   onScanQr?: () => void;
   onJumpToRow: (target: string) => void;
+  onReviewCompanies: () => void;
   onOpenDataEntrySettings: () => void;
   onClearFilterEntry: () => void;
   onCancelFilterEntry: () => void;
@@ -194,6 +196,7 @@ export function RecordTopBar({
   onDuplicate,
   onScanQr,
   onJumpToRow,
+  onReviewCompanies,
   onOpenDataEntrySettings,
   onClearFilterEntry,
   onCancelFilterEntry,
@@ -643,6 +646,12 @@ export function RecordTopBar({
                   <RefreshCw />
                   {tr("common-refresh")}
                 </DropdownMenuItem>
+                {recordAccess.canUpdate && form.fields.some(field => isCompanyTable(field.linkTargetTable)) && (
+                  <DropdownMenuItem disabled={busy || viewingSavedVersion} onSelect={onReviewCompanies}>
+                    <Check />
+                    {tr("registry-review-open")}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem disabled={!canSaveVersion} onSelect={() => onRunCommand("saveVersion")}>
                   <BookmarkCheck />
                   {tr("gui-save-version")}
