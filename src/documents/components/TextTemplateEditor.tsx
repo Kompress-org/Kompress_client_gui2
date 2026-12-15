@@ -5,7 +5,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { acceptCompletion, autocompletion, completionKeymap, completionStatus, startCompletion, type Completion, type CompletionSource } from "@codemirror/autocomplete";
 import { setDiagnostics } from "@codemirror/lint";
 import { documentsApi, type TextTemplateOutline, type TextTemplatePreviewSegment, type TextTemplateTag } from "@/documents/api";
-import { linkedParentPath } from "@/documents/lib/invoiceHydration";
+import { linkedParentPath, textColumnPath } from "@/documents/lib/invoiceHydration";
 import { recordsApi } from "@/records/api";
 import { translate as tr } from "@/i18n";
 
@@ -148,7 +148,7 @@ export function TextTemplateEditor(props: Props) {
         options = [...lists].map((name) => option(name, name, "", "open", "list"));
       } else {
         const table = latest.current.tables.find((table) => partial.startsWith(`${table.name}.`));
-        if (table) return { from: from + table.name.length + 1, options: table.columns.map((column) => option(column.name, `${table.name}.${column.name}`, "", "field", "column")) };
+        if (table) return { from: from + table.name.length + 1, options: table.columns.map((column) => option(column.name, textColumnPath(table.name, column.name), "", "field", "column")) };
         if (/\s/.test(partial)) return null;
         options = [...fields].map((name) => option(name, name, "", "field", "field"));
         options.push(...latest.current.tables.map((table) => option(`${table.name}.`, `${table.name}.`, "", "continue", "table")), option("#", "#", "", "continue", "list"));

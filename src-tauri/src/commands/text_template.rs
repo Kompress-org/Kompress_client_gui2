@@ -73,16 +73,14 @@ pub fn text_template_outline(source: String, tables: Vec<OutlineTable>) -> Templ
             .into_iter()
             .map(|tag| {
                 let link = if tag.kind == TagKind::Field {
-                    tag.relative.split_once('.').and_then(|(table_name, column_name)| {
+                    common::typst_contract::path_segments(&tag.relative).ok().and_then(|parts| {
+                        let [table_name, column_name] = parts.as_slice() else { return None };
                         tables
                             .iter()
-                            .any(|table| {
-                                table.name == table_name
-                                    && table.columns.iter().any(|column| column == column_name)
-                            })
+                            .any(|table| &table.name == table_name && table.columns.contains(column_name))
                             .then(|| OutlineLink {
-                                table: table_name.into(),
-                                column: column_name.into(),
+                                table: table_name.clone(),
+                                column: column_name.clone(),
                             })
                     })
                 } else {
@@ -163,21 +161,19 @@ fn build_sample(
     };
     let mut data = Value::Object(Map::new());
     for path in fields {
-        let parts: Vec<_> = common::typst_contract::path_segments(&path)
-            .unwrap_or_else(|_| path.split('.').collect());
+        let Ok(parts) = common::typst_contract::path_segments(&path) else { continue };
         let tail_start = parts
             .iter()
             .rposition(|part| part.ends_with("[]"))
             .map_or(0, |index| index + 1);
-        let relative = parts[tail_start..].join(".");
-        let linked = relative
-            .split_once('.')
-            .and_then(|(table, column)| linked_rows.get(table)?.get(column))
-            .map(|value| match value {
-                Value::String(text) => text.clone(),
-                Value::Null => String::new(),
-                value => value.to_string(),
-            });
+        let linked = match &parts[tail_start..] {
+            [table, column] => linked_rows.get(table).and_then(|row| row.get(column)),
+            _ => None,
+        }.map(|value| match value {
+            Value::String(text) => text.clone(),
+            Value::Null => String::new(),
+            value => value.to_string(),
+        });
         insert_sample(&mut data, &parts, list_rows, "", None, linked.as_deref());
     }
     data
@@ -185,7 +181,7 @@ fn build_sample(
 
 fn insert_sample(
     data: &mut Value,
-    parts: &[&str],
+    parts: &[String],
     list_rows: &HashMap<String, u32>,
     parent: &str,
     item: Option<u32>,
@@ -226,12 +222,12 @@ fn insert_sample(
     } else if parts.len() == 1 {
         let text = linked.map(str::to_owned).unwrap_or_else(|| match item {
             Some(index) => format!("{} {index}", parts[0]),
-            None => parts[0].into(),
+            None => parts[0].clone(),
         });
-        object.insert(parts[0].into(), Value::String(text));
+        object.insert(parts[0].clone(), Value::String(text));
     } else {
         let child = object
-            .entry(parts[0])
+            .entry(parts[0].as_str())
             .or_insert_with(|| Value::Object(Map::new()));
         insert_sample(child, &parts[1..], list_rows, &path, item, linked);
     }
@@ -403,7 +399,7 @@ mod tests {
 
     #[test]
     fn dotted_and_spaced_column_names_link_and_populate_samples() {
-        let source = "{{ adresar.tel. }} {{ Zakazka.C.Faktury }} {{ #polozky }}{{ Tovar.DPH % }}{{ /polozky }}";
+        let source = r#"{{ adresar."tel." }} {{ Zakazka."C.Faktury" }} {{ #polozky }}{{ Tovar.DPH % }}{{ /polozky }}"#;
         let outline = text_template_outline(
             source.into(),
             vec![
@@ -430,7 +426,7 @@ mod tests {
             build_sample(source, &HashMap::from([("polozky[]".into(), 1)]), &linked),
             json!({
                 "adresar": {"tel.": "+421 900"},
-                "Zakazka": {"C": {"Faktury": "1508"}},
+                "Zakazka": {"C.Faktury": "1508"},
                 "polozky": [{"Tovar": {"DPH %": "23"}}]
             })
         );

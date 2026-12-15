@@ -66,7 +66,7 @@ test("preserves broad column display names in table definitions and references",
 
 test("automatically maps exact qualified sources and preserves dotted and spaced column names", () => {
   const draft = createSourceMappedInvoiceDraft([
-    "adresar.Firma", "adresar.ICO", "adresar.tel.", "TOVAR[].Skladova_karta.C.Karty", "TOVAR[].Skladova_karta.DPH %",
+    "adresar.Firma", "adresar.ICO", 'adresar."tel."', 'TOVAR[].Skladova_karta."C.Karty"', "TOVAR[].Skladova_karta.DPH %",
   ], "Zakazka", [
     { name: "adresar", columns: [{ name: "Firma", fieldType: "text" }, { name: "ICO", fieldType: "text" }, { name: "tel.", fieldType: "text" }] },
     { name: "Skladova_karta", columns: [{ name: "C.Karty", fieldType: "text" }, { name: "DPH %", fieldType: "numeric" }] },
