@@ -4,7 +4,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { documentsApi } from "@/documents/api";
 import { filterDocumentsForRecord, type NormalizedRecordDocument } from "@/documents/lib/recordDocuments";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
-import { formatTemporal } from "@/shared/temporal/temporal";
+import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -113,7 +113,7 @@ export function RecordDocumentsPanel({
                   </Badge>
                 </div>
                 {doc.timestamp && (
-                  <p className="text-[11px] text-muted-foreground">{formatTemporal(doc.timestamp)}</p>
+                  <p className="text-[11px] text-muted-foreground">{formatLocalDateTime(doc.timestamp, "minute")}</p>
                 )}
                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                   <Button

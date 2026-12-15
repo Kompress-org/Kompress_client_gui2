@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Archive, CheckCircle2, FilePenLine, Search, SearchX, X } from "lucide-react";
 import { documentStatus, documentTitle, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import { translate as tr } from "@/i18n";
-import { formatTemporal } from "@/shared/temporal/temporal";
+import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -92,7 +92,7 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
                     </td>
                     <td className="truncate text-muted-foreground" title={source}>{source}</td>
                     <td><DocumentStatus document={doc} /></td>
-                    <td className="text-xs text-muted-foreground">{formatTemporal(doc.updated_at || doc.created_at)}</td>
+                    <td className="text-xs text-muted-foreground">{formatLocalDateTime(doc.updated_at || doc.created_at, "minute")}</td>
                   </tr>
                 );
               })}

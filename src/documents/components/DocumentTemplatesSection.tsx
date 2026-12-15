@@ -11,7 +11,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { CheckCircle2 } from "lucide-react";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
 import { TextPdfLayoutEditor } from "./TextPdfLayoutEditor";
-import { formatTemporal } from "@/shared/temporal/temporal";
+import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
@@ -457,7 +457,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
                 )}
                 {selectedCatalogueTemplate.createdAt && (
                   <span className="self-center text-muted-foreground">
-                    {formatTemporal(selectedCatalogueTemplate.createdAt)}
+                    {formatLocalDateTime(selectedCatalogueTemplate.createdAt, "minute")}
                   </span>
                 )}
               </div>

@@ -1,6 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { configureDateOrder, formatTemporal, parseTemporal, formatFieldValue, getDateOrder, isCanonicalDate, subscribeDateOrder } from "./temporal.ts";
+import { configureDateOrder, formatLocalDateTime, formatTemporal, parseTemporal, formatFieldValue, getDateOrder, isCanonicalDate, subscribeDateOrder } from "./temporal.ts";
+
+test("local timestamps respect date order and optional minute precision", () => {
+  const previous = getDateOrder();
+  const instant = new Date(2026, 11, 15, 20, 13, 59, 123).toISOString();
+  try {
+    configureDateOrder("day-month-year");
+    assert.equal(formatLocalDateTime(instant, "minute"), "15-12-2026 20:13");
+    assert.equal(formatLocalDateTime(instant), "15-12-2026 20:13:59");
+    configureDateOrder("year-month-day");
+    assert.equal(formatLocalDateTime(instant, "minute"), "2026-12-15 20:13");
+    assert.equal(formatLocalDateTime("", "minute"), "");
+  } finally { configureDateOrder(previous); }
+});
 
 test("both configured date orders round-trip dates and retain timestamp precision and offsets", () => {
   for (const order of ["day-month-year", "year-month-day"] as const) {

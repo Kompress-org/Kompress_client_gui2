@@ -40,11 +40,12 @@ export function formatFieldValue(value: string, dataType: string): string {
   return temporalInputType(dataType) ? formatTemporal(value) : value;
 }
 
-export function formatLocalDateTime(value: string | number): string {
+export function formatLocalDateTime(value: string | number, precision: "minute" | "second" = "second"): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return String(value);
   const pad = (part: number) => String(part).padStart(2, "0");
-  return formatTemporal(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`);
+  const seconds = precision === "second" ? `:${pad(date.getSeconds())}` : "";
+  return formatTemporal(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}${seconds}`);
 }
 
 export { isCanonicalDate } from "./temporalCalendar.ts";
