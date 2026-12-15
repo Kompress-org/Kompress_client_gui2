@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  documentActions,
+  documentRevisions,
   documentMatchesRecord,
   filterDocumentsForRecord,
   filterHistoryHitsForRecord,
@@ -55,4 +57,25 @@ test("filterHistoryHitsForRecord keeps only hits for the requested record ID", (
     { record_id: 42, version: 2 },
   ];
   assert.deepEqual(filterHistoryHitsForRecord(hits, "42").map((hit) => hit.version), [1, 2]);
+});
+
+test("document revisions keep issued numbers independent of saved and discarded drafts", () => {
+  const history = [
+    { document_version: 1, first_revision: 1, last_revision: 2, finalized: true },
+    { document_version: 2, first_revision: 5, last_revision: 6, finalized: false },
+  ];
+  assert.deepEqual(documentRevisions(history), [
+    { revision: 1, version: 1, draft: 1, finalized: false },
+    { revision: 2, version: 1, draft: 2, finalized: true },
+    { revision: 5, version: 2, draft: 1, finalized: false },
+    { revision: 6, version: 2, draft: 2, finalized: false },
+  ]);
+  assert.equal(documentActions(history, 1, false).output, false);
+  assert.deepEqual(documentActions(history, 2, false), { output: true, edit: false, discard: false, correct: false });
+  assert.equal(documentActions(history, 5, false).edit, false);
+  assert.deepEqual(documentActions(history, 6, false), { output: false, edit: true, discard: true, correct: false });
+  history[1].finalized = true;
+  assert.equal(documentActions(history, 6, false).correct, true);
+  assert.deepEqual(documentActions(history, 6, true), { output: true, edit: false, discard: false, correct: false });
+  assert.equal(documentActions([], 6, false).output, false);
 });
