@@ -14,7 +14,7 @@ import { companyIdentity, companyLabel, COMPANY_DIRECTORY_MODULE, CompanyDirecto
 import { translate as tr, translateError } from "@/i18n";
 import { keepInputFocusOnTouch } from "@/records/lib/pickerNavigation";
 
-function CompanyAttribution({ sources }: { sources: CompanySource[] }) {
+export function CompanyAttribution({ sources }: { sources: CompanySource[] }) {
   return <>{sources.map((source) => <span key={source}>
     {source === CompanySource.SlovakRpo ? <>{uiMessage("ui-message-830ed8e29e6b")} <a className="underline" href="https://rpo.minv.sk/" target="_blank" rel="noreferrer">rpo.minv.sk</a></>
       : source === CompanySource.CzechAres ? <>{uiMessage("ui-message-8f63d35f56fa")} <a className="underline" href="https://ares.gov.cz/" target="_blank" rel="noreferrer">ares.gov.cz</a></>

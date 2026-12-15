@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Search, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
+import { CompanyReview } from "@/records/components/CompanyReview";
+import type { CompanyUpdates } from "@/records/useCompanyUpdates";
 import { RecordEditor } from "@/records/RecordEditor";
 import { RecordSearch, type SearchMode, type SearchOpenKind } from "@/records/components/RecordSearch";
 import { RecordTabs } from "@/records/components/RecordTabs";
@@ -14,7 +16,7 @@ import "@/records/styles/mobile-record.css";
 type NarrowRequest = { key: string; filter: ActiveRecordFilter; sequence: number };
 
 /** The page stays mounted while the user is elsewhere; `routeActive` is false then and nothing on it reacts to keys. */
-export default function RecordPage({ routeActive = true }: { routeActive?: boolean }) {
+export default function RecordPage({ routeActive = true, companyUpdates }: { routeActive?: boolean; companyUpdates: CompanyUpdates }) {
   const ws = useWorkspace();
   const [searchParams, setSearchParams] = useSearchParams();
   const [openedRecord, setOpenedRecord] = useState<{ key: string; sequence: number } | null>(null);
@@ -23,7 +25,8 @@ export default function RecordPage({ routeActive = true }: { routeActive?: boole
   const handleFilterChange = useCallback((key: string, filter: ActiveRecordFilter | null) => {
     setBufferFilters((current) => current[key] === filter ? current : { ...current, [key]: filter });
   }, []);
-  const searchOpen = routeActive && searchParams.get("search") === "1";
+  const reviewing = routeActive && searchParams.get("registry") === "1";
+  const searchOpen = routeActive && !reviewing && searchParams.get("search") === "1";
   useKeymapModes(["form_search", "picker", "global"], searchOpen, { text: true });
   const searchModeParam = searchParams.get("search_mode");
   const requestedSearchMode: SearchMode | null = searchModeParam === "tables" || searchModeParam === "data" ? searchModeParam : null;
@@ -64,10 +67,10 @@ export default function RecordPage({ routeActive = true }: { routeActive?: boole
 
   const noBuffers = buffers.length === 0;
   useEffect(() => {
-    if (!routeActive || !noBuffers) return;
+    if (!routeActive || reviewing || !noBuffers) return;
     return registerActions({ picker_toggle: () => setSearchOpen(!searchOpen, "tables") });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeActive, noBuffers, searchOpen]);
+  }, [routeActive, reviewing, noBuffers, searchOpen]);
 
   function handleNarrow(filter: ActiveRecordFilter) {
     if (!activeBuffer) return;
@@ -77,7 +80,12 @@ export default function RecordPage({ routeActive = true }: { routeActive?: boole
 
   return (
     <div className="record-page">
-      {noBuffers && ws.buffersPending === 0 && (
+      {reviewing && <CompanyReview updates={companyUpdates} close={() => setSearchParams(current => {
+        const next = new URLSearchParams(current);
+        next.delete("registry");
+        return next;
+      }, { replace: true })} />}
+      {!reviewing && noBuffers && ws.buffersPending === 0 && (
         <div className="p-4">
           <Button data-record-search variant="outline" onClick={() => setSearchOpen(!searchOpen)} aria-expanded={searchOpen} aria-controls="record-search">
             <Search />
@@ -112,24 +120,34 @@ export default function RecordPage({ routeActive = true }: { routeActive?: boole
           activeFilter={activeBuffer ? bufferFilters[activeBuffer.key] ?? null : null}
         />
       </div>
-      <RecordTabs
-        routeActive={routeActive}
-        onOpenTablePicker={() => setSearchOpen(true, "tables")}
-        renderEditor={(buffer, isActive, onReady, tabSwitcher) => (
-          <RecordEditor
-            buffer={buffer}
-            isActive={isActive}
-            onReady={onReady}
-            tabSwitcher={tabSwitcher}
-            searchOpen={searchOpen}
-            openedRecord={openedRecord}
-            narrowRequest={narrowRequest}
-            onFilterChange={handleFilterChange}
-            onFind={() => setSearchOpen(!searchOpen, "data")}
-            onFindTables={() => setSearchOpen(!searchOpen, "tables")}
-          />
-        )}
-      />
+      <div className={reviewing ? "hidden" : "contents"}>
+        <RecordTabs
+          routeActive={routeActive && !reviewing}
+          onOpenTablePicker={() => setSearchOpen(true, "tables")}
+          renderEditor={(buffer, isActive, onReady, tabSwitcher) => (
+            <RecordEditor
+              buffer={buffer}
+              isActive={isActive}
+              onReady={onReady}
+              tabSwitcher={tabSwitcher}
+              searchOpen={searchOpen}
+              openedRecord={openedRecord}
+              narrowRequest={narrowRequest}
+              onFilterChange={handleFilterChange}
+              onFind={() => setSearchOpen(!searchOpen, "data")}
+              onFindTables={() => setSearchOpen(!searchOpen, "tables")}
+              onReviewCompanies={() => {
+                companyUpdates.refresh();
+                setSearchParams(current => {
+                  const next = new URLSearchParams(current);
+                  next.set("registry", "1");
+                  return next;
+                });
+              }}
+            />
+          )}
+        />
+      </div>
     </div>
   );
 }

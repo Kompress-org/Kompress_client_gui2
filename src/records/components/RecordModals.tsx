@@ -13,6 +13,43 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { uiText } from "@/shared/utils/uiText";
 
+export function RecordValueComparison({ values }: { values: { column: string; saved: string; latest: string }[] }) {
+  return <>
+    {/* Phones list the saved and latest values under each other instead of side by side. */}
+    <dl className="space-y-2 text-sm md:hidden">
+      {values.map((value) => (
+        <div key={value.column} className="min-w-0 space-y-1 border-t pt-2">
+          <dt className="font-medium [overflow-wrap:anywhere]">{value.column}</dt>
+          <dd className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5">
+            <span className="text-muted-foreground">{tr("record-link-saved")}</span>
+            <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{value.saved || "—"}</span>
+            <span className="text-muted-foreground">{tr("record-link-latest")}</span>
+            <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{value.latest || "—"}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+    <Table className="max-md:hidden">
+      <TableHeader>
+        <TableRow>
+          <TableHead>{tr("td-column-name")}</TableHead>
+          <TableHead>{tr("record-link-saved")}</TableHead>
+          <TableHead>{tr("record-link-latest")}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {values.map((value) => (
+          <TableRow key={value.column}>
+            <TableHead scope="row">{value.column}</TableHead>
+            <TableCell className="whitespace-pre-wrap">{value.saved || "—"}</TableCell>
+            <TableCell className="whitespace-pre-wrap">{value.latest || "—"}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  </>;
+}
+
 export type RecordModalsProps = {
   isActive: boolean;
   isPhone: boolean;
@@ -113,38 +150,7 @@ export function RecordModals({
                   </Button>
                 </div>
                 <p className={uiText.hint}>{tr("record-link-snapshot-hint")}</p>
-                {/* Phones list the saved and latest values under each other instead of side by side. */}
-                <dl className="space-y-2 text-sm md:hidden">
-                  {link.values.map((value) => (
-                    <div key={value.column} className="min-w-0 space-y-1 border-t pt-2">
-                      <dt className="font-medium [overflow-wrap:anywhere]">{value.column}</dt>
-                      <dd className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5">
-                        <span className="text-muted-foreground">{tr("record-link-saved")}</span>
-                        <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{value.saved || "—"}</span>
-                        <span className="text-muted-foreground">{tr("record-link-latest")}</span>
-                        <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{value.latest || "—"}</span>
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-                <Table className="max-md:hidden">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{tr("td-column-name")}</TableHead>
-                      <TableHead>{tr("record-link-saved")}</TableHead>
-                      <TableHead>{tr("record-link-latest")}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {link.values.map((value) => (
-                      <TableRow key={value.column}>
-                        <TableHead scope="row">{value.column}</TableHead>
-                        <TableCell className="whitespace-pre-wrap">{value.saved || "—"}</TableCell>
-                        <TableCell className="whitespace-pre-wrap">{value.latest || "—"}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <RecordValueComparison values={link.values} />
               </section>
             ))}
           </div>

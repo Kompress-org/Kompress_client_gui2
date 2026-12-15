@@ -482,6 +482,109 @@ pub async fn select_company(
     )
 }
 
+fn registry_client(state: &AppState) -> Result<(
+    common::proto::kompress::companies::companies_client::CompaniesClient<tonic::transport::Channel>,
+    Option<String>,
+), String> {
+    let guard = crate::state::lock_state(&state.grpc, "connection")?;
+    let client = guard.as_ref().ok_or("not connected")?;
+    Ok((
+        common::proto::kompress::companies::companies_client::CompaniesClient::new(client.channel.clone()),
+        client.auth_token.clone(),
+    ))
+}
+
+#[tauri::command]
+pub async fn watch_company_updates(
+    state: State<'_, AppState>,
+    events: tauri::ipc::Channel<Option<common::proto::kompress::companies::CompanyUpdateSummary>>,
+) -> Result<u32, String> {
+    use common::proto::kompress::companies::WatchCompanyUpdatesRequest;
+    use crate::commands::command_error;
+    let (mut client, token) = registry_client(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), WatchCompanyUpdatesRequest {})
+        .map_err(command_error)?;
+    let mut stream = client.watch_company_updates(request).await.map_err(command_error)?.into_inner();
+    let id = events.id();
+    let mut streams = crate::state::lock_state(&state.company_streams, "company streams")?;
+    streams.retain(|_, task| !task.is_finished());
+    streams.insert(id, tokio::spawn(async move {
+        while let Ok(Some(summary)) = stream.message().await {
+            if events.send(Some(summary)).is_err() {
+                return;
+            }
+        }
+        let _ = events.send(None);
+    }));
+    Ok(id)
+}
+
+#[tauri::command]
+pub fn stop_company_updates(state: State<'_, AppState>, id: u32) -> Result<(), String> {
+    if let Some(task) = crate::state::lock_state(&state.company_streams, "company streams")?.remove(&id) {
+        task.abort();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn list_company_updates(
+    state: State<'_, AppState>,
+    target: common::proto::kompress::companies::CompanyLinkTarget,
+    after_row_id: String,
+) -> Result<serde_json::Value, String> {
+    use common::proto::kompress::companies::ListCompanyUpdatesRequest;
+    use crate::commands::command_error;
+    let (mut client, token) = registry_client(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), ListCompanyUpdatesRequest {
+        target: Some(target),
+        after_row_id: after_row_id.parse().map_err(command_error)?,
+        page_size: 50,
+    }).map_err(command_error)?;
+    let page = client.list_company_updates(request).await.map_err(command_error)?.into_inner();
+    let mut updates = Vec::with_capacity(page.updates.len());
+    for update in page.updates {
+        // Keep the entire approval token opaque so JS never rounds 64-bit IDs or revisions.
+        let proposal = update.proposal.as_ref().map(serde_json::to_string).transpose().map_err(command_error)?;
+        updates.push(serde_json::json!({
+            "rowId": update.row_id.to_string(), "source": update.key.ok_or("Missing company identity")?.source,
+            "outcome": update.outcome, "current": update.current.ok_or("Missing company details")?,
+            "proposed": update.proposed, "changedFields": update.changed_fields, "proposal": proposal,
+        }));
+    }
+    Ok(serde_json::json!({ "updates": updates, "next": page.next_after_row_id.to_string() }))
+}
+
+#[derive(serde::Deserialize)]
+pub struct RegistryApproval {
+    proposal: String,
+    expected_affected_profiles: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn apply_company_updates(
+    state: State<'_, AppState>,
+    target: common::proto::kompress::companies::CompanyLinkTarget,
+    approvals: Vec<RegistryApproval>,
+) -> Result<Vec<serde_json::Value>, String> {
+    use common::proto::kompress::companies::{ApplyCompanyUpdatesRequest, CompanyUpdateApproval};
+    use crate::commands::command_error;
+    let (mut client, token) = registry_client(&state)?;
+    let approvals = approvals.into_iter().map(|approval| {
+        Ok(CompanyUpdateApproval {
+            proposal: Some(serde_json::from_str(&approval.proposal).map_err(command_error)?),
+            expected_affected_profiles: approval.expected_affected_profiles,
+        })
+    }).collect::<Result<Vec<_>, String>>()?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), ApplyCompanyUpdatesRequest {
+        target: Some(target), approvals,
+    }).map_err(command_error)?;
+    let response = client.apply_company_updates(request).await.map_err(command_error)?.into_inner();
+    Ok(response.results.into_iter().map(|result| serde_json::json!({
+        "rowId": result.row_id.to_string(), "outcome": result.outcome, "error": result.error_message,
+    })).collect())
+}
+
 #[cfg(test)]
 mod filter_tests {
     use super::*;
