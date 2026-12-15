@@ -30,8 +30,28 @@ fn parse_document_change_kind(value: i32) -> Result<DocumentDataChangeKind, Stri
 
 #[derive(serde::Deserialize)]
 pub struct InvoiceDocumentSource {
+    profile_name: String,
     table_name: String,
+    table_def_id: String,
     record_id: String,
+}
+
+fn positive_id(value: &str) -> Result<i64, String> {
+    value.trim().parse::<i64>().ok().filter(|id| *id > 0)
+        .ok_or_else(|| format!("Invalid document source or template ID: {value}"))
+}
+
+impl TryFrom<InvoiceDocumentSource> for common::proto::kompress::document_data::SourceRecord {
+    type Error = String;
+
+    fn try_from(source: InvoiceDocumentSource) -> Result<Self, String> {
+        Ok(Self {
+            profile_name: source.profile_name,
+            table_name: source.table_name,
+            table_def_id: positive_id(&source.table_def_id)?,
+            record_id: positive_id(&source.record_id)?,
+        })
+    }
 }
 
 fn document_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
@@ -172,33 +192,13 @@ pub async fn register_invoice_template(
 }
 
 #[tauri::command]
-pub async fn generate_invoice_document(
+pub async fn prepare_invoice_document(
     state: State<'_, AppState>,
     profile_name: String,
-    table_name: String,
-    record_id: String,
     template_name: String,
     expected_template_version_id: String,
-    data_json: String,
-    additional_sources: Vec<InvoiceDocumentSource>,
+    record_id: String,
 ) -> Result<serde_json::Value, String> {
-    let record_id = record_id
-        .trim()
-        .parse::<i64>()
-        .map_err(|_| format!("Invalid record ID: {record_id}"))?;
-    if record_id <= 0 {
-        return Err("Record ID must be greater than zero".into());
-    }
-    let expected_template_version_id =
-        expected_template_version_id
-            .trim()
-            .parse::<i64>()
-            .map_err(|_| {
-                format!("Invalid expected template version ID: {expected_template_version_id}")
-            })?;
-    if expected_template_version_id <= 0 {
-        return Err("Expected template version ID must be greater than zero".into());
-    }
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -207,50 +207,37 @@ pub async fn generate_invoice_document(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let details = client
-        .get_profile_details(profile_name.clone())
-        .await
-        .map_err(crate::commands::command_error)?;
-    let table_ids = details
-        .tables
-        .into_iter()
-        .map(|table| (table.name, (table.id, table.profile_name)))
-        .collect::<std::collections::HashMap<_, _>>();
-    let (table_def_id, source_profile) = table_ids
-        .get(&table_name)
-        .cloned()
-        .ok_or_else(|| format!("Table '{profile_name}.{table_name}' was not found"))?;
-    let mut source_records = vec![common::proto::kompress::document_data::SourceRecord {
-        profile_name: source_profile,
-        table_name: table_name.clone(),
-        table_def_id,
-        record_id,
-    }];
-    let mut seen = std::collections::HashSet::from([(table_name.clone(), record_id)]);
-    for source in additional_sources {
-        let source_id = source.record_id.trim().parse::<i64>().map_err(|_| {
-            format!(
-                "Invalid record ID for table '{}': {}",
-                source.table_name, source.record_id
-            )
-        })?;
-        if source_id <= 0 || !seen.insert((source.table_name.clone(), source_id)) {
-            continue;
-        }
-        let (source_table_id, source_profile) =
-            table_ids.get(&source.table_name).cloned().ok_or_else(|| {
-                format!(
-                    "Table '{}.{}' was not found",
-                    profile_name, source.table_name
-                )
-            })?;
-        source_records.push(common::proto::kompress::document_data::SourceRecord {
-            profile_name: source_profile,
-            table_name: source.table_name,
-            table_def_id: source_table_id,
-            record_id: source_id,
-        });
-    }
+    let request = common::proto::kompress::document_data::PrepareDocumentRequest {
+        profile_name,
+        template_name,
+        expected_template_version_id: positive_id(&expected_template_version_id)?,
+        record_id: positive_id(&record_id)?,
+    };
+    let prepared = client.prepare_document(request).await.map_err(crate::commands::command_error)?;
+    document_json(prepared)
+}
+
+#[tauri::command]
+pub async fn generate_invoice_document(
+    state: State<'_, AppState>,
+    profile_name: String,
+    template_name: String,
+    expected_template_version_id: String,
+    data_json: String,
+    source_records: Vec<InvoiceDocumentSource>,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let source_records = source_records.into_iter()
+        .map(common::proto::kompress::document_data::SourceRecord::try_from)
+        .collect::<Result<Vec<_>, _>>()?;
+    let expected_template_version_id = positive_id(&expected_template_version_id)?;
     let request = common::proto::kompress::document_data::SaveDocumentRequest {
         profile_name,
         source_records,
@@ -451,4 +438,31 @@ pub async fn update_document(
         .await
         .map_err(crate::commands::command_error)?;
     document_json(resp)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use common::proto::kompress::document_data::{PrepareDocumentResponse, SourceRecord};
+
+    #[test]
+    fn prepared_sources_keep_global_ownership_and_exact_ids_when_saved() {
+        let source = SourceRecord {
+            profile_name: "global".into(),
+            table_name: "adresar".into(),
+            table_def_id: 9_007_199_254_740_993,
+            record_id: i64::MAX,
+        };
+        let response = document_json(PrepareDocumentResponse {
+            source_records: vec![source.clone()],
+            ..Default::default()
+        }).unwrap();
+        let mut wire = response["source_records"][0].clone();
+        assert_eq!(wire["record_id"], i64::MAX.to_string());
+        let decoded: InvoiceDocumentSource = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(SourceRecord::try_from(decoded).unwrap(), source);
+        wire["record_id"] = serde_json::json!("0");
+        let invalid: InvoiceDocumentSource = serde_json::from_value(wire).unwrap();
+        assert!(SourceRecord::try_from(invalid).is_err());
+    }
 }

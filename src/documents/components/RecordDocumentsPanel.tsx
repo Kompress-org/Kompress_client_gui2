@@ -5,12 +5,10 @@ import { Archive, ExternalLink, Eye, FileDown, FileText, Printer, RefreshCw } fr
 import { toast } from "sonner";
 import { translate as tr, translateError } from "@/i18n";
 import { documentsApi, type InvoiceTemplateFormat } from "@/documents/api";
-import { invoiceCollectionParentColumn, invoiceCollectionScopes, projectInvoiceTemplateData, rowFromSearchHit } from "@/documents/lib/invoiceHydration";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
 import { filterDocumentsForRecord, type NormalizedRecordDocument } from "@/documents/lib/recordDocuments";
 import { EntryKind, legalArchiveApi, type Entry } from "@/modules/legal_archive/api";
-import { recordsApi } from "@/records/api";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Placeholder } from "@/shared/layout/Placeholder";
 import { formatTemporal } from "@/shared/temporal/temporal";
@@ -19,11 +17,8 @@ import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { moneyIn } from "@/shared/utils/money";
 import { canonicalTableName } from "@/tables/lib/tableNames";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-
-type InvoiceSource = { table_name: string; record_id: string };
 
 type PreviewPayload = {
   documentId: string;
@@ -36,12 +31,6 @@ type PreviewPayload = {
   rendererVersion: string;
   archived: boolean;
 };
-
-function recordDataFromResponse(response: any): Record<string, unknown> | null {
-  const row = response?.row ?? response?.data ?? response;
-  const data = row?.data ?? row;
-  return data && typeof data === "object" && !Array.isArray(data) ? data : null;
-}
 
 const archiveKey = (documentId: unknown, version: unknown) => `${documentId}:${version}`;
 
@@ -77,6 +66,7 @@ export function RecordDocumentsPanel({
   const docsRequest = useRef(0);
   const templatesRequest = useRef(0);
   const previewRequest = useRef(0);
+  const generationRequest = useRef(0);
 
   const compatibleTemplates = useMemo(
     () => templates.filter((template) => canonicalTableName(template.inputTableName) === canonicalTableName(table)),
@@ -171,7 +161,7 @@ export function RecordDocumentsPanel({
     clearPreview();
     setPreviewOpen(false);
     void loadDocuments();
-    return () => { docsRequest.current += 1; };
+    return () => { docsRequest.current += 1; generationRequest.current += 1; };
   }, [clearPreview, loadDocuments]);
 
   useEffect(() => {
@@ -244,125 +234,37 @@ export function RecordDocumentsPanel({
 
   async function generateAndPreview() {
     if (!selectedTemplate || !recordId || !session?.isCurrent()) return;
+    const request = ++generationRequest.current;
     setGenerating(true);
     setActionError("");
     clearPreview();
     try {
       if (!selectedTemplate.templateVersionId) throw new Error(tr("print-invoice-template-version-missing"));
-      const [response, details] = await Promise.all([
-        recordsApi.getRecord(profile, table, recordId),
-        session.profileDetails(profile).fetch(),
-      ]);
-      if (!session.isCurrent()) return;
-      const data = recordDataFromResponse(response);
-      if (!data) throw new Error(tr("print-invoice-record-malformed"));
-      const actualId = String(data.id ?? response?.row?.id ?? recordId);
-      const tableDetails = new Map<string, any>((details?.tables ?? []).map((detail: any) => [canonicalTableName(String(detail.name)), detail]));
-      const rawCache = new Map<string, Promise<Record<string, unknown> | null>>();
-      const sources = new Map<string, InvoiceSource>();
-
-      const loadRaw = (targetTable: string, targetId: string) => {
-        const key = `${targetTable}:${targetId}`;
-        const existing = rawCache.get(key);
-        if (existing) return existing;
-        const pending = recordsApi.getRecord(profile, targetTable, targetId)
-          .then(recordDataFromResponse)
-          .catch(() => null);
-        rawCache.set(key, pending);
-        return pending;
-      };
-
-      const hydrateLinks = async (
-        row: Record<string, unknown>,
-        rowTable: string,
-        ignoredTarget: string | null,
-        depth: number,
-        ancestry: ReadonlySet<string>,
-      ): Promise<Record<string, unknown>> => {
-        const hydrated = { ...row };
-        const definition = tableDetails.get(canonicalTableName(rowTable));
-        const columns: any[] = definition?.columns ?? [];
-        for (const column of columns) {
-          const fieldType = String(column?.field_type ?? column?.fieldType ?? "");
-          if (fieldType.toLowerCase() === "money") {
-            const amount = row[column.name];
-            if (amount == null || amount === "") { hydrated[column.name] = null; continue; }
-            const currency = String(column.currency ?? "");
-            if (typeof amount !== "string" || !/^[A-Z]{3}$/.test(currency)) throw new Error(`Invalid money value or currency for ${rowTable}.${column.name}`);
-            hydrated[column.name] = moneyIn(amount, currency);
-            continue;
-          }
-          const link: string | undefined = column.link_target ?? undefined;
-          if (!link) continue;
-          if (ignoredTarget && canonicalTableName(link) === canonicalTableName(ignoredTarget)) { delete hydrated[column.name]; continue; }
-          const linkedId = String(row[column.name] ?? "").trim();
-          if (!linkedId || linkedId === "0" || depth >= 4) continue;
-          const key = `${link}:${linkedId}`;
-          if (ancestry.has(key)) continue;
-          const linked = await loadRaw(link, linkedId);
-          if (!linked) continue;
-          sources.set(key, { table_name: link, record_id: linkedId });
-          hydrated[column.name] = await hydrateLinks(linked, link, null, depth + 1, new Set([...ancestry, key]));
-        }
-        return hydrated;
-      };
-
-      const root = await hydrateLinks(data, table, null, 0, new Set([`${table}:${actualId}`]));
-      const scopes = invoiceCollectionScopes(selectedTemplate.sourceCode, table);
-      const rowsByScope = new Map<string, Array<Record<string, unknown>>>();
-      for (const scope of scopes) {
-        const childTable = tableDetails.get(canonicalTableName(scope.tableName));
-        if (!childTable) continue;
-        const childTableName = String(childTable.name);
-        const parentColumn = invoiceCollectionParentColumn(childTable, scope.parentTableName);
-        if (!parentColumn) continue;
-        const parents = scope.parentCollectionPath ? rowsByScope.get(scope.parentCollectionPath) ?? [] : [root];
-        const scopeRows: Array<Record<string, unknown>> = [];
-        for (const parent of parents) {
-          const parentId = String(parent.id ?? "").trim();
-          if (!parentId) continue;
-          try {
-            const result: any = await recordsApi.searchTableByColumn(profile, childTableName, parentColumn, parentId, 501);
-            const hits: any[] = result?.hits ?? [];
-            const children = (await Promise.all(hits.slice(0, 500).map(async (hit) => {
-              const childId = String(hit.id ?? rowFromSearchHit(hit)?.id ?? "").trim();
-              if (!childId) return null;
-              const child = await loadRaw(childTableName, childId);
-              if (!child) return null;
-              sources.set(`${childTableName}:${childId}`, { table_name: childTableName, record_id: childId });
-              return hydrateLinks(child, childTableName, scope.parentTableName, 0, new Set([`${childTableName}:${childId}`]));
-            }))).filter((child): child is Record<string, unknown> => child !== null);
-            parent[scope.collectionKey] = children;
-            scopeRows.push(...children);
-          } catch {}
-        }
-        rowsByScope.set(scope.collectionPath, scopeRows);
-      }
-
-      const projected = projectInvoiceTemplateData(root, selectedTemplate.fieldBindings);
-      const dataJson = JSON.stringify(projected);
+      const prepared = await documentsApi.prepareInvoiceDocument(
+        profile, selectedTemplate.templateName, selectedTemplate.templateVersionId, recordId,
+      );
+      if (!session.isCurrent() || request !== generationRequest.current) return;
+      const dataJson = prepared.data_json;
 
       let previewText = "";
-      let pdfBytes: Uint8Array | null = null;
-      let pdfUrl = "";
+      let pdfBytes: Uint8Array<ArrayBuffer> | null = null;
       if (selectedTemplate.format === "text") {
         previewText = await documentsApi.renderTextInvoice(selectedTemplate.sourceCode, dataJson);
       } else {
         const rendered = await documentsApi.renderInvoicePdf(selectedTemplate.sourceCode, dataJson);
-        const bytes = Uint8Array.from(rendered.pdf);
-        pdfBytes = bytes;
-        pdfUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+        pdfBytes = Uint8Array.from(rendered.pdf);
       }
 
-      const generatedRes: any = await documentsApi.generateInvoiceDocument(
+      if (!session.isCurrent() || request !== generationRequest.current) return;
+      const generatedRes = await documentsApi.generateInvoiceDocument(
         profile,
-        table,
-        actualId,
         selectedTemplate.templateName,
         selectedTemplate.templateVersionId,
         dataJson,
-        [...sources.values()],
+        prepared.source_records,
       );
+      if (!session.isCurrent() || request !== generationRequest.current) return;
+      const pdfUrl = pdfBytes ? URL.createObjectURL(new Blob([pdfBytes], { type: "application/pdf" })) : "";
       const documentId = String(generatedRes?.document_id ?? generatedRes?.documentId ?? "");
       const version = Number(generatedRes?.version_number ?? generatedRes?.versionNumber ?? 1) || 1;
       setPreview({
@@ -380,7 +282,7 @@ export function RecordDocumentsPanel({
       toast.success(tr("print-invoice-generated", { documentId: documentId || "?", version: String(version) }));
       await loadDocuments();
     } catch (cause) {
-      setActionError(translateError(cause));
+      if (request === generationRequest.current) setActionError(translateError(cause));
     } finally {
       setGenerating(false);
     }

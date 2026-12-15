@@ -3,8 +3,7 @@ import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layou
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { documentsApi } from "@/documents/api";
-import { recordsApi } from "@/records/api";
+import { documentsApi, type PreparedInvoice } from "@/documents/api";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
 import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
@@ -18,30 +17,18 @@ import { Alert, AlertDescription, AlertTitle } from "@/shared/ui/alert";
 import { Badge } from "@/shared/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Separator } from "@/shared/ui/separator";
-import { Checkbox } from "@/shared/ui/checkbox";
 import { save } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { Archive, Download, Eye, FileCheck2, FileDown, FileJson, Printer } from "lucide-react";
-import { invoiceCollectionParentColumn, invoiceCollectionScopes, projectInvoiceTemplateData, rowFromSearchHit } from "@/documents/lib/invoiceHydration";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
-import { moneyIn } from "@/shared/utils/money";
 import { canonicalTableName } from "@/tables/lib/tableNames";
 import { InvoiceDataReview } from "@/documents/components/InvoiceDataReview";
 import { Hint } from "@/shared/ui/hint";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
-
-type InvoiceSource = { table_name: string; record_id: string };
-type HydrationSummary = { collections: number; linkedRecords: number; sourceRecords: number; warnings: string[] };
-
-function recordDataFromResponse(response: any): Record<string, unknown> | null {
-  const row = response?.row ?? response?.data ?? response;
-  const data = row?.data ?? row;
-  return data && typeof data === "object" && !Array.isArray(data) ? data : null;
-}
 
 export default function PrintPage() {
   const ws = useWorkspace();
@@ -66,9 +53,8 @@ export default function PrintPage() {
   const [loadedRecordId, setLoadedRecordId] = useState("");
   const [loadedTemplateName, setLoadedTemplateName] = useState("");
   const [loadedTemplateVersion, setLoadedTemplateVersion] = useState<number | null>(null);
-  const [additionalSources, setAdditionalSources] = useState<InvoiceSource[]>([]);
-  const [hydrationSummary, setHydrationSummary] = useState<HydrationSummary | null>(null);
-  const [warningsAcknowledged, setWarningsAcknowledged] = useState(false);
+  const [prepared, setPrepared] = useState<PreparedInvoice | null>(null);
+  const preparationRequest = useRef(0);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [generatedDocumentId, setGeneratedDocumentId] = useState("");
@@ -171,9 +157,9 @@ export default function PrintPage() {
     setLoadedRecordId("");
     setLoadedTemplateName("");
     setLoadedTemplateVersion(null);
-    setAdditionalSources([]);
-    setHydrationSummary(null);
-    setWarningsAcknowledged(false);
+    preparationRequest.current += 1;
+    setLoadingRecord(false);
+    setPrepared(null);
     clearPdfPreview();
     setSuccess("");
     setGeneratedDocumentId("");
@@ -219,150 +205,35 @@ export default function PrintPage() {
     if (!profile || !table || !normalizedId) { setError(tr("print-invoice-record-required")); return; }
     if (!await confirmDiscardUnsavedChanges(invoiceJson !== savedInvoiceJson)) return;
     if (!session?.isCurrent()) return;
-    setLoadingRecord(true); setError(""); setSuccess("");
-    setGeneratedDocumentId("");
-    setWarningsAcknowledged(false);
+    resetLoadedInvoice(normalizedId);
+    const request = preparationRequest.current;
+    setLoadingRecord(true);
+    setError("");
     try {
       if (!selectedTemplate) throw new Error(tr("print-invoice-template-required"));
-      const [response, details] = await Promise.all([
-        recordsApi.getRecord(profile, table, normalizedId),
-        session.profileDetails(profile).fetch(),
-      ]);
-      if (!session.isCurrent()) return;
-      const data = recordDataFromResponse(response);
-      if (!data) throw new Error(tr("print-invoice-record-malformed"));
-      const actualId = String(data.id ?? response?.row?.id ?? normalizedId);
-      const tableDetails = new Map<string, any>((details?.tables ?? []).map((detail: any) => [canonicalTableName(String(detail.name)), detail]));
-      const rawCache = new Map<string, Promise<Record<string, unknown> | null>>();
-      const sources = new Map<string, InvoiceSource>();
-      const warnings: string[] = [];
-      let linkedRecords = 0;
-
-      const loadRaw = (targetTable: string, targetId: string) => {
-        if (!session.isCurrent()) return Promise.resolve(null);
-        const key = `${targetTable}:${targetId}`;
-        const existing = rawCache.get(key);
-        if (existing) return existing;
-        const pending = recordsApi.getRecord(profile, targetTable, targetId)
-          .then(recordDataFromResponse)
-          .catch((cause: any) => {
-            warnings.push(tr("print-invoice-linked-load-failed", { table: targetTable, id: targetId, error: translateError(cause) }));
-            return null;
-          });
-        rawCache.set(key, pending);
-        return pending;
-      };
-
-      const hydrateLinks = async (
-        row: Record<string, unknown>,
-        rowTable: string,
-        ignoredTarget: string | null,
-        depth: number,
-        ancestry: ReadonlySet<string>,
-      ): Promise<Record<string, unknown>> => {
-        const hydrated = { ...row };
-        const definition = tableDetails.get(canonicalTableName(rowTable));
-        const columns: any[] = definition?.columns ?? [];
-        for (const column of columns) {
-          const fieldType = String(column?.field_type ?? column?.fieldType ?? "");
-          if (fieldType.toLowerCase() === "money") {
-            const amount = row[column.name];
-            if (amount == null || amount === "") { hydrated[column.name] = null; continue; }
-            const currency = String(column.currency ?? "");
-            if (typeof amount !== "string" || !/^[A-Z]{3}$/.test(currency)) throw new Error(`Invalid money value or currency for ${rowTable}.${column.name}`);
-            hydrated[column.name] = moneyIn(amount, currency);
-            continue;
-          }
-          const link: string | undefined = column.link_target ?? undefined;
-          if (!link) continue;
-          if (ignoredTarget && canonicalTableName(link) === canonicalTableName(ignoredTarget)) { delete hydrated[column.name]; continue; }
-          const linkedId = String(row[column.name] ?? "").trim();
-          if (!linkedId || linkedId === "0" || depth >= 4) continue;
-          const key = `${link}:${linkedId}`;
-          if (ancestry.has(key)) continue;
-          const linked = await loadRaw(link, linkedId);
-          if (!linked) continue;
-          linkedRecords += 1;
-          sources.set(key, { table_name: link, record_id: linkedId });
-          hydrated[column.name] = await hydrateLinks(linked, link, null, depth + 1, new Set([...ancestry, key]));
-        }
-        return hydrated;
-      };
-
-      const root = await hydrateLinks(data, table, null, 0, new Set([`${table}:${actualId}`]));
-      const scopes = invoiceCollectionScopes(selectedTemplate.sourceCode, table);
-      const rowsByScope = new Map<string, Array<Record<string, unknown>>>();
-      let collectionRows = 0;
-      for (const scope of scopes) {
-        const childTable = tableDetails.get(canonicalTableName(scope.tableName));
-        if (!childTable) {
-          warnings.push(tr("print-invoice-child-table-missing", { table: scope.tableName }));
-          continue;
-        }
-        const childTableName = String(childTable.name);
-        const parentColumn = invoiceCollectionParentColumn(childTable, scope.parentTableName);
-        if (!parentColumn) {
-          warnings.push(tr("print-invoice-child-load-failed", { table: scope.tableName, error: `Required link to ${scope.parentTableName} is missing or ambiguous` }));
-          continue;
-        }
-        const parents = scope.parentCollectionPath ? rowsByScope.get(scope.parentCollectionPath) ?? [] : [root];
-        const scopeRows: Array<Record<string, unknown>> = [];
-        for (const parent of parents) {
-          if (!session.isCurrent()) return;
-          const parentId = String(parent.id ?? "").trim();
-          if (!parentId) continue;
-          try {
-            const result: any = await recordsApi.searchTableByColumn(profile, childTableName, parentColumn, parentId, 501);
-            const hits: any[] = result?.hits ?? [];
-            const total = Number(result?.total_count ?? result?.totalCount ?? hits.length);
-            if (total > 500) warnings.push(tr("print-invoice-child-limit", { table: scope.tableName, count: String(total) }));
-            const children = (await Promise.all(hits.slice(0, 500).map(async (hit) => {
-              const childId = String(hit.id ?? rowFromSearchHit(hit)?.id ?? "").trim();
-              if (!childId) return null;
-              const child = await loadRaw(childTableName, childId);
-              if (!child) return null;
-              sources.set(`${childTableName}:${childId}`, { table_name: childTableName, record_id: childId });
-              return hydrateLinks(child, childTableName, scope.parentTableName, 0, new Set([`${childTableName}:${childId}`]));
-            }))).filter((child): child is Record<string, unknown> => child !== null);
-            parent[scope.collectionKey] = children;
-            scopeRows.push(...children);
-            collectionRows += children.length;
-          } catch (cause: any) {
-            warnings.push(tr("print-invoice-child-load-failed", { table: scope.tableName, error: translateError(cause) }));
-          }
-        }
-        rowsByScope.set(scope.collectionPath, scopeRows);
-      }
-      if (!session.isCurrent()) return;
-      const hydratedJson = JSON.stringify(projectInvoiceTemplateData(root, selectedTemplate.fieldBindings), null, 2);
-      setInvoiceJson(hydratedJson);
-      setSavedInvoiceJson(hydratedJson);
-      clearPdfPreview();
-      setAdditionalSources([...sources.values()]);
-      setHydrationSummary({ collections: collectionRows, linkedRecords, sourceRecords: sources.size + 1, warnings });
-      setLoadedRecordId(actualId);
+      if (!selectedTemplate.templateVersionId) throw new Error(tr("print-invoice-template-version-missing"));
+      const result = await documentsApi.prepareInvoiceDocument(
+        profile, selectedTemplate.templateName, selectedTemplate.templateVersionId, normalizedId,
+      );
+      if (!session.isCurrent() || request !== preparationRequest.current) return;
+      const json = JSON.stringify(JSON.parse(result.data_json), null, 2);
+      setInvoiceJson(json);
+      setSavedInvoiceJson(json);
+      setPrepared(result);
+      setLoadedRecordId(normalizedId);
       setLoadedTemplateName(selectedTemplate.templateName);
       setLoadedTemplateVersion(selectedTemplate.version);
-      setRecordId(actualId);
-    } catch (cause: any) {
-      if (!session.isCurrent()) return;
-      setLoadedRecordId("");
-      setLoadedTemplateName("");
-      setLoadedTemplateVersion(null);
-      setInvoiceJson("");
-      setSavedInvoiceJson("");
-      clearPdfPreview();
-      setAdditionalSources([]);
-      setHydrationSummary(null);
-      setError(translateError(cause));
-    } finally { setLoadingRecord(false); }
+    } catch (cause) {
+      if (session.isCurrent() && request === preparationRequest.current) setError(translateError(cause));
+    } finally {
+      if (request === preparationRequest.current) setLoadingRecord(false);
+    }
   }
 
   async function generateInvoice() {
     if (!profile || !table || !selectedTemplate) { setError(tr("print-invoice-template-required")); return; }
-    if (!loadedRecordId || loadedRecordId !== recordId.trim()) { setError(tr("print-invoice-load-record-first")); return; }
+    if (!prepared || !loadedRecordId || loadedRecordId !== recordId.trim()) { setError(tr("print-invoice-load-record-first")); return; }
     if (loadedTemplateName !== selectedTemplate.templateName || loadedTemplateVersion !== selectedTemplate.version) { setError(tr("print-invoice-template-changed")); return; }
-    if (hydrationSummary?.warnings.length && !warningsAcknowledged) { setError(tr("print-invoice-warnings-required")); return; }
     let data: unknown;
     try {
       data = JSON.parse(invoiceJson);
@@ -373,7 +244,9 @@ export default function PrintPage() {
     try {
       await compilePdf(JSON.stringify(data));
       if (!selectedTemplate.templateVersionId) throw new Error(tr("print-invoice-template-version-missing"));
-      const response: any = await documentsApi.generateInvoiceDocument(profile, table, loadedRecordId, selectedTemplate.templateName, selectedTemplate.templateVersionId, JSON.stringify(data), additionalSources);
+      const response = await documentsApi.generateInvoiceDocument(
+        profile, selectedTemplate.templateName, selectedTemplate.templateVersionId, JSON.stringify(data), prepared.source_records,
+      );
       const documentId = response?.document_id ?? response?.documentId;
       const version = response?.version_number ?? response?.versionNumber;
       setSuccess(tr("print-invoice-generated", { documentId: String(documentId ?? "?"), version: String(version ?? 1) }));
@@ -457,15 +330,14 @@ export default function PrintPage() {
     } catch (cause: any) { setError(translateError(cause)); }
   }
 
-  const hasUnacknowledgedWarnings = !!hydrationSummary?.warnings.length && !warningsAcknowledged;
   const canGenerateInvoice = !generating
     && !success
     && !!selectedTemplate
-    && !!loadedRecordId
+    && !!prepared
+    && loadedRecordId === recordId.trim()
     && !!invoiceJson
     && loadedTemplateName === selectedTemplate.templateName
-    && loadedTemplateVersion === selectedTemplate.version
-    && !hasUnacknowledgedWarnings;
+    && loadedTemplateVersion === selectedTemplate.version;
 
   return (
     <PageLayout data-dirty={invoiceJson !== savedInvoiceJson ? "true" : undefined}>
@@ -597,13 +469,12 @@ export default function PrintPage() {
                   value={recordId}
                   onChange={(event) => {
                     setRecordId(event.target.value);
-                    setWarningsAcknowledged(false);
                     setSuccess("");
                     setGeneratedDocumentId("");
                   }}
                   placeholder={tr("gui-record-id-e-g-42")}
                   className="font-mono"
-                  disabled={!profile || !table || !selectedTemplate}
+                  disabled={loadingRecord || !profile || !table || !selectedTemplate}
                 />
                 <Button
                   variant="secondary"
@@ -615,33 +486,19 @@ export default function PrintPage() {
                 </Button>
               </div>
             </div>
-            {hydrationSummary && (
+            {prepared && (
               <div className="space-y-2 rounded-lg border bg-muted p-3">
                 <div className="flex flex-wrap gap-1.5">
                   <Badge variant="secondary">
-                    {tr("print-invoice-collection-count", { count: String(hydrationSummary.collections) })}
+                    {tr("print-invoice-collection-count", { count: String(prepared.collection_rows) })}
                   </Badge>
                   <Badge variant="secondary">
-                    {tr("print-invoice-linked-count", { count: String(hydrationSummary.linkedRecords) })}
+                    {tr("print-invoice-linked-count", { count: String(prepared.linked_records) })}
                   </Badge>
                   <Badge variant="outline">
-                    {tr("print-invoice-source-count", { count: String(hydrationSummary.sourceRecords) })}
+                    {tr("print-invoice-source-count", { count: String(prepared.source_records.length) })}
                   </Badge>
                 </div>
-                {hydrationSummary.warnings.map((warning, index) => (
-                  <p key={`${index}:${warning}`} className="text-xs text-warning-text">
-                    {warning}
-                  </p>
-                ))}
-                {hydrationSummary.warnings.length > 0 && (
-                  <Label className="flex items-start gap-2 text-xs font-medium">
-                    <Checkbox
-                      checked={warningsAcknowledged}
-                      onCheckedChange={(value) => setWarningsAcknowledged(!!value)}
-                    />
-                    <span>{tr("print-invoice-warnings-acknowledge")}</span>
-                  </Label>
-                )}
               </div>
             )}
             {loadedRecordId && selectedTemplate && (loadedTemplateName !== selectedTemplate.templateName || loadedTemplateVersion !== selectedTemplate.version) && (

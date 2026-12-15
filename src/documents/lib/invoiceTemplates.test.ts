@@ -10,9 +10,7 @@ test("normalizes template catalogues across protobuf JSON naming", () => {
     ] },
     { template_name: "", input_table_name: "broken" },
   ] }), [
-    { format: "text", templateVersionId: "42", templateName: "invoice", inputTableName: "invoices", version: 3, sourceCode: "three", compilerVersion: "", sourceSha256: "abc", createdAt: "now", fieldBindings: [
-      { fieldPath: "customer.name", collectionPath: "", columnName: "customer", sourceTableName: "customers", sourceColumnName: "name" },
-    ] },
-    { format: "typst", templateVersionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", compilerVersion: "0.13", sourceSha256: "", createdAt: "", fieldBindings: [] },
+    { format: "text", templateVersionId: "42", templateName: "invoice", inputTableName: "invoices", version: 3, sourceCode: "three", compilerVersion: "", sourceSha256: "abc", createdAt: "now", pdfLayout: null },
+    { format: "typst", templateVersionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", compilerVersion: "0.13", sourceSha256: "", createdAt: "", pdfLayout: null },
   ]);
 });

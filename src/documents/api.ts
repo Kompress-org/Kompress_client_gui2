@@ -37,6 +37,20 @@ export const DEFAULT_TEXT_PDF_LAYOUT: TextPdfLayout = {
 
 export type InvoiceTemplateFormat = "typst" | "text";
 
+export type InvoiceSource = {
+  profile_name: string;
+  table_name: string;
+  table_def_id: string;
+  record_id: string;
+};
+
+export type PreparedInvoice = {
+  data_json: string;
+  source_records: InvoiceSource[];
+  collection_rows: number;
+  linked_records: number;
+};
+
 export const documentsApi = {
   listDocuments: (profileName: string, tableName: string | null) =>
     invoke<any>("list_documents", { profileName, tableName }),
@@ -46,8 +60,14 @@ export const documentsApi = {
     invoke<any>("list_document_templates", { search, format }),
   registerInvoiceTemplate: (templateName: string, inputTableName: string, templateSource: string, rendererVersion: string, format: InvoiceTemplateFormat, pdfLayout?: TextPdfLayout) =>
     invoke<any>("register_invoice_template", { templateName, inputTableName, templateSource, rendererVersion, format, pdfLayout }),
-  generateInvoiceDocument: (profileName: string, tableName: string, recordId: RecordId, templateName: string, expectedTemplateVersionId: RecordId, dataJson: string, additionalSources: Array<{ table_name: string; record_id: string }>) =>
-    invoke<any>("generate_invoice_document", { profileName, tableName, recordId: wireRecordId(recordId), templateName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), dataJson, additionalSources }),
+  prepareInvoiceDocument: (profileName: string, templateName: string, expectedTemplateVersionId: RecordId, recordId: RecordId) =>
+    invoke<PreparedInvoice>("prepare_invoice_document", {
+      profileName, templateName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), recordId: wireRecordId(recordId),
+    }),
+  generateInvoiceDocument: (profileName: string, templateName: string, expectedTemplateVersionId: RecordId, dataJson: string, sourceRecords: InvoiceSource[]) =>
+    invoke<any>("generate_invoice_document", {
+      profileName, templateName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), dataJson, sourceRecords,
+    }),
   getDocument: (profileName: string, id: RecordId) => invoke<any>("get_document", { profileName, id: wireRecordId(id) }),
   getDocumentVersion: (profileName: string, id: RecordId, version: number) =>
     invoke<any>("get_document_version", { profileName, id: wireRecordId(id), version }),
