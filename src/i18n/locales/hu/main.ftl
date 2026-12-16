@@ -5369,6 +5369,10 @@ record-history-empty = Ehhez a rekordhoz még nincsenek mentett verziók.
 record-history-save-first = Mentse ezt a rekordot a verzióelőzmények rögzítése előtt.
 record-history-open-read-only = Megnyitás csak olvasásra
 record-history-preview-title = Pillanatkép előnézete
+record-history-children = A verzióval együtt mentett alárendelt rekordok
+record-history-children-unavailable = Ennél a verziónál az alárendelt rekordok adatai nem érhetők el.
+record-history-children-empty = Nincs mentett alárendelt rekord.
+record-history-children-via = { $table } a(z) { $column } oszlopon keresztül
 
 nav-qr-scan = QR-olvasó
 qr-scan-title = QR-kód olvasó
