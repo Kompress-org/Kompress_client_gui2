@@ -1,5 +1,7 @@
 # Repository instructions
 
+- Always set the base of every pull request to `main`, including in submodules. Verify the base before pushing to an existing PR and after opening or updating a PR. Never target a feature branch.
+- For dependent changes, add commits to the existing PR targeting `main` or open a separate PR against `main` that includes its prerequisites. Only report work as merged into `main` after verifying it on the remote `main` branch.
 - Do not run checks, type-checkers, linters, or desktop builds in this repository.
 - Run a test only when it is genuinely necessary for the requested change; think twice before running it and prefer the narrowest relevant test.
 
