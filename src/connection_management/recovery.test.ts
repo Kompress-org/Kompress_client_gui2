@@ -194,3 +194,14 @@ test("a read that fails while signing in waits instead of surfacing the error", 
   assert.equal(await read, "row");
   assert.equal(calls, 2);
 });
+
+test("an aborted issue requires review and never retries the write", async () => {
+  const conflict = JSON.stringify({ kind: "grpc", code: 10 });
+  assert.equal(grpcErrorCode(conflict), ConnectionErrorCode.Aborted);
+  let attempts = 0;
+  await assert.rejects(retryReadCommand("change_document_state", async () => {
+    attempts += 1;
+    throw conflict;
+  }, options), (error) => error === conflict);
+  assert.equal(attempts, 1);
+});

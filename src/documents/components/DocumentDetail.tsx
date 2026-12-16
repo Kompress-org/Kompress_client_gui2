@@ -4,15 +4,16 @@ import { Archive, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileDown, F
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { toast } from "sonner";
-import { permitsTable } from "@/auth/authz";
+import { permitsTable, type Permission } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
+import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type DocumentAction, type TextPdfLayout } from "@/documents/api";
 import { DocumentStatus } from "@/documents/components/DocumentBrowser";
 import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor";
-import { documentTitle, readDocument, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
+import { DocumentState, documentTitle, readDocument, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
 import { invoiceTemplatesFromResponse } from "@/documents/lib/invoiceTemplates";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
-import { documentActions, documentHistory, documentRevision, type DocumentView } from "@/documents/lib/recordDocuments";
+import { activeDraft, documentActions, documentHistory, openDocumentView, type DocumentView } from "@/documents/lib/recordDocuments";
 import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
@@ -27,6 +28,11 @@ import { requestConfirm } from "@/shared/utils/confirmService";
 import { cn } from "@/shared/utils/utils";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
+
+function mayEditDocument(document: DocumentSnapshot, permissions: Permission[], profile: string) {
+  const root = document.source_records[0];
+  return !!root && permitsTable(permissions, profile, root.table_name, "update");
+}
 
 function revisionLabel(draft: number | null) {
   return draft === null ? tr("record-documents-state-finalized") : `${tr("documents-state-draft")} ${draft}`;
@@ -130,11 +136,11 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   const active = useRef(true);
   const content = doc?.data_json ?? "";
   const { preview, rendering, error: previewError, template } = useDocumentPreview(profile, doc, content);
-  const [templateAvailable, setTemplateAvailable] = useState(false);
+  const [availableTemplateId, setAvailableTemplateId] = useState<string>();
   const ready = !!preview && !previewError && !rendering;
   const source = doc?.source_records[0];
   const actions = documentActions(doc?.history ?? [], doc?.version_number ?? 0, Boolean(doc?.archive_entry_id));
-  const canEdit = source && permitsTable(auth.permissions, profile, source.table_name, "update");
+  const canEdit = doc && mayEditDocument(doc, auth.permissions, profile);
   const canArchive = modules.configuration?.effective_modules.includes("legal_archive")
     && permitsTable(auth.permissions, profile, "legal_archive", "insert");
   const createLabel = tr("documents-finalize");
@@ -148,11 +154,11 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
 
   useEffect(() => {
     let cancelled = false;
-    setTemplateAvailable(false);
+    setAvailableTemplateId(undefined);
     if (!template || !doc || !canEdit || !(actions.issue || actions.archive)) return;
     void documentsApi.listEnabledDocumentTemplates(profile).then((response) => {
       const current = invoiceTemplatesFromResponse(response).find((item) => item.templateName === template.template_name);
-      if (!cancelled) setTemplateAvailable(!!current && current.templateVersionId !== doc.template_version_id);
+      if (!cancelled && current && current.templateVersionId !== doc.template_version_id) setAvailableTemplateId(current.templateVersionId);
     }).catch((cause) => { if (!cancelled) setError(translateError(cause)); });
     return () => { cancelled = true; };
   }, [template, profile, doc, canEdit, actions.issue, actions.archive]);
@@ -160,22 +166,24 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   useEffect(() => {
     let cancelled = false;
     active.current = true;
-    const request = typeof revision === "number" ? documentsApi.getDocumentVersion(profile, id, revision) : documentsApi.getDocument(profile, id);
-    void request.then(async ({ document }) => {
+    void openDocumentView<DocumentSnapshot>(
+      revision,
+      async (version) => {
+        if (cancelled) return null;
+        const result = version === undefined
+          ? await documentsApi.getDocument(profile, id)
+          : await documentsApi.getDocumentVersion(profile, id, version);
+        return result.document;
+      },
+      (document) => !cancelled && mayEditDocument(document, auth.permissions, profile),
+      async (version) => (await documentsApi.changeState("refresh_draft", profile, id, version)).document,
+    ).then((document) => {
       if (cancelled) return;
-      if (revision !== undefined && document) {
-        const target = documentRevision(document.history, revision);
-        if (target !== undefined && target !== document.version_number) {
-          document = (await documentsApi.getDocumentVersion(profile, id, target)).document;
-        }
-      }
-      if (!document || (revision !== undefined && documentRevision(document.history, revision) !== document.version_number)) {
-        throw new Error(tr("documents-snapshot-not-found"));
-      }
-      if (!cancelled) setDoc(readDocument(document));
+      if (!document) throw new Error(tr("documents-snapshot-not-found"));
+      setDoc(readDocument(document));
     }).catch((cause) => { if (!cancelled) setError(translateError(cause)); });
     return () => { cancelled = true; active.current = false; };
-  }, [profile, id, revision]);
+  }, [profile, id, revision, auth.permissions]);
 
   async function changeDocument(action: DocumentAction | "archive") {
     if (!doc || changing) return;
@@ -196,11 +204,19 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
         toast.success(tr("legal-archive-stored", { id: String(entry.id) }));
         if (active.current) onChanged();
       } else {
-        const draft = await documentsApi.changeState(action, profile, id, doc.version_number);
-        if (active.current) onChanged(draft ? "draft" : undefined);
+        const { document } = await documentsApi.changeState(
+          action, profile, id, doc.version_number, action === "refresh_draft" ? availableTemplateId : undefined,
+        );
+        if (active.current) onChanged(document?.state === DocumentState.Draft ? "draft" : undefined);
       }
     } catch (cause) {
-      setError(translateError(cause));
+      if (!active.current) return;
+      if (action === "finalize" && grpcErrorCode(cause) === ConnectionErrorCode.Aborted) {
+        toast.warning(tr("documents-review-again"));
+        onChanged("draft");
+      } else {
+        setError(translateError(cause));
+      }
     } finally {
       setChanging(false);
     }
@@ -287,7 +303,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
               <FilePenLine />{tr("documents-open-draft")}
             </Button>}
             {actions.openIssued && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect()}>{tr("documents-latest")}</Button>}
-            {templateAvailable && <Button size="sm" variant="outline" disabled={changing} onClick={() => void changeDocument("start_draft")}>
+            {availableTemplateId && <Button size="sm" variant="outline" disabled={changing} onClick={() => void changeDocument("refresh_draft")}>
               <FileText />{tr("documents-apply-template")}
             </Button>}
             <DropdownMenu>
@@ -315,7 +331,8 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
             </DropdownMenu>
         </div>
       </div>
-      {doc && historyOpen && <VersionHistory document={doc} onSource={(record) => openSource(record, true)} onClose={() => setHistoryOpen(false)} onSelect={onSelect} />}
+      {doc && historyOpen && <VersionHistory document={doc} onSource={(record) => openSource(record, true)} onClose={() => setHistoryOpen(false)}
+        onSelect={(version) => onSelect(version === activeDraft(doc.history) ? "draft" : version)} />}
       {error && !layout && <ErrorAlert>{error}</ErrorAlert>}
       {previewError && <ErrorAlert>{previewError}</ErrorAlert>}
       <div className="relative min-w-0 rounded-b-xl bg-muted" aria-busy={rendering}>

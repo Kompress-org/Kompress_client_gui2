@@ -5265,6 +5265,7 @@ invoice-use-layout = Použiť pre nové dokumenty
 invoice-template-updated = Šablóna je uložená. Ak ju chcete použiť v existujúcom dokumente, otvorte ho.
 invoice-template-fields-changed = Pri zmene rozloženia zachovajte pôvodné polia. Pre iné polia použite samostatnú šablónu.
 invoice-update-description = Nové dokumenty v tomto profile použijú toto rozloženie. Existujúce dokumenty sa zmenia až po použití aktualizácie. Šablóna dostane číslo verzie pri prvom vystavení dokumentu.
+documents-review-again = Dokument nebol vystavený. Pred vystavením skontrolujte aktuálne údaje.
 documents-open-draft = Otvoriť koncept
 documents-pending-draft = K dispozícii je koncept
 documents-history = História

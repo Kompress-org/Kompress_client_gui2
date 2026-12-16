@@ -1,5 +1,7 @@
 use crate::state::AppState;
-use common::proto::kompress::document_data::{DocumentDataChangeKind, DocumentFormat};
+use common::proto::kompress::document_data::{
+    DocumentDataChangeKind, DocumentFormat, GetDocumentResponse, RefreshDocumentDraftRequest,
+};
 use tauri::State;
 
 /// The document provider a template is written for, as the UI names it.
@@ -232,12 +234,15 @@ pub async fn list_documents(
     document_json(resp)
 }
 
-fn prepare_document_detail(document: &mut common::proto::kompress::document_data::Document) -> Result<(), String> {
-    parse_document_change_kind(document.change_kind)?;
-    // Format the editable copy here to preserve integers outside JavaScript's safe range.
-    let data: serde_json::Value = serde_json::from_str(&document.data_json).map_err(crate::commands::command_error)?;
-    document.data_json = serde_json::to_string_pretty(&data).map_err(crate::commands::command_error)?;
-    Ok(())
+fn document_detail(
+    mut document: Option<common::proto::kompress::document_data::Document>,
+) -> Result<serde_json::Value, String> {
+    if let Some(item) = &mut document {
+        parse_document_change_kind(item.change_kind)?;
+        let data: serde_json::Value = serde_json::from_str(&item.data_json).map_err(crate::commands::command_error)?;
+        item.data_json = serde_json::to_string_pretty(&data).map_err(crate::commands::command_error)?;
+    }
+    document_json(GetDocumentResponse { document })
 }
 
 #[tauri::command]
@@ -262,14 +267,11 @@ pub async fn get_document(
         document_id: id,
         profile_name,
     };
-    let mut resp = client
+    let resp = client
         .get_document(req)
         .await
         .map_err(crate::commands::command_error)?;
-    if let Some(document) = &mut resp.document {
-        prepare_document_detail(document)?;
-    }
-    document_json(resp)
+    document_detail(resp.document)
 }
 
 #[tauri::command]
@@ -296,14 +298,11 @@ pub async fn get_document_version(
         version_number: version,
         profile_name,
     };
-    let mut resp = client
+    let resp = client
         .get_document_version(req)
         .await
         .map_err(crate::commands::command_error)?;
-    if let Some(document) = &mut resp.document {
-        prepare_document_detail(document)?;
-    }
-    document_json(resp)
+    document_detail(resp.document)
 }
 
 #[tauri::command]
@@ -346,7 +345,7 @@ pub async fn get_document_template(
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DocumentAction {
-    StartDraft,
+    RefreshDraft,
     DiscardDraft,
     Finalize,
 }
@@ -358,7 +357,8 @@ pub async fn change_document_state(
     profile_name: String,
     document_id: String,
     expected_version_number: i32,
-) -> Result<bool, String> {
+    apply_template_version_id: Option<String>,
+) -> Result<serde_json::Value, String> {
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .ok_or("not connected")?
@@ -369,14 +369,17 @@ pub async fn change_document_state(
         expected_version_number,
     };
     let response = match action {
-        DocumentAction::StartDraft => client.start_document_draft(request).await,
+        DocumentAction::RefreshDraft => client.refresh_document_draft(RefreshDocumentDraftRequest {
+            revision: Some(request),
+            apply_template_version_id: apply_template_version_id.as_deref().map(positive_id).transpose()?,
+        }).await,
         DocumentAction::DiscardDraft => client.discard_document_draft(request).await,
-        DocumentAction::Finalize => return client.finalize_document(request).await
-            .map(|_| false).map_err(crate::commands::command_error),
+        DocumentAction::Finalize => {
+            client.finalize_document(request).await.map_err(crate::commands::command_error)?;
+            return document_detail(None);
+        }
     }.map_err(crate::commands::command_error)?;
-    Ok(response.document.is_some_and(|document| {
-        document.state == i32::from(common::proto::kompress::document_data::DocumentState::Draft)
-    }))
+    document_detail(response.document)
 }
 
 #[cfg(test)]

@@ -9,6 +9,7 @@ import {
   documentRevision,
   filterDocumentsForRecord,
   filterHistoryHitsForRecord,
+  openDocumentView,
   recordDocumentRoute,
 } from "./recordDocuments.ts";
 
@@ -160,4 +161,52 @@ test("history shows the record and layout each issue used, even when only one ch
   assert.deepEqual(versions.map((issue) => [issue.version, issue.recordVersion, issue.templateVersion]), [
     [4, "3", 3], [3, "2", 2], [2, "2", 1], [1, "1", 1],
   ]);
+});
+
+test("opening an editable draft previews refreshed input while ordinary opens and pinned reads stay fixed", async () => {
+  const history = [
+    { document_version: 1, first_revision: 1, last_revision: 2, finalized: true },
+    { document_version: 2, first_revision: 3, last_revision: 4, finalized: false },
+  ];
+  const issued = { history, version_number: 2 };
+  const draft = { history, version_number: 4 };
+  const refreshed = { history: [history[0], { ...history[1], last_revision: 5 }], version_number: 5 };
+  const read = async (version?: number) => version === 4 ? draft : issued;
+  const calls: number[] = [];
+  const refresh = async (version: number) => { calls.push(version); return refreshed; };
+  assert.equal(await openDocumentView(undefined, read, () => true, refresh), issued);
+  assert.equal(await openDocumentView({ issue: 1 }, read, () => true, refresh), issued);
+  assert.equal(await openDocumentView(4, read, () => true, refresh), draft);
+  assert.equal(await openDocumentView("draft", read, () => false, refresh), draft);
+  assert.deepEqual(calls, []);
+  assert.equal(await openDocumentView("draft", read, () => true, refresh), refreshed);
+  assert.deepEqual(calls, [4]);
+  assert.equal(documentActions(refreshed.history, 4, false).issue, false);
+  assert.equal(documentActions(refreshed.history, 5, false).issue, true);
+});
+
+test("opening the first draft refreshes once and a reverted draft returns to the issued document", async () => {
+  const draft = { history: [{ document_version: 1, first_revision: 1, last_revision: 3, finalized: false }], version_number: 3 };
+  const issued = { history: [{ ...draft.history[0], finalized: true }], version_number: 3 };
+  const calls: number[] = [];
+  const refresh = async (version: number) => { calls.push(version); return draft; };
+  assert.equal(await openDocumentView(undefined, async () => draft, () => true, refresh), draft);
+  assert.equal(await openDocumentView("draft", async () => issued, () => true, refresh), issued);
+  assert.equal(await openDocumentView({ issue: 99 }, async () => issued, () => true, refresh), null);
+  assert.deepEqual(calls, [3]);
+});
+
+test("concurrent draft opens read the winning revision without repeating the refresh", async () => {
+  const snapshot = (version: number) => ({
+    history: [{ document_version: 1, first_revision: 1, last_revision: version, finalized: false }],
+    version_number: version,
+  });
+  const reads = [snapshot(1), snapshot(2)];
+  let attempts = 0;
+  const opened = await openDocumentView("draft", async () => reads.shift() ?? null, () => true, async () => {
+    attempts += 1;
+    throw JSON.stringify({ kind: "grpc", code: 10 });
+  });
+  assert.equal(opened?.version_number, 2);
+  assert.equal(attempts, 1);
 });

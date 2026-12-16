@@ -1,3 +1,4 @@
+import { ConnectionErrorCode, grpcErrorCode } from "../../connection_management/recovery.ts";
 import { canonicalTableName } from "../../tables/lib/tableNames.ts";
 
 export type DocumentSourceRecord = {
@@ -148,6 +149,36 @@ export function documentRevision(history: readonly DocumentEdition[], view: Docu
   if (typeof view === "number") return view;
   if (view === "draft") return activeDraft(history);
   return history.find((edition) => edition.finalized && edition.document_version === view.issue)?.last_revision;
+}
+
+// Opening an editor's working draft can advance its revision. Pinned reads
+// must always return the requested snapshot, even when it was once a draft.
+export async function openDocumentView<T extends { history: DocumentEdition[]; version_number: number }>(
+  view: DocumentView | undefined,
+  read: (revision?: number) => Promise<T | null>,
+  canEdit: (document: T) => boolean,
+  refresh: (revision: number) => Promise<T | null>,
+): Promise<T | null> {
+  let document = await read(typeof view === "number" ? view : undefined);
+  if (!document) return null;
+  if (typeof view === "number") return document.version_number === view ? document : null;
+  const draft = activeDraft(document.history);
+  if (draft !== undefined && (view === "draft" || (view === undefined && document.version_number === draft)) && canEdit(document)) {
+    try {
+      return await refresh(draft);
+    } catch (cause) {
+      // Another editor may have refreshed or issued this draft between requests.
+      if (grpcErrorCode(cause) !== ConnectionErrorCode.Aborted) throw cause;
+      document = await read();
+      if (!document) return null;
+    }
+  }
+  if (view === undefined) return document;
+  const revision = documentRevision(document.history, view);
+  if (revision === undefined) return view === "draft" ? document : null;
+  if (revision === document.version_number) return document;
+  const snapshot = await read(revision);
+  return snapshot?.version_number === revision ? snapshot : null;
 }
 
 type DocumentStatus = "draft" | "finalized" | "archived";

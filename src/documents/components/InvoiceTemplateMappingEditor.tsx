@@ -1,3 +1,4 @@
+import { useInvoiceSourceLinks } from "./InvoiceSourceLinks";
 import { translate as uiMessage } from "../../i18n";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
 import { X } from "lucide-react";
@@ -56,6 +57,7 @@ function nextColumnId(scope: string): string {
 
 export function InvoiceTemplateMappingEditor(props: Props) {
   const [draft, setDraft] = useState<InvoiceTemplateMappingDraft>(() => createSourceMappedInvoiceDraft(props.fieldPaths, props.inputTableName, props.sourceTables));
+  const { mapping, controls } = useInvoiceSourceLinks(draft, props.busy);
   const [sourceTableName, setSourceTableName] = useState("");
   const [selectedSource, setSelectedSource] = useState<{ table: string; column: string } | null>(null);
   const [draggedSource, setDraggedSource] = useState<{ table: string; column: string } | null>(null);
@@ -176,7 +178,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
 
   async function submit() {
     try {
-      await props.onSubmit(buildInvoiceTemplateMapping(draft, props.profileName, props.inputTableName, props.moduleMapping));
+      await props.onSubmit(buildInvoiceTemplateMapping(mapping, props.profileName, props.inputTableName, props.moduleMapping));
     } catch (cause) {
       showErrorDialog(cause instanceof Error ? cause.message : String(cause));
     }
@@ -329,6 +331,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
           </section>
         </div>
 
+        {controls}
         <Disclosure className="space-y-3 rounded-lg border p-3">
           <DisclosureTrigger className="cursor-pointer text-sm font-semibold">{tr("invoice-mapping-new-tables")}</DisclosureTrigger><DisclosureContent>
           {draft.tables.map((table) => {

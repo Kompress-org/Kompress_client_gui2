@@ -4950,6 +4950,7 @@ invoice-use-layout = Használat új dokumentumokhoz
 invoice-template-updated = A sablon mentve. Ha meglévő dokumentumhoz szeretné használni, nyissa meg a dokumentumot.
 invoice-template-fields-changed = Az elrendezés módosításakor tartsa meg a meglévő mezőket. Más mezőkhöz használjon külön sablont.
 invoice-update-description = Ebben a profilban az új dokumentumok ezt az elrendezést használják. A meglévő dokumentumok csak a frissítés alkalmazásakor változnak. A sablon az első dokumentum kiállításakor kap verziószámot.
+documents-review-again = A dokumentum nem lett kiállítva. Kiállítás előtt ellenőrizze az aktuális adatokat.
 documents-open-draft = Piszkozat megnyitása
 documents-pending-draft = Van piszkozat
 documents-history = Előzmények
