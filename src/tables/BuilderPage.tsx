@@ -30,7 +30,9 @@ import { hasValidTableNameSyntax } from "@/tables/lib/tableNames";
 import { hasValidColumnDisplayNameBoundary } from "@/tables/lib/columnDisplayNames";
 import { showErrorDialog } from "@/shared/utils/errorDialog";
 import { emptyPerRowCurrency, PER_ROW_CURRENCY, PerRowCurrencyFields, rowCurrencyDefinition, type PerRowCurrency } from "@/tables/components/PerRowCurrencyFields";
-import { isLinkedValueType, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type LedgerTargetTable, type ProjectionSourceTable } from "@/tables/lib/linkProjections";
+import { OwnerLinkField } from "@/tables/components/OwnerLinkField";
+import { ManagedTableKind } from "@/shared/utils/protocolEnums";
+import { ownerLinks, isLinkedValueType, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type LedgerTargetTable, type ProjectionSourceTable } from "@/tables/lib/linkProjections";
 import { MessageDialog } from "@/shared/layout/MessageDialog";
 import { uiText } from "@/shared/utils/uiText";
 import { PageHeader } from "@/shared/layout/PageHeader";
@@ -122,6 +124,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [types, setTypes] = useState<string[]>([]);
   const [typeMeta, setTypeMeta] = useState<Record<string, any>>({});
   const [typeGroups, setTypeGroups] = useState<Record<string, string[]>>({});
+  const [ownerLink, setOwnerLink] = useState<string | null>(null);
+  const [ownerTargets, setOwnerTargets] = useState<string[]>([]);
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
   const [projectionSourceTables, setProjectionSourceTables] = useState<ProjectionSourceTable[]>([]);
   const [ledgerTargetTables, setLedgerTargetTables] = useState<LedgerTargetTable[]>([]);
@@ -154,6 +158,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     let cancelled = false;
     const targetProfile = global || newProfile ? undefined : profile || ws.selectedProfile || undefined;
     setLinkTargets([]);
+    setOwnerTargets([]);
     setProjectionSourceTables([]);
     setLedgerTargetTables([]);
     setCurrencySourceTables([]);
@@ -166,6 +171,9 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       if (cancelled || !session.isCurrent()) return;
       const availableTargets = linkTargetsFromCatalog(catalog);
       setLinkTargets(availableTargets);
+      setOwnerTargets(newProfile && !global ? [] : catalog
+        .filter((target) => !!target.global === global && (target.table_kind ?? target.tableKind) === ManagedTableKind.Dynamic)
+        .map((target) => String(target.name)));
       setProjectionSourceTables(projectionSourceTablesFromDetails(details, availableTargets));
       setLedgerTargetTables(ledgerTargetTablesFromDetails(details, availableTargets));
       setCurrencySourceTables(currencySourceTablesFromDetails(details, availableTargets));
@@ -244,6 +252,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         setNewProfile(!draft.global && !profs.includes(target));
         setNewProfileName(target === "global" ? "" : target);
         setColumns(draft.columns);
+        setOwnerLink(draft.ownerLinkColumn);
         setGeneratedAliases(draft.generatedAliases);
         setGeneratedIndexes(draft.generatedIndexes);
         setRowDisplayColumns(draft.rowDisplayColumns);
@@ -397,6 +406,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       });
     const available = new Set(rowDisplayNamesFor(nextColumns));
     setColumns(nextColumns);
+    if (ownerLink !== null && removedNames.has(ownerLink)) setOwnerLink(null);
     if (removedColumn.name === pendingFromLink) { setPendingFromLink(""); setPendingFromSource(""); }
     if (removedNames.has(pendingAccountingNameColumn)) setPendingAccountingNameColumn("");
     if (removedNames.has(pendingAccountingDateColumn)) setPendingAccountingDateColumn("");
@@ -447,7 +457,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         rate_source_id: newProfile && ratesEnabled ? rateSource.trim().toLowerCase() : "",
         foreign_currencies: newProfile && ratesEnabled ? foreignCurrencies : [],
         generated_aliases: aliases,
-      });
+      }, ownerLink);
       if (res.success) {
         if (session && !session.isCurrent()) return;
         session?.invalidateAll();
@@ -457,6 +467,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
           setBlueprintSource({ ...blueprintSource, target: global ? blueprintSource.target : effProfile,
             created: { ...blueprintSource.created, [tableIndex]: { name, profile: effProfile, global } } });
         }
+        setOwnerLink(null);
         setColumns([]); setGeneratedAliases({}); setGeneratedIndexes([]); setRowDisplayColumns([]); setTableName(""); setCreatedTable(name);
       } else showErrorDialog(res.sql || tr("ui-the-backend-refused-the-table"));
     } catch (e: any) { showErrorDialog(translateError(e)); } finally { setBusy(false); }
@@ -473,6 +484,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const pendingConcreteType = pendingGroupMembers.length ? pendingGroupType : pendingType;
   const pendingMeta = typeMeta[pendingConcreteType] ?? {};
   const stagedLinkColumns = projectionLinksFromColumns(columns);
+  const ownerChoices = ownerLinks(columns, ownerTargets);
   const resolvedColumnType = (column: any): string => {
     if (!column.linked_value) return String(column.field_type ?? "").trim().toLowerCase();
     const link = stagedLinkColumns.find((candidate) => candidate.name === column.linked_value.link_column);
@@ -1023,6 +1035,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     )}
                   </div>
                   <div className="flex min-w-0 w-full flex-1 flex-wrap gap-2">
+                    {col.name === ownerLink && <Badge variant="outline">{tr("table-owner-link")}</Badge>}
                     {col.required && (
                       <Badge variant="outline">{tr("column-flag-required")}</Badge>
                     )}
@@ -1172,6 +1185,14 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                 />
               </div>
             ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {(ownerChoices.length > 0 || ownerLink !== null) && (
+        <Card>
+          <CardContent className="pt-6">
+            <OwnerLinkField links={ownerChoices} value={ownerLink} onChange={setOwnerLink} disabled={busy} />
           </CardContent>
         </Card>
       )}

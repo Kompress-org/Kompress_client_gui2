@@ -71,6 +71,17 @@ export function projectionLinksFromColumns(columns: Array<{ name: unknown; field
   })).filter((column) => column.target);
 }
 
+/** Only direct links can own rows. Link mode and requiredness are independent. */
+export function ownerLinks(
+  columns: Array<{ name: string; field_type?: string; generated?: boolean; linked_value?: unknown; child_reference?: unknown }>,
+  targets: string[],
+): ProjectionLink[] {
+  const available = new Set(targets.map((target) => target.toLowerCase()));
+  return projectionLinksFromColumns(columns.filter((column) =>
+    !column.generated && !column.linked_value && !column.child_reference))
+    .filter((link) => available.has(link.target.toLowerCase()));
+}
+
 export function projectionLinksForTableFromCatalog(catalog: any, tableName: string): ProjectionLink[] {
   const table = (catalog?.tables ?? catalog ?? []).find((candidate: any) => String(candidate.name) === tableName);
   const links = (table?.depends_on ?? table?.dependsOn ?? []).map((dependency: any) => ({

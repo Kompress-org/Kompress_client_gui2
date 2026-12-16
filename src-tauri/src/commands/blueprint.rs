@@ -52,6 +52,7 @@ pub struct TableCreationDraft {
     generated_aliases: BTreeMap<String, String>,
     generated_indexes: Vec<String>,
     row_display_columns: Vec<String>,
+    owner_link_column: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -187,6 +188,7 @@ fn table_draft(
             .cloned()
             .collect(),
         row_display_columns: table.row_display_columns.clone(),
+        owner_link_column: table.lifecycle_policy.owner_link_column.clone(),
     })
 }
 
@@ -228,6 +230,7 @@ mod tests {
     fn declarations_fill_the_form_without_reconstructing_storage() {
         let source = blueprint(json!({
             "name": "journal", "global": true,
+            "lifecycle_policy": { "owner_link_column": "Customer" },
             "columns": [
                 { "name": "Total", "field_type": "money", "required": true, "unique": true,
                   "rounding": "half_up", "currency": "EUR", "quantity_ledger": true },
@@ -241,6 +244,7 @@ mod tests {
         }));
         let draft = table_draft(&source, 0, &types()).unwrap();
         assert_eq!(draft.table_name, "journal");
+        assert_eq!(draft.owner_link_column.as_deref(), Some("Customer"));
         assert!(draft.global);
         let total = &draft.columns[0];
         assert_eq!(total.field_type, "money");

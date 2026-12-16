@@ -5,22 +5,29 @@ use tauri::State;
 pub async fn create_table(
     state: State<'_, AppState>,
     payload: serde_json::Value,
+    owner_link_column: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
-    let mut client =
-        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-    client.auth_token = token;
+    use common::proto::kompress::table_definition::{CreateOwnedTableRequest, table_definition_client::TableDefinitionClient};
+    use kompress_app::transport::authenticated_request;
+
+    let mut client = TableDefinitionClient::new(channel);
     let req: common::proto::kompress::table_definition::PostTableDefinitionRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     validate_column_link_modes(&req.columns)?;
-    let resp = client
-        .post_table_definition(req)
-        .await
-        .map_err(crate::commands::command_error)?;
+    let resp = match owner_link_column {
+        Some(alias) => {
+            let owned = CreateOwnedTableRequest { definition: Some(req), owner_link_column: alias };
+            client.create_owned_table(authenticated_request(token.as_deref(), owned)
+                .map_err(crate::commands::command_error)?).await
+        }
+        None => client.post_table_definition(authenticated_request(token.as_deref(), req)
+            .map_err(crate::commands::command_error)?).await,
+    }.map_err(crate::commands::command_error)?.into_inner();
     state.table_structures.clear();
     serde_json::to_value(resp).map_err(crate::commands::command_error)
 }

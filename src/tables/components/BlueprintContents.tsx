@@ -106,6 +106,7 @@ function TableDefinition({ table }: { table: any }) {
         <TableCell>{column.field_type || (column.linked_value ? tr("builder-from-type") : "")}{column.currency ? ` · ${column.currency}` : ""}</TableCell>
         <TableCell className="whitespace-normal">
           <div className="flex flex-wrap gap-2">
+            {column.name === table.lifecycle_policy?.owner_link_column && <Badge variant="outline">{tr("table-owner-link")}</Badge>}
             {column.required && <Badge variant="outline">{tr("td-required")}</Badge>}
             {column.boolean_ledger && <Badge variant="outline">{tr("blueprint-detail-boolean-ledger")}: {column.boolean_ledger}</Badge>}
             {column.unique && <Badge variant="outline">{tr("td-unique")}</Badge>}
