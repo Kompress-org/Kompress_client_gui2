@@ -1,3 +1,4 @@
+import { useInvoiceSourceLinks } from "./InvoiceSourceLinks";
 import { useMemo, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { Badge } from "@/shared/ui/badge";
@@ -30,6 +31,7 @@ export function TextTemplateTables(props: Props) {
     () => createSourceMappedInvoiceDraft(props.fieldPaths, props.inputTableName, props.sourceTables),
     [props.fieldPaths, props.inputTableName, props.sourceTables],
   );
+  const { mapping, controls } = useInvoiceSourceLinks(draft, props.busy);
   const depth = (table: TemplateTableDraft): number => {
     const parent = draft.tables.find((candidate) => candidate.scope === table.parentScope);
     return parent ? depth(parent) + 1 : 0;
@@ -43,7 +45,7 @@ export function TextTemplateTables(props: Props) {
   async function save() {
     setError("");
     try {
-      await props.onSubmit(buildInvoiceTemplateMapping(draft, props.profileName, props.inputTableName, props.moduleMapping));
+      await props.onSubmit(buildInvoiceTemplateMapping(mapping, props.profileName, props.inputTableName, props.moduleMapping));
     } catch (cause: any) {
       setError(translateError(cause));
     }
@@ -68,6 +70,7 @@ export function TextTemplateTables(props: Props) {
           </div>
         </div>
       ))}
+      {controls}
       {error && <p className="text-xs text-destructive-text">{error}</p>}
       <Button type="button" onClick={save} disabled={props.busy}>{tr("text-template-save")}</Button>
     </section>

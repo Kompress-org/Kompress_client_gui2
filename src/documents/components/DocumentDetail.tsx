@@ -1,19 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { Archive, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileDown, FilePenLine, FileText, History, Pencil, Printer } from "lucide-react";
+import { Archive, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileDown, FilePenLine, FileText, History, Printer } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { toast } from "sonner";
-import { permitsTable } from "@/auth/authz";
+import { permitsTable, type Permission } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
+import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type DocumentAction, type TextPdfLayout } from "@/documents/api";
 import { DocumentStatus } from "@/documents/components/DocumentBrowser";
-import { DocumentFields } from "@/documents/components/DocumentFields";
 import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor";
-import { draftContent, draftTree, type DraftChanges } from "@/documents/lib/documentDraft";
-import { documentTitle, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
+import { DocumentState, documentTitle, readDocument, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
+import { invoiceTemplatesFromResponse } from "@/documents/lib/invoiceTemplates";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
-import { documentActions, documentHistory } from "@/documents/lib/recordDocuments";
+import { activeDraft, documentActions, documentHistory, openDocumentView, type DocumentView } from "@/documents/lib/recordDocuments";
 import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
@@ -25,20 +25,26 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/di
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { requestConfirm } from "@/shared/utils/confirmService";
-import { confirmUnsavedChanges } from "@/shared/utils/unsaved";
 import { cn } from "@/shared/utils/utils";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
+
+function mayEditDocument(document: DocumentSnapshot, permissions: Permission[], profile: string) {
+  const root = document.source_records[0];
+  return !!root && permitsTable(permissions, profile, root.table_name, "update");
+}
 
 function revisionLabel(draft: number | null) {
   return draft === null ? tr("record-documents-state-finalized") : `${tr("documents-state-draft")} ${draft}`;
 }
 
-function VersionHistory({ document, onClose, onSelect }: {
+function VersionHistory({ document, onClose, onSelect, onSource }: {
   document: DocumentSnapshot;
   onClose: () => void;
   onSelect: (revision: number) => void;
+  onSource: (source: DocumentSource) => void;
 }) {
+  const selectedIssue = document.history.find((item) => item.finalized && item.last_revision === document.version_number);
   function row(revision: number, label: string) {
     const selected = document.version_number === revision;
     return (
@@ -60,9 +66,9 @@ function VersionHistory({ document, onClose, onSelect }: {
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent className="max-h-[80dvh] overflow-y-auto" aria-describedby={undefined}>
         <DialogHeader><DialogTitle>{tr("documents-history")}</DialogTitle></DialogHeader>
-        {documentHistory(document.history).map(({ version, revision, draft, drafts }) => (
+        {documentHistory(document.history).map(({ version, revision, draft, drafts, recordVersion, templateVersion }) => (
           <Collapsible key={version} defaultOpen={drafts.some((item) => item.revision === document.version_number)}>
             <div className="grid grid-cols-[2rem_1fr]">
               {drafts.length > 0 && (
@@ -73,7 +79,13 @@ function VersionHistory({ document, onClose, onSelect }: {
                 </CollapsibleTrigger>
               )}
               <div className="col-start-2">
-                {row(revision, `v${version} · ${revisionLabel(draft)}`)}
+                {row(revision, draft === null
+                  ? [
+                      `v${version}`,
+                      recordVersion && tr("documents-record-version", { version: recordVersion }),
+                      templateVersion && tr("documents-template-version", { version: String(templateVersion) }),
+                    ].filter(Boolean).join(" · ")
+                  : tr("documents-state-draft"))}
               </div>
             </div>
             <CollapsibleContent className="ml-12 border-l pl-1">
@@ -81,22 +93,35 @@ function VersionHistory({ document, onClose, onSelect }: {
             </CollapsibleContent>
           </Collapsible>
         ))}
+        {selectedIssue && (
+          <section className="space-y-1 border-t pt-3">
+            <h3 className="text-sm font-medium">
+              v{selectedIssue.document_version} · {tr("documents-template-version", { version: String(selectedIssue.template_version) })}
+            </h3>
+            {document.source_records.map((source) => (
+              <Button key={JSON.stringify(source)} size="sm" variant="ghost" className="w-full justify-start"
+                disabled={!source.row_version} onClick={() => onSource(source)}>
+                <span className="truncate">{source.table_name} #{source.record_id}</span>
+                {source.row_version && <>· v{source.row_version} <ExternalLink /></>}
+              </Button>
+            ))}
+          </section>
+        )}
       </DialogContent>
     </Dialog>
   );
 }
 
-export function DocumentDetail({ profile, id, revision, name, listActions, onBack, onSelect, onChanged, onLock, onEditing }: {
+export function DocumentDetail({ profile, id, revision, name, listActions, onBack, onSelect, onChanged, onLock }: {
   profile: string;
   id: string;
-  revision?: number;
+  revision?: DocumentView;
   name: (document: DocumentSnapshot) => string;
   listActions: ReactNode;
   onBack: () => void;
-  onSelect: (revision?: number) => void;
-  onChanged: () => void;
+  onSelect: (revision?: DocumentView) => void;
+  onChanged: (view?: DocumentView) => void;
   onLock: (locked: boolean) => void;
-  onEditing: (editing: boolean) => void;
 }) {
   const nav = useNavigate();
   const ws = useWorkspace();
@@ -105,69 +130,93 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   const [doc, setDoc] = useState<DocumentSnapshot | null>(null);
   const [error, setError] = useState("");
   const [changing, setChanging] = useState(false);
-  const [changes, setChanges] = useState<DraftChanges | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [showPreview, setShowPreview] = useState(false);
   const [layout, setLayout] = useState<TextPdfLayout | null>(null);
   const pdfViewer = useRef<HTMLObjectElement>(null);
   const active = useRef(true);
-  const editing = changes !== null;
-  const dirty = Boolean(changes?.size);
   const content = doc?.data_json ?? "";
-  const root = useMemo(() => editing ? draftTree(content) : null, [editing, content]);
-  const data = useMemo(() => changes ? draftContent(content, changes) : content, [changes, content]);
-  const { preview, rendering, error: previewError } = useDocumentPreview(profile, doc, data);
+  const { preview, rendering, error: previewError, template } = useDocumentPreview(profile, doc, content);
+  const [availableTemplateId, setAvailableTemplateId] = useState<string>();
   const ready = !!preview && !previewError && !rendering;
   const source = doc?.source_records[0];
   const actions = documentActions(doc?.history ?? [], doc?.version_number ?? 0, Boolean(doc?.archive_entry_id));
-  const canEdit = source && permitsTable(auth.permissions, profile, source.table_name, "update");
+  const canEdit = doc && mayEditDocument(doc, auth.permissions, profile);
   const canArchive = modules.configuration?.effective_modules.includes("legal_archive")
     && permitsTable(auth.permissions, profile, "legal_archive", "insert");
-  const historical = doc && doc.history.at(-1)?.last_revision !== doc.version_number;
+  const createLabel = tr("documents-finalize");
+  const latestTemplate = doc?.history.filter((item) => item.finalized).at(-1)?.template_version;
+  const canRevertTemplate = actions.issue && !!latestTemplate && template && latestTemplate !== template.version;
 
   useEffect(() => {
-    onLock(dirty || changing);
-    onEditing(editing);
-    return () => { onLock(false); onEditing(false); };
-  }, [dirty, changing, editing, onLock, onEditing]);
+    onLock(changing);
+    return () => onLock(false);
+  }, [changing, onLock]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setAvailableTemplateId(undefined);
+    if (!template || !doc || !canEdit || !(actions.issue || actions.archive)) return;
+    void documentsApi.listEnabledDocumentTemplates(profile).then((response) => {
+      const current = invoiceTemplatesFromResponse(response).find((item) => item.templateName === template.template_name);
+      if (!cancelled && current && current.templateVersionId !== doc.template_version_id) setAvailableTemplateId(current.templateVersionId);
+    }).catch((cause) => { if (!cancelled) setError(translateError(cause)); });
+    return () => { cancelled = true; };
+  }, [template, profile, doc, canEdit, actions.issue, actions.archive]);
 
   useEffect(() => {
     let cancelled = false;
     active.current = true;
-    const request = revision ? documentsApi.getDocumentVersion(profile, id, revision) : documentsApi.getDocument(profile, id);
-    void request.then(({ document }) => {
+    void openDocumentView<DocumentSnapshot>(
+      revision,
+      async (version) => {
+        if (cancelled) return null;
+        const result = version === undefined
+          ? await documentsApi.getDocument(profile, id)
+          : await documentsApi.getDocumentVersion(profile, id, version);
+        return result.document;
+      },
+      (document) => !cancelled && mayEditDocument(document, auth.permissions, profile),
+      async (version) => (await documentsApi.changeState("refresh_draft", profile, id, version)).document,
+    ).then((document) => {
+      if (cancelled) return;
       if (!document) throw new Error(tr("documents-snapshot-not-found"));
-      if (!cancelled) setDoc(readDocument(document));
+      setDoc(readDocument(document));
     }).catch((cause) => { if (!cancelled) setError(translateError(cause)); });
     return () => { cancelled = true; active.current = false; };
-  }, [profile, id, revision]);
+  }, [profile, id, revision, auth.permissions]);
 
-  async function changeDocument(action: DocumentAction | "save" | "archive") {
+  async function changeDocument(action: DocumentAction | "archive") {
     if (!doc || changing) return;
     if (action === "finalize" || action === "discard_draft" || action === "archive") {
-      const title = action === "finalize" ? tr("documents-finalize") : action === "archive" ? tr("legal-archive-store") : tr("documents-discard");
+      const title = action === "finalize" ? createLabel : action === "archive" ? tr("legal-archive-store") : tr("documents-discard");
       const description = action === "finalize" ? tr("documents-finalize-warning")
         : action === "archive" ? tr("documents-archive-warning") : tr("documents-discard-warning");
-      if (!await requestConfirm({ title: `${title} · ${documentTitle(doc)}`, description, confirmLabel: title, destructive: action === "discard_draft" })) return;
+      if (!await requestConfirm({ title: `${title} · ${documentTitle(doc)}`, description, confirmLabel: title })) return;
     }
     if (!active.current) return;
     setChanging(true);
     setError("");
     try {
       if (action === "archive") {
-        if (!ready || !preview || preview.kind === "draft") return;
+        if (!actions.archive || !canArchive || !ready || !preview || preview.kind === "draft") return;
         const pdf = preview.kind === "pdf" ? preview : undefined;
         const entry = await legalArchiveApi.archiveStoreDocument(profile, id, doc.version_number, pdf?.bytes ?? new Uint8Array(), pdf?.compiler ?? "");
         toast.success(tr("legal-archive-stored", { id: String(entry.id) }));
-      } else if (action === "save") {
-        if (!dirty || !canEdit || data === null) return;
-        await documentsApi.updateDocument(profile, id, doc.version_number, data);
+        if (active.current) onChanged();
       } else {
-        await documentsApi.changeState(action, profile, id, doc.version_number);
+        const { document } = await documentsApi.changeState(
+          action, profile, id, doc.version_number, action === "refresh_draft" ? availableTemplateId : undefined,
+        );
+        if (active.current) onChanged(document?.state === DocumentState.Draft ? "draft" : undefined);
       }
-      if (active.current) onChanged();
     } catch (cause) {
-      setError(translateError(cause));
+      if (!active.current) return;
+      if (action === "finalize" && grpcErrorCode(cause) === ConnectionErrorCode.Aborted) {
+        toast.warning(tr("documents-review-again"));
+        onChanged("draft");
+      } else {
+        setError(translateError(cause));
+      }
     } finally {
       setChanging(false);
     }
@@ -223,8 +272,8 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
     }
   }
 
-  function openSource() {
-    if (!source || !ws.openExactRecord(source.profile_name, source.table_name, source.record_id)) {
+  function openSource(record: DocumentSource, historical = false) {
+    if (!ws.openExactRecord(record.profile_name, record.table_name, record.record_id, historical ? record.row_version : undefined)) {
       setError(tr("documents-source-record-invalid"));
       return;
     }
@@ -232,45 +281,36 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   }
 
   return (
-    <section className="@container/detail min-w-0 rounded-xl border bg-card" data-dirty={dirty || undefined}>
+    <section className="@container/detail min-w-0 rounded-xl border bg-card">
       <div className="sticky top-0 z-10 space-y-2 rounded-t-xl border-b bg-card p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="icon-sm" variant="ghost" aria-label={tr("nav-documents")} title={tr("nav-documents")} disabled={dirty || changing} onClick={onBack}><ChevronLeft /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label={tr("nav-documents")} title={tr("nav-documents")} disabled={changing} onClick={onBack}><ChevronLeft /></Button>
           {doc && <>
             <div className="min-w-0 flex-1 basis-32">
               <h2 className="truncate font-semibold">{documentTitle(doc)}</h2>
               <p className="truncate text-xs text-muted-foreground" title={name(doc)}>{name(doc)}</p>
             </div>
             <DocumentStatus document={doc} />
-            {historical && <span className="text-xs text-muted-foreground">{tr("documents-previous-version")}</span>}
+            {actions.historical && <span className="text-xs text-muted-foreground">{tr("documents-previous-version")}</span>}
           </>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {editing ? <>
-            <Button size="sm" disabled={!dirty || changing || !canEdit || data === null} onClick={() => void changeDocument("save")}>{tr("documents-save-draft")}</Button>
-            <Button size="sm" variant="outline" disabled={changing} onClick={async () => {
-              if (await confirmUnsavedChanges(dirty)) { setChanges(null); setError(""); }
-            }}>{tr("common-cancel")}</Button>
-            <Button size="sm" variant="secondary" className="@[44rem]/detail:hidden" onClick={() => setShowPreview(!showPreview)}>
-              {showPreview ? tr("record-fields-heading") : tr("gui-preview")}
-            </Button>
-            {dirty && <span className="text-xs text-muted-foreground">{tr("gui-unsaved")}</span>}
-          </> : <>
-            {canEdit && actions.edit && (
-              <Button size="sm" disabled={changing || !ready} onClick={() => void changeDocument("finalize")}>
-                {tr("documents-finalize")}
-              </Button>
+            {canEdit && actions.issue && (
+              <Button size="sm" disabled={changing || !ready} onClick={() => void changeDocument("finalize")}>{createLabel}</Button>
             )}
             {actions.output && <Button size="sm" disabled={changing || !ready} onClick={printDocument}><Printer />{tr("nav-print")}</Button>}
-            {historical && !actions.output && <Button size="sm" disabled={changing} onClick={() => onSelect()}>{tr("documents-latest")}</Button>}
+            {actions.openDraft && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect("draft")}>
+              <FilePenLine />{tr("documents-open-draft")}
+            </Button>}
+            {actions.openIssued && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect()}>{tr("documents-latest")}</Button>}
+            {availableTemplateId && <Button size="sm" variant="outline" disabled={changing} onClick={() => void changeDocument("refresh_draft")}>
+              <FileText />{tr("documents-apply-template")}
+            </Button>}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="sm" variant="outline" disabled={changing}><Ellipsis />{tr("gui-more")}</Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
-                {canEdit && actions.edit && <DropdownMenuItem onSelect={() => { setShowPreview(false); setChanges(new Map()); }}>
-                  <Pencil />{tr("gui-edit")}
-                </DropdownMenuItem>}
                 {actions.output && (
                   <DropdownMenuItem disabled={!ready} onSelect={() => void download()}>
                     <FileDown />{preview?.kind === "text" ? tr("print-invoice-save-text") : tr("print-invoice-save-pdf")}
@@ -281,26 +321,21 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
                     <FileText />{tr("documents-generate-pdf")}
                   </DropdownMenuItem>
                 )}
-                {canEdit && actions.correct && <DropdownMenuItem onSelect={() => void changeDocument("start_draft")}>
-                  <FilePenLine />{tr("documents-correct")}
-                </DropdownMenuItem>}
-                {historical && actions.output && <DropdownMenuItem onSelect={() => onSelect()}>{tr("documents-latest")}</DropdownMenuItem>}
                 {doc && <DropdownMenuItem onSelect={() => setHistoryOpen(true)}><History />{tr("documents-history")}</DropdownMenuItem>}
-                {source && <DropdownMenuItem onSelect={openSource}><ExternalLink />{tr("documents-open-row")}</DropdownMenuItem>}
-                {canEdit && actions.discard && <DropdownMenuItem variant="destructive" onSelect={() => void changeDocument("discard_draft")}>{tr("documents-discard")}</DropdownMenuItem>}
-                {actions.correct && canArchive && <DropdownMenuItem disabled={!ready} onSelect={() => void changeDocument("archive")}><Archive />{tr("legal-archive-store")}</DropdownMenuItem>}
+                {source && <DropdownMenuItem onSelect={() => openSource(source)}><ExternalLink />{tr("documents-open-row")}</DropdownMenuItem>}
+                {canEdit && canRevertTemplate && <DropdownMenuItem onSelect={() => void changeDocument("discard_draft")}>{tr("documents-discard")}</DropdownMenuItem>}
+                {actions.archive && canArchive && <DropdownMenuItem disabled={!ready} onSelect={() => void changeDocument("archive")}><Archive />{tr("legal-archive-store")}</DropdownMenuItem>}
                 {doc && <DropdownMenuSeparator />}
                 {listActions}
               </DropdownMenuContent>
             </DropdownMenu>
-          </>}
         </div>
       </div>
-      {doc && historyOpen && <VersionHistory document={doc} onClose={() => setHistoryOpen(false)} onSelect={onSelect} />}
+      {doc && historyOpen && <VersionHistory document={doc} onSource={(record) => openSource(record, true)} onClose={() => setHistoryOpen(false)}
+        onSelect={(version) => onSelect(version === activeDraft(doc.history) ? "draft" : version)} />}
       {error && !layout && <ErrorAlert>{error}</ErrorAlert>}
       {previewError && <ErrorAlert>{previewError}</ErrorAlert>}
-      <div className={cn("grid min-w-0", editing && "@[44rem]/detail:grid-cols-[minmax(0,1fr)_minmax(17rem,36%)]")}>
-        <div className={cn("relative min-w-0 rounded-b-xl bg-muted", editing && !showPreview && "hidden @[44rem]/detail:block")} aria-busy={rendering}>
+      <div className="relative min-w-0 rounded-b-xl bg-muted" aria-busy={rendering}>
           {rendering && preview && <p role="status" className="absolute left-2 top-2 z-10 rounded-md border bg-card px-3 py-1 text-xs">{tr("gui-previewing")}</p>}
           {(!doc && !error || rendering && !preview) && <Skeleton className="h-[50dvh]" />}
           <div className={cn("max-h-[max(22rem,calc(100dvh-20rem))] space-y-3 overflow-auto p-3", !ready && "opacity-50")}>
@@ -312,10 +347,6 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
               </object>
             )}
           </div>
-        </div>
-        {doc && changes && <aside className={cn("min-w-0 @[44rem]/detail:max-h-[max(22rem,calc(100dvh-20rem))] @[44rem]/detail:overflow-auto @[44rem]/detail:border-l", showPreview && "hidden @[44rem]/detail:block")}>
-          {root ? <DocumentFields profile={profile} templateVersion={doc.template_version_id} root={root} source={content} changes={changes} onChange={setChanges} disabled={changing} /> : <ErrorAlert>{tr("print-invoice-record-malformed")}</ErrorAlert>}
-        </aside>}
       </div>
       {layout && preview?.kind === "text" && <Dialog open onOpenChange={(open) => { if (!open && !changing) setLayout(null); }}>
         <DialogContent className="sm:max-w-3xl" aria-describedby={undefined}>

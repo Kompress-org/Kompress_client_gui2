@@ -1,3 +1,4 @@
+import type { DocumentSnapshot } from "./lib/documentSnapshot";
 import { invoke, wireRecordId, type RecordId } from "@/shared/api/transport";
 
 export type TextTemplateTag = {
@@ -37,7 +38,8 @@ export const DEFAULT_TEXT_PDF_LAYOUT: TextPdfLayout = {
 
 export type InvoiceTemplateFormat = "typst" | "text";
 
-export type DocumentAction = "start_draft" | "discard_draft" | "finalize";
+type DocumentResponse = { document: DocumentSnapshot | null };
+export type DocumentAction = "refresh_draft" | "discard_draft" | "finalize";
 
 export const documentsApi = {
   listDocuments: (profileName: string, tableName: string | null, recordId: string | null = null) =>
@@ -52,15 +54,15 @@ export const documentsApi = {
     invoke<{ document: { document_id: string; version_number: number } | null }>("get_record_document", {
       profileName, templateName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), recordId: wireRecordId(recordId),
     }),
-  getDocument: (profileName: string, id: RecordId) => invoke<any>("get_document", { profileName, id: wireRecordId(id) }),
+  getDocument: (profileName: string, id: RecordId) => invoke<DocumentResponse>("get_document", { profileName, id: wireRecordId(id) }),
   getDocumentVersion: (profileName: string, id: RecordId, version: number) =>
-    invoke<any>("get_document_version", { profileName, id: wireRecordId(id), version }),
+    invoke<DocumentResponse>("get_document_version", { profileName, id: wireRecordId(id), version }),
   getDocumentTemplate: (profileName: string, documentId: RecordId, templateVersionId: RecordId, versionNumber: number) =>
     invoke<any>("get_document_template", { profileName, versionNumber, documentId: wireRecordId(documentId), templateVersionId: wireRecordId(templateVersionId) }),
-  changeState: (action: DocumentAction, profileName: string, documentId: RecordId, expectedVersionNumber: number) =>
-    invoke<void>("change_document_state", { action, profileName, documentId: wireRecordId(documentId), expectedVersionNumber }),
-  updateDocument: (profileName: string, documentId: RecordId, expectedVersionNumber: number, dataJson: string) =>
-    invoke<any>("update_document", { profileName, expectedVersionNumber, documentId: wireRecordId(documentId), dataJson }),
+  changeState: (action: DocumentAction, profileName: string, documentId: RecordId, expectedVersionNumber: number, applyTemplateVersionId?: string) =>
+    invoke<DocumentResponse>("change_document_state", {
+      action, profileName, documentId: wireRecordId(documentId), expectedVersionNumber, applyTemplateVersionId,
+    }),
   parseInvoiceTemplateContract: (templateSource: string, format: InvoiceTemplateFormat) =>
     invoke<string[]>("parse_invoice_template_contract", { templateSource, format }),
   applyInvoiceTemplateTable: (profileName: string, templateName: string, templateVersionId: RecordId, tables: any[], fieldBindings: any[]) =>

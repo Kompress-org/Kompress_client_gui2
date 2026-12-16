@@ -28,7 +28,7 @@ import { navigationHistoryStore } from "@/workspace/navigationHistory";
 import { useAuth } from "@/auth/store";
 import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
-import { FileText, Plus, Search } from "lucide-react";
+import { Files, FileText, Plus, Search } from "lucide-react";
 import "@/records/styles/mobile-record.css";
 import { toast } from "sonner";
 
@@ -88,7 +88,7 @@ import { recordRefreshDecision } from "@/records/lib/recordRefresh";
 import { ADJACENT_PREFETCH_DELAY, AdjacentPrefetch, type AdjacentAnchor } from "@/records/lib/adjacentPrefetch";
 import { LinkHydrationCache } from "@/records/lib/linkHydrationCache";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
-import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { useEnabledModules, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { parseRecordCommandError } from "@/records/lib/recordCommandError";
 import { PERIOD_OPEN } from "@/modules/accounting/lib/accounting";
 import { postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
@@ -129,6 +129,7 @@ import { RecordFilterFields } from "@/records/components/RecordFilterFields";
 import { RecordFieldDetails, RecordFormFields } from "@/records/components/RecordFormFields";
 import { RecordInspectorPanel } from "@/records/components/RecordInspectorPanel";
 import { historyPreviewValue, normalizeHistoryPreview } from "@/records/history/historyPreview";
+import { SavedChildren, type SavedChildrenHandle } from "@/records/history/SavedChildren";
 import { RecordModals } from "@/records/components/RecordModals";
 import { QrScanRecordDialog } from "@/qr_scan/components/QrScanRecordDialog";
 import { useTableQrInputConfig } from "@/qr_scan/lib/useQrTables";
@@ -221,6 +222,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
 
   const table = buffer.table;
   const profile = buffer.profile;
+  const enabledModules = useEnabledModules(profile);
   const metadataProfile = profile === "global" ? ws.selectedProfile || profile : profile;
   const [initial] = useState(() => {
     const request = buffer.request;
@@ -248,11 +250,15 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     stored: sharedView,
     isPhone: initialPhone,
   });
-  const [viewMode, setViewMode] = useState<RecordViewMode>(initialView);
+  const [viewMode, setViewMode] = useState<RecordViewMode>(initial.version && initialView === "grid" ? "form" : initialView);
   const syncedViewRevision = useRef(sharedViewRevision);
   const [gridDirty, setGridDirty] = useState(false);
   const gridSelectedIdRef = useRef("");
-  const rememberGridSelection = useCallback((id: string) => { gridSelectedIdRef.current = id; }, []);
+  const [gridHasSelection, setGridHasSelection] = useState(false);
+  const rememberGridSelection = useCallback((id: string) => {
+    gridSelectedIdRef.current = id;
+    setGridHasSelection(Boolean(id));
+  }, []);
   const gridHeldRowRef = useRef<RowKey | null>(null);
   const rememberGridHeldRow = useCallback((row: RowKey | null) => { gridHeldRowRef.current = row; }, []);
   const handledSearchOpen = useRef(0);
@@ -405,6 +411,8 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const [linkPickerQuery, setLinkPickerQuery] = useState("");
   const [viewingSavedVersion, setViewingSavedVersion] = useState(!!initial.hydrated && !!initial.version);
   const [savedVersion, setSavedVersion] = useState<number | null>(initial.hydrated ? initial.version ?? null : null);
+  const [ownedChildren, setOwnedChildren] = useState(initial.hydrated?.ownedChildren ?? null);
+  const savedChildrenRef = useRef<SavedChildrenHandle>(null);
   const [exactPositionKnown, setExactPositionKnown] = useState(initial.hydrated?.exactPositionKnown ?? true);
   const [conflictState, setConflictState] = useState<ConflictState | null>(null);
   const [conflictReady, setConflictReady] = useState(false);
@@ -508,6 +516,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   useEffect(() => {
     if (syncedViewRevision.current === sharedViewRevision) return;
     syncedViewRevision.current = sharedViewRevision;
+    if (viewingSavedVersion && sharedView === "grid") return;
     const nextView: RecordViewMode = isPhone && sharedView === "split" ? "form" : sharedView;
     if (nextView === viewMode) return;
     if (viewMode !== "grid" && nextView !== "grid") {
@@ -523,7 +532,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     }
     setViewMode(nextView);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sharedViewRevision, sharedView, isPhone, viewMode, gridDirty, userDirty]);
+  }, [sharedViewRevision, sharedView, isPhone, viewMode, gridDirty, userDirty, viewingSavedVersion]);
 
   const currentRecordLabel = useMemo(() => deriveRecordLabel(form), [form]);
   useEffect(() => {
@@ -561,6 +570,10 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   }
 
   async function setRecordView(requestedView: RecordViewMode) {
+    if (viewingSavedVersion && requestedView === "grid") {
+      setStatusHint(tr("msg-saved-version-open-current-to-navigate"));
+      return;
+    }
     const nextView: RecordViewMode = isPhone && requestedView === "split" ? "form" : requestedView;
     if (nextView === viewMode) return;
     // Switching between Form and Split keeps the active form and any edits intact.
@@ -675,7 +688,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   }, []);
 
   useEffect(() => {
-    if (!form) return;
+    if (!form || viewingSavedVersion) return;
     const references = form.fields.flatMap((field, index) => field.childReference ? [{ ...field.childReference, index }] : []);
     if (!references.length) return;
     let cancelled = false;
@@ -700,7 +713,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         .then(apply, () => apply(references.map(() => ({ error: tr("ui-message-c582f93f4ef0") }))));
     }
     return () => { cancelled = true; };
-  }, [form?.id, form?.rowRevision, form?.fields, form?.resolvedLinks, childCountRefresh]);
+  }, [form?.id, form?.rowRevision, form?.fields, form?.resolvedLinks, childCountRefresh, viewingSavedVersion]);
 
   async function fetchPendingLinks(next: FormStateShape) {
     const pendings = pendingLinkHydrations(next);
@@ -766,8 +779,10 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       setError("");
       setConflictState(null);
       setConflictReady(false);
-      setViewingSavedVersion(false);
-      setSavedVersion(null);
+      if (requestedVersion) {
+        setFilterEntry(null);
+        setFilterEditing(false);
+      }
       setEditing(false);
       setFieldEditing(null);
     }
@@ -822,7 +837,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       setTableHasLedger(hydrated.tableHasLedger);
       setExactPositionKnown(hydrated.exactPositionKnown);
       // The same row keeps its counts on screen until they are counted again.
-      if (next.id && shown?.id === next.id && shown.profileName === profile && shown.tableName === table) {
+      if (!requestedVersion && !viewingSavedVersion && next.id && shown?.id === next.id && shown.profileName === profile && shown.tableName === table) {
         next.childReferenceFields.forEach((index) => {
           if (shown.fields[index]?.dataKey === next.fields[index].dataKey) next.values[index] = shown.values[index];
         });
@@ -917,6 +932,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       lastSeenDataRevisionRef.current = Math.max(lastSeenDataRevisionRef.current, revisionAtStart);
       setViewingSavedVersion(!!requestedVersion);
       setSavedVersion(requestedVersion ?? null);
+      setOwnedChildren(hydrated.ownedChildren);
       if (next.id && !requestedVersion) setCommittedRowLedger(loaded, next.id, next.rowRevision);
       else clearCommittedRowLedger();
       const loadedLabel = deriveRecordLabel(next, loaded);
@@ -930,6 +946,9 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       // A failed silent reload leaves the shown row as it was.
       if (loadGeneration === loadGenerationRef.current && !silent) {
         setForm(null);
+        setViewingSavedVersion(false);
+        setSavedVersion(null);
+        setOwnedChildren(null);
         clearCommittedRowLedger();
         ws.clearRememberedRecord(profile, table);
         setError(translateError(e));
@@ -2303,7 +2322,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         createOperation: undefined,
       };
       // The same row keeps its counts on screen until they are counted again.
-      if (form.id === target) next.childReferenceFields.forEach((index) => { next.values[index] = form.values[index]; });
+      if (!viewingSavedVersion && form.id === target) next.childReferenceFields.forEach((index) => { next.values[index] = form.values[index]; });
       next.resolvedLinks = recordResolvedLinks(response);
       next.hydratedLinkData = {};
       initializeScriptOverrides(next, tableScriptsRef.current, response);
@@ -2706,7 +2725,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
 
   function openRecordDocument() {
     const id = viewMode === "grid" ? gridSelectedIdRef.current : recordId;
-    void leaveRecord(recordDocumentRoute(profile, table, viewingSavedVersion ? "" : id));
+    void leaveRecord(recordDocumentRoute(profile, table, id, viewingSavedVersion ? savedVersion : null));
   }
 
   async function leaveRecord(path: string | number) {
@@ -2861,6 +2880,11 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     }
     if (field?.childReference && form.id) {
       const child = field.childReference;
+      if (viewingSavedVersion) {
+        if (form.values[view.index]) savedChildrenRef.current?.showGroup(child);
+        else setStatusHint(tr("record-history-children-unavailable"));
+        return;
+      }
       const mappings = carryFieldsFor(form.carry.effective, { kind: "child", table: child.table, link_column: child.column });
       try {
         ws.openRecordBuffer(child.profile, child.table, true, {
@@ -3049,6 +3073,18 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   );
 
   const recordTitle = (text: string) => <RecordTitle text={text} isPhone={isPhone} tabSwitcher={tabSwitcher} />;
+  const documentsButton = (!viewingSavedVersion || table === "doc_runs") && enabledModules.some((id) => id === "documents_text" || id === "documents_typst") && (
+    <Button
+      type="button" variant="ghost" size={isPhone ? "icon" : "sm"}
+      className={isPhone ? "size-10 shrink-0" : "h-7"}
+      title={tr("nav-documents")} aria-label={tr("nav-documents")}
+      disabled={busy || (viewMode === "grid" ? !gridHasSelection || gridDirty : !recordId || dirty)}
+      onClick={openRecordDocument}
+    >
+      <Files />
+      {!isPhone && tr("nav-documents")}
+    </Button>
+  );
 
   if (viewMode === "grid") {
     // The grid starts from the metadata the form already has, when both read the same profile.
@@ -3064,6 +3100,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           {carrySettings}
           {isPhone ? (
             <div className="ml-auto flex shrink-0 items-center gap-1">
+              {documentsButton}
               <Button type="button" variant="outline" size="sm" className="h-10 shrink-0" onClick={() => runCommand("view")}>
                 <FileText className="size-4" />
                 {tr("record-view-form")}
@@ -3074,6 +3111,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
             </div>
           ) : (
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              {documentsButton}
               <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => runCommand("find")}>
                 <Search className="size-3.5" />
                 {tr("record-command-find")}
@@ -3288,6 +3326,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         viewMode={viewMode}
         tabSwitcher={tabSwitcher}
         carrySettings={carrySettings}
+        documentsButton={documentsButton}
         reportReturn={reportReturn}
         accountingContext={accountingContext}
         accountingPeriodId={accountingPeriod?.id}
@@ -3300,7 +3339,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         recordAccess={recordAccess}
         panelOpen={panelOpen}
         filterDirty={filterDirty}
-        recordFilter={recordFilter}
+        recordFilter={viewingSavedVersion ? null : recordFilter}
         form={form}
         fieldViews={fieldViews}
         activeField={activeField}
@@ -3376,7 +3415,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
                 recordTitle={currentRecordLabel}
                 dirty={dirty}
                 savedVersion={savedVersion}
-                filterActive={Boolean(recordFilter || form.activeFilter)}
+                filterActive={!viewingSavedVersion && Boolean(recordFilter || form.activeFilter)}
                 bufferKey={buffer.key}
                 authServerId={auth.serverId}
                 authUserId={auth.userId}
@@ -3439,6 +3478,14 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
                 }}
                 onGoToDefinition={handleGoToDefinition}
                 onEnterEditAtField={enterEditAtField}
+              />
+            )}
+            {viewingSavedVersion && (
+              <SavedChildren
+                key={JSON.stringify([profile, table, form.id, savedVersion])}
+                ref={savedChildrenRef}
+                profile={profile}
+                groups={ownedChildren}
               />
             )}
           </div>

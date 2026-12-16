@@ -43,7 +43,8 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { hasValidColumnDisplayNameBoundary } from "@/tables/lib/columnDisplayNames";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
-import { isLinkedValueType, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, linkTargetFromFieldType, type LedgerTargetTable, type ProjectionLink, type ProjectionSourceTable } from "@/tables/lib/linkProjections";
+import { OwnerLinkField } from "@/tables/components/OwnerLinkField";
+import { ownerLinks, isLinkedValueType, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, linkTargetFromFieldType, type LedgerTargetTable, type ProjectionLink, type ProjectionSourceTable } from "@/tables/lib/linkProjections";
 
 import { PhysicalDefinitionEditor } from "@/tables/components/PhysicalDefinitionEditor";
 import { CashRoundingSettings } from "@/tables/components/CashRoundingSettings";
@@ -188,6 +189,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [columnTypeMeta, setColumnTypeMeta] = useState<Record<string, any>>({});
   const [columnTypeGroups, setColumnTypeGroups] = useState<Record<string, string[]>>({});
   const [currencyCodes, setCurrencyCodes] = useState<string[]>([]);
+  const [ownerLink, setOwnerLink] = useState<string | null>(null);
+  const [stagedOwner, setStagedOwner] = useState<string | null>(null);
+  const [ownerChoices, setOwnerChoices] = useState<ProjectionLink[]>([]);
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
   const [existingProjectionLinks, setExistingProjectionLinks] = useState<ProjectionLink[]>([]);
   const [projectionSourceTables, setProjectionSourceTables] = useState<ProjectionSourceTable[]>([]);
@@ -433,6 +437,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     && copyMissingDependencies.length === 0;
 
   const designSelectionDirty = useMemo(() => presentationDirty
+    || stagedOwner !== ownerLink
     || physicalDirty
     || rowDisplayDirty
     || indexesDirty
@@ -441,7 +446,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     || columns.some((column) => column.selected_for_removal)
     || (!!newTableName && newTableName.trim() !== table)
     || columns.some((column) => column.option_value_aliases.some((option) => (stagedOptionAliases[column.column_id]?.[option.value] ?? option.alias) !== option.alias)),
-  [columns, indexesDirty, newTableName, physicalDirty, presentationDirty, requiredDirty, rowDisplayDirty, staged, stagedOptionAliases, table]);
+  [columns, indexesDirty, newTableName, ownerLink, stagedOwner, physicalDirty, presentationDirty, requiredDirty, rowDisplayDirty, staged, stagedOptionAliases, table]);
   const columnCountsLabel = useMemo(() => {
     const user = columns.filter((c) => !c.system).length;
     const system = columns.filter((c) => c.system).length;
@@ -637,6 +642,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         };
       });
       setColumns(cols);
+      setOwnerLink(detail.owner_link_column ?? null);
+      setStagedOwner(detail.owner_link_column ?? null);
+      setOwnerChoices(ownerLinks(cols, catalog
+        .filter((target) => target.name !== table && !!target.global === !!detail.global
+          && (target.table_kind ?? target.tableKind) === ManagedTableKind.Dynamic)
+        .map((target) => String(target.name))));
       setPhysicalRows(initialPhysicalEntries(cols.filter((column) => !column.child_reference)));
       setPhysicalDirty(false);
       setStagedAliases(Object.fromEntries(cols.map((column) => [column.column_id, column.name])));
@@ -1052,6 +1063,26 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setStagedRowDisplayColumns((current) => current.includes(name)
       ? current.filter((column) => column !== name)
       : [...current, name]);
+  }
+
+  async function saveOwner() {
+    if (busy || switchingTable || !canManageTables || !canReplaceDefinition || ownerLink === stagedOwner) return;
+    const request = loadRequest.current;
+    setBusy(true);
+    setError("");
+    setOk("");
+    try {
+      const revision = await tablesApi.setTableOwner(profile, table, stagedOwner, rowVersion);
+      schemaChanged();
+      if (request !== loadRequest.current) return;
+      setOwnerLink(stagedOwner);
+      setRowVersion(revision);
+      setOk(tr("msg-saved"));
+    } catch (error) {
+      if (request === loadRequest.current) setError(translateError(error));
+    } finally {
+      if (request === loadRequest.current) setBusy(false);
+    }
   }
 
   async function saveRowDisplayColumns() {
@@ -2212,6 +2243,18 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             </Card>
           ) : (
             <>
+              {canReplaceDefinition && !switchingTable && (ownerChoices.length > 0 || ownerLink !== null) && (
+                <Card>
+                  <CardContent className="space-y-3 pt-6">
+                    <OwnerLinkField links={ownerChoices} value={stagedOwner} onChange={setStagedOwner} disabled={busy || !canManageTables} />
+                    <div className="flex justify-end">
+                      <Button disabled={busy || !canManageTables || ownerLink === stagedOwner} onClick={saveOwner}>
+                        <Save />{tr("common-save")}
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
               <Card hidden={!canReplaceDefinition}>
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">{tr("gui-existing-columns")}</CardTitle>
@@ -2220,6 +2263,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 <CardContent className="space-y-2">
                   {columns.map((col) => {
                     const flags = flagsFor(col);
+                    if (col.name === ownerLink) flags.push(tr("table-owner-link"));
                     const sourceType = col.field_type.trim().toLowerCase();
                     // The editor opens on a column that posts, or that has a linked ledger it could post into.
                     const canPost = !isGlobalTable && !col.child_reference && POSTABLE_TYPES.has(sourceType)
@@ -2265,7 +2309,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         <Label className="flex items-center gap-2 text-xs shrink-0">
                           <Checkbox
                             checked={col.selected_for_removal}
-                            disabled={!col.removable || !canReplaceDefinition || (hasData && !isVirtualLinkedValue(col))}
+                            disabled={col.name === ownerLink || !col.removable || !canReplaceDefinition || (hasData && !isVirtualLinkedValue(col))}
                             onCheckedChange={() => {
                               setColumns((prev) => prev.map((c) => c.column_id === col.column_id
                                 ? { ...c, selected_for_removal: !c.selected_for_removal }

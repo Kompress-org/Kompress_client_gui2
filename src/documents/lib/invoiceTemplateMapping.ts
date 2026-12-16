@@ -1,6 +1,7 @@
 import { translate as uiMessage } from "../../i18n";
 import { canonicalTableName, hasValidTableNameSyntax } from "../../tables/lib/tableNames.ts";
 import { hasValidColumnDisplayNameBoundary } from "../../tables/lib/columnDisplayNames.ts";
+import { LinkMode } from "../../tables/lib/linkMode.ts";
 import { pathSegments } from "./invoiceHydration.ts";
 
 import type { ModuleColumnRole, ModuleDescriptor } from "../../modules/shared/modules.ts";
@@ -43,6 +44,7 @@ export type InvoiceTemplateMappingDraft = {
   fieldPaths: string[];
   tables: TemplateTableDraft[];
   bindings: TemplateBindingDraft[];
+  linkModes?: Record<string, LinkMode>;
 };
 
 export type ApplyInvoiceTemplateMapping = {
@@ -177,6 +179,15 @@ function parseAliases(value: string): any[] {
   });
 }
 
+// Every field bound through one source column follows that column's mode.
+export function sourceLinkModes(draft: InvoiceTemplateMappingDraft) {
+  const links = new Map<string, LinkMode>();
+  for (const { columnId, sourceTableName } of draft.bindings) {
+    if (columnId && sourceTableName) links.set(columnId, draft.linkModes?.[columnId] ?? LinkMode.Copied);
+  }
+  return links;
+}
+
 export function buildInvoiceTemplateMapping(draft: InvoiceTemplateMappingDraft, profileName: string, inputTableName: string, metadata: TemplateModuleMapping = { modules: [], columnTypes: { money: { requires_currency: true } } }): ApplyInvoiceTemplateMapping {
   const tableByScope = new Map(draft.tables.map((table) => [table.scope, table]));
   if (draft.tables.length === 0 || tableByScope.size !== draft.tables.length || !tableByScope.has("")) throw new Error("Every template scope needs exactly one table");
@@ -231,11 +242,7 @@ export function buildInvoiceTemplateMapping(draft: InvoiceTemplateMappingDraft, 
     return { field_path: fieldPath, collection_path: binding.scope, column_name: column.name, module_role: null, source_table_name: binding.sourceTableName, source_column_name: binding.sourceColumnName };
   });
 
-  const sourceBoundLinkColumns = new Set(
-    draft.bindings
-      .filter((binding) => binding.columnId && binding.sourceTableName)
-      .map((binding) => `${binding.scope}\0${binding.columnId}`),
-  );
+  const modes = sourceLinkModes(draft);
   const tables = draft.tables.map((table) => {
     const parent = table.scope ? tableByScope.get(table.parentScope ?? "") : null;
     return {
@@ -249,7 +256,7 @@ export function buildInvoiceTemplateMapping(draft: InvoiceTemplateMappingDraft, 
           quantity_ledger: column.quantityLedger,
           currency: column.currency,
           required: column.parentLink || column.required,
-          link_mode: !column.parentLink && sourceBoundLinkColumns.has(`${table.scope}\0${column.id}`) ? 1 : 0,
+          link_mode: column.parentLink ? LinkMode.Lookup : modes.get(column.id) ?? LinkMode.Lookup,
           boolean_ledger: column.booleanLedger,
         })),
         indexes: table.columns.filter((column) => column.indexed && !column.parentLink).map((column) => column.name),

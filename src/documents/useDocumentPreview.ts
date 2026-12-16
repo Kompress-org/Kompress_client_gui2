@@ -3,7 +3,7 @@ import { documentsApi, type InvoiceTemplateFormat, type TextPdfLayout } from "@/
 import { DocumentState, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import { translate as tr, translateError } from "@/i18n";
 
-type Template = { source_code: string; format: InvoiceTemplateFormat; pdf_layout?: TextPdfLayout };
+type Template = { template_name: string; version: number; source_code: string; format: InvoiceTemplateFormat; pdf_layout?: TextPdfLayout };
 type Preview =
   | { kind: "text"; text: string; layout?: TextPdfLayout }
   | { kind: "draft"; pages: string[] }
@@ -64,5 +64,5 @@ export function useDocumentPreview(profile: string, document: DocumentSnapshot |
 
   const error = templateError || (data === null ? tr("documents-invalid-value") : result?.data === data ? result.error : "");
   const rendering = !!document && !error && result?.data !== data;
-  return { preview: result?.preview, rendering, error };
+  return { preview: result?.preview, rendering, error, template };
 }

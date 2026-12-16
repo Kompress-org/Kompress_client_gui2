@@ -4,10 +4,10 @@ import { translate as tr, translateError } from "@/i18n";
 import { filterHistoryHitsForRecord } from "@/documents/lib/recordDocuments";
 import { recordsApi } from "@/records/api";
 import { historyApi } from "@/records/history/api";
-import { historyPreviewValue, normalizeHistoryPreview, type HistoryPreviewPayload } from "@/records/history/historyPreview";
+import { normalizeHistoryPreview, type HistoryPreviewPayload } from "@/records/history/historyPreview";
+import { SavedChildren, SnapshotFields } from "@/records/history/SavedChildren";
 import { savedVersionFromHit, savedVersionTargetFromHit } from "@/records/history/historyVersionTarget";
 import type { ExactRecordTarget } from "@/records/lib/openExactRecord";
-import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Placeholder } from "@/shared/layout/Placeholder";
 import { formatTemporal } from "@/shared/temporal/temporal";
@@ -44,7 +44,6 @@ export function RecordHistoryPanel({
   recordDataRevision,
   onOpenVersion,
 }: RecordHistoryPanelProps) {
-  const formatting = useRecordFormatting(profile);
   const [rows, setRows] = useState<HistoryEntryRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -75,7 +74,7 @@ export function RecordHistoryPanel({
         seen.add(version);
         const timestamp = String(hit.saved_at ?? hit.savedAt ?? hit.created_at ?? hit.createdAt ?? "").trim();
         mapped.push({
-          key: `${target.id}:${version}`,
+          key: JSON.stringify([target.profile, target.table, target.id, version]),
           version,
           timestamp,
           target,
@@ -91,6 +90,7 @@ export function RecordHistoryPanel({
   }, [profile, recordId, table]);
 
   useEffect(() => {
+    setRows([]);
     setExpandedKey("");
     setSnapshots({});
     void loadHistory();
@@ -212,20 +212,10 @@ export function RecordHistoryPanel({
                       <p className="text-destructive-text break-words">{snapshot.message}</p>
                     )}
                     {snapshot?.status === "data" && (
-                      snapshot.payload.fields.length === 0 ? (
-                        <p className="text-muted-foreground">{tr("gui-saved-version-no-business-fields")}</p>
-                      ) : (
-                        <dl className="divide-y">
-                          {snapshot.payload.fields.map((field) => (
-                            <div key={field.name} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-2 py-1">
-                              <dt className="truncate text-muted-foreground" title={field.name}>{field.name}</dt>
-                              <dd className="break-words font-medium">
-                                {formatting.field(table, field.name, historyPreviewValue(field.value))}
-                              </dd>
-                            </div>
-                          ))}
-                        </dl>
-                      )
+                      <>
+                        <SnapshotFields profile={entry.target.profile} table={entry.target.table} payload={snapshot.payload} />
+                        <SavedChildren profile={entry.target.profile} groups={snapshot.payload.ownedChildren} />
+                      </>
                     )}
                   </div>
                 )}

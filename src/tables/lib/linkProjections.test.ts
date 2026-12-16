@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isLinkedValueType, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails } from "./linkProjections.ts";
+import { ownerLinks, isLinkedValueType, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails } from "./linkProjections.ts";
 
 test("multiple FK columns to one table remain separate, including dotted names", () => {
   assert.deepEqual(projectionLinksFromColumns([
@@ -11,6 +11,21 @@ test("multiple FK columns to one table remain separate, including dotted names",
     { name: "secondary.link", target: "warehouses" },
   ]);
   assert.equal(projectionLinkFromColumn({ linked_value: { link_column: "primary.link", source_column: "address.v2" } }), "primary.link");
+});
+
+test("owner choices keep direct aliases and exclude projections, companions and other scopes", () => {
+  const columns = [
+    { name: "C.Zakazky", field_type: "link(Zakazka)", link_mode: 1, required: true },
+    { name: "col_42", field_type: "link(Zakazka)", link_mode: 0 },
+    { name: "Foreign", field_type: "link(shared)" },
+    { name: "Generated", field_type: "link(Zakazka)", generated: true },
+    { name: "Linked", field_type: "link(Zakazka)", linked_value: { link_column: "col_42" } },
+    { name: "Reverse", field_type: "child_reference", child_reference: {} },
+  ];
+  assert.deepEqual(ownerLinks(columns, ["zakazka"]), [
+    { name: "C.Zakazky", target: "Zakazka" }, { name: "col_42", target: "Zakazka" },
+  ]);
+  assert.deepEqual(ownerLinks(columns, []), []);
 });
 
 test("source picker includes chained, FK, ledger and compound stored values", () => {

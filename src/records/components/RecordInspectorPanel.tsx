@@ -322,6 +322,7 @@ export function RecordInspectorPanel({
 
         {effectiveTab === "documents" && (
           <RecordDocumentsPanel
+            key={`${form.id}:${form.rowRevision}`}
             profile={profile}
             table={table}
             recordId={form.id}

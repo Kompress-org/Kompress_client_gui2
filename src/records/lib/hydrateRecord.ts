@@ -1,4 +1,5 @@
 import { translate as tr } from "@/i18n";
+import { savedChildCount, savedChildGroups } from "@/records/history/historyPreview";
 import { journalIdFromRecordResponse, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
 import { initializeScriptOverrides } from "@/records/lib/computedScripts";
 import type { StaleSaveReview } from "@/records/lib/conflict";
@@ -69,9 +70,14 @@ export function hydrateLoadedRecord(
   }
   next.carry = metadata.carry;
 
+  const ownedChildren = requestedVersion ? savedChildGroups(loaded) : null;
   for (let i = 0; i < defs.length; i++) {
     const dk = defs[i].dataKey;
-    if (defs[i].childReference) continue;
+    const reference = defs[i].childReference;
+    if (reference) {
+      if (requestedVersion) next.values[i] = savedChildCount(ownedChildren, reference)?.toString() ?? "";
+      continue;
+    }
     // Computed script targets are hydrated from dependency cache server-side; keep placeholder until server recomputes
     next.values[i] = data[dk] != null ? String(data[dk]) : defs[i].dataType === "exchange_rate_mode" ? "none" : "";
   }
@@ -117,7 +123,7 @@ export function hydrateLoadedRecord(
   const committedLedger: RecordLedgerIdentity | null = next.id && !requestedVersion
     ? { profile, table, recordId: next.id, rowRevision: next.rowRevision, journalId } : null;
   return {
-    form: next, fieldValidations: validationSet.perField, exactPositionKnown,
+    form: next, fieldValidations: validationSet.perField, exactPositionKnown, ownedChildren,
     tableHasLedger: metadata.hasLedger || journalId !== null, committedLedger,
     seenCurrencySources: rowCurrencySources(next, metadata.currencySources),
   };

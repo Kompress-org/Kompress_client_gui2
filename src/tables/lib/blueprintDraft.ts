@@ -25,6 +25,7 @@ export type TableCreationDraft = {
   generatedAliases: Record<string, string>;
   generatedIndexes: string[];
   rowDisplayColumns: string[];
+  ownerLinkColumn: string | null;
 };
 
 export type BlueprintCreatedTable = { name: string; profile: string; global: boolean };

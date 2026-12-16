@@ -1,5 +1,7 @@
 use crate::state::AppState;
-use common::proto::kompress::document_data::{DocumentDataChangeKind, DocumentFormat};
+use common::proto::kompress::document_data::{
+    DocumentDataChangeKind, DocumentFormat, GetDocumentResponse, RefreshDocumentDraftRequest,
+};
 use tauri::State;
 
 /// The document provider a template is written for, as the UI names it.
@@ -65,6 +67,7 @@ fn document_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, 
                             | "template_version_id"
                             | "table_def_id"
                             | "record_id"
+                            | "row_version"
                     ) {
                         if let Some(number) = item.as_i64() {
                             *item = serde_json::Value::String(number.to_string());
@@ -231,12 +234,15 @@ pub async fn list_documents(
     document_json(resp)
 }
 
-fn prepare_document_detail(document: &mut common::proto::kompress::document_data::Document) -> Result<(), String> {
-    parse_document_change_kind(document.change_kind)?;
-    // Format the editable copy here to preserve integers outside JavaScript's safe range.
-    let data: serde_json::Value = serde_json::from_str(&document.data_json).map_err(crate::commands::command_error)?;
-    document.data_json = serde_json::to_string_pretty(&data).map_err(crate::commands::command_error)?;
-    Ok(())
+fn document_detail(
+    mut document: Option<common::proto::kompress::document_data::Document>,
+) -> Result<serde_json::Value, String> {
+    if let Some(item) = &mut document {
+        parse_document_change_kind(item.change_kind)?;
+        let data: serde_json::Value = serde_json::from_str(&item.data_json).map_err(crate::commands::command_error)?;
+        item.data_json = serde_json::to_string_pretty(&data).map_err(crate::commands::command_error)?;
+    }
+    document_json(GetDocumentResponse { document })
 }
 
 #[tauri::command]
@@ -261,14 +267,11 @@ pub async fn get_document(
         document_id: id,
         profile_name,
     };
-    let mut resp = client
+    let resp = client
         .get_document(req)
         .await
         .map_err(crate::commands::command_error)?;
-    if let Some(document) = &mut resp.document {
-        prepare_document_detail(document)?;
-    }
-    document_json(resp)
+    document_detail(resp.document)
 }
 
 #[tauri::command]
@@ -295,14 +298,11 @@ pub async fn get_document_version(
         version_number: version,
         profile_name,
     };
-    let mut resp = client
+    let resp = client
         .get_document_version(req)
         .await
         .map_err(crate::commands::command_error)?;
-    if let Some(document) = &mut resp.document {
-        prepare_document_detail(document)?;
-    }
-    document_json(resp)
+    document_detail(resp.document)
 }
 
 #[tauri::command]
@@ -345,7 +345,7 @@ pub async fn get_document_template(
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DocumentAction {
-    StartDraft,
+    RefreshDraft,
     DiscardDraft,
     Finalize,
 }
@@ -357,7 +357,8 @@ pub async fn change_document_state(
     profile_name: String,
     document_id: String,
     expected_version_number: i32,
-) -> Result<(), String> {
+    apply_template_version_id: Option<String>,
+) -> Result<serde_json::Value, String> {
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .ok_or("not connected")?
@@ -367,44 +368,18 @@ pub async fn change_document_state(
         document_id: positive_id(&document_id)?,
         expected_version_number,
     };
-    match action {
-        DocumentAction::StartDraft => client.start_document_draft(request).await.map(|_| ()),
-        DocumentAction::DiscardDraft => client.discard_document_draft(request).await.map(|_| ()),
-        DocumentAction::Finalize => client.finalize_document(request).await.map(|_| ()),
-    }.map_err(crate::commands::command_error)
-}
-
-#[tauri::command]
-pub async fn update_document(
-    state: State<'_, AppState>,
-    profile_name: String,
-    document_id: String,
-    expected_version_number: i32,
-    data_json: String,
-) -> Result<serde_json::Value, String> {
-    let document_id = document_id
-        .trim()
-        .parse::<i64>()
-        .map_err(|_| format!("Invalid document ID: {document_id}"))?;
-    let (channel, token) = {
-        let g = crate::state::lock_state(&state.grpc, "connection")?;
-        let c = g.as_ref().ok_or("not connected")?;
-        (c.channel.clone(), c.auth_token.clone())
-    };
-    let mut client =
-        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-    client.auth_token = token;
-    let req = common::proto::kompress::document_data::UpdateDocumentRequest {
-        document_id,
-        data_json,
-        profile_name,
-        expected_version_number,
-    };
-    let resp = client
-        .update_document(req)
-        .await
-        .map_err(crate::commands::command_error)?;
-    document_json(resp)
+    let response = match action {
+        DocumentAction::RefreshDraft => client.refresh_document_draft(RefreshDocumentDraftRequest {
+            revision: Some(request),
+            apply_template_version_id: apply_template_version_id.as_deref().map(positive_id).transpose()?,
+        }).await,
+        DocumentAction::DiscardDraft => client.discard_document_draft(request).await,
+        DocumentAction::Finalize => {
+            client.finalize_document(request).await.map_err(crate::commands::command_error)?;
+            return document_detail(None);
+        }
+    }.map_err(crate::commands::command_error)?;
+    document_detail(response.document)
 }
 
 #[cfg(test)]
@@ -419,6 +394,7 @@ mod tests {
             table_name: "adresar".into(),
             table_def_id: 9_007_199_254_740_993,
             record_id: i64::MAX,
+            row_version: Some(23),
         };
         let response = document_json(Document {
             source_records: vec![source.clone()],
@@ -426,6 +402,7 @@ mod tests {
         }).unwrap();
         let wire = response["source_records"][0].clone();
         assert_eq!(wire["record_id"], i64::MAX.to_string());
+        assert_eq!(wire["row_version"], "23");
         assert_eq!(wire["profile_name"], source.profile_name);
         assert_eq!(wire["table_def_id"], source.table_def_id.to_string());
         assert_eq!(positive_id(wire["record_id"].as_str().unwrap()).unwrap(), source.record_id);

@@ -22,6 +22,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui
 import { History, Search, SearchX, Eye, Database, X, ChevronDown } from "lucide-react";
 import { savedVersionTargetFromHit, savedVersionFromHit } from "@/records/history/historyVersionTarget";
 import { historyPreviewValue, normalizeHistoryPreview, type HistoryPreviewPayload } from "@/records/history/historyPreview";
+import { SavedChildren } from "@/records/history/SavedChildren";
 import type { ExactRecordTarget } from "@/records/lib/openExactRecord";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { uiText } from "@/shared/utils/uiText";
@@ -339,6 +340,7 @@ export default function HistoryPage() {
                     {tr("gui-saved-version-no-business-fields")}
                   </p>
                 )}
+                {previewTarget && <SavedChildren profile={previewTarget.profile} groups={previewState.payload.ownedChildren} />}
                 {previewState.payload.systemFields.length > 0 && (
                   <div>
                     <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">

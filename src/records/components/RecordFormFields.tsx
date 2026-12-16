@@ -575,6 +575,8 @@ export function RecordFormFields({
                         {tr("grants-clear")}
                       </Button>
                     </div>
+                  ) : viewingSavedVersion && f.def.childReference && !f.value ? (
+                    <span className="text-sm text-muted-foreground">{tr("ui-unavailable")}</span>
                   ) : !isPhone && (f.def.isLink || (f.def.childReference && form.id)) ? (
                     <div className="flex min-w-0 items-center gap-1.5">
                       {(f.linkDisplay || f.value || f.def.childReference) ? (

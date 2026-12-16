@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { TemplateModuleMapping } from "./invoiceTemplateMapping.ts";
 import { buildInvoiceTemplateMapping, createInvoiceTemplateMapping, createSourceMappedInvoiceDraft } from "./invoiceTemplateMapping.ts";
 
@@ -129,4 +130,18 @@ test("document mappings accept declared roles from an alternative engine", () =>
   assert.throws(() => buildInvoiceTemplateMapping(draft, "demo", "receipt", { ...metadata, modules: [] }));
   draft.bindings[0].moduleRole!.module_id = "accounting";
   assert.throws(() => buildInvoiceTemplateMapping(draft, "demo", "receipt", metadata));
+});
+
+test("an explicit lookup applies only to its source link and preserves copied defaults on lines", () => {
+  const draft = createSourceMappedInvoiceDraft(["buyer.name", "buyer.address", "items[].buyer.name"], "invoice", [
+    { name: "buyer", columns: [{ name: "name", fieldType: "text" }, { name: "address", fieldType: "text" }] },
+  ]);
+  const [root, line] = draft.tables;
+  assert.equal(draft.bindings[0].columnId, draft.bindings[1].columnId);
+  draft.linkModes = { [root.columns[0].id]: LinkMode.Lookup };
+  const payload = buildInvoiceTemplateMapping(draft, "demo", "invoice");
+  assert.equal(payload.tables[0].definition.columns[0].link_mode, LinkMode.Lookup);
+  assert.equal(payload.tables[1].definition.columns[0].link_mode, LinkMode.Lookup);
+  assert.equal(payload.tables[1].definition.columns[1].link_mode, LinkMode.Copied);
+  assert.notEqual(root.columns[0].id, line.columns[1].id);
 });
