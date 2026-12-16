@@ -28,7 +28,7 @@ import { navigationHistoryStore } from "@/workspace/navigationHistory";
 import { useAuth } from "@/auth/store";
 import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
-import { FileText, Plus, Search } from "lucide-react";
+import { Files, FileText, Plus, Search } from "lucide-react";
 import "@/records/styles/mobile-record.css";
 import { toast } from "sonner";
 
@@ -88,7 +88,7 @@ import { recordRefreshDecision } from "@/records/lib/recordRefresh";
 import { ADJACENT_PREFETCH_DELAY, AdjacentPrefetch, type AdjacentAnchor } from "@/records/lib/adjacentPrefetch";
 import { LinkHydrationCache } from "@/records/lib/linkHydrationCache";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
-import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { useEnabledModules, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { parseRecordCommandError } from "@/records/lib/recordCommandError";
 import { PERIOD_OPEN } from "@/modules/accounting/lib/accounting";
 import { postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
@@ -221,6 +221,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
 
   const table = buffer.table;
   const profile = buffer.profile;
+  const enabledModules = useEnabledModules(profile);
   const metadataProfile = profile === "global" ? ws.selectedProfile || profile : profile;
   const [initial] = useState(() => {
     const request = buffer.request;
@@ -252,7 +253,11 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const syncedViewRevision = useRef(sharedViewRevision);
   const [gridDirty, setGridDirty] = useState(false);
   const gridSelectedIdRef = useRef("");
-  const rememberGridSelection = useCallback((id: string) => { gridSelectedIdRef.current = id; }, []);
+  const [gridHasSelection, setGridHasSelection] = useState(false);
+  const rememberGridSelection = useCallback((id: string) => {
+    gridSelectedIdRef.current = id;
+    setGridHasSelection(Boolean(id));
+  }, []);
   const gridHeldRowRef = useRef<RowKey | null>(null);
   const rememberGridHeldRow = useCallback((row: RowKey | null) => { gridHeldRowRef.current = row; }, []);
   const handledSearchOpen = useRef(0);
@@ -2706,7 +2711,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
 
   function openRecordDocument() {
     const id = viewMode === "grid" ? gridSelectedIdRef.current : recordId;
-    void leaveRecord(recordDocumentRoute(profile, table, viewingSavedVersion ? "" : id));
+    void leaveRecord(recordDocumentRoute(profile, table, id, viewingSavedVersion ? savedVersion : null));
   }
 
   async function leaveRecord(path: string | number) {
@@ -3049,6 +3054,18 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   );
 
   const recordTitle = (text: string) => <RecordTitle text={text} isPhone={isPhone} tabSwitcher={tabSwitcher} />;
+  const documentsButton = (!viewingSavedVersion || table === "doc_runs") && enabledModules.some((id) => id === "documents_text" || id === "documents_typst") && (
+    <Button
+      type="button" variant="ghost" size={isPhone ? "icon" : "sm"}
+      className={isPhone ? "size-10 shrink-0" : "h-7"}
+      title={tr("nav-documents")} aria-label={tr("nav-documents")}
+      disabled={busy || (viewMode === "grid" ? !gridHasSelection || gridDirty : !recordId || dirty)}
+      onClick={openRecordDocument}
+    >
+      <Files />
+      {!isPhone && tr("nav-documents")}
+    </Button>
+  );
 
   if (viewMode === "grid") {
     // The grid starts from the metadata the form already has, when both read the same profile.
@@ -3064,6 +3081,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           {carrySettings}
           {isPhone ? (
             <div className="ml-auto flex shrink-0 items-center gap-1">
+              {documentsButton}
               <Button type="button" variant="outline" size="sm" className="h-10 shrink-0" onClick={() => runCommand("view")}>
                 <FileText className="size-4" />
                 {tr("record-view-form")}
@@ -3074,6 +3092,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
             </div>
           ) : (
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              {documentsButton}
               <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => runCommand("find")}>
                 <Search className="size-3.5" />
                 {tr("record-command-find")}
@@ -3288,6 +3307,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         viewMode={viewMode}
         tabSwitcher={tabSwitcher}
         carrySettings={carrySettings}
+        documentsButton={documentsButton}
         reportReturn={reportReturn}
         accountingContext={accountingContext}
         accountingPeriodId={accountingPeriod?.id}

@@ -237,7 +237,6 @@ pub fn run() {
             commands::documents::get_document_version,
             commands::documents::get_document_template,
             commands::documents::change_document_state,
-            commands::documents::update_document,
             commands::history::search_history,
             commands::settings::get_settings,
             commands::command_line::resolve_command_line,

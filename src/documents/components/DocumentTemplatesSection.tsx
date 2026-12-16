@@ -44,7 +44,9 @@ const ACCOUNTING_TYPES = ["account", "accounting", "account_group", "account_bal
 // template from scratch; "import" starts from a template file.
 export type DocumentTemplatesMode = "published" | "new" | "import";
 
-export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode }) {
+export function DocumentTemplatesSection({ mode: pageMode }: { mode: DocumentTemplatesMode }) {
+  const [editing, setEditing] = useState<InvoiceTemplateSummary>();
+  const mode = editing ? (editing.format === "text" ? "new" : "import") : pageMode;
   const ws = useWorkspace();
   const profile = ws.selectedProfile;
   const session = useWorkspaceSession();
@@ -83,7 +85,14 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
     if (documentFormat === "text") setTemplateSampleJson("{}");
     setTextOutline({ tags: [], fields: [], problem: null });
   }
-  useEffect(() => { resetTestData(); }, [mode, profile]);
+  useEffect(() => {
+    resetTestData();
+    if (editing?.pdfLayout) {
+      setPdfLayout(editing.pdfLayout);
+      setPdfLayoutOpened(true);
+    }
+  }, [editing, profile]);
+  useEffect(() => { setEditing(undefined); clearTemplatePreview(); }, [profile]);
   const [importedTemplateFields, setImportedTemplateFields] = useState<string[]>([]);
   const [templateCompilerVersion, setTemplateCompilerVersion] = useState("");
   const [typstStatus, setTypstStatus] = useState<{ available: boolean; version: string; error: string } | null>(null);
@@ -95,7 +104,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
   const [templateCatalogue, setTemplateCatalogue] = useState<InvoiceTemplateSummary[]>([]);
   const [templateCatalogueLoading, setTemplateCatalogueLoading] = useState(false);
   const [selectedCatalogueTemplateName, setSelectedCatalogueTemplateName] = useState("");
-  const [enabledTemplateNames, setEnabledTemplateNames] = useState<Set<string>>(new Set());
+  const [enabledTemplates, setEnabledTemplates] = useState<InvoiceTemplateSummary[]>([]);
   const [templateCatalogueError, setTemplateCatalogueError] = useState("");
   const [templateMapping, setTemplateMapping] = useState<{ fieldPaths: string[]; templateVersionId: string; versionLabel: string; templateName: string; inputTableName: string; candidate: boolean } | null>(null);
 
@@ -108,7 +117,10 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
     () => templateCatalogue.find((candidate) => candidate.templateName === selectedCatalogueTemplateName),
     [templateCatalogue, selectedCatalogueTemplateName],
   );
-  const isInvoiceTemplateEnabled = (name: string) => enabledTemplateNames.has(name.trim().toLocaleLowerCase());
+  const enabledTemplate = (name: string) => enabledTemplates.find((item) => item.templateName.toLocaleLowerCase() === name.trim().toLocaleLowerCase());
+  const selectedEnabled = selectedCatalogueTemplate && enabledTemplate(selectedCatalogueTemplate.templateName);
+  const updating = templateMapping?.candidate && enabledTemplate(templateMapping.templateName);
+  const versionLabel = (template: InvoiceTemplateSummary) => template.version ? `v${template.version}` : tr("documents-state-draft");
 
   function clearTemplatePreview() {
     setTemplatePreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
@@ -132,7 +144,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
     if (!profile) return;
     if (!documentFormat) {
       setTemplateCatalogue([]);
-      setEnabledTemplateNames(new Set());
+      setEnabledTemplates([]);
       return;
     }
     setTemplateCatalogueLoading(true);
@@ -143,7 +155,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
         documentsApi.listEnabledDocumentTemplates(profile),
       ]);
       setTemplateCatalogue(invoiceTemplatesFromResponse(catalogue));
-      setEnabledTemplateNames(new Set(invoiceTemplatesFromResponse(enabled).map((template) => template.templateName.toLocaleLowerCase())));
+      setEnabledTemplates(invoiceTemplatesFromResponse(enabled));
     } catch (cause: any) {
       setTemplateCatalogueError(translateError(cause));
     } finally {
@@ -155,7 +167,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
     setBusy(true); setError(""); setOk("");
     try {
       const fieldPaths = await documentsApi.parseInvoiceTemplateContract(template.sourceCode, template.format);
-      setTemplateMapping({ fieldPaths, templateVersionId: template.templateVersionId, versionLabel: `v${template.version}`, templateName: template.templateName, inputTableName: template.inputTableName, candidate: false });
+      setTemplateMapping({ fieldPaths, templateVersionId: template.templateVersionId, versionLabel: versionLabel(template), templateName: template.templateName, inputTableName: template.inputTableName, candidate: false });
     } catch (cause: any) { setError(translateError(cause)); } finally { setBusy(false); }
   }
 
@@ -174,8 +186,8 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
       resetTestData();
       setImportedTemplateFields(fieldPaths);
       setSelectedCatalogueTemplateName("");
-      setTemplateName(suggestedName);
-      setTemplateTable(suggestedName);
+      setTemplateName(editing?.templateName ?? suggestedName);
+      setTemplateTable(editing?.inputTableName ?? suggestedName);
       clearTemplatePreview();
       if (documentFormat !== "text") setOk(tr("invoice-import-read-success", { count: String(fieldPaths.length) }));
     } catch (cause: any) {
@@ -242,7 +254,12 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
     try {
       let versionId = templateMapping.templateVersionId;
       if (templateMapping.candidate) {
-        if (isInvoiceTemplateEnabled(templateMapping.templateName)) throw new Error(tr("invoice-mapping-already-enabled"));
+        if (updating) {
+          const existingFields = await documentsApi.parseInvoiceTemplateContract(updating.sourceCode, updating.format);
+          if (JSON.stringify([...existingFields].sort()) !== JSON.stringify([...templateMapping.fieldPaths].sort())) {
+            throw new Error(tr("invoice-template-fields-changed"));
+          }
+        }
         const candidate = await preflightInvoiceTemplate();
         if (candidate.signature !== reviewedTemplateSignature) throw new Error(tr("invoice-template-review-required"));
         const registered: any = await documentsApi.registerInvoiceTemplate(templateName.trim(), templateTable.trim(), candidate.source, candidate.compilerVersion, candidate.format, candidate.format === "text" ? changedPdfLayout : undefined);
@@ -254,6 +271,13 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
       if (!response.success) throw new Error(tr("msg-the-template-was-refused"));
       session?.invalidateAll();
       useWorkspace.getState().bumpSchemaRevision();
+      if (updating) {
+        setEditing(undefined);
+        clearTemplatePreview();
+        await loadInvoiceCatalogue();
+        setOk(tr("invoice-template-updated"));
+        return;
+      }
       const root = (response.tables ?? []).find((generated: any) => !(generated.collection_path ?? generated.collectionPath));
       const rootTable = root?.table_name ?? root?.tableName ?? templateMapping.inputTableName;
       setTemplateSetupSuccess({ name: templateMapping.templateName, table: rootTable });
@@ -349,6 +373,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
           <Label htmlFor="invoice-template-name">{tr("invoice-template-name-placeholder")}</Label>
           <Input
             id="invoice-template-name"
+            readOnly={!!editing}
             value={templateName}
             onChange={(e) => {
               setTemplateName(e.target.value);
@@ -360,6 +385,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
           <Label htmlFor="invoice-input-table">{tr("invoice-input-table-placeholder")}</Label>
           <Input
             id="invoice-input-table"
+            readOnly={!!editing}
             value={templateTable}
             onChange={(e) => {
               setTemplateTable(e.target.value);
@@ -422,28 +448,46 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
                   {templateCatalogue.map((template) => (
                     <SelectItem key={template.templateName} value={template.templateName}>
                       {template.templateName}
-                      {" · v"}
-                      {template.version}
+                      {" · "}
+                      {versionLabel(template)}
                       {" · "}
                       {template.inputTableName}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              <Button
-                variant="secondary"
-                disabled={busy || !selectedCatalogueTemplate || isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName)}
-                onClick={() => selectedCatalogueTemplate && reviewPublishedTemplate(selectedCatalogueTemplate)}
-              >
-                {selectedCatalogueTemplate && isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName)
-                  ? tr("invoice-template-enabled")
-                  : tr("invoice-review-mapping")}
-              </Button>
+              {selectedEnabled ? <>
+                <Button disabled={busy} onClick={() => {
+                  clearTemplatePreview();
+                  setEditing(selectedEnabled);
+                  setTemplateName(selectedEnabled.templateName);
+                  setTemplateTable(selectedEnabled.inputTableName);
+                  setTemplatePath("");
+                  setTemplateSource(selectedEnabled.format === "text" ? selectedEnabled.sourceCode : "");
+                  setTemplateCompilerVersion(selectedEnabled.compilerVersion);
+                }}>{selectedEnabled.format === "text" ? tr("gui-edit") : tr("invoice-update-layout")}</Button>
+                {selectedCatalogueTemplate && selectedEnabled.templateVersionId !== selectedCatalogueTemplate.templateVersionId && (
+                  <Button variant="outline" disabled={busy} onClick={async () => {
+                    setBusy(true); setError(""); setOk("");
+                    try {
+                      await documentsApi.applyInvoiceTemplateTable(profile, selectedCatalogueTemplate.templateName, selectedCatalogueTemplate.templateVersionId, [], []);
+                      session?.invalidateAll();
+                      await loadInvoiceCatalogue();
+                      setOk(tr("invoice-template-updated"));
+                    } catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
+                  }}>{tr("invoice-use-layout")}</Button>
+                )}
+              </> : (
+                <Button variant="secondary" disabled={busy || !selectedCatalogueTemplate}
+                  onClick={() => selectedCatalogueTemplate && reviewPublishedTemplate(selectedCatalogueTemplate)}>
+                  {tr("invoice-review-mapping")}
+                </Button>
+              )}
             </div>
             {selectedCatalogueTemplate && (
               <div className="flex flex-wrap gap-1.5 text-xs">
-                <Badge variant={isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName) ? "default" : "outline"}>
-                  {isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName) ? tr("invoice-template-enabled") : tr("invoice-template-not-enabled")}
+                <Badge variant={selectedEnabled ? "default" : "outline"}>
+                  {selectedEnabled ? tr("invoice-template-enabled") : tr("invoice-template-not-enabled")}
                 </Badge>
                 <Badge variant="outline">
                   {selectedCatalogueTemplate.compilerVersion || tr("invoice-compiler-unspecified")}
@@ -465,7 +509,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
             {selectedCatalogueTemplate && (
               <Disclosure className="rounded-md border bg-background p-2 text-xs">
                 <DisclosureTrigger className="cursor-pointer font-medium">
-                  {tr("invoice-current-published-source", { version: String(selectedCatalogueTemplate.version) })}
+                  {tr("invoice-current-published-source", { version: versionLabel(selectedCatalogueTemplate) })}
                 </DisclosureTrigger><DisclosureContent>
                 <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words">
                   <code>{selectedCatalogueTemplate.sourceCode}</code>
@@ -478,7 +522,11 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
           </section>
           ) : (<>
 
-          {mode === "new" && detailsSection}
+          {editing && <div className="flex items-center justify-between gap-2">
+            <span className="font-medium">{editing.templateName}</span>
+            <Button variant="outline" disabled={busy} onClick={() => { setEditing(undefined); clearTemplatePreview(); }}>{tr("common-cancel")}</Button>
+          </div>}
+          {mode === "new" && !editing && detailsSection}
 
           <section className="space-y-3 rounded-lg border p-4 max-sm:p-3">
             {mode === "import" && (
@@ -610,7 +658,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
                 {templatePreviewText}
               </pre>
             )}
-            {(templatePreviewUrl || templatePreviewText) && templateMapping?.candidate && (
+            {(templatePreviewUrl || templatePreviewText) && templateMapping?.candidate && !updating && (
               <FeedbackAlert tone="info" descriptionClassName="space-y-2">
                   <p className="flex items-center gap-1.5 font-medium">{tr("invoice-preview-next-heading")}<Hint id="invoice-preview-next-description" /></p>
                 </FeedbackAlert>
@@ -653,7 +701,12 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
           </>)}
         </CardContent>
       </Card>
-      {templateMapping && documentFormat === "text" && templateMapping.candidate && (
+      {updating && <div className="space-y-3 rounded-lg border p-4">
+        <p className="text-sm">{tr("invoice-update-description")}</p>
+        <Button disabled={busy} onClick={() => void applyReviewedTemplateMapping({ tables: [], fieldBindings: [] })
+          .catch((cause) => setError(translateError(cause)))}>{tr("invoice-update-layout")}</Button>
+      </div>}
+      {templateMapping && !updating && documentFormat === "text" && templateMapping.candidate && (
         <TextTemplateTables
           key={`${templateMapping.inputTableName}:${templateMapping.fieldPaths.join("|")}`}
           fieldPaths={templateMapping.fieldPaths}
@@ -665,7 +718,7 @@ export function DocumentTemplatesSection({ mode }: { mode: DocumentTemplatesMode
           onSubmit={applyReviewedTemplateMapping}
         />
       )}
-      {templateMapping && !(documentFormat === "text" && templateMapping.candidate) && (
+      {templateMapping && !updating && !(documentFormat === "text" && templateMapping.candidate) && (
         <InvoiceTemplateMappingEditor
           key={`${templateMapping.templateName}:${templateMapping.inputTableName}:${templateMapping.versionLabel}:${templateMapping.fieldPaths.join("|")}`}
           profileName={profile}

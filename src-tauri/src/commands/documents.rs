@@ -65,6 +65,7 @@ fn document_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, 
                             | "template_version_id"
                             | "table_def_id"
                             | "record_id"
+                            | "row_version"
                     ) {
                         if let Some(number) = item.as_i64() {
                             *item = serde_json::Value::String(number.to_string());
@@ -357,7 +358,7 @@ pub async fn change_document_state(
     profile_name: String,
     document_id: String,
     expected_version_number: i32,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .ok_or("not connected")?
@@ -367,44 +368,15 @@ pub async fn change_document_state(
         document_id: positive_id(&document_id)?,
         expected_version_number,
     };
-    match action {
-        DocumentAction::StartDraft => client.start_document_draft(request).await.map(|_| ()),
-        DocumentAction::DiscardDraft => client.discard_document_draft(request).await.map(|_| ()),
-        DocumentAction::Finalize => client.finalize_document(request).await.map(|_| ()),
-    }.map_err(crate::commands::command_error)
-}
-
-#[tauri::command]
-pub async fn update_document(
-    state: State<'_, AppState>,
-    profile_name: String,
-    document_id: String,
-    expected_version_number: i32,
-    data_json: String,
-) -> Result<serde_json::Value, String> {
-    let document_id = document_id
-        .trim()
-        .parse::<i64>()
-        .map_err(|_| format!("Invalid document ID: {document_id}"))?;
-    let (channel, token) = {
-        let g = crate::state::lock_state(&state.grpc, "connection")?;
-        let c = g.as_ref().ok_or("not connected")?;
-        (c.channel.clone(), c.auth_token.clone())
-    };
-    let mut client =
-        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-    client.auth_token = token;
-    let req = common::proto::kompress::document_data::UpdateDocumentRequest {
-        document_id,
-        data_json,
-        profile_name,
-        expected_version_number,
-    };
-    let resp = client
-        .update_document(req)
-        .await
-        .map_err(crate::commands::command_error)?;
-    document_json(resp)
+    let response = match action {
+        DocumentAction::StartDraft => client.start_document_draft(request).await,
+        DocumentAction::DiscardDraft => client.discard_document_draft(request).await,
+        DocumentAction::Finalize => return client.finalize_document(request).await
+            .map(|_| false).map_err(crate::commands::command_error),
+    }.map_err(crate::commands::command_error)?;
+    Ok(response.document.is_some_and(|document| {
+        document.state == i32::from(common::proto::kompress::document_data::DocumentState::Draft)
+    }))
 }
 
 #[cfg(test)]
@@ -419,6 +391,7 @@ mod tests {
             table_name: "adresar".into(),
             table_def_id: 9_007_199_254_740_993,
             record_id: i64::MAX,
+            row_version: Some(23),
         };
         let response = document_json(Document {
             source_records: vec![source.clone()],
@@ -426,6 +399,7 @@ mod tests {
         }).unwrap();
         let wire = response["source_records"][0].clone();
         assert_eq!(wire["record_id"], i64::MAX.to_string());
+        assert_eq!(wire["row_version"], "23");
         assert_eq!(wire["profile_name"], source.profile_name);
         assert_eq!(wire["table_def_id"], source.table_def_id.to_string());
         assert_eq!(positive_id(wire["record_id"].as_str().unwrap()).unwrap(), source.record_id);

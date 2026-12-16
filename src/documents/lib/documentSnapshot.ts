@@ -3,7 +3,7 @@ import { invoiceIdentifier } from "./invoiceIdentity.ts";
 
 export const DocumentState = { Draft: 1, Finalized: 2 } as const;
 
-export type DocumentSource = { profile_name: string; table_name: string; record_id: string };
+export type DocumentSource = { profile_name: string; table_name: string; record_id: string; row_version?: string | null };
 export type DocumentSnapshot = {
   document_id: string;
   state: typeof DocumentState[keyof typeof DocumentState];
@@ -37,5 +37,5 @@ export function documentTitle(document: DocumentSnapshot) {
 }
 
 export function documentSourceKey(source: DocumentSource) {
-  return JSON.stringify([source.profile_name, source.table_name, source.record_id]);
+  return JSON.stringify([source.profile_name, source.table_name, source.record_id, source.row_version]);
 }

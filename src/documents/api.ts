@@ -58,9 +58,7 @@ export const documentsApi = {
   getDocumentTemplate: (profileName: string, documentId: RecordId, templateVersionId: RecordId, versionNumber: number) =>
     invoke<any>("get_document_template", { profileName, versionNumber, documentId: wireRecordId(documentId), templateVersionId: wireRecordId(templateVersionId) }),
   changeState: (action: DocumentAction, profileName: string, documentId: RecordId, expectedVersionNumber: number) =>
-    invoke<void>("change_document_state", { action, profileName, documentId: wireRecordId(documentId), expectedVersionNumber }),
-  updateDocument: (profileName: string, documentId: RecordId, expectedVersionNumber: number, dataJson: string) =>
-    invoke<any>("update_document", { profileName, expectedVersionNumber, documentId: wireRecordId(documentId), dataJson }),
+    invoke<boolean>("change_document_state", { action, profileName, documentId: wireRecordId(documentId), expectedVersionNumber }),
   parseInvoiceTemplateContract: (templateSource: string, format: InvoiceTemplateFormat) =>
     invoke<string[]>("parse_invoice_template_contract", { templateSource, format }),
   applyInvoiceTemplateTable: (profileName: string, templateName: string, templateVersionId: RecordId, tables: any[], fieldBindings: any[]) =>
