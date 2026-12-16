@@ -221,7 +221,10 @@ export const tablesApi = {
       "set_table_qr_input_config",
       { profileName, tableName, config, expectedRowVersion },
     ),
-  createTable: (payload: CreateTableRequest) => invoke<CreateTableResponse>("create_table", { payload }),
+  createTable: (payload: CreateTableRequest, ownerLinkColumn: string | null) =>
+    invoke<CreateTableResponse>("create_table", { payload, ownerLinkColumn }),
+  setTableOwner: (profileName: string, tableName: string, ownerLinkColumn: string | null, expectedRowVersion: number) =>
+    invoke<number>("set_table_owner", { profileName, tableName, ownerLinkColumn, expectedRowVersion }),
   listColumnTypes: () => invoke<any>("list_column_types"),
 
   getCarryRules: (profile: string, table: string) => invoke<CarryRulesResponse>("get_carry_rules", { profile, table }),

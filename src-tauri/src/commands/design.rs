@@ -759,6 +759,46 @@ pub async fn set_column_form_visibility(
     serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
+#[tauri::command]
+pub async fn set_table_owner(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    owner_link_column: Option<String>,
+    expected_row_version: i64,
+) -> Result<i64, String> {
+    use common::proto::kompress::table_definition::{
+        GetTableLifecyclePolicyRequest, SetTableLifecyclePolicyRequest,
+        table_definition_client::TableDefinitionClient,
+    };
+    use kompress_app::transport::authenticated_request;
+    use crate::commands::command_error;
+
+    let (channel, token) = {
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client = TableDefinitionClient::new(channel);
+    let get = GetTableLifecyclePolicyRequest {
+        profile_name: profile_name.clone(),
+        table_name: table_name.clone(),
+    };
+    let mut policy = client
+        .get_table_lifecycle_policy(authenticated_request(token.as_deref(), get).map_err(command_error)?)
+        .await.map_err(command_error)?.into_inner().policy.ok_or("Missing lifecycle policy")?;
+    policy.owner_link_column = owner_link_column;
+    // Keep the editor's revision so a concurrent policy change cannot be overwritten.
+    let set = SetTableLifecyclePolicyRequest {
+        profile_name, table_name, policy: Some(policy), expected_row_version,
+    };
+    let saved = client
+        .set_table_lifecycle_policy(authenticated_request(token.as_deref(), set).map_err(command_error)?)
+        .await.map_err(command_error)?.into_inner();
+    state.table_structures.clear();
+    Ok(saved.table_revision)
+}
+
 #[derive(serde::Serialize)]
 pub struct TableQrInputConfigResult {
     pub config: common::qr_input_config::TableQrInputConfig,
