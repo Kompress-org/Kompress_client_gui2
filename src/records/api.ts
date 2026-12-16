@@ -63,8 +63,8 @@ export const recordsApi = {
     invoke<string[]>("get_record_update_impact", { profileName, tableName, id: wireRecordId(id) }),
   deleteRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: number) =>
     invoke<any>("delete_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision }),
-  getRecordVersion: (profileName: string, tableName: string, id: RecordId, version: number) =>
-    invoke<any>("get_record_version", { profileName, tableName, id: wireRecordId(id), version }),
+  getRecordVersion: (profileName: string, tableName: string, id: RecordId, version: number | string) =>
+    invoke<any>("get_record_version", { profileName, tableName, id: wireRecordId(id), version: String(version) }),
 
   search: (profileName: string, tableName: string | null, freeQuery: string, fields: SearchField[], limit?: number, offset?: number) =>
     invoke<SearchResponse>("search", { profileName, tableName, freeQuery, fields, limit, offset }),

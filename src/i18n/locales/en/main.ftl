@@ -5667,6 +5667,10 @@ record-history-empty = No saved versions for this record yet.
 record-history-save-first = Save this record before capturing version history.
 record-history-open-read-only = Open read-only
 record-history-preview-title = Snapshot preview
+record-history-children = Child records saved with this version
+record-history-children-unavailable = Information about child records is unavailable for this version.
+record-history-children-empty = No child records were saved.
+record-history-children-via = { $table } via { $column }
 
 nav-qr-scan = QR Scanner
 qr-scan-title = QR Code Scanner

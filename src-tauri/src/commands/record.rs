@@ -112,6 +112,23 @@ fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::
             }
         }
     }
+    if let Some(groups) = row
+        .pointer_mut("/owned_children/groups")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for group in groups {
+            let Some(rows) = group.get_mut("rows").and_then(serde_json::Value::as_array_mut) else {
+                continue;
+            };
+            for child in rows {
+                for key in ["id", "version"] {
+                    if let Some(number) = child.get(key).and_then(serde_json::Value::as_i64) {
+                        child[key] = number.to_string().into();
+                    }
+                }
+            }
+        }
+    }
     if let Some(links) = row
         .get_mut("resolved_links")
         .and_then(serde_json::Value::as_object_mut)
@@ -755,9 +772,14 @@ pub async fn get_record_version(
     profile_name: String,
     table_name: String,
     id: String,
-    version: i64,
+    version: String,
 ) -> Result<serde_json::Value, String> {
     let id = parse_record_id(&id)?;
+    let version = version
+        .parse::<i64>()
+        .ok()
+        .filter(|value| *value > 0)
+        .ok_or_else(|| format!("Invalid record version: {version}"))?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -770,7 +792,7 @@ pub async fn get_record_version(
         .get_table_data_version(profile_name, table_name, id, version)
         .await
         .map_err(crate::commands::command_error)?;
-    record_response_json(resp)
+    json_with_string_field(resp, "row_version")
 }
 
 fn json_to_string_map(
@@ -815,6 +837,39 @@ mod tests {
                 super::take_link_selections(&mut serde_json::json!({"link": selection})).is_err()
             );
         }
+    }
+
+    #[test]
+    fn owned_children_keep_exact_ids_versions_and_empty_groups() {
+        use common::proto::kompress::tables_data::{
+            GetTableDataResponse, OwnedChildGroup, OwnedChildren, OwnedChildVersion,
+        };
+        let version = GetTableDataResponse {
+            row_version: i64::MAX,
+            owned_children: Some(OwnedChildren {
+                groups: vec![
+                    OwnedChildGroup {
+                        table_name: "Items".into(),
+                        link_column: "Order".into(),
+                        rows: vec![OwnedChildVersion { id: i64::MAX, version: i64::MAX - 1 }],
+                    },
+                    OwnedChildGroup {
+                        table_name: "Notes".into(),
+                        link_column: "Order".into(),
+                        rows: vec![],
+                    },
+                ],
+            }),
+            ..Default::default()
+        };
+        let response = super::json_with_string_field(version, "row_version").unwrap();
+        assert_eq!(response["row_version"], i64::MAX.to_string());
+        let groups = &response["owned_children"]["groups"];
+        assert_eq!(groups[0]["rows"][0]["id"], i64::MAX.to_string());
+        assert_eq!(groups[0]["rows"][0]["version"], (i64::MAX - 1).to_string());
+        assert_eq!(groups[1]["rows"], serde_json::json!([]));
+        let legacy = super::record_response_json(GetTableDataResponse::default()).unwrap();
+        assert!(legacy["owned_children"].is_null());
     }
 
     #[test]

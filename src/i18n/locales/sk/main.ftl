@@ -5688,6 +5688,10 @@ record-history-empty = Pre tento záznam zatiaľ nie sú žiadne uložené verzi
 record-history-save-first = Pred zaznamenaním histórie verzií tento záznam uložte.
 record-history-open-read-only = Otvoriť iba na čítanie
 record-history-preview-title = Náhľad snímky
+record-history-children = Podriadené záznamy uložené s touto verziou
+record-history-children-unavailable = Informácie o podriadených záznamoch nie sú pre túto verziu dostupné.
+record-history-children-empty = Neboli uložené žiadne podriadené záznamy.
+record-history-children-via = { $table } cez stĺpec { $column }
 
 nav-qr-scan = QR skener
 qr-scan-title = Skener QR kódov
