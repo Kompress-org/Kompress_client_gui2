@@ -5597,4 +5597,12 @@ row-ledger-subtracted = Csökkenés
 row-ledger-balance = Mozgás utáni egyenleg
 row-ledger-corrects = Javított mozgás
 
+owner-move-title = Tulajdonosváltások áttekintése
+owner-move-help = A rekord áthelyezése frissíti a tulajdonostól másolt értékeket. A rekord saját tételei is átkerülnek.
+owner-move-from = Jelenlegi tulajdonos
+owner-move-to = Új tulajdonos
+owner-move-unchanged = A másolt értékek nem változnak.
+owner-move-confirm = Áthelyezés és mentés
+owner-move-unavailable = A tulajdonosváltást nem sikerült ellenőrizni. Töltse be újra a rekordot, és ellenőrizze a hozzáférést az új tulajdonoshoz.
+
 row-status-stale = A rekord megváltozott. A műveletek használatához töltse be újra.

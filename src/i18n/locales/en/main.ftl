@@ -5898,4 +5898,12 @@ row-ledger-subtracted = Subtracted
 row-ledger-balance = Balance after movement
 row-ledger-corrects = Corrects movement
 
+owner-move-title = Review owner changes
+owner-move-help = Moving a record updates the values it copies from its owner. Its own items move with it.
+owner-move-from = Current owner
+owner-move-to = New owner
+owner-move-unchanged = No copied values will change.
+owner-move-confirm = Move and save
+owner-move-unavailable = The owner change could not be verified. Reload the record and check access to the new owner.
+
 row-status-stale = This record changed. Reload it to use record actions.

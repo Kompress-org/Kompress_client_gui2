@@ -626,6 +626,14 @@ pub async fn create_record(
     json_with_string_field(resp, "inserted_id")
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnerMoveGuard {
+    destination_id: String,
+    destination_revision: String,
+    expected_values: std::collections::HashMap<String, String>,
+}
+
 #[tauri::command]
 pub async fn update_record(
     state: State<'_, AppState>,
@@ -636,7 +644,15 @@ pub async fn update_record(
     expected_revision: i64,
     expected_affected_profiles: Option<Vec<String>>,
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
+    owner_move: Option<OwnerMoveGuard>,
 ) -> Result<serde_json::Value, String> {
+    let owner_move = owner_move.map(|guard| -> Result<_, String> {
+        Ok(common::proto::kompress::tables_data::OwnerMoveReview {
+            destination_id: parse_record_id(&guard.destination_id)?,
+            destination_revision: parse_record_id(&guard.destination_revision)?,
+            expected_values: guard.expected_values,
+        })
+    }).transpose()?;
     let id = parse_record_id(&id)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -662,6 +678,7 @@ pub async fn update_record(
         let request = kompress_app::transport::authenticated_request(
             client.auth_token.as_deref(),
             common::proto::kompress::pricing::PutPricedRecordRequest {
+                owner_move,
                 row: Some(row),
                 choices: super::pricing::choices(choices)?,
                 confirmed: expected_affected_profiles.is_some(),
@@ -679,12 +696,13 @@ pub async fn update_record(
             common::proto::kompress::tables_data::tables_data_client::TablesDataClient::new(
                 client.channel.clone(),
             );
-        if let Some(expected_affected_profiles) = expected_affected_profiles {
+        if expected_affected_profiles.is_some() || owner_move.is_some() {
             let request = kompress_app::transport::authenticated_request(
                 client.auth_token.as_deref(),
                 common::proto::kompress::tables_data::PutTableDataConfirmedRequest {
                     update: Some(row),
-                    expected_affected_profiles,
+                    owner_move,
+                    expected_affected_profiles: expected_affected_profiles.unwrap_or_default(),
                 },
             )
             .map_err(crate::commands::command_error)?;

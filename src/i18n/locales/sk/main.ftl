@@ -5920,4 +5920,12 @@ row-ledger-subtracted = Úbytok
 row-ledger-balance = Stav po pohybe
 row-ledger-corrects = Opravuje pohyb
 
+owner-move-title = Skontrolovať zmeny vlastníka
+owner-move-help = Pri presune záznamu sa aktualizujú hodnoty, ktoré kopíruje od vlastníka. Jeho položky sa presunú spolu s ním.
+owner-move-from = Súčasný vlastník
+owner-move-to = Nový vlastník
+owner-move-unchanged = Žiadne skopírované hodnoty sa nezmenia.
+owner-move-confirm = Presunúť a uložiť
+owner-move-unavailable = Zmenu vlastníka sa nepodarilo overiť. Obnovte záznam a skontrolujte prístup k novému vlastníkovi.
+
 row-status-stale = Záznam sa zmenil. Ak chcete použiť akcie záznamu, znova ho načítajte.

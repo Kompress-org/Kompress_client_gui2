@@ -1,3 +1,4 @@
+import { reviewOwnerMoves } from "@/records/components/OwnerMoveReview";
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/components/RecordLifecycle";
 import { restricted } from "@/records/lib/lifecycle";
@@ -2239,7 +2240,13 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       let savedRecordId = form.id;
       const pricingChoices = pricing.choicesForSave();
       if (form.id) {
-        const response = await recordsApi.updateRecord(profile, table, form.id, data, form.rowRevision, expectedAffectedProfiles, pricingChoices);
+        const reviewed = await reviewOwnerMoves(profile, table, form.fields, [{
+          id: form.id, revision: form.rowRevision, data,
+          baseline: Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])),
+        }]);
+        if (!reviewed) return;
+        const write = reviewed.get(form.id)!;
+        const response = await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, expectedAffectedProfiles, pricingChoices, write.guard);
         setForm((current) => {
           if (current?.id !== form.id) return current;
           const next = { ...current };

@@ -1,3 +1,4 @@
+import { reviewOwnerMoves, type ReviewedWrite } from "@/records/components/OwnerMoveReview";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/shared/temporal/temporal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -1034,13 +1035,37 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       }
     }
 
+    let reviewed: Map<string, ReviewedWrite> | null;
+    try {
+      reviewed = await reviewOwnerMoves(profile, table, fields, ready.flatMap(({ row, payload }) =>
+        row.__new === "true" ? [] : [{
+          id: row.__id, revision: row.__rowRevision, data: payload, baseline: baselineRef.current.get(row.__key) ?? {},
+        }],
+      ));
+    } catch (error) {
+      const message = translateError(error);
+      setRowErrors(failed);
+      setError(message);
+      setSaving(false);
+      onSaveStateChange(false, message);
+      return false;
+    }
+    if (!reviewed) {
+      const message = failed.size ? tr("record-grid-save-errors", { count: failed.size }) : "";
+      setRowErrors(failed);
+      setError(message);
+      setSaving(false);
+      onSaveStateChange(false, message);
+      return false;
+    }
+
     for (const { row, payload } of ready) {
       try {
         const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
         if (createOperation) createOperations.current.set(row.__key, createOperation);
         const response: any = createOperation
           ? await recordsApi.createRecord(profile, table, payload, null, createOperation)
-          : await recordsApi.updateRecord(profile, table, row.__id, payload, Number(row.__rowRevision) || 0);
+          : await recordsApi.updateRecord(profile, table, row.__id, reviewed.get(row.__id)!.data, Number(row.__rowRevision) || 0, null, null, reviewed.get(row.__id)!.guard);
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
         let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
         const initOverrides = (source: any) => {

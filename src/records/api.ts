@@ -76,8 +76,8 @@ export const recordsApi = {
   }) => invoke<{ inserted_id: string }>("record_duplicate", { profileName, tableName, source, data, approval }),
   createRecord: (profileName: string, tableName: string, data: Record<string, any>, pricingChoices: PricingChoice[] | null = null, operation: SaveOperation | null = null) =>
     invoke<any>("create_record", { profileName, tableName, data, pricingChoices, operation }),
-  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null) =>
-    invoke<any>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision, expectedAffectedProfiles, pricingChoices }),
+  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null, ownerMove: import("./lib/ownerMoves").OwnerMoveGuard | null = null) =>
+    invoke<any>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision, expectedAffectedProfiles, pricingChoices, ...(ownerMove && { ownerMove }) }),
   getRecordUpdateImpact: (profileName: string, tableName: string, id: RecordId) =>
     invoke<string[]>("get_record_update_impact", { profileName, tableName, id: wireRecordId(id) }),
   deleteRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: number) =>
