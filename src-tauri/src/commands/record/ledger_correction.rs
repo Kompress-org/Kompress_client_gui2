@@ -6,6 +6,15 @@ use common::proto::kompress::tables_data::{self as wire, tables_data_client::Tab
 use kompress_app::transport::authenticated_request;
 use serde_json::{Value, json};
 
+pub(super) fn ledger_json(ledgers: Vec<wire::LedgerTargetChange>) -> Value {
+    Value::Array(ledgers.into_iter().map(|row| json!({
+        "table_name": row.table_name,
+        "id": row.id.to_string(),
+        "changes": row.changes.into_iter().map(super::duplicate::value_change_json).collect::<Vec<_>>(),
+        "blocked_columns": row.blocked_columns,
+    })).collect())
+}
+
 #[derive(serde::Deserialize, serde::Serialize)]
 pub struct Selection {
     table_name: String,

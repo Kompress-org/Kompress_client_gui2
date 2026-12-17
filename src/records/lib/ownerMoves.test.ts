@@ -39,16 +39,12 @@ function read(source: Partial<RecordStatus> = {}, target: Partial<RecordStatus> 
   };
 }
 
-test("a move previews direct and nested copied changes and pins the destination version", async () => {
+test("a move retains manual overrides and pins the destination for server review", async () => {
   const moves = await planOwnerMoves("Receipts", fields, [input], read());
   assert.equal(moves[0].oldId, "9");
   assert.equal(moves[0].newId, destination);
-  assert.deepEqual(moves[0].changes, [
-    { column: "Cost", type: "text", before: "30", after: "35" },
-    { column: "SKU", type: "text", before: "ABC", after: "DEF" },
-  ]);
   assert.deepEqual(reviewedMoveData(input.data, moves, "1"), {
-    Card: { id: destination, version: "4" }, Vendor: "6",
+    Card: { id: destination, version: "4" }, Vendor: "6", Cost: "30",
   });
   assert.equal(input.data.Cost, "30");
   assert.throws(() => reviewedMoveData({ ...input.data, Card: "99" }, moves, "1"));
@@ -57,7 +53,6 @@ test("a move previews direct and nested copied changes and pins the destination 
 test("a new manual override is shown, and unrelated links cannot trigger a move", async () => {
   const data = { ...input.data, Cost: "42" };
   const moves = await planOwnerMoves("Receipts", fields, [{ ...input, data }], read());
-  assert.equal(moves[0].changes[0].after, "42");
   assert.equal(reviewedMoveData(data, moves, "1").Cost, "42");
   assert.deepEqual(await planOwnerMoves("Receipts", fields, [
     { ...input, id: "" }, { ...input, data: { Card: "9", Vendor: "6" } },
@@ -72,18 +67,12 @@ test("stale, unavailable, locked, sealed and retired sources or destinations pre
   ]) await assert.rejects(planOwnerMoves("Receipts", fields, [input], invalid));
 });
 
-test("confirmation sends the exact destination revision and even unchanged projected values", async () => {
-  const { read: readRow, ...reader } = read();
-  const moves = await planOwnerMoves("Receipts", fields, [input], {
-    ...reader, read: async (table, id, version) => {
-      const row = await readRow(table, id, version);
-      if (table === "Cards") row.data.Price = "30";
-      return row;
-    },
-  });
-  const guard = moveGuard(moves[0])!;
+test("only confirmation carries the server preview token for the selected destination", async () => {
+  const [move] = await planOwnerMoves("Receipts", fields, [input], read());
+  assert.equal(moveGuard(move)?.previewToken, null);
+  const guard = moveGuard(move, "reviewed-balances")!;
   assert.equal(guard.destinationId, destination);
   assert.equal(guard.destinationRevision, "20");
-  assert.deepEqual({ ...guard.expectedValues }, { Cost: "30", SKU: "DEF" });
+  assert.equal(guard.previewToken, "reviewed-balances");
   assert.equal(moveGuard(), null);
 });

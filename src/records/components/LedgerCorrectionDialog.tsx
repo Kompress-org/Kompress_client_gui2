@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { translate as tr, translateError } from "@/i18n";
 import { RecordPickDialog } from "@/records/components/RecordPickDialog";
+import { UnderlyingCopies } from "./LedgerChanges";
 import { canConfirmCorrection, correctionLimit, samePosting, togglePosting, type Correction, type Posting } from "@/records/lib/ledgerCorrections";
 import { movementDelta, type DuplicateMovement } from "@/records/lib/recordDuplicate";
 import { hasRecordDraft } from "@/records/lib/rowKey";
@@ -146,6 +147,7 @@ export function LedgerCorrectionDialog({ profile, table, id, onBusy, onClose, on
                 {original && <p className="text-muted-foreground">
                   #{id} · {effects(original.movements)} → #{destination?.id} · {effects(row.movements)}
                 </p>}
+                <UnderlyingCopies changes={row.underlying_copies} />
                 {row.changes.map(change => <p key={change.column}>
                   {change.column} · {display(change.before, change.field_type)} → {display(change.after, change.field_type)}
                 </p>)}

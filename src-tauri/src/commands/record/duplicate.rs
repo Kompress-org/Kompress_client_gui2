@@ -46,6 +46,7 @@ pub(super) fn changes_json(rows: Vec<wire::DuplicateSourceRow>) -> Vec<Value> {
         "table_name": row.table_name,
         "id": row.id.to_string(),
         "movements": row.movements.into_iter().map(movement_json).collect::<Vec<_>>(),
+        "underlying_copies": row.underlying_copies.into_iter().map(value_change_json).collect::<Vec<_>>(),
         "changes": row.changes.into_iter().map(value_change_json).collect::<Vec<_>>(),
     })).collect::<Vec<_>>()
 }
@@ -122,6 +123,7 @@ mod tests {
                     }),
                     ..Default::default()
                 }],
+                underlying_copies: Vec::new(),
                 changes: vec![wire::DuplicateValueChange {
                     column: "price".to_owned(),
                     before: None,

@@ -5932,10 +5932,10 @@ row-ledger-balance = Stav po pohybe
 row-ledger-corrects = Opravuje pohyb
 
 owner-move-title = Skontrolovať zmeny vlastníka
-owner-move-help = Pri presune záznamu sa aktualizujú hodnoty, ktoré kopíruje od vlastníka. Jeho položky sa presunú spolu s ním.
+owner-move-help = Skontrolujte nového vlastníka, skopírované hodnoty a zmeny zostatkov. Ručné hodnoty sa zachovajú. Vlastnené položky sa presunú so záznamom.
 owner-move-from = Súčasný vlastník
 owner-move-to = Nový vlastník
-owner-move-unchanged = Žiadne skopírované hodnoty sa nezmenia.
+owner-move-unchanged = Ostatné zobrazené hodnoty sa nezmenia.
 owner-move-confirm = Presunúť a uložiť
 owner-move-unavailable = Zmenu vlastníka sa nepodarilo overiť. Obnovte záznam a skontrolujte prístup k novému vlastníkovi.
 
@@ -5994,3 +5994,7 @@ row-history-item-extra = Táto položka pribudla neskôr. Vyriešte ju samostatn
 row-history-item-restricted = Túto položku nemožno upraviť. Skontrolujte jej ochranu a svoje oprávnenia.
 row-history-item-unavailable = Uložené údaje položky nie sú dostupné. Obnovte len nadradený záznam.
 row-history-item-ledger = Zmenil by sa pohyb v evidencii. Opravte transakciu samostatne.
+owner-move-overlap = Tieto presuny ovplyvňujú rovnaký zostatok. Každý náhľad zobrazuje jeden samostatný presun. Na spoločnú kontrolu a uloženie použite presun záznamov evidencie.
+owner-move-underlying = Uložené kópie pod ručnými hodnotami
+ledger-preview-title = Zmeny zostatkov a prepočty
+ledger-preview-blocked = Zostatok by klesol pod nulu. Pred uložením vyriešte nedostatok.

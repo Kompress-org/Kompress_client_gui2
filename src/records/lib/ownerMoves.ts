@@ -1,4 +1,3 @@
-import { LinkMode } from "../../tables/lib/linkMode.ts";
 import { restricted, type RecordStatus } from "./lifecycle.ts";
 import { normalizeRecordId } from "./openExactRecord.ts";
 import type { FieldDefinition } from "./state.ts";
@@ -29,7 +28,7 @@ export type MoveReader = {
 };
 
 export type OwnerMoveGuard = {
-  destinationId: string; destinationRevision: string; expectedValues: Record<string, string>;
+  destinationId: string; destinationRevision: string; expectedValues: Record<string, string>; previewToken: string | null;
 };
 
 export type OwnerMove = {
@@ -43,9 +42,6 @@ export type OwnerMove = {
   labelTypes: string[];
   newVersion: string;
   newRevision: string;
-  expectedValues: Record<string, string>;
-  changes: { column: string; type: string; before: string; after: string }[];
-  reset: string[];
 };
 
 function unavailable(): never {
@@ -54,37 +50,6 @@ function unavailable(): never {
 
 function linkId(value: unknown) {
   return normalizeRecordId(value && typeof value === "object" && "id" in value ? value.id : value);
-}
-
-function projectionPath(field: FieldDefinition, root: string, fields: readonly FieldDefinition[]) {
-  const path = [field];
-  while (path[0].linkedValue?.linkColumn !== root) {
-    const parent = fields.find(candidate => candidate.dataKey === path[0].linkedValue?.linkColumn);
-    if (!parent?.linkedValue) return null;
-    if (path.includes(parent)) unavailable();
-    path.unshift(parent);
-  }
-  return path;
-}
-
-// Each nested projection reads the version selected by its parent. Never
-// substitute the current linked row when a saved link cannot be resolved.
-async function projectedValue(target: RecordData, path: FieldDefinition[], reader: MoveReader): Promise<string> {
-  let row = target;
-  for (let index = 0; index < path.length; index += 1) {
-    const field = path[index];
-    const column = field.linkedValue!.sourceColumn;
-    if (!Object.hasOwn(row.data, column)) unavailable();
-    const value = row.data[column];
-    if (!value || index === path.length - 1) return value ?? "";
-    const link = row.resolved_links?.[column];
-    const version = normalizeRecordId(link?.saved?.version);
-    if (!field.linkTargetTable || !link?.saved || String(link.id) !== value || !version) unavailable();
-    const next = path[index + 1].linkedValue!.sourceColumn;
-    if (index + 2 === path.length && Object.hasOwn(link.saved.data, next)) return link.saved.data[next];
-    row = await reader.read(field.linkTargetTable, value, version);
-  }
-  return unavailable();
 }
 
 export async function planOwnerMoves(
@@ -112,35 +77,18 @@ export async function planOwnerMoves(
     if (!newVersion || !destination.dynamic || original.data[owner.dataKey] !== oldId
       || original.data.row_revision !== status.revision || target.data.row_revision !== destination.revision) unavailable();
     const move: OwnerMove = {
-      id, ownerColumn: owner.dataKey, ownerTable, oldId, newId, newVersion, newRevision: destination.revision, expectedValues: Object.create(null),
+      id, ownerColumn: owner.dataKey, ownerTable, oldId, newId, newVersion, newRevision: destination.revision,
       oldLabel: original.resolved_links?.[owner.dataKey]?.saved?.row_display_values ?? [],
-      newLabel: target.row_display_values ?? [], labelTypes: owner.linkDisplayTypes ?? [], changes: [], reset: [],
+      newLabel: target.row_display_values ?? [], labelTypes: owner.linkDisplayTypes ?? [],
     };
-    for (const field of fields) {
-      if (!field.linkedValue || (field.linkedValue.mode !== LinkMode.Copied && !field.linkedValue.overridable)) continue;
-      const path = projectionPath(field, owner.dataKey, fields);
-      if (!path) continue;
-      if (!Object.hasOwn(original.data, field.dataKey)) unavailable();
-      const before = original.data[field.dataKey];
-      const input = data[field.dataKey];
-      const override = field.linkedValue.overridable && typeof input === "string" && input !== "";
-      // The grid may echo an old manual override. A move refreshes that
-      // value unless the user supplied a different override in this edit.
-      if (override && input === before) move.reset.push(field.dataKey);
-      const after = override && input !== before ? input : await projectedValue(target, path, reader);
-      move.expectedValues[field.dataKey] = after;
-      if (before !== after) move.changes.push({
-        column: field.originalDisplayName || field.dataKey, type: field.dataType, before, after,
-      });
-    }
     moves.push(move);
   }
   return moves;
 }
 
-export function moveGuard(move?: OwnerMove): OwnerMoveGuard | null {
+export function moveGuard(move?: OwnerMove, previewToken: string | null = null): OwnerMoveGuard | null {
   return move ? {
-    destinationId: move.newId, destinationRevision: move.newRevision, expectedValues: move.expectedValues,
+    destinationId: move.newId, destinationRevision: move.newRevision, expectedValues: {}, previewToken,
   } : null;
 }
 
@@ -151,7 +99,6 @@ export function reviewedMoveData(
   if (!move) return data;
   if (linkId(data[move.ownerColumn]) !== move.newId) unavailable();
   const updated = { ...data };
-  for (const column of move.reset) delete updated[column];
   updated[move.ownerColumn] = { id: move.newId, version: move.newVersion };
   return updated;
 }

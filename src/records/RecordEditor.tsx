@@ -2252,7 +2252,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         const reviewed = await reviewOwnerMoves(profile, table, form.fields, [{
           id: form.id, revision: form.rowRevision, data,
           baseline: Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])),
-        }]);
+        }], expectedAffectedProfiles, pricingChoices);
         if (!reviewed) return;
         const write = reviewed.get(form.id)!;
         const response = await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, expectedAffectedProfiles, pricingChoices, write.guard);

@@ -5910,10 +5910,10 @@ row-ledger-balance = Balance after movement
 row-ledger-corrects = Corrects movement
 
 owner-move-title = Review owner changes
-owner-move-help = Moving a record updates the values it copies from its owner. Its own items move with it.
+owner-move-help = Review the new owner, copied values and balance changes. Manual values stay in place. Owned items move with this record.
 owner-move-from = Current owner
 owner-move-to = New owner
-owner-move-unchanged = No copied values will change.
+owner-move-unchanged = No other displayed values will change.
 owner-move-confirm = Move and save
 owner-move-unavailable = The owner change could not be verified. Reload the record and check access to the new owner.
 
@@ -5972,3 +5972,7 @@ row-history-item-extra = This item was added later. Resolve it separately or res
 row-history-item-restricted = This item cannot be edited. Check its protection and your permissions.
 row-history-item-unavailable = The saved item details are unavailable. Restore the parent only.
 row-history-item-ledger = This would change a ledger movement. Correct the transaction separately.
+owner-move-overlap = These moves affect the same balance. Each preview shows one move on its own. Use Move ledger records to review and save them together.
+owner-move-underlying = Saved copies behind manual values
+ledger-preview-title = Balance changes and recalculations
+ledger-preview-blocked = A balance would fall below zero. Resolve the shortage before saving.

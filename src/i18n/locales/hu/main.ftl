@@ -5609,10 +5609,10 @@ row-ledger-balance = Mozgás utáni egyenleg
 row-ledger-corrects = Javított mozgás
 
 owner-move-title = Tulajdonosváltások áttekintése
-owner-move-help = A rekord áthelyezése frissíti a tulajdonostól másolt értékeket. A rekord saját tételei is átkerülnek.
+owner-move-help = Ellenőrizze az új tulajdonost, a másolt értékeket és az egyenlegváltozásokat. A kézi értékek megmaradnak. A tételek a rekorddal együtt mozognak.
 owner-move-from = Jelenlegi tulajdonos
 owner-move-to = Új tulajdonos
-owner-move-unchanged = A másolt értékek nem változnak.
+owner-move-unchanged = A többi megjelenített érték nem változik.
 owner-move-confirm = Áthelyezés és mentés
 owner-move-unavailable = A tulajdonosváltást nem sikerült ellenőrizni. Töltse be újra a rekordot, és ellenőrizze a hozzáférést az új tulajdonoshoz.
 
@@ -5671,3 +5671,7 @@ row-history-item-extra = Ez a tétel később került ide. Rendezze külön, vag
 row-history-item-restricted = Ez a tétel nem szerkeszthető. Ellenőrizze a védelmét és a jogosultságait.
 row-history-item-unavailable = A mentett tétel adatai nem érhetők el. Csak a szülőrekordot állítsa vissza.
 row-history-item-ledger = Ez megváltoztatna egy mozgást. A tranzakciót külön javítsa.
+owner-move-overlap = Ezek az áthelyezések ugyanazt az egyenleget érintik. Az előnézet külön mutatja őket. Az együttes ellenőrzéshez és mentéshez használja a mozgások áthelyezését.
+owner-move-underlying = A kézi értékek mögötti mentett másolatok
+ledger-preview-title = Egyenlegváltozások és újraszámítások
+ledger-preview-blocked = Egy egyenleg nulla alá csökkenne. Mentés előtt rendezze a hiányt.

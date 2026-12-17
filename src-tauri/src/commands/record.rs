@@ -635,6 +635,16 @@ pub struct OwnerMoveGuard {
     destination_id: String,
     destination_revision: String,
     expected_values: std::collections::HashMap<String, String>,
+    preview_token: Option<String>,
+}
+
+fn move_preview_json(preview: common::proto::kompress::tables_data::OwnerMovePreview) -> serde_json::Value {
+    serde_json::json!({
+        "preview_token": preview.preview_token,
+        "underlying_copies": preview.underlying_copies.into_iter().map(duplicate::value_change_json).collect::<Vec<_>>(),
+        "changes": preview.changes.into_iter().map(duplicate::value_change_json).collect::<Vec<_>>(),
+        "ledgers": ledger_correction::ledger_json(preview.ledgers),
+    })
 }
 
 #[tauri::command]
@@ -649,11 +659,13 @@ pub async fn update_record(
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
     owner_move: Option<OwnerMoveGuard>,
 ) -> Result<serde_json::Value, String> {
+    let preview = owner_move.as_ref().is_some_and(|guard| guard.preview_token.is_none());
     let owner_move = owner_move.map(|guard| -> Result<_, String> {
         Ok(common::proto::kompress::tables_data::OwnerMoveReview {
             destination_id: parse_record_id(&guard.destination_id)?,
             destination_revision: parse_record_id(&guard.destination_revision)?,
             expected_values: guard.expected_values,
+            preview_token: guard.preview_token.unwrap_or_default(),
         })
     }).transpose()?;
     let id = parse_record_id(&id)?;
@@ -689,6 +701,11 @@ pub async fn update_record(
             },
         )
         .map_err(crate::commands::command_error)?;
+        if preview {
+            return pricing.preview_priced_owner_move(request).await
+                .map(|response| move_preview_json(response.into_inner()))
+                .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))
+        }
         pricing
             .put_priced_record(request)
             .await
@@ -709,6 +726,11 @@ pub async fn update_record(
                 },
             )
             .map_err(crate::commands::command_error)?;
+            if preview {
+                return tables.preview_owner_move(request).await
+                    .map(|response| move_preview_json(response.into_inner()))
+                    .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))
+            }
             tables
                 .put_table_data_confirmed(request)
                 .await

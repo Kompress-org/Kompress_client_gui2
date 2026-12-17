@@ -19,6 +19,7 @@ export type DuplicatePreview = {
     table_name: string;
     id: string;
     movements: DuplicateMovement[];
+    underlying_copies?: Array<{ column: string; field_type: string; before: string | null; after: string | null }>;
     changes: Array<{ column: string; field_type: string; before: string | null; after: string | null }>;
   }>;
 };
