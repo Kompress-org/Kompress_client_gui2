@@ -5875,3 +5875,27 @@ data-menu-fx-proof = Doklad
 data-menu-pin-field = Pripnúť { $column }
 data-menu-unpin-field = Odopnúť { $column }
 data-menu-jump-to-link = Prejsť na { $column }
+
+row-options = Akcie záznamu
+row-lock = Zamknúť
+row-unlock = Odomknúť
+row-seal = Natrvalo zapečatiť
+row-retire = Vyradiť
+row-restore = Obnoviť záznam
+row-locked = Zamknutý
+row-workflow-lock = Zamknuté procesom
+row-sealed = Zapečatený
+row-editable = Upraviteľný
+row-retired = Vyradený
+row-owner = Nadradený záznam
+row-locked-by = Zamknuté cez { $owner }
+row-retired-by = Vyradené spolu s { $owner }
+row-browse-retired = Vyradené záznamy
+row-no-retired = Žiadne vyradené záznamy.
+row-permanent = Záznam aj jeho podriadené záznamy zostanú natrvalo iba na čítanie. Tento krok sa nedá vrátiť.
+row-keep-frozen = Hodnoty LOOKUP zostanú zmrazené až do samostatnej obnovy. Ostatné zámky zostanú v platnosti.
+row-lock-detail = Zamknúť záznam aj jeho podriadené záznamy. Hodnoty LOOKUP zostanú v aktuálnom stave.
+row-retire-detail = Skryť záznam v bežnom prehľade a pri novom výbere. Podriadené záznamy budú chránené a existujúce odkazy ostanú platné.
+row-reason = Dôvod (nepovinný)
+
+row-status-stale = Záznam sa zmenil. Ak chcete použiť akcie záznamu, znova ho načítajte.

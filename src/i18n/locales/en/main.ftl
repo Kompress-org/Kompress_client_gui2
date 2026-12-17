@@ -5853,3 +5853,27 @@ data-menu-fx-proof = Proof
 data-menu-pin-field = Pin { $column }
 data-menu-unpin-field = Unpin { $column }
 data-menu-jump-to-link = Go to { $column }
+
+row-options = Record actions
+row-lock = Lock
+row-unlock = Unlock
+row-seal = Seal permanently
+row-retire = Retire
+row-restore = Restore record
+row-locked = Locked
+row-workflow-lock = Locked by a workflow
+row-sealed = Sealed
+row-editable = Editable
+row-retired = Retired
+row-owner = Owner record
+row-locked-by = Locked by { $owner }
+row-retired-by = Retired with { $owner }
+row-browse-retired = Retired records
+row-no-retired = No retired records.
+row-permanent = This record and its owned records will be permanently read-only. This cannot be undone.
+row-keep-frozen = LOOKUP values stay frozen until you restore them separately. Other locks remain in effect.
+row-lock-detail = Lock this record and its owned records. Their LOOKUP values will stay as they are now.
+row-retire-detail = Hide this record from normal browsing and new selections. Owned records are protected and existing references remain valid.
+row-reason = Reason (optional)
+
+row-status-stale = This record changed. Reload it to use record actions.

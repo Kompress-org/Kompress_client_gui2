@@ -1,3 +1,5 @@
+import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/components/RecordLifecycle";
+import { restricted } from "@/records/lib/lifecycle";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
 import { copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, resetScriptOverride } from "@/records/lib/computedScripts";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
@@ -483,8 +485,12 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const filterDirty = form
     ? (hasUnsavedChangesBeyondFilterLock(form) || pricing.dirty || Object.keys(pendingPricingLinks).length > 0)
     : dirty;
-  const mutationGuard = recordMutationGuard({ viewingSavedVersion });
-  const recordAccess = tableCapabilities(auth.permissions, profile, table);
+  const actionId = viewingSavedVersion || viewMode === "grid" ? "" : recordId;
+  const lifecycle = useRecordStatus(profile, table, actionId, form?.rowRevision ?? 0, recordDataRevision);
+  const lifecycleGuard = lifecycle?.row && restricted(lifecycle.row) ? statusLabel(lifecycle.row) : null;
+  const mutationGuard = recordMutationGuard({ viewingSavedVersion }) ?? lifecycleGuard;
+  const permissions = tableCapabilities(auth.permissions, profile, table);
+  const recordAccess = lifecycleGuard ? { ...permissions, canUpdate: false, canDelete: false } : permissions;
   const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
     form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]),
     !!form && isActive && viewMode !== "grid" && !busy && !viewingSavedVersion,
@@ -3108,6 +3114,14 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   );
 
   const recordTitle = (text: string) => <RecordTitle text={text} isPhone={isPhone} tabSwitcher={tabSwitcher} />;
+  const lifecycleMenu = !viewingSavedVersion && !filterEntry && <RecordLifecycle
+    key={JSON.stringify([profile, table, actionId])} profile={profile} table={table} id={actionId}
+    status={lifecycle?.row} statusError={lifecycle?.error}
+    canUpdate={permissions.canUpdate} disabled={busy || dirty || gridDirty || (!!recordId && editing)}
+    onBusy={saving => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
+    onOpen={id => { ws.openExactRecord(profile, table, id); }}
+    onChange={async id => { announceRecordWrite(); await loadRecord(id, true, { afterWrite: true }); }}
+  />;
   const documentsButton = (!viewingSavedVersion || table === "doc_runs") && enabledModules.some((id) => id === "documents_text" || id === "documents_typst") && (
     <Button
       type="button" variant="ghost" size={isPhone ? "icon" : "sm"}
@@ -3136,6 +3150,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           {carrySettings}
           {isPhone ? (
             <div className="ml-auto flex shrink-0 items-center gap-1">
+              {lifecycleMenu}
               {documentsButton}
               <Button type="button" variant="outline" size="sm" className="h-10 shrink-0" onClick={() => runCommand("view")}>
                 <FileText className="size-4" />
@@ -3147,6 +3162,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
             </div>
           ) : (
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              {lifecycleMenu}
               {documentsButton}
               <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => runCommand("find")}>
                 <Search className="size-3.5" />
@@ -3191,6 +3207,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       <div className="record-shell" data-mode="read">
         {isPhone && tabSwitcher && <div className="record-topline">{recordTitle(table)}</div>}
         <div className="record-grid-pane space-y-4 p-4">
+          {lifecycleMenu}
           {accountingTools}
           {carrySettings}
           {showLoadingPlaceholder && (
@@ -3362,7 +3379,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         viewMode={viewMode}
         tabSwitcher={tabSwitcher}
         carrySettings={carrySettings}
-        documentsButton={documentsButton}
+        documentsButton={<>{lifecycleMenu}{documentsButton}</>}
         reportReturn={reportReturn}
         accountingContext={accountingContext}
         accountingPeriodId={accountingPeriod?.id}

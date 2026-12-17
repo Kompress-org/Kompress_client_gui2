@@ -5552,3 +5552,27 @@ data-menu-fx-proof = Igazolás
 data-menu-pin-field = { $column } kitűzése
 data-menu-unpin-field = { $column } levétele
 data-menu-jump-to-link = Ugrás ide: { $column }
+
+row-options = Rekordműveletek
+row-lock = Zárolás
+row-unlock = Feloldás
+row-seal = Végleges lezárás
+row-retire = Kivonás
+row-restore = Rekord visszaállítása
+row-locked = Zárolva
+row-workflow-lock = Munkafolyamat zárolta
+row-sealed = Végleg lezárva
+row-editable = Szerkeszthető
+row-retired = Kivonva
+row-owner = Tulajdonos rekord
+row-locked-by = Zárolta a következő rekord: { $owner }
+row-retired-by = Ezzel együtt kivonva: { $owner }
+row-browse-retired = Kivont rekordok
+row-no-retired = Nincsenek kivont rekordok.
+row-permanent = A rekord és a hozzá tartozó rekordok végleg csak olvashatók lesznek. Ez nem vonható vissza.
+row-keep-frozen = A LOOKUP értékek külön visszaállításig rögzítve maradnak. A többi zárolás érvényben marad.
+row-lock-detail = A rekord és a hozzá tartozó rekordok zárolása. A LOOKUP értékek a jelenlegi állapotban maradnak.
+row-retire-detail = A rekord elrejtése böngészéskor és új kiválasztáskor. A hozzá tartozó rekordok védettek lesznek, a meglévő hivatkozások érvényesek maradnak.
+row-reason = Indok (nem kötelező)
+
+row-status-stale = A rekord megváltozott. A műveletek használatához töltse be újra.

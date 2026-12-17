@@ -1,3 +1,5 @@
+pub mod actions;
+
 use crate::state::AppState;
 use common::grpc_error::{
     AFFECTED_PROFILES_METADATA_KEY, ERROR_REASON_METADATA_KEY, RATE_SELECTION_REQUIRED_REASON,
