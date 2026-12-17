@@ -52,9 +52,10 @@ export function statusLabel(row: RecordStatus) {
   return tr("row-editable");
 }
 
-export function RecordLifecycle({ profile, table, id, status, statusError, disabled, canUpdate, canCorrect, onBusy, onChange, onOpen }: {
+export function RecordLifecycle({ profile, table, id, status, statusError, disabled, canUpdate, canCorrect, onCopiedFields, onBusy, onChange, onOpen }: {
   profile: string; table: string; id: string; status?: RecordStatus; statusError?: string;
   disabled: boolean; canUpdate: boolean; canCorrect: boolean; onBusy: (busy: boolean) => void;
+  onCopiedFields?: () => void;
   onChange: (id?: string) => Promise<void>; onOpen: (id: string) => void;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
@@ -119,6 +120,7 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
         {status && actions.map(action => <DropdownMenuItem key={action} onSelect={() => review({ id, revision: status.revision, action })}>
           {actionName(action)}
         </DropdownMenuItem>)}
+        {onCopiedFields && <DropdownMenuItem onSelect={onCopiedFields}>{tr("copied-fields-title")}</DropdownMenuItem>}
         {canCorrect && canUpdate && status?.dynamic && !restricted(status) && id &&
           <DropdownMenuItem onSelect={() => setCorrecting(true)}>{tr("correction-move")}</DropdownMenuItem>}
         {actions.length > 0 && <DropdownMenuSeparator />}

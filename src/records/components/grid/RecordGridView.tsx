@@ -749,7 +749,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const companyLink = fields[fieldIndex].companySource?.linkColumn;
     if (companyLink) {
       row[companyLink] = "";
+      const overrides = gridScriptOverrides(row);
       for (const field of fields) {
+        const override = field.linkedValue?.overridable && overrides[field.dataKey];
+        if (override && !override.preserved) continue;
         if (field.linkedValue?.linkColumn === companyLink || field.dataKey.startsWith(`__link_display_${companyLink}_`)) row[field.dataKey] = "";
       }
     }

@@ -32,17 +32,21 @@ pub(super) fn movement_json(movement: wire::DuplicateMovement) -> Value {
     })
 }
 
+pub(super) fn value_change_json(change: wire::DuplicateValueChange) -> Value {
+    json!({
+        "column": change.column,
+        "field_type": change.field_type,
+        "before": change.before,
+        "after": change.after,
+    })
+}
+
 pub(super) fn changes_json(rows: Vec<wire::DuplicateSourceRow>) -> Vec<Value> {
     rows.into_iter().map(|row| json!({
         "table_name": row.table_name,
         "id": row.id.to_string(),
         "movements": row.movements.into_iter().map(movement_json).collect::<Vec<_>>(),
-        "changes": row.changes.into_iter().map(|change| json!({
-            "column": change.column,
-            "field_type": change.field_type,
-            "before": change.before,
-            "after": change.after,
-        })).collect::<Vec<_>>(),
+        "changes": row.changes.into_iter().map(value_change_json).collect::<Vec<_>>(),
     })).collect::<Vec<_>>()
 }
 

@@ -1,5 +1,7 @@
 import { reviewOwnerMoves } from "@/records/components/OwnerMoveReview";
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
+import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
+import { LinkMode } from "@/tables/lib/linkMode";
 import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/components/RecordLifecycle";
 import { restricted } from "@/records/lib/lifecycle";
 import { RowTimeline } from "@/records/history/RowTimeline";
@@ -373,6 +375,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
+  const [copiedRecord, setCopiedRecord] = useState<string>();
   // Phones: the field whose details and problems the bottom sheet shows, in place of the desktop hint box.
   const [fieldInfo, setFieldInfo] = useState<number | null>(null);
   // Inspector open state is shared across all records and starts collapsed until the user opens it.
@@ -497,6 +500,11 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const mutationGuard = recordMutationGuard({ viewingSavedVersion }) ?? lifecycleGuard;
   const permissions = tableCapabilities(auth.permissions, profile, table);
   const recordAccess = lifecycleGuard ? { ...permissions, canUpdate: false, canDelete: false } : permissions;
+  const copiedKey = actionId && lifecycle?.row?.dynamic && recordAccess.canUpdate
+    && form?.fields.some(field => field.linkedValue?.mode === LinkMode.Copied || field.linkedValue?.overridable)
+    ? JSON.stringify([profile, table, actionId, lifecycle.row.revision]) : undefined;
+  const copiedOpen = !!copiedKey && copiedKey === copiedRecord;
+  const openCopies = copiedKey ? () => setCopiedRecord(copiedKey) : undefined;
   const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
     form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]),
     !!form && isActive && viewMode !== "grid" && !busy && !viewingSavedVersion,
@@ -1698,7 +1706,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   });
 
   const canvasEnabled = isActive && viewMode !== "grid" && !editing && !filterEntry && !searchOpen && fieldViews.length > 0
-    && !confirmDelete && !commandsOpen && !noticesOpen && !conflictState && !lookupRestoreId;
+    && !confirmDelete && !commandsOpen && !noticesOpen && !copiedOpen && !conflictState && !lookupRestoreId;
   const canvasSync: RecordFormSync | null = form && {
     rowId: canvasRowId,
     fields: fieldViews.map((field) => ({
@@ -2054,7 +2062,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       if (link?.newer && String(link.newer.version) === version) {
         next.resolvedLinks[linkColumn] = { ...link, saved: link.newer, newer: null, status: 0 };
         next.hydratedLinkData = { ...next.hydratedLinkData, [linkColumn]: { id: String(link.id), data: { ...link.newer.data } } };
-        applyLinkedSourceValues(next, linkColumn, link.newer.data);
+        applyLinkedSourceValues(next, linkColumn, link.newer.data, true);
         hydrateSavedLinks(next);
       }
       next.hasUnsavedChanges = true;
@@ -3168,14 +3176,23 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   );
 
   const recordTitle = (text: string) => <RecordTitle text={text} isPhone={isPhone} tabSwitcher={tabSwitcher} />;
+  function setActionBusy(saving: boolean) {
+    setBusy(saving);
+    ws.updateRecordBuffer(buffer.key, { saving });
+  }
+  async function reloadAfterAction(id?: string) {
+    announceRecordWrite();
+    await loadRecord(id, true, { afterWrite: true });
+  }
   const lifecycleMenu = !viewingSavedVersion && !filterEntry && <RecordLifecycle
     key={JSON.stringify([profile, table, actionId])} profile={profile} table={table} id={actionId}
     status={lifecycle?.row} statusError={lifecycle?.error}
+    onCopiedFields={openCopies}
     canCorrect={viewMode !== "grid" && !!form?.quantityLedgerFields.size && recordAccess.canUpdate}
     canUpdate={permissions.canUpdate} disabled={busy || dirty || gridDirty || (!!recordId && editing)}
-    onBusy={saving => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
+    onBusy={setActionBusy}
     onOpen={id => { ws.openExactRecord(profile, table, id); }}
-    onChange={async id => { announceRecordWrite(); await loadRecord(id, true, { afterWrite: true }); }}
+    onChange={reloadAfterAction}
   />;
   const timeline = !!recordId && !filterEntry && viewMode !== "grid" && <RowTimeline
     profile={profile} table={table} recordId={recordId}
@@ -3715,7 +3732,12 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         onRunCommandLine={runCommandLine}
       />
 
+      {isActive && copiedOpen && lifecycle?.row && <CopiedFieldsDialog
+        key={copiedKey} profile={profile} table={table} id={actionId} revision={lifecycle.row.revision}
+        onBusy={setActionBusy} onChange={reloadAfterAction} onClose={() => setCopiedRecord(undefined)}
+      />}
       <RecordModals
+        onCopiedFields={openCopies}
         isActive={isActive}
         isPhone={isPhone}
         editing={editing}

@@ -175,6 +175,8 @@ export function syncBaseline(state: FormStateShape): void {
 
 export function recomputeUnsavedChanges(state: FormStateShape): void {
   state.hasUnsavedChanges = !!state.duplicateSource || hasCompanyDraft(state.companyQueries) || state.values.some((v, i) => {
+    const copy = state.scriptOverrides?.[state.fields[i].dataKey];
+    if (copy?.preserved && copy.savedCopy !== undefined) return true;
     if (isDerivedFieldValue(state, i)) return false;
     return v !== (state.baselineValues[i] ?? "");
   });
@@ -220,6 +222,8 @@ export function setFieldValue(state: FormStateShape, index: number, value: strin
       state.values[linkIndex] = "";
       delete state.linkDisplayMap[linkIndex];
       state.fields.forEach((field, fieldIndex) => {
+        const override = field.linkedValue?.overridable && state.scriptOverrides?.[field.dataKey];
+        if (override && !override.preserved) return;
         if (field.linkedValue?.linkColumn === companyLink || field.dataKey.startsWith(`__link_display_${companyLink}_`)) state.values[fieldIndex] = "";
       });
     }
@@ -243,12 +247,16 @@ export function setFieldValue(state: FormStateShape, index: number, value: strin
         const isDependent = (via !== undefined && clearedLinks.has(via))
           || [...clearedLinks].some((linkKey) => field.dataKey.startsWith(`__link_display_${linkKey}_`));
         if (!isDependent) return;
-        state.values[fieldIndex] = "";
-        delete state.linkDisplayMap[fieldIndex];
-        if (field.linkedValue?.overridable && state.scriptOverrides?.[field.dataKey]) {
-          state.scriptOverrides = { ...state.scriptOverrides };
-          delete state.scriptOverrides[field.dataKey];
+        const source = field.linkedValue;
+        const override = source?.overridable ? state.scriptOverrides?.[field.dataKey] : undefined;
+        const original = !!state.id && state.values[index] === state.baselineValues[index]
+          && (source?.mode === LinkMode.Copied || source?.overridable);
+        const saved = override?.savedCopy ?? state.baselineValues[fieldIndex] ?? "";
+        if (!override || override.preserved) state.values[fieldIndex] = original ? saved : "";
+        if (override && original) {
+          state.scriptOverrides = { ...state.scriptOverrides, [field.dataKey]: { ...override, expected: saved } };
         }
+        delete state.linkDisplayMap[fieldIndex];
         if (field.isLink && !clearedLinks.has(field.dataKey)) {
           clearedLinks.add(field.dataKey);
           expanded = true;

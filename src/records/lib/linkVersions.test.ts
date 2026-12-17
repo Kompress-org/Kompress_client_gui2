@@ -308,3 +308,17 @@ test("async hydration merges hydrated link rows into the newer state and leaves 
   // Applying the same result again changes nothing, so the state object is kept.
   assert.equal(mergeHydratedLinks(merged, atPick, fetched), merged);
 });
+
+test("an independently refreshed copy survives parent link hydration and is compared against its own source value", () => {
+  const state = form();
+  state.id = "8";
+  state.fields[2].linkedValue!.mode = 1;
+  state.values[2] = "Interim address";
+  state.baselineValues = [...state.values];
+  hydrateSavedLinks(state);
+  assert.equal(state.values[2], "Interim address");
+  assert.equal(newerLinkedValues(state)[0].values[1].saved, "Interim address");
+  applyLinkedSourceValues(state, "primary.link", { "address.v2": "Explicit refresh" }, true);
+  hydrateSavedLinks(state);
+  assert.equal(state.values[2], "Explicit refresh");
+});

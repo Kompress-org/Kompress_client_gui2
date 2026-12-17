@@ -10,6 +10,8 @@ export type ScriptOverrideEntry = {
   overriddenAt?: string;
   preserved?: boolean;
   liveExpected?: string;
+  /** Original source value under a persisted manual copy, even while previewing another source. */
+  savedCopy?: string;
 };
 
 export type ScriptOverrideState = Record<string, ScriptOverrideEntry>;
@@ -29,7 +31,7 @@ export function isOverridableCopy(field: Pick<FormStateShape["fields"][number], 
 export function scriptOverridesFromResponse(response: { script_overrides?: ScriptOverrideWarning[]; row?: { script_overrides?: ScriptOverrideWarning[] } } | null | undefined): ScriptOverrideState {
   return Object.fromEntries((response?.row?.script_overrides ?? response?.script_overrides ?? []).map((warning) =>
     [warning.column, warning.source === COPIED_LINKED_VALUE_SOURCE
-      ? { expected: warning.expected_value, actual: warning.actual_value }
+      ? { expected: warning.expected_value, actual: warning.actual_value, savedCopy: warning.expected_value }
       : { expected: warning.expected_value, actual: warning.actual_value, overriddenAt: warning.overridden_at }],
   ));
 }
@@ -54,10 +56,13 @@ export function markScriptOverride(form: OverrideFields, index: number, scripts:
   if (isOverridableCopy(form.fields[index])) {
     // An overridable copy keeps its copy as `expected`. Emptied or equal to the copy, it is no override.
     const field = form.fields[index];
-    const expected = form.scriptOverrides?.[field.dataKey]?.expected;
+    const previous = form.scriptOverrides?.[field.dataKey];
+    const expected = previous?.expected;
     const value = form.values[index] ?? "";
     const overridden = value.trim() !== "" && !matchesCalculation(value, expected, field.dataType);
-    form.scriptOverrides = { ...form.scriptOverrides, [field.dataKey]: overridden ? { expected, actual: value } : { expected, preserved: true } };
+    const next: ScriptOverrideEntry = overridden ? { expected, actual: value } : { expected, preserved: true };
+    if (previous?.savedCopy !== undefined) next.savedCopy = previous.savedCopy;
+    form.scriptOverrides = { ...form.scriptOverrides, [field.dataKey]: next };
     return;
   }
   const column = form.fields[index]?.dataKey;
@@ -74,38 +79,37 @@ export function resetScriptOverride(form: OverrideFields, index: number): void {
   if (!override) return;
   form.scriptOverrides = { ...form.scriptOverrides };
   delete form.scriptOverrides[column];
-  if (isOverridableCopy(form.fields[index])) form.scriptOverrides[column] = { expected: override.expected, preserved: true };
+  if (isOverridableCopy(form.fields[index])) {
+    const next: ScriptOverrideEntry = { expected: override.expected, preserved: true };
+    if (override.savedCopy !== undefined) next.savedCopy = override.savedCopy;
+    form.scriptOverrides[column] = next;
+  }
   form.values[index] = override.liveExpected ?? override.expected ?? "";
 }
 
-/**
- * Records the copied value a link brings to an overridable copy. The row keeps
- * its override while the link stays on the stored row; says whether it did.
- */
-export function applyCopiedValue(form: OverrideFields, index: number, copied: string, sameRow: boolean): boolean {
+/** Refreshing the source changes the copy underneath a manual value. */
+export function applyCopiedValue(form: OverrideFields, index: number, copied: string): boolean {
   const column = form.fields[index].dataKey;
   const override = form.scriptOverrides?.[column];
-  form.scriptOverrides = { ...form.scriptOverrides };
-  if (sameRow && override && !override.preserved) {
-    form.scriptOverrides[column] = { ...override, expected: copied };
-    return true;
-  }
-  form.scriptOverrides[column] = { expected: copied, preserved: true };
-  return false;
+  form.scriptOverrides = {
+    ...form.scriptOverrides,
+    [column]: { ...(override ?? { preserved: true }), expected: copied },
+  };
+  return !!override && !override.preserved;
 }
 
-/**
- * What a save writes to the copied values the row may override: an override is
- * written, a value moved off its stored one without overriding is written empty
- * so the server copies it again, and an untouched one is left out so the server keeps it.
- */
+/** Omit unchanged overrides. An explicit reset clears the override even if the amount stayed equal. */
 export function copiedOverrideWrites(form: Pick<FormStateShape, "fields" | "values" | "baselineValues" | "scriptOverrides">): Record<string, string> {
   const writes: Record<string, string> = {};
   form.fields.forEach((field, index) => {
     if (!isOverridableCopy(field)) return;
     const override = form.scriptOverrides?.[field.dataKey];
-    if (override && !override.preserved) writes[field.dataKey] = form.values[index] ?? "";
-    else if ((form.values[index] ?? "") !== (form.baselineValues[index] ?? "")) writes[field.dataKey] = "";
+    if (!override) return;
+    if (override.preserved) {
+      if (override.savedCopy !== undefined) writes[field.dataKey] = "";
+    } else if (override.savedCopy === undefined || form.values[index] !== form.baselineValues[index]) {
+      writes[field.dataKey] = form.values[index] ?? "";
+    }
   });
   return writes;
 }

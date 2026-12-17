@@ -1,0 +1,165 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
+import { translate as tr, translateError } from "@/i18n";
+import { canApplyCopiedFields, chooseCopiedField, type CopiedChoice, type CopiedField, type CopiedPreview, type CopiedSelection } from "@/records/lib/copiedFields";
+import { hasRecordDraft } from "@/records/lib/rowKey";
+import { invoke } from "@/shared/api/transport";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { formatFieldValue, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
+import { Button } from "@/shared/ui/button";
+import { Checkbox } from "@/shared/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { useWorkspace } from "@/workspace/store";
+import { LedgerChanges } from "./LedgerChanges";
+
+function display(value: string | null, type: string) {
+  return value == null ? tr("record-lookup-unset") : value === "" ? '""' : formatFieldValue(value, type);
+}
+
+function sourceVersion(version: string, entry: string | null) {
+  return [tr("dynamic-v-version", { version }), entry && tr("copied-fields-movement", { id: entry })].filter(Boolean).join(" · ");
+}
+
+const overrideChoices: CopiedChoice[] = ["keep", "refresh", "reset_override", "refresh_replace_override"];
+
+function choiceLabel(choice: CopiedChoice, manual: boolean) {
+  switch (choice) {
+    case "keep": return tr("registry-keep");
+    case "refresh": return tr(manual ? "copied-fields-refresh-keep" : "gui-refresh");
+    case "reset_override": return tr("copied-fields-reset");
+    case "refresh_replace_override": return tr("copied-fields-replace");
+  }
+}
+
+function FieldChoice({ field, choice, reviewing, saving, onSelect }: {
+  field: CopiedField; choice: CopiedChoice; reviewing: boolean; saving: boolean;
+  onSelect: (choice: CopiedChoice) => void;
+}) {
+  const manual = field.manual != null;
+  const showLatest = !reviewing || choice !== "reset_override";
+  return <fieldset disabled={saving} className="min-w-0 space-y-2 rounded-md border p-3">
+    <legend className="px-1 font-semibold">{field.column}</legend>
+    <p className="text-xs text-muted-foreground">{field.source_table} #{field.source_id}</p>
+    <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div>
+        <dt className="text-xs text-muted-foreground">{tr("copied-fields-saved-copy")} · {sourceVersion(field.source_version, field.source_entry_id)}</dt>
+        <dd className="whitespace-pre-wrap">{display(field.copied, field.field_type)}</dd>
+      </div>
+      {showLatest && <div>
+        <dt className="text-xs text-muted-foreground">{tr("record-link-latest")} · {sourceVersion(field.latest_version, field.latest_entry_id)}</dt>
+        <dd className="whitespace-pre-wrap">{display(field.latest, field.field_type)}</dd>
+      </div>}
+      {manual && <div>
+        <dt className="text-xs text-muted-foreground">{tr("copied-fields-manual")}</dt>
+        <dd className="whitespace-pre-wrap">{display(field.manual, field.field_type)}</dd>
+      </div>}
+      {reviewing && <div>
+        <dt className="text-xs text-muted-foreground">{tr("copied-fields-after")}</dt>
+        <dd className="whitespace-pre-wrap font-semibold">{display(field.after, field.field_type)}</dd>
+      </div>}
+    </dl>
+    {reviewing ? <p className="border-t pt-2">{choiceLabel(choice, manual)}</p>
+      : manual ? <div className="space-y-1.5 border-t pt-2">
+        {overrideChoices.map(action => <label key={action} className="flex items-start gap-2">
+          <input type="radio" className="mt-1 shrink-0 accent-primary" name={field.column} checked={choice === action}
+            onChange={() => onSelect(action)} />
+          {choiceLabel(action, true)}
+        </label>)}
+      </div> : <label className="flex items-center gap-2">
+        <Checkbox checked={choice === "refresh"} disabled={saving}
+          onCheckedChange={checked => onSelect(checked === true ? "refresh" : "keep")} />
+        {tr("gui-refresh")}
+      </label>}
+  </fieldset>;
+}
+
+export function CopiedFieldsDialog({ profile, table, id, revision, onBusy, onClose, onChange }: {
+  profile: string; table: string; id: string; revision: string;
+  onBusy: (busy: boolean) => void; onClose: () => void; onChange: (id?: string) => Promise<void>;
+}) {
+  useSyncExternalStore(subscribeDateOrder, getDateOrder);
+  const [fields, setFields] = useState<CopiedField[]>();
+  const [selections, setSelections] = useState<CopiedSelection[]>([]);
+  const [review, setReview] = useState<CopiedPreview>();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const running = useRef(false);
+  const buffers = useWorkspace(state => state.recordBuffers);
+  const affected = [{ table_name: table, id }, ...(review?.ledgers ?? [])];
+  const draft = affected.find(row => hasRecordDraft(buffers, profile, row.table_name, row.id));
+  const canSubmit = !draft && (review ? canApplyCopiedFields(review, selections) : selections.length > 0);
+
+  useEffect(() => {
+    let active = true;
+    invoke<CopiedPreview>("copied_fields", { profile, table, id, revision, selections: [], confirmation: null })
+      .then(result => { if (active) setFields(result.fields); })
+      .catch(cause => { if (active) setError(translateError(cause)); });
+    return () => { active = false; };
+  }, [profile, table, id, revision]);
+
+  async function reviewOrApply() {
+    if (running.current || !canSubmit || affected.some(row =>
+      hasRecordDraft(useWorkspace.getState().recordBuffers, profile, row.table_name, row.id))) return;
+    running.current = true;
+    setSaving(true);
+    setError("");
+    if (review) onBusy(true);
+    try {
+      const result = await invoke<CopiedPreview>("copied_fields", {
+        profile, table, id, revision, selections, confirmation: review?.preview_token ?? null,
+      });
+      if (!review) {
+        setReview(result);
+        return;
+      }
+      onClose();
+      toast.success(tr("msg-saved"));
+      await onChange(id).catch(cause => toast.error(translateError(cause)));
+    } catch (cause) {
+      setError(translateError(cause));
+      setReview(undefined);
+    } finally {
+      running.current = false;
+      setSaving(false);
+      if (review) onBusy(false);
+    }
+  }
+
+  const otherChanges = review?.changes.filter(change => !selections.some(item => item.column === change.column));
+  return <Dialog open onOpenChange={open => { if (!open && !running.current) onClose(); }}>
+    <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-2xl">
+      <DialogHeader>
+        <DialogTitle>{tr(review ? "copied-fields-review" : "copied-fields-title")}</DialogTitle>
+        <DialogDescription>{table} #{id}</DialogDescription>
+      </DialogHeader>
+      {error && <ErrorAlert>{error}</ErrorAlert>}
+      {draft && !saving && <FeedbackAlert tone="warning">{tr("record-lookup-draft", { table: draft.table_name, id: draft.id })}</FeedbackAlert>}
+      <div key={review ? "review" : "select"} className="min-h-0 space-y-3 overflow-y-auto text-sm [overflow-wrap:anywhere]">
+        {!fields && !error && <p>{tr("common-loading")}</p>}
+        {fields && !review && <p>{tr(fields.length ? "copied-fields-help" : "copied-fields-empty")}</p>}
+        {(review?.fields ?? fields)?.map(field => {
+          const choice = selections.find(item => item.column === field.column)?.action ?? "keep";
+          if (review && choice === "keep") return null;
+          return <FieldChoice key={field.column} field={field} choice={choice} reviewing={!!review} saving={saving}
+            onSelect={action => setSelections(current => chooseCopiedField(current, field, action))} />;
+        })}
+        {!!otherChanges?.length && <div className="space-y-1">
+          <h3 className="font-semibold">{tr("copied-fields-related")}</h3>
+          {otherChanges.map(change => <p key={change.column}>
+            {change.column} · {display(change.before, change.field_type)} → {display(change.after, change.field_type)}
+          </p>)}
+        </div>}
+        {review && <LedgerChanges ledgers={review.ledgers} />}
+        {review && !review.preview_token && !review.ledgers.some(row => row.blocked_columns.length) &&
+          <p>{tr("grants-no-changes")}</p>}
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" disabled={saving} onClick={onClose}>{tr("common-cancel")}</Button>
+        {review && <Button type="button" variant="outline" disabled={saving} onClick={() => setReview(undefined)}>{tr("common-back")}</Button>}
+        <Button type="button" disabled={saving || !canSubmit} onClick={() => void reviewOrApply()}>
+          {tr(review ? "record-grid-save-changes" : "gui-preview")}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
+}
