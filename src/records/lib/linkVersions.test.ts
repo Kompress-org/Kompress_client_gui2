@@ -4,10 +4,10 @@ import { loadSource } from "../../shared/test/loadSource.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 
 // `state.ts` imports the i18n directory, which only the Vite-style loader resolves.
-const { createEmptyFormState, resetToEmpty, setFieldValue } = loadSource("records/lib/state") as typeof import("./state.ts");
+const { createEmptyFormState, pendingLinkHydrations, resetToEmpty, setFieldValue } = loadSource("records/lib/state") as typeof import("./state.ts");
 const {
   acceptLinkVersionData, applyHydratedLinkResponse, applyLinkedSourceLinks, applyLinkedSourceValues, hydrateSavedLinks,
-  mergeHydratedLinks, newerLinkedValues, recordResolvedLinks,
+  mergeHydratedLinks, newerLinkedValues, recordLookupsSuspended, recordResolvedLinks,
 } = loadSource("records/lib/linkVersions") as typeof import("./linkVersions.ts");
 
 function form(): FormStateShape {
@@ -83,6 +83,53 @@ test("navigation reads resolve nested responses and clear missing link metadata"
   assert.equal(recordResolvedLinks({ row: { resolved_links: state.resolvedLinks } }), state.resolvedLinks);
   assert.equal(recordResolvedLinks({ resolved_links: state.resolvedLinks }), state.resolvedLinks);
   assert.deepEqual(recordResolvedLinks({ data: { id: "99" } }), {});
+  assert.equal(recordLookupsSuspended({ row: { lookups_suspended: true } }), true);
+  assert.equal(recordLookupsSuspended({ lookups_suspended: true }), true);
+  assert.equal(recordLookupsSuspended({ data: { lookups_suspended: true } }), false);
+  assert.equal(recordLookupsSuspended({ row: { lookups_suspended: false } }), false);
+});
+
+test("suspension protects the saved label, projections and empty values while COPIED links remain editable", () => {
+  const field = (dataKey: string, extra: Partial<FieldDefinition> = {}): FieldDefinition => ({
+    dataKey, displayName: dataKey, originalDisplayName: dataKey, dataType: "text", isLink: false, isComputed: false, ...extra,
+  });
+  const state = createEmptyFormState("billing", "invoices", [
+    field("Customer", { isLink: true, linkMode: 0, linkTargetTable: "customers" }),
+    field("City", { linkedValue: { linkColumn: "Customer", sourceColumn: "city", mode: 0 }, isComputed: true }),
+    field("Street", { linkedValue: { linkColumn: "Customer", sourceColumn: "street", mode: 0 }, isComputed: true }),
+    field("Product", { isLink: true, linkMode: 1, linkTargetTable: "products" }),
+    field("Price", { linkedValue: { linkColumn: "Product", sourceColumn: "price", mode: 1 }, isComputed: true }),
+    field("Note"),
+    field("Directory", { companySource: { linkColumn: "Customer", options: [] } }),
+    field("BillingCity", { linkedValue: { linkColumn: "Customer", sourceColumn: "city", mode: 1 }, isComputed: true }),
+  ]);
+  state.id = "9";
+  state.lookupsSuspended = true;
+  state.values = ["42", "Bratislava", "", "7", "150", "", "customers", "Vienna"];
+  state.baselineValues = [...state.values];
+  const live = { data: { city: "Prague", street: "Main" }, row_display_values: ["Changed name"] };
+  assert.equal(applyHydratedLinkResponse(state, 0, "42", live), false);
+  assert.deepEqual(pendingLinkHydrations(state).map(({ fieldIndex }) => fieldIndex), [3]);
+  state.resolvedLinks = { Customer: {
+    id: "42", status: 0, saved: { version: "2", data: live.data, row_display_values: ["Saved name"] },
+  } };
+  hydrateSavedLinks(state);
+  setFieldValue(state, 0, "43", true);
+  setFieldValue(state, 6, "suppliers", true);
+  setFieldValue(state, 3, "8", true);
+  setFieldValue(state, 5, "Edited", true);
+  assert.equal(applyHydratedLinkResponse(state, 3, "8", { data: { price: "200" } }), true);
+  assert.equal(state.linkDisplayMap[0], "Saved name");
+  assert.deepEqual(state.values, ["42", "Bratislava", "", "8", "200", "Edited", "customers", "Vienna"]);
+  state.lookupsSuspended = false;
+  hydrateSavedLinks(state);
+  assert.equal(state.values[1], "Prague");
+  assert.equal(state.values[7], "Vienna");
+  state.lookupsSuspended = true;
+  resetToEmpty(state);
+  assert.equal(state.lookupsSuspended, false);
+  setFieldValue(state, 0, "43", true);
+  assert.equal(state.values[0], "43");
 });
 
 test("acceptance sends one FK selection and preserves 64-bit identities as strings", () => {

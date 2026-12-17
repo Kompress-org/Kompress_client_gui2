@@ -51,7 +51,7 @@ export type WorkspaceState = {
   forgetShownRow: (key: string) => void;
   openKeptRow: (key: string, row: RowKey) => void;
   dropKeptRows: () => void;
-  updateRecordBuffer: (key: string, update: Partial<Pick<RecordBuffer, "id" | "version" | "label" | "dirty" | "newRecord" | "saving" | "saveError" | "accountingContext" | "request">>) => void;
+  updateRecordBuffer: (key: string, update: Partial<Pick<RecordBuffer, "id" | "version" | "label" | "dirty" | "gridEditId" | "newRecord" | "saving" | "saveError" | "accountingContext" | "request">>) => void;
   closeRecordBuffer: (key: string) => void;
   clearRecordBuffers: () => void;
   resumeRecordBuffers: (serverId: string, username: string) => void;
@@ -77,6 +77,8 @@ export type RecordBuffer = {
   version?: number;
   label?: string;
   dirty: boolean;
+  /** The grid can edit a different record from the one last opened in the form. */
+  gridEditId?: RecordId;
   newRecord: boolean;
   saving: boolean;
   saveError: string;

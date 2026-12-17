@@ -767,6 +767,76 @@ pub async fn delete_record(
 }
 
 #[tauri::command]
+pub async fn preview_lookup_restore(
+    state: State<'_, AppState>,
+    profile: String,
+    table: String,
+    ids: Vec<String>,
+) -> Result<serde_json::Value, String> {
+    lookup_restore_request(&state, profile, table, ids, None).await
+}
+
+#[tauri::command]
+pub async fn restore_lookups(
+    state: State<'_, AppState>,
+    profile: String,
+    table: String,
+    ids: Vec<String>,
+    preview_token: String,
+) -> Result<serde_json::Value, String> {
+    lookup_restore_request(&state, profile, table, ids, Some(preview_token)).await
+}
+
+async fn lookup_restore_request(
+    state: &AppState,
+    profile_name: String,
+    table_name: String,
+    ids: Vec<String>,
+    preview_token: Option<String>,
+) -> Result<serde_json::Value, String> {
+    use common::proto::kompress::tables_data::{LookupRestoreRequest, tables_data_client::TablesDataClient};
+    let client = crate::state::lock_state(&state.grpc, "connection")?
+        .as_ref()
+        .ok_or("not connected")?
+        .clone();
+    let mut tables = TablesDataClient::new(client.channel.clone());
+    let apply = preview_token.is_some();
+    let request = kompress_app::transport::authenticated_request(
+        client.auth_token.as_deref(),
+        LookupRestoreRequest {
+            profile_name,
+            table_name,
+            ids: ids.iter().map(|id| parse_record_id(id)).collect::<Result<_, _>>()?,
+            preview_token: preview_token.unwrap_or_default(),
+        },
+    )
+    .map_err(crate::commands::command_error)?;
+    let response = if apply {
+        tables.restore_lookups(request).await
+    } else {
+        tables.preview_lookup_restore(request).await
+    }
+    .map_err(crate::commands::command_error)?
+    .into_inner();
+    Ok(lookup_restore_json(response))
+}
+
+fn lookup_restore_json(
+    response: common::proto::kompress::tables_data::LookupRestoreResponse,
+) -> serde_json::Value {
+    let rows = response.rows.into_iter().map(|row| serde_json::json!({
+        "table_name": row.table_name,
+        "id": row.id.to_string(),
+        "changes": row.changes,
+    })).collect::<Vec<_>>();
+    serde_json::json!({
+        "rows": rows,
+        "preview_token": response.preview_token,
+        "skipped_count": response.skipped_count,
+    })
+}
+
+#[tauri::command]
 pub async fn get_record_version(
     state: State<'_, AppState>,
     profile_name: String,
@@ -837,6 +907,32 @@ mod tests {
                 super::take_link_selections(&mut serde_json::json!({"link": selection})).is_err()
             );
         }
+    }
+
+    #[test]
+    fn lookup_restore_preserves_ids_and_distinguishes_empty_text_from_null() {
+        use common::proto::kompress::tables_data::{
+            LookupRestoreChange, LookupRestoreResponse, LookupRestoreRow,
+        };
+        let value = super::lookup_restore_json(LookupRestoreResponse {
+            preview_token: "reviewed".into(),
+            skipped_count: 1,
+            rows: vec![LookupRestoreRow {
+                table_name: "Orders".into(),
+                id: i64::MAX,
+                changes: vec![LookupRestoreChange {
+                    column: "Address".into(),
+                    field_type: "text".into(),
+                    before: None,
+                    after: Some(String::new()),
+                }],
+            }],
+        });
+        assert_eq!(value["rows"][0]["id"], i64::MAX.to_string());
+        assert_eq!(value["rows"][0]["changes"][0]["before"], serde_json::Value::Null);
+        assert_eq!(value["rows"][0]["changes"][0]["after"], "");
+        assert_eq!(value["preview_token"], "reviewed");
+        assert_eq!(value["skipped_count"], 1);
     }
 
     #[test]

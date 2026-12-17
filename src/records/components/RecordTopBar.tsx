@@ -12,6 +12,7 @@ import {
   FileText,
   Filter,
   LayoutList,
+  Link2,
   MoreHorizontal,
   PanelRight,
   Pencil,
@@ -646,6 +647,12 @@ export function RecordTopBar({
                   <RefreshCw />
                   {tr("common-refresh")}
                 </DropdownMenuItem>
+                {form.id && canEditCurrent && (
+                  <DropdownMenuItem disabled={busy || editing || dirty} onSelect={() => onRunCommand("restoreLookups")}>
+                    <Link2 />
+                    {tr("record-lookup-restore")}
+                  </DropdownMenuItem>
+                )}
                 {recordAccess.canUpdate && form.fields.some(field => isCompanyTable(field.linkTargetTable)) && (
                   <DropdownMenuItem disabled={busy || viewingSavedVersion} onSelect={onReviewCompanies}>
                     <Check />

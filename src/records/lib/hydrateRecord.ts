@@ -3,7 +3,7 @@ import { savedChildCount, savedChildGroups } from "@/records/history/historyPrev
 import { journalIdFromRecordResponse, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
 import { initializeScriptOverrides } from "@/records/lib/computedScripts";
 import type { StaleSaveReview } from "@/records/lib/conflict";
-import { applyHydratedLinkResponse, hydrateSavedLinks, recordResolvedLinks } from "@/records/lib/linkVersions";
+import { applyHydratedLinkResponse, hydrateSavedLinks, recordLookupsSuspended, recordResolvedLinks } from "@/records/lib/linkVersions";
 import { layOutMoneyFields } from "@/records/lib/moneyLayout";
 import { exactRecordNavigation, navigationBoundsFromResponse, normalizeRecordId } from "@/records/lib/openExactRecord";
 import { buildRecordFieldDefinitions } from "@/records/lib/recordFields";
@@ -86,6 +86,7 @@ export function hydrateLoadedRecord(
   const numericId = Number(normalizedId ?? 0);
   const idNum = Number.isSafeInteger(numericId) ? numericId : 0;
   next.id = normalizedId ?? "";
+  next.lookupsSuspended = Boolean(requestedVersion) || recordLookupsSuspended(loaded);
   next.rowRevision = Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0) || 0;
   const numericLastId = Number(loaded.last_id ?? loaded.lastId ?? idNum ?? 0);
   const lastIdNum = Number.isSafeInteger(numericLastId) ? numericLastId : 0;

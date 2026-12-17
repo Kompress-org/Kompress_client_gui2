@@ -3,13 +3,14 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { translate as tr, translateError } from "@/i18n";
 import { recordsApi } from "@/records/api";
+import { hasRecordDraft } from "@/records/lib/rowKey";
 import { RecordEditor } from "@/records/RecordEditor";
 import { RecordValueComparison } from "@/records/components/RecordModals";
 import { CompanyAttribution } from "@/records/components/CompanyInput";
 import { CompanySource, CompanyStatus, type CompanyDetails } from "@/records/lib/companies";
 import {
   ApplyOutcome, CheckOutcome, canApprove, changedCompanyFields,
-  type CompanyChange, type CompanyGroup, type CompanyTarget,
+  type CompanyChange, type CompanyGroup,
 } from "@/records/lib/companyUpdates";
 import type { CompanyUpdates } from "@/records/useCompanyUpdates";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -20,13 +21,7 @@ import { Checkbox } from "@/shared/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
-import { recordBuffersSettled, useWorkspace, type RecordBuffer } from "@/workspace/store";
-
-function hasDraft(buffers: RecordBuffer[], target: CompanyTarget, id: string) {
-  return buffers.some(buffer => buffer.profile === target.profile_name && buffer.table === target.table_name
-    && ((String(buffer.id) === id && (buffer.dirty || buffer.saving))
-      || buffer.kept.some(({ row }) => row.kind === "record" && row.id === id)));
-}
+import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 
 function display(company: CompanyDetails, field: keyof CompanyDetails) {
   if (field === "status") {
@@ -100,7 +95,7 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
   const [opened, open] = useState("");
   const [error, setError] = useState("");
   const [failed, setFailed] = useState<Record<string, string>>({});
-  const available = rows.filter(row => canApprove(row) && !hasDraft(buffers, target, row.rowId) && !failed[row.rowId]);
+  const available = rows.filter(row => canApprove(row) && !hasRecordDraft(buffers, profile, table, row.rowId) && !failed[row.rowId]);
   const chosen = available.filter(row => selected.includes(row.rowId));
   const detail = rows.find(row => row.rowId === opened);
 
@@ -133,7 +128,7 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
         confirmLabel: tr("registry-accept"), cancelLabel: tr("common-cancel"), tone: "warning",
       })) return;
       if (!updates.current()) return;
-      if (approved.some(row => hasDraft(useWorkspace.getState().recordBuffers, target, row.rowId))) {
+      if (approved.some(row => hasRecordDraft(useWorkspace.getState().recordBuffers, profile, table, row.rowId))) {
         setError(tr("record-link-snapshot-hint"));
         return;
       }
@@ -184,7 +179,7 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
         </TableRow></TableHeader>
         <TableBody>{rows.map(row => {
           const checked = chosen.includes(row);
-          const draft = hasDraft(buffers, target, row.rowId);
+          const draft = hasRecordDraft(buffers, profile, table, row.rowId);
           return <Fragment key={row.rowId}><TableRow data-state={checked ? "selected" : undefined}>
             <TableCell><Checkbox disabled={busy || !available.includes(row)} checked={checked}
               aria-label={row.current.name + " #" + row.rowId}

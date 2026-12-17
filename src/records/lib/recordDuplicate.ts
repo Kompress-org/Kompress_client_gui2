@@ -1,3 +1,4 @@
+import { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 
 const SYSTEM_DATA_KEYS = new Set([
@@ -87,7 +88,8 @@ export function duplicateRecordForm(source: FormStateShape): FormStateShape {
     if (!isDuplicableField(source, index)) continue;
     const raw = source.values[index] ?? "";
     values[index] = raw;
-    if (source.fields[index].isLink && raw.trim() && source.linkDisplayMap[index]) {
+    const field = source.fields[index];
+    if (field.isLink && raw.trim() && source.linkDisplayMap[index] && (!source.lookupsSuspended || field.linkMode === LinkMode.Copied)) {
       linkDisplayMap[index] = source.linkDisplayMap[index];
     }
   }
@@ -107,6 +109,7 @@ export function duplicateRecordForm(source: FormStateShape): FormStateShape {
     ...source,
     id: "",
     rowRevision: 0,
+    lookupsSuspended: false,
     currentPosition: source.totalCount > 0 ? source.totalCount + 1 : 1,
     values,
     baselineValues,
@@ -115,6 +118,7 @@ export function duplicateRecordForm(source: FormStateShape): FormStateShape {
     scriptOverrides: undefined,
     companyQueries: {},
     resolvedLinks: {},
+    hydratedLinkData: source.lookupsSuspended ? undefined : source.hydratedLinkData,
     createOperation: undefined,
     stickyValues: { ...source.stickyValues },
     lastRowValues: { ...source.lastRowValues },

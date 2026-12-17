@@ -1,6 +1,6 @@
 import type { ColumnInfo } from "@/tables/api";
 import type { ScriptOverrideState } from "./computedScripts";
-import type { LinkMode } from "../../tables/lib/linkMode.ts";
+import { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { CompanionRole } from "../../modules/exchange_rates/currencyConversion";
 import { translate as uiMessage } from "../../i18n";
 import { hasCompanyDraft } from "./companies.ts";
@@ -41,7 +41,7 @@ export type FieldDefinition = {
   linkDisplayTypes?: string[];
   childReference?: { table: string; column: string; profile: string };
   /** `overridable`: a COPIED value the row may override, editable like an overridable script target. */
-  linkedValue?: { linkColumn: string; sourceColumn: string; overridable?: boolean };
+  linkedValue?: { linkColumn: string; sourceColumn: string; mode?: LinkMode; overridable?: boolean };
   /** The currency a fixed money column is in. No column holds it; it is only shown. */
   fixedCurrency?: string;
   /** A read-only source currency field with no stored column. */
@@ -88,6 +88,8 @@ export type FormStateShape = {
   linkDisplayMap: Record<number, string>; // fieldIndex -> joined Row display column values
   companyQueries?: Record<string, string>;
   resolvedLinks?: Record<string, ResolvedLink>;
+  /** The row's saved LOOKUP projections are authoritative, including empty values. */
+  lookupsSuspended?: boolean;
   /** Full target-row column values fetched during link hydration (for live Data Menu & pinned link fields). */
   hydratedLinkData?: Record<string, { id: string; data: Record<string, string> }>;
   // server-owned / computed bookkeeping that gates carry
@@ -192,7 +194,17 @@ export function hasUserEdits(state: FormStateShape): boolean {
   });
 }
 
+export function isSuspendedLookupLink(state: FormStateShape, index: number): boolean {
+  if (!state.lookupsSuspended) return false;
+  const field = state.fields[index];
+  const link = field?.companySource
+    ? state.fields.find((item) => item.dataKey === field.companySource?.linkColumn)
+    : field;
+  return !!link?.isLink && link.linkMode !== LinkMode.Copied;
+}
+
 export function setFieldValue(state: FormStateShape, index: number, value: string, markUnsaved: boolean): void {
+  if (isSuspendedLookupLink(state, index)) return;
   // filter-locked values are immutable
   if (isFilterLockedField(state, index) && state.activeFilter?.lockedValues[state.fields[index].dataKey] !== value) {
     return;
@@ -313,6 +325,7 @@ function rememberRowLeft(state: FormStateShape): void {
 export function resetToEmpty(state: FormStateShape): void {
   state.id = "";
   state.rowRevision = 0;
+  state.lookupsSuspended = false;
   state.scriptOverrides = undefined;
   state.values = state.fields.map((field, i) => {
     if (field.dataType === "exchange_rate_mode") return "none";
@@ -382,7 +395,7 @@ export function applyCarryMappings(state: FormStateShape, mappings: CarryFields,
 export function pendingLinkHydrations(state: FormStateShape): PendingLinkHydration[] {
   return state.fields
     .map((f, idx) => ({ f, idx }))
-    .filter(({ f, idx }) => f.isLink && !(idx in state.linkDisplayMap))
+    .filter(({ f, idx }) => f.isLink && !(idx in state.linkDisplayMap) && !isSuspendedLookupLink(state, idx))
     .map(({ f, idx }) => {
       const raw = (state.values[idx] ?? "").trim();
       const id = normalizeRecordId(raw);

@@ -40,6 +40,22 @@ function makeForm(fields: FieldDefinition[], values: string[]): FormStateShape {
   };
 }
 
+test("duplicating a suspended row keeps the link IDs and requests fresh LOOKUP labels", () => {
+  const source = makeForm([
+    field({ dataKey: "customer", isLink: true, linkMode: 0 }),
+    field({ dataKey: "product", isLink: true, linkMode: 1 }),
+  ], ["42", "7"]);
+  source.lookupsSuspended = true;
+  source.linkDisplayMap = { 0: "Old name", 1: "Saved product" };
+  source.hydratedLinkData = { customer: { id: "42", data: { name: "Old name" } } };
+  const duplicate = duplicateRecordForm(source);
+  assert.equal(duplicate.lookupsSuspended, false);
+  assert.deepEqual(duplicate.values, ["42", "7"]);
+  assert.deepEqual(duplicate.linkDisplayMap, { 1: "Saved product" });
+  assert.equal(duplicate.hydratedLinkData, undefined);
+  assert.equal(source.lookupsSuspended, true);
+});
+
 test("duplicateRecordForm copies editable values and links while excluding system, computed, ledger, and child fields", () => {
   const source = makeForm([
     field({ dataKey: "id", dataType: "serial" }),
