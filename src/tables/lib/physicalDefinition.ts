@@ -19,6 +19,7 @@ export type NewPhysicalColumn = {
   linked_value: LinkedValueDefinition | null;
   indexed: boolean;
   quantity_ledger: boolean;
+  allow_negative_balance?: boolean;
   boolean_ledger: 0 | 1 | 2;
   required: boolean;
   unique: boolean;
@@ -51,6 +52,13 @@ export function physicalRoot(column: PhysicalColumn, columns: PhysicalColumn[]):
 export function initialPhysicalEntries(columns: PhysicalColumn[]): PhysicalEntry[] {
   return columns.filter((column) => !column.system && physicalRoot(column, columns).column_id === column.column_id)
     .map((column) => ({ kind: "existing", key: `existing:${column.column_id}`, column }));
+}
+
+export function nonnegativeLedgerColumns(columns: ReadonlyArray<{
+  name: string; quantity_ledger: boolean; allow_negative_balance?: boolean;
+}>) {
+  return columns.filter((column) => column.quantity_ledger && !column.allow_negative_balance)
+    .map((column) => column.name);
 }
 
 export function physicalColumnDefinition(column: NewPhysicalColumn) {

@@ -6,6 +6,7 @@ pub async fn create_table(
     state: State<'_, AppState>,
     payload: serde_json::Value,
     owner_link_column: Option<String>,
+    nonnegative_ledger_columns: Vec<String>,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -19,14 +20,17 @@ pub async fn create_table(
     let req: common::proto::kompress::table_definition::PostTableDefinitionRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     validate_column_link_modes(&req.columns)?;
-    let resp = match owner_link_column {
-        Some(alias) => {
-            let owned = CreateOwnedTableRequest { definition: Some(req), owner_link_column: alias };
-            client.create_owned_table(authenticated_request(token.as_deref(), owned)
-                .map_err(crate::commands::command_error)?).await
-        }
-        None => client.post_table_definition(authenticated_request(token.as_deref(), req)
-            .map_err(crate::commands::command_error)?).await,
+    let resp = if owner_link_column.is_some() || !nonnegative_ledger_columns.is_empty() {
+        let configured = CreateOwnedTableRequest {
+            definition: Some(req),
+            owner_link_column: owner_link_column.unwrap_or_default(),
+            nonnegative_ledger_columns,
+        };
+        client.create_owned_table(authenticated_request(token.as_deref(), configured)
+            .map_err(crate::commands::command_error)?).await
+    } else {
+        client.post_table_definition(authenticated_request(token.as_deref(), req)
+            .map_err(crate::commands::command_error)?).await
     }.map_err(crate::commands::command_error)?.into_inner();
     state.table_structures.clear();
     serde_json::to_value(resp).map_err(crate::commands::command_error)
