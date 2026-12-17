@@ -5940,5 +5940,11 @@ row-history-now = Dnešní název
 row-history-unavailable = V této verzi nedostupné
 row-history-removed = Odstraněné pole
 row-history-legacy = Ve starší verzi chybí definice polí. Zobrazují se jen pole, která lze stále identifikovat.
+row-history-restore = Obnovit z verze
+row-history-restore-scope = Zkontrolujte upravitelná pole níže. Obnova zachová předchozí verzi a nezmění podřízené záznamy, pohyby v deníku ani vydané dokumenty.
+row-history-after = Po obnovení
+row-history-no-changes = Žádné upravitelné pole by se nezměnilo.
+row-history-confirm = Obnovit jako novou verzi
+row-history-restored = Obnoveno jako nová verze.
 
 row-status-stale = Záznam se změnil. Chcete-li použít akce záznamu, načtěte ho znovu.

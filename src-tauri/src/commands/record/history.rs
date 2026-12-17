@@ -39,6 +39,49 @@ pub async fn get_row_history(
     Ok(history_payload(response))
 }
 
+async fn restore(
+    state: &AppState, profile: String, table: String, id: String, version: String,
+    confirmation: Option<String>,
+) -> Result<Value, String> {
+    let client = connection(state)?;
+    let preview = confirmation.is_none();
+    let args = wire::RowRestoreRequest {
+        profile_name: profile, table_name: table, id: parse_record_id(&id)?,
+        version: parse_record_id(&version)?, preview_token: confirmation.unwrap_or_default(),
+    };
+    let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
+    let mut service = TablesDataClient::new(client.channel.clone());
+    let response = if preview {
+        service.preview_row_restore(request).await
+    } else {
+        service.restore_row_version(request).await
+    }.map_err(command_error)?.into_inner();
+    Ok(json!({
+        "currentVersion": response.current_version.to_string(),
+        "revision": response.row_revision.to_string(),
+        "previewToken": response.preview_token,
+        "changes": response.changes.iter().map(|item| json!({
+            "column": item.column, "fieldType": item.field_type,
+            "before": item.before, "after": item.after,
+        })).collect::<Vec<_>>(),
+    }))
+}
+
+#[tauri::command]
+pub async fn preview_row_restore(
+    state: State<'_, AppState>, profile: String, table: String, id: String, version: String,
+) -> Result<Value, String> {
+    restore(&state, profile, table, id, version, None).await
+}
+
+#[tauri::command]
+pub async fn restore_row_version(
+    state: State<'_, AppState>, profile: String, table: String, id: String, version: String,
+    preview_token: String,
+) -> Result<Value, String> {
+    restore(&state, profile, table, id, version, Some(preview_token)).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -5616,5 +5616,11 @@ row-history-now = Jelenlegi név
 row-history-unavailable = Ebben a verzióban nem érhető el
 row-history-removed = Eltávolított mező
 row-history-legacy = A régebbi verzióban hiányoznak a meződefiníciók. Csak a még azonosítható mezők jelennek meg.
+row-history-restore = Visszaállítás verzióból
+row-history-restore-scope = Ellenőrizze az alábbi szerkeszthető mezőket. A visszaállítás megőrzi az előző verziót, az alárendelt rekordok, a napló tételei és a kiállított dokumentumok változatlanok maradnak.
+row-history-after = Visszaállítás után
+row-history-no-changes = Egyetlen szerkeszthető mező sem változna.
+row-history-confirm = Visszaállítás új verzióként
+row-history-restored = Visszaállítás új verzióként megtörtént.
 
 row-status-stale = A rekord megváltozott. A műveletek használatához töltse be újra.

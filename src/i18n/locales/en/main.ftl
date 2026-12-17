@@ -5917,5 +5917,11 @@ row-history-now = Now called
 row-history-unavailable = Unavailable in this version
 row-history-removed = Removed field
 row-history-legacy = An older version lacks field definitions. Only fields that can still be identified are shown.
+row-history-restore = Restore from version
+row-history-restore-scope = Review the editable fields below. Restoring them preserves the previous version and leaves owned records, ledger movements and issued documents unchanged.
+row-history-after = After restore
+row-history-no-changes = No editable fields would change.
+row-history-confirm = Restore as new version
+row-history-restored = Restored as a new version.
 
 row-status-stale = This record changed. Reload it to use record actions.

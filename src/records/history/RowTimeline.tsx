@@ -8,6 +8,7 @@ import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { LedgerMovements, loadPosition, type LedgerPosition } from "./LedgerMovements";
 import { ChildGroups, fetchSavedRecord } from "./SavedChildren";
+import { RestoreVersion } from "./RestoreVersion";
 import { compareFields, fieldsAtPosition, type RecordPoint, type TimelineField, type TimelineRow } from "./timelineFields";
 
 type Props = {
@@ -166,7 +167,7 @@ function Related({ profile, page, onVisit }: {
   );
 }
 
-function Navigator({ profile, table, recordId, initialVersion }: Props) {
+function Navigator({ profile, table, recordId, initialVersion, canRestore, disabled, onRestored }: Props) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const [stack, setStack] = useState<View[]>([{
     primary: { point: { table, id: recordId, version: initialVersion || "0" } },
@@ -181,6 +182,8 @@ function Navigator({ profile, table, recordId, initialVersion }: Props) {
   const compare = (version: string) => setStack((previous) => [
     ...previous.slice(0, -1), { ...view, compare: version ? { point: { ...point, version } } : undefined },
   ]);
+  const root = point.id === recordId && point.table === table && !view.primary.origin;
+  const allowRestore = canRestore && root && primary?.saved && primary.row.currentVersion !== "0";
 
   return (
     <>
@@ -214,6 +217,11 @@ function Navigator({ profile, table, recordId, initialVersion }: Props) {
             <Related profile={profile} page={primary} onVisit={visit} />
             {other && <Related profile={profile} page={other} onVisit={visit} />}
           </div>
+          {allowRestore && (
+            <div className="flex justify-end">
+              <RestoreVersion profile={profile} point={point} disabled={disabled} onRestored={onRestored} />
+            </div>
+          )}
         </>
       )}
     </>

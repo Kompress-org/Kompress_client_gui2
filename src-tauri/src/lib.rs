@@ -179,6 +179,8 @@ pub fn run() {
             commands::record::delete_record,
             commands::record::get_record_version,
             commands::record::history::get_row_history,
+            commands::record::history::preview_row_restore,
+            commands::record::history::restore_row_version,
             commands::record::preview_lookup_restore,
             commands::record::restore_lookups,
             commands::record::actions::get_ledger_position,
