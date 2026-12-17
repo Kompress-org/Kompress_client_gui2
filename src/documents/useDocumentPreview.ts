@@ -3,7 +3,7 @@ import { documentsApi, type InvoiceTemplateFormat, type TextPdfLayout } from "@/
 import { DocumentState, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import { translate as tr, translateError } from "@/i18n";
 
-type Template = { template_name: string; version: number; source_code: string; format: InvoiceTemplateFormat; pdf_layout?: TextPdfLayout };
+export type Template = { id: string; template_name: string; version: number; source_code: string; format: InvoiceTemplateFormat; pdf_layout?: TextPdfLayout };
 type Preview =
   | { kind: "text"; text: string; layout?: TextPdfLayout }
   | { kind: "draft"; pages: string[] }

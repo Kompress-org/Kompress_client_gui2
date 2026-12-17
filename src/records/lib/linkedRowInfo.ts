@@ -80,7 +80,7 @@ export type TargetTableFormatter = {
 
 const HIDDEN_LINK_COLUMNS = new Set(["id", "deleted", "row_revision"]);
 
-function normalizeLinkStatus(raw: string | number | undefined): LinkedRowStatus {
+export function normalizeLinkStatus(raw: string | number | undefined): LinkedRowStatus {
   if (raw === 0 || raw === "CURRENT") return "current";
   if (raw === 1 || raw === "SUPERSEDED") return "superseded";
   if (raw === 2 || raw === "UNAVAILABLE") return "unavailable";

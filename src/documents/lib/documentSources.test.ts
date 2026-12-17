@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { DocumentState, type DocumentSnapshot, type DocumentSource } from "./documentSnapshot.ts";
+import { issuedTemplate, issueSources, sourceRecordTarget } from "./documentSources.ts";
+
+const root: DocumentSource = {
+  profile_name: "books", table_name: "invoices", record_id: "9007199254740993", row_version: "9007199254740995",
+};
+const issue: DocumentSnapshot = {
+  document_id: "9", state: DocumentState.Finalized, document_version: 1, version_number: 4, draft_version: 4,
+  template_version_id: "9007199254740997", archive_entry_id: "13",
+  history: [
+    { document_version: 1, first_revision: 1, last_revision: 4, finalized: true, template_version: 2 },
+    { document_version: 2, first_revision: 5, last_revision: 6, finalized: true, template_version: 3 },
+    { document_version: 3, first_revision: 7, last_revision: 7, finalized: false },
+  ],
+  data_json: '{"number":"A-1"}', source_records: [root],
+  created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-03T10:00:00Z", finalized_at: "2026-12-03T10:00:00Z",
+};
+
+test("sources follow the chosen issue even after archiving, another issue and a pending draft", () => {
+  assert.equal(issueSources(issue)?.templateVersion, 2);
+  const second = { ...issue, document_version: 2, version_number: 6, source_records: [{ ...root, row_version: "9007199254740996" }] };
+  assert.equal(issueSources(second)?.templateVersion, 3);
+  assert.equal(issueSources(second)?.root.row_version, "9007199254740996");
+  assert.equal(issueSources({ ...issue, version_number: 7, document_version: 3, state: DocumentState.Draft }), null);
+  assert.equal(issueSources({ ...issue, version_number: 3, state: DocumentState.Draft }), null);
+});
+
+test("the template must match both the captured revision ID and the issue’s release number", () => {
+  const template = { id: issue.template_version_id, template_name: "invoice", format: "text" as const, source_code: "{{number}}", version: 2 };
+  const version = issueSources(issue)?.templateVersion;
+  assert.equal(issuedTemplate(template, issue.template_version_id, version), template);
+  assert.equal(issuedTemplate({ ...template, id: "9007199254740996" }, issue.template_version_id, version), null);
+  assert.equal(issuedTemplate({ ...template, version: 3 }, issue.template_version_id, version), null);
+  assert.equal(issuedTemplate({ ...template, source_code: "" }, issue.template_version_id, version), null);
+  assert.equal(issuedTemplate(undefined, issue.template_version_id, version), null);
+});
+
+test("the same source can contribute different saved versions and profiles without duplicate rows", () => {
+  const product = { ...root, table_name: "products", record_id: "23", row_version: "3" };
+  const later = { ...product, row_version: "4" };
+  const shared = { ...product, profile_name: "shared" };
+  const result = issueSources({ ...issue, source_records: [root, root, product, later, product, shared] });
+  assert.equal(result?.root, root);
+  assert.deepEqual(result?.groups, [
+    { profile: "books", table: "products", rows: [product, later] },
+    { profile: "shared", table: "products", rows: [shared] },
+  ]);
+});
+
+test("source navigation preserves exact 64-bit IDs and never substitutes live records", () => {
+  assert.deepEqual(sourceRecordTarget(root), {
+    profile: "books", table: "invoices", id: "9007199254740993", version: "9007199254740995",
+  });
+  for (const row_version of [undefined, null, "", "0", "-1", "9223372036854775808"]) {
+    assert.equal(sourceRecordTarget({ ...root, row_version }), null);
+  }
+  assert.equal(sourceRecordTarget({ ...root, record_id: "0" }), null);
+  assert.equal(sourceRecordTarget({ ...root, profile_name: "" }), null);
+  assert.equal(sourceRecordTarget({ ...root, table_name: "" }), null);
+});

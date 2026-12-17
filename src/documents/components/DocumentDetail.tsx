@@ -13,6 +13,7 @@ import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor"
 import { DocumentState, documentTitle, readDocument, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
 import { invoiceTemplatesFromResponse } from "@/documents/lib/invoiceTemplates";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
+import { DocumentSources } from "@/documents/components/DocumentSources";
 import { activeDraft, documentActions, documentHistory, openDocumentView, type DocumentView } from "@/documents/lib/recordDocuments";
 import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
@@ -38,13 +39,11 @@ function revisionLabel(draft: number | null) {
   return draft === null ? tr("record-documents-state-finalized") : `${tr("documents-state-draft")} ${draft}`;
 }
 
-function VersionHistory({ document, onClose, onSelect, onSource }: {
+function VersionHistory({ document, onClose, onSelect }: {
   document: DocumentSnapshot;
   onClose: () => void;
   onSelect: (revision: number) => void;
-  onSource: (source: DocumentSource) => void;
 }) {
-  const selectedIssue = document.history.find((item) => item.finalized && item.last_revision === document.version_number);
   function row(revision: number, label: string) {
     const selected = document.version_number === revision;
     return (
@@ -93,20 +92,6 @@ function VersionHistory({ document, onClose, onSelect, onSource }: {
             </CollapsibleContent>
           </Collapsible>
         ))}
-        {selectedIssue && (
-          <section className="space-y-1 border-t pt-3">
-            <h3 className="text-sm font-medium">
-              v{selectedIssue.document_version} · {tr("documents-template-version", { version: String(selectedIssue.template_version) })}
-            </h3>
-            {document.source_records.map((source) => (
-              <Button key={JSON.stringify(source)} size="sm" variant="ghost" className="w-full justify-start"
-                disabled={!source.row_version} onClick={() => onSource(source)}>
-                <span className="truncate">{source.table_name} #{source.record_id}</span>
-                {source.row_version && <>· v{source.row_version} <ExternalLink /></>}
-              </Button>
-            ))}
-          </section>
-        )}
       </DialogContent>
     </Dialog>
   );
@@ -272,8 +257,8 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
     }
   }
 
-  function openSource(record: DocumentSource, historical = false) {
-    if (!ws.openExactRecord(record.profile_name, record.table_name, record.record_id, historical ? record.row_version : undefined)) {
+  function openCurrentSource(record: DocumentSource) {
+    if (!ws.openExactRecord(record.profile_name, record.table_name, record.record_id)) {
       setError(tr("documents-source-record-invalid"));
       return;
     }
@@ -306,6 +291,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
             {availableTemplateId && <Button size="sm" variant="outline" disabled={changing} onClick={() => void changeDocument("refresh_draft")}>
               <FileText />{tr("documents-apply-template")}
             </Button>}
+            {doc && <DocumentSources profile={profile} document={doc} template={template} templatePending={!template && rendering} disabled={changing} />}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="sm" variant="outline" disabled={changing}><Ellipsis />{tr("gui-more")}</Button>
@@ -322,7 +308,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
                   </DropdownMenuItem>
                 )}
                 {doc && <DropdownMenuItem onSelect={() => setHistoryOpen(true)}><History />{tr("documents-history")}</DropdownMenuItem>}
-                {source && <DropdownMenuItem onSelect={() => openSource(source)}><ExternalLink />{tr("documents-open-row")}</DropdownMenuItem>}
+                {source && <DropdownMenuItem onSelect={() => openCurrentSource(source)}><ExternalLink />{tr("documents-open-current-row")}</DropdownMenuItem>}
                 {canEdit && canRevertTemplate && <DropdownMenuItem onSelect={() => void changeDocument("discard_draft")}>{tr("documents-discard")}</DropdownMenuItem>}
                 {actions.archive && canArchive && <DropdownMenuItem disabled={!ready} onSelect={() => void changeDocument("archive")}><Archive />{tr("legal-archive-store")}</DropdownMenuItem>}
                 {doc && <DropdownMenuSeparator />}
@@ -331,7 +317,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
             </DropdownMenu>
         </div>
       </div>
-      {doc && historyOpen && <VersionHistory document={doc} onSource={(record) => openSource(record, true)} onClose={() => setHistoryOpen(false)}
+      {doc && historyOpen && <VersionHistory document={doc} onClose={() => setHistoryOpen(false)}
         onSelect={(version) => onSelect(version === activeDraft(doc.history) ? "draft" : version)} />}
       {error && !layout && <ErrorAlert>{error}</ErrorAlert>}
       {previewError && <ErrorAlert>{previewError}</ErrorAlert>}

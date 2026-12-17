@@ -1,4 +1,4 @@
-import { useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { recordsApi } from "@/records/api";
@@ -6,7 +6,7 @@ import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
-import { historyPreviewValue, savedChildPreview, type HistoryPreviewPayload, type SavedChild, type SavedChildGroup } from "./historyPreview";
+import { historyPreviewValue, savedChildPreview, type HistoryPreviewField, type HistoryPreviewPayload, type SavedChild, type SavedChildGroup } from "./historyPreview";
 
 type ChildTarget = SavedChild & { table: string };
 type Preview = { target: ChildTarget } & (
@@ -15,8 +15,14 @@ type Preview = { target: ChildTarget } & (
   | { status: "data"; payload: HistoryPreviewPayload }
 );
 
-export function SnapshotFields({ profile, table, payload }: {
+export async function fetchSavedRecord(profile: string, target: ChildTarget) {
+  const response = await recordsApi.getRecordVersion(profile, target.table, target.id, target.version);
+  return savedChildPreview(response, target);
+}
+
+export function SnapshotFields({ profile, table, payload, renderField }: {
   profile: string; table: string; payload: HistoryPreviewPayload;
+  renderField?: (field: HistoryPreviewField, linkTarget?: string | null) => ReactNode;
 }) {
   const formatting = useRecordFormatting(profile);
   if (!payload.fields.length) return <p className="text-muted-foreground">{tr("gui-saved-version-no-business-fields")}</p>;
@@ -26,7 +32,8 @@ export function SnapshotFields({ profile, table, payload }: {
         <div key={field.name} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-2 py-1 [overflow-wrap:anywhere]">
           <dt className="text-muted-foreground">{field.name}</dt>
           <dd className="whitespace-pre-wrap font-medium">
-            {formatting.field(table, field.name, historyPreviewValue(field.value))}
+            {renderField?.(field, formatting.definition(table, field.name)?.link_target)
+              ?? formatting.field(table, field.name, historyPreviewValue(field.value))}
           </dd>
         </div>
       ))}
@@ -36,7 +43,7 @@ export function SnapshotFields({ profile, table, payload }: {
 
 export type SavedChildrenHandle = { showGroup: (reference: { table: string; column: string }) => void };
 
-function ChildGroups({ groups, onOpen, ref }: {
+export function ChildGroups({ groups, onOpen, ref }: {
   groups: SavedChildGroup[] | null; onOpen: (target: ChildTarget) => void;
   ref?: Ref<SavedChildrenHandle>;
 }) {
@@ -109,8 +116,7 @@ export function SavedChildren({ profile, groups, ref }: {
     const finish = (step: Preview) => setPath((previous) => previous.at(-1) === loading
       ? [...previous.slice(0, -1), step] : previous);
     try {
-      const response = await recordsApi.getRecordVersion(profile, target.table, target.id, target.version);
-      const payload = savedChildPreview(response, target);
+      const payload = await fetchSavedRecord(profile, target);
       finish(payload
         ? { target, status: "data", payload }
         : { target, status: "error", message: tr("ui-saved-version-no-readable-payload") });
