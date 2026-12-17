@@ -1,4 +1,5 @@
 pub mod actions;
+pub mod copied_fields;
 pub mod duplicate;
 pub mod ledger_correction;
 pub mod history;

@@ -174,6 +174,7 @@ pub fn run() {
             commands::record_scripts::calculate_record_script_preview,
             commands::record::create_record,
             commands::record::duplicate::record_duplicate,
+            commands::record::copied_fields::copied_fields,
             commands::record::ledger_correction::ledger_sources,
             commands::record::ledger_correction::ledger_correction,
             commands::record::update_record,
