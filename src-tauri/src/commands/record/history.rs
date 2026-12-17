@@ -39,15 +39,22 @@ pub async fn get_row_history(
     Ok(history_payload(response))
 }
 
+fn restore_changes(changes: &[wire::RowRestoreChange]) -> Vec<Value> {
+    changes.iter().map(|item| json!({
+        "column": item.column, "fieldType": item.field_type,
+        "before": item.before, "after": item.after, "sourceChanged": item.source_changed,
+    })).collect()
+}
+
 async fn restore(
     state: &AppState, profile: String, table: String, id: String, version: String,
-    confirmation: Option<String>,
+    include_owned: bool, confirmation: Option<String>,
 ) -> Result<Value, String> {
     let client = connection(state)?;
     let preview = confirmation.is_none();
     let args = wire::RowRestoreRequest {
         profile_name: profile, table_name: table, id: parse_record_id(&id)?,
-        version: parse_record_id(&version)?, preview_token: confirmation.unwrap_or_default(),
+        version: parse_record_id(&version)?, include_owned, preview_token: confirmation.unwrap_or_default(),
     };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let mut service = TablesDataClient::new(client.channel.clone());
@@ -60,9 +67,19 @@ async fn restore(
         "currentVersion": response.current_version.to_string(),
         "revision": response.row_revision.to_string(),
         "previewToken": response.preview_token,
-        "changes": response.changes.iter().map(|item| json!({
-            "column": item.column, "fieldType": item.field_type,
-            "before": item.before, "after": item.after,
+        "changes": restore_changes(&response.changes),
+        "items": response.items.iter().map(|item| json!({
+            "table": item.table_name, "id": item.id.to_string(), "version": item.version.to_string(),
+            "issue": match wire::RowRestoreIssue::try_from(item.issue) {
+                Ok(wire::RowRestoreIssue::Unspecified) => None,
+                Ok(wire::RowRestoreIssue::Missing) => Some("missing"),
+                Ok(wire::RowRestoreIssue::Moved) => Some("moved"),
+                Ok(wire::RowRestoreIssue::Extra) => Some("extra"),
+                Ok(wire::RowRestoreIssue::Restricted) => Some("restricted"),
+                Ok(wire::RowRestoreIssue::Ledger) => Some("ledger"),
+                Ok(wire::RowRestoreIssue::Unavailable) | Err(_) => Some("unavailable"),
+            },
+            "changes": restore_changes(&item.changes),
         })).collect::<Vec<_>>(),
     }))
 }
@@ -70,16 +87,17 @@ async fn restore(
 #[tauri::command]
 pub async fn preview_row_restore(
     state: State<'_, AppState>, profile: String, table: String, id: String, version: String,
+    include_owned: bool,
 ) -> Result<Value, String> {
-    restore(&state, profile, table, id, version, None).await
+    restore(&state, profile, table, id, version, include_owned, None).await
 }
 
 #[tauri::command]
 pub async fn restore_row_version(
     state: State<'_, AppState>, profile: String, table: String, id: String, version: String,
-    preview_token: String,
+    include_owned: bool, preview_token: String,
 ) -> Result<Value, String> {
-    restore(&state, profile, table, id, version, Some(preview_token)).await
+    restore(&state, profile, table, id, version, include_owned, Some(preview_token)).await
 }
 
 #[cfg(test)]
