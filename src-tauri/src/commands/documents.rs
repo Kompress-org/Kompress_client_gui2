@@ -374,7 +374,8 @@ async fn issue_document(
         document_id: revision.document_id,
         version_number: revision.expected_version_number,
     }).await.map_err(crate::commands::command_error)?
-        .document.filter(|doc| doc.version_number == revision.expected_version_number
+        .document.filter(|doc| doc.document_id == revision.document_id
+            && doc.version_number == revision.expected_version_number
             && doc.state() == DocumentState::Draft)
         .ok_or("The selected document draft is unavailable")?;
     let template = client.get_document_template_version(GetDocumentTemplateVersionRequest {
@@ -383,19 +384,18 @@ async fn issue_document(
         version_number: revision.expected_version_number,
         template_version_id: draft.template_version_id,
     }).await.map_err(crate::commands::command_error)?
-        .template_version.ok_or("The selected document template is unavailable")?;
-    let (rendered_output, renderer_version) = match template.format() {
-        DocumentFormat::Typst => {
-            let rendered = super::print::render_invoice_pdf(template.source_code, draft.data_json).await?;
-            (rendered.pdf, rendered.compiler_version)
-        }
-        DocumentFormat::PlainText => (Vec::new(), String::new()),
+        .template_version.filter(|template| template.id == draft.template_version_id)
+        .ok_or("The selected document template is unavailable")?;
+    let pdf = match template.format() {
+        DocumentFormat::Typst => Some(super::print::render_issue_pdf(
+            draft.snapshot_id, template.id, template.source_code, draft.data_json,
+        ).await?),
+        DocumentFormat::PlainText => None,
         DocumentFormat::Unspecified => return Err("Unknown document format".into()),
     };
     client.finalize_document(FinalizeDocumentRequest {
         revision: Some(revision),
-        rendered_output,
-        renderer_version,
+        pdf,
     }).await.map_err(crate::commands::command_error)?;
     Ok(())
 }

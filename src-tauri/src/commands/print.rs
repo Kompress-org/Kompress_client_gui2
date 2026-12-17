@@ -1,4 +1,6 @@
 use crate::state::AppState;
+use common::proto::kompress::document_data::RenderedDocumentPdf;
+use common::typst_contract::RenderInput;
 use tauri::State;
 
 #[derive(serde::Serialize)]
@@ -95,9 +97,30 @@ pub async fn render_invoice_pdf(
     template_source: String,
     data_json: String,
 ) -> Result<RenderedInvoicePdf, String> {
-    tokio::task::spawn_blocking(move || render_invoice_pdf_blocking(template_source, data_json))
+    tokio::task::spawn_blocking(move || render_invoice_pdf_blocking(&template_source, &data_json))
         .await
         .map_err(|error| format!("Typst rendering task failed: {error}"))?
+}
+
+// Only the native issuance path can supply the server's draft and template.
+pub(super) async fn render_issue_pdf(
+    snapshot_id: i64,
+    template_version_id: i64,
+    template_source: String,
+    data_json: String,
+) -> Result<RenderedDocumentPdf, String> {
+    tokio::task::spawn_blocking(move || {
+        let input = RenderInput {
+            snapshot_id,
+            template_version_id,
+            template_source: &template_source,
+            data_json: &data_json,
+        };
+        let rendered = render_invoice_pdf_blocking(input.template_source, input.data_json)?;
+        Ok(input.rendered_pdf(rendered.pdf, rendered.compiler_version))
+    })
+    .await
+    .map_err(|error| format!("Typst rendering task failed: {error}"))?
 }
 
 #[tauri::command]
@@ -106,7 +129,7 @@ pub async fn preview_invoice_draft(
     data_json: String,
 ) -> Result<Vec<Vec<u8>>, String> {
     tokio::task::spawn_blocking(move || -> Result<Vec<Vec<u8>>, String> {
-        let workspace = prepare_invoice(template_source, data_json)?;
+        let workspace = prepare_invoice(&template_source, &data_json)?;
         let main = workspace.0.join("main.typ");
         compile(&workspace, &main, &workspace.0.join("page-{n}.png"))?;
         let mut pages = Vec::new();
@@ -122,14 +145,14 @@ pub async fn preview_invoice_draft(
     .map_err(|error| format!("Typst preview failed: {error}"))?
 }
 
-fn prepare_invoice(template_source: String, data_json: String) -> Result<RenderWorkspace, String> {
+fn prepare_invoice(template_source: &str, data_json: &str) -> Result<RenderWorkspace, String> {
     if !regex::Regex::new(r"(?m)#let\s+kompress_render\s*\(")
         .map_err(|error| format!("Invalid render-contract regex: {error}"))?
-        .is_match(&template_source)
+        .is_match(template_source)
     {
         return Err("This template does not expose '#let kompress_render(data) = ...'. Publish a render-capable template version before creating a PDF.".into());
     }
-    let data: serde_json::Value = serde_json::from_str(&data_json)
+    let data: serde_json::Value = serde_json::from_str(data_json)
         .map_err(|e| format!("Invoice data is not valid JSON: {e}"))?;
     if !data.is_object() {
         return Err("Invoice data must be a JSON object".into());
@@ -150,23 +173,18 @@ fn prepare_invoice(template_source: String, data_json: String) -> Result<RenderW
 }
 
 fn render_invoice_pdf_blocking(
-    template_source: String,
-    data_json: String,
+    template_source: &str,
+    data_json: &str,
 ) -> Result<RenderedInvoicePdf, String> {
     let workspace = prepare_invoice(template_source, data_json)?;
     let pdf = compile_pdf(&workspace, &workspace.0.join("main.typ"), &workspace.0.join("invoice.pdf"))?;
-    let executable = typst_executable();
-    let version = std::process::Command::new(&executable)
-        .arg("--version")
-        .output()
-        .ok()
-        .filter(|result| result.status.success())
-        .map(|result| String::from_utf8_lossy(&result.stdout).trim().to_string())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "typst".to_string());
+    let compiler = typst_status_blocking();
+    if !compiler.available || compiler.version.is_empty() {
+        return Err(format!("Could not identify the Typst compiler: {}", compiler.error));
+    }
     Ok(RenderedInvoicePdf {
         pdf,
-        compiler_version: version,
+        compiler_version: compiler.version,
     })
 }
 
@@ -282,6 +300,24 @@ fn compile_pdf(
 #[cfg(test)]
 mod tests {
     use super::render_workspace;
+
+    #[tokio::test]
+    #[ignore = "requires the Typst executable"]
+    async fn native_issue_pdf_matches_only_the_reviewed_input() {
+        let input = common::typst_contract::RenderInput {
+            snapshot_id: 31,
+            template_version_id: 7,
+            template_source: "#let kompress_fields = (\"amount\",)\n#let kompress_render(data) = [EUR #(data.amount)]",
+            data_json: r#"{"amount":"150.00"}"#,
+        };
+        let pdf = super::render_issue_pdf(
+            input.snapshot_id, input.template_version_id, input.template_source.into(), input.data_json.into(),
+        ).await.unwrap();
+        assert!(pdf.content.starts_with(b"%PDF-"));
+        assert!(input.matches_pdf(&pdf));
+        let edited = common::typst_contract::RenderInput { data_json: r#"{"amount":"200.00"}"#, ..input };
+        assert!(!edited.matches_pdf(&pdf));
+    }
 
     #[test]
     fn text_pdf_entrypoint_uses_layout_and_reads_text_as_data() {
