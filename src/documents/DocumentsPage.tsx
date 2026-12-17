@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ChevronLeft, Ellipsis, FilePlus, Files, FileText, FileUp, FolderOpen, RefreshCw } from "lucide-react";
 import { canManage, STRUCT_TABLE } from "@/auth/authz";
@@ -8,7 +8,7 @@ import { DocumentBrowser } from "@/documents/components/DocumentBrowser";
 import { DocumentDetail } from "@/documents/components/DocumentDetail";
 import { DocumentTemplatesSection, type DocumentTemplatesMode } from "@/documents/components/DocumentTemplatesSection";
 import { RecordDocumentDialog } from "@/documents/components/RecordDocumentDialog";
-import { documentSourceKey, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
+import { documentSourceKey, openedListEntry, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import type { DocumentView } from "@/documents/lib/recordDocuments";
 import { translate as tr, translateError } from "@/i18n";
 import { moduleScope } from "@/modules/shared/modules";
@@ -54,6 +54,15 @@ function useDocumentList(profile: string, table: string, refresh: number) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const formatting = useRecordFormatting(profile);
+  const openedWhileLoading = useRef<Map<string, DocumentSnapshot> | null>(null);
+  const onOpened = useCallback((document: DocumentSnapshot) => {
+    if (openedWhileLoading.current) {
+      openedWhileLoading.current.set(document.document_id, document);
+      return;
+    }
+    setDocs((current) => current.map((doc) =>
+      doc.document_id === document.document_id ? openedListEntry(doc, document) : doc));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,9 +71,17 @@ function useDocumentList(profile: string, table: string, refresh: number) {
     setRows(new Map());
     setBusy(!!profile);
     if (!profile) return;
+    // A deep link may finish refreshing a draft before the list arrives.
+    const opened = new Map<string, DocumentSnapshot>();
+    openedWhileLoading.current = opened;
     void documentsApi.listDocuments(profile, table || null).then(async (response) => {
       if (cancelled) return;
-      const documents: DocumentSnapshot[] = response.documents.map(readDocument);
+      openedWhileLoading.current = null;
+      const documents: DocumentSnapshot[] = response.documents.map((item: DocumentSnapshot) => {
+        const doc = readDocument(item);
+        const refreshed = opened.get(doc.document_id);
+        return refreshed ? openedListEntry(doc, refreshed) : doc;
+      });
       setDocs(documents);
       setBusy(false);
       const sources = new Map(documents.flatMap((doc) => {
@@ -87,9 +104,9 @@ function useDocumentList(profile: string, table: string, refresh: number) {
         });
       }
     }).catch((cause) => {
-      if (!cancelled) { setBusy(false); setError(translateError(cause)); }
+      if (!cancelled) { openedWhileLoading.current = null; setBusy(false); setError(translateError(cause)); }
     });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; openedWhileLoading.current = null; };
   }, [profile, table, refresh]);
 
   function name(doc: DocumentSnapshot) {
@@ -99,7 +116,7 @@ function useDocumentList(profile: string, table: string, refresh: number) {
     const label = row && formatting.labelParts(row, source.table_name).filter(Boolean).join(" · ");
     return label ? (table ? label : `${source.table_name} · ${label}`) : `${source.table_name} · #${source.record_id}`;
   }
-  return { docs, name, busy, error };
+  return { docs, name, busy, error, onOpened };
 }
 
 export default function DocumentsPage() {
@@ -195,6 +212,7 @@ export default function DocumentsPage() {
                 profile={profile} id={selected} revision={revision} name={list.name} listActions={listActions}
                 onSelect={(version) => select(selected, version)}
                 onBack={() => select()}
+                onOpened={list.onOpened}
                 onChanged={(view) => { select(selected, view); setRefresh((n) => n + 1); }}
                 onLock={setLocked}
               />}

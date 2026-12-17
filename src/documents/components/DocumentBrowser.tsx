@@ -1,16 +1,16 @@
 import { useMemo, useState } from "react";
-import { Archive, CheckCircle2, FilePenLine, Search, SearchX, X } from "lucide-react";
+import { Search, SearchX, X } from "lucide-react";
+import { DocumentStatus } from "@/documents/components/DocumentStatus";
 import { documentStatus, documentTitle, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import { documentListStatus } from "@/documents/lib/recordDocuments";
 import { translate as tr } from "@/i18n";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
-import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { cn } from "@/shared/utils/utils";
 
-const statuses = ["all", "draft", "finalized", "archived"] as const;
+const statuses = ["all", "draft", "finalized"] as const;
 type Status = typeof statuses[number];
 
 function statusLabel(status: Status) {
@@ -18,19 +18,7 @@ function statusLabel(status: Status) {
     case "all": return tr("documents-all");
     case "draft": return tr("documents-drafts");
     case "finalized": return tr("record-documents-state-finalized");
-    case "archived": return tr("documents-archived");
   }
-}
-
-export function DocumentStatus({ document }: { document: DocumentSnapshot }) {
-  const status = documentStatus(document);
-  const Icon = status === "archived" ? Archive : status === "draft" ? FilePenLine : CheckCircle2;
-  return (
-    <Badge variant={status === "archived" ? "secondary" : "outline"} className="shrink-0">
-      <Icon className={status === "draft" ? "text-warning-text" : status === "finalized" ? "text-success-text" : ""} />
-      {status === "draft" ? tr("documents-state-draft") : statusLabel(status)}
-    </Badge>
-  );
 }
 
 export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }: {
@@ -59,7 +47,7 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
           <Input className="px-8" aria-label={tr("documents-filter-placeholder")} placeholder={tr("documents-filter-placeholder")} value={filter} onChange={(e) => setFilter(e.target.value)} />
           {filter && <Button variant="ghost" size="icon-xs" className="absolute right-1.5 top-1/2 -translate-y-1/2" aria-label={tr("gui-clear-filter")} onClick={() => setFilter("")}><X /></Button>}
         </div>
-        <div className="grid w-full grid-cols-2 gap-1 @2xl/list:flex @2xl/list:w-auto">
+        <div className="grid w-full grid-cols-3 gap-1 @2xl/list:flex @2xl/list:w-auto">
           {statuses.map((item) => (
             <Button key={item} size="sm" className="min-w-0 gap-1 px-1.5 text-xs" variant={status === item ? "secondary" : "ghost"} aria-pressed={status === item} onClick={() => setStatus(item)}>
               <span className="truncate">{statusLabel(item)}</span>
@@ -93,7 +81,7 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
                     </td>
                     <td className="truncate text-muted-foreground" title={source}>{source}</td>
                     <td>
-                      <DocumentStatus document={doc} />
+                      <DocumentStatus state={documentStatus(doc)} archiveEntryId={doc.archive_entry_id} />
                       {states.pendingDraft && <p className="mt-1 text-xs text-warning-text">{tr("documents-pending-draft")}</p>}
                     </td>
                     <td className="text-xs text-muted-foreground">{formatLocalDateTime(doc.updated_at || doc.created_at, "minute")}</td>
