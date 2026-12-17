@@ -1,9 +1,19 @@
 # Profile blueprint import
 
-Imports accept only profile blueprint version 4. Older blueprint versions and obsolete internal fields are rejected; they are not converted during import.
+The current profile blueprint format is version 5. Work on a copy when resolving an import error so the original stays intact.
 
-Version 4 rejects the obsolete `invoice_bindings.accounting_role` field. Use `module_role` with one of the current accounting roles: `accounting:name`, `accounting:tax_point_date`, `accounting:account`, `accounting:debit`, or `accounting:credit`.
+The obsolete `invoice_bindings.accounting_role` field is rejected. Use `module_role` with one of the current accounting roles: `accounting:name`, `accounting:tax_point_date`, `accounting:account`, `accounting:debit`, or `accounting:credit`.
 
-Version 4 also rejects obsolete `accounting_transfer` table markers and `accounting_transfer_*` column or script target types. Import review and server validation continue to check all current business rules.
+The importer also rejects obsolete `accounting_transfer` table markers and `accounting_transfer_*` column or script target types. Import review and server validation continue to check all current business rules.
 
-Record history is automatic. If an older file contains `tables[].lifecycle_policy.versioning_mode`, remove that field from a copy before importing it. Keep the other lifecycle settings, including freezing and retirement. The original file can stay unchanged.
+## Record actions
+
+All ordinary tables support Lock, Unlock, Seal, Retire and Restore. Unlock and Restore leave frozen LOOKUP values in place. Seal is permanent. Record history is automatic.
+
+Only `owner_link_column` and `on_profile_approval` belong in `tables[].lifecycle_policy`. The importer accepts the old defaults of manual locking, allowed unlocking and enabled retirement. A parent lock on the same link as an explicit owner is redundant and imports automatically.
+
+If import reports an obsolete setting, review its effect before changing the copy.
+
+- For `parent_freeze_link_column`, set `owner_link_column` only if the child belongs to that parent. An ordinary reference stays independent when the parent is locked. Remove the old field once you have chosen.
+- For `freeze_mode`, `unfreeze_policy` or `retirement`, remove the setting only if the standard actions are acceptable. In particular, new rows will be editable. An explicit Seal protects a row permanently. There is no automatic seal on insert.
+- Remove `versioning_mode` from the copy. The server manages record history automatically.
