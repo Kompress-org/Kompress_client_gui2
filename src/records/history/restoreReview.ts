@@ -1,4 +1,9 @@
+export type RestoreCopy = {
+  id: string; version: string; entry: string | null; overridden: boolean; underlying: string | null;
+};
+
 export type RestoreChange = {
+  copyBefore: RestoreCopy | null; copyAfter: RestoreCopy | null;
   column: string; fieldType: string; before: string | null; after: string | null; sourceChanged: boolean;
 };
 

@@ -39,10 +39,22 @@ pub async fn get_row_history(
     Ok(history_payload(response))
 }
 
+fn copy_details(copy: &wire::RestoreCopy) -> Value {
+    json!({
+        "id": copy.id.to_string(),
+        "version": copy.version.to_string(),
+        "entry": copy.entry_id.map(|entry| entry.to_string()),
+        "overridden": copy.overridden,
+        "underlying": copy.underlying_value,
+    })
+}
+
 fn restore_changes(changes: &[wire::RowRestoreChange]) -> Vec<Value> {
     changes.iter().map(|item| json!({
         "column": item.column, "fieldType": item.field_type,
         "before": item.before, "after": item.after, "sourceChanged": item.source_changed,
+        "copyBefore": item.copy_before.as_ref().map(copy_details),
+        "copyAfter": item.copy_after.as_ref().map(copy_details),
     })).collect()
 }
 
@@ -103,6 +115,21 @@ pub async fn restore_row_version(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restore_keeps_manual_terms_and_exact_ledger_positions() {
+        let changes = restore_changes(&[wire::RowRestoreChange {
+            copy_after: Some(wire::RestoreCopy {
+                id: i64::MAX, version: 2, entry_id: Some(i64::MAX - 1),
+                overridden: true, underlying_value: Some("150".to_owned()),
+            }),
+            ..Default::default()
+        }]);
+        let copy = &changes[0]["copyAfter"];
+        assert_eq!(copy["id"], i64::MAX.to_string());
+        assert_eq!(copy["entry"], (i64::MAX - 1).to_string());
+        assert_eq!(copy["underlying"], "150");
+    }
 
     #[test]
     fn history_handles_exact_64_bit_references() {

@@ -11,33 +11,46 @@ import type { RecordPoint } from "./timelineFields";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { useWorkspace } from "@/workspace/store";
 import { hasRecordDraft } from "@/records/lib/rowKey";
-import { canRestore, type RestoreChange, type RestorePreview } from "./restoreReview";
+import { canRestore, type RestoreChange, type RestoreCopy, type RestorePreview } from "./restoreReview";
+
+function RestoreValue({ value, type, copy }: { value: string | null; type: string; copy: RestoreCopy | null }) {
+  const display = (amount: string | null) => amount == null ? "—" : formatFieldValue(amount, type);
+  return <>
+    {display(value)}
+    {copy && <div className="space-y-0.5 pt-1 text-xs text-muted-foreground">
+      {copy.overridden && <div>{tr("copied-fields-manual")}</div>}
+      {copy.overridden && <div>{tr("copied-fields-saved-copy")} · {display(copy.underlying)}</div>}
+      <div>#{copy.id} · {tr("dynamic-v-version", { version: copy.version })}</div>
+      {copy.entry && <div>{tr("copied-fields-movement", { id: copy.entry })}</div>}
+    </div>}
+  </>;
+}
 
 function Changes({ changes }: { changes: RestoreChange[] }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   if (!changes.length) return <p className="text-sm text-muted-foreground">{tr("row-history-no-changes")}</p>;
   return (
-  <table className="w-full table-fixed text-left text-sm [overflow-wrap:anywhere]">
-    <thead>
-      <tr className="border-b text-xs text-muted-foreground">
-        <th className="p-2">{tr("row-history-field")}</th>
-        <th className="p-2">{tr("row-history-current")}</th>
-        <th className="p-2">{tr("row-history-after")}</th>
-      </tr>
-    </thead>
-    <tbody>
-      {changes.map(({ column, fieldType, before, after, sourceChanged }) => (
-        <tr key={column} className="border-b align-top">
-          <th scope="row" className="p-2 font-medium">
-            {column}
-            {sourceChanged && <span className="block text-xs text-muted-foreground">{tr("row-history-source-changed")}</span>}
-          </th>
-          <td className="whitespace-pre-wrap p-2 text-muted-foreground">{before == null ? "—" : formatFieldValue(before, fieldType)}</td>
-          <td className="whitespace-pre-wrap p-2">{after == null ? "—" : formatFieldValue(after, fieldType)}</td>
+    <table className="w-full table-fixed text-left text-sm [overflow-wrap:anywhere]">
+      <thead>
+        <tr className="border-b text-xs text-muted-foreground">
+          <th className="p-2">{tr("row-history-field")}</th>
+          <th className="p-2">{tr("row-history-current")}</th>
+          <th className="p-2">{tr("row-history-after")}</th>
         </tr>
-      ))}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {changes.map(({ column, fieldType, before, after, sourceChanged, copyBefore, copyAfter }) => (
+          <tr key={column} className="border-b align-top">
+            <th scope="row" className="p-2 font-medium">
+              {column}
+              {sourceChanged && <span className="block text-xs text-muted-foreground">{tr("row-history-source-changed")}</span>}
+            </th>
+            <td className="whitespace-pre-wrap p-2 text-muted-foreground"><RestoreValue value={before} type={fieldType} copy={copyBefore} /></td>
+            <td className="whitespace-pre-wrap p-2"><RestoreValue value={after} type={fieldType} copy={copyAfter} /></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

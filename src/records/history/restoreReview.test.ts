@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { canRestore, type RestorePreview } from "./restoreReview.ts";
 
-const change = { column: "Cost", fieldType: "decimal", before: "150", after: "150", sourceChanged: true };
+const copy = { id: "4", version: "2", entry: null, overridden: true, underlying: "200" };
+const change = {
+  column: "Cost", fieldType: "decimal", before: "130", after: "130", sourceChanged: true,
+  copyBefore: copy, copyAfter: { ...copy, version: "1", underlying: "150" },
+};
 const preview: RestorePreview = {
   previewToken: "review", changes: [],
   items: [{ table: "Items", id: "9223372036854775807", version: "2", issue: null, changes: [change] }],
