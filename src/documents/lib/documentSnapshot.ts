@@ -28,8 +28,16 @@ export function readDocument(document: DocumentSnapshot) {
 }
 
 export function documentStatus(document: DocumentSnapshot) {
-  if (document.archive_entry_id) return "archived";
   return document.state === DocumentState.Draft ? "draft" : "finalized";
+}
+
+// Opening a working draft updates the list's draft badge, while the list
+// continues to describe the latest issued version, including its archive entry.
+export function openedListEntry(listed: DocumentSnapshot, opened: DocumentSnapshot) {
+  if (opened.state === DocumentState.Draft && opened.history.some((edition) => edition.finalized)) {
+    return { ...listed, history: opened.history };
+  }
+  return opened;
 }
 
 export function documentTitle(document: DocumentSnapshot) {

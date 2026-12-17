@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, FileText, RefreshCw } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { documentsApi } from "@/documents/api";
+import { DocumentStatus } from "@/documents/components/DocumentStatus";
 import { documentListStatus, filterDocumentsForRecord, type NormalizedRecordDocument } from "@/documents/lib/recordDocuments";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
@@ -98,8 +99,7 @@ export function RecordDocumentsPanel({
       ) : (
         <div className="divide-y rounded-md border">
           {docs.map((doc) => {
-            const stored = Boolean(doc.raw.archive_entry_id);
-            const { pendingDraft } = documentListStatus(stored ? "archived" : doc.state, doc.raw.history);
+            const { pendingDraft } = documentListStatus(doc.state, doc.raw.history);
             const route = `/documents?profile=${encodeURIComponent(profile)}&document=${encodeURIComponent(doc.id)}`;
             return (
               <div key={doc.id} className="space-y-1.5 px-3 py-2">
@@ -109,9 +109,9 @@ export function RecordDocumentsPanel({
                   {doc.templateName && (
                     <span className="min-w-0 truncate text-xs text-muted-foreground">{doc.templateName}</span>
                   )}
-                  <Badge variant={stored ? "secondary" : "outline"} className="ml-auto shrink-0 text-[11px]">
-                    {stored ? tr("documents-state-archived") : doc.state === "finalized" ? tr("record-documents-state-finalized") : tr("documents-state-draft")}
-                  </Badge>
+                  <span className="ml-auto">
+                    <DocumentStatus state={doc.state} archiveEntryId={doc.raw.archive_entry_id} />
+                  </span>
                 </div>
                 {doc.timestamp && (
                   <p className="text-[11px] text-muted-foreground">{formatLocalDateTime(doc.timestamp, "minute")}</p>

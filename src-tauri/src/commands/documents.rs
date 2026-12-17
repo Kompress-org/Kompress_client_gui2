@@ -1,6 +1,8 @@
 use crate::state::AppState;
 use common::proto::kompress::document_data::{
-    DocumentDataChangeKind, DocumentFormat, GetDocumentResponse, RefreshDocumentDraftRequest,
+    DocumentDataChangeKind, DocumentFormat, DocumentRevisionRequest, DocumentState,
+    FinalizeDocumentRequest, GetDocumentResponse, GetDocumentTemplateVersionRequest,
+    GetDocumentVersionRequest, RefreshDocumentDraftRequest,
 };
 use tauri::State;
 
@@ -293,7 +295,7 @@ pub async fn get_document_version(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req = common::proto::kompress::document_data::GetDocumentVersionRequest {
+    let req = GetDocumentVersionRequest {
         document_id: id,
         version_number: version,
         profile_name,
@@ -329,7 +331,7 @@ pub async fn get_document_template(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let request = common::proto::kompress::document_data::GetDocumentTemplateVersionRequest {
+    let request = GetDocumentTemplateVersionRequest {
         template_version_id,
         document_id,
         profile_name,
@@ -340,6 +342,62 @@ pub async fn get_document_template(
         .await
         .map_err(crate::commands::command_error)?;
     document_json(resp)
+}
+
+#[tauri::command]
+pub async fn get_document_output(
+    state: State<'_, AppState>,
+    profile_name: String,
+    document_id: String,
+    version_number: i32,
+) -> Result<tauri::ipc::Response, String> {
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
+        .as_ref()
+        .ok_or("not connected")?
+        .clone();
+    let output = client.get_document_output(DocumentRevisionRequest {
+        profile_name,
+        document_id: positive_id(&document_id)?,
+        expected_version_number: version_number,
+    }).await.map_err(crate::commands::command_error)?;
+    Ok(tauri::ipc::Response::new(output.content))
+}
+
+// Resolve both inputs from the reviewed revision. The server rechecks that
+// revision and its source records before committing the issue.
+async fn issue_document(
+    client: &mut crate::grpc::GrpcClient,
+    revision: DocumentRevisionRequest,
+) -> Result<(), String> {
+    let draft = client.get_document_version(GetDocumentVersionRequest {
+        profile_name: revision.profile_name.clone(),
+        document_id: revision.document_id,
+        version_number: revision.expected_version_number,
+    }).await.map_err(crate::commands::command_error)?
+        .document.filter(|doc| doc.document_id == revision.document_id
+            && doc.version_number == revision.expected_version_number
+            && doc.state() == DocumentState::Draft)
+        .ok_or("The selected document draft is unavailable")?;
+    let template = client.get_document_template_version(GetDocumentTemplateVersionRequest {
+        profile_name: revision.profile_name.clone(),
+        document_id: revision.document_id,
+        version_number: revision.expected_version_number,
+        template_version_id: draft.template_version_id,
+    }).await.map_err(crate::commands::command_error)?
+        .template_version.filter(|template| template.id == draft.template_version_id)
+        .ok_or("The selected document template is unavailable")?;
+    let pdf = match template.format() {
+        DocumentFormat::Typst => Some(super::print::render_issue_pdf(
+            draft.snapshot_id, template.id, template.source_code, draft.data_json,
+        ).await?),
+        DocumentFormat::PlainText => None,
+        DocumentFormat::Unspecified => return Err("Unknown document format".into()),
+    };
+    client.finalize_document(FinalizeDocumentRequest {
+        revision: Some(revision),
+        pdf,
+    }).await.map_err(crate::commands::command_error)?;
+    Ok(())
 }
 
 #[derive(serde::Deserialize)]
@@ -363,7 +421,7 @@ pub async fn change_document_state(
         .as_ref()
         .ok_or("not connected")?
         .clone();
-    let request = common::proto::kompress::document_data::DocumentRevisionRequest {
+    let request = DocumentRevisionRequest {
         profile_name,
         document_id: positive_id(&document_id)?,
         expected_version_number,
@@ -375,7 +433,7 @@ pub async fn change_document_state(
         }).await,
         DocumentAction::DiscardDraft => client.discard_document_draft(request).await,
         DocumentAction::Finalize => {
-            client.finalize_document(request).await.map_err(crate::commands::command_error)?;
+            issue_document(&mut client, request).await?;
             return document_detail(None);
         }
     }.map_err(crate::commands::command_error)?;

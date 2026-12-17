@@ -2,15 +2,15 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { Archive, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileDown, FilePenLine, FileText, History, Printer } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
-import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import { writeFile } from "@tauri-apps/plugin-fs";
 import { toast } from "sonner";
 import { permitsTable, type Permission } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type DocumentAction, type TextPdfLayout } from "@/documents/api";
-import { DocumentStatus } from "@/documents/components/DocumentBrowser";
+import { DocumentStatus } from "@/documents/components/DocumentStatus";
 import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor";
-import { DocumentState, documentTitle, readDocument, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
+import { DocumentState, documentStatus, documentTitle, readDocument, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
 import { invoiceTemplatesFromResponse } from "@/documents/lib/invoiceTemplates";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { DocumentSources } from "@/documents/components/DocumentSources";
@@ -97,7 +97,7 @@ function VersionHistory({ document, onClose, onSelect }: {
   );
 }
 
-export function DocumentDetail({ profile, id, revision, name, listActions, onBack, onSelect, onChanged, onLock }: {
+export function DocumentDetail({ profile, id, revision, name, listActions, onBack, onSelect, onOpened, onChanged, onLock }: {
   profile: string;
   id: string;
   revision?: DocumentView;
@@ -105,6 +105,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   listActions: ReactNode;
   onBack: () => void;
   onSelect: (revision?: DocumentView) => void;
+  onOpened: (document: DocumentSnapshot) => void;
   onChanged: (view?: DocumentView) => void;
   onLock: (locked: boolean) => void;
 }) {
@@ -119,13 +120,14 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   const [layout, setLayout] = useState<TextPdfLayout | null>(null);
   const pdfViewer = useRef<HTMLObjectElement>(null);
   const active = useRef(true);
-  const content = doc?.data_json ?? "";
-  const { preview, rendering, error: previewError, template } = useDocumentPreview(profile, doc, content);
+  const { preview, rendering, error: previewError, template } = useDocumentPreview(profile, doc);
   const [availableTemplateId, setAvailableTemplateId] = useState<string>();
   const ready = !!preview && !previewError && !rendering;
   const source = doc?.source_records[0];
   const actions = documentActions(doc?.history ?? [], doc?.version_number ?? 0, Boolean(doc?.archive_entry_id));
-  const canEdit = doc && mayEditDocument(doc, auth.permissions, profile);
+  const pinned = revision !== undefined && revision !== "draft";
+  const canEdit = doc && !pinned && mayEditDocument(doc, auth.permissions, profile);
+  const canApplyTemplate = canEdit && actions.applyTemplate;
   const canArchive = modules.configuration?.effective_modules.includes("legal_archive")
     && permitsTable(auth.permissions, profile, "legal_archive", "insert");
   const createLabel = tr("documents-finalize");
@@ -140,17 +142,19 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   useEffect(() => {
     let cancelled = false;
     setAvailableTemplateId(undefined);
-    if (!template || !doc || !canEdit || !(actions.issue || actions.archive)) return;
+    if (!template || !doc || !canApplyTemplate) return;
     void documentsApi.listEnabledDocumentTemplates(profile).then((response) => {
       const current = invoiceTemplatesFromResponse(response).find((item) => item.templateName === template.template_name);
       if (!cancelled && current && current.templateVersionId !== doc.template_version_id) setAvailableTemplateId(current.templateVersionId);
     }).catch((cause) => { if (!cancelled) setError(translateError(cause)); });
     return () => { cancelled = true; };
-  }, [template, profile, doc, canEdit, actions.issue, actions.archive]);
+  }, [template, profile, doc, canApplyTemplate]);
 
   useEffect(() => {
     let cancelled = false;
     active.current = true;
+    setDoc(null);
+    setError("");
     void openDocumentView<DocumentSnapshot>(
       revision,
       async (version) => {
@@ -162,20 +166,22 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
       },
       (document) => !cancelled && mayEditDocument(document, auth.permissions, profile),
       async (version) => (await documentsApi.changeState("refresh_draft", profile, id, version)).document,
+      (cause) => { if (!cancelled) setError(translateError(cause)); },
     ).then((document) => {
       if (cancelled) return;
       if (!document) throw new Error(tr("documents-snapshot-not-found"));
       setDoc(readDocument(document));
+      if (!pinned) onOpened(document);
     }).catch((cause) => { if (!cancelled) setError(translateError(cause)); });
     return () => { cancelled = true; active.current = false; };
-  }, [profile, id, revision, auth.permissions]);
+  }, [profile, id, revision, auth.permissions, pinned, onOpened]);
 
   async function changeDocument(action: DocumentAction | "archive") {
     if (!doc || changing) return;
     if (action === "finalize" || action === "discard_draft" || action === "archive") {
       const title = action === "finalize" ? createLabel : action === "archive" ? tr("legal-archive-store") : tr("documents-discard");
       const description = action === "finalize" ? tr("documents-finalize-warning")
-        : action === "archive" ? tr("documents-archive-warning") : tr("documents-discard-warning");
+        : action === "archive" ? tr("documents-archive-warning", { version: String(doc.document_version) }) : tr("documents-discard-warning");
       if (!await requestConfirm({ title: `${title} · ${documentTitle(doc)}`, description, confirmLabel: title })) return;
     }
     if (!active.current) return;
@@ -183,11 +189,10 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
     setError("");
     try {
       if (action === "archive") {
-        if (!actions.archive || !canArchive || !ready || !preview || preview.kind === "draft") return;
-        const pdf = preview.kind === "pdf" ? preview : undefined;
-        const entry = await legalArchiveApi.archiveStoreDocument(profile, id, doc.version_number, pdf?.bytes ?? new Uint8Array(), pdf?.compiler ?? "");
+        if (!actions.archive || !canArchive) return;
+        const entry = await legalArchiveApi.archiveStoreDocument(profile, id, doc.version_number);
         toast.success(tr("legal-archive-stored", { id: String(entry.id) }));
-        if (active.current) onChanged();
+        if (active.current) onChanged(revision);
       } else {
         const { document } = await documentsApi.changeState(
           action, profile, id, doc.version_number, action === "refresh_draft" ? availableTemplateId : undefined,
@@ -234,22 +239,21 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   }
 
   async function download(pdfLayout?: TextPdfLayout) {
-    if (!doc || !actions.output || !ready || !preview || preview.kind === "draft") return;
+    if (!doc || !actions.output || !ready || !preview || preview.kind === "draft" || !preview.bytes) return;
     setChanging(true);
     setError("");
     try {
       const text = preview.kind === "text" && !pdfLayout;
       const extension = text ? "txt" : "pdf";
-      const file = `${invoiceFileStem("invoice", id, content)}.${extension}`;
+      const file = `${invoiceFileStem("invoice", id, doc.data_json)}.${extension}`;
       const path = await save({ defaultPath: file, filters: [{ name: text ? "Text" : "PDF", extensions: [extension] }] });
       if (!path) return;
-      if (preview.kind === "pdf") await writeFile(path, preview.bytes);
-      else if (pdfLayout) {
+      if (preview.kind === "text" && pdfLayout) {
         const { pdf, pages } = await documentsApi.renderTextPdf(preview.text, pdfLayout);
         if (pages > 1) toast.warning(tr("text-pdf-overflow", { pages: String(pages) }));
         await writeFile(path, Uint8Array.from(pdf));
         setLayout(null);
-      } else await writeTextFile(path, preview.text);
+      } else await writeFile(path, preview.bytes);
     } catch (cause) {
       setError(translateError(cause));
     } finally {
@@ -275,7 +279,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
               <h2 className="truncate font-semibold">{documentTitle(doc)}</h2>
               <p className="truncate text-xs text-muted-foreground" title={name(doc)}>{name(doc)}</p>
             </div>
-            <DocumentStatus document={doc} />
+            <DocumentStatus state={documentStatus(doc)} archiveEntryId={doc.archive_entry_id} expanded />
             {actions.historical && <span className="text-xs text-muted-foreground">{tr("documents-previous-version")}</span>}
           </>}
         </div>
@@ -284,7 +288,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
               <Button size="sm" disabled={changing || !ready} onClick={() => void changeDocument("finalize")}>{createLabel}</Button>
             )}
             {actions.output && <Button size="sm" disabled={changing || !ready} onClick={printDocument}><Printer />{tr("nav-print")}</Button>}
-            {actions.openDraft && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect("draft")}>
+            {(actions.openDraft || (pinned && actions.issue)) && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect("draft")}>
               <FilePenLine />{tr("documents-open-draft")}
             </Button>}
             {actions.openIssued && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect()}>{tr("documents-latest")}</Button>}
@@ -310,7 +314,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
                 {doc && <DropdownMenuItem onSelect={() => setHistoryOpen(true)}><History />{tr("documents-history")}</DropdownMenuItem>}
                 {source && <DropdownMenuItem onSelect={() => openCurrentSource(source)}><ExternalLink />{tr("documents-open-current-row")}</DropdownMenuItem>}
                 {canEdit && canRevertTemplate && <DropdownMenuItem onSelect={() => void changeDocument("discard_draft")}>{tr("documents-discard")}</DropdownMenuItem>}
-                {actions.archive && canArchive && <DropdownMenuItem disabled={!ready} onSelect={() => void changeDocument("archive")}><Archive />{tr("legal-archive-store")}</DropdownMenuItem>}
+                {actions.archive && canArchive && <DropdownMenuItem onSelect={() => void changeDocument("archive")}><Archive />{tr("legal-archive-store")}</DropdownMenuItem>}
                 {doc && <DropdownMenuSeparator />}
                 {listActions}
               </DropdownMenuContent>
@@ -322,8 +326,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
       {error && !layout && <ErrorAlert>{error}</ErrorAlert>}
       {previewError && <ErrorAlert>{previewError}</ErrorAlert>}
       <div className="relative min-w-0 rounded-b-xl bg-muted" aria-busy={rendering}>
-          {rendering && preview && <p role="status" className="absolute left-2 top-2 z-10 rounded-md border bg-card px-3 py-1 text-xs">{tr("gui-previewing")}</p>}
-          {(!doc && !error || rendering && !preview) && <Skeleton className="h-[50dvh]" />}
+          {(!doc && !error || rendering) && <Skeleton className="h-[50dvh]" />}
           <div className={cn("max-h-[max(22rem,calc(100dvh-20rem))] space-y-3 overflow-auto p-3", !ready && "opacity-50")}>
             {preview?.kind === "draft" && preview.pages.map((url) => <img key={url} src={url} className="mx-auto max-w-full border shadow-sm" alt={tr("record-documents-preview")} />)}
             {preview?.kind === "text" && <pre className="w-max min-w-full rounded-md border bg-background p-4 text-xs">{preview.text}</pre>}

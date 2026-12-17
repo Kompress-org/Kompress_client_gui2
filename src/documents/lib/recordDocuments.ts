@@ -151,24 +151,36 @@ export function documentRevision(history: readonly DocumentEdition[], view: Docu
   return history.find((edition) => edition.finalized && edition.document_version === view.issue)?.last_revision;
 }
 
-// Opening an editor's working draft can advance its revision. Pinned reads
-// must always return the requested snapshot, even when it was once a draft.
+// Refresh only the opened document. A changed LOOKUP can create the first
+// pending draft without an edit to the source record itself.
 export async function openDocumentView<T extends { history: DocumentEdition[]; version_number: number }>(
   view: DocumentView | undefined,
   read: (revision?: number) => Promise<T | null>,
   canEdit: (document: T) => boolean,
   refresh: (revision: number) => Promise<T | null>,
+  onRefreshError?: (cause: unknown) => void,
 ): Promise<T | null> {
   let document = await read(typeof view === "number" ? view : undefined);
   if (!document) return null;
   if (typeof view === "number") return document.version_number === view ? document : null;
-  const draft = activeDraft(document.history);
-  if (draft !== undefined && (view === "draft" || (view === undefined && document.version_number === draft)) && canEdit(document)) {
+  if ((view === undefined || view === "draft") && canEdit(document)) {
+    const draft = activeDraft(document.history);
+    const keepIssue = view === undefined && document.version_number !== draft;
     try {
-      return await refresh(draft);
+      const working = await refresh(draft ?? document.version_number);
+      // The default view keeps the issued content, including its own archive
+      // entry. Only the history and Open draft action follow the working draft.
+      if (keepIssue && working && activeDraft(working.history) === working.version_number) {
+        return { ...document, history: working.history };
+      }
+      return working;
     } catch (cause) {
       // Another editor may have refreshed or issued this draft between requests.
-      if (grpcErrorCode(cause) !== ConnectionErrorCode.Aborted) throw cause;
+      if (grpcErrorCode(cause) !== ConnectionErrorCode.Aborted) {
+        if (!keepIssue) throw cause;
+        onRefreshError?.(cause);
+        return document;
+      }
       document = await read();
       if (!document) return null;
     }
@@ -181,7 +193,7 @@ export async function openDocumentView<T extends { history: DocumentEdition[]; v
   return snapshot?.version_number === revision ? snapshot : null;
 }
 
-type DocumentStatus = "draft" | "finalized" | "archived";
+type DocumentStatus = "draft" | "finalized";
 
 export function documentListStatus(state: DocumentStatus, history?: readonly DocumentEdition[]) {
   const pendingDraft = state === "finalized" && activeDraft(history) !== undefined;
@@ -195,10 +207,12 @@ export function documentActions(history: readonly DocumentEdition[], revision: n
   const draft = activeDraft(history);
   const issued = history.filter((edition) => edition.finalized);
   const latest = issued.at(-1)?.last_revision;
+  const output = issued.some((edition) => edition.last_revision === revision);
   return {
-    output: issued.some((edition) => edition.last_revision === revision),
-    issue: !archived && revision === draft,
-    archive: !archived && revision === latest && draft === undefined,
+    output,
+    issue: revision === draft,
+    applyTemplate: revision === (draft ?? latest),
+    archive: output && !archived,
     historical: revision !== latest && revision !== draft,
     openDraft: draft !== undefined && revision !== draft,
     openIssued: latest !== undefined && revision !== latest,

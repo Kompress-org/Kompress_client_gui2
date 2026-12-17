@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { loadDocumentOutput } from "./documentOutput.ts";
+import { DocumentState, documentStatus, openedListEntry, type DocumentSnapshot } from "./documentSnapshot.ts";
 import {
   activeDraft,
   documentActions,
@@ -87,7 +89,7 @@ test("filterHistoryHitsForRecord keeps only hits for the requested record ID", (
   assert.deepEqual(filterHistoryHitsForRecord(hits, "42").map((hit) => hit.version), [1, 2]);
 });
 
-test("the draft filter includes pending corrections without counting an initial draft as issued", () => {
+test("the draft filter includes pending drafts without counting an initial draft as issued", () => {
   const draft = { document_version: 2, first_revision: 4, last_revision: 5, finalized: false };
   const pending = documentListStatus("finalized", [draft]);
   assert.equal(pending.pendingDraft, true);
@@ -95,7 +97,6 @@ test("the draft filter includes pending corrections without counting an initial 
   assert.equal(pending.matches("finalized"), true);
   assert.equal(documentListStatus("draft").matches("finalized"), false);
   assert.equal(documentListStatus("finalized", []).matches("draft"), false);
-  assert.equal(documentListStatus("archived").matches("draft"), false);
 });
 
 test("only the latest initial draft can be issued and none of its revisions can be printed or discarded", () => {
@@ -104,10 +105,10 @@ test("only the latest initial draft can be issued and none of its revisions can 
   history[0].last_revision = 2;
   assert.equal(activeDraft(history), 2);
   assert.deepEqual(documentActions(history, 1, false), {
-    output: false, issue: false, archive: false, historical: true, openDraft: true, openIssued: false,
+    output: false, issue: false, applyTemplate: false, archive: false, historical: true, openDraft: true, openIssued: false,
   });
   assert.deepEqual(documentActions(history, 2, false), {
-    output: false, issue: true, archive: false, historical: false, openDraft: false, openIssued: false,
+    output: false, issue: true, applyTemplate: true, archive: false, historical: false, openDraft: false, openIssued: false,
   });
 });
 
@@ -122,20 +123,20 @@ test("document revisions keep issued numbers independent of saved and discarded 
   ]);
   assert.equal(documentActions(history, 1, false).output, false);
   assert.deepEqual(documentActions(history, 2, false), {
-    output: true, issue: false, archive: false, historical: false, openDraft: true, openIssued: false,
+    output: true, issue: false, applyTemplate: false, archive: true, historical: false, openDraft: true, openIssued: false,
   });
   assert.equal(documentActions(history, 5, false).issue, false);
   assert.deepEqual(documentActions(history, 6, false), {
-    output: false, issue: true, archive: false, historical: false, openDraft: false, openIssued: true,
+    output: false, issue: true, applyTemplate: true, archive: false, historical: false, openDraft: false, openIssued: true,
   });
   history[1].finalized = true;
   assert.equal(documentActions(history, 6, false).archive, true);
   assert.equal(activeDraft(history), undefined);
   assert.deepEqual(documentActions(history, 2, false), {
-    output: true, issue: false, archive: false, historical: true, openDraft: false, openIssued: true,
+    output: true, issue: false, applyTemplate: false, archive: true, historical: true, openDraft: false, openIssued: true,
   });
   assert.deepEqual(documentActions(history, 6, true), {
-    output: true, issue: false, archive: false, historical: false, openDraft: false, openIssued: false,
+    output: true, issue: false, applyTemplate: true, archive: false, historical: false, openDraft: false, openIssued: false,
   });
   assert.equal(documentActions([], 6, false).output, false);
 });
@@ -163,7 +164,7 @@ test("history shows the record and layout each issue used, even when only one ch
   ]);
 });
 
-test("opening an editable draft previews refreshed input while ordinary opens and pinned reads stay fixed", async () => {
+test("editors refresh only the working head while pinned and read-only views never refresh", async () => {
   const history = [
     { document_version: 1, first_revision: 1, last_revision: 2, finalized: true },
     { document_version: 2, first_revision: 3, last_revision: 4, finalized: false },
@@ -174,13 +175,14 @@ test("opening an editable draft previews refreshed input while ordinary opens an
   const read = async (version?: number) => version === 4 ? draft : issued;
   const calls: number[] = [];
   const refresh = async (version: number) => { calls.push(version); return refreshed; };
-  assert.equal(await openDocumentView(undefined, read, () => true, refresh), issued);
+  assert.equal(await openDocumentView(undefined, read, () => false, refresh), issued);
   assert.equal(await openDocumentView({ issue: 1 }, read, () => true, refresh), issued);
   assert.equal(await openDocumentView(4, read, () => true, refresh), draft);
   assert.equal(await openDocumentView("draft", read, () => false, refresh), draft);
   assert.deepEqual(calls, []);
+  assert.deepEqual(await openDocumentView(undefined, read, () => true, refresh), { ...issued, history: refreshed.history });
   assert.equal(await openDocumentView("draft", read, () => true, refresh), refreshed);
-  assert.deepEqual(calls, [4]);
+  assert.deepEqual(calls, [4, 4]);
   assert.equal(documentActions(refreshed.history, 4, false).issue, false);
   assert.equal(documentActions(refreshed.history, 5, false).issue, true);
 });
@@ -189,11 +191,86 @@ test("opening the first draft refreshes once and a reverted draft returns to the
   const draft = { history: [{ document_version: 1, first_revision: 1, last_revision: 3, finalized: false }], version_number: 3 };
   const issued = { history: [{ ...draft.history[0], finalized: true }], version_number: 3 };
   const calls: number[] = [];
-  const refresh = async (version: number) => { calls.push(version); return draft; };
+  const pending = { ...issued, history: [...issued.history, { document_version: 2, first_revision: 4, last_revision: 4, finalized: false }] };
+  const refresh = async (version: number) => { calls.push(version); return version === 3 ? draft : issued; };
   assert.equal(await openDocumentView(undefined, async () => draft, () => true, refresh), draft);
-  assert.equal(await openDocumentView("draft", async () => issued, () => true, refresh), issued);
+  assert.equal(await openDocumentView("draft", async () => pending, () => true, refresh), issued);
   assert.equal(await openDocumentView({ issue: 99 }, async () => issued, () => true, refresh), null);
-  assert.deepEqual(calls, [3]);
+  assert.deepEqual(calls, [3, 4]);
+});
+
+test("a LOOKUP change on an archived issue opens a draft only on request and keeps the issue in the list", async () => {
+  const issue: DocumentSnapshot = {
+    document_id: "9007199254740993", state: DocumentState.Finalized, version_number: 4,
+    document_version: 1, draft_version: 0, template_version_id: "1", archive_entry_id: "25",
+    history: [{ document_version: 1, first_revision: 1, last_revision: 4, finalized: true }],
+    data_json: '{"city":"Bratislava"}', source_records: [], created_at: "", updated_at: "",
+  };
+  const draft: DocumentSnapshot = {
+    ...issue, state: DocumentState.Draft, version_number: 5, document_version: 2, draft_version: 1,
+    data_json: '{"city":"Prague"}', archive_entry_id: null,
+    history: [...issue.history, { document_version: 2, first_revision: 5, last_revision: 5, finalized: false }],
+  };
+  const refresh = async (version: number) => { assert.equal(version, 4); return draft; };
+  const opened = await openDocumentView(undefined, async () => issue, () => true, refresh);
+  assert.ok(opened);
+  assert.deepEqual(opened, { ...issue, history: draft.history });
+  assert.equal(documentStatus(opened), "finalized");
+  assert.equal(documentListStatus(documentStatus(opened), opened.history).pendingDraft, true);
+  assert.equal(documentActions(opened.history, 4, true).archive, false);
+  assert.equal(documentActions(opened.history, 4, true).output, true);
+  assert.equal(await openDocumentView("draft", async () => issue, () => true, refresh), draft);
+  assert.equal(documentActions(draft.history, 5, false).issue, true);
+  assert.deepEqual(openedListEntry(issue, draft), opened);
+  assert.equal(openedListEntry(opened, issue), issue);
+});
+
+test("a refresh failure leaves the last issue readable and does not present a stale draft for review", async () => {
+  const issue = { history: [{ document_version: 1, first_revision: 1, last_revision: 2, finalized: true }], version_number: 2 };
+  const error = new Error("source unavailable");
+  const refresh = async () => { throw error; };
+  const warnings: unknown[] = [];
+  assert.equal(await openDocumentView(undefined, async () => issue, () => true, refresh, (cause) => warnings.push(cause)), issue);
+  assert.deepEqual(warnings, [error]);
+  await assert.rejects(openDocumentView("draft", async () => issue, () => true, refresh), error);
+});
+
+test("issued PDF and text use the original bytes at the exact revision with no rendering fallback", async () => {
+  const issue = { state: DocumentState.Finalized, document_id: "9007199254740993", version_number: 7, data_json: "{}" };
+  const pdf = Uint8Array.of(37, 80, 68, 70, 255);
+  const text = new TextEncoder().encode("Číslo 123\r\n");
+  const api = {
+    async getDocumentOutput(profile: string, id: string | number, revision: number) {
+      assert.deepEqual([profile, id], ["books", issue.document_id]);
+      if (revision === 7) return pdf.buffer;
+      if (revision === 9) return text.buffer;
+      throw new Error("missing issued output");
+    },
+    async renderTextInvoice(): Promise<never> { throw new Error("text re-rendered"); },
+    async previewInvoiceDraft(): Promise<never> { throw new Error("PDF re-rendered"); },
+  };
+  assert.deepEqual(await loadDocumentOutput(api, "books", issue, { format: "typst", source_code: "" }),
+    { kind: "pdf", bytes: pdf });
+  assert.deepEqual(await loadDocumentOutput(api, "books", { ...issue, version_number: 9 }, { format: "text", source_code: "" }),
+    { kind: "text", text: "Číslo 123\r\n", bytes: text });
+  await assert.rejects(loadDocumentOutput(api, "books", { ...issue, version_number: 8 }, { format: "text", source_code: "" }),
+    /missing issued output/);
+});
+
+test("draft previews only render the reviewed data and never fetch or expose downloadable bytes", async () => {
+  const draft = { state: DocumentState.Draft, document_id: "9", version_number: 8, data_json: '{"quantity":2}' };
+  const api = {
+    async getDocumentOutput(): Promise<never> { throw new Error("requested a draft output"); },
+    async renderTextInvoice(source: string, data: string) { return source + data; },
+    async previewInvoiceDraft(source: string, data: string) {
+      assert.deepEqual([source, data], ["layout", draft.data_json]);
+      return [[1, 2]];
+    },
+  };
+  assert.deepEqual(await loadDocumentOutput(api, "books", draft, { format: "typst", source_code: "layout" }),
+    { kind: "draft", pages: [[1, 2]] });
+  assert.deepEqual(await loadDocumentOutput(api, "books", draft, { format: "text", source_code: "layout" }),
+    { kind: "text", text: "layout" + draft.data_json });
 });
 
 test("concurrent draft opens read the winning revision without repeating the refresh", async () => {
