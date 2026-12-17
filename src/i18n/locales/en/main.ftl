@@ -52,6 +52,22 @@ record-link-newer = Newer values available through { $link }
 record-link-accept = Accept newer version
 record-link-saved = Saved value
 record-link-latest = Latest value
+record-lookup-paused = LOOKUPs are paused. Linked values stay as saved.
+record-lookup-restore = Restore LOOKUPs
+record-lookup-explain = Review the records below, including any owned records. Restoring LOOKUPs applies the latest values and keeps them up to date as the source changes.
+record-lookup-select = Choose records
+record-lookup-select-help = Select up to { $limit } records across pages. You can review changes before restoring LOOKUPs.
+record-lookup-confirm = Restore LOOKUPs ({ $count })
+record-lookup-restored = LOOKUPs restored for { $count ->
+    [one] one record.
+   *[other] { $count } records.
+}
+record-lookup-skipped = Locked, sealed or retired records skipped ({ $count })
+record-lookup-empty = No paused LOOKUPs can be restored for this selection.
+record-lookup-unchanged = The values match. Future changes will appear automatically.
+record-lookup-draft = Save or discard your edits to { $table } #{ $id } first.
+record-lookup-unset = No value
+record-lookup-retry = Preview again
 record-link-snapshot-hint = Save or discard your edits first. Accept the newer version to update the link and all its linked values together.
 record-field-children-suffix = { " [ch]" }
 record-field-linked-suffix = { " [linked]" }

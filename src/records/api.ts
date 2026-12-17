@@ -24,9 +24,22 @@ export type SearchHit = { id: string; position?: number | string | null; [key: s
 export type SearchResponse = { hits: SearchHit[]; total_hits?: number; totalHits?: number };
 export type SearchTableResponse = { hits: SearchHit[]; total_count: number };
 export type ReindexResponse = { row_count: number; affected_tables: number };
+export type LookupRestorePreview = {
+  preview_token: string;
+  skipped_count: number;
+  rows: {
+    table_name: string;
+    id: string;
+    changes: { column: string; before: string | null; after: string | null; field_type: string }[];
+  }[];
+};
 export type FollowedCurrency = { currency: string; paired: string; clear_amounts: boolean; notice: string | null };
 
 export const recordsApi = {
+  previewLookupRestore: (profile: string, table: string, ids: string[]) =>
+    invoke<LookupRestorePreview>("preview_lookup_restore", { profile, table, ids }),
+  restoreLookups: (profile: string, table: string, ids: string[], previewToken: string) =>
+    invoke<LookupRestorePreview>("restore_lookups", { profile, table, ids, previewToken }),
   getLastRecord: (profileName: string, tableName: string, navigationMode: "id" | "position") =>
     invoke<any>("get_last_record", { profileName, tableName, navigationMode }),
   getRecord: (profileName: string, tableName: string, id: RecordId) =>

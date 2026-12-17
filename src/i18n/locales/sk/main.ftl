@@ -52,6 +52,23 @@ record-link-newer = Novšie hodnoty cez { $link }
 record-link-accept = Prijať novšiu verziu
 record-link-saved = Uložená hodnota
 record-link-latest = Najnovšia hodnota
+record-lookup-paused = Aktualizácia hodnôt LOOKUP je pozastavená. Prepojené hodnoty zostávajú uložené.
+record-lookup-restore = Obnoviť prepojenia LOOKUP
+record-lookup-explain = Skontrolujte uvedené záznamy vrátane ich podradených záznamov. Po obnovení prepojení LOOKUP sa použijú najnovšie hodnoty a ďalšie zmeny v zdroji sa prejavia automaticky.
+record-lookup-select = Vybrať záznamy
+record-lookup-select-help = Na viacerých stranách môžete vybrať najviac { $limit } záznamov. Pred obnovením prepojení LOOKUP si môžete skontrolovať zmeny.
+record-lookup-confirm = Obnoviť prepojenia LOOKUP ({ $count })
+record-lookup-restored = Prepojenia LOOKUP boli obnovené { $count ->
+    [one] pre jeden záznam.
+    [few] pre { $count } záznamy.
+   *[other] pre { $count } záznamov.
+}
+record-lookup-skipped = Vynechané uzamknuté, zapečatené alebo vyradené záznamy ({ $count })
+record-lookup-empty = Vo výbere nie sú žiadne pozastavené prepojenia LOOKUP, ktoré možno obnoviť.
+record-lookup-unchanged = Hodnoty sa zhodujú. Ďalšie zmeny sa prejavia automaticky.
+record-lookup-draft = Najprv uložte alebo zahoďte zmeny v zázname { $table } č. { $id }.
+record-lookup-unset = Bez hodnoty
+record-lookup-retry = Znova zobraziť náhľad
 record-link-snapshot-hint = Najprv uložte alebo zahoďte úpravy. Prijmite novšiu verziu a prepojenie sa aktualizuje spolu so všetkými prepojenými hodnotami.
 record-field-children-suffix = { " [ch]" }
 record-field-linked-suffix = { " [linked]" }

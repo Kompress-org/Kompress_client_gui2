@@ -28,10 +28,14 @@ export function buildRecordFieldDefinitions(
     if (column.name) detailColumns.set(column.name, column);
   }
 
-  const projections = new Map<string, { linkColumn: string; sourceColumn: string; overridable?: boolean }>();
+  const projections = new Map<string, NonNullable<FieldDefinition["linkedValue"]>>();
   for (const column of tableDetail?.columns ?? []) {
     const linked = column.linked_value;
-    if (linked) projections.set(column.name, { linkColumn: linked.link_column, sourceColumn: linked.source_column, ...(linked.overridable ? { overridable: true } : {}) });
+    if (linked) projections.set(column.name, {
+      linkColumn: linked.link_column, sourceColumn: linked.source_column,
+      ...(linked.mode != null ? { mode: linked.mode } : {}),
+      ...(linked.overridable ? { overridable: true } : {}),
+    });
   }
 
   const computedTargets = new Set(scripts.filter((script) => script.clientEvaluable && isStrictScript(script)).map((script) => script.targetColumn));

@@ -7,7 +7,6 @@ import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
-import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { uiText } from "@/shared/utils/uiText";
@@ -16,9 +15,10 @@ type RecordRow = { id: string; data: Record<string, unknown> };
 const PAGE_SIZE = 20;
 const valueText = (value: unknown): string => value == null ? "—" : typeof value === "object" ? JSON.stringify(value) : String(value);
 
-export function ReindexRecordPicker({ open, onOpenChange, profile, table, selected, onApply }: {
+export function RecordSelectionDialog({ open, onOpenChange, profile, table, selected, onApply, title, description, limit, required = false }: {
   open: boolean; onOpenChange: (open: boolean) => void; profile: string; table: string;
   selected: Record<string, string>; onApply: (selection: Record<string, string>) => void;
+  title: string; description: string; limit: number; required?: boolean;
 }) {
   const recordFormatting = useRecordFormatting(profile);
   const [selection, setSelection] = useState(selected);
@@ -81,8 +81,8 @@ export function ReindexRecordPicker({ open, onOpenChange, profile, table, select
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-5xl">
       <DialogHeader>
-        <DialogTitle>{tr("admin-reindex-pick-records")}</DialogTitle>
-        <DialogDescription>{profile} / {table} · {tr("admin-reindex-grid-help")}</DialogDescription>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{profile} / {table} · {description}</DialogDescription>
       </DialogHeader>
       <div className="flex items-center justify-between gap-2 max-md:flex-wrap">
         <span className="text-sm">{tr("admin-reindex-selection-count", { count: selectionCount })}</span>
@@ -97,14 +97,16 @@ export function ReindexRecordPicker({ open, onOpenChange, profile, table, select
               for (const row of rows) { if (checked === true) next[row.id] = label(row); else delete next[row.id]; }
               return next;
             })} /></TableHead>
+            <TableHead>{tr("record-go-to-id")}</TableHead>
             {columns.map((column) => <TableHead key={column} className="whitespace-nowrap">{column}</TableHead>)}
           </TableRow></TableHeader>
           <TableBody>
             {rows.map((row) => <TableRow key={row.id} data-state={row.id in selection ? "selected" : undefined} className="cursor-pointer" onClick={() => toggle(row, !(row.id in selection))}>
               <TableCell onClick={(event) => event.stopPropagation()}><Checkbox checked={row.id in selection} aria-label={label(row) || tr("admin-reindex-select-record")} onCheckedChange={(checked) => toggle(row, checked === true)} /></TableCell>
+              <TableCell className="tabular-nums">{row.id}</TableCell>
               {columns.map((column) => <TableCell key={column} className="max-w-xs truncate" title={recordFormatting.field(table, column, valueText(row.data[column]))}>{recordFormatting.field(table, column, valueText(row.data[column]))}</TableCell>)}
             </TableRow>)}
-            {!rows.length && !error && <TableRow><TableCell colSpan={columns.length + 1} className="h-48 text-center text-muted-foreground">{tr("admin-reindex-no-records")}</TableCell></TableRow>}
+            {!rows.length && !error && <TableRow><TableCell colSpan={columns.length + 2} className="h-48 text-center text-muted-foreground">{tr("admin-reindex-no-records")}</TableCell></TableRow>}
           </TableBody>
         </Table>}
       </div>
@@ -115,7 +117,7 @@ export function ReindexRecordPicker({ open, onOpenChange, profile, table, select
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={() => onOpenChange(false)}>{tr("common-cancel")}</Button>
-        <Button disabled={selectionCount > 10000} onClick={() => { onApply(selection); onOpenChange(false); }}>{tr("admin-reindex-use-selection", { count: selectionCount })}</Button>
+        <Button disabled={selectionCount > limit || (required && !selectionCount)} onClick={() => { onApply(selection); onOpenChange(false); }}>{tr("admin-reindex-use-selection", { count: selectionCount })}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>;

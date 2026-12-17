@@ -11,7 +11,7 @@ import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
-import { ReindexRecordPicker } from "@/records/components/ReindexRecordPicker";
+import { RecordSelectionDialog } from "@/records/components/RecordSelectionDialog";
 import { uiText } from "@/shared/utils/uiText";
 
 type ProfileTables = { name: string; tables: { name: string; global: boolean }[] };
@@ -152,7 +152,8 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
                     {tr("admin-reindex-refresh-selected", { count: Object.keys(recordChoices).length })}
                   </Button>
                 </div>
-                <ReindexRecordPicker key={`${profile}/${table}`} open={recordPickerOpen} onOpenChange={setRecordPickerOpen}
+                <RecordSelectionDialog key={`${profile}/${table}`} open={recordPickerOpen} onOpenChange={setRecordPickerOpen}
+                  title={tr("admin-reindex-pick-records")} description={tr("admin-reindex-grid-help")} limit={10000}
                   profile={profile} table={table} selected={recordChoices} onApply={setRecordChoices} />
               </>
             )}

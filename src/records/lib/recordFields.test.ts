@@ -56,6 +56,14 @@ test("LINK fields carry the structure mode for forms and grids", () => {
   assert.deepEqual(fields.map((field) => field.linkMode), [0, 1]);
 });
 
+test("linked fields preserve each projection mode even when they share the same source link", () => {
+  const columns = [0, 1].map((mode) => ({
+    name: `Address${mode}`, field_type: "text", linked_value: { link_column: "Customer", source_column: "Street", mode },
+  }));
+  const fields = buildRecordFieldDefinitions(columns, { tables: [{ name: "Parent", columns }] }, "Parent");
+  assert.deepEqual(fields.map((field) => field.linkedValue?.mode), [0, 1]);
+});
+
 test("buildRecordFieldDefinitions attaches kompress_app columnInfo by column name", () => {
   const info: ColumnInfo = {
     name: "Amount", declared_type: "money", storage_type: "NUMERIC", origin: "plain", filter_category: "editable",

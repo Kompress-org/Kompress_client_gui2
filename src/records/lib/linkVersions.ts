@@ -1,7 +1,7 @@
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import { applyCopiedValue } from "./computedScripts.ts";
 import { normalizeRecordId } from "./openExactRecord.ts";
-import { applyLinkHydration, recomputeUnsavedChanges, type FormStateShape, type PendingLinkHydration } from "./state.ts";
+import { applyLinkHydration, isSuspendedLookupLink, recomputeUnsavedChanges, type FormStateShape, type PendingLinkHydration } from "./state.ts";
 import { linkProjectionUpdates, linkSelectedValue } from "./linkSuggestions.ts";
 
 export type LinkVersion = {
@@ -23,6 +23,16 @@ export function recordResolvedLinks(response: any): Record<string, ResolvedLink>
   return (response?.row ?? response)?.resolved_links ?? {};
 }
 
+export function recordLookupsSuspended(response: any): boolean {
+  return (response?.row ?? response)?.lookups_suspended === true;
+}
+
+function frozenProjection(state: FormStateShape, index: number) {
+  const source = state.fields[index].linkedValue;
+  return state.lookupsSuspended && source && !source.overridable
+    && (source.mode ?? LinkMode.Lookup) === LinkMode.Lookup;
+}
+
 export function applyLinkedSourceValues(state: FormStateShape, linkColumn: string, data: Record<string, string>): void {
   // A stored row keeps its overrides while its link still points where it did.
   const linkIndex = state.fields.findIndex((field) => field.dataKey === linkColumn);
@@ -30,6 +40,10 @@ export function applyLinkedSourceValues(state: FormStateShape, linkColumn: strin
   state.fields.forEach((field, index) => {
     const source = field.linkedValue;
     if (source?.linkColumn === linkColumn && Object.hasOwn(data, source.sourceColumn)) {
+      if (frozenProjection(state, index)) return;
+      // The target of a live link carries today's data. A COPIED field on that
+      // same link already has its own saved value, even after LOOKUPs resume.
+      if (sameRow && state.fields[linkIndex].linkMode === LinkMode.Lookup && source.mode === LinkMode.Copied) return;
       const copied = String(data[source.sourceColumn] ?? "");
       if (source.overridable && applyCopiedValue(state, index, copied, sameRow)) return;
       state.values[index] = copied;
@@ -42,7 +56,7 @@ export function applyLinkedSourceLinks(state: FormStateShape, linkColumn: string
   const dataKeys = state.fields.map((field) => field.dataKey);
   state.fields.forEach((field, index) => {
     const source = field.linkedValue;
-    if (!field.isLink || source?.linkColumn !== linkColumn) return;
+    if (!field.isLink || source?.linkColumn !== linkColumn || frozenProjection(state, index)) return;
     const link = sourceLinks[source.sourceColumn];
     if (!link?.saved || String(link.id) !== state.values[index]) return;
     const parts = link.saved.row_display_values ?? [];
@@ -59,6 +73,7 @@ export function applyLinkedSourceLinks(state: FormStateShape, linkColumn: string
 }
 
 export function applyHydratedLinkResponse(state: FormStateShape, fieldIndex: number, id: string, response: any): boolean {
+  if (isSuspendedLookupLink(state, fieldIndex)) return false;
   // A failed link stays as its bare id.
   if (!response || normalizeRecordId(state.values[fieldIndex]?.trim()) !== id || fieldIndex in state.linkDisplayMap) return false;
   try {

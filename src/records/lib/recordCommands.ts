@@ -8,6 +8,7 @@ import type { FormStateShape } from "@/records/lib/state";
 export type BuildRecordCommandsArgs = {
   viewMode: RecordViewMode;
   gridDirty: boolean;
+  gridHasSelection: boolean;
   dirty: boolean;
   userDirty: boolean;
   filterDirty: boolean;
@@ -32,6 +33,7 @@ export type BuildRecordCommandsArgs = {
     onFind: () => void;
     onFindTables: () => void;
     onPrint: () => void;
+    onRestoreLookups: () => void;
     onNextTab: () => void;
     onPreviousTab: () => void;
     onCloseTab: () => void;
@@ -70,6 +72,8 @@ export function buildRecordCommands(args: BuildRecordCommandsArgs): RecordComman
 
   const hasUnsaved = viewMode === "grid" ? gridDirty : dirty;
   const unsavedBlock = hasUnsaved ? tr("msg-unsaved-changes-save-or-discard-first") : undefined;
+  const working = busy ? tr("gui-working") : undefined;
+  const editingBlock = unsavedBlock ?? (editing ? tr("record-finish-editing-first") : undefined);
   const findBlocked = viewMode === "grid" ? unsavedBlock : (dirty && !form?.hasUnsavedChanges ? unsavedBlock : undefined);
   const findTables: RecordCommand = { id: "findTables", label: tr("record-search-tables"), keys: keysFor("picker_toggle"), group: "navigate", run: actions.onFindTables };
   const find: RecordCommand = { id: "find", label: tr("record-command-find"), keys: keysFor("picker_toggle_current"), inBar: !editing && !hasUnsaved, blocked: findBlocked, group: "navigate", run: actions.onFind };
@@ -80,12 +84,16 @@ export function buildRecordCommands(args: BuildRecordCommandsArgs): RecordComman
     { id: "previousTab", label: tr("keybindings-action-previous-buffer"), keys: keysFor("previous_buffer"), group: "tabs", run: actions.onPreviousTab },
     { id: "closeTab", label: tr("keybindings-action-close-buffer"), keys: keysFor("close_buffer"), group: "tabs", run: actions.onCloseTab },
   ];
+  // An owner can have paused descendants even when it has no LOOKUPs itself.
+  if (recordAccess.canUpdate && !viewingSavedVersion && !filterEntry && (viewMode === "grid" ? args.gridHasSelection : recordId)) {
+    appCommands.push({ id: "restoreLookups", label: tr("record-lookup-restore"), group: "record",
+      blocked: working ?? editingBlock, run: actions.onRestoreLookups });
+  }
   if (viewMode === "grid") {
     return [find, findTables, { id: "view", label: tr("record-view-form"), keys: keysFor("toggle_grid_view"), inBar: true, group: "view",
       run: actions.onSwitchToForm }, ...appCommands];
   }
   if (!form) return [find, findTables, ...appCommands];
-  const working = busy ? tr("gui-working") : undefined;
   const savedVersionBlock = viewingSavedVersion ? tr("gui-saved-version-read-only") : undefined;
   if (filterEntry) return [
     { id: "applyFilter", label: isPhone ? tr("record-filter-on") : tr("common-save"), keys: keysFor("save"), inBar: true, primary: isPhone, blocked: working, run: actions.onSubmitFilter },
@@ -97,7 +105,6 @@ export function buildRecordCommands(args: BuildRecordCommandsArgs): RecordComman
   ];
   const writeBlock = working ?? savedVersionBlock ?? (form.id ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined) : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined));
   const nothingToSave = !dirty ? tr("record-nothing-changed") : undefined;
-  const editingBlock = unsavedBlock ?? (editing ? tr("record-finish-editing-first") : undefined);
   const noRow = !recordId ? tr("record-no-saved-row") : undefined;
   // Leaving the row keeps its edits as a draft; edits only the pricing tools hold cannot be kept.
   const leaveBlock = dirty && !form.hasUnsavedChanges ? tr("msg-unsaved-changes-save-or-discard-first") : undefined;
