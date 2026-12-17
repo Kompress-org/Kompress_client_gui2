@@ -3,8 +3,8 @@ use tauri::State;
 
 #[derive(serde::Serialize)]
 pub struct RenderedInvoicePdf {
-    pdf: Vec<u8>,
-    compiler_version: String,
+    pub(super) pdf: Vec<u8>,
+    pub(super) compiler_version: String,
 }
 
 #[derive(serde::Serialize)]

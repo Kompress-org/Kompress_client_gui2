@@ -45,6 +45,12 @@ test("successful requests do not show a reconnecting notice", async () => {
   assert.deepEqual(reports, []);
 });
 
+test("only reading stored output is retryable for document issue and archive operations", () => {
+  assert.equal(isReadCommand("get_document_output"), true);
+  assert.equal(isReadCommand("change_document_state"), false);
+  assert.equal(isReadCommand("legal_archive_store_document"), false);
+});
+
 test("writes and unknown commands are never replayed after an interrupted response", async () => {
   for (const command of ["create_record", "update_record", "delete_record", "apply_posting_template", "restore_report_draft", "einvoicing_send", "new_command"]) {
     let calls = 0;

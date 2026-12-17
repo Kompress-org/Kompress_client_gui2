@@ -57,6 +57,8 @@ export const documentsApi = {
   getDocument: (profileName: string, id: RecordId) => invoke<DocumentResponse>("get_document", { profileName, id: wireRecordId(id) }),
   getDocumentVersion: (profileName: string, id: RecordId, version: number) =>
     invoke<DocumentResponse>("get_document_version", { profileName, id: wireRecordId(id), version }),
+  getDocumentOutput: (profileName: string, documentId: RecordId, versionNumber: number) =>
+    invoke<ArrayBuffer>("get_document_output", { profileName, documentId: wireRecordId(documentId), versionNumber }),
   getDocumentTemplate: (profileName: string, documentId: RecordId, templateVersionId: RecordId, versionNumber: number) =>
     invoke<any>("get_document_template", { profileName, versionNumber, documentId: wireRecordId(documentId), templateVersionId: wireRecordId(templateVersionId) }),
   changeState: (action: DocumentAction, profileName: string, documentId: RecordId, expectedVersionNumber: number, applyTemplateVersionId?: string) =>

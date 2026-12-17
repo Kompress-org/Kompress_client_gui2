@@ -22,7 +22,7 @@ const readCommands = new Set([
   "get_financial_report", "list_financial_reports", "get_catalog", "list_report_assets",
   "get_report_asset", "list_report_versions", "get_report_personal_views", "execute_report_dataset",
   "list_documents", "list_enabled_document_templates", "list_document_templates",
-  "get_document", "get_document_version", "get_document_template",
+  "get_document", "get_document_version", "get_document_template", "get_document_output",
   "get_profile_rate_settings", "get_ecb_status", "list_rate_sources", "list_evidence",
   "xml_list_mappings", "xml_list_imports", "xml_get_import", "xml_export",
   "einvoicing_list_formats", "einvoicing_list_channels", "einvoicing_list_deliveries",
