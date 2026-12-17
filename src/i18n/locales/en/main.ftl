@@ -5906,4 +5906,16 @@ owner-move-unchanged = No copied values will change.
 owner-move-confirm = Move and save
 owner-move-unavailable = The owner change could not be verified. Reload the record and check access to the new owner.
 
+row-history-title = Compare versions
+row-history-version = Version
+row-history-compare-with = Compare with
+row-history-single = Show one version
+row-history-field = Field
+row-history-current = Current
+row-history-referenced = As referenced
+row-history-now = Now called
+row-history-unavailable = Unavailable in this version
+row-history-removed = Removed field
+row-history-legacy = An older version lacks field definitions. Only fields that can still be identified are shown.
+
 row-status-stale = This record changed. Reload it to use record actions.

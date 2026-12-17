@@ -2,6 +2,7 @@ import { reviewOwnerMoves } from "@/records/components/OwnerMoveReview";
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/components/RecordLifecycle";
 import { restricted } from "@/records/lib/lifecycle";
+import { RowTimeline } from "@/records/history/RowTimeline";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
 import { copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, resetScriptOverride } from "@/records/lib/computedScripts";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
@@ -3175,6 +3176,13 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     onOpen={id => { ws.openExactRecord(profile, table, id); }}
     onChange={async id => { announceRecordWrite(); await loadRecord(id, true, { afterWrite: true }); }}
   />;
+  const timeline = !!recordId && !filterEntry && viewMode !== "grid" && <RowTimeline
+    profile={profile} table={table} recordId={recordId}
+    initialVersion={viewingSavedVersion && savedVersion ? String(savedVersion) : undefined}
+    disabled={busy || dirty || gridDirty || editing}
+    canRestore={!viewingSavedVersion && !!lifecycle?.row?.dynamic && recordAccess.canUpdate}
+    onRestored={id => { announceRecordWrite(); void loadRecord(id, true, { afterWrite: true }); }}
+  />;
   const documentsButton = (!viewingSavedVersion || table === "doc_runs") && enabledModules.some((id) => id === "documents_text" || id === "documents_typst") && (
     <Button
       type="button" variant="ghost" size={isPhone ? "icon" : "sm"}
@@ -3432,7 +3440,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         viewMode={viewMode}
         tabSwitcher={tabSwitcher}
         carrySettings={carrySettings}
-        documentsButton={<>{lifecycleMenu}{documentsButton}</>}
+        documentsButton={<>{lifecycleMenu}{timeline}{documentsButton}</>}
         reportReturn={reportReturn}
         accountingContext={accountingContext}
         accountingPeriodId={accountingPeriod?.id}

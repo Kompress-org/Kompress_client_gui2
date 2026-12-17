@@ -1,5 +1,6 @@
 pub mod actions;
 pub mod duplicate;
+pub mod history;
 
 use crate::state::AppState;
 use common::grpc_error::{

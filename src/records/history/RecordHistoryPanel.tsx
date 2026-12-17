@@ -14,6 +14,7 @@ import { formatTemporal } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { RowTimeline } from "./RowTimeline";
 
 type HistoryEntryRow = {
   key: string;
@@ -201,7 +202,11 @@ export function RecordHistoryPanel({
                 </div>
                 {expanded && (
                   <div className="rounded-md border bg-muted p-2 text-xs">
-                    <div className="mb-1.5 font-medium text-muted-foreground">{tr("record-history-preview-title")}</div>
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 font-medium text-muted-foreground">
+                      {tr("record-history-preview-title")}
+                      <RowTimeline profile={entry.target.profile} table={entry.target.table} recordId={entry.target.id}
+                        initialVersion={String(entry.version)} disabled={busy} canRestore={false} onRestored={() => {}} />
+                    </div>
                     {snapshot?.status === "loading" && (
                       <div className="space-y-1.5">
                         <Skeleton className="h-5 w-full" />

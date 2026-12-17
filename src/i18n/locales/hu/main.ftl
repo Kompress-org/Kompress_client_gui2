@@ -5605,4 +5605,16 @@ owner-move-unchanged = A másolt értékek nem változnak.
 owner-move-confirm = Áthelyezés és mentés
 owner-move-unavailable = A tulajdonosváltást nem sikerült ellenőrizni. Töltse be újra a rekordot, és ellenőrizze a hozzáférést az új tulajdonoshoz.
 
+row-history-title = Verziók összehasonlítása
+row-history-version = Verzió
+row-history-compare-with = Összehasonlítás ezzel
+row-history-single = Egy verzió megjelenítése
+row-history-field = Mező
+row-history-current = Jelenlegi
+row-history-referenced = Hivatkozott állapot
+row-history-now = Jelenlegi név
+row-history-unavailable = Ebben a verzióban nem érhető el
+row-history-removed = Eltávolított mező
+row-history-legacy = A régebbi verzióban hiányoznak a meződefiníciók. Csak a még azonosítható mezők jelennek meg.
+
 row-status-stale = A rekord megváltozott. A műveletek használatához töltse be újra.

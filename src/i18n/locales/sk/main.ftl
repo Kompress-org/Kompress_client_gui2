@@ -5928,4 +5928,16 @@ owner-move-unchanged = Žiadne skopírované hodnoty sa nezmenia.
 owner-move-confirm = Presunúť a uložiť
 owner-move-unavailable = Zmenu vlastníka sa nepodarilo overiť. Obnovte záznam a skontrolujte prístup k novému vlastníkovi.
 
+row-history-title = Porovnať verzie
+row-history-version = Verzia
+row-history-compare-with = Porovnať s
+row-history-single = Zobraziť jednu verziu
+row-history-field = Pole
+row-history-current = Aktuálna
+row-history-referenced = Podľa odkazu
+row-history-now = Dnešný názov
+row-history-unavailable = V tejto verzii nedostupné
+row-history-removed = Odstránené pole
+row-history-legacy = V staršej verzii chýbajú definície polí. Zobrazujú sa iba polia, ktoré sa ešte dajú identifikovať.
+
 row-status-stale = Záznam sa zmenil. Ak chcete použiť akcie záznamu, znova ho načítajte.
