@@ -5913,4 +5913,11 @@ record-duplicate-confirm = Vytvoriť duplikát
 record-duplicate-pricing = Tento záznam vyžaduje samostatné nastavenie cien. Ak chcete vybrať ceny, vytvorte nový záznam.
 record-duplicate-override = Pred kopírovaním zrušte ručné zmeny odvodených hodnôt. Po uložení ich môžete upraviť v novom zázname.
 
+row-ledger-movements = Pohyby v tomto okamihu
+row-ledger-empty = Zatiaľ bez pohybov
+row-ledger-added = Prírastok
+row-ledger-subtracted = Úbytok
+row-ledger-balance = Stav po pohybe
+row-ledger-corrects = Opravuje pohyb
+
 row-status-stale = Záznam sa zmenil. Ak chcete použiť akcie záznamu, znova ho načítajte.

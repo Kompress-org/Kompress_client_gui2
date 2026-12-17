@@ -105,3 +105,32 @@ pub async fn list_deletion_blockers(
     })).collect::<Vec<_>>();
     Ok(json!({ "groups": groups, "restricted": result.restricted }))
 }
+
+#[tauri::command]
+pub async fn get_ledger_position(
+    state: State<'_, AppState>, profile: String, table: String, id: String,
+    version: String, path: Vec<String>,
+) -> Result<Value, String> {
+    let client = connection(&state)?;
+    let args = wire::LedgerPositionRequest {
+        origin: Some(wire::GetTableDataVersionRequest {
+            profile_name: profile, table_name: table,
+            id: parse_record_id(&id)?, version: parse_record_id(&version)?,
+        }),
+        path,
+    };
+    let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
+    let position = TablesDataClient::new(client.channel.clone()).get_ledger_position(request)
+        .await.map_err(command_error)?.into_inner();
+    if position.row_id == 0 { return Ok(Value::Null) }
+    Ok(json!({
+        "table": position.table_name, "id": position.row_id.to_string(),
+        "version": position.row_version.to_string(), "pinned": position.pinned_values,
+        "movements": position.movements.into_iter().map(|m| json!({
+            "column": m.column, "entryId": m.entry_id.map(|id| id.to_string()),
+            "balance": m.balance, "unit": m.unit, "added": m.added,
+            "subtracted": m.subtracted, "createdAt": m.created_at,
+            "corrects": m.corrects.map(|id| id.to_string()),
+        })).collect::<Vec<_>>(),
+    }))
+}

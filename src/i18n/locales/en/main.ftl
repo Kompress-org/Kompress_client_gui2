@@ -5891,4 +5891,11 @@ record-duplicate-confirm = Create duplicate
 record-duplicate-pricing = This record requires a separate pricing step. Create a new record to choose prices.
 record-duplicate-override = Reset manual overrides before copying. You can edit them on the new record after saving.
 
+row-ledger-movements = Ledger movements at this point
+row-ledger-empty = No movements yet
+row-ledger-added = Added
+row-ledger-subtracted = Subtracted
+row-ledger-balance = Balance after movement
+row-ledger-corrects = Corrects movement
+
 row-status-stale = This record changed. Reload it to use record actions.

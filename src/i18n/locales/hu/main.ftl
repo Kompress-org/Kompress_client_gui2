@@ -5590,4 +5590,11 @@ record-duplicate-confirm = Másolat létrehozása
 record-duplicate-pricing = Ez a rekord külön árazást igényel. Az árak kiválasztásához hozzon létre új rekordot.
 record-duplicate-override = Másolás előtt állítsa vissza a kézi felülírásokat. Mentés után az új rekordon módosíthatja őket.
 
+row-ledger-movements = Mozgások ebben az időpontban
+row-ledger-empty = Még nincs mozgás
+row-ledger-added = Növekedés
+row-ledger-subtracted = Csökkenés
+row-ledger-balance = Mozgás utáni egyenleg
+row-ledger-corrects = Javított mozgás
+
 row-status-stale = A rekord megváltozott. A műveletek használatához töltse be újra.

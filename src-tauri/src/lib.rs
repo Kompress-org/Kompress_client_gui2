@@ -180,6 +180,7 @@ pub fn run() {
             commands::record::get_record_version,
             commands::record::preview_lookup_restore,
             commands::record::restore_lookups,
+            commands::record::actions::get_ledger_position,
             commands::record::actions::record_status,
             commands::record::actions::list_retired_records,
             commands::record::actions::change_record_status,
