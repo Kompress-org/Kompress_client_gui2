@@ -14,6 +14,7 @@ export type DocumentSnapshot = {
   archive_entry_id?: string | null;
   history: DocumentEdition[];
   data_json: string;
+  finalized_at?: string;
   source_records: DocumentSource[];
   updated_at: string;
   created_at: string;

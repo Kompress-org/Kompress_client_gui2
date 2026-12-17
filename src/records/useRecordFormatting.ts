@@ -10,8 +10,10 @@ export function useRecordFormatting(profile: string) {
   useEffect(() => {
     void resource?.fetch().catch(() => {});
   }, [resource]);
+  const definition = (table: string, column: string) =>
+    tables.find((item) => item.name === table)?.columns?.find((item) => item.name === column);
   const field = (table: string, column: string, value: string) => {
-    const type = tables.find((item) => item.name === table)?.columns?.find((item) => item.name === column)?.field_type ?? "text";
+    const type = definition(table, column)?.field_type ?? "text";
     return formatFieldValue(value, type);
   };
   /** The columns a search hit's display values come from. */
@@ -32,5 +34,5 @@ export function useRecordFormatting(profile: string) {
     const found = tables.find((item) => item.name === table);
     return found?.ui_helper ?? found?.uiHelper;
   };
-  return { field, label, labelParts, displayColumns, columns, uiHelper };
+  return { definition, field, label, labelParts, displayColumns, columns, uiHelper };
 }
