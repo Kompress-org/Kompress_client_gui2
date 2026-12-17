@@ -1,5 +1,6 @@
 export type RecordStatus = {
   supported: boolean;
+  dynamic: boolean;
   state: "open" | "locked" | "sealed" | "unknown";
   manual: boolean;
   retired: string | null;

@@ -5903,4 +5903,14 @@ row-delete-first = Najprv presuňte alebo odstráňte podriadené záznamy. Zač
 row-open-blockers = Zobraziť závislé záznamy
 row-delete-restricted = Na niektoré závislé záznamy nemáte oprávnenie. Obráťte sa na správcu.
 
+record-duplicate-review = Skontrolovať duplikát
+record-duplicate-total = Nové záznamy vrátane hlavného záznamu a jeho položiek · { $count }
+record-duplicate-effects = Nové záznamy budú mať vlastnú históriu. Pri uložení môžu vzniknúť bežné pohyby na sklade.
+record-duplicate-changes = Niektoré skopírované hodnoty sa zmenili. Vyberte, ktoré hodnoty použiť pre všetky nové záznamy.
+record-duplicate-original = Kopírovať s pôvodnými hodnotami
+record-duplicate-current = Kopírovať s aktuálnymi hodnotami
+record-duplicate-confirm = Vytvoriť duplikát
+record-duplicate-pricing = Tento záznam vyžaduje samostatné nastavenie cien. Ak chcete vybrať ceny, vytvorte nový záznam.
+record-duplicate-override = Pred kopírovaním zrušte ručné zmeny odvodených hodnôt. Po uložení ich môžete upraviť v novom zázname.
+
 row-status-stale = Záznam sa zmenil. Ak chcete použiť akcie záznamu, znova ho načítajte.

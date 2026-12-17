@@ -173,6 +173,7 @@ pub fn run() {
             commands::record_scripts::prepare_record_script_preview,
             commands::record_scripts::calculate_record_script_preview,
             commands::record::create_record,
+            commands::record::duplicate::record_duplicate,
             commands::record::update_record,
             commands::record::get_record_update_impact,
             commands::record::delete_record,

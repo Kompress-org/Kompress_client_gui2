@@ -16,6 +16,7 @@ import { carryFieldsFor, carryMappingValue, carryRulesFingerprint, type CarryFie
 import { carrySourceFromSavedRow } from "../../tables/lib/carrySource.ts";
 import { linkProjectionUpdates, linkSelectedValue } from "./linkSuggestions.ts";
 import type { ResolvedLink } from "./linkVersions.ts";
+import type { DuplicateSource } from "@/records/lib/recordDuplicate";
 import type { SaveOperation } from "./saveOperation.ts";
 
 export type FieldDefinition = {
@@ -99,6 +100,7 @@ export type FormStateShape = {
   childReferenceFields: Set<number>;
   userTimezone?: string;
   createOperation?: SaveOperation;
+  duplicateSource?: DuplicateSource;
 };
 
 export function createEmptyFormState(
@@ -172,7 +174,7 @@ export function syncBaseline(state: FormStateShape): void {
 }
 
 export function recomputeUnsavedChanges(state: FormStateShape): void {
-  state.hasUnsavedChanges = hasCompanyDraft(state.companyQueries) || state.values.some((v, i) => {
+  state.hasUnsavedChanges = !!state.duplicateSource || hasCompanyDraft(state.companyQueries) || state.values.some((v, i) => {
     if (isDerivedFieldValue(state, i)) return false;
     return v !== (state.baselineValues[i] ?? "");
   });
@@ -187,7 +189,7 @@ export function markAutofilled(state: FormStateShape): void {
 export function hasUserEdits(state: FormStateShape): boolean {
   if (!state.hasUnsavedChanges) return false;
   const autofilled = state.autofilledValues;
-  if (state.id || !autofilled || hasCompanyDraft(state.companyQueries)) return true;
+  if (state.id || state.duplicateSource || !autofilled || hasCompanyDraft(state.companyQueries)) return true;
   return state.values.some((v, i) => {
     if (isDerivedFieldValue(state, i)) return false;
     return v !== (autofilled[i] ?? "");
@@ -287,7 +289,7 @@ export function isFilterLockedField(state: FormStateShape, index: number): boole
 
 export function hasUnsavedChangesBeyondFilterLock(state: FormStateShape): boolean {
   if (!state.hasUnsavedChanges) return false;
-  if (state.id) return true;
+  if (state.id || state.duplicateSource) return true;
   if (hasCompanyDraft(state.companyQueries)) return true;
   return state.values.some((v, i) => {
     if (isDerivedFieldValue(state, i)) return false;
@@ -323,6 +325,7 @@ function rememberRowLeft(state: FormStateShape): void {
 }
 
 export function resetToEmpty(state: FormStateShape): void {
+  state.duplicateSource = undefined;
   state.id = "";
   state.rowRevision = 0;
   state.lookupsSuspended = false;

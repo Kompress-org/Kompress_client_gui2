@@ -2,6 +2,7 @@ import { invoke, wireRecordId, type RecordId } from "@/shared/api/transport";
 import type { PricingChoice } from "@/modules/pricing/lib/pricing";
 import type { CompanyDirectory, CompanySearch, CompanySelection, CompanySuggestion } from "@/records/lib/companies";
 import type { CompanyApproval, CompanyResult, CompanyTarget, CompanyUpdatePage } from "@/records/lib/companyUpdates";
+import type { DuplicatePreview, DuplicateSource } from "@/records/lib/recordDuplicate";
 import type { SaveOperation } from "@/records/lib/saveOperation";
 
 export type ScriptOverrideWarning = {
@@ -68,6 +69,11 @@ export const recordsApi = {
     invoke<string>("prepare_record_script_preview", { profileName, tableName, rowId, rowData }),
   calculateRecordScriptPreview: (snapshot: string, rowData: Record<string, string>, overridden: readonly string[]) =>
     invoke<Record<string, string>>("calculate_record_script_preview", { snapshot, rowData, overridden }),
+  previewDuplicate: (profileName: string, tableName: string, source: DuplicateSource, data: Record<string, unknown>) =>
+    invoke<DuplicatePreview>("record_duplicate", { profileName, tableName, source, data, approval: null }),
+  confirmDuplicate: (profileName: string, tableName: string, source: DuplicateSource, data: Record<string, unknown>, approval: {
+    preview_token: string; refresh_copied: boolean; operation: SaveOperation;
+  }) => invoke<{ inserted_id: string }>("record_duplicate", { profileName, tableName, source, data, approval }),
   createRecord: (profileName: string, tableName: string, data: Record<string, any>, pricingChoices: PricingChoice[] | null = null, operation: SaveOperation | null = null) =>
     invoke<any>("create_record", { profileName, tableName, data, pricingChoices, operation }),
   updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null) =>

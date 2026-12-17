@@ -5580,4 +5580,14 @@ row-delete-first = Előbb helyezze át vagy törölje a hozzá tartozó rekordok
 row-open-blockers = Függő rekordok megtekintése
 row-delete-restricted = Néhány függő rekordhoz nincs hozzáférése. Forduljon a rendszergazdához.
 
+record-duplicate-review = Másolat áttekintése
+record-duplicate-total = Új rekordok a fő rekorddal és a tételeivel együtt · { $count }
+record-duplicate-effects = Az új rekordok saját előzményeket kapnak. Mentésük a szokásos készletmozgásokkal járhat.
+record-duplicate-changes = Néhány másolt érték megváltozott. Válassza ki, melyik értékeket használja az összes új rekordnál.
+record-duplicate-original = Másolás az eredeti értékekkel
+record-duplicate-current = Másolás az aktuális értékekkel
+record-duplicate-confirm = Másolat létrehozása
+record-duplicate-pricing = Ez a rekord külön árazást igényel. Az árak kiválasztásához hozzon létre új rekordot.
+record-duplicate-override = Másolás előtt állítsa vissza a kézi felülírásokat. Mentés után az új rekordon módosíthatja őket.
+
 row-status-stale = A rekord megváltozott. A műveletek használatához töltse be újra.

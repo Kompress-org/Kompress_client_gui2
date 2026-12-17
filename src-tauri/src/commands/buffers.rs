@@ -84,6 +84,8 @@ pub struct RowDraft {
     last_row_values: BTreeMap<String, String>,
     company_queries: BTreeMap<String, String>,
     create_operation: Option<SaveOperation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    duplicate_source: Option<super::record::duplicate::DuplicateSource>,
 }
 
 /// A row whose unsaved edits were kept when the user moved off it, like the

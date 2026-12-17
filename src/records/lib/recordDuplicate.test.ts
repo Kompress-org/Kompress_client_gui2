@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
-import { duplicateRecordForm } from "./recordDuplicate.ts";
+import { duplicateCounts, duplicateInputs, duplicateRecordForm } from "./recordDuplicate.ts";
 
 function field(partial: Partial<FieldDefinition> & { dataKey: string }): FieldDefinition {
   return {
@@ -109,4 +109,45 @@ test("duplicateRecordForm keeps filter-locked values intact", () => {
   const duplicate = duplicateRecordForm(source);
   assert.equal(duplicate.values[0], "55");
   assert.equal(duplicate.values[1], "Widget");
+});
+
+test("an empty parent still has a pending duplicate and keeps the original 64-bit ID", () => {
+  const source = makeForm([field({ dataKey: "lines", childReference: {
+    profile: "books", table: "lines", column: "invoice",
+  } })], ["3"]);
+  source.id = "9223372036854775807";
+  source.createOperation = { id: "original-operation", created_at: "2026-12-17T10:00:00Z" };
+  const duplicate = duplicateRecordForm(source);
+  assert.deepEqual(duplicate.duplicateSource, { id: source.id, revision: "7" });
+  assert.equal(duplicate.hasUnsavedChanges, true);
+  assert.equal(duplicate.createOperation, undefined);
+  assert.equal(duplicate.values[0], "empty");
+  assert.equal(duplicateRecordForm(source, false).duplicateSource, undefined);
+});
+
+test("preview and confirmation use edited inputs and leave derived values to the server", () => {
+  const source = makeForm([
+    field({ dataKey: "number", columnInfo: { unique: true } as FieldDefinition["columnInfo"] }),
+    field({ dataKey: "buyer", isLink: true }),
+    field({ dataKey: "name", linkedValue: { linkColumn: "buyer", sourceColumn: "name" } }),
+    field({ dataKey: "balance" }),
+    field({ dataKey: "total", isComputed: true }),
+  ], ["A001", "7", "Original", "10", "15"]);
+  source.quantityLedgerFields.add(3);
+  const duplicate = duplicateRecordForm(source);
+  assert.equal(duplicate.values[0], "");
+  assert.deepEqual(duplicateInputs(duplicate, {
+    number: "A002", buyer: "8", name: "Original", balance: "10", total: "15", id: "42",
+  }), { number: "A002", buyer: "8" });
+  assert.equal(source.values[0], "A001");
+});
+
+test("review counts include the root and all nested rows even with repeating IDs", () => {
+  const counts = duplicateCounts({ preview_token: "tree", rows: [
+    { table_name: "invoices", id: "1", changes: [] },
+    { table_name: "lines", id: "1", changes: [] },
+    { table_name: "lines", id: "2", changes: [] },
+    { table_name: "discounts", id: "1", changes: [] },
+  ] });
+  assert.deepEqual(Array.from(counts), [["invoices", 1], ["lines", 2], ["discounts", 1]]);
 });

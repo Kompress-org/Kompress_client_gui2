@@ -116,7 +116,8 @@ import {
 } from "@/records/lib/recordEditorHelpers";
 import { applyHydratedLink, hydrateLoadedRecord, navigationBounds } from "@/records/lib/hydrateRecord";
 import { buildRecordCommands } from "@/records/lib/recordCommands";
-import { duplicateRecordForm } from "@/records/lib/recordDuplicate";
+import { duplicateInputs, duplicateRecordForm } from "@/records/lib/recordDuplicate";
+import { useDuplicateReview } from "@/records/components/DuplicateRecordDialog";
 import { recordDisplayLabel } from "@/records/lib/recentRecords";
 import { useRecordLayout } from "@/records/lib/recordLayoutStore";
 import { useConversionProof } from "@/records/lib/useConversionProof";
@@ -487,6 +488,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const filterDirty = form
     ? (hasUnsavedChangesBeyondFilterLock(form) || pricing.dirty || Object.keys(pendingPricingLinks).length > 0)
     : dirty;
+  const duplicateReview = useDuplicateReview(profile, isActive && viewMode !== "grid" && !!form?.duplicateSource);
   const actionId = viewingSavedVersion || viewMode === "grid" ? "" : recordId;
   const lifecycle = useRecordStatus(profile, table, actionId, form?.rowRevision ?? 0, recordDataRevision);
   const lifecycleGuard = lifecycle?.row && restricted(lifecycle.row) ? statusLabel(lifecycle.row) : null;
@@ -647,6 +649,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       lastRowValues: Object.fromEntries(Object.entries(target.lastRowValues).filter(([key, value]) => keys.includes(key) && typeof value === "string")),
       companyQueries: target.companyQueries ?? {},
       createOperation: target.createOperation,
+      duplicateSource: target.duplicateSource,
       scriptOverrides: target.scriptOverrides,
     };
   }
@@ -1971,6 +1974,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     setCurrencyNotice(null);
     next.companyQueries = { ...draft.companyQueries };
     next.createOperation = draft.createOperation;
+    next.duplicateSource = row.kind === "new" ? draft.duplicateSource : undefined;
     next.hydratedLinkData = Object.fromEntries(Object.entries(current.hydratedLinkData ?? {}).filter(([key, entry]) => {
       const index = next.fields.findIndex((field) => field.dataKey === key);
       return index >= 0 && normalizeRecordId((next.values[index] ?? "").trim()) === entry.id;
@@ -2246,13 +2250,33 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         const createOperation = saveOperation(form.createOperation);
         const keyed: FormStateShape = { ...form, createOperation };
         setForm(keyed);
-        const res: any = await recordsApi.createRecord(profile, table, data, pricingChoices, createOperation);
+        let res: any;
+        if (form.duplicateSource) {
+          if (pricingChoices !== null || Object.keys(pendingPricingLinks).length) {
+            showSaveError(tr("record-duplicate-pricing"));
+            return;
+          }
+          if (Object.values(saveOverrides).some(entry => !entry.preserved && entry.actual !== undefined)) {
+            showSaveError(tr("record-duplicate-override"));
+            return;
+          }
+          const inputs = duplicateInputs(form, data);
+          const preview = await recordsApi.previewDuplicate(profile, table, form.duplicateSource, inputs);
+          const choice = await duplicateReview.review(preview);
+          if (!choice) return;
+          res = await recordsApi.confirmDuplicate(profile, table, form.duplicateSource, inputs, {
+            preview_token: preview.preview_token, refresh_copied: choice === "current", operation: createOperation,
+          });
+          if (!normalizeRecordId(res.inserted_id)) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
+        } else {
+          res = await recordsApi.createRecord(profile, table, data, pricingChoices, createOperation);
+        }
         const insertedId = res.inserted_id ?? res.insertedId ?? res.id ?? 0;
         if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {
           const insertedRecordId = normalizeRecordId(insertedId);
           if (!insertedRecordId) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
           savedRecordId = insertedRecordId;
-          const next: FormStateShape = { ...form, id: insertedRecordId, rowRevision: Number(res.row_revision ?? res.rowRevision ?? 0), createOperation: undefined } as any;
+          const next: FormStateShape = { ...form, id: insertedRecordId, rowRevision: Number(res.row_revision ?? res.rowRevision ?? 0), createOperation: undefined, duplicateSource: undefined } as any;
           initializeScriptOverrides(next, tableScriptsRef.current, res);
           next.quantityLedgerFields = new Set(form.quantityLedgerFields);
           next.serverOwnedFields = new Set(form.serverOwnedFields);
@@ -2342,6 +2366,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         currentPosition: bounds.current, totalCount: bounds.total,
         activeFilter: { freeQuery: filter.query, lockedValues: { ...(filter.lockedValues ?? {}) } },
         createOperation: undefined,
+        duplicateSource: undefined,
       };
       // The same row keeps its counts on screen until they are counted again.
       if (!viewingSavedVersion && form.id === target) next.childReferenceFields.forEach((index) => { next.values[index] = form.values[index]; });
@@ -2497,6 +2522,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
             totalCount: lastBounds.total,
             currentPosition: lastBounds.current,
             createOperation: undefined,
+            duplicateSource: undefined,
           };
           next.resolvedLinks = recordResolvedLinks(last);
           next.lookupsSuspended = recordLookupsSuspended(last);
@@ -2589,6 +2615,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         totalCount: bounds.total,
         currentPosition: bounds.current,
         createOperation: undefined,
+        duplicateSource: undefined,
       };
       next.resolvedLinks = recordResolvedLinks(r);
       next.lookupsSuspended = recordLookupsSuspended(r);
@@ -2816,11 +2843,15 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   function handleDuplicate() {
     const current = formRef.current;
     if (!current || !current.id || viewingSavedVersion || busy || editing || dirty) return;
+    if (typeof lifecycle?.row?.dynamic !== "boolean" || current.id !== actionId) {
+      setError(lifecycle?.error || tr("msg-working"));
+      return;
+    }
     if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return; }
     setSaveConfirmation(null);
     pricing.reset();
     setPricingLinks({ key: "", values: {} });
-    const next = duplicateRecordForm(current);
+    const next = duplicateRecordForm(current, lifecycle.row.dynamic);
     clearCommittedRowLedger();
     currencyGeneration.current += 1;
     seenCurrencySources.current = rowCurrencySources(next, currencySources);
@@ -3437,6 +3468,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       />
 
       {lookupDialog}
+      {duplicateReview.dialog}
       {isActive && blockers && blockers.id === recordId && !viewingSavedVersion &&
         <DeletionReview profile={profile} table={table} id={recordId} initial={blockers.data}
           onClose={() => setBlockers(undefined)} onOpen={(child, id) => { ws.openExactRecord(profile, child, id); }} />}

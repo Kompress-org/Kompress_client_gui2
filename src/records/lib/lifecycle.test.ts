@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { availableActions, restricted, type RecordStatus } from "./lifecycle.ts";
 
 const row: RecordStatus = {
-  supported: true, state: "open", manual: false, retired: null, inherited: false,
+  supported: true, dynamic: true, state: "open", manual: false, retired: null, inherited: false,
   ownerTable: null, ownerId: null, ownerRetired: false, ownerColumn: null, revision: "5",
 };
 

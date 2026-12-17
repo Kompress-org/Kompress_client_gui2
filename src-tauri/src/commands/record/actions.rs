@@ -4,7 +4,7 @@ use common::proto::kompress::tables_data::{self as wire, tables_data_client::Tab
 use kompress_app::transport::authenticated_request;
 use serde_json::{Value, json};
 
-fn connection(state: &AppState) -> Result<crate::grpc::GrpcClient, String> {
+pub(super) fn connection(state: &AppState) -> Result<crate::grpc::GrpcClient, String> {
     crate::state::lock_state(&state.grpc, "connection")?.as_ref().cloned()
         .ok_or_else(|| "not connected".to_string())
 }
@@ -31,7 +31,7 @@ pub async fn record_status(
     let row = TablesDataClient::new(client.channel.clone()).get_record_status(request)
         .await.map_err(command_error)?.into_inner();
     Ok(json!({
-        "supported": row.supported,
+        "supported": row.supported, "dynamic": row.dynamic,
         "state": match row.freeze_state() {
             wire::RowFreezeState::Open => "open",
             wire::RowFreezeState::Frozen => "locked",

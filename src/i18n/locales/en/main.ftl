@@ -5881,4 +5881,14 @@ row-delete-first = Move or delete the owned records first. Start with the first 
 row-open-blockers = View dependent records
 row-delete-restricted = Some dependent records are hidden by your permissions. Contact their administrator.
 
+record-duplicate-review = Review duplicate
+record-duplicate-total = New records to create, including the main record and its items · { $count }
+record-duplicate-effects = The new records start with their own history. Saving them can trigger normal stock movements.
+record-duplicate-changes = Some copied values have changed. Choose which values to use for all new records.
+record-duplicate-original = Copy with original values
+record-duplicate-current = Copy with current values
+record-duplicate-confirm = Create duplicate
+record-duplicate-pricing = This record requires a separate pricing step. Create a new record to choose prices.
+record-duplicate-override = Reset manual overrides before copying. You can edit them on the new record after saving.
+
 row-status-stale = This record changed. Reload it to use record actions.

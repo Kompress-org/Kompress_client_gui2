@@ -1,6 +1,22 @@
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 
+export type DuplicateSource = { id: string; revision: string };
+export type DuplicatePreview = {
+  preview_token: string;
+  rows: Array<{
+    table_name: string;
+    id: string;
+    changes: Array<{ column: string; field_type: string; before: string | null; after: string | null }>;
+  }>;
+};
+
+export function duplicateCounts(preview: DuplicatePreview): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const { table_name } of preview.rows) counts.set(table_name, (counts.get(table_name) ?? 0) + 1);
+  return counts;
+}
+
 const SYSTEM_DATA_KEYS = new Set([
   "id",
   "row_revision",
@@ -48,6 +64,15 @@ export function isDuplicableField(source: FormStateShape, index: number): boolea
   return true;
 }
 
+/** Submit editable root inputs only. Descendants and historical copies are loaded server-side. */
+export function duplicateInputs(form: FormStateShape, data: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(form.fields.flatMap((field, index) => {
+    if (!Object.hasOwn(data, field.dataKey) || field.overridableScript || field.columnInfo?.script) return [];
+    if (!field.sourcedCurrency && !isDuplicableField(form, index)) return [];
+    return [[field.dataKey, data[field.dataKey]]];
+  }));
+}
+
 function emptyDefaultValue(source: FormStateShape, index: number): string {
   const field = source.fields[index];
   if (field?.dataType === "exchange_rate_mode") return "none";
@@ -79,16 +104,17 @@ function isDerivedForUnsavedCheck(state: FormStateShape, index: number): boolean
  * while clearing identity, system, computed, server-owned, quantity-ledger,
  * and child-reference fields.
  */
-export function duplicateRecordForm(source: FormStateShape): FormStateShape {
+export function duplicateRecordForm(source: FormStateShape, includeOwned = true): FormStateShape {
   const baselineValues = source.fields.map((_, index) => emptyDefaultValue(source, index));
   const values = [...baselineValues];
   const linkDisplayMap: Record<number, string> = {};
 
   for (let index = 0; index < source.fields.length; index += 1) {
     if (!isDuplicableField(source, index)) continue;
+    const field = source.fields[index];
+    if (includeOwned && (field.columnInfo?.unique || field.overridableScript || field.columnInfo?.script)) continue;
     const raw = source.values[index] ?? "";
     values[index] = raw;
-    const field = source.fields[index];
     if (field.isLink && raw.trim() && source.linkDisplayMap[index] && (!source.lookupsSuspended || field.linkMode === LinkMode.Copied)) {
       linkDisplayMap[index] = source.linkDisplayMap[index];
     }
@@ -120,6 +146,7 @@ export function duplicateRecordForm(source: FormStateShape): FormStateShape {
     resolvedLinks: {},
     hydratedLinkData: source.lookupsSuspended ? undefined : source.hydratedLinkData,
     createOperation: undefined,
+    duplicateSource: includeOwned ? { id: source.id, revision: String(source.rowRevision) } : undefined,
     stickyValues: { ...source.stickyValues },
     lastRowValues: { ...source.lastRowValues },
     linkDisplayMap,
@@ -129,7 +156,7 @@ export function duplicateRecordForm(source: FormStateShape): FormStateShape {
     childReferenceFields: new Set(source.childReferenceFields),
   };
 
-  next.hasUnsavedChanges = next.values.some((value, index) => (
+  next.hasUnsavedChanges = !!next.duplicateSource || next.values.some((value, index) => (
     !isDerivedForUnsavedCheck(next, index) && value !== (next.baselineValues[index] ?? "")
   ));
   return next;
