@@ -10,7 +10,7 @@ import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { useWorkspace } from "@/workspace/store";
-import { LedgerChanges } from "./LedgerChanges";
+import { LedgerChanges, ValueChanges } from "./LedgerChanges";
 
 function display(value: string | null, type: string) {
   return value == null ? tr("record-lookup-unset") : value === "" ? '""' : formatFieldValue(value, type);
@@ -109,6 +109,7 @@ export function CopiedFieldsDialog({ profile, table, id, revision, onBusy, onClo
         profile, table, id, revision, selections, confirmation: review?.preview_token ?? null,
       });
       if (!review) {
+        setFields(result.fields);
         setReview(result);
         return;
       }
@@ -145,9 +146,7 @@ export function CopiedFieldsDialog({ profile, table, id, revision, onBusy, onClo
         })}
         {!!otherChanges?.length && <div className="space-y-1">
           <h3 className="font-semibold">{tr("copied-fields-related")}</h3>
-          {otherChanges.map(change => <p key={change.column}>
-            {change.column} · {display(change.before, change.field_type)} → {display(change.after, change.field_type)}
-          </p>)}
+          <ValueChanges changes={otherChanges} />
         </div>}
         {review && <LedgerChanges ledgers={review.ledgers} />}
         {review && !review.preview_token && !review.ledgers.some(row => row.blocked_columns.length) &&

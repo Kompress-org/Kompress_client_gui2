@@ -169,25 +169,32 @@ export function newerLinkedValues(state: FormStateShape) {
     const index = state.fields.indexOf(field);
     if (!link?.saved || !link.newer || String(link.id) !== state.values[index]) return [];
     if (link.status !== 1 && link.status !== "SUPERSEDED") return [];
-    const columns = new Set(field.linkDisplayColumns ?? []);
-    const copies = new Map<string, string>();
+    const values = new Map<string, { column: string; saved: string; latest: string }>();
+    const compare = (source: string, label = source, copy?: string) => {
+      if (!Object.hasOwn(link.newer!.data, source)) return;
+      values.set(label, {
+        column: label,
+        saved: copy ?? link.saved!.data[source] ?? "",
+        latest: link.newer!.data[source] ?? "",
+      });
+    };
+    for (const column of field.linkDisplayColumns ?? []) compare(column);
     state.fields.forEach((candidate, i) => {
       const projection = candidate.linkedValue;
       if (projection?.linkColumn !== field.dataKey) return;
-      columns.add(projection.sourceColumn);
+      // Two independent fields can copy the same source column at different versions.
       if (projection.mode === LinkMode.Copied || projection.overridable) {
-        copies.set(projection.sourceColumn, state.scriptOverrides?.[candidate.dataKey]?.savedCopy ?? state.baselineValues?.[i] ?? "");
+        const saved = state.scriptOverrides?.[candidate.dataKey]?.savedCopy ?? state.baselineValues?.[i];
+        compare(projection.sourceColumn, candidate.dataKey, saved);
+      } else {
+        compare(projection.sourceColumn);
       }
     });
     return [{
       linkColumn: field.dataKey,
       id: String(link.id),
       version: String(link.newer.version),
-      values: [...columns].filter((column) => Object.hasOwn(link.newer!.data, column)).map((column) => ({
-        column,
-        saved: copies.get(column) ?? link.saved!.data[column] ?? "",
-        latest: link.newer!.data[column] ?? "",
-      })),
+      values: [...values.values()],
     }];
   });
 }

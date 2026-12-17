@@ -1,4 +1,4 @@
-import type { LedgerTargetChange } from "../components/LedgerChanges";
+import type { LedgerTargetChange, ValueChange } from "../components/LedgerChanges";
 
 export type CopiedField = {
   column: string;
@@ -23,7 +23,7 @@ export type CopiedSelection = {
 export type CopiedPreview = {
   fields: CopiedField[];
   preview_token: string;
-  changes: LedgerTargetChange["changes"];
+  changes: ValueChange[];
   ledgers: LedgerTargetChange[];
 };
 

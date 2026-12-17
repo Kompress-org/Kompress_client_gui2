@@ -317,7 +317,11 @@ test("an independently refreshed copy survives parent link hydration and is comp
   state.baselineValues = [...state.values];
   hydrateSavedLinks(state);
   assert.equal(state.values[2], "Interim address");
-  assert.equal(newerLinkedValues(state)[0].values[1].saved, "Interim address");
+  state.fields[3].linkedValue = { ...state.fields[2].linkedValue! };
+  assert.deepEqual(newerLinkedValues(state)[0].values.slice(1), [
+    { column: "primary_address", saved: "Interim address", latest: "New address2" },
+    { column: "secondary_address", saved: "Old address", latest: "New address2" },
+  ]);
   applyLinkedSourceValues(state, "primary.link", { "address.v2": "Explicit refresh" }, true);
   hydrateSavedLinks(state);
   assert.equal(state.values[2], "Explicit refresh");
