@@ -230,7 +230,10 @@ mod tests {
     fn declarations_fill_the_form_without_reconstructing_storage() {
         let source = blueprint(json!({
             "name": "journal", "global": true,
-            "lifecycle_policy": { "owner_link_column": "Customer" },
+            "lifecycle_policy": {
+                "owner_link_column": "Customer", "parent_freeze_link_column": "Customer",
+                "freeze_mode": "manual", "unfreeze_policy": "allowed", "retirement": "enabled"
+            },
             "columns": [
                 { "name": "Total", "field_type": "money", "required": true, "unique": true,
                   "rounding": "half_up", "currency": "EUR", "quantity_ledger": true },
