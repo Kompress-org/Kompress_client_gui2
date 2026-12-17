@@ -11,9 +11,14 @@ pub struct DuplicateSource {
 }
 
 #[derive(serde::Deserialize)]
+pub struct DuplicateOptions {
+    include_posting_children: bool,
+    refresh_copied: bool,
+}
+
+#[derive(serde::Deserialize)]
 pub struct Approval {
     preview_token: String,
-    refresh_copied: bool,
     operation: SaveOperation,
 }
 
@@ -21,6 +26,13 @@ fn duplicate_response(response: wire::RecordDuplicateResponse) -> Value {
     let rows = response.rows.into_iter().map(|row| json!({
         "table_name": row.table_name,
         "id": row.id.to_string(),
+        "movements": row.movements.into_iter().map(|movement| json!({
+            "table_name": movement.table_name,
+            "column": movement.column,
+            "target_id": movement.target_id.map(|id| id.to_string()),
+            "value": movement.value.and_then(|cell| cell.kind),
+            "effective_on": movement.effective_on,
+        })).collect::<Vec<_>>(),
         "changes": row.changes.into_iter().map(|change| json!({
             "column": change.column,
             "field_type": change.field_type,
@@ -31,6 +43,10 @@ fn duplicate_response(response: wire::RecordDuplicateResponse) -> Value {
     json!({
         "preview_token": response.preview_token,
         "rows": rows,
+        "omitted": response.omitted.into_iter().map(|group| json!({
+            "table_name": group.table_name,
+            "count": group.count,
+        })).collect::<Vec<_>>(),
         "inserted_id": response.new_id.to_string(),
     })
 }
@@ -42,6 +58,7 @@ pub async fn record_duplicate(
     table_name: String,
     source: DuplicateSource,
     data: Value,
+    options: DuplicateOptions,
     approval: Option<Approval>,
 ) -> Result<Value, String> {
     let mut client = connection(&state)?;
@@ -54,7 +71,8 @@ pub async fn record_duplicate(
         id: parse_record_id(&source.id)?,
         expected_revision: parse_record_id(&source.revision)?,
         data: row.data,
-        refresh_copied: approval.as_ref().is_some_and(|choice| choice.refresh_copied),
+        refresh_copied: options.refresh_copied,
+        include_posting_children: options.include_posting_children,
         preview_token: approval.as_ref().map(|choice| choice.preview_token.clone()).unwrap_or_default(),
     };
     let mut request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
@@ -81,9 +99,17 @@ mod tests {
         let response = duplicate_response(wire::RecordDuplicateResponse {
             new_id: i64::MAX,
             preview_token: "tree".to_owned(),
+            omitted: vec![wire::DuplicateOmission { table_name: "receipts".into(), count: 2 }],
             rows: vec![wire::DuplicateSourceRow {
                 table_name: "items".to_owned(),
                 id: i64::MAX - 1,
+                movements: vec![wire::DuplicateMovement {
+                    target_id: Some(i64::MAX - 2),
+                    value: Some(common::proto::kompress::common::CellValue {
+                        kind: Some(common::proto::kompress::common::cell_value::Kind::Decimal("-12.50".into())),
+                    }),
+                    ..Default::default()
+                }],
                 changes: vec![wire::DuplicateValueChange {
                     column: "price".to_owned(),
                     before: None,
@@ -94,6 +120,9 @@ mod tests {
         });
         assert_eq!(response["inserted_id"], i64::MAX.to_string());
         assert_eq!(response["rows"][0]["id"], (i64::MAX - 1).to_string());
+        assert_eq!(response["omitted"][0]["count"], 2);
+        assert_eq!(response["rows"][0]["movements"][0]["target_id"], (i64::MAX - 2).to_string());
+        assert_eq!(response["rows"][0]["movements"][0]["value"]["Decimal"], "-12.50");
         assert_eq!(response["rows"][0]["changes"][0]["before"], Value::Null);
     }
 }

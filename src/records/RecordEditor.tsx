@@ -2269,11 +2269,11 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
             return;
           }
           const inputs = duplicateInputs(form, data);
-          const preview = await recordsApi.previewDuplicate(profile, table, form.duplicateSource, inputs);
-          const choice = await duplicateReview.review(preview);
+          const source = form.duplicateSource;
+          const choice = await duplicateReview.review(options => recordsApi.previewDuplicate(profile, table, source, inputs, options));
           if (!choice) return;
-          res = await recordsApi.confirmDuplicate(profile, table, form.duplicateSource, inputs, {
-            preview_token: preview.preview_token, refresh_copied: choice === "current", operation: createOperation,
+          res = await recordsApi.confirmDuplicate(profile, table, source, inputs, choice.options, {
+            preview_token: choice.preview.preview_token, operation: createOperation,
           });
           if (!normalizeRecordId(res.inserted_id)) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
         } else {

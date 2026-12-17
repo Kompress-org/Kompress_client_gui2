@@ -2,14 +2,33 @@ import { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 
 export type DuplicateSource = { id: string; revision: string };
+export type DuplicateOptions = { include_posting_children: boolean; refresh_copied: boolean };
+export const initialDuplicateOptions: DuplicateOptions = { include_posting_children: false, refresh_copied: false };
+export type DuplicateMovement = {
+  table_name: string;
+  column: string;
+  target_id: string | null;
+  value: { Decimal: string } | { Money: { amount: string; currency: string } } | { Boolean: boolean } | { Text: string };
+  effective_on: string | null;
+};
+
 export type DuplicatePreview = {
   preview_token: string;
+  omitted: Array<{ table_name: string; count: number }>;
   rows: Array<{
     table_name: string;
     id: string;
+    movements: DuplicateMovement[];
     changes: Array<{ column: string; field_type: string; before: string | null; after: string | null }>;
   }>;
 };
+
+/** Never convert a ledger amount to a JavaScript number. */
+export function movementDelta(value: { Decimal: string } | { Money: { amount: string; currency: string } }): string {
+  const amount = "Money" in value ? value.Money.amount : value.Decimal;
+  const signed = amount.startsWith("-") ? amount : `+${amount}`;
+  return "Money" in value ? `${signed} ${value.Money.currency}` : signed;
+}
 
 export function duplicateCounts(preview: DuplicatePreview): Map<string, number> {
   const counts = new Map<string, number>();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
-import { duplicateCounts, duplicateInputs, duplicateRecordForm } from "./recordDuplicate.ts";
+import { duplicateCounts, duplicateInputs, duplicateRecordForm, initialDuplicateOptions, movementDelta } from "./recordDuplicate.ts";
 
 function field(partial: Partial<FieldDefinition> & { dataKey: string }): FieldDefinition {
   return {
@@ -142,12 +142,20 @@ test("preview and confirmation use edited inputs and leave derived values to the
   assert.equal(source.values[0], "A001");
 });
 
-test("review counts include the root and all nested rows even with repeating IDs", () => {
-  const counts = duplicateCounts({ preview_token: "tree", rows: [
-    { table_name: "invoices", id: "1", changes: [] },
-    { table_name: "lines", id: "1", changes: [] },
-    { table_name: "lines", id: "2", changes: [] },
-    { table_name: "discounts", id: "1", changes: [] },
+test("review counts include nested rows with repeating IDs but exclude omitted posting branches", () => {
+  assert.deepEqual(initialDuplicateOptions, { include_posting_children: false, refresh_copied: false });
+  const counts = duplicateCounts({ preview_token: "tree", omitted: [{ table_name: "receipts", count: 2 }], rows: [
+    { table_name: "invoices", id: "1", changes: [], movements: [] },
+    { table_name: "lines", id: "1", changes: [], movements: [] },
+    { table_name: "lines", id: "2", changes: [], movements: [] },
+    { table_name: "discounts", id: "1", changes: [], movements: [] },
   ] });
   assert.deepEqual(Array.from(counts), [["invoices", 1], ["lines", 2], ["discounts", 1]]);
+});
+
+test("posting review shows the direction, exact decimals and currency", () => {
+  assert.equal(movementDelta({ Decimal: "100" }), "+100");
+  assert.equal(movementDelta({ Decimal: "-9007199254740993.0001" }), "-9007199254740993.0001");
+  assert.equal(movementDelta({ Money: { amount: "-12.50", currency: "EUR" } }), "-12.50 EUR");
+  assert.equal(movementDelta({ Money: { amount: "20.000", currency: "KWD" } }), "+20.000 KWD");
 });
