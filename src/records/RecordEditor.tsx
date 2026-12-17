@@ -3171,6 +3171,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const lifecycleMenu = !viewingSavedVersion && !filterEntry && <RecordLifecycle
     key={JSON.stringify([profile, table, actionId])} profile={profile} table={table} id={actionId}
     status={lifecycle?.row} statusError={lifecycle?.error}
+    canCorrect={viewMode !== "grid" && !!form?.quantityLedgerFields.size && recordAccess.canUpdate}
     canUpdate={permissions.canUpdate} disabled={busy || dirty || gridDirty || (!!recordId && editing)}
     onBusy={saving => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
     onOpen={id => { ws.openExactRecord(profile, table, id); }}

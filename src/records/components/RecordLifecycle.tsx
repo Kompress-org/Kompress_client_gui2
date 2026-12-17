@@ -8,6 +8,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
+import { LedgerCorrectionDialog } from "./LedgerCorrectionDialog";
 import { availableActions, restricted, type RecordAction, type RecordStatus } from "@/records/lib/lifecycle";
 
 type Retired = { id: string; revision: string; at: string; label: string[]; sealed: boolean };
@@ -51,14 +52,15 @@ export function statusLabel(row: RecordStatus) {
   return tr("row-editable");
 }
 
-export function RecordLifecycle({ profile, table, id, status, statusError, disabled, canUpdate, onBusy, onChange, onOpen }: {
+export function RecordLifecycle({ profile, table, id, status, statusError, disabled, canUpdate, canCorrect, onBusy, onChange, onOpen }: {
   profile: string; table: string; id: string; status?: RecordStatus; statusError?: string;
-  disabled: boolean; canUpdate: boolean; onBusy: (busy: boolean) => void;
+  disabled: boolean; canUpdate: boolean; canCorrect: boolean; onBusy: (busy: boolean) => void;
   onChange: (id?: string) => Promise<void>; onOpen: (id: string) => void;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const [choice, setChoice] = useState<Choice>();
   const [reason, setReason] = useState("");
+  const [correcting, setCorrecting] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [rows, setRows] = useState<Retired[]>([]);
   const [more, setMore] = useState(false);
@@ -117,12 +119,16 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
         {status && actions.map(action => <DropdownMenuItem key={action} onSelect={() => review({ id, revision: status.revision, action })}>
           {actionName(action)}
         </DropdownMenuItem>)}
+        {canCorrect && canUpdate && status?.dynamic && !restricted(status) && id &&
+          <DropdownMenuItem onSelect={() => setCorrecting(true)}>{tr("correction-move")}</DropdownMenuItem>}
         {actions.length > 0 && <DropdownMenuSeparator />}
         <DropdownMenuItem onSelect={() => { setRows([]); setMore(false); setBrowsing(true); void list(); }}>
           <ArchiveRestore />{tr("row-browse-retired")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    {correcting && <LedgerCorrectionDialog profile={profile} table={table} id={id} onBusy={onBusy}
+      onClose={() => setCorrecting(false)} onChange={onChange} />}
     <Dialog open={browsing || !!choice} onOpenChange={open => {
       if (!open && !running.current) { setBrowsing(false); setChoice(undefined); }
     }}>

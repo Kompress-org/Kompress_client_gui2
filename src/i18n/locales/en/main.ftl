@@ -5936,3 +5936,18 @@ row-history-confirm = Restore as new version
 row-history-restored = Restored as a new version.
 
 row-status-stale = This record changed. Reload it to use record actions.
+
+correction-move = Move ledger records
+correction-review = Review move
+correction-help = Select the records to move from this card. Include related sales explicitly. Nothing moves until you confirm.
+correction-destination = Choose destination
+correction-same = Choose a different destination.
+correction-selected = Selected records · { $count } of { $limit }
+correction-empty = No eligible postings on this page.
+correction-next = Next records
+correction-consequence = The selected records will change links together. Review the final balances, copied values and recalculations below. Earlier ledger entries stay in history.
+correction-blocked = This move would leave a balance below zero. Change your selection or resolve the shortage before moving these records.
+correction-negative = Below zero
+correction-edit = Edit selection
+correction-confirm = Move selected records ({ $count })
+correction-saved = Moved the selected records together.

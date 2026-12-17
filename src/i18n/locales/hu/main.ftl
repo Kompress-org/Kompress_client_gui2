@@ -5635,3 +5635,18 @@ row-history-confirm = Visszaállítás új verzióként
 row-history-restored = Visszaállítás új verzióként megtörtént.
 
 row-status-stale = A rekord megváltozott. A műveletek használatához töltse be újra.
+
+correction-move = Mozgások áthelyezése
+correction-review = Áthelyezés ellenőrzése
+correction-help = Válassza ki az erről a kartonról áthelyezendő rekordokat. A kapcsolódó kiadásokat külön jelölje ki. A művelethez megerősítés szükséges.
+correction-destination = Cél kiválasztása
+correction-same = Válasszon másik célt.
+correction-selected = Kijelölt rekordok · { $count } / { $limit }
+correction-empty = Ezen az oldalon nincs áthelyezhető mozgás.
+correction-next = Következő rekordok
+correction-consequence = A kijelölt rekordok hivatkozásai együtt változnak. Ellenőrizze a végső egyenlegeket, a másolt értékeket és az újraszámított adatokat. A korábbi mozgások megmaradnak az előzményekben.
+correction-blocked = Az egyenleg negatív lenne. Az áthelyezés előtt módosítsa a kijelölést vagy rendezze a hiányt.
+correction-negative = Negatív
+correction-edit = Kijelölés módosítása
+correction-confirm = Kijelölt rekordok áthelyezése ({ $count })
+correction-saved = A kijelölt rekordok áthelyezése megtörtént.

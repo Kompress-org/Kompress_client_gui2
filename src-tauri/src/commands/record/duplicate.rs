@@ -22,24 +22,32 @@ pub struct Approval {
     operation: SaveOperation,
 }
 
-fn duplicate_response(response: wire::RecordDuplicateResponse) -> Value {
-    let rows = response.rows.into_iter().map(|row| json!({
+pub(super) fn movement_json(movement: wire::DuplicateMovement) -> Value {
+    json!({
+        "table_name": movement.table_name,
+        "column": movement.column,
+        "target_id": movement.target_id.map(|id| id.to_string()),
+        "value": movement.value.and_then(|cell| cell.kind),
+        "effective_on": movement.effective_on,
+    })
+}
+
+pub(super) fn changes_json(rows: Vec<wire::DuplicateSourceRow>) -> Vec<Value> {
+    rows.into_iter().map(|row| json!({
         "table_name": row.table_name,
         "id": row.id.to_string(),
-        "movements": row.movements.into_iter().map(|movement| json!({
-            "table_name": movement.table_name,
-            "column": movement.column,
-            "target_id": movement.target_id.map(|id| id.to_string()),
-            "value": movement.value.and_then(|cell| cell.kind),
-            "effective_on": movement.effective_on,
-        })).collect::<Vec<_>>(),
+        "movements": row.movements.into_iter().map(movement_json).collect::<Vec<_>>(),
         "changes": row.changes.into_iter().map(|change| json!({
             "column": change.column,
             "field_type": change.field_type,
             "before": change.before,
             "after": change.after,
         })).collect::<Vec<_>>(),
-    })).collect::<Vec<_>>();
+    })).collect::<Vec<_>>()
+}
+
+fn duplicate_response(response: wire::RecordDuplicateResponse) -> Value {
+    let rows = changes_json(response.rows);
     json!({
         "preview_token": response.preview_token,
         "rows": rows,

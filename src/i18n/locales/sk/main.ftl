@@ -5958,3 +5958,18 @@ row-history-confirm = Obnoviť ako novú verziu
 row-history-restored = Obnovené ako nová verzia.
 
 row-status-stale = Záznam sa zmenil. Ak chcete použiť akcie záznamu, znova ho načítajte.
+
+correction-move = Presunúť záznamy pohybov
+correction-review = Skontrolovať presun
+correction-help = Vyberte záznamy, ktoré chcete presunúť z tejto karty. Súvisiace výdaje vyberte osobitne. Presun prebehne až po potvrdení.
+correction-destination = Vybrať cieľ
+correction-same = Vyberte iný cieľ.
+correction-selected = Vybrané záznamy · { $count } z { $limit }
+correction-empty = Na tejto stránke nie sú žiadne vhodné pohyby.
+correction-next = Ďalšie záznamy
+correction-consequence = Odkazy vybraných záznamov sa zmenia naraz. Skontrolujte konečné zostatky, skopírované hodnoty a prepočty. Pôvodné pohyby zostanú v histórii.
+correction-blocked = Zostatok by bol záporný. Pred presunom zmeňte výber alebo vyriešte chýbajúce množstvo.
+correction-negative = Pod nulou
+correction-edit = Upraviť výber
+correction-confirm = Presunúť vybrané záznamy ({ $count })
+correction-saved = Vybrané záznamy sa presunuli spoločne.
