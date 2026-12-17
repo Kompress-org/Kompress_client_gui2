@@ -5575,4 +5575,9 @@ row-lock-detail = A rekord és a hozzá tartozó rekordok zárolása. A LOOKUP �
 row-retire-detail = A rekord elrejtése böngészéskor és új kiválasztáskor. A hozzá tartozó rekordok védettek lesznek, a meglévő hivatkozások érvényesek maradnak.
 row-reason = Indok (nem kötelező)
 
+row-no-delete = Nem törölhető a következő rekord: { $table } #{ $id }
+row-delete-first = Előbb helyezze át vagy törölje a hozzá tartozó rekordokat. Kezdje a lista első csoportjával.
+row-open-blockers = Függő rekordok megtekintése
+row-delete-restricted = Néhány függő rekordhoz nincs hozzáférése. Forduljon a rendszergazdához.
+
 row-status-stale = A rekord megváltozott. A műveletek használatához töltse be újra.

@@ -1,3 +1,4 @@
+import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/components/RecordLifecycle";
 import { restricted } from "@/records/lib/lifecycle";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
@@ -365,6 +366,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const [accountingTable, setAccountingTable] = useState<AccountingTable | undefined>(initial.metadata?.accountingTable);
   const [accountingPeriodState, setAccountingPeriodState] = useState<ProfilePeriodState | null>(null);
   const accountingPeriod = accountingPeriodState?.kind === "configured" ? accountingPeriodState.period : undefined;
+  const [blockers, setBlockers] = useState<{ id: string; data: Awaited<ReturnType<typeof deletionBlockers>> }>();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
@@ -2720,6 +2722,19 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     }
   }
 
+  async function reviewDelete() {
+    if (!recordId || busy || editing || dirty || mutationGuard || !recordAccess.canDelete) return;
+    const generation = loadGenerationRef.current;
+    setBusy(true);
+    try {
+      const data = await deletionBlockers(profile, table, recordId);
+      if (generation !== loadGenerationRef.current || recordId !== formRef.current?.id) return;
+      if (data.restricted || data.groups.length) setBlockers({ id: recordId, data });
+      else setConfirmDelete(true);
+    } catch (cause) { setError(translateError(cause)); }
+    finally { setBusy(false); }
+  }
+
   async function handleDelete() {
     if (!recordId) return;
     if (!recordAccess.canDelete) { setConfirmDelete(false); setError(tr("record-permission-delete-required")); return; }
@@ -3020,7 +3035,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       onLast: () => void jumpToEdge("last"),
       onMoveField: moveFieldEditor,
       onTogglePanel: togglePanel,
-      onDelete: () => setConfirmDelete(true),
+      onDelete: () => void reviewDelete(),
     },
   });
   const restoreCommand = commands.find(command => command.id === "restoreLookups");
@@ -3422,6 +3437,9 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       />
 
       {lookupDialog}
+      {isActive && blockers && blockers.id === recordId && !viewingSavedVersion &&
+        <DeletionReview profile={profile} table={table} id={recordId} initial={blockers.data}
+          onClose={() => setBlockers(undefined)} onOpen={(child, id) => { ws.openExactRecord(profile, child, id); }} />}
       {form.id && form.lookupsSuspended && !viewingSavedVersion && !filterEntry && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-muted/50 px-4 py-1 text-sm">
           <span>{tr("record-lookup-paused")}</span>

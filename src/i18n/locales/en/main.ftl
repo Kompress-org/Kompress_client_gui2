@@ -5876,4 +5876,9 @@ row-lock-detail = Lock this record and its owned records. Their LOOKUP values wi
 row-retire-detail = Hide this record from normal browsing and new selections. Owned records are protected and existing references remain valid.
 row-reason = Reason (optional)
 
+row-no-delete = Cannot delete { $table } #{ $id }
+row-delete-first = Move or delete the owned records first. Start with the first group below.
+row-open-blockers = View dependent records
+row-delete-restricted = Some dependent records are hidden by your permissions. Contact their administrator.
+
 row-status-stale = This record changed. Reload it to use record actions.

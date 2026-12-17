@@ -5898,4 +5898,9 @@ row-lock-detail = Zamknúť záznam aj jeho podriadené záznamy. Hodnoty LOOKUP
 row-retire-detail = Skryť záznam v bežnom prehľade a pri novom výbere. Podriadené záznamy budú chránené a existujúce odkazy ostanú platné.
 row-reason = Dôvod (nepovinný)
 
+row-no-delete = Nemožno odstrániť { $table } #{ $id }
+row-delete-first = Najprv presuňte alebo odstráňte podriadené záznamy. Začnite prvou skupinou v zozname.
+row-open-blockers = Zobraziť závislé záznamy
+row-delete-restricted = Na niektoré závislé záznamy nemáte oprávnenie. Obráťte sa na správcu.
+
 row-status-stale = Záznam sa zmenil. Ak chcete použiť akcie záznamu, znova ho načítajte.

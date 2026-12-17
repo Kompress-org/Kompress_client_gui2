@@ -85,3 +85,23 @@ pub async fn change_record_status(
     }.map_err(command_error)?;
     Ok(())
 }
+
+#[tauri::command]
+pub async fn list_deletion_blockers(
+    state: State<'_, AppState>, profile: String, table: String, id: String,
+    child: Option<String>, after: Option<String>,
+) -> Result<Value, String> {
+    let client = connection(&state)?;
+    let args = wire::DeletionBlockersRequest {
+        profile_name: profile, table_name: table, id: parse_record_id(&id)?,
+        child_table: child, after_id: after.as_deref().map(parse_record_id).transpose()?.unwrap_or(0),
+    };
+    let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
+    let result = TablesDataClient::new(client.channel.clone()).list_deletion_blockers(request)
+        .await.map_err(command_error)?.into_inner();
+    let groups = result.groups.into_iter().map(|group| json!({
+        "table": group.table_name, "count": group.count, "more": group.has_more,
+        "ids": group.ids.iter().map(i64::to_string).collect::<Vec<_>>(),
+    })).collect::<Vec<_>>();
+    Ok(json!({ "groups": groups, "restricted": result.restricted }))
+}
