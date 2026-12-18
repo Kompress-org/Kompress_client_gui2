@@ -634,7 +634,6 @@ pub async fn create_record(
 pub struct OwnerMoveGuard {
     destination_id: String,
     destination_revision: String,
-    expected_values: std::collections::HashMap<String, String>,
     preview_token: Option<String>,
 }
 
@@ -664,7 +663,7 @@ pub async fn update_record(
         Ok(common::proto::kompress::tables_data::OwnerMoveReview {
             destination_id: parse_record_id(&guard.destination_id)?,
             destination_revision: parse_record_id(&guard.destination_revision)?,
-            expected_values: guard.expected_values,
+            expected_values: Default::default(),
             preview_token: guard.preview_token.unwrap_or_default(),
         })
     }).transpose()?;

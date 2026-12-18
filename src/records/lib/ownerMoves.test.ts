@@ -74,5 +74,6 @@ test("only confirmation carries the server preview token for the selected destin
   assert.equal(guard.destinationId, destination);
   assert.equal(guard.destinationRevision, "20");
   assert.equal(guard.previewToken, "reviewed-balances");
+  assert.equal(Object.hasOwn(guard, "expectedValues"), false, "only the server computes the move's values");
   assert.equal(moveGuard(), null);
 });

@@ -28,7 +28,7 @@ export type MoveReader = {
 };
 
 export type OwnerMoveGuard = {
-  destinationId: string; destinationRevision: string; expectedValues: Record<string, string>; previewToken: string | null;
+  destinationId: string; destinationRevision: string; previewToken: string | null;
 };
 
 export type OwnerMove = {
@@ -88,7 +88,7 @@ export async function planOwnerMoves(
 
 export function moveGuard(move?: OwnerMove, previewToken: string | null = null): OwnerMoveGuard | null {
   return move ? {
-    destinationId: move.newId, destinationRevision: move.newRevision, expectedValues: {}, previewToken,
+    destinationId: move.newId, destinationRevision: move.newRevision, previewToken,
   } : null;
 }
 
