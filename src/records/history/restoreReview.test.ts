@@ -57,6 +57,18 @@ const removed: RestoreConflict = {
   },
 };
 
+test("a standalone posting input needs explicit review even when the ordinary fields can be restored", () => {
+  const count = { ...removed.saved, name: "Count", fieldType: "integer" as const };
+  const quantity: RestoreConflict = {
+    ...removed, kind: "ledger_input", saved: { ...count, value: { Integer: "100" } },
+    current: { ...count, value: { Integer: "90" } },
+  };
+  const row = { ...preview, items: [], changes: [change], conflicts: [quantity] };
+  assert.equal(canRestore(row, false), false);
+  assert.deepEqual(restoreDecisions(row, new Set([quantity.keep])), [quantity.keep]);
+  assert.equal(canRestore({ ...row, conflicts: [{ ...quantity, resolved: true }] }, false), true);
+});
+
 test("a parent conflict requires a new server preview after choosing to skip the field", () => {
   const blocked = { ...preview, changes: [change], conflicts: [removed], items: [] };
   assert.equal(canRestore(blocked, false), false);

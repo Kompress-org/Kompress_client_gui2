@@ -12,7 +12,7 @@ export type RestoreConflict = {
   saved: TimelineField;
 } & (
   | { kind: "removed"; current: null }
-  | { kind: "definition_changed" | "currency_changed"; current: TimelineField }
+  | { kind: "definition_changed" | "currency_changed" | "ledger_input"; current: TimelineField }
 );
 
 export type RestoreCopy = {

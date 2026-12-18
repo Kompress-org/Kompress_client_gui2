@@ -5976,6 +5976,7 @@ row-history-resolve-fields = These saved values cannot be restored. Choose what 
 row-history-definition-changed = The field definition has changed.
 row-history-currency-changed = The currency has changed.
 row-history-saved-value = Saved value
+row-history-ledger-input = This field affects a ledger. Keep its current value here and make any correction separately.
 row-history-keep-current = Keep the current value
 row-history-skip-removed = Skip this removed field
 row-history-review-changes = Review changes

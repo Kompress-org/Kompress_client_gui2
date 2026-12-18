@@ -5998,6 +5998,7 @@ row-history-resolve-fields = Tieto uložené hodnoty sa nedajú obnoviť. Vybert
 row-history-definition-changed = Definícia poľa sa zmenila.
 row-history-currency-changed = Mena sa zmenila.
 row-history-saved-value = Uložená hodnota
+row-history-ledger-input = Toto pole ovplyvňuje pohyb v evidencii. Ponechajte aktuálnu hodnotu a prípadnú opravu vykonajte samostatne.
 row-history-keep-current = Ponechať aktuálnu hodnotu
 row-history-skip-removed = Vynechať toto odstránené pole
 row-history-review-changes = Skontrolovať zmeny

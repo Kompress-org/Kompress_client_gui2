@@ -51,6 +51,7 @@ function Conflicts({ conflicts, selected, busy, onSelect }: {
           {current && saved.name !== current.name && <> · {tr("row-history-now")} {current.name}</>}
         </p>
         <p>{kind === "removed" ? tr("row-history-removed")
+          : kind === "ledger_input" ? tr("row-history-ledger-input")
           : kind === "currency_changed" ? tr("row-history-currency-changed") : tr("row-history-definition-changed")}</p>
         <div className="grid grid-cols-2 gap-3 whitespace-pre-wrap">
           <div>

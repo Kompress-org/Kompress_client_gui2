@@ -5675,6 +5675,7 @@ row-history-resolve-fields = Ezek a mentett értékek nem állíthatók vissza. 
 row-history-definition-changed = A mező meghatározása megváltozott.
 row-history-currency-changed = A pénznem megváltozott.
 row-history-saved-value = Mentett érték
+row-history-ledger-input = Ez a mező egy mozgást érint. Tartsa meg a jelenlegi értéket, és a szükséges javítást végezze el külön.
 row-history-keep-current = A jelenlegi érték megtartása
 row-history-skip-removed = A törölt mező kihagyása
 row-history-review-changes = Változások áttekintése
