@@ -5846,6 +5846,8 @@ interactions-default-dialog-title = Please confirm before saving
 interactions-default-proceed-label = Save anyway
 
 # Record Data Menu
+data-menu-sync-paused = Live updates paused. Values may be out of date.
+data-menu-sync-conflict = Another device changed DataMenu for { $table }. Its layout was loaded.
 data-menu-title = DataMenu
 data-menu-pinned = Pinned fields
 data-menu-from = Pin fields from { $table }

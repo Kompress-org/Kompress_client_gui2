@@ -175,3 +175,52 @@ test("mixed blueprint fields keep their order and new defaults remain visible al
   const layout = dataMenuLayout(uiHelper, { order: [stockPin], hidden: [datePin] }, () => {});
   assert.deepEqual(layout.pins, [stockPin, own]);
 });
+
+test("Tovar refreshes stock without touching the negotiated JNC or following a projected product link", () => {
+  const { liveTargets, liveMenuView, targetKey } = loadSource("records/lib/liveDataMenu") as typeof import("./liveDataMenu.ts");
+  const form = createEmptyFormState("sklad", "Tovar", [
+    ...tovarForm().fields,
+    field("JNC", { linkedValue: { linkColumn: "C.Karty", sourceColumn: "Nakupna_cena", mode: 1, overridable: true } }),
+    field("Product", { isLink: true, linkMode: 0, linkTargetTable: "Products",
+      linkedValue: { linkColumn: "C.Karty", sourceColumn: "Product", mode: 1 } }),
+  ]);
+  const id = "9223372036854775807";
+  form.values = ["Draft", id, "130", "7"];
+  form.baselineValues = ["Saved", id, "150", "7"];
+  form.scriptOverrides = { JNC: { expected: "150", actual: "130", savedCopy: "150" } };
+  const targets = liveTargets(form, [stockPin], true);
+  assert.deepEqual(targets, [{ column: "C.Karty", table: "Skladova_karta", id }]);
+  const updates = new Map([[targetKey(targets[0]), { Pocet_MJ: "38", Nakupna_cena: "200" }]]);
+  const view = liveMenuView(form, targets, updates);
+  assert.equal(view.hydratedLinkData?.["C.Karty"].data.Pocet_MJ, "38");
+  assert.equal(view.values[2], "130");
+  assert.equal(view.baselineValues[2], "150");
+  assert.equal(view.scriptOverrides?.JNC.savedCopy, "150");
+  form.lookupsSuspended = true;
+  assert.equal(liveMenuView(form, targets, updates), form);
+});
+
+test("live stock changes update only the menu and never leak into a different card or a frozen record", () => {
+  const { liveTargets, liveMenuView, targetKey } = loadSource("records/lib/liveDataMenu") as typeof import("./liveDataMenu.ts");
+  const form = tovarForm();
+  setFieldValue(form, 0, "Draft", true);
+  setFieldValue(form, 1, "12", true);
+  applyHydratedLinkResponse(form, 1, "12", { data: { Pocet_MJ: "48" } });
+  const targets = liveTargets(form, [stockPin, datePin], false);
+  assert.equal(targets.length, 1);
+  const updates = new Map([[targetKey(targets[0]), { Pocet_MJ: "38" }]]);
+  const snapshot = (view: FormStateShape) => linkedRowSnapshot(view, form.fields[1], formatter);
+  const stock = (view: FormStateShape) => snapshot(view)?.columns.find(col => col.column === "Pocet_MJ")?.value;
+  const original = JSON.stringify(form);
+  assert.equal(stock(liveMenuView(form, targets, updates)), "38");
+  assert.equal(stock(form), "48");
+  assert.equal(JSON.stringify(form), original);
+  assert.equal(snapshot(liveMenuView(form, targets, new Map([[targetKey(targets[0]), null]])))?.status, "unavailable");
+  setFieldValue(form, 1, "13", true);
+  assert.equal(stock(liveMenuView(form, liveTargets(form, [stockPin], false), updates)), undefined);
+  form.lookupsSuspended = true;
+  assert.deepEqual(liveTargets(form, [stockPin], false), []);
+  form.lookupsSuspended = false;
+  form.fields[1].linkMode = 1;
+  assert.deepEqual(liveTargets(form, [stockPin], false), []);
+});

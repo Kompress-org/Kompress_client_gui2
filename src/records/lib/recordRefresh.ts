@@ -1,3 +1,26 @@
+import type { RecordId } from "./openExactRecord.ts";
+
+export type RecordInvalidation = { kind: "row"; table: string; id: RecordId } | { kind: "table"; table: string };
+export type PendingRows = Map<string, Set<RecordId> | "all">;
+/** A reconnect invalidates the entire profile. A table event supersedes any individual rows. */
+export type RowChanges = ReadonlyMap<string, ReadonlySet<RecordId> | "all"> | null;
+
+export function addRecordChange(rows: PendingRows, event: RecordInvalidation) {
+  if (event.kind === "table") {
+    rows.set(event.table, "all");
+    return;
+  }
+  const ids = rows.get(event.table);
+  if (!ids) rows.set(event.table, new Set([event.id]));
+  else if (ids !== "all") ids.add(event.id);
+}
+
+export function affectsRecord(rows: RowChanges, table: string, id: RecordId): boolean {
+  if (!rows) return true;
+  const ids = rows.get(table);
+  return ids === "all" || !!ids?.has(id);
+}
+
 /** What the form is doing when saved rows change in another buffer. */
 export type RecordRefreshState = {
   /** The form is shown (not the grid) in the active buffer. */

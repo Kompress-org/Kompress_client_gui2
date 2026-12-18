@@ -5869,6 +5869,8 @@ interactions-default-dialog-title = Potvrďte uložení záznamu
 interactions-default-proceed-label = Přesto uložit
 
 # Record Data Menu
+data-menu-sync-paused = Aktualizace jsou pozastavené. Hodnoty mohou být zastaralé.
+data-menu-sync-conflict = Jiné zařízení změnilo DataMenu pro { $table }. Načetlo se jeho rozložení.
 data-menu-title = Datové menu
 data-menu-pinned = Připnutá pole
 data-menu-from = Připnout pole z tabulky { $table }

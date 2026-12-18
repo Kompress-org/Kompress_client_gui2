@@ -5545,6 +5545,8 @@ interactions-default-dialog-title = Erősítse meg a rekord mentését
 interactions-default-proceed-label = Mentés mégis
 
 # Record Data Menu
+data-menu-sync-paused = Az élő frissítés szünetel. Az értékek elavultak lehetnek.
+data-menu-sync-conflict = Egy másik eszköz módosította a(z) { $table } tábla DataMenu beállításait. Az új elrendezés betöltődött.
 data-menu-title = Adatmenü
 data-menu-pinned = Kitűzött mezők
 data-menu-from = Mezők kitűzése a(z) { $table } táblából
