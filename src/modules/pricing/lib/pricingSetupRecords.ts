@@ -1,3 +1,4 @@
+import { requireRowRevision, type RowRevision } from "@/records/lib/rowRevision";
 import { recordsApi } from "@/records/api";
 import { pricingApi } from "@/modules/pricing/api";
 import type { CreatedPricingTables, PricingCatalogTable, PricingTable } from "@/modules/pricing/lib/pricing";
@@ -8,11 +9,10 @@ const LISTS = "price_lists";
 const POLICIES = "price_rules";
 const BINDINGS = "price_links";
 
-async function revisionOf(profile: string, table: string, id: string): Promise<number> {
+async function revisionOf(profile: string, table: string, id: string): Promise<RowRevision> {
   const response = await recordsApi.getRecord(profile, table, id);
   const row = response?.row ?? response;
-  const revision = Number((row?.data ?? response?.data ?? {}).row_revision);
-  if (!Number.isInteger(revision) || revision < 1) throw new Error(`Record ${table}/${id} has no revision`);
+  const revision = requireRowRevision((row?.data ?? response?.data ?? {}).row_revision);
   return revision;
 }
 

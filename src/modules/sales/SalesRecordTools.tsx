@@ -1,3 +1,4 @@
+import type { RowRevision } from "@/records/lib/rowRevision";
 import { useEffect, useRef, useState } from "react";
 import { salesApi } from "@/modules/sales/api";
 import { recordsApi } from "@/records/api";
@@ -28,8 +29,8 @@ function RecordWorkflow({ form, disabled, onBusyChange, onReload }: {
   const modules = useModuleConfiguration(moduleScope(form.profileName));
   const enabled = !!modules.configuration?.effective_modules.includes("sales");
   const [setup, setSetup] = useState<Setup | null>(null); const [error, setError] = useState("");
-  const [action, setAction] = useState<{ state: SaleState; revision: number; affectedProfiles: string[] } | null>(null); const [busy, setBusy] = useState(false);
-  const [committedRevision, setCommittedRevision] = useState<number | null>(null);
+  const [action, setAction] = useState<{ state: SaleState; revision: RowRevision; affectedProfiles: string[] } | null>(null); const [busy, setBusy] = useState(false);
+  const [committedRevision, setCommittedRevision] = useState<RowRevision | null>(null);
   const alive = useRef(true); const running = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {

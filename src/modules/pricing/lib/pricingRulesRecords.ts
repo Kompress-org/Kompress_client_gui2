@@ -1,14 +1,14 @@
+import { requireRowRevision, type RowRevision } from "@/records/lib/rowRevision";
 import { recordsApi } from "@/records/api";
 import { bindingSave, linkId, policySave, type PricingRules } from "@/modules/pricing/lib/pricingRules";
 
 const BINDINGS = "price_links";
 const POLICIES = "price_rules";
 
-async function load(profile: string, table: string, id: string): Promise<{ data: Record<string, unknown>; revision: number }> {
+async function load(profile: string, table: string, id: string): Promise<{ data: Record<string, unknown>; revision: RowRevision }> {
   const response = await recordsApi.getRecord(profile, table, id);
   const data = ((response?.row ?? response)?.data ?? response?.data ?? {}) as Record<string, unknown>;
-  const revision = Number(data.row_revision);
-  if (!Number.isInteger(revision) || revision < 1) throw new Error(`Record ${table}/${id} has no revision`);
+  const revision = requireRowRevision(data.row_revision);
   return { data, revision };
 }
 

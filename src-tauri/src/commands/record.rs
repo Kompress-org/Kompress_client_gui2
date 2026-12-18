@@ -108,6 +108,9 @@ fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::
     } else {
         &mut value
     };
+    if let Some(revision) = row.get("row_revision").and_then(serde_json::Value::as_i64) {
+        row["row_revision"] = revision.to_string().into();
+    }
     if let Some(records) = row
         .get_mut("module_records")
         .and_then(serde_json::Value::as_array_mut)
@@ -751,7 +754,6 @@ pub async fn update_record(
     };
     let mut result = record_response_json(&response)?;
     result["updated_id"] = response.updated_id.to_string().into();
-    result["row_revision"] = response.row_revision.to_string().into();
     Ok(result)
 }
 
@@ -785,9 +787,10 @@ pub async fn delete_record(
     profile_name: String,
     table_name: String,
     record_id: String,
-    expected_revision: i64,
+    expected_revision: String,
 ) -> Result<serde_json::Value, String> {
     let record_id = parse_record_id(&record_id)?;
+    let expected_revision = parse_record_id(&expected_revision)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -966,6 +969,20 @@ fn json_to_string_map(
 #[cfg(test)]
 mod tests {
     use super::{ERROR_REASON_METADATA_KEY, ROW_STALE_REASON, record_command_error};
+
+    #[test]
+    fn record_writes_keep_full_width_revisions_on_the_bridge() {
+        use common::proto::kompress::tables_data::{PostTableDataResponse, PutTableDataResponse};
+        let created = super::json_with_string_field(PostTableDataResponse {
+            inserted_id: i64::MAX, row_revision: i64::MAX - 1, ..Default::default()
+        }, "inserted_id").unwrap();
+        assert_eq!(created["row_revision"], (i64::MAX - 1).to_string());
+        assert_eq!(created["inserted_id"], i64::MAX.to_string());
+        let updated = super::record_response_json(PutTableDataResponse {
+            row_revision: i64::MAX, ..Default::default()
+        }).unwrap();
+        assert_eq!(updated["row_revision"], i64::MAX.to_string());
+    }
 
     #[test]
     fn link_selections_are_separate_from_scalar_record_fields() {

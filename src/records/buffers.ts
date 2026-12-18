@@ -1,3 +1,4 @@
+import type { RowRevision } from "@/records/lib/rowRevision";
 import type { ScriptOverrideState } from "@/records/lib/computedScripts";
 import { invoke } from "@tauri-apps/api/core";
 import type { RowKey } from "@/records/lib/rowKey";
@@ -9,7 +10,7 @@ export type RowDraft = {
   scriptOverrides?: ScriptOverrideState;
   values: Record<string, string>;
   baselineValues: Record<string, string>;
-  rowRevision: number;
+  rowRevision: RowRevision;
   stickyValues: Record<string, string>;
   lastRowValues: Record<string, string>;
   companyQueries: Record<string, string>;

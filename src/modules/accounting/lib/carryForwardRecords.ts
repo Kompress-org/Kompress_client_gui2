@@ -1,3 +1,4 @@
+import { requireRowRevision } from "@/records/lib/rowRevision";
 import { invoke } from "@tauri-apps/api/core";
 import { recordsApi } from "@/records/api";
 import { CARRY_FORWARD_CONDITIONS, CARRY_FORWARD_LINES } from "@/modules/accounting/lib/accounting";
@@ -25,7 +26,7 @@ async function loadTable(profile: string, table: string): Promise<Loaded[]> {
 export async function loadCarryLines(profile: string): Promise<CarryLine[]> {
   const [lineRows, conditionRows] = await Promise.all([loadTable(profile, CARRY_FORWARD_LINES), loadTable(profile, CARRY_FORWARD_CONDITIONS)]);
   const conditions: CarryConditionRow[] = conditionRows.map(({ data }) => ({
-    id: data.id, revision: Number(data.row_revision || 0), lineId: data.line_id,
+    id: data.id, revision: requireRowRevision(data.row_revision), lineId: data.line_id,
     attribute: data.attribute.trim(), operator: data.operator.trim(), value: data.value,
   }));
   return lineRows.map(({ data, response }) => {
@@ -33,7 +34,7 @@ export async function loadCarryLines(profile: string): Promise<CarryLine[]> {
     const target = links.target_account;
     const counter = links.counter_account;
     const row: CarryLineRow = {
-      id: data.id, revision: Number(data.row_revision || 0), transferId: data.transfer_id, label: data.label,
+      id: data.id, revision: requireRowRevision(data.row_revision), transferId: data.transfer_id, label: data.label,
       kind: data.kind.trim(), groupBy: data.group_by.trim(), take: data.take.trim(), takeAmount: data.take_amount, takeQuantity: data.take_quantity,
       whenSign: data.when_sign.trim(), targetMode: data.target_mode.trim(), targetAccountId: data.target_account,
       counterAccountId: data.counter_account, counterNumber: data.counter_account ? text(counter?.saved?.row_display_values?.[0]).trim() : "",

@@ -27,13 +27,13 @@ test("maps absent and invalid journal metadata to not posted", () => {
 });
 
 test("preview eligibility requires a clean committed exact current row", () => {
-  const identity = { profile: "p", table: "t", recordId: "9", rowRevision: 3, journalId: "8" };
-  const current = { profile: "p", table: "t", recordId: "9", rowRevision: 3 };
+  const identity = { profile: "p", table: "t", recordId: "9", rowRevision: "9007199254740992" as const, journalId: "8" };
+  const current = { profile: "p", table: "t", recordId: "9", rowRevision: "9007199254740992" as const };
   assert.equal(canPreviewJournal(identity, current, false, false), true);
   assert.equal(canPreviewJournal(identity, current, true, false), false);
   assert.equal(canPreviewJournal(identity, current, false, true), false);
   assert.equal(canPreviewJournal(identity, { ...current, recordId: "10" }, false, false), false);
-  assert.notEqual(recordLedgerKey(current), recordLedgerKey({ ...current, rowRevision: 4 }));
+  assert.notEqual(recordLedgerKey(current), recordLedgerKey({ ...current, rowRevision: "9007199254740993" }));
 });
 
 test("preserves the journal period reference and its display range", () => {

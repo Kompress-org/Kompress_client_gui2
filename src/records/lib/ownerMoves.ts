@@ -1,3 +1,4 @@
+import type { RowRevision } from "@/records/lib/rowRevision";
 import { restricted, type RecordStatus } from "./lifecycle.ts";
 import { normalizeRecordId } from "./openExactRecord.ts";
 import type { LedgerTargetChange, ValueChange } from "./recordCell.ts";
@@ -5,7 +6,7 @@ import type { FieldDefinition } from "./state.ts";
 
 export type MoveInput = {
   id: string;
-  revision: string | number;
+  revision: RowRevision;
   baseline: Record<string, string>;
   data: Record<string, unknown>;
 };

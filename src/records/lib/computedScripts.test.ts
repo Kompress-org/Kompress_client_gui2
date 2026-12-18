@@ -23,7 +23,7 @@ function form(amount = "1"): FormStateShape {
     isLink: key === "customer", isComputed: key === "total",
   }));
   return {
-    profileName: "finance", ownerProfile: "finance", tableName: "invoice", id: "42", rowRevision: 3,
+    profileName: "finance", ownerProfile: "finance", tableName: "invoice", id: "42", rowRevision: "3",
     fields, values: [amount, "", "9223372036854775807", "2026-10-15T09:30:00+02:00"], baselineValues: ["1", "2", "7", ""],
     hasUnsavedChanges: true, isGlobal: false, totalCount: 1, currentPosition: 1, activeFilter: null,
     stickyValues: {}, lastRowValues: {}, linkDisplayMap: {},
@@ -147,7 +147,7 @@ test("results apply atomically to computed fields without replacing the baseline
 
 test("navigation, row reloads and newer inputs reject old results", () => {
   const input = scriptPreviewInput(form(), scripts, "editor")!;
-  for (const next of [form("2"), { ...form(), id: "43" }, { ...form(), rowRevision: 4 }]) {
+  for (const next of [form("2"), { ...form(), id: "43" }, { ...form(), rowRevision: "4" as const }]) {
     assert.equal(applyScriptPreview(next, scripts, "editor", input, { total: "2" }), next);
   }
   const reloaded = form();

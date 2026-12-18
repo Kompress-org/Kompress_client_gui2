@@ -1,3 +1,4 @@
+import type { RowRevision } from "@/records/lib/rowRevision";
 import type { Money } from "../../shared/utils/money.ts";
 import type { ValueChange } from "./recordCell.ts";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
@@ -5,7 +6,7 @@ import type { FieldDefinition, FormStateShape } from "./state.ts";
 
 export type DuplicateSource = {
   id: string;
-  revision: string;
+  revision: RowRevision;
   inheritedInstants?: Record<string, string>;
   inheritedScriptOverrides?: Record<string, string>;
 };
@@ -196,7 +197,7 @@ export function duplicateRecordForm(source: FormStateShape, includeOwned = true)
   const next: FormStateShape = {
     ...source,
     id: "",
-    rowRevision: 0,
+    rowRevision: "0",
     lookupsSuspended: false,
     currentPosition: source.totalCount > 0 ? source.totalCount + 1 : 1,
     values,
@@ -209,7 +210,7 @@ export function duplicateRecordForm(source: FormStateShape, includeOwned = true)
     hydratedLinkData: source.lookupsSuspended ? undefined : source.hydratedLinkData,
     createOperation: undefined,
     duplicateSource: includeOwned ? {
-      id: source.id, revision: String(source.rowRevision),
+      id: source.id, revision: source.rowRevision,
       ...(Object.keys(inheritedInstants).length ? { inheritedInstants } : {}),
       ...(Object.keys(inheritedScriptOverrides).length ? { inheritedScriptOverrides } : {}),
     } : undefined,

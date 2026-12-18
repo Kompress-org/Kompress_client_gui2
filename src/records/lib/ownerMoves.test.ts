@@ -19,7 +19,7 @@ const fields = [
 ];
 const destination = "9223372036854775807";
 const input: MoveInput = {
-  id: "1", revision: 5, baseline: { Card: "9", Vendor: "4" },
+  id: "1", revision: "5", baseline: { Card: "9", Vendor: "4" },
   data: { Card: destination, Vendor: "6", Cost: "30" },
 };
 const status: RecordStatus = {
@@ -87,5 +87,6 @@ test("move review preserves a full-width revision and rejects rounded JavaScript
   };
   const [move] = await planOwnerMoves("Receipts", fields, [{ ...input, revision: destination }], reader);
   assert.equal(move.newId, destination);
-  await assert.rejects(planOwnerMoves("Receipts", fields, [{ ...input, revision: Number(destination) }], reader));
+  const rounded = JSON.parse(destination);
+  await assert.rejects(planOwnerMoves("Receipts", fields, [{ ...input, revision: rounded }], reader));
 });

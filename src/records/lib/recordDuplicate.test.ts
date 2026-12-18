@@ -19,7 +19,7 @@ function field(partial: Partial<FieldDefinition> & { dataKey: string }): FieldDe
 function makeForm(fields: FieldDefinition[], values: string[]): FormStateShape {
   return {
     id: "42",
-    rowRevision: 7,
+    rowRevision: "7",
     profileName: "books",
     ownerProfile: "books",
     tableName: "invoices",
@@ -79,7 +79,7 @@ test("duplicateRecordForm copies editable values and links while excluding syste
   const duplicate = duplicateRecordForm(source);
 
   assert.equal(duplicate.id, "");
-  assert.equal(duplicate.rowRevision, 0);
+  assert.equal(duplicate.rowRevision, "0");
   assert.equal(duplicate.currentPosition, 11);
   assert.equal(duplicate.values[0], ""); // id excluded
   assert.equal(duplicate.values[1], "9"); // link kept
@@ -118,9 +118,10 @@ test("an empty parent still has a pending duplicate and keeps the original 64-bi
     profile: "books", table: "lines", column: "invoice",
   } })], ["3"]);
   source.id = "9223372036854775807";
+  source.rowRevision = "9007199254740993";
   source.createOperation = { id: "original-operation", created_at: "2026-12-17T10:00:00Z" };
   const duplicate = duplicateRecordForm(source);
-  assert.deepEqual(duplicate.duplicateSource, { id: source.id, revision: "7" });
+  assert.deepEqual(duplicate.duplicateSource, { id: source.id, revision: "9007199254740993" });
   assert.equal(duplicate.hasUnsavedChanges, true);
   assert.equal(duplicate.createOperation, undefined);
   assert.equal(duplicate.values[0], "empty");

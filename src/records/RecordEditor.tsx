@@ -1,3 +1,4 @@
+import { readRowRevision, requireRowRevision, type RowRevision } from "@/records/lib/rowRevision";
 import { reviewOwnerMoves } from "@/records/components/OwnerMoveReview";
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
@@ -485,7 +486,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const pendingPricingLinks = pricingLinks.key === pricingLinkKey ? pricingLinks.values : {};
   const pricingRow = { ...(form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""])) : {}), ...pendingPricingLinks };
   const pricingBaseline = form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])) : {};
-  const pricing = useRecordPricing({ profile, table, recordId, revision: form?.rowRevision ? String(form.rowRevision) : null,
+  const pricing = useRecordPricing({ profile, table, recordId, revision: form && form.rowRevision !== "0" ? form.rowRevision : null,
     row: pricingRow, baseline: pricingBaseline, editing: (editing || !!form?.hasUnsavedChanges) && !viewingSavedVersion, enabled: !!form && viewMode !== "grid",
     onAmount: (column, amount) => updateField(column, amount) });
   const dirty = !!form?.hasUnsavedChanges || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
@@ -495,7 +496,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     : dirty;
   const duplicateReview = useDuplicateReview(profile, isActive && viewMode !== "grid" && !!form?.duplicateSource);
   const actionId = viewingSavedVersion || viewMode === "grid" ? "" : recordId;
-  const lifecycle = useRecordStatus(profile, table, actionId, form?.rowRevision ?? 0, recordDataRevision);
+  const lifecycle = useRecordStatus(profile, table, actionId, form?.rowRevision ?? "0", recordDataRevision);
   const lifecycleGuard = lifecycle?.row && restricted(lifecycle.row) ? statusLabel(lifecycle.row) : null;
   const mutationGuard = recordMutationGuard({ viewingSavedVersion }) ?? lifecycleGuard;
   const permissions = tableCapabilities(auth.permissions, profile, table);
@@ -689,7 +690,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     setPricingLinks({ key: "", values: {} });
   }
 
-  function setCommittedRowLedger(response: any, id: string, rowRevision: number) {
+  function setCommittedRowLedger(response: any, id: string, rowRevision: RowRevision) {
     journalRequestRef.current += 1;
     const journalId = journalIdFromRecordResponse(response);
     setCommittedLedger({ profile, table, recordId: id, rowRevision, journalId });
@@ -1024,12 +1025,9 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       const latest: any = await recordsApi.getRecordForNavigation(profile, table, current.id, navigationMode);
       const row = latest?.row ?? latest;
       const latestData: Record<string, unknown> = row?.data ?? latest?.data ?? row ?? {};
-      const latestRevision = Number(
+      const latestRevision = requireRowRevision(
         latestData.row_revision ?? latestData.rowRevision ?? row?.row_revision ?? row?.rowRevision ?? latest?.row_revision ?? latest?.rowRevision,
       );
-      if (!Number.isFinite(latestRevision) || latestRevision < 1) {
-        throw new Error(tr("msg-the-latest-server-row-did-not-include-a-valid-revision"));
-      }
       const serverValues = valuesFromRow(current.fields, latestData);
       const review = reviewStaleSave({
         fields: current.fields,
@@ -1383,7 +1381,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
 
   useEffect(() => { setCurrencyNotice(null); }, [profile, table, form?.id, form?.rowRevision]);
 
-  const currentLedgerIdentity = { profile, table, recordId, rowRevision: form?.rowRevision ?? 0 };
+  const currentLedgerIdentity = { profile, table, recordId, rowRevision: form?.rowRevision ?? "0" };
   const currentLedgerKey = recordLedgerKey(currentLedgerIdentity);
   const committedLedgerKey = committedLedger ? recordLedgerKey(committedLedger) : "";
   const ledgerMatchesCurrent = !!recordId && committedLedger !== null && committedLedgerKey === currentLedgerKey;
@@ -2292,7 +2290,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           const insertedRecordId = normalizeRecordId(insertedId);
           if (!insertedRecordId) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
           savedRecordId = insertedRecordId;
-          const next: FormStateShape = { ...form, id: insertedRecordId, rowRevision: Number(res.row_revision ?? res.rowRevision ?? 0), createOperation: undefined, duplicateSource: undefined } as any;
+          const next: FormStateShape = { ...form, id: insertedRecordId, rowRevision: readRowRevision(res.row_revision ?? res.rowRevision), createOperation: undefined, duplicateSource: undefined };
           initializeScriptOverrides(next, tableScriptsRef.current, res);
           next.quantityLedgerFields = new Set(form.quantityLedgerFields);
           next.serverOwnedFields = new Set(form.serverOwnedFields);
@@ -2378,7 +2376,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         baselineValues: [...form.baselineValues], stickyValues: { ...form.stickyValues }, lastRowValues: { ...form.lastRowValues },
         linkDisplayMap: {}, quantityLedgerFields: new Set(form.quantityLedgerFields),
         serverOwnedFields: new Set(form.serverOwnedFields), referenceDisplayFields: new Set(form.referenceDisplayFields), childReferenceFields: new Set(form.childReferenceFields),
-        id: target, rowRevision: Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0),
+        id: target, rowRevision: readRowRevision(data.row_revision ?? data.rowRevision ?? row?.row_revision),
         currentPosition: bounds.current, totalCount: bounds.total,
         activeFilter: { freeQuery: filter.query, lockedValues: { ...(filter.lockedValues ?? {}) } },
         createOperation: undefined,
@@ -2534,7 +2532,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
             referenceDisplayFields: new Set(form.referenceDisplayFields),
             childReferenceFields: new Set(form.childReferenceFields),
             id,
-            rowRevision: Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0),
+            rowRevision: readRowRevision(data.row_revision ?? data.rowRevision ?? row?.row_revision),
             totalCount: lastBounds.total,
             currentPosition: lastBounds.current,
             createOperation: undefined,
@@ -2627,7 +2625,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         referenceDisplayFields: new Set(form.referenceDisplayFields),
         childReferenceFields: new Set(form.childReferenceFields),
         id: nextId,
-        rowRevision: Number(data.row_revision ?? data.rowRevision ?? 0),
+        rowRevision: readRowRevision(data.row_revision ?? data.rowRevision),
         totalCount: bounds.total,
         currentPosition: bounds.current,
         createOperation: undefined,
@@ -2789,7 +2787,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     if (mutationGuard) { setError(mutationGuard); return; }
     setBusy(true);
     try {
-      await recordsApi.deleteRecord(profile, table, recordId, form?.rowRevision ?? 0);
+      await recordsApi.deleteRecord(profile, table, recordId, form?.rowRevision ?? "0");
       announceRecordWrite();
       setConfirmDelete(false);
       await loadRecord();
@@ -3002,7 +3000,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     role={accountingTable}
     context={buffer.accountingContext}
     journalId={committedLedger?.recordId === recordId ? committedLedger.journalId : null}
-    rowRevision={form?.rowRevision ?? 0}
+    rowRevision={form?.rowRevision ?? "0"}
     refreshKey={accountingRefresh + recordDataRevision}
     disabled={busy || editing || dirty || gridDirty || viewingSavedVersion}
     onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}

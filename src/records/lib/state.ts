@@ -1,3 +1,4 @@
+import type { RowRevision } from "@/records/lib/rowRevision";
 import type { ColumnInfo } from "@/tables/api";
 import type { ScriptOverrideState } from "./computedScripts";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
@@ -70,7 +71,7 @@ export type PendingLinkHydration = {
 export type FormStateShape = {
   scriptOverrides?: ScriptOverrideState;
   id: string;
-  rowRevision: number;
+  rowRevision: RowRevision;
   profileName: string;
   ownerProfile: string;
   tableName: string;
@@ -112,7 +113,7 @@ export function createEmptyFormState(
   const values = fields.map((field) => field.dataType === "exchange_rate_mode" ? "none" : "");
   return {
     id: "",
-    rowRevision: 0,
+    rowRevision: "0",
     profileName,
     ownerProfile: profileName,
     tableName,
@@ -335,7 +336,7 @@ function rememberRowLeft(state: FormStateShape): void {
 export function resetToEmpty(state: FormStateShape): void {
   state.duplicateSource = undefined;
   state.id = "";
-  state.rowRevision = 0;
+  state.rowRevision = "0";
   state.lookupsSuspended = false;
   state.scriptOverrides = undefined;
   state.values = state.fields.map((field, i) => {

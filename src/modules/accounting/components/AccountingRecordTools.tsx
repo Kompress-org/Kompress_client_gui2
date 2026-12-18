@@ -1,3 +1,4 @@
+import type { RowRevision } from "@/records/lib/rowRevision";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { accountingApi } from "@/modules/accounting/api";
@@ -23,7 +24,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
   role?: AccountingTable;
   context?: AccountingRecordContext;
   journalId: string | null;
-  rowRevision: number;
+  rowRevision: RowRevision;
   refreshKey: number;
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;

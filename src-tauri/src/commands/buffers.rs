@@ -47,6 +47,14 @@ mod record_id_text {
         serializer.collect_str(id)
     }
 
+    pub fn revision<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i64, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        text.parse::<i64>()
+            .ok()
+            .filter(|value| *value >= 0)
+            .ok_or_else(|| D::Error::custom("Invalid row revision"))
+    }
+
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i64, D::Error> {
         let text = String::deserialize(deserializer)?;
         text.parse::<i64>()
@@ -79,6 +87,7 @@ pub struct RowDraft {
     script_overrides: Option<BTreeMap<String, ScriptOverrideEntry>>,
     values: BTreeMap<String, String>,
     baseline_values: BTreeMap<String, String>,
+    #[serde(serialize_with = "record_id_text::serialize", deserialize_with = "record_id_text::revision")]
     row_revision: i64,
     sticky_values: BTreeMap<String, String>,
     last_row_values: BTreeMap<String, String>,
@@ -630,6 +639,16 @@ pub fn buffers_clear(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kept_edits_round_trip_exact_revisions_including_a_new_row() {
+        for row_revision in [0, 9_007_199_254_740_993, i64::MAX] {
+            let draft = RowDraft { row_revision, ..Default::default() };
+            let json = serde_json::to_value(&draft).unwrap();
+            assert_eq!(json["rowRevision"], row_revision.to_string());
+            assert_eq!(serde_json::from_value::<RowDraft>(json).unwrap(), draft);
+        }
+    }
 
     fn keys(workspace: &Workspace) -> (Vec<u64>, Option<u64>) {
         let snapshot = workspace.snapshot();

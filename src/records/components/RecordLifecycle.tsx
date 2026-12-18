@@ -1,3 +1,4 @@
+import type { RowRevision } from "@/records/lib/rowRevision";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, LockKeyhole, ArchiveRestore } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
@@ -14,7 +15,7 @@ import { availableActions, restricted, type RecordAction, type RecordStatus } fr
 type Retired = { id: string; revision: string; at: string; label: string[]; sealed: boolean };
 type Choice = { id: string; revision: string; action: RecordAction };
 
-export function useRecordStatus(profile: string, table: string, id: string, revision: number, epoch: number) {
+export function useRecordStatus(profile: string, table: string, id: string, revision: RowRevision, epoch: number) {
   const key = JSON.stringify([profile, table, id, revision, epoch]);
   const [result, setResult] = useState<{ key: string; row?: RecordStatus; error?: string }>();
   useEffect(() => {
@@ -23,7 +24,7 @@ export function useRecordStatus(profile: string, table: string, id: string, revi
     invoke<RecordStatus>("record_status", { profile, table, id })
       .then(row => {
         if (!active) return;
-        const stale = row.supported && revision > 0 && row.revision !== String(revision);
+        const stale = row.supported && revision !== "0" && row.revision !== revision;
         setResult(stale ? { key, error: tr("row-status-stale") } : { key, row });
       })
       .catch(error => { if (active) setResult({ key, error: translateError(error) }); });
