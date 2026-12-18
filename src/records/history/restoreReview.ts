@@ -1,4 +1,4 @@
-import type { RecordCell } from "../lib/recordCell.ts";
+import type { RecordCell, RecordFieldKind } from "../lib/recordCell.ts";
 
 export type RestoreCopy = {
   id: string; version: string; entry: string | null; overridden: boolean; underlying: RecordCell | null;
@@ -6,7 +6,7 @@ export type RestoreCopy = {
 
 export type RestoreChange = {
   copyBefore: RestoreCopy | null; copyAfter: RestoreCopy | null;
-  column: string; fieldType: string; before: RecordCell | null; after: RecordCell | null; sourceChanged: boolean;
+  column: string; fieldType: RecordFieldKind; before: RecordCell | null; after: RecordCell | null; sourceChanged: boolean;
 };
 
 type RestoreItem = {

@@ -637,13 +637,15 @@ pub struct OwnerMoveGuard {
     preview_token: Option<String>,
 }
 
-fn move_preview_json(preview: common::proto::kompress::tables_data::OwnerMovePreview) -> serde_json::Value {
-    serde_json::json!({
+fn move_preview_json(
+    preview: common::proto::kompress::tables_data::OwnerMovePreview,
+) -> Result<serde_json::Value, String> {
+    Ok(serde_json::json!({
         "preview_token": preview.preview_token,
-        "underlying_copies": preview.underlying_copies.into_iter().map(duplicate::value_change_json).collect::<Vec<_>>(),
-        "changes": preview.changes.into_iter().map(duplicate::value_change_json).collect::<Vec<_>>(),
-        "ledgers": ledger_correction::ledger_json(preview.ledgers),
-    })
+        "underlying_copies": duplicate::value_changes(preview.underlying_copies)?,
+        "changes": duplicate::value_changes(preview.changes)?,
+        "ledgers": ledger_correction::ledger_json(preview.ledgers)?,
+    }))
 }
 
 #[tauri::command]
@@ -701,9 +703,9 @@ pub async fn update_record(
         )
         .map_err(crate::commands::command_error)?;
         if preview {
-            return pricing.preview_priced_owner_move(request).await
-                .map(|response| move_preview_json(response.into_inner()))
-                .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))
+            let response = pricing.preview_priced_owner_move(request).await
+                .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?;
+            return move_preview_json(response.into_inner());
         }
         pricing
             .put_priced_record(request)
@@ -726,9 +728,9 @@ pub async fn update_record(
             )
             .map_err(crate::commands::command_error)?;
             if preview {
-                return tables.preview_owner_move(request).await
-                    .map(|response| move_preview_json(response.into_inner()))
-                    .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))
+                let response = tables.preview_owner_move(request).await
+                    .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?;
+                return move_preview_json(response.into_inner());
             }
             tables
                 .put_table_data_confirmed(request)
@@ -863,7 +865,7 @@ async fn lookup_restore_request(
     }
     .map_err(crate::commands::command_error)?
     .into_inner();
-    Ok(lookup_restore_json(response))
+    lookup_restore_json(response)
 }
 
 /// Keep the protobuf variant through the webview boundary. JavaScript
@@ -882,23 +884,32 @@ fn cell_json(cell: Option<&common::proto::kompress::common::CellValue>) -> serde
     }
 }
 
+fn field_kind(raw: i32) -> Result<common::proto::kompress::tables_data::RecordFieldKind, String> {
+    use common::proto::kompress::tables_data::RecordFieldKind;
+    match RecordFieldKind::try_from(raw) {
+        Ok(RecordFieldKind::Unspecified) | Err(_) => Err(format!("Invalid record field kind {raw}")),
+        Ok(kind) => Ok(kind),
+    }
+}
+
 fn lookup_restore_json(
     response: common::proto::kompress::tables_data::LookupRestoreResponse,
-) -> serde_json::Value {
-    let rows = response.rows.into_iter().map(|row| serde_json::json!({
-        "table_name": row.table_name,
-        "id": row.id.to_string(),
-        "changes": row.changes.iter().map(|change| serde_json::json!({
-            "column": change.column, "field_type": change.field_type,
+) -> Result<serde_json::Value, String> {
+    let rows = response.rows.into_iter().map(|row| {
+        let changes = row.changes.iter().map(|change| Ok(serde_json::json!({
+            "column": change.column, "field_type": field_kind(change.field_type)?,
             "before": cell_json(change.before.as_ref()), "after": cell_json(change.after.as_ref()),
             "before_label": change.before_label, "after_label": change.after_label,
-        })).collect::<Vec<_>>(),
-    })).collect::<Vec<_>>();
-    serde_json::json!({
+        }))).collect::<Result<Vec<_>, String>>()?;
+        Ok(serde_json::json!({
+            "table_name": row.table_name, "id": row.id.to_string(), "changes": changes,
+        }))
+    }).collect::<Result<Vec<_>, String>>()?;
+    Ok(serde_json::json!({
         "rows": rows,
         "preview_token": response.preview_token,
         "skipped_count": response.skipped_count,
-    })
+    }))
 }
 
 #[tauri::command]
@@ -987,7 +998,7 @@ mod tests {
                 id: i64::MAX,
                 changes: vec![LookupRestoreChange {
                     column: "Address".into(),
-                    field_type: "text".into(),
+                    field_type: common::proto::kompress::tables_data::RecordFieldKind::Text.into(),
                     before: Some(common::proto::kompress::common::CellValue {
                         kind: Some(common::proto::kompress::common::cell_value::Kind::Empty(Default::default())),
                     }),
@@ -997,7 +1008,10 @@ mod tests {
                     ..Default::default()
                 }],
             }],
-        });
+        }).unwrap();
+        assert_eq!(value["rows"][0]["changes"][0]["field_type"], "text");
+        assert!(super::field_kind(0).is_err());
+        assert!(super::field_kind(i32::MAX).is_err());
         assert_eq!(value["rows"][0]["id"], i64::MAX.to_string());
         assert_eq!(value["rows"][0]["changes"][0]["before"], serde_json::json!({"Empty": {}}));
         assert_eq!(value["rows"][0]["changes"][0]["after"]["Text"], "");

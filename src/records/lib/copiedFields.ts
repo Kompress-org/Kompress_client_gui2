@@ -1,9 +1,9 @@
-import type { RecordCell } from "./recordCell.ts";
+import type { RecordCell, RecordFieldKind } from "./recordCell.ts";
 import type { LedgerTargetChange, ValueChange } from "../components/LedgerChanges";
 
 export type CopiedField = {
   column: string;
-  field_type: string;
+  field_type: RecordFieldKind;
   source_table: string;
   source_id: string;
   source_version: string;

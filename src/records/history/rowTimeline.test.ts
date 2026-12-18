@@ -10,7 +10,7 @@ const stock: TimelineField = {
 test("a reference uses the captured ledger balance without changing the saved record", () => {
   const removed = { ...stock, key: "2", currentName: null, name: "Stock" };
   const added = { ...stock, key: "3", unavailable: true };
-  const fields = fieldsAtPosition([stock, removed, added], { [stock.key]: { Integer: "0" } });
+  const fields = fieldsAtPosition([stock, removed, added], { [stock.key]: { fieldType: "integer", value: { Integer: "0" } } });
   assert.deepEqual(fields[0].value, { Integer: "0" });
   assert.deepEqual(stock.value, { Integer: "115" });
   assert.equal(fields[1], removed);
@@ -35,9 +35,9 @@ test("an absent column is distinct from a saved null", () => {
 test("a saved reference replaces the whole money value by stable ID across renames", () => {
   const usd = { Money: { amount: "150.00", currency: "USD" } };
   const eur = { Money: { amount: "150.00", currency: "EUR" } };
-  const price = { ...stock, fieldType: "money", name: "Original", currentName: "Price", value: usd };
+  const price: TimelineField = { ...stock, fieldType: "money", name: "Original", currentName: "Price", value: usd };
   const reused = { ...price, key: "9", name: "Price" };
-  const pinned = fieldsAtPosition([price, reused], { [price.key]: eur });
+  const pinned = fieldsAtPosition([price, reused], { [price.key]: { fieldType: "money", value: eur } });
   assert.deepEqual(pinned[0].value, eur);
   assert.deepEqual(pinned[1].value, usd);
   assert.equal(compareFields([price], pinned)[0].changed, true);
@@ -45,11 +45,20 @@ test("a saved reference replaces the whole money value by stable ID across renam
 });
 
 test("saved NULL, empty text, missing pins and large integers remain distinct", () => {
-  const original = { ...stock, fieldType: "text", value: { Text: "new" } };
-  const cleared = fieldsAtPosition([original], { [stock.key]: { Empty: {} } });
-  const blank = fieldsAtPosition([original], { [stock.key]: { Text: "" } });
+  const original: TimelineField = { ...stock, fieldType: "text", value: { Text: "new" } };
+  const cleared = fieldsAtPosition([original], { [stock.key]: { fieldType: "text", value: { Empty: {} } } });
+  const blank = fieldsAtPosition([original], { [stock.key]: { fieldType: "text", value: { Text: "" } } });
   assert.equal(compareFields(cleared, blank)[0].changed, true);
   assert.equal(fieldsAtPosition([original], {})[0], original);
   const large = { Integer: "9223372036854775807" };
-  assert.deepEqual(fieldsAtPosition([stock], { [stock.key]: large })[0].value, large);
+  assert.deepEqual(fieldsAtPosition([stock], { [stock.key]: { fieldType: "big_integer", value: large } })[0].value, large);
+});
+
+test("a saved reference carries its own temporal kind and never changes the original field", () => {
+  const local: TimelineField = { ...stock, fieldType: "raw_datetime", value: { Temporal: "2026-10-25T02:30:00" } };
+  const saved = { Temporal: "2026-10-25T01:30:00Z" };
+  const [field] = fieldsAtPosition([local], { [local.key]: { fieldType: "instant", value: saved } });
+  assert.equal(field.fieldType, "instant");
+  assert.deepEqual(field.value, saved);
+  assert.equal(local.fieldType, "raw_datetime");
 });

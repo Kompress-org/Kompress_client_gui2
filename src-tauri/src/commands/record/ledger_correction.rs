@@ -1,17 +1,17 @@
-use super::duplicate::{changes_json, movement_json};
+use super::duplicate::{changes_json, movements_json, value_changes};
 use super::{AppState, State, actions::connection, parse_record_id};
 use crate::commands::command_error;
 use common::proto::kompress::tables_data::{self as wire, tables_data_client::TablesDataClient};
 use kompress_app::transport::authenticated_request;
 use serde_json::{Value, json};
 
-pub(super) fn ledger_json(ledgers: Vec<wire::LedgerTargetChange>) -> Value {
-    Value::Array(ledgers.into_iter().map(|row| json!({
+pub(super) fn ledger_json(ledgers: Vec<wire::LedgerTargetChange>) -> Result<Vec<Value>, String> {
+    ledgers.into_iter().map(|row| Ok(json!({
         "table_name": row.table_name,
         "id": row.id.to_string(),
-        "changes": row.changes.into_iter().map(super::duplicate::value_change_json).collect::<Vec<_>>(),
+        "changes": value_changes(row.changes)?,
         "blocked_columns": row.blocked_columns,
-    })).collect())
+    }))).collect()
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -58,10 +58,10 @@ pub async fn ledger_sources(
     let result = TablesDataClient::new(client.channel.clone()).list_ledger_sources(request)
         .await.map_err(command_error)?.into_inner();
     Ok(json!({
-        "rows": result.rows.into_iter().map(|row| json!({
+        "rows": result.rows.into_iter().map(|row| Ok(json!({
             "source": row.source.map(Selection::from),
-            "movements": row.movements.into_iter().map(movement_json).collect::<Vec<_>>(),
-        })).collect::<Vec<_>>(),
+            "movements": movements_json(row.movements)?,
+        }))).collect::<Result<Vec<_>, String>>()?,
         "more": result.more,
     }))
 }
@@ -88,7 +88,7 @@ pub async fn ledger_correction(
     }.map_err(command_error)?.into_inner();
     Ok(json!({
         "preview_token": result.preview_token,
-        "rows": changes_json(result.rows),
+        "rows": changes_json(result.rows)?,
         "balances": result.balances.into_iter().map(|entry| json!({
             "id": entry.id.to_string(),
             "column": entry.column,

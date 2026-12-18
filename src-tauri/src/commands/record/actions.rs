@@ -19,6 +19,15 @@ pub enum RecordAction {
     Restore,
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum RecordState {
+    Open,
+    Locked,
+    Sealed,
+    Unknown,
+}
+
 #[tauri::command]
 pub async fn record_status(
     state: State<'_, AppState>, profile: String, table: String, id: String,
@@ -30,15 +39,17 @@ pub async fn record_status(
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let row = TablesDataClient::new(client.channel.clone()).get_record_status(request)
         .await.map_err(command_error)?.into_inner();
+    let state = match wire::RowFreezeState::try_from(row.freeze_state).map_err(command_error)? {
+        wire::RowFreezeState::Open => RecordState::Open,
+        wire::RowFreezeState::Frozen => RecordState::Locked,
+        wire::RowFreezeState::Sealed => RecordState::Sealed,
+        wire::RowFreezeState::Unspecified if !row.supported => RecordState::Unknown,
+        wire::RowFreezeState::Unspecified => return Err("Missing record state".into()),
+    };
+    let retired = row.retired_at.map(wire::record_instant).transpose()?;
     Ok(json!({
-        "supported": row.supported, "dynamic": row.dynamic,
-        "state": match row.freeze_state() {
-            wire::RowFreezeState::Open => "open",
-            wire::RowFreezeState::Frozen => "locked",
-            wire::RowFreezeState::Sealed => "sealed",
-            wire::RowFreezeState::Unspecified => "unknown",
-        },
-        "manual": row.manually_locked, "retired": row.retired_at, "inherited": row.inherited,
+        "supported": row.supported, "dynamic": row.dynamic, "state": state,
+        "manual": row.manually_locked, "retired": retired.map(|at| at.to_string()), "inherited": row.inherited,
         "ownerTable": row.owner_table, "ownerId": row.owner_id.map(|id| id.to_string()),
         "ownerRetired": row.owner_retired, "ownerColumn": row.owner_link_column,
         "revision": row.row_revision.to_string(),
@@ -57,10 +68,13 @@ pub async fn list_retired_records(
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let page = TablesDataClient::new(client.channel.clone()).list_retired_records(request)
         .await.map_err(command_error)?.into_inner();
-    let rows = page.rows.into_iter().map(|row| json!({
-        "id": row.id.to_string(), "revision": row.row_revision.to_string(),
-        "at": row.retired_at, "label": row.label, "sealed": row.sealed,
-    })).collect::<Vec<_>>();
+    let rows = page.rows.into_iter().map(|row| {
+        let at = wire::record_instant(row.retired_at.ok_or("Missing retirement timestamp")?)?;
+        Ok(json!({
+            "id": row.id.to_string(), "revision": row.row_revision.to_string(),
+            "at": at.to_string(), "label": row.label, "sealed": row.sealed,
+        }))
+    }).collect::<Result<Vec<_>, String>>()?;
     Ok(json!({ "rows": rows, "more": page.has_more }))
 }
 
@@ -123,16 +137,31 @@ pub async fn get_ledger_position(
     let position = TablesDataClient::new(client.channel.clone()).get_ledger_position(request)
         .await.map_err(command_error)?.into_inner();
     if position.row_id == 0 { return Ok(Value::Null) }
+    let movements = position.movements.into_iter().map(|movement| {
+        let created = movement.created_at.map(wire::record_instant).transpose()?;
+        if movement.entry_id.is_some() != created.is_some() {
+            return Err("Invalid ledger movement timestamp".to_owned());
+        }
+        Ok(json!({
+            "column": movement.column, "entryId": movement.entry_id.map(|id| id.to_string()),
+            "balance": super::cell_json(movement.balance.as_ref()), "unit": movement.unit,
+            "added": super::cell_json(movement.added.as_ref()),
+            "subtracted": super::cell_json(movement.subtracted.as_ref()),
+            "createdAt": created.map(|at| at.to_string()),
+            "corrects": movement.corrects.map(|id| id.to_string()),
+        }))
+    }).collect::<Result<Vec<_>, String>>()?;
+    let pinned = position.pinned_values.iter().map(|(key, field)| {
+        let kind = super::field_kind(field.field_type)?;
+        let value = field.value.as_ref().filter(|cell| cell.kind.is_some())
+            .ok_or("Missing pinned value")?;
+        Ok((key.to_string(), json!({
+            "fieldType": kind, "value": super::cell_json(Some(value)),
+        })))
+    }).collect::<Result<serde_json::Map<_, _>, String>>()?;
     Ok(json!({
         "table": position.table_name, "id": position.row_id.to_string(),
-        "version": position.row_version.to_string(), "pinned": position.pinned_values.iter().map(|(key, value)| {
-            (key.clone(), super::cell_json(Some(value)))
-        }).collect::<serde_json::Map<_, _>>(),
-        "movements": position.movements.into_iter().map(|m| json!({
-            "column": m.column, "entryId": m.entry_id.map(|id| id.to_string()),
-            "balance": super::cell_json(m.balance.as_ref()), "unit": m.unit, "added": super::cell_json(m.added.as_ref()),
-            "subtracted": super::cell_json(m.subtracted.as_ref()), "createdAt": m.created_at,
-            "corrects": m.corrects.map(|id| id.to_string()),
-        })).collect::<Vec<_>>(),
+        "version": position.row_version.to_string(), "pinned": pinned,
+        "movements": movements,
     }))
 }

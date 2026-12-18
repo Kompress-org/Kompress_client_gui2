@@ -1,4 +1,4 @@
-import { sameCell, type RecordCell } from "../lib/recordCell.ts";
+import { sameCell, type PinnedField, type RecordCell, type RecordFieldKind } from "../lib/recordCell.ts";
 
 export type RecordPoint = { table: string; id: string; version: string };
 export type TimelineLink = RecordPoint & { column: string };
@@ -6,7 +6,7 @@ export type TimelineField = {
   key: string;
   name: string;
   currentName: string | null;
-  fieldType: string;
+  fieldType: RecordFieldKind;
   value: RecordCell | null;
   unavailable: boolean;
 };
@@ -18,11 +18,11 @@ export type TimelineRow = {
   schemaCaptured: boolean;
 };
 
-export function fieldsAtPosition(fields: TimelineField[], pinned?: Record<string, RecordCell>) {
+export function fieldsAtPosition(fields: TimelineField[], pinned?: Record<string, PinnedField>) {
   if (!pinned) return fields;
   return fields.map((field) => {
     if (field.unavailable || !Object.hasOwn(pinned, field.key)) return field;
-    return { ...field, value: pinned[field.key] };
+    return { ...field, ...pinned[field.key] };
   });
 }
 

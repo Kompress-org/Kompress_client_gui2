@@ -1,5 +1,5 @@
 use super::{
-    AppState, State, actions::connection, duplicate::value_change_json,
+    AppState, State, actions::connection, duplicate::value_changes,
     ledger_correction::ledger_json, parse_record_id, refused_save_error,
 };
 use crate::commands::command_error;
@@ -32,10 +32,10 @@ impl From<Selection> for wire::CopiedFieldSelection {
     }
 }
 
-fn field_json(field: wire::CopiedField) -> Value {
-    json!({
+fn field_json(field: wire::CopiedField) -> Result<Value, String> {
+    Ok(json!({
         "column": field.column,
-        "field_type": field.field_type,
+        "field_type": super::field_kind(field.field_type)?,
         "source_table": field.source_table,
         "source_id": field.source_id.to_string(),
         "source_version": field.source_version.to_string(),
@@ -46,7 +46,7 @@ fn field_json(field: wire::CopiedField) -> Value {
         "manual": super::cell_json(field.manual.as_ref()),
         "latest": super::cell_json(field.latest.as_ref()),
         "after": super::cell_json(field.after.as_ref()),
-    })
+    }))
 }
 
 #[tauri::command]
@@ -77,10 +77,10 @@ pub async fn copied_fields(
         tables.preview_copied_fields(request).await
     }.map_err(|status| refused_save_error(&state, &profile, &table, status))?.into_inner();
     Ok(json!({
-        "fields": result.fields.into_iter().map(field_json).collect::<Vec<_>>(),
+        "fields": result.fields.into_iter().map(field_json).collect::<Result<Vec<_>, _>>()?,
         "preview_token": result.preview_token,
-        "changes": result.changes.into_iter().map(value_change_json).collect::<Vec<_>>(),
-        "ledgers": ledger_json(result.ledgers),
+        "changes": value_changes(result.changes)?,
+        "ledgers": ledger_json(result.ledgers)?,
     }))
 }
 
@@ -91,6 +91,7 @@ mod tests {
     #[test]
     fn copied_fields_keep_exact_source_and_movement_ids() {
         let result = field_json(wire::CopiedField {
+            field_type: wire::RecordFieldKind::Text.into(),
             source_id: i64::MAX,
             source_version: i64::MAX - 1,
             latest_version: i64::MAX,
@@ -100,7 +101,7 @@ mod tests {
                 kind: Some(common::proto::kompress::common::cell_value::Kind::Text(String::new())),
             }),
             ..Default::default()
-        });
+        }).unwrap();
         assert_eq!(result["source_id"], i64::MAX.to_string());
         assert_eq!(result["source_version"], (i64::MAX - 1).to_string());
         assert_eq!(result["latest_version"], i64::MAX.to_string());

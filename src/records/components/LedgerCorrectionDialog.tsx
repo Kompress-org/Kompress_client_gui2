@@ -134,7 +134,7 @@ export function LedgerCorrectionDialog({ profile, table, id, onBusy, onClose, on
               <div key={JSON.stringify([balance.id, balance.column])}
                 className={"flex flex-wrap justify-between gap-2 border-b pb-2 " + (balance.blocked ? "font-medium text-destructive" : "")}>
                 <span>#{balance.id} · {balance.column}</span>
-                <span className="tabular-nums">{display(balance.before, "numeric")} → {display(balance.after, "numeric")}
+                <span className="tabular-nums">{display(balance.before)} → {display(balance.after)}
                   {balance.blocked && " · " + tr("correction-negative")}</span>
               </div>)}
             {preview.rows.map(row => {

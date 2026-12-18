@@ -12,8 +12,14 @@ export type RecordCell =
   | { Temporal: string }
   | { Link: { id: string; version: string | null } };
 
+export type RecordFieldKind =
+  | "text" | "boolean" | "integer" | "big_integer" | "decimal" | "money" | "link"
+  | "date" | "instant" | "raw_datetime" | "time" | "duration" | "period" | "currency" | "enum_ledger";
+
+export type PinnedField = { fieldType: RecordFieldKind; value: RecordCell };
+
 export type ValueChange = {
-  column: string; field_type: string; before: RecordCell | null; after: RecordCell | null;
+  column: string; field_type: RecordFieldKind; before: RecordCell | null; after: RecordCell | null;
   retained_manual?: RecordCell | null;
 };
 

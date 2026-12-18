@@ -5,7 +5,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { displayRecordCell } from "../lib/displayRecordCell";
-import type { RecordCell } from "../lib/recordCell";
+import type { RecordCell, RecordFieldKind } from "../lib/recordCell";
 import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -15,7 +15,7 @@ import { useWorkspace } from "@/workspace/store";
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import { canRestore, type RestoreChange, type RestoreCopy, type RestorePreview } from "./restoreReview";
 
-function RestoreValue({ value, type, copy }: { value: RecordCell | null; type: string; copy: RestoreCopy | null }) {
+function RestoreValue({ value, type, copy }: { value: RecordCell | null; type: RecordFieldKind; copy: RestoreCopy | null }) {
   const display = (amount: RecordCell | null) => displayRecordCell(amount, type);
   return <>
     {display(value)}

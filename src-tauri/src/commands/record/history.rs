@@ -4,24 +4,27 @@ use common::proto::kompress::tables_data::{self as wire, tables_data_client::Tab
 use kompress_app::transport::authenticated_request;
 use serde_json::{Value, json};
 
-fn history_payload(row: wire::RowHistoryResponse) -> Value {
+fn history_payload(row: wire::RowHistoryResponse) -> Result<Value, String> {
     // All ids and versions cross the webview boundary as decimal strings.
-    json!({
+    let versions = row.versions.iter().map(|item| {
+        let saved = wire::record_instant(item.saved_at.ok_or("Missing history timestamp")?)?;
+        Ok(json!({ "version": item.version.to_string(), "savedAt": saved.to_string() }))
+    }).collect::<Result<Vec<_>, String>>()?;
+    let fields = row.fields.iter().map(|field| Ok(json!({
+        "key": field.key.to_string(), "name": field.name, "currentName": field.current_name,
+        "value": super::cell_json(field.value.as_ref()), "fieldType": super::field_kind(field.field_type)?,
+        "unavailable": field.unavailable,
+    }))).collect::<Result<Vec<_>, String>>()?;
+    Ok(json!({
         "currentVersion": row.current_version.to_string(),
         "schemaCaptured": row.schema_captured,
-        "versions": row.versions.iter().map(|item| json!({
-            "version": item.version.to_string(), "savedAt": item.saved_at,
-        })).collect::<Vec<_>>(),
-        "fields": row.fields.iter().map(|field| json!({
-            "key": field.key, "name": field.name, "currentName": field.current_name,
-            "value": super::cell_json(field.value.as_ref()), "fieldType": field.field_type,
-            "unavailable": field.unavailable,
-        })).collect::<Vec<_>>(),
+        "versions": versions,
+        "fields": fields,
         "links": row.links.iter().map(|link| json!({
             "column": link.column, "table": link.table_name,
             "id": link.id.to_string(), "version": link.version.to_string(),
         })).collect::<Vec<_>>(),
-    })
+    }))
 }
 
 #[tauri::command]
@@ -36,7 +39,7 @@ pub async fn get_row_history(
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let response = TablesDataClient::new(client.channel.clone()).get_row_history(request)
         .await.map_err(command_error)?.into_inner();
-    Ok(history_payload(response))
+    history_payload(response)
 }
 
 fn copy_details(copy: &wire::RestoreCopy) -> Value {
@@ -49,13 +52,14 @@ fn copy_details(copy: &wire::RestoreCopy) -> Value {
     })
 }
 
-fn restore_changes(changes: &[wire::RowRestoreChange]) -> Vec<Value> {
-    changes.iter().map(|item| json!({
-        "column": item.column, "fieldType": item.field_type,
-        "before": super::cell_json(item.before.as_ref()), "after": super::cell_json(item.after.as_ref()), "sourceChanged": item.source_changed,
+fn restore_changes(changes: &[wire::RowRestoreChange]) -> Result<Vec<Value>, String> {
+    changes.iter().map(|item| Ok(json!({
+        "column": item.column, "fieldType": super::field_kind(item.field_type)?,
+        "before": super::cell_json(item.before.as_ref()), "after": super::cell_json(item.after.as_ref()),
+        "sourceChanged": item.source_changed,
         "copyBefore": item.copy_before.as_ref().map(copy_details),
         "copyAfter": item.copy_after.as_ref().map(copy_details),
-    })).collect()
+    }))).collect()
 }
 
 async fn restore(
@@ -79,20 +83,15 @@ async fn restore(
         "currentVersion": response.current_version.to_string(),
         "revision": response.row_revision.to_string(),
         "previewToken": response.preview_token,
-        "changes": restore_changes(&response.changes),
-        "items": response.items.iter().map(|item| json!({
-            "table": item.table_name, "id": item.id.to_string(), "version": item.version.to_string(),
-            "issue": match wire::RowRestoreIssue::try_from(item.issue) {
-                Ok(wire::RowRestoreIssue::Unspecified) => None,
-                Ok(wire::RowRestoreIssue::Missing) => Some("missing"),
-                Ok(wire::RowRestoreIssue::Moved) => Some("moved"),
-                Ok(wire::RowRestoreIssue::Extra) => Some("extra"),
-                Ok(wire::RowRestoreIssue::Restricted) => Some("restricted"),
-                Ok(wire::RowRestoreIssue::Ledger) => Some("ledger"),
-                Ok(wire::RowRestoreIssue::Unavailable) | Err(_) => Some("unavailable"),
-            },
-            "changes": restore_changes(&item.changes),
-        })).collect::<Vec<_>>(),
+        "changes": restore_changes(&response.changes)?,
+        "items": response.items.iter().map(|item| {
+            let issue = wire::RowRestoreIssue::try_from(item.issue).map_err(command_error)?;
+            Ok(json!({
+                "table": item.table_name, "id": item.id.to_string(), "version": item.version.to_string(),
+                "issue": (issue != wire::RowRestoreIssue::Unspecified).then_some(issue),
+                "changes": restore_changes(&item.changes)?,
+            }))
+        }).collect::<Result<Vec<_>, String>>()?,
     }))
 }
 
@@ -119,6 +118,7 @@ mod tests {
     #[test]
     fn restore_keeps_manual_terms_and_exact_ledger_positions() {
         let changes = restore_changes(&[wire::RowRestoreChange {
+            field_type: wire::RecordFieldKind::Money.into(),
             copy_after: Some(wire::RestoreCopy {
                 id: i64::MAX, version: 2, entry_id: Some(i64::MAX - 1),
                 overridden: true, underlying_value: Some(common::proto::kompress::common::CellValue {
@@ -128,7 +128,7 @@ mod tests {
                 }),
             }),
             ..Default::default()
-        }]);
+        }]).unwrap();
         let copy = &changes[0]["copyAfter"];
         assert_eq!(copy["id"], i64::MAX.to_string());
         assert_eq!(copy["entry"], (i64::MAX - 1).to_string());
@@ -139,12 +139,20 @@ mod tests {
     fn history_handles_exact_64_bit_references() {
         let payload = history_payload(wire::RowHistoryResponse {
             current_version: i64::MAX,
-            versions: vec![wire::RowHistoryVersion { version: i64::MAX - 1, ..Default::default() }],
+            versions: vec![wire::RowHistoryVersion {
+                version: i64::MAX - 1, saved_at: Some(wire::record_timestamp(jiff::Timestamp::UNIX_EPOCH)),
+            }],
+            fields: vec![wire::RowHistoryField {
+                key: i64::MAX, field_type: wire::RecordFieldKind::RawDatetime.into(), ..Default::default()
+            }],
             links: vec![wire::RowHistoryLink {
                 id: i64::MAX, version: i64::MAX - 2, ..Default::default()
             }],
             ..Default::default()
-        });
+        }).unwrap();
+        assert_eq!(payload["fields"][0]["key"], i64::MAX.to_string());
+        assert_eq!(payload["fields"][0]["fieldType"], "raw_datetime");
+        assert_eq!(payload["versions"][0]["savedAt"], "1970-01-01T00:00:00Z");
         assert_eq!(payload["currentVersion"], i64::MAX.to_string());
         assert_eq!(payload["versions"][0]["version"], (i64::MAX - 1).to_string());
         assert_eq!(payload["links"][0]["id"], i64::MAX.to_string());

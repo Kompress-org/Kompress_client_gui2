@@ -22,48 +22,50 @@ pub struct Approval {
     operation: SaveOperation,
 }
 
-pub(super) fn movement_json(movement: wire::DuplicateMovement) -> Value {
-    json!({
-        "table_name": movement.table_name,
-        "column": movement.column,
-        "target_id": movement.target_id.map(|id| id.to_string()),
-        "value": super::cell_json(movement.value.as_ref()),
-        "effective_on": movement.effective_on,
-    })
+pub(super) fn movements_json(movements: Vec<wire::DuplicateMovement>) -> Result<Vec<Value>, String> {
+    movements.into_iter().map(|movement| {
+        let day = movement.effective_on.map(jiff::civil::Date::try_from).transpose()?;
+        Ok(json!({
+            "table_name": movement.table_name,
+            "column": movement.column,
+            "target_id": movement.target_id.map(|id| id.to_string()),
+            "value": super::cell_json(movement.value.as_ref()),
+            "effective_on": day.map(|date| date.to_string()),
+        }))
+    }).collect()
 }
 
-pub(super) fn value_change_json(change: wire::DuplicateValueChange) -> Value {
-    json!({
+pub(super) fn value_changes(changes: Vec<wire::DuplicateValueChange>) -> Result<Vec<Value>, String> {
+    changes.into_iter().map(|change| Ok(json!({
         "column": change.column,
-        "field_type": change.field_type,
+        "field_type": super::field_kind(change.field_type)?,
         "before": super::cell_json(change.before.as_ref()),
         "after": super::cell_json(change.after.as_ref()),
         "retained_manual": super::cell_json(change.retained_manual.as_ref()),
-    })
+    }))).collect()
 }
 
-pub(super) fn changes_json(rows: Vec<wire::DuplicateSourceRow>) -> Vec<Value> {
-    rows.into_iter().map(|row| json!({
+pub(super) fn changes_json(rows: Vec<wire::DuplicateSourceRow>) -> Result<Vec<Value>, String> {
+    rows.into_iter().map(|row| Ok(json!({
         "table_name": row.table_name,
         "id": row.id.to_string(),
-        "movements": row.movements.into_iter().map(movement_json).collect::<Vec<_>>(),
-        "underlying_copies": row.underlying_copies.into_iter().map(value_change_json).collect::<Vec<_>>(),
-        "changes": row.changes.into_iter().map(value_change_json).collect::<Vec<_>>(),
-    })).collect::<Vec<_>>()
+        "movements": movements_json(row.movements)?,
+        "underlying_copies": value_changes(row.underlying_copies)?,
+        "changes": value_changes(row.changes)?,
+    }))).collect()
 }
 
-fn duplicate_response(response: wire::RecordDuplicateResponse) -> Value {
-    let rows = changes_json(response.rows);
-    json!({
+fn duplicate_response(response: wire::RecordDuplicateResponse) -> Result<Value, String> {
+    Ok(json!({
         "preview_token": response.preview_token,
         "can_refresh_copied": response.can_refresh_copied,
-        "rows": rows,
+        "rows": changes_json(response.rows)?,
         "omitted": response.omitted.into_iter().map(|group| json!({
             "table_name": group.table_name,
             "count": group.count,
         })).collect::<Vec<_>>(),
         "inserted_id": response.new_id.to_string(),
-    })
+    }))
 }
 
 #[tauri::command]
@@ -102,7 +104,7 @@ pub async fn record_duplicate(
     } else {
         tables.preview_record_duplicate(request).await
     }.map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?;
-    Ok(duplicate_response(response.into_inner()))
+    duplicate_response(response.into_inner())
 }
 
 #[cfg(test)]
@@ -134,10 +136,11 @@ mod tests {
                         kind: Some(common::proto::kompress::common::cell_value::Kind::Decimal("12.50".into())),
                     }),
                     retained_manual: None,
-                    field_type: "decimal".to_owned(),
+                    field_type: wire::RecordFieldKind::Decimal.into(),
                 }],
             }],
-        });
+        }).unwrap();
+        assert_eq!(response["rows"][0]["changes"][0]["field_type"], "decimal");
         assert_eq!(response["inserted_id"], i64::MAX.to_string());
         assert_eq!(response["rows"][0]["id"], (i64::MAX - 1).to_string());
         assert_eq!(response["omitted"][0]["count"], 2);
