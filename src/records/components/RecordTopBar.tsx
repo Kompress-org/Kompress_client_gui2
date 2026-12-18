@@ -1,43 +1,39 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowLeft,
+  BookOpen,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   Columns2,
-  Copy,
   FileText,
   Filter,
   LayoutList,
-  Link2,
-  MoreHorizontal,
-  PanelRight,
   Pencil,
   Plus,
   QrCode,
-  RefreshCw,
   RotateCcw,
   Save,
   Search,
-  Settings2,
   Table2,
-  Trash2,
   X,
 } from "lucide-react";
 import { isCompanyTable } from "@/records/lib/companies";
 import { translate as tr } from "@/i18n";
 import { accountingLocation, type AccountingRecordContext } from "@/modules/accounting/lib/accountingWorkspace";
+import { RecordActions } from "@/records/components/RecordActions";
+import type { RecordCommand } from "@/records/components/RecordCommandBar";
 import { RecordColumnsMenu } from "@/records/components/RecordColumnsMenu";
 import type { RecordTabSwitcher } from "@/records/components/RecordTabs";
 import type { NewerLinkedValues } from "@/records/lib/linkVersions";
 import { recordFilterSummary, type ActiveRecordFilter, type FieldView, type RecordViewMode } from "@/records/lib/recordEditorHelpers";
+import type { RecordVersion } from "@/records/lib/openExactRecord";
 import type { FormStateShape } from "@/records/lib/state";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Input } from "@/shared/ui/input";
 
 export function RecordTitle({ text, isPhone, tabSwitcher }: { text: string; isPhone: boolean; tabSwitcher?: RecordTabSwitcher }) {
@@ -59,6 +55,14 @@ export function RecordTitle({ text, isPhone, tabSwitcher }: { text: string; isPh
   ) : <h1 className="min-w-0 truncate text-sm font-semibold">{text}</h1>;
 }
 
+function recordViews(): Array<{ value: RecordViewMode; label: string; icon: ReactNode }> {
+  return [
+    { value: "form", label: tr("record-view-form"), icon: <FileText className="size-3.5" /> },
+    { value: "split", label: tr("record-view-split"), icon: <Columns2 className="size-3.5" /> },
+    { value: "grid", label: tr("record-view-grid"), icon: <Table2 className="size-3.5" /> },
+  ];
+}
+
 export function RecordViewSwitcher({
   viewMode,
   disabled = false,
@@ -68,11 +72,7 @@ export function RecordViewSwitcher({
   disabled?: boolean;
   onSelectView: (view: RecordViewMode) => void;
 }) {
-  const options: Array<{ value: RecordViewMode; label: string; icon: ReactNode }> = [
-    { value: "form", label: tr("record-view-form"), icon: <FileText className="size-3.5" /> },
-    { value: "split", label: tr("record-view-split"), icon: <Columns2 className="size-3.5" /> },
-    { value: "grid", label: tr("record-view-grid"), icon: <Table2 className="size-3.5" /> },
-  ];
+  const options = recordViews();
   return (
     <div
       role="group"
@@ -103,6 +103,13 @@ export type RecordTopBarProps = {
   profile: string;
   table: string;
   titleText: string;
+  desktopTools: HTMLElement | null;
+  commands: RecordCommand[];
+  onOpenCommands: () => void;
+  onOpenDocuments: () => void;
+  onPreviewLedger?: () => void;
+  recordLabel: string;
+  savedVersion?: RecordVersion | null;
   isPhone: boolean;
   viewMode: RecordViewMode;
   tabSwitcher?: RecordTabSwitcher;
@@ -132,18 +139,12 @@ export type RecordTopBarProps = {
   canResetOverride: (field: FieldView) => boolean;
   onResetOverride: (index: number) => void;
   onSelectField: (index: number) => void;
-  tablePosition: { current: number; total: number } | null;
-  positionText: string;
-  filterPositionText: string;
-  previousRecordDisabled: boolean;
-  nextRecordDisabled: boolean;
   onLeaveRecord: (path: string | number) => void;
   onRunCommand: (id: string) => void;
   onSelectView: (view: RecordViewMode) => void;
   onTogglePanel: () => void;
   onDuplicate: () => void;
   onScanQr?: () => void;
-  onJumpToRow: (target: string) => void;
   onReviewCompanies: () => void;
   onOpenDataEntrySettings: () => void;
   onClearFilterEntry: () => void;
@@ -155,6 +156,13 @@ export function RecordTopBar({
   profile,
   table,
   titleText,
+  desktopTools,
+  commands,
+  onOpenCommands,
+  onOpenDocuments,
+  onPreviewLedger,
+  recordLabel,
+  savedVersion,
   isPhone,
   viewMode,
   tabSwitcher,
@@ -184,50 +192,28 @@ export function RecordTopBar({
   canResetOverride,
   onResetOverride,
   onSelectField,
-  tablePosition,
-  positionText,
-  filterPositionText,
-  previousRecordDisabled,
-  nextRecordDisabled,
   onLeaveRecord,
   onRunCommand,
   onSelectView,
   onTogglePanel,
   onDuplicate,
   onScanQr,
-  onJumpToRow,
   onReviewCompanies,
   onOpenDataEntrySettings,
   onClearFilterEntry,
   onCancelFilterEntry,
   onClearRecordFilter,
 }: RecordTopBarProps) {
-  const [jumpEditing, setJumpEditing] = useState(false);
-  const [jumpValue, setJumpValue] = useState("");
-  useEffect(() => {
-    if (editing || filterEntryActive || viewingSavedVersion) setJumpEditing(false);
-  }, [editing, filterEntryActive, viewingSavedVersion]);
-
   const factsByKey = Object.fromEntries(fieldViews.map((f) => [f.def.dataKey, f.facts]));
   const handleResetByKey = (dataKey: string) => {
     const f = fieldViews.find((view) => view.def.dataKey === dataKey);
     if (f && canResetOverride(f) && !busy) onResetOverride(f.index);
   };
 
-  function submitJump(event: FormEvent) {
-    event.preventDefault();
-    const cleaned = jumpValue.trim();
-    setJumpEditing(false);
-    setJumpValue("");
-    if (/^[1-9]\d*$/.test(cleaned)) onJumpToRow(cleaned);
-  }
-
   const canEditCurrent = !viewingSavedVersion && (form.id ? recordAccess.canUpdate : recordAccess.canInsert);
   const canCreateNew = !viewingSavedVersion && recordAccess.canInsert && !editing && !(!form.id && form.hasUnsavedChanges);
   const canScanQr = canCreateNew || (!viewingSavedVersion && recordAccess.canInsert && editing && !form.id);
   const canDuplicate = Boolean(form.id) && !viewingSavedVersion && recordAccess.canInsert && !editing && !dirty && !busy;
-  const canDelete = Boolean(form.id) && !viewingSavedVersion && recordAccess.canDelete && !busy && !editing && !dirty;
-  const pagerEdgeDisabled = busy || viewingSavedVersion || filterEntryActive || (recordFilter ? form.totalCount === 0 : !form.id && form.totalCount === 0);
 
   if (isPhone) {
     return (
@@ -325,12 +311,75 @@ export function RecordTopBar({
     );
   }
 
+  const heading = recordLabel || (form.id ? `#${form.id}` : tr("record-grid-new-row"));
+  const filterActive = !viewingSavedVersion && Boolean(recordFilter || form.activeFilter);
+  const tools = (
+    <>
+      <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => onRunCommand("find")}>
+        <Search />{tr("record-command-find")}
+      </Button>
+      {recordAccess.canInsert && !viewingSavedVersion && (
+        <Button type="button" variant="ghost" size="sm" disabled={busy || !canCreateNew} onClick={() => onRunCommand("new")}>
+          <Plus />{tr("record-command-new")}
+        </Button>
+      )}
+      <RecordActions
+        badgeCount={inspectorBadgeCount}
+        actions={() => [
+          ...commands.filter(({ id }) => {
+            if (id === "view" || id === "panel") return false;
+            if (id === "edit") return !editing;
+            if (id === "done") return editing;
+            if (id === "save" || id === "saveNext" || id === "discard" || id === "discardPrevious") return editing || dirty;
+            return true;
+          }).map((command) => ({ ...command, run: () => onRunCommand(command.id) })),
+          ...(form.id && recordAccess.canInsert && !viewingSavedVersion ? [
+            { id: "duplicate", label: tr("record-command-duplicate"), disabled: !canDuplicate, run: onDuplicate },
+          ] : []),
+          ...(recordAccess.canUpdate && form.fields.some(field => isCompanyTable(field.linkTargetTable)) ? [
+            { id: "review", label: tr("registry-review-open"), disabled: busy || viewingSavedVersion, run: onReviewCompanies },
+          ] : []),
+          { id: "documents", label: tr("record-inspector-tab-documents"), group: "inspector", run: onOpenDocuments },
+          ...(onPreviewLedger ? [
+            { id: "ledger", label: tr("record-ledger-preview"), group: "inspector" as const, run: onPreviewLedger },
+          ] : []),
+          { id: "panel", label: panelOpen ? tr("record-panel-hide") : tr("record-panel-show"), group: "inspector",
+            keys: commands.find(c => c.id === "panel")?.keys, run: onTogglePanel },
+          ...recordViews().map(({ value, label }) => ({
+            id: value, label, group: "view" as const, selected: value === viewMode,
+            keys: value === "grid" ? commands.find(c => c.id === "view")?.keys : undefined,
+            disabled: busy, run: () => onSelectView(value),
+          })),
+          { id: "settings", label: tr("settings-data-entry"), group: "view", run: onOpenDataEntrySettings },
+          { id: "commands", label: tr("record-all-commands"), group: "view", run: onOpenCommands },
+        ]}
+        columns={(close) => (
+          <RecordColumnsMenu
+            fields={form.fields}
+            triggerClassName="h-8 border-0 bg-transparent px-2 shadow-none"
+            activeDataKey={activeField?.def.dataKey}
+            onSelectField={(index) => { close(); onSelectField(index); }}
+            valuesByKey={fieldValuesByKey}
+            linkDisplayByKey={fieldLinkDisplayByKey}
+            modifiedKeys={modifiedFieldKeys}
+            resolvedLinks={form.resolvedLinks}
+            newerLinksByColumn={newerLinksByColumn}
+            scriptOverrides={form.scriptOverrides}
+            carry={form.carry}
+            factsByKey={factsByKey}
+            onResetOverride={handleResetByKey}
+          />
+        )}
+      />
+    </>
+  );
+
   return (
-    <div className="record-topline flex-wrap gap-y-1.5 border-b bg-card">
+    <div className={filterEntryActive ? "record-topline flex-wrap gap-y-1.5 border-b bg-card" : "mx-2 flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-4"}>
       {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && (
-        <Button variant="ghost" size="sm" className="h-7 shrink-0" onClick={() => onLeaveRecord(-1)}>
+        <Button variant="ghost" size="sm" className="h-7 min-w-0 max-w-full" onClick={() => onLeaveRecord(-1)}>
           <ArrowLeft />
-          <span>{tr("reports-back-report", { report: reportReturn.title })}</span>
+          <span className="truncate">{tr("reports-back-report", { report: reportReturn.title })}</span>
         </Button>
       )}
 
@@ -352,331 +401,185 @@ export function RecordTopBar({
         </div>
       ) : (
         <>
-          {/* Left: Primary record actions */}
-          <div className="flex shrink-0 items-center gap-1">
-            {recordAccess.canInsert && !viewingSavedVersion && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7"
-                disabled={busy || !canCreateNew}
-                onClick={() => onRunCommand("new")}
-              >
-                <Plus className="size-3.5" />
-                {tr("record-command-new")}
-              </Button>
-            )}
-            {onScanQr && recordAccess.canInsert && !viewingSavedVersion && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7"
-                disabled={busy || !canScanQr}
-                onClick={onScanQr}
-              >
-                <QrCode className="size-3.5" />
-                {tr("qr-scan-action")}
-              </Button>
-            )}
-            {/* The edit and read buttons share one cell as wide as the wider set, so saving never re-wraps the bar. */}
-            <div className="grid">
-              <div className={`col-start-1 row-start-1 flex items-center gap-1 ${editing || dirty ? "" : "invisible"}`}>
-                <Button
-                  type="button"
-                  size="sm"
-                  className="h-7"
-                  disabled={busy || !dirty || viewingSavedVersion}
-                  onClick={() => onRunCommand("save")}
-                >
-                  <Save className="size-3.5" />
-                  {conflictReady ? tr("gui-retry-save") : tr("common-save")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className="h-7"
-                  disabled={busy || !dirty || viewingSavedVersion}
-                  onClick={() => onRunCommand("saveNext")}
-                >
-                  {tr("gui-save-next")}
-                </Button>
-                <div className="grid">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className={`col-start-1 row-start-1 h-7 ${dirty ? "" : "invisible"}`}
-                    disabled={busy || viewingSavedVersion}
-                    onClick={() => onRunCommand("discard")}
-                  >
-                    <RotateCcw className="size-3.5" />
-                    {tr("common-discard")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className={`col-start-1 row-start-1 h-7 ${dirty ? "invisible" : ""}`}
-                    onClick={() => onRunCommand("done")}
-                  >
-                    <Check className="size-3.5" />
-                    {tr("record-command-done")}
-                  </Button>
-                </div>
-              </div>
-              <div className={`col-start-1 row-start-1 flex items-center gap-1 ${editing || dirty ? "invisible" : ""}`}>
-                <Button
-                  type="button"
-                  size="sm"
-                  className="h-7"
-                  disabled={busy || !canEditCurrent}
-                  onClick={() => onRunCommand("edit")}
-                >
-                  <Pencil className="size-3.5" />
-                  {tr("gui-edit")}
-                </Button>
-                {form.id && recordAccess.canInsert && !viewingSavedVersion && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7"
-                    disabled={!canDuplicate}
-                    onClick={onDuplicate}
-                  >
-                    <Copy className="size-3.5" />
-                    {tr("record-command-duplicate")}
-                  </Button>
-                )}
-              </div>
-            </div>
+          {desktopTools && createPortal(tools, desktopTools)}
+          <div className="flex min-w-0 flex-1 basis-36 items-center gap-2">
+            <h1 className="min-w-0 truncate text-xl font-semibold" title={heading}>{heading}</h1>
+            {recordLabel && form.id && <span className="shrink-0 font-mono text-xs text-muted-foreground">#{form.id}</span>}
           </div>
-
-          {/* Center: Find, Filter & active filter chip */}
-          <div className="flex min-w-0 items-center gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7"
-              disabled={busy}
-              onClick={() => onRunCommand("find")}
-            >
-              <Search className="size-3.5" />
-              {tr("record-command-find")}
-            </Button>
-            <Button
-              type="button"
-              variant={recordFilter || form.activeFilter ? "secondary" : "ghost"}
-              size="sm"
-              className="h-7"
-              disabled={busy || viewingSavedVersion || filterDirty}
-              aria-pressed={Boolean(recordFilter || form.activeFilter)}
-              onClick={() => onRunCommand("filter")}
-            >
-              <Filter className="size-3.5" />
-              {tr("gui-filter")}
-            </Button>
-            {recordFilter && (
+          {dirty && <span className="text-xs text-warning-text">{tr("record-buffer-unsaved")}</span>}
+          {viewingSavedVersion && (
+            <Badge variant="secondary" className="font-mono text-xs">
+              {savedVersion ? tr("dynamic-saved-version", { version: savedVersion }) : tr("gui-saved-version")}
+            </Badge>
+          )}
+          {filterActive && (
+            recordFilter ? (
               <span className="record-filter-chip text-xs">
                 <span className="min-w-0 max-w-44 truncate">{recordFilterSummary(recordFilter)}</span>
-                <button
-                  type="button"
-                  aria-label={tr("grants-clear")}
-                  title={tr("grants-clear")}
-                  disabled={busy || filterDirty}
-                  onClick={onClearRecordFilter}
-                >
-                  <X className="size-3" />
-                </button>
+                <button type="button" aria-label={tr("grants-clear")} title={tr("grants-clear")}
+                  disabled={busy || filterDirty} onClick={onClearRecordFilter}><X className="size-3" /></button>
               </span>
+            ) : (
+              <Button type="button" variant="secondary" size="sm" disabled={busy || filterDirty} onClick={() => onRunCommand("filter")}>
+                <Filter />{tr("record-header-filter-active")}
+              </Button>
+            )
+          )}
+          {carrySettings}
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+            {onScanQr && recordAccess.canInsert && !viewingSavedVersion && (
+              <Button type="button" variant="outline" size="sm" disabled={busy || !canScanQr} onClick={onScanQr}>
+                <QrCode />{tr("qr-scan-action")}
+              </Button>
+            )}
+            {onPreviewLedger && (
+              <Button type="button" variant="ghost" size="sm" onClick={onPreviewLedger}>
+                <BookOpen />{tr("record-ledger-preview")}
+              </Button>
             )}
             {documentsButton}
-            {carrySettings}
-          </div>
-
-          {/* Right: Pager, View switcher, Columns, Inspector, Overflow */}
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            <div className="flex shrink-0 items-center gap-0.5">
-              <Button
-                type="button"
-                tabIndex={editing ? -1 : undefined}
-                variant="ghost"
-                size="icon-sm"
-                className="h-7 w-7"
-                disabled={pagerEdgeDisabled || previousRecordDisabled}
-                aria-label={tr("record-command-first")}
-                title={tr("record-command-first")}
-                onClick={() => onRunCommand("first")}
-              >
-                <ChevronsLeft className="size-3.5" />
-              </Button>
-              <Button
-                type="button"
-                tabIndex={editing ? -1 : undefined}
-                variant="ghost"
-                size="icon-sm"
-                className="h-7 w-7"
-                disabled={previousRecordDisabled}
-                aria-label={tr("record-command-previous")}
-                title={tr("record-command-previous")}
-                onClick={() => onRunCommand("previous")}
-              >
-                <ChevronLeft className="size-4" />
-              </Button>
-              {jumpEditing ? (
-                <form onSubmit={submitJump} className="flex items-center">
-                  <Input
-                    type="text"
-                    inputMode="numeric"
-                    value={jumpValue}
-                    onChange={(event) => setJumpValue(event.target.value)}
-                    onBlur={() => { setJumpEditing(false); setJumpValue(""); }}
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") {
-                        event.stopPropagation();
-                        setJumpEditing(false);
-                        setJumpValue("");
-                      }
-                    }}
-                    autoFocus
-                    aria-label={tr("record-jump-input-label")}
-                    placeholder={form.id || "1"}
-                    className="h-6 w-16 px-1.5 text-center font-mono text-xs"
-                  />
-                </form>
-              ) : (
-                <button
-                  type="button"
-                  disabled={busy || viewingSavedVersion}
-                  title={recordFilter ? filterPositionText : `${positionText} · ${tr("record-command-go-to")}`}
-                  aria-label={tr("record-command-go-to")}
-                  onClick={() => {
-                    setJumpValue(recordFilter && form.currentPosition > 0 ? String(form.currentPosition) : form.id || "");
-                    setJumpEditing(true);
-                  }}
-                  className="h-7 cursor-pointer rounded px-1.5 font-mono text-xs text-muted-foreground tabular-nums hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:hover:bg-transparent"
-                >
-                  {recordFilter ? filterPositionText : positionText}
-                  {recordFilter && form.id && tablePosition ? ` (${tablePosition.current > 0 ? tablePosition.current : "—"}/${tablePosition.total})` : ""}
-                </button>
-              )}
-              <Button
-                type="button"
-                tabIndex={editing ? -1 : undefined}
-                variant="ghost"
-                size="icon-sm"
-                className="h-7 w-7"
-                disabled={nextRecordDisabled}
-                aria-label={tr("record-command-next")}
-                title={tr("record-command-next")}
-                onClick={() => onRunCommand("next")}
-              >
-                <ChevronRight className="size-4" />
-              </Button>
-              <Button
-                type="button"
-                tabIndex={editing ? -1 : undefined}
-                variant="ghost"
-                size="icon-sm"
-                className="h-7 w-7"
-                disabled={pagerEdgeDisabled || nextRecordDisabled}
-                aria-label={tr("record-command-last")}
-                title={tr("record-command-last")}
-                onClick={() => onRunCommand("last")}
-              >
-                <ChevronsRight className="size-3.5" />
-              </Button>
-            </div>
-
-            <RecordViewSwitcher viewMode={viewMode} disabled={busy} onSelectView={onSelectView} />
-
-            <RecordColumnsMenu
-              fields={form.fields}
-              isPhone={false}
-              activeDataKey={activeField?.def.dataKey}
-              onSelectField={onSelectField}
-              valuesByKey={fieldValuesByKey}
-              linkDisplayByKey={fieldLinkDisplayByKey}
-              modifiedKeys={modifiedFieldKeys}
-              resolvedLinks={form.resolvedLinks}
-              newerLinksByColumn={newerLinksByColumn}
-              scriptOverrides={form.scriptOverrides}
-              carry={form.carry}
-              factsByKey={factsByKey}
-              onResetOverride={handleResetByKey}
-            />
-
-            <Button
-              type="button"
-              variant={panelOpen ? "secondary" : "ghost"}
-              size="sm"
-              className="h-7 gap-1.5"
-              aria-pressed={panelOpen}
-              aria-label={panelOpen ? tr("record-panel-hide") : tr("record-panel-show")}
-              title={panelOpen ? tr("record-panel-hide") : tr("record-panel-show")}
-              onClick={onTogglePanel}
-            >
-              <PanelRight className="size-3.5" />
-              <span>{tr("record-inspector-toggle")}</span>
-              {inspectorBadgeCount > 0 && (
-                <Badge variant="outline" className="h-4 px-1 font-mono text-[11px] leading-none">
-                  {inspectorBadgeCount}
-                </Badge>
-              )}
-            </Button>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="h-7 w-7"
-                  aria-label={tr("record-more-actions")}
-                  title={tr("record-more-actions")}
-                >
-                  <MoreHorizontal className="size-4" />
+            {editing || dirty ? (
+              <>
+                {dirty ? (
+                  <Button type="button" size="sm" variant="outline" disabled={busy || viewingSavedVersion} onClick={() => onRunCommand("discard")}>
+                    <RotateCcw />{tr("common-discard")}
+                  </Button>
+                ) : (
+                  <Button type="button" size="sm" variant="outline" onClick={() => onRunCommand("done")}>
+                    <Check />{tr("record-command-done")}
+                  </Button>
+                )}
+                <Button type="button" size="sm" variant="outline" disabled={busy || !dirty || viewingSavedVersion} onClick={() => onRunCommand("saveNext")}>
+                  {tr("gui-save-next")}
                 </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem disabled={busy || editing || dirty || viewingSavedVersion} onSelect={() => onRunCommand("refresh")}>
-                  <RefreshCw />
-                  {tr("common-refresh")}
-                </DropdownMenuItem>
-                {form.id && canEditCurrent && (
-                  <DropdownMenuItem disabled={busy || editing || dirty} onSelect={() => onRunCommand("restoreLookups")}>
-                    <Link2 />
-                    {tr("record-lookup-restore")}
-                  </DropdownMenuItem>
-                )}
-                {recordAccess.canUpdate && form.fields.some(field => isCompanyTable(field.linkTargetTable)) && (
-                  <DropdownMenuItem disabled={busy || viewingSavedVersion} onSelect={onReviewCompanies}>
-                    <Check />
-                    {tr("registry-review-open")}
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onSelect={onOpenDataEntrySettings}>
-                  <Settings2 />
-                  {tr("settings-data-entry")}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  disabled={!canDelete}
-                  className="text-destructive-text focus:text-destructive-text"
-                  onSelect={() => onRunCommand("delete")}
-                >
-                  <Trash2 />
-                  {tr("td-tab-delete")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                <Button type="button" size="sm" className="bg-statusline-insert text-statusline-insert-foreground"
+                  disabled={busy || !dirty || viewingSavedVersion} onClick={() => onRunCommand("save")}>
+                  <Save />{conflictReady ? tr("gui-retry-save") : tr("common-save")}
+                </Button>
+              </>
+            ) : (
+              <Button type="button" size="sm" disabled={busy || !canEditCurrent} onClick={() => onRunCommand("edit")}>
+                <Pencil />{tr("gui-edit")}
+              </Button>
+            )}
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+type RecordNavigationProps = Pick<RecordTopBarProps,
+  "viewMode" | "busy" | "editing" | "viewingSavedVersion" | "form" | "recordFilter" | "onRunCommand" | "onSelectView"
+> & {
+  fieldPosition?: string;
+  tablePosition: { current: number; total: number } | null;
+  positionText: string;
+  filterPositionText: string;
+  previousRecordDisabled: boolean;
+  nextRecordDisabled: boolean;
+  onJumpToRow: (target: string) => void;
+};
+
+export function RecordNavigation({
+  viewMode, busy, editing, viewingSavedVersion, form, recordFilter, onRunCommand, onSelectView, tablePosition,
+  fieldPosition, positionText, filterPositionText, previousRecordDisabled, nextRecordDisabled, onJumpToRow,
+}: RecordNavigationProps) {
+  const [jumpEditing, setJumpEditing] = useState(false);
+  const [jumpValue, setJumpValue] = useState("");
+  useEffect(() => {
+    if (editing || viewingSavedVersion) setJumpEditing(false);
+  }, [editing, viewingSavedVersion]);
+
+  function submitJump(event: FormEvent) {
+    event.preventDefault();
+    const cleaned = jumpValue.trim();
+    setJumpEditing(false);
+    setJumpValue("");
+    if (/^[1-9]\d*$/.test(cleaned)) onJumpToRow(cleaned);
+  }
+
+  return (
+    <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-0.5">
+      {fieldPosition && <span className="mr-3 hidden border-r pr-4 font-mono text-xs xl:inline">{fieldPosition}</span>}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="ghost" size="sm" className="h-7" disabled={busy} aria-label={tr("record-view-switcher")}>
+            <Columns2 />{tr("record-command-group-view")}<ChevronDown />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {recordViews().map(({ value, label, icon }) => (
+            <DropdownMenuItem key={value} onSelect={() => onSelectView(value)}>
+              {icon}{label}{viewMode === value && <Check className="ml-auto" />}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <span className="mx-1.5 h-4 border-r" />
+      <Button
+        type="button"
+        tabIndex={editing ? -1 : undefined}
+        variant="ghost"
+        size="icon-sm"
+        className="h-7 w-7"
+        disabled={previousRecordDisabled}
+        aria-label={tr("record-command-previous")}
+        title={tr("record-command-previous")}
+        onClick={() => onRunCommand("previous")}
+      >
+        <ChevronLeft className="size-4" />
+      </Button>
+      {jumpEditing ? (
+        <form onSubmit={submitJump} className="flex items-center">
+          <Input
+            type="text"
+            inputMode="numeric"
+            value={jumpValue}
+            onChange={(event) => setJumpValue(event.target.value)}
+            onBlur={() => { setJumpEditing(false); setJumpValue(""); }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                setJumpEditing(false);
+                setJumpValue("");
+              }
+            }}
+            autoFocus
+            aria-label={tr("record-jump-input-label")}
+            placeholder={form.id || "1"}
+            className="h-6 w-16 px-1.5 text-center font-mono text-xs"
+          />
+        </form>
+      ) : (
+        <button
+          type="button"
+          disabled={busy || viewingSavedVersion}
+          title={recordFilter ? filterPositionText : `${positionText} · ${tr("record-command-go-to")}`}
+          aria-label={tr("record-command-go-to")}
+          onClick={() => {
+            setJumpValue(recordFilter && form.currentPosition > 0 ? String(form.currentPosition) : form.id || "");
+            setJumpEditing(true);
+          }}
+          className="h-7 cursor-pointer rounded px-1.5 font-mono text-xs text-muted-foreground tabular-nums hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:hover:bg-transparent"
+        >
+          {recordFilter ? filterPositionText : positionText}
+          {recordFilter && form.id && tablePosition ? ` (${tablePosition.current > 0 ? tablePosition.current : "—"}/${tablePosition.total})` : ""}
+        </button>
+      )}
+      <Button
+        type="button"
+        tabIndex={editing ? -1 : undefined}
+        variant="ghost"
+        size="icon-sm"
+        className="h-7 w-7"
+        disabled={nextRecordDisabled}
+        aria-label={tr("record-command-next")}
+        title={tr("record-command-next")}
+        onClick={() => onRunCommand("next")}
+      >
+        <ChevronRight className="size-4" />
+      </Button>
     </div>
   );
 }

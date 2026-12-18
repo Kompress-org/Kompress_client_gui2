@@ -15,8 +15,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/shared/ui/sheet";
 import { cn } from "@/shared/utils/utils";
 
-/** What the record title needs on phones, where the tab strip is replaced by a sheet. */
+/** The desktop toolbar shares the tab strip. Phones use the record title to open a sheet. */
 export type RecordTabSwitcher = {
+  desktopTools: HTMLElement | null;
   count: number;
   hasDirty: boolean;
   hasError: boolean;
@@ -59,6 +60,7 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
     ? displayedKey : activeKey;
   const showEmpty = useDeferredLoading(ws.buffersPending > 0, 150);
   const bufferlineRef = useRef<HTMLDivElement>(null);
+  const [desktopTools, setDesktopTools] = useState<HTMLDivElement | null>(null);
   const [tabsSheetOpen, setTabsSheetOpen] = useState(false);
   const openTabsSheet = useCallback(() => setTabsSheetOpen(true), []);
   // Tabs come in the order they were opened, as in helix; hidden profiles' tabs are left out.
@@ -70,6 +72,7 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
     return kept ? [{ kind: "kept", buffer, kept, label: keptLabel(buffer, kept) }] : [];
   });
   const tabSwitcher: RecordTabSwitcher = {
+    desktopTools,
     count: tabEntries.length,
     hasDirty: tabEntries.some((entry) => entry.kind === "kept" || recordTabStatus(entry.buffer) === "dirty"),
     hasError: tabEntries.some((entry) => entry.kind === "buffer" && recordTabStatus(entry.buffer) === "error"),
@@ -150,8 +153,8 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
 
   return (
     <Tabs value={activeKey ?? ""} onValueChange={ws.activateRecordBuffer} className="min-h-0 min-w-0 flex-1 gap-0">
-      <div ref={bufferlineRef} className="record-bufferline flex shrink-0 items-center gap-1.5 border-b px-4 py-1 max-md:overflow-x-auto max-md:overscroll-x-contain max-md:px-2 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
-        <TabsList aria-label={tr("record-buffers-label")} className="w-fit max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto max-md:max-w-none max-md:flex-nowrap">
+      <div className="record-bufferline flex shrink-0 items-center gap-x-2 border-b bg-bufferline px-4 text-bufferline-foreground">
+        <TabsList ref={bufferlineRef} aria-label={tr("record-buffers-label")} className="min-w-0 shrink justify-start overflow-x-auto overscroll-x-contain rounded-none p-0 group-data-[orientation=horizontal]/tabs:h-11">
         {tabEntries.flatMap((entry) => {
           const buffer = entry.buffer;
           if (entry.kind === "kept") {
@@ -186,7 +189,7 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
               data-status={status}
               value={buffer.key}
               title={title}
-              className="min-w-0 max-w-[min(20rem,100%)] flex-none cursor-pointer max-md:min-h-9 max-md:max-w-[12rem]"
+              className="min-w-0 max-w-[min(20rem,100%)] flex-none cursor-pointer rounded-none border-x-0 border-b-0 border-t-2 px-3 data-[state=active]:border-t-primary"
               onClick={(event) => { event.currentTarget.blur(); }}
             >
               <div className="flex items-center gap-1">
@@ -225,8 +228,8 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
         <Button
           type="button"
           variant="ghost"
-          size="icon-xs"
-          className="shrink-0 max-md:hidden"
+          size="sm"
+          className="shrink-0"
           aria-label={tr("record-tab-open-table")}
           title={tr("record-tab-open-table")}
           onClick={() => {
@@ -235,7 +238,9 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
           }}
         >
           <Plus className="size-3.5" />
+          <span className="hidden lg:inline">{tr("record-tab-open-table")}</span>
         </Button>
+        <div ref={setDesktopTools} className="ml-auto flex max-w-[60%] shrink-0 flex-wrap items-center justify-end gap-1 empty:hidden" />
       </div>
       {ws.recordBuffers.map((buffer) => {
         const paneShown = buffer.key === shownKey;

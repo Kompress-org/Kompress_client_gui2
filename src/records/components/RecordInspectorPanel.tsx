@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
-import { BookOpen, ChevronDown, ChevronUp, FileText, History, Maximize2, Minimize2, Wrench } from "lucide-react";
+import { useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { BookOpen, ChevronDown, ChevronUp, FileText, History, Maximize2, Minimize2, Wrench, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { RecordDocumentsPanel } from "@/documents/components/RecordDocumentsPanel";
 import { LedgerLineTable, LedgerTotals, type LedgerLine } from "@/modules/accounting/components/LedgerLines";
@@ -24,12 +24,18 @@ import { useEnabledModules } from "@/workspace/useModuleConfiguration";
 
 type InspectorTab = "ledger" | "tools" | "documents" | "history";
 
+export type RecordInspectorHandle = {
+  selectTab: (tab: "ledger" | "documents") => void;
+};
+
 export type RecordInspectorPanelProps = {
+  ref?: Ref<RecordInspectorHandle>;
   profile: string;
   table: string;
   form: FormStateShape;
   fieldViews: FieldView[];
   panelOpen: boolean;
+  isPhone: boolean;
   sidePanelRef: RefObject<HTMLElement | null>;
   sidePanelSections: string;
   accountingTools: ReactNode;
@@ -77,6 +83,8 @@ export function RecordInspectorPanel({
   form,
   fieldViews,
   panelOpen,
+  ref,
+  isPhone,
   sidePanelRef,
   sidePanelSections,
   accountingTools,
@@ -139,6 +147,7 @@ export function RecordInspectorPanel({
   }, [hasTools, tableHasLedger]);
 
   const [activeTab, setActiveTab] = useState<InspectorTab>(() => (tableHasLedger ? "ledger" : hasTools ? "tools" : "documents"));
+  useImperativeHandle(ref, () => ({ selectTab: setActiveTab }), []);
   const effectiveTab: InspectorTab = tabs.some((tab) => tab.id === activeTab)
     ? activeTab
     : tabs[0]?.id ?? "documents";
@@ -205,23 +214,31 @@ export function RecordInspectorPanel({
   return (
     <>
       <aside ref={sidePanelRef} className="record-side" hidden={!panelOpen}>
-        <div role="tablist" aria-label={tr("record-inspector-tabs")} className="flex shrink-0 items-center gap-0.5 border-b bg-muted px-2 py-1.5">
-          {tabs.map((tab) => {
-            const selected = effectiveTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring ${selected ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
+        <div className={isPhone ? "contents" : "flex shrink-0 items-center border-b bg-muted pr-2"}>
+          <div role="tablist" aria-label={tr("record-inspector-tabs")} className={isPhone ? "flex shrink-0 items-center gap-0.5 border-b bg-muted px-2 py-1.5" : "flex min-w-0 flex-1 flex-wrap items-center gap-0.5 px-2 py-1.5"}>
+            {tabs.map((tab) => {
+              const selected = effectiveTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring ${selected ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  {tab.icon}
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          {!isPhone && (
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={tr("record-panel-hide")}
+              title={tr("record-panel-hide")} onClick={() => onSetPanelOpen(() => false)}>
+              <X />
+            </Button>
+          )}
         </div>
 
         {/* Keep Tools mounted even on other tabs so AccountingRecordTools period checks and conversion dialogs remain live. */}
@@ -235,8 +252,8 @@ export function RecordInspectorPanel({
             aria-label={tr("gui-ledger-2")}
           >
             <div className="flex min-h-9 flex-wrap items-center gap-2 border-b bg-muted px-4 py-2">
-              <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                {tr("gui-ledger-2")}
+              <h2 className={isPhone ? "text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground" : "text-sm font-semibold"}>
+                {tr(isPhone ? "gui-ledger-2" : "record-ledger-preview")}
               </h2>
               {ledgerFullscreen && (
                 <Input
@@ -247,7 +264,7 @@ export function RecordInspectorPanel({
                   autoFocus
                 />
               )}
-              <div className="ml-auto flex items-center gap-1.5">
+              <div className={isPhone ? "ml-auto flex items-center gap-1.5" : "ml-auto flex flex-wrap items-center justify-end gap-1.5"}>
                 {dirty && journalPreview && (
                   <Badge variant="outline" className="text-xs">{tr("record-ledger-saved")}</Badge>
                 )}
@@ -286,7 +303,7 @@ export function RecordInspectorPanel({
                   {tr("record-ledger-after-save")}
                 </Placeholder>
               ) : (
-                <div className="space-y-4 text-xs">
+                <div className={isPhone ? "space-y-4 text-xs" : "space-y-3 text-sm"}>
                   {(journalPreview.name || journalPreview.periodStart || journalPreview.currency) && (
                     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                       {journalPreview.name && (

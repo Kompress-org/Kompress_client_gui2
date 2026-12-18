@@ -596,7 +596,7 @@ export function FieldInspectorCard({
 }
 
 /** A compact Details button that opens the active column's inspector card. */
-export function FieldDetailsPopover(props: FieldInspectorCardProps) {
+export function FieldDetailsPopover({ inStatusBar, ...props }: FieldInspectorCardProps & { inStatusBar?: boolean }) {
   const [open, setOpen] = useState(false);
   // Moving to a column hands focus to the form, so closing must not return it to the button.
   const keepFocusRef = useRef(false);
@@ -609,12 +609,13 @@ export function FieldDetailsPopover(props: FieldInspectorCardProps) {
   return (
     <Popover open={open} onOpenChange={(next) => { setOpen(next); if (next) keepFocusRef.current = false; }}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="xs" className="h-7 shrink-0 px-2 text-sm max-md:h-9" title={tr("field-inspector-details-title", { column: props.field.originalDisplayName })}>
+        <Button type="button" variant={inStatusBar ? "secondary" : "ghost"} size="xs" className="h-7 shrink-0 px-2 text-sm max-md:h-9" title={tr("field-inspector-details-title", { column: props.field.originalDisplayName })}>
           <Info className="size-4" />
-          {tr("field-inspector-details")}
+          {tr(inStatusBar ? "record-field-info" : "field-inspector-details")}
+          {inStatusBar && <ChevronDown className="size-3.5 rotate-180" />}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" side="top" className="max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-2rem))] overflow-y-auto p-3.5 max-md:max-h-[min(36rem,70dvh)] max-md:p-3"
+      <PopoverContent align={inStatusBar ? "start" : "end"} side="top" className="max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-2rem))] overflow-y-auto p-3.5 max-md:max-h-[min(36rem,70dvh)] max-md:p-3"
         aria-label={tr("field-inspector-details-title", { column: props.field.originalDisplayName })}
         onCloseAutoFocus={(event) => { if (keepFocusRef.current) event.preventDefault(); }}>
         <FieldInspectorCard {...props} onJumpToField={jump} />

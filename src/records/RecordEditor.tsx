@@ -133,11 +133,11 @@ import {
 } from "@/records/lib/linkedRowInfo";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { pinnedTableKey, resolveInitialRecordView, type PinnedLinkField } from "@/records/lib/recordViewPreference";
-import { RecordTitle, RecordTopBar, RecordViewSwitcher } from "@/records/components/RecordTopBar";
+import { RecordNavigation, RecordTitle, RecordTopBar, RecordViewSwitcher } from "@/records/components/RecordTopBar";
 import { RecordRowRail } from "@/records/components/RecordRowRail";
 import { RecordFilterFields } from "@/records/components/RecordFilterFields";
 import { RecordFieldDetails, RecordFormFields } from "@/records/components/RecordFormFields";
-import { RecordInspectorPanel } from "@/records/components/RecordInspectorPanel";
+import { RecordInspectorPanel, type RecordInspectorHandle } from "@/records/components/RecordInspectorPanel";
 import { historyPreviewValue, normalizeHistoryPreview } from "@/records/history/historyPreview";
 import { SavedChildren, type SavedChildrenHandle } from "@/records/history/SavedChildren";
 import { RecordModals } from "@/records/components/RecordModals";
@@ -465,6 +465,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const runCommandRef = useRef<(id: string) => void>(() => undefined);
   const barConfirmRef = useRef<RecordBarConfirm | null>(null);
   const sidePanelRef = useRef<HTMLElement>(null);
+  const inspectorRef = useRef<RecordInspectorHandle>(null);
   // Android Back unwinds this record's state before the app navigates; set during render like `runCommandRef`.
   const androidBackRef = useRef<() => boolean>(() => false);
   useEffect(() => {
@@ -3441,59 +3442,102 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const firstSelectedCursor = anchorField === active ? Math.min(anchorCursor, cursor) : anchorField < active ? anchorCursor : cursor;
   const lastSelectedCursor = anchorField === active ? Math.max(anchorCursor, cursor) : anchorField < active ? cursor : anchorCursor;
 
-  return (
-    <div className="record-shell" data-mode={barMode}>
-      <RecordTopBar
-        onReviewCompanies={onReviewCompanies}
-        profile={profile}
-        table={table}
-        titleText={titleText}
-        isPhone={isPhone}
-        viewMode={viewMode}
-        tabSwitcher={tabSwitcher}
-        carrySettings={carrySettings}
-        documentsButton={<>{lifecycleMenu}{timeline}{documentsButton}</>}
-        reportReturn={reportReturn}
-        accountingContext={accountingContext}
-        accountingPeriodId={accountingPeriod?.id}
-        filterEntryActive={Boolean(filterEntry)}
-        busy={busy}
-        editing={editing}
-        dirty={dirty}
-        viewingSavedVersion={viewingSavedVersion}
-        conflictReady={conflictReady}
-        recordAccess={recordAccess}
-        panelOpen={panelOpen}
-        filterDirty={filterDirty}
-        recordFilter={viewingSavedVersion ? null : recordFilter}
-        form={form}
-        fieldViews={fieldViews}
-        activeField={activeField}
-        fieldValuesByKey={fieldValuesByKey}
-        fieldLinkDisplayByKey={fieldLinkDisplayByKey}
-        modifiedFieldKeys={modifiedFieldKeys}
-        newerLinksByColumn={newerLinksByColumn}
-        canResetOverride={canResetOverride}
-        onResetOverride={resetFieldOverride}
-        onSelectField={selectFieldAt}
-        tablePosition={tablePosition}
-        positionText={positionText}
-        filterPositionText={filterPositionText}
-        previousRecordDisabled={previousRecordDisabled}
-        nextRecordDisabled={nextRecordDisabled}
-        onLeaveRecord={(path) => { void leaveRecord(path); }}
-        onRunCommand={runCommand}
-        onSelectView={(next) => { void setRecordView(next); }}
-        onTogglePanel={togglePanel}
-        onDuplicate={handleDuplicate}
-        onScanQr={qrInputConfig.enabled && recordAccess.canInsert ? () => setQrDialogOpen(true) : undefined}
-        onJumpToRow={(target) => runCommandLine({ kind: "jump_to_row", id: target })}
-        onOpenDataEntrySettings={() => { void leaveRecord(`/table-settings/data-entry?${new URLSearchParams({ profile, table })}`); }}
-        onClearFilterEntry={clearFilterEntry}
-        onCancelFilterEntry={cancelFilterEntry}
-        onClearRecordFilter={clearRecordFilter}
-      />
+  const desktopForm = !isPhone && !filterEntry;
+  const displayedFields = fieldViews.filter((field) => !hiddenPhoneExtension(form.fields, form.values, field.index, active, semanticKindFor));
+  const fieldPosition = displayedFields.findIndex((field) => field.index === active) + 1;
 
+  function openInspector(tab: "ledger" | "documents") {
+    inspectorRef.current?.selectTab(tab);
+    setPanelOpen(true);
+  }
+
+  const topBar = (
+    <RecordTopBar
+      onReviewCompanies={onReviewCompanies}
+      profile={profile}
+      table={table}
+      titleText={titleText}
+      recordLabel={currentRecordLabel}
+      savedVersion={savedVersion}
+      desktopTools={isActive ? tabSwitcher?.desktopTools ?? null : null}
+      commands={commands}
+      onOpenCommands={() => setCommandsOpen(true)}
+      onOpenDocuments={() => openInspector("documents")}
+      onPreviewLedger={tableHasLedger ? () => openInspector("ledger") : undefined}
+      isPhone={isPhone}
+      viewMode={viewMode}
+      tabSwitcher={tabSwitcher}
+      carrySettings={carrySettings}
+      documentsButton={<>{lifecycleMenu}{timeline}{documentsButton}</>}
+      reportReturn={reportReturn}
+      accountingContext={accountingContext}
+      accountingPeriodId={accountingPeriod?.id}
+      filterEntryActive={Boolean(filterEntry)}
+      busy={busy}
+      editing={editing}
+      dirty={dirty}
+      viewingSavedVersion={viewingSavedVersion}
+      conflictReady={conflictReady}
+      recordAccess={recordAccess}
+      panelOpen={panelOpen}
+      filterDirty={filterDirty}
+      recordFilter={viewingSavedVersion ? null : recordFilter}
+      form={form}
+      fieldViews={fieldViews}
+      activeField={activeField}
+      fieldValuesByKey={fieldValuesByKey}
+      fieldLinkDisplayByKey={fieldLinkDisplayByKey}
+      modifiedFieldKeys={modifiedFieldKeys}
+      newerLinksByColumn={newerLinksByColumn}
+      canResetOverride={canResetOverride}
+      onResetOverride={resetFieldOverride}
+      onSelectField={selectFieldAt}
+      onLeaveRecord={(path) => { void leaveRecord(path); }}
+      onRunCommand={runCommand}
+      onSelectView={(next) => { void setRecordView(next); }}
+      onTogglePanel={togglePanel}
+      onDuplicate={handleDuplicate}
+      onScanQr={qrInputConfig.enabled && recordAccess.canInsert ? () => setQrDialogOpen(true) : undefined}
+      onOpenDataEntrySettings={() => { void leaveRecord(`/table-settings/data-entry?${new URLSearchParams({ profile, table })}`); }}
+      onClearFilterEntry={clearFilterEntry}
+      onCancelFilterEntry={cancelFilterEntry}
+      onClearRecordFilter={clearRecordFilter}
+    />
+  );
+  const fieldDetails = (
+    <RecordFieldDetails
+      isActive={isActive}
+      isPhone={isPhone}
+      busy={busy}
+      form={form}
+      fieldViews={fieldViews}
+      active={active}
+      fieldInfo={fieldInfo}
+      showActiveDiagnostic={visitedFields.has(active)}
+      newerLinksByColumn={newerLinksByColumn}
+      fieldValuesByKey={fieldValuesByKey}
+      fieldLinkDisplayByKey={fieldLinkDisplayByKey}
+      modifiedFieldKeys={modifiedFieldKeys}
+      pricing={pricing}
+      summaryFor={summaryFor}
+      canResetOverride={canResetOverride}
+      onResetOverride={resetFieldOverride}
+      onSetFieldInfo={setFieldInfo}
+      onSelectFieldByKey={selectFieldByKey}
+      pinnedLinkFields={pinnedLinkFields}
+      uiHelperOwnColumns={tableUiHelper.ownColumns}
+      onTogglePinnedLinkField={(linkColumn, sourceColumn) => togglePinnedLinkField(pinKey, linkColumn, sourceColumn)}
+      targetFormatter={targetFormatter}
+      accountingPeriod={accountingPeriodSummary}
+      accountingDateColumn={accountingTable?.accountingDateColumn}
+      conversionEvidence={conversionProof.evidence}
+      conversionEvidenceLoading={conversionProof.loading}
+    />
+  );
+
+  return (
+    <div className="record-shell" data-mode={barMode} data-desktop-form={desktopForm || undefined}>
+      {!desktopForm && topBar}
       {lookupDialog}
       {duplicateReview.dialog}
       {isActive && blockers && blockers.id === recordId && !viewingSavedVersion &&
@@ -3533,6 +3577,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           />
         )}
         <section className="record-fields-pane">
+          {desktopForm && topBar}
           <div className="record-fields-scroll">
             {filterEntry ? (
               <RecordFilterFields
@@ -3552,10 +3597,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
             ) : (
               <RecordFormFields
                 profile={profile}
-                recordTitle={currentRecordLabel}
-                dirty={dirty}
-                savedVersion={savedVersion}
-                filterActive={!viewingSavedVersion && Boolean(recordFilter || form.activeFilter)}
                 bufferKey={buffer.key}
                 authServerId={auth.serverId}
                 authUserId={auth.userId}
@@ -3567,7 +3608,8 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
                 viewingSavedVersion={viewingSavedVersion}
                 recordAccess={recordAccess}
                 form={form}
-                fieldViews={fieldViews}
+                fieldViews={displayedFields}
+                wide={fieldViews.length > 24}
                 fieldValidations={fieldValidations}
                 visitedFields={visitedFields}
                 active={active}
@@ -3629,34 +3671,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
               />
             )}
           </div>
-          <RecordFieldDetails
-            isActive={isActive}
-            isPhone={isPhone}
-            busy={busy}
-            form={form}
-            fieldViews={fieldViews}
-            active={active}
-            fieldInfo={fieldInfo}
-            showActiveDiagnostic={visitedFields.has(active)}
-            newerLinksByColumn={newerLinksByColumn}
-            fieldValuesByKey={fieldValuesByKey}
-            fieldLinkDisplayByKey={fieldLinkDisplayByKey}
-            modifiedFieldKeys={modifiedFieldKeys}
-            pricing={pricing}
-            summaryFor={summaryFor}
-            canResetOverride={canResetOverride}
-            onResetOverride={resetFieldOverride}
-            onSetFieldInfo={setFieldInfo}
-            onSelectFieldByKey={selectFieldByKey}
-            pinnedLinkFields={pinnedLinkFields}
-            uiHelperOwnColumns={tableUiHelper.ownColumns}
-            onTogglePinnedLinkField={(linkColumn, sourceColumn) => togglePinnedLinkField(pinKey, linkColumn, sourceColumn)}
-            targetFormatter={targetFormatter}
-            accountingPeriod={accountingPeriodSummary}
-            accountingDateColumn={accountingTable?.accountingDateColumn}
-            conversionEvidence={conversionProof.evidence}
-            conversionEvidenceLoading={conversionProof.loading}
-          />
+          {!desktopForm && fieldDetails}
         </section>
 
         <RecordInspectorPanel
@@ -3665,6 +3680,8 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           form={form}
           fieldViews={fieldViews}
           panelOpen={panelOpen}
+          ref={inspectorRef}
+          isPhone={isPhone}
           sidePanelRef={sidePanelRef}
           sidePanelSections={sidePanelSections}
           accountingTools={accountingTools}
@@ -3710,7 +3727,29 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       <RecordCommandBar
         busy={busy}
         isPhone={isPhone}
-        compactDesktop={!isPhone && !filterEntry}
+        compactDesktop={desktopForm}
+        fieldDetails={desktopForm ? fieldDetails : undefined}
+        navigation={desktopForm ? (
+          <RecordNavigation
+            fieldPosition={fieldPosition && !editing && !dirty
+              ? tr("record-field-position", { position: fieldPosition, count: displayedFields.length })
+              : undefined}
+            viewMode={viewMode}
+            busy={busy}
+            editing={editing}
+            viewingSavedVersion={viewingSavedVersion}
+            form={form}
+            recordFilter={viewingSavedVersion ? null : recordFilter}
+            tablePosition={tablePosition}
+            positionText={positionText}
+            filterPositionText={filterPositionText}
+            previousRecordDisabled={previousRecordDisabled}
+            nextRecordDisabled={nextRecordDisabled}
+            onRunCommand={runCommand}
+            onSelectView={(next) => { void setRecordView(next); }}
+            onJumpToRow={(target) => runCommandLine({ kind: "jump_to_row", id: target })}
+          />
+        ) : undefined}
         phoneNav={phoneNav}
         mode={barMode}
         badge={barBadge}

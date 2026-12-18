@@ -69,10 +69,12 @@ function blockedProps(command: RecordCommand | undefined) {
   return { "aria-disabled": !!command?.blocked || undefined, "data-blocked": command?.blocked ? "" : undefined, title: command?.blocked };
 }
 
-export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop = false, phoneNav, mode, badge, status, tone, noticeCount, confirm, commands, commandsOpen, onCommandsOpenChange, onNotices, onRun, onRunCommandLine }: {
+export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop = false, fieldDetails, navigation, phoneNav, mode, badge, status, tone, noticeCount, confirm, commands, commandsOpen, onCommandsOpenChange, onNotices, onRun, onRunCommandLine }: {
   busy?: boolean;
   isPhone?: boolean;
   compactDesktop?: boolean;
+  fieldDetails?: ReactNode;
+  navigation?: ReactNode;
   phoneNav?: RecordPhoneNav;
   mode: RecordBarMode;
   badge: string;
@@ -233,6 +235,7 @@ export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop
         ) : (
           <>
             <span className="record-bar-badge">{badge}</span>
+            {fieldDetails}
             {tone === "error" ? (
               <button type="button" className="record-bar-status" data-tone={tone} title={status} onClick={onNotices}>{status}</button>
             ) : (
@@ -253,7 +256,7 @@ export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop
               ))}
               </div>
             )}
-            {moreButton}
+            {navigation ?? moreButton}
             </div>
           </>
         )}
