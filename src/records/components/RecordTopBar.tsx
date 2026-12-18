@@ -105,6 +105,7 @@ export type RecordTopBarProps = {
   desktopTools: HTMLElement | null;
   commands: RecordCommand[];
   onOpenCommands: () => void;
+  onOpenDataMenu: () => void;
   onOpenDocuments: () => void;
   onPreviewLedger?: () => void;
   recordLabel: string;
@@ -158,6 +159,7 @@ export function RecordTopBar({
   desktopTools,
   commands,
   onOpenCommands,
+  onOpenDataMenu,
   onOpenDocuments,
   onPreviewLedger,
   recordLabel,
@@ -349,6 +351,7 @@ export function RecordTopBar({
             keys: value === "grid" ? commands.find(c => c.id === "view")?.keys : undefined,
             disabled: busy, run: () => onSelectView(value),
           })),
+          { id: "dataMenu", label: tr("data-menu-title"), group: "view", run: onOpenDataMenu },
           { id: "settings", label: tr("settings-data-entry"), group: "view", run: onOpenDataEntrySettings },
           { id: "commands", label: tr("record-all-commands"), group: "view", run: onOpenCommands },
         ]}

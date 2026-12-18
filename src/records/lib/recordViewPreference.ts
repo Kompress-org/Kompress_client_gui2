@@ -1,13 +1,18 @@
 export type RecordViewPreference = "form" | "split" | "grid";
-export type PinnedLinkField = { linkColumn: string; sourceColumn: string };
-export type PinnedLinkFieldsByTable = Record<string, PinnedLinkField[]>;
+export type DataMenuField = { column: string; linkColumn?: string };
+export type DataMenuPreference = { order: DataMenuField[]; hidden: DataMenuField[] };
+export type DataMenuPreferences = Record<string, DataMenuPreference>;
 
 export const RECORD_VIEW_STORAGE_KEY = "record:viewMode";
 export const RECORD_INSPECTOR_STORAGE_KEY = "record:inspectorOpen";
-export const RECORD_PINNED_LINKS_STORAGE_KEY = "record:pinnedLinkFields";
+const DATA_MENUS_STORAGE_KEY = "record:dataMenus";
 
-export function pinnedTableKey(ownerProfile: string, table: string): string {
-  return `${ownerProfile}/${table}`;
+export function dataMenuKey(serverId: string, userId: string, profile: string, table: string): string {
+  return JSON.stringify([serverId, userId, profile, table]);
+}
+
+export function fieldKey(field: DataMenuField): string {
+  return JSON.stringify([field.linkColumn, field.column]);
 }
 
 export function parseRecordViewPreference(raw: string | null | undefined): RecordViewPreference | null {
@@ -87,39 +92,36 @@ export function resolveInitialInspectorOpen(input: {
   return input.stored ?? false;
 }
 
-export function parsePinnedLinkFields(raw: string | null | undefined): PinnedLinkFieldsByTable {
-  if (!raw) return {};
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const out: PinnedLinkFieldsByTable = {};
-    for (const [key, list] of Object.entries(parsed as Record<string, unknown>)) {
-      if (!key || !Array.isArray(list)) continue;
-      const seen = new Set<string>();
-      const valid: PinnedLinkField[] = [];
-      for (const item of list) {
-        if (!item || typeof item !== "object") continue;
-        const linkColumn = typeof (item as PinnedLinkField).linkColumn === "string" ? (item as PinnedLinkField).linkColumn.trim() : "";
-        const sourceColumn = typeof (item as PinnedLinkField).sourceColumn === "string" ? (item as PinnedLinkField).sourceColumn.trim() : "";
-        const id = `${linkColumn}\u0000${sourceColumn}`;
-        if (!linkColumn || !sourceColumn || seen.has(id)) continue;
-        seen.add(id);
-        valid.push({ linkColumn, sourceColumn });
-      }
-      if (valid.length > 0) out[key] = valid;
+function readFields(items: unknown): DataMenuField[] {
+  const valid = new Map<string, DataMenuField>();
+  if (Array.isArray(items)) {
+    for (const item of items) {
+      if (typeof item?.column !== "string" || !item.column.trim()) continue;
+      const { column, linkColumn } = item;
+      if (linkColumn !== undefined && (typeof linkColumn !== "string" || !linkColumn.trim())) continue;
+      valid.set(fieldKey(item), linkColumn ? { column, linkColumn } : { column });
     }
-    return out;
-  } catch {
-    return {};
   }
+  return [...valid.values()];
 }
 
-export function readPinnedLinkFields(storage: Pick<Storage, "getItem"> | null | undefined = defaultStorage()): PinnedLinkFieldsByTable {
-  try { return storage ? parsePinnedLinkFields(storage.getItem(RECORD_PINNED_LINKS_STORAGE_KEY)) : {}; } catch { return {}; }
+export function readDataMenus(storage: Pick<Storage, "getItem"> | null | undefined = defaultStorage()): DataMenuPreferences {
+  const menus: DataMenuPreferences = {};
+  try {
+    const parsed = JSON.parse(storage?.getItem(DATA_MENUS_STORAGE_KEY) ?? "{}");
+    for (const [key, value] of Object.entries(parsed)) {
+      if (!value || typeof value !== "object" || !("order" in value) || !("hidden" in value)) continue;
+      const hidden = readFields(value.hidden);
+      const excluded = new Set(hidden.map(fieldKey));
+      const order = readFields(value.order).filter((field) => !excluded.has(fieldKey(field)));
+      if (hidden.length || order.length) menus[key] = { order, hidden };
+    }
+  } catch {}
+  return menus;
 }
 
-export function writePinnedLinkFields(pins: PinnedLinkFieldsByTable, storage: Pick<Storage, "setItem"> | null | undefined = defaultStorage()): void {
-  try { storage?.setItem(RECORD_PINNED_LINKS_STORAGE_KEY, JSON.stringify(pins)); } catch {}
+export function writeDataMenus(menus: DataMenuPreferences, storage: Pick<Storage, "setItem"> | null | undefined = defaultStorage()): void {
+  try { storage?.setItem(DATA_MENUS_STORAGE_KEY, JSON.stringify(menus)); } catch {}
 }
 
 function defaultStorage(): Storage | null {

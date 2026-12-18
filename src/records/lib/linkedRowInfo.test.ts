@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loadSource } from "../../shared/test/loadSource.ts";
+import type { DataMenuPreference } from "./recordViewPreference.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 
 const {
-  accountingPeriodForField, conversionGroupForField, linkedRowSnapshot, mergePinnedLinkFields, normalizeConversionEvidence, parseTableUiHelper, pinnedLinkGroups,
+  accountingPeriodForField, conversionGroupForField, linkedRowSnapshot, normalizeConversionEvidence,
 } = loadSource("records/lib/linkedRowInfo") as typeof import("./linkedRowInfo.ts");
 const { createEmptyFormState, setFieldValue } = loadSource("records/lib/state") as typeof import("./state.ts");
 const { applyHydratedLinkResponse } = loadSource("records/lib/linkVersions") as typeof import("./linkVersions.ts");
 const { configureDateOrder, formatFieldValue, getDateOrder } = loadSource("shared/temporal/temporal") as typeof import("../../shared/temporal/temporal.ts");
+const { dataMenuLayout, dataMenuItems } = loadSource("records/lib/dataMenu") as typeof import("./dataMenu.ts");
 const {
-  parsePinnedLinkFields, pinnedTableKey, readPinnedLinkFields, writePinnedLinkFields,
+  dataMenuKey, readDataMenus, writeDataMenus,
 } = loadSource("records/lib/recordViewPreference") as typeof import("./recordViewPreference.ts");
 
 const CompanionRole = { Converted: 9, Conversion: 10, RateMode: 11, RateDate: 12, Rate: 13 } as const;
@@ -39,38 +41,47 @@ function tovarForm(): FormStateShape {
   ]);
 }
 
-test("pinned linked-record columns update live and respect date order", () => {
-  const form = tovarForm();
-  const pins = [
-    { linkColumn: "C.Karty", sourceColumn: "Datum" },
-    { linkColumn: "C.Karty", sourceColumn: "Pocet_MJ" },
-    { linkColumn: "Missing", sourceColumn: "Datum" },
-  ];
+const datePin = { linkColumn: "C.Karty", column: "Datum" };
+const stockPin = { linkColumn: "C.Karty", column: "Pocet_MJ" };
+const helper = {
+  data_menu: [
+    { kind: "linked_column", link_column: "C.Karty", source_column: "Datum", label: "Dátum karty" },
+    { kind: "linked_column", link_column: "C.Karty", source_column: "Pocet_MJ", label: "Na sklade" },
+    { kind: "linked_column", link_column: "C.Karty", source_column: "Datum", label: "Duplicate" },
+  ],
+};
 
-  const empty = pinnedLinkGroups(form, pins, formatter);
-  assert.equal(empty.length, 1);
-  assert.deepEqual(empty[0].entries.map((e) => [e.sourceColumn, e.value, !!e.loading]), [["Datum", "", false], ["Pocet_MJ", "", false]]);
+function views(form: FormStateShape) {
+  return form.fields.map((def, i) => ({ def, displayValue: form.values[i], value: form.values[i], linkDisplay: form.linkDisplayMap[i] }));
+}
+
+test("DataMenu follows the selected card without retaining its old values, and respects date order", () => {
+  const form = tovarForm();
+  const menu = dataMenuLayout(helper, undefined, () => {});
+  const items = () => dataMenuItems(form, views(form), formatter, menu, true);
+  const values = () => items().pins.map((item) => item.value);
+  assert.deepEqual(values(), ["", ""]);
+  assert.deepEqual(items().pins.map((item) => item.label), ["Dátum karty", "Na sklade"]);
+  assert.deepEqual(items().sources.map((group) => group.title), ["Skladova_karta", "Tovar"]);
 
   setFieldValue(form, 1, "12", true);
-  assert.deepEqual(pinnedLinkGroups(form, pins, formatter)[0].entries.map((e) => [e.value, e.loading]), [["…", true], ["…", true]]);
-
+  assert.deepEqual(values(), ["…", "…"]);
   applyHydratedLinkResponse(form, 1, "12", {
     data: { id: "12", Nazov: "Karta 12", Datum: "2026-09-18", Pocet_MJ: "5", deleted: "false", row_revision: "3" },
     row_display_values: ["Karta 12"],
   });
-  withDateOrder("year-month-day", () => {
-    const [group] = pinnedLinkGroups(form, pins, formatter);
-    assert.equal(group.linkDisplay, "Karta 12");
-    assert.deepEqual(group.entries.map((e) => [e.sourceColumn, e.value]), [["Datum", "2026-09-18"], ["Pocet_MJ", "5"]]);
-  });
-  withDateOrder("day-month-year", () => {
-    const [group] = pinnedLinkGroups(form, pins, formatter, { "C.Karty": "18-09-2026 · Karta 12" });
-    assert.equal(group.linkDisplay, "18-09-2026 · Karta 12");
-    assert.deepEqual(group.entries.map((e) => e.value), ["18-09-2026", "5"]);
-  });
-
+  assert.deepEqual(items().sources[0].fields.map((item) => item.label), ["Nazov"]);
+  withDateOrder("year-month-day", () => assert.deepEqual(values(), ["2026-09-18", "5"]));
+  withDateOrder("day-month-year", () => assert.deepEqual(values(), ["18-09-2026", "5"]));
   setFieldValue(form, 1, "13", true);
   assert.equal(form.hydratedLinkData?.["C.Karty"], undefined);
+  assert.deepEqual(values(), ["…", "…"]);
+  applyHydratedLinkResponse(form, 1, "13", { data: { Nazov: "Karta 13", Pocet_MJ: "7" } });
+  assert.deepEqual(values(), ["", "7"]);
+  form.resolvedLinks = { "C.Karty": { id: "13", status: "RESTRICTED" } };
+  assert.deepEqual(values(), ["", ""]);
+  assert.equal(items().pins[1].status, "restricted");
+  assert.deepEqual(items().sources.map((group) => group.title), ["Tovar"]);
 });
 
 test("linkedRowSnapshot handles copied diffs, lookup normalization, and unavailable statuses", () => {
@@ -124,55 +135,43 @@ test("conversion helpers and accounting period matching", () => {
   assert.equal(accountingPeriodForField("invoices", "note", "", "tax_date", period), null);
 });
 
-test("pinned link field preferences parse, deduplicate and round-trip", () => {
-  assert.equal(pinnedTableKey("sklad", "Tovar"), "sklad/Tovar");
-  const parsed = parsePinnedLinkFields(JSON.stringify({
-    "sklad/Tovar": [{ linkColumn: "C.Karty", sourceColumn: "Datum" }, { linkColumn: "C.Karty", sourceColumn: "Datum" }, { linkColumn: "", sourceColumn: "X" }],
-  }));
-  assert.deepEqual(parsed, { "sklad/Tovar": [{ linkColumn: "C.Karty", sourceColumn: "Datum" }] });
-  const map = new Map<string, string>();
-  const storage = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } };
-  writePinnedLinkFields(parsed, storage);
-  assert.deepEqual(readPinnedLinkFields(storage), parsed);
+test("personal pins coexist with blueprint defaults, preserve mixed order and reset without changing the blueprint", () => {
+  let pref: DataMenuPreference | undefined;
+  const layout = () => dataMenuLayout(helper, pref, (next) => { pref = next; });
+  const own = { column: "Nazov" };
+  const linked = { linkColumn: "C.Karty", column: "Nazov" };
+  layout().toggle(own);
+  layout().toggle(linked);
+  layout().swap(own, stockPin);
+  assert.deepEqual(layout().pins, [datePin, own, stockPin, linked]);
+  layout().toggle(stockPin);
+  assert.deepEqual(layout().pins, [datePin, own, linked]);
+  const form = tovarForm();
+  setFieldValue(form, 0, "Draft", true);
+  assert.equal(dataMenuItems(form, views(form), formatter, layout(), false).pins[1].value, "Draft");
+  layout().toggle(stockPin);
+  assert.deepEqual(layout().pins, [datePin, own, linked, stockPin]);
+  layout().reset();
+  assert.deepEqual(layout().pins, [datePin, stockPin]);
+  assert.equal(layout().customized, false);
 });
 
-test("table ui_helper parses defaults and merges with user pins without duplicates", () => {
-  const helper = parseTableUiHelper({
-    data_menu: [
-      { kind: "linked_column", link_column: "C.Karty", source_column: "Datum", label: "Dátum karty" },
-      { kind: "linked_column", link_column: "C.Karty", source_column: "Pocet_MJ", label: "Na sklade" },
-      { kind: "linked_column", link_column: "C.Karty", source_column: "Datum", label: "Duplicate" },
-      { kind: "column", column: "NC", label: "Celkom" },
-    ],
-  });
-  assert.deepEqual(helper.linkedFields, [
-    { linkColumn: "C.Karty", sourceColumn: "Datum", label: "Dátum karty" },
-    { linkColumn: "C.Karty", sourceColumn: "Pocet_MJ", label: "Na sklade" },
-  ]);
-  assert.deepEqual(helper.ownColumns, [{ column: "NC", label: "Celkom" }]);
+test("data menu preferences are scoped, validated, deduplicated and round-trip without business values", () => {
+  const key = dataMenuKey("host", "user", "sklad", "Tovar");
+  assert.notEqual(key, dataMenuKey("host", "other", "sklad", "Tovar"));
+  assert.notEqual(key, dataMenuKey("other", "user", "sklad", "Tovar"));
+  assert.notEqual(key, dataMenuKey("host", "user", "sklad/Tovar", "Tovar"));
+  const map = new Map<string, string>();
+  const storage = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } };
+  writeDataMenus({ [key]: { order: [stockPin, stockPin, { column: "" }], hidden: [datePin] } }, storage);
+  assert.deepEqual(readDataMenus(storage), { [key]: { order: [stockPin], hidden: [datePin] } });
+  assert.deepEqual(readDataMenus({ getItem: () => "{" }), {});
+});
 
-  const merged = mergePinnedLinkFields(helper.linkedFields, [
-    { linkColumn: "C.Karty", sourceColumn: "Datum" },
-    { linkColumn: "C.Karty", sourceColumn: "Nazov" },
-  ]);
-  assert.deepEqual(merged, [
-    { linkColumn: "C.Karty", sourceColumn: "Datum", label: "Dátum karty", locked: true },
-    { linkColumn: "C.Karty", sourceColumn: "Pocet_MJ", label: "Na sklade", locked: true },
-    { linkColumn: "C.Karty", sourceColumn: "Nazov" },
-  ]);
-
-  const form = tovarForm();
-  setFieldValue(form, 1, "12", true);
-  applyHydratedLinkResponse(form, 1, "12", {
-    data: { id: "12", Nazov: "Karta 12", Datum: "2026-09-18", Pocet_MJ: "5" },
-    row_display_values: ["Karta 12"],
-  });
-  withDateOrder("day-month-year", () => {
-    const [group] = pinnedLinkGroups(form, merged, formatter);
-    assert.deepEqual(group.entries.map((e) => [e.label ?? e.sourceColumn, e.value, !!e.locked]), [
-      ["Dátum karty", "18-09-2026", true],
-      ["Na sklade", "5", true],
-      ["Nazov", "Karta 12", false],
-    ]);
-  });
+test("mixed blueprint fields keep their order and new defaults remain visible alongside customizations", () => {
+  const uiHelper = { data_menu: [helper.data_menu[0], { kind: "column", column: "Nazov" }, helper.data_menu[1]] };
+  const own = { column: "Nazov" };
+  assert.deepEqual(dataMenuLayout(uiHelper, undefined, () => {}).pins, [datePin, own, stockPin]);
+  const layout = dataMenuLayout(uiHelper, { order: [stockPin], hidden: [datePin] }, () => {});
+  assert.deepEqual(layout.pins, [stockPin, own]);
 });

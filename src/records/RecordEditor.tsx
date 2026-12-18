@@ -117,13 +117,11 @@ import { duplicateRecordForm } from "@/records/lib/recordDuplicate";
 import { recordDisplayLabel } from "@/records/lib/recentRecords";
 import { useRecordLayout } from "@/records/lib/recordLayoutStore";
 import { useConversionProof } from "@/records/lib/useConversionProof";
-import {
-  mergePinnedLinkFields,
-  parseTableUiHelper,
-  type AccountingPeriodSummary,
-} from "@/records/lib/linkedRowInfo";
+import type { AccountingPeriodSummary } from "@/records/lib/linkedRowInfo";
+import { dataMenuLayout } from "@/records/lib/dataMenu";
+import { RecordDataMenu } from "@/records/components/RecordDataMenu";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
-import { pinnedTableKey, resolveInitialRecordView, type PinnedLinkField } from "@/records/lib/recordViewPreference";
+import { dataMenuKey, resolveInitialRecordView } from "@/records/lib/recordViewPreference";
 import { RecordNavigation, RecordTitle, RecordTopBar, RecordViewSwitcher } from "@/records/components/RecordTopBar";
 import { RecordRowRail } from "@/records/components/RecordRowRail";
 import { RecordFilterFields } from "@/records/components/RecordFilterFields";
@@ -154,7 +152,6 @@ function deriveRecordLabel(form: FormStateShape | null, rawResponse?: any): stri
 
 /** Phone layouts from `styles/mobile-record.css`: portrait phones and short landscape phones. */
 const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse)";
-const NO_PINNED_LINK_FIELDS: readonly PinnedLinkField[] = [];
 /** Touch screens, where one tap on a value opens its editor; mice and trackpads keep the read-mode click. */
 const coarsePointer = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 const RecordGridView = lazy(() => import("@/records/components/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
@@ -372,12 +369,24 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const panelOpen = useRecordLayout((state) => state.inspectorOpen);
   const setPanelOpen = useRecordLayout((state) => state.setInspectorOpen);
   const togglePanel = useRecordLayout((state) => state.toggleInspector);
-  const pinnedLinkFieldsByTable = useRecordLayout((state) => state.pinnedLinkFields);
-  const togglePinnedLinkField = useRecordLayout((state) => state.togglePinnedLinkField);
+  const menuKey = dataMenuKey(auth.serverId, auth.userId, metadataProfile, table);
+  const menuPreference = useRecordLayout((state) => state.dataMenus[menuKey]);
+  const setDataMenu = useRecordLayout((state) => state.setDataMenu);
+  const [dataMenuOpen, setDataMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!isActive || isPhone || viewMode === "grid" || filterEntry) setDataMenuOpen(false);
+  }, [isActive, isPhone, viewMode, filterEntry]);
   const recordFormatting = useRecordFormatting(metadataProfile);
   const targetFormatter = useMemo(
-    () => ({ formatField: recordFormatting.field, tableColumns: recordFormatting.columns }),
-    [recordFormatting.field, recordFormatting.columns],
+    () => ({
+      formatField: recordFormatting.field,
+      tableColumns: recordFormatting.columns,
+      allowColumn: (table: string, name: string) => {
+        const column = recordFormatting.definition(table, name);
+        return !!column && !column.field_type?.toLowerCase().includes("password");
+      },
+    }),
+    [recordFormatting.field, recordFormatting.columns, recordFormatting.definition],
   );
   const conversionProof = useConversionProof({
     session,
@@ -3306,11 +3315,9 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const fieldLinkDisplayByKey = Object.fromEntries(fieldViews.flatMap((f) => f.linkDisplay === undefined ? [] : [[f.def.dataKey, f.linkDisplay]]));
   const modifiedFieldKeys = new Set(fieldViews.filter((f) => f.modified).map((f) => f.def.dataKey));
   const newerLinksByColumn = Object.fromEntries(newerLinks.map((link) => [link.linkColumn, link]));
-  const pinKey = pinnedTableKey(form.ownerProfile, form.tableName);
   const rawUiHelper = recordFormatting.uiHelper(form.tableName)
     ?? metadataRef.current?.details?.tables?.find((item: any) => item?.name === form.tableName)?.ui_helper;
-  const tableUiHelper = parseTableUiHelper(rawUiHelper);
-  const pinnedLinkFields = mergePinnedLinkFields(tableUiHelper.linkedFields, pinnedLinkFieldsByTable[pinKey] ?? NO_PINNED_LINK_FIELDS);
+  const dataMenu = dataMenuLayout(rawUiHelper, menuPreference, (next) => setDataMenu(menuKey, next));
   const accountingPeriodSummary: AccountingPeriodSummary | null = accountingPeriod ? {
     id: accountingPeriod.id,
     start: accountingPeriod.period_start,
@@ -3372,6 +3379,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       desktopTools={isActive ? tabSwitcher?.desktopTools ?? null : null}
       commands={commands}
       onOpenCommands={() => setCommandsOpen(true)}
+      onOpenDataMenu={() => setDataMenuOpen(true)}
       onOpenDocuments={() => openInspector("documents")}
       onPreviewLedger={tableHasLedger ? () => openInspector("ledger") : undefined}
       isPhone={isPhone}
@@ -3434,9 +3442,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       onResetOverride={resetFieldOverride}
       onSetFieldInfo={setFieldInfo}
       onSelectFieldByKey={selectFieldByKey}
-      pinnedLinkFields={pinnedLinkFields}
-      uiHelperOwnColumns={tableUiHelper.ownColumns}
-      onTogglePinnedLinkField={(linkColumn, sourceColumn) => togglePinnedLinkField(pinKey, linkColumn, sourceColumn)}
+      dataMenu={desktopForm ? dataMenu : undefined}
       targetFormatter={targetFormatter}
       accountingPeriod={accountingPeriodSummary}
       accountingDateColumn={accountingTable?.accountingDateColumn}
@@ -3630,6 +3636,17 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         />
       </div>
 
+      {desktopForm && (dataMenu.pins.length > 0 || dataMenuOpen) && (
+        <RecordDataMenu
+          form={form}
+          fieldViews={fieldViews}
+          formatter={targetFormatter}
+          dataMenu={dataMenu}
+          open={isActive && dataMenuOpen}
+          onOpenChange={setDataMenuOpen}
+          onSelectField={selectFieldByKey}
+        />
+      )}
       <RecordCommandBar
         busy={busy}
         isPhone={isPhone}
