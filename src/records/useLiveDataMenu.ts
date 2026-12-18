@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { recordsApi } from "./api";
-import { onRecordChanges, type RowChanges } from "./useRecordSync";
+import { onRecordChanges } from "./useRecordSync";
+import { affectsRecord, type RowChanges } from "./lib/recordRefresh";
 import { liveMenuView, liveTargets, targetKey, type LiveData, type LiveTarget } from "./lib/liveDataMenu";
 import type { DataMenuField } from "./lib/recordViewPreference";
 import type { FormStateShape } from "./lib/state";
@@ -30,12 +31,11 @@ export function useLiveDataMenu(form: FormStateShape, pins: readonly DataMenuFie
       }
       pending.add(key);
       do {
-        const response = await recordsApi.getRecord(activeProfile, table, id).catch(() => null);
+        const response: { data: Record<string, string> } | null =
+          await recordsApi.getRecord(activeProfile, table, id).catch(() => null);
         if (cancelled || !scope.session?.isCurrent()) return;
-        const row = response?.row ?? response;
-        const data = row?.data && !row.deleted
-          ? Object.fromEntries(Object.entries(row.data).map(([name, value]) => [name, String(value ?? "")]))
-          : null;
+        if (queued.has(key)) continue;
+        const data = response?.data ?? null;
         setFresh(previous => {
           const values = new Map(previous?.scope === scope ? previous.values : undefined);
           values.set(key, data);
@@ -47,8 +47,7 @@ export function useLiveDataMenu(form: FormStateShape, pins: readonly DataMenuFie
     function refresh(rows: RowChanges) {
       let affected = false;
       for (const [key, target] of targets) {
-        const ids = rows?.get(target.table);
-        if (rows && !ids?.has(target.id) && !ids?.has("0")) continue;
+        if (!affectsRecord(rows, target.table, target.id)) continue;
         affected = true;
         void read(key, target);
       }

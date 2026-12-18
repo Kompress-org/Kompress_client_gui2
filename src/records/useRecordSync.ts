@@ -10,9 +10,9 @@ import { syncDataMenu, type RemoteMenu } from "./lib/dataMenuSync";
 import { useRecordLayout } from "./lib/recordLayoutStore";
 import { dataMenuKey } from "./lib/recordViewPreference";
 import { invalidateRecordNavigation } from "./lib/recordPrefetch";
+import { addRecordChange, type PendingRows, type RecordInvalidation, type RowChanges } from "./lib/recordRefresh";
 
-type Change = { kind: "resync" } | { kind: "row"; table: string; id: string } | { kind: "dataMenu"; table: string };
-export type RowChanges = ReadonlyMap<string, ReadonlySet<string>> | null;
+type Change = { kind: "resync" } | RecordInvalidation | { kind: "dataMenu"; table: string };
 type Subscriber = (profile: string, rows: RowChanges) => boolean;
 const subscribers = new Set<Subscriber>();
 export const useRecordFeed = create<{ disconnected: boolean }>(() => ({ disconnected: false }));
@@ -76,7 +76,7 @@ export function useRecordSync() {
     });
 
     // Batch related stock, ledger and source-row commits into one cache invalidation.
-    let rows = new Map<string, Set<string>>();
+    let rows: PendingRows = new Map();
     let resync = false;
     let flushTimer: ReturnType<typeof setTimeout> | undefined;
     function flush() {
@@ -88,7 +88,7 @@ export function useRecordSync() {
       invalidateRecordNavigation();
       session?.invalidateCounts();
       const ws = useWorkspace.getState();
-      let affected = ws.recordBuffers.some(b => (b.profile === profile || b.profile === "global") && (!batch || batch.has(b.table)));
+      let affected = ws.recordBuffers.some(b => !b.version && (b.profile === profile || b.profile === "global") && (!batch || batch.has(b.table)));
       for (const notify of subscribers) if (notify(profile, batch)) affected = true;
       if (affected) ws.bumpRecordDataRevision();
     }
@@ -121,9 +121,7 @@ export function useRecordSync() {
           for (const menu of menus.values()) void menu.refresh();
           resync = true;
         } else if (!resync) {
-          const ids = rows.get(event.table) ?? new Set<string>();
-          ids.add(event.id);
-          rows.set(event.table, ids);
+          addRecordChange(rows, event);
         }
         flushTimer ??= setTimeout(flush, 100);
       };

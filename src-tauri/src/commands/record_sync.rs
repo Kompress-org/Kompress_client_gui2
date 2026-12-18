@@ -1,7 +1,7 @@
 use crate::commands::command_error;
 use crate::state::{AppState, lock_state};
 use common::proto::kompress::tables_data::{
-    DataMenuLayout, DataMenuState, GetDataMenuRequest, PutDataMenuRequest, RecordChangeKind,
+    DataMenuLayout, DataMenuState, GetDataMenuRequest, PutDataMenuRequest, RecordChange, RecordChangeKind,
     WatchRecordChangesRequest, tables_data_client::TablesDataClient,
 };
 use kompress_app::transport::authenticated_request;
@@ -19,7 +19,24 @@ fn client(state: &AppState) -> Result<(TablesDataClient<Channel>, Option<String>
 pub enum Change {
     Resync,
     Row { table: String, id: String },
+    Table { table: String },
     DataMenu { table: String },
+}
+
+impl Change {
+    fn from_event(message: RecordChange) -> Option<Self> {
+        let kind = message.kind();
+        let table = message.table_name;
+        match (kind, message.row_id) {
+            (RecordChangeKind::Resync, None) => Some(Self::Resync),
+            (RecordChangeKind::Row, Some(id)) if id > 0 && !table.is_empty() => {
+                Some(Self::Row { table, id: id.to_string() })
+            }
+            (RecordChangeKind::Table, None) if !table.is_empty() => Some(Self::Table { table }),
+            (RecordChangeKind::DataMenu, None) if !table.is_empty() => Some(Self::DataMenu { table }),
+            _ => None,
+        }
+    }
 }
 
 #[tauri::command]
@@ -39,15 +56,8 @@ pub fn watch_record_changes(
         if let Ok(response) = client.watch_record_changes(request).await {
             let mut stream = response.into_inner();
             while let Ok(Some(message)) = stream.message().await {
-                let change = match message.kind() {
-                    RecordChangeKind::Resync => Change::Resync,
-                    RecordChangeKind::Row => Change::Row {
-                        table: message.table_name,
-                        id: message.row_id.to_string(),
-                    },
-                    RecordChangeKind::DataMenu => Change::DataMenu { table: message.table_name },
-                    RecordChangeKind::Unspecified => break,
-                };
+                // Reconnect and resync if the server sends an invalid scope.
+                let Some(change) = Change::from_event(message) else { break };
                 if events.send(Some(change)).is_err() {
                     return;
                 }
@@ -112,5 +122,26 @@ pub async fn put_data_menu(
         Ok(response) => Ok(Some(response.into_inner().into())),
         Err(status) if status.code() == tonic::Code::Aborted => Ok(None),
         Err(status) => Err(command_error(status)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn row_ids_cross_the_bridge_exactly_and_only_on_row_events() {
+        let event = |kind: RecordChangeKind, row_id| Change::from_event(RecordChange {
+            kind: kind.into(),
+            table_name: "Tovar".into(),
+            row_id,
+        });
+        let row = event(RecordChangeKind::Row, Some(i64::MAX)).unwrap();
+        assert_eq!(serde_json::to_value(row).unwrap()["id"], "9223372036854775807");
+        let all = event(RecordChangeKind::Table, None).unwrap();
+        assert_eq!(serde_json::to_value(all).unwrap(), serde_json::json!({"kind":"table","table":"Tovar"}));
+        assert!(event(RecordChangeKind::Row, None).is_none());
+        assert!(event(RecordChangeKind::Row, Some(0)).is_none());
+        assert!(event(RecordChangeKind::Table, Some(2)).is_none());
     }
 }

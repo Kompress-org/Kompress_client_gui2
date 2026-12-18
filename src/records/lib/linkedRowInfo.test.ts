@@ -176,6 +176,30 @@ test("mixed blueprint fields keep their order and new defaults remain visible al
   assert.deepEqual(layout.pins, [stockPin, own]);
 });
 
+test("Tovar refreshes stock without touching the negotiated JNC or following a projected product link", () => {
+  const { liveTargets, liveMenuView, targetKey } = loadSource("records/lib/liveDataMenu") as typeof import("./liveDataMenu.ts");
+  const form = createEmptyFormState("sklad", "Tovar", [
+    ...tovarForm().fields,
+    field("JNC", { linkedValue: { linkColumn: "C.Karty", sourceColumn: "Nakupna_cena", mode: 1, overridable: true } }),
+    field("Product", { isLink: true, linkMode: 0, linkTargetTable: "Products",
+      linkedValue: { linkColumn: "C.Karty", sourceColumn: "Product", mode: 1 } }),
+  ]);
+  const id = "9223372036854775807";
+  form.values = ["Draft", id, "130", "7"];
+  form.baselineValues = ["Saved", id, "150", "7"];
+  form.scriptOverrides = { JNC: { expected: "150", actual: "130", savedCopy: "150" } };
+  const targets = liveTargets(form, [stockPin], true);
+  assert.deepEqual(targets, [{ column: "C.Karty", table: "Skladova_karta", id }]);
+  const updates = new Map([[targetKey(targets[0]), { Pocet_MJ: "38", Nakupna_cena: "200" }]]);
+  const view = liveMenuView(form, targets, updates);
+  assert.equal(view.hydratedLinkData?.["C.Karty"].data.Pocet_MJ, "38");
+  assert.equal(view.values[2], "130");
+  assert.equal(view.baselineValues[2], "150");
+  assert.equal(view.scriptOverrides?.JNC.savedCopy, "150");
+  form.lookupsSuspended = true;
+  assert.equal(liveMenuView(form, targets, updates), form);
+});
+
 test("live stock changes update only the menu and never leak into a different card or a frozen record", () => {
   const { liveTargets, liveMenuView, targetKey } = loadSource("records/lib/liveDataMenu") as typeof import("./liveDataMenu.ts");
   const form = tovarForm();

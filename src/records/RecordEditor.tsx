@@ -3742,7 +3742,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
 
       {desktopForm && (dataMenu.pins.length > 0 || dataMenuOpen) && (
         <RecordDataMenu
-          liveProfile={isActive && !viewingSavedVersion ? metadataProfile : undefined}
+          liveProfile={isActive && !viewingSavedVersion && (!actionId || (lifecycle?.row && !lifecycleGuard)) ? metadataProfile : undefined}
           form={form}
           fieldViews={fieldViews}
           formatter={targetFormatter}

@@ -1,10 +1,10 @@
 import { LinkMode } from "../../tables/lib/linkMode.ts";
-import { normalizeRecordId } from "./openExactRecord.ts";
+import { normalizeRecordId, type RecordId } from "./openExactRecord.ts";
 import { normalizeLinkStatus } from "./linkedRowInfo.ts";
 import type { FormStateShape } from "./state.ts";
 import type { DataMenuField } from "./recordViewPreference.ts";
 
-export type LiveTarget = { column: string; table: string; id: string };
+export type LiveTarget = { column: string; table: string; id: RecordId };
 export type LiveData = Record<string, string> | null;
 
 export function liveTargets(form: FormStateShape, pins: readonly DataMenuField[], picking: boolean): LiveTarget[] {
@@ -12,6 +12,8 @@ export function liveTargets(form: FormStateShape, pins: readonly DataMenuField[]
   const columns = new Set(pins.map(pin => pin.linkColumn));
   return form.fields.flatMap((field, index) => {
     if (!field.isLink || (!picking && !columns.has(field.dataKey))) return [];
+    // Only the server can resolve a projected link through frozen or copied intermediates.
+    if (field.linkedValue) return [];
     if (field.linkMode === LinkMode.Copied || field.columnInfo?.link_mode === "copied") return [];
     const table = field.linkTargetTable ?? field.columnInfo?.link_target;
     const id = normalizeRecordId(form.values[index]);
@@ -28,7 +30,7 @@ export function targetKey(target: LiveTarget) {
 
 /** A read-only view for the menu. Never project new values into the draft or its baseline. */
 export function liveMenuView(form: FormStateShape, targets: LiveTarget[], values: ReadonlyMap<string, LiveData>): FormStateShape {
-  if (!values.size) return form;
+  if (form.lookupsSuspended || !values.size) return form;
   const resolvedLinks = { ...form.resolvedLinks };
   const hydratedLinkData = { ...form.hydratedLinkData };
   for (const target of targets) {
