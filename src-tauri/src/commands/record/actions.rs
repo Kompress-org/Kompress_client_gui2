@@ -144,6 +144,7 @@ impl TryFrom<CopiedOrigin> for wire::CopiedFieldOrigin {
 pub async fn get_ledger_position(
     state: State<'_, AppState>, profile: String, table: String, id: String,
     version: String, path: Vec<String>, copied: Option<CopiedOrigin>,
+    source_path_ids: Vec<String>,
 ) -> Result<Value, String> {
     let client = connection(&state)?;
     let args = wire::LedgerPositionRequest {
@@ -152,6 +153,7 @@ pub async fn get_ledger_position(
             id: parse_record_id(&id)?, version: parse_record_id(&version)?,
         }),
         path, copied: copied.map(wire::CopiedFieldOrigin::try_from).transpose()?,
+        source_path_ids: source_path_ids.iter().map(|id| parse_record_id(id)).collect::<Result<_, _>>()?,
     };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let position = TablesDataClient::new(client.channel.clone()).get_ledger_position(request)

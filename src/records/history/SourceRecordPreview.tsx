@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import type { DocumentSource } from "@/documents/lib/documentSnapshot";
+import { sourcePathLabel, sourceRecordTarget } from "@/documents/lib/documentSources";
 import { translate as tr, translateError } from "@/i18n";
 import { sameCopiedMovement } from "@/records/lib/copiedFields";
 import { displayRecordCell } from "@/records/lib/displayRecordCell";
@@ -37,8 +38,8 @@ async function readSource(target: SourceRecordTarget): Promise<SourceData> {
   const origin = target.via ?? target;
   const position = copy
     ? await loadPosition(profile, copy.table, copy.id, "0", [], { column: copy.field.column, expectedRevision: copy.revision })
-    : await loadPosition(origin.profile, origin.table, origin.id, origin.version, target.via?.path ?? []);
-  if (!position || !samePosition(target, position)
+    : await loadPosition(origin.profile, origin.table, origin.id, origin.version, target.via?.path ?? [], undefined, target.via?.sourcePathIds);
+  if (!position || !samePosition({ table, id, version: target.positionVersion ?? version }, position)
     || (copy && !sameCopiedMovement(copy.field.source_entry_id, position.movements))) {
     throw new Error(tr("row-history-unavailable"));
   }
@@ -76,7 +77,7 @@ function SourceStep({ target, sources, onOpen }: PreviewProps & { onOpen: (next:
 
   function linkButton(next: SourceRecordTarget, label?: string) {
     return (
-      <button key={next.version} type="button" onClick={() => onOpen(next)}
+      <button key={JSON.stringify(next)} type="button" onClick={() => onOpen(next)}
         className="flex w-full cursor-pointer items-center gap-1 rounded px-1 py-1 text-left text-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
         <span className="min-w-0">
           {label && <span className="block text-xs text-muted-foreground">{label}</span>}
@@ -117,11 +118,15 @@ function SourceStep({ target, sources, onOpen }: PreviewProps & { onOpen: (next:
           {link.status === "restricted" ? tr("data-menu-status-restricted") : tr("ui-unavailable")}
         </span>;
         const saved = { ...link.target, via: linkSourcePath(target, name) };
-        if (!link.issueVersions.length) return linkButton(saved);
+        if (!link.issueSources.length) return linkButton(saved);
         return (
           <>
             {linkButton(saved, tr("documents-saved-link"))}
-            {link.issueVersions.map((version) => linkButton({ ...link.target, version }, tr("documents-used-in-issue")))}
+            {link.issueSources.map((source) => {
+              const next = sourceRecordTarget(source, sources);
+              const label = [tr("documents-used-in-issue"), sourcePathLabel(source, sources)].filter(Boolean).join(" · ");
+              return next && linkButton(next, label);
+            })}
           </>
         );
       }} />}

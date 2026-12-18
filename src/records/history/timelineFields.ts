@@ -3,7 +3,7 @@ import { sameCell, type PinnedField, type RecordCell, type RecordFieldKind } fro
 
 export type RecordPoint = { table: string; id: string; version: string };
 export type SourcePoint = RecordPoint & { profile: string };
-export type SourcePath = SourcePoint & { path: string[] };
+export type SourcePath = SourcePoint & { path: string[]; sourcePathIds?: string[] };
 
 export function linkSourcePath(source: SourcePoint & { via?: SourcePath }, alias: string): SourcePath {
   const { profile, table, id, version } = source;
