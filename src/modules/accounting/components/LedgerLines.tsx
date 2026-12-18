@@ -19,13 +19,13 @@ const columns = "grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem
 
 export function LedgerLineTable({ lines, emptyLabel }: { lines: LedgerLine[]; emptyLabel: string }) {
   return (
-    <div className="border-y">
+    <div data-slot="ledger-lines" className="border-y">
       <div className={`${columns} border-b bg-muted px-2 py-1.5 font-medium text-muted-foreground`}>
         <span>{tr("record-ledger-account")}</span>
         <span className="text-right">{tr("gui-debit")}</span>
         <span className="text-right">{tr("gui-credit")}</span>
       </div>
-      <div className="divide-y">
+      <div data-slot="ledger-rows" className="divide-y">
         {lines.map((line) => {
           const amount = (
             <div className={`whitespace-nowrap ${uiTable.numericCell}`}>
@@ -69,7 +69,7 @@ export function LedgerLineTable({ lines, emptyLabel }: { lines: LedgerLine[]; em
 
 export function LedgerTotals({ totalDebit, totalCredit, balance }: { totalDebit: string; totalCredit: string; balance?: string }) {
   return (
-    <div className="border-t bg-muted px-6 py-2.5 text-xs tabular-nums max-sm:px-3">
+    <div data-slot="ledger-totals" className="border-t bg-muted px-6 py-2.5 text-xs tabular-nums max-sm:px-3">
       <div className={`${columns} items-center`}>
         <div className="font-semibold">{tr("record-ledger-total")}</div>
         <div className="whitespace-nowrap text-right font-semibold">
