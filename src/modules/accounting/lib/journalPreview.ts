@@ -1,9 +1,10 @@
+import type { RowRevision } from "@/records/lib/rowRevision";
 import { translate as tr } from "@/i18n";
 export type RecordLedgerIdentity = {
   profile: string;
   table: string;
   recordId: string;
-  rowRevision: number;
+  rowRevision: RowRevision;
   journalId: string | null;
 };
 

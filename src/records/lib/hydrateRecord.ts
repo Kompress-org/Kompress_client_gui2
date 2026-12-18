@@ -1,3 +1,4 @@
+import { readRowRevision } from "@/records/lib/rowRevision";
 import { translate as tr } from "@/i18n";
 import { savedChildCount, savedChildGroups } from "@/records/history/historyPreview";
 import { journalIdFromRecordResponse, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
@@ -31,7 +32,7 @@ export function hydrateLoadedRecord(
   loaded: PrefetchedTableOpen["loaded"],
   navigationMode: NavigationMode,
   exactRecordId: string | undefined,
-  requestedVersion: number | undefined,
+  requestedVersion: string | undefined,
   linkRecords: PrefetchedTableOpen["linkRecords"] | null,
 ) {
   const { structure, details, scripts, rawValidations, columnInfo } = metadata;
@@ -87,7 +88,7 @@ export function hydrateLoadedRecord(
   const idNum = Number.isSafeInteger(numericId) ? numericId : 0;
   next.id = normalizedId ?? "";
   next.lookupsSuspended = Boolean(requestedVersion) || recordLookupsSuspended(loaded);
-  next.rowRevision = Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0) || 0;
+  next.rowRevision = readRowRevision(data.row_revision ?? data.rowRevision ?? row?.row_revision);
   const numericLastId = Number(loaded.last_id ?? loaded.lastId ?? idNum ?? 0);
   const lastIdNum = Number.isSafeInteger(numericLastId) ? numericLastId : 0;
   const fallbackTotal = Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 0;

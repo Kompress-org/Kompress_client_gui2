@@ -30,7 +30,7 @@ test("saved document links resolve the issued snapshot even after further saves 
     { document_version: 3, first_revision: 9, last_revision: 10, finalized: false },
   ];
   assert.equal(recordDocumentRoute("books", "doc_runs", "42"), "/documents?profile=books&document=42");
-  assert.equal(recordDocumentRoute("books", "doc_runs", "42", 1), "/documents?profile=books&document=42&issue=1");
+  assert.equal(recordDocumentRoute("books", "doc_runs", "42", "1"), "/documents?profile=books&document=42&issue=1");
   assert.equal(documentRevision(history, { issue: 1 }), 3);
   assert.equal(documentRevision(history, { issue: 2 }), 8);
   assert.equal(documentRevision(history, { issue: 3 }), undefined);

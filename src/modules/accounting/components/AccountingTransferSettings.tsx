@@ -1,3 +1,4 @@
+import { requireRowRevision, type RowRevision } from "@/records/lib/rowRevision";
 import { useEffect, useRef, useState } from "react";
 import { tablesApi } from "@/tables/api";
 import { recordsApi } from "@/records/api";
@@ -57,7 +58,7 @@ function PolicyForm({ profile, editable }: { profile: string; editable: boolean 
   useTranslation();
   const [saved, setSaved] = useState<boolean | null>(null);
   const [draft, setDraft] = useState(false);
-  const [record, setRecord] = useState<{ id: string; revision: number } | null>(null);
+  const [record, setRecord] = useState<{ id: string; revision: RowRevision } | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
@@ -77,9 +78,8 @@ function PolicyForm({ profile, editable }: { profile: string; editable: boolean 
       if (!["true", "false", "t", "f"].includes(value)) throw new Error(tr("transfer-policy-invalid-response"));
       policy = value === "true" || value === "t";
     }
-    if (row && (!Number.isSafeInteger(row.row_version) || row.row_version <= 0)) throw new Error(tr("transfer-policy-invalid-response"));
     if (!mounted.current) return;
-    setRecord(row ? { id: String(response.last_id), revision: row.row_version } : null);
+    setRecord(row ? { id: String(response.last_id), revision: requireRowRevision(row.data?.row_revision) } : null);
     setSaved(policy);
     setDraft(policy);
   }

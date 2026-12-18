@@ -15,7 +15,7 @@ const source = { profile_name: "shared", table_name: "Products", record_id: id, 
 test("a link to a superseded or deleted product always opens the saved version", () => {
   for (const status of [0, 1, 3, "CURRENT", "SUPERSEDED", "DELETED"]) {
     assert.deepEqual(sourceRecordLink("books", product.table, id, { ...link, status }, []),
-      { status: "saved", target: product, issueVersions: [] });
+      { status: "saved", target: product, issueSources: [] });
   }
 });
 
@@ -23,9 +23,9 @@ test("shared rows use their recorded profile and distinguish a different issue v
   const other = { ...source, row_version: "2" };
   const target = { ...product, profile: "shared" };
   assert.deepEqual(sourceRecordLink("books", "products", id, link, [source, other]),
-    { status: "saved", target, issueVersions: [] });
+    { status: "saved", target, issueSources: [] });
   assert.deepEqual(sourceRecordLink("books", "products", id, link, [other, other]),
-    { status: "saved", target, issueVersions: ["2"] });
+    { status: "saved", target, issueSources: [other] });
   assert.deepEqual(sourceRecordLink("books", "products", id, link, [source, { ...other, profile_name: "books" }]),
     { status: "unavailable" });
 });
@@ -61,4 +61,12 @@ test("following a parent link returns to the same snapshot while other versions 
   for (const next of [{ ...invoice, version: "4" }, { ...invoice, profile: "other" }, { ...invoice, id: "28" }]) {
     assert.deepEqual(sourceRecordPath(path, next), [...path, next]);
   }
+});
+
+test("two uses of the same version keep separate movement contexts", () => {
+  const via = { ...product, table: "Lines", id: "1", path: [], sourcePathIds: ["9"] };
+  const first = { ...product, via };
+  const second = { ...product, via: { ...via, id: "2" } };
+  assert.deepEqual(sourceRecordPath([first], second), [first, second]);
+  assert.deepEqual(sourceRecordPath([first, second], first), [first]);
 });

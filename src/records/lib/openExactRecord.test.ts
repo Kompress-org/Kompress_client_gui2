@@ -26,12 +26,15 @@ test("creates only valid stable row targets", () => {
   assert.equal(exactRecordTarget("", "invoices", 42), null);
 });
 
-test("versioned targets preserve only positive safe saved versions", () => {
-  assert.deepEqual(exactRecordTarget("acme", "invoices", 42, "7"), { profile: "acme", table: "invoices", id: "42", version: 7 });
+test("versioned targets preserve positive int64 versions without coercing to JavaScript numbers", () => {
+  assert.deepEqual(exactRecordTarget("acme", "invoices", 42, "7"), { profile: "acme", table: "invoices", id: "42", version: "7" });
   assert.equal(exactRecordTarget("acme", "invoices", 42, 0), null);
   assert.equal(exactRecordTarget("acme", "invoices", 42, null), null);
   assert.equal(exactRecordTarget("acme", "invoices", 42, "bad"), null);
   assert.equal(normalizeRecordVersion(Number.MAX_SAFE_INTEGER + 1), null);
+  assert.equal(normalizeRecordVersion("9223372036854775807"), "9223372036854775807");
+  assert.equal(normalizeRecordVersion("9223372036854775808"), null);
+  assert.equal(normalizeRecordVersion("1e3"), null);
   assert.deepEqual(exactRecordTarget("acme", "invoices", 42), { profile: "acme", table: "invoices", id: "42" });
 });
 

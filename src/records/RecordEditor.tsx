@@ -1,5 +1,14 @@
+import { readRowRevision, requireRowRevision, type RowRevision } from "@/records/lib/rowRevision";
+import { reviewOwnerMoves } from "@/records/components/OwnerMoveReview";
+import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
+import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
+import { LinkMode } from "@/tables/lib/linkMode";
+import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/components/RecordLifecycle";
+import { restricted } from "@/records/lib/lifecycle";
+import { RowTimeline } from "@/records/history/RowTimeline";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
-import { copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, resetScriptOverride } from "@/records/lib/computedScripts";
+import { copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, pendingValueModes, resetScriptOverride, scriptWriteData } from "@/records/lib/computedScripts";
+import { ModeChanges } from "@/records/components/LedgerChanges";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/shared/keybindings/keybindings";
 import { useFieldModes, type FieldModesScreen } from "@/records/lib/fieldModes";
@@ -59,7 +68,7 @@ import { SCRIPT_RECOMPUTE_DELAY } from "@/records/lib/computedScripts";
 import { carryFieldsFor, carrySourceValues } from "@/tables/lib/carryMappings";
 import { rememberCarryForm } from "@/tables/lib/carryForm";
 import { validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/records/lib/validation";
-import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, type ExactRecordTarget } from "@/records/lib/openExactRecord";
+import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, type ExactRecordTarget, type RecordVersion } from "@/records/lib/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave } from "@/records/lib/conflict";
 import { adjacentEditableField, firstEditableField } from "@/records/lib/keyboard";
 import { isMultilineField } from "@/records/lib/mobileInput";
@@ -113,7 +122,8 @@ import {
 } from "@/records/lib/recordEditorHelpers";
 import { applyHydratedLink, hydrateLoadedRecord, navigationBounds } from "@/records/lib/hydrateRecord";
 import { buildRecordCommands } from "@/records/lib/recordCommands";
-import { duplicateRecordForm } from "@/records/lib/recordDuplicate";
+import { duplicateInputs, duplicateRecordForm, duplicateRequestSource } from "@/records/lib/recordDuplicate";
+import { useDuplicateReview } from "@/records/components/DuplicateRecordDialog";
 import { recordDisplayLabel } from "@/records/lib/recentRecords";
 import { useRecordLayout } from "@/records/lib/recordLayoutStore";
 import { useConversionProof } from "@/records/lib/useConversionProof";
@@ -360,9 +370,11 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const [accountingTable, setAccountingTable] = useState<AccountingTable | undefined>(initial.metadata?.accountingTable);
   const [accountingPeriodState, setAccountingPeriodState] = useState<ProfilePeriodState | null>(null);
   const accountingPeriod = accountingPeriodState?.kind === "configured" ? accountingPeriodState.period : undefined;
+  const [blockers, setBlockers] = useState<{ id: string; data: Awaited<ReturnType<typeof deletionBlockers>> }>();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
+  const [copiedRecord, setCopiedRecord] = useState<string>();
   // Phones: the field whose details and problems the bottom sheet shows, in place of the desktop hint box.
   const [fieldInfo, setFieldInfo] = useState<number | null>(null);
   // Inspector open state is shared across all records and starts collapsed until the user opens it.
@@ -421,7 +433,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const [linkPickerTarget, setLinkPickerTarget] = useState("");
   const [linkPickerQuery, setLinkPickerQuery] = useState("");
   const [viewingSavedVersion, setViewingSavedVersion] = useState(!!initial.hydrated && !!initial.version);
-  const [savedVersion, setSavedVersion] = useState<number | null>(initial.hydrated ? initial.version ?? null : null);
+  const [savedVersion, setSavedVersion] = useState<RecordVersion | null>(initial.hydrated ? initial.version ?? null : null);
   const [ownedChildren, setOwnedChildren] = useState(initial.hydrated?.ownedChildren ?? null);
   const [lookupRestoreId, setLookupRestoreId] = useState("");
   const savedChildrenRef = useRef<SavedChildrenHandle>(null);
@@ -485,7 +497,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const pendingPricingLinks = pricingLinks.key === pricingLinkKey ? pricingLinks.values : {};
   const pricingRow = { ...(form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""])) : {}), ...pendingPricingLinks };
   const pricingBaseline = form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])) : {};
-  const pricing = useRecordPricing({ profile, table, recordId, revision: form?.rowRevision ? String(form.rowRevision) : null,
+  const pricing = useRecordPricing({ profile, table, recordId, revision: form && form.rowRevision !== "0" ? form.rowRevision : null,
     row: pricingRow, baseline: pricingBaseline, editing: (editing || !!form?.hasUnsavedChanges) && !viewingSavedVersion, enabled: !!form && viewMode !== "grid",
     onAmount: (column, amount) => updateField(column, amount) });
   const dirty = !!form?.hasUnsavedChanges || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
@@ -493,8 +505,18 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const filterDirty = form
     ? (hasUnsavedChangesBeyondFilterLock(form) || pricing.dirty || Object.keys(pendingPricingLinks).length > 0)
     : dirty;
-  const mutationGuard = recordMutationGuard({ viewingSavedVersion });
-  const recordAccess = tableCapabilities(auth.permissions, profile, table);
+  const duplicateReview = useDuplicateReview(profile, isActive && viewMode !== "grid" && !!form?.duplicateSource);
+  const actionId = viewingSavedVersion || viewMode === "grid" ? "" : recordId;
+  const lifecycle = useRecordStatus(profile, table, actionId, form?.rowRevision ?? "0", recordDataRevision);
+  const lifecycleGuard = lifecycle?.row && restricted(lifecycle.row) ? statusLabel(lifecycle.row) : null;
+  const mutationGuard = recordMutationGuard({ viewingSavedVersion }) ?? lifecycleGuard;
+  const permissions = tableCapabilities(auth.permissions, profile, table);
+  const recordAccess = lifecycleGuard ? { ...permissions, canUpdate: false, canDelete: false } : permissions;
+  const copiedKey = actionId && lifecycle?.row?.dynamic
+    && form?.fields.some(field => field.linkedValue?.mode === LinkMode.Copied || field.linkedValue?.overridable)
+    ? JSON.stringify([profile, table, actionId, lifecycle.row.revision]) : undefined;
+  const copiedOpen = !!copiedKey && copiedKey === copiedRecord;
+  const openCopies = copiedKey ? () => setCopiedRecord(copiedKey) : undefined;
   const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
     form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]),
     !!form && isActive && viewMode !== "grid" && !busy && !viewingSavedVersion,
@@ -649,6 +671,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       lastRowValues: Object.fromEntries(Object.entries(target.lastRowValues).filter(([key, value]) => keys.includes(key) && typeof value === "string")),
       companyQueries: target.companyQueries ?? {},
       createOperation: target.createOperation,
+      duplicateSource: target.duplicateSource,
       scriptOverrides: target.scriptOverrides,
     };
   }
@@ -678,7 +701,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     setPricingLinks({ key: "", values: {} });
   }
 
-  function setCommittedRowLedger(response: any, id: string, rowRevision: number) {
+  function setCommittedRowLedger(response: any, id: string, rowRevision: RowRevision) {
     journalRequestRef.current += 1;
     const journalId = journalIdFromRecordResponse(response);
     setCommittedLedger({ profile, table, recordId: id, rowRevision, journalId });
@@ -1013,12 +1036,9 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       const latest: any = await recordsApi.getRecordForNavigation(profile, table, current.id, navigationMode);
       const row = latest?.row ?? latest;
       const latestData: Record<string, unknown> = row?.data ?? latest?.data ?? row ?? {};
-      const latestRevision = Number(
+      const latestRevision = requireRowRevision(
         latestData.row_revision ?? latestData.rowRevision ?? row?.row_revision ?? row?.rowRevision ?? latest?.row_revision ?? latest?.rowRevision,
       );
-      if (!Number.isFinite(latestRevision) || latestRevision < 1) {
-        throw new Error(tr("msg-the-latest-server-row-did-not-include-a-valid-revision"));
-      }
       const serverValues = valuesFromRow(current.fields, latestData);
       const review = reviewStaleSave({
         fields: current.fields,
@@ -1372,7 +1392,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
 
   useEffect(() => { setCurrencyNotice(null); }, [profile, table, form?.id, form?.rowRevision]);
 
-  const currentLedgerIdentity = { profile, table, recordId, rowRevision: form?.rowRevision ?? 0 };
+  const currentLedgerIdentity = { profile, table, recordId, rowRevision: form?.rowRevision ?? "0" };
   const currentLedgerKey = recordLedgerKey(currentLedgerIdentity);
   const committedLedgerKey = committedLedger ? recordLedgerKey(committedLedger) : "";
   const ledgerMatchesCurrent = !!recordId && committedLedger !== null && committedLedgerKey === currentLedgerKey;
@@ -1695,7 +1715,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   });
 
   const canvasEnabled = isActive && viewMode !== "grid" && !editing && !filterEntry && !searchOpen && fieldViews.length > 0
-    && !confirmDelete && !commandsOpen && !noticesOpen && !conflictState && !lookupRestoreId;
+    && !confirmDelete && !commandsOpen && !noticesOpen && !copiedOpen && !conflictState && !lookupRestoreId;
   const canvasSync: RecordFormSync | null = form && {
     rowId: canvasRowId,
     fields: fieldViews.map((field) => ({
@@ -1973,6 +1993,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     setCurrencyNotice(null);
     next.companyQueries = { ...draft.companyQueries };
     next.createOperation = draft.createOperation;
+    next.duplicateSource = row.kind === "new" ? draft.duplicateSource : undefined;
     next.hydratedLinkData = Object.fromEntries(Object.entries(current.hydratedLinkData ?? {}).filter(([key, entry]) => {
       const index = next.fields.findIndex((field) => field.dataKey === key);
       return index >= 0 && normalizeRecordId((next.values[index] ?? "").trim()) === entry.id;
@@ -2050,7 +2071,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       if (link?.newer && String(link.newer.version) === version) {
         next.resolvedLinks[linkColumn] = { ...link, saved: link.newer, newer: null, status: 0 };
         next.hydratedLinkData = { ...next.hydratedLinkData, [linkColumn]: { id: String(link.id), data: { ...link.newer.data } } };
-        applyLinkedSourceValues(next, linkColumn, link.newer.data);
+        applyLinkedSourceValues(next, linkColumn, link.newer.data, true);
         hydrateSavedLinks(next);
       }
       next.hasUnsavedChanges = true;
@@ -2062,7 +2083,14 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     setError("");
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
-      await recordsApi.updateRecord(profile, table, form.id, acceptLinkVersionData(linkColumn, id, version), form.rowRevision);
+      const reviewed = await reviewOwnerMoves(profile, table, form.fields, [{
+        id: form.id, revision: form.rowRevision, baseline: { [linkColumn]: id },
+        data: acceptLinkVersionData(linkColumn, id, version),
+      }]);
+      if (!reviewed) return;
+      const write = reviewed.get(form.id);
+      if (!write?.guard) throw new Error(tr("owner-move-unavailable"));
+      await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, null, null, write.guard);
       announceRecordWrite();
       await loadRecord(form.id, false, { afterWrite: true });
     } catch (error) {
@@ -2237,7 +2265,13 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       let savedRecordId = form.id;
       const pricingChoices = pricing.choicesForSave();
       if (form.id) {
-        const response = await recordsApi.updateRecord(profile, table, form.id, data, form.rowRevision, expectedAffectedProfiles, pricingChoices);
+        const reviewed = await reviewOwnerMoves(profile, table, form.fields, [{
+          id: form.id, revision: form.rowRevision, data: scriptWriteData(data, form, tableScriptsRef.current),
+          baseline: Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])),
+        }], expectedAffectedProfiles, pricingChoices);
+        if (!reviewed) return;
+        const write = reviewed.get(form.id)!;
+        const response = await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, expectedAffectedProfiles, pricingChoices, write.guard);
         setForm((current) => {
           if (current?.id !== form.id) return current;
           const next = { ...current };
@@ -2248,13 +2282,29 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         const createOperation = saveOperation(form.createOperation);
         const keyed: FormStateShape = { ...form, createOperation };
         setForm(keyed);
-        const res: any = await recordsApi.createRecord(profile, table, data, pricingChoices, createOperation);
+        let res: any;
+        if (form.duplicateSource) {
+          if (pricingChoices !== null || Object.keys(pendingPricingLinks).length) {
+            showSaveError(tr("record-duplicate-pricing"));
+            return;
+          }
+          const inputs = duplicateInputs(form, data);
+          const source = duplicateRequestSource(form.duplicateSource, form);
+          const choice = await duplicateReview.review(options => recordsApi.previewDuplicate(profile, table, source, inputs, options));
+          if (!choice) return;
+          res = await recordsApi.confirmDuplicate(profile, table, source, inputs, choice.options, {
+            preview_token: choice.preview.preview_token, operation: createOperation,
+          });
+          if (!normalizeRecordId(res.inserted_id)) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
+        } else {
+          res = await recordsApi.createRecord(profile, table, scriptWriteData(data, form, tableScriptsRef.current), pricingChoices, createOperation);
+        }
         const insertedId = res.inserted_id ?? res.insertedId ?? res.id ?? 0;
         if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {
           const insertedRecordId = normalizeRecordId(insertedId);
           if (!insertedRecordId) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
           savedRecordId = insertedRecordId;
-          const next: FormStateShape = { ...form, id: insertedRecordId, rowRevision: Number(res.row_revision ?? res.rowRevision ?? 0), createOperation: undefined } as any;
+          const next: FormStateShape = { ...form, id: insertedRecordId, rowRevision: readRowRevision(res.row_revision ?? res.rowRevision), createOperation: undefined, duplicateSource: undefined };
           initializeScriptOverrides(next, tableScriptsRef.current, res);
           next.quantityLedgerFields = new Set(form.quantityLedgerFields);
           next.serverOwnedFields = new Set(form.serverOwnedFields);
@@ -2340,10 +2390,11 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         baselineValues: [...form.baselineValues], stickyValues: { ...form.stickyValues }, lastRowValues: { ...form.lastRowValues },
         linkDisplayMap: {}, quantityLedgerFields: new Set(form.quantityLedgerFields),
         serverOwnedFields: new Set(form.serverOwnedFields), referenceDisplayFields: new Set(form.referenceDisplayFields), childReferenceFields: new Set(form.childReferenceFields),
-        id: target, rowRevision: Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0),
+        id: target, rowRevision: readRowRevision(data.row_revision ?? data.rowRevision ?? row?.row_revision),
         currentPosition: bounds.current, totalCount: bounds.total,
         activeFilter: { freeQuery: filter.query, lockedValues: { ...(filter.lockedValues ?? {}) } },
         createOperation: undefined,
+        duplicateSource: undefined,
       };
       // The same row keeps its counts on screen until they are counted again.
       if (!viewingSavedVersion && form.id === target) next.childReferenceFields.forEach((index) => { next.values[index] = form.values[index]; });
@@ -2495,10 +2546,11 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
             referenceDisplayFields: new Set(form.referenceDisplayFields),
             childReferenceFields: new Set(form.childReferenceFields),
             id,
-            rowRevision: Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0),
+            rowRevision: readRowRevision(data.row_revision ?? data.rowRevision ?? row?.row_revision),
             totalCount: lastBounds.total,
             currentPosition: lastBounds.current,
             createOperation: undefined,
+            duplicateSource: undefined,
           };
           next.resolvedLinks = recordResolvedLinks(last);
           next.lookupsSuspended = recordLookupsSuspended(last);
@@ -2587,10 +2639,11 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         referenceDisplayFields: new Set(form.referenceDisplayFields),
         childReferenceFields: new Set(form.childReferenceFields),
         id: nextId,
-        rowRevision: Number(data.row_revision ?? data.rowRevision ?? 0),
+        rowRevision: readRowRevision(data.row_revision ?? data.rowRevision),
         totalCount: bounds.total,
         currentPosition: bounds.current,
         createOperation: undefined,
+        duplicateSource: undefined,
       };
       next.resolvedLinks = recordResolvedLinks(r);
       next.lookupsSuspended = recordLookupsSuspended(r);
@@ -2724,6 +2777,19 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     }
   }
 
+  async function reviewDelete() {
+    if (!recordId || busy || editing || dirty || mutationGuard || !recordAccess.canDelete) return;
+    const generation = loadGenerationRef.current;
+    setBusy(true);
+    try {
+      const data = await deletionBlockers(profile, table, recordId);
+      if (generation !== loadGenerationRef.current || recordId !== formRef.current?.id) return;
+      if (data.restricted || data.groups.length) setBlockers({ id: recordId, data });
+      else setConfirmDelete(true);
+    } catch (cause) { setError(translateError(cause)); }
+    finally { setBusy(false); }
+  }
+
   async function handleDelete() {
     if (!recordId) return;
     if (!recordAccess.canDelete) { setConfirmDelete(false); setError(tr("record-permission-delete-required")); return; }
@@ -2735,7 +2801,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     if (mutationGuard) { setError(mutationGuard); return; }
     setBusy(true);
     try {
-      await recordsApi.deleteRecord(profile, table, recordId, form?.rowRevision ?? 0);
+      await recordsApi.deleteRecord(profile, table, recordId, form?.rowRevision ?? "0");
       announceRecordWrite();
       setConfirmDelete(false);
       await loadRecord();
@@ -2805,11 +2871,15 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   function handleDuplicate() {
     const current = formRef.current;
     if (!current || !current.id || viewingSavedVersion || busy || editing || dirty) return;
+    if (typeof lifecycle?.row?.dynamic !== "boolean" || current.id !== actionId) {
+      setError(lifecycle?.error || tr("msg-working"));
+      return;
+    }
     if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return; }
     setSaveConfirmation(null);
     pricing.reset();
     setPricingLinks({ key: "", values: {} });
-    const next = duplicateRecordForm(current);
+    const next = duplicateRecordForm(current, lifecycle.row.dynamic);
     clearCommittedRowLedger();
     currencyGeneration.current += 1;
     seenCurrencySources.current = rowCurrencySources(next, currencySources);
@@ -2944,7 +3014,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     role={accountingTable}
     context={buffer.accountingContext}
     journalId={committedLedger?.recordId === recordId ? committedLedger.journalId : null}
-    rowRevision={form?.rowRevision ?? 0}
+    rowRevision={form?.rowRevision ?? "0"}
     refreshKey={accountingRefresh + recordDataRevision}
     disabled={busy || editing || dirty || gridDirty || viewingSavedVersion}
     onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
@@ -3024,7 +3094,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       onLast: () => void jumpToEdge("last"),
       onMoveField: moveFieldEditor,
       onTogglePanel: togglePanel,
-      onDelete: () => setConfirmDelete(true),
+      onDelete: () => void reviewDelete(),
     },
   });
   const restoreCommand = commands.find(command => command.id === "restoreLookups");
@@ -3118,6 +3188,31 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   );
 
   const recordTitle = (text: string) => <RecordTitle text={text} isPhone={isPhone} tabSwitcher={tabSwitcher} />;
+  function setActionBusy(saving: boolean) {
+    setBusy(saving);
+    ws.updateRecordBuffer(buffer.key, { saving });
+  }
+  async function reloadAfterAction(id?: string) {
+    announceRecordWrite();
+    await loadRecord(id, true, { afterWrite: true });
+  }
+  const lifecycleMenu = !viewingSavedVersion && !filterEntry && <RecordLifecycle
+    key={JSON.stringify([profile, table, actionId])} profile={profile} table={table} id={actionId}
+    status={lifecycle?.row} statusError={lifecycle?.error}
+    onCopiedFields={openCopies}
+    canCorrect={viewMode !== "grid" && !!form?.quantityLedgerFields.size && recordAccess.canUpdate}
+    canUpdate={permissions.canUpdate} disabled={busy || dirty || gridDirty || (!!recordId && editing)}
+    onBusy={setActionBusy}
+    onOpen={id => { ws.openExactRecord(profile, table, id); }}
+    onChange={reloadAfterAction}
+  />;
+  const timeline = !!recordId && !filterEntry && viewMode !== "grid" && <RowTimeline
+    profile={profile} table={table} recordId={recordId}
+    initialVersion={viewingSavedVersion && savedVersion ? String(savedVersion) : undefined}
+    disabled={busy || dirty || gridDirty || editing}
+    canRestore={!viewingSavedVersion && !!lifecycle?.row?.dynamic && recordAccess.canUpdate}
+    onRestored={id => { announceRecordWrite(); void loadRecord(id, true, { afterWrite: true }); }}
+  />;
   const documentsButton = (!viewingSavedVersion || table === "doc_runs") && enabledModules.some((id) => id === "documents_text" || id === "documents_typst") && (
     <Button
       type="button" variant="ghost" size={isPhone ? "icon" : "sm"}
@@ -3146,6 +3241,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           {carrySettings}
           {isPhone ? (
             <div className="ml-auto flex shrink-0 items-center gap-1">
+              {lifecycleMenu}
               {documentsButton}
               <Button type="button" variant="outline" size="sm" className="h-10 shrink-0" onClick={() => runCommand("view")}>
                 <FileText className="size-4" />
@@ -3157,6 +3253,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
             </div>
           ) : (
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              {lifecycleMenu}
               {documentsButton}
               <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => runCommand("find")}>
                 <Search className="size-3.5" />
@@ -3201,6 +3298,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       <div className="record-shell" data-mode="read">
         {isPhone && tabSwitcher && <div className="record-topline">{recordTitle(table)}</div>}
         <div className="record-grid-pane space-y-4 p-4">
+          {lifecycleMenu}
           {accountingTools}
           {carrySettings}
           {showLoadingPlaceholder && (
@@ -3386,7 +3484,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       viewMode={viewMode}
       tabSwitcher={tabSwitcher}
       carrySettings={carrySettings}
-      documentsButton={documentsButton}
+      documentsButton={<>{lifecycleMenu}{timeline}{documentsButton}</>}
       reportReturn={reportReturn}
       accountingContext={accountingContext}
       accountingPeriodId={accountingPeriod?.id}
@@ -3455,6 +3553,10 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     <div className="record-shell" data-mode={barMode} data-desktop-form={desktopForm || undefined}>
       {!desktopForm && topBar}
       {lookupDialog}
+      {duplicateReview.dialog}
+      {isActive && blockers && blockers.id === recordId && !viewingSavedVersion &&
+        <DeletionReview profile={profile} table={table} id={recordId} initial={blockers.data}
+          onClose={() => setBlockers(undefined)} onOpen={(child, id) => { ws.openExactRecord(profile, child, id); }} />}
       {form.id && form.lookupsSuspended && !viewingSavedVersion && !filterEntry && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-muted/50 px-4 py-1 text-sm">
           <span>{tr("record-lookup-paused")}</span>
@@ -3490,6 +3592,8 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         )}
         <section className="record-fields-pane">
           {desktopForm && topBar}
+          {dirty && (form.id || form.duplicateSource) && !filterEntry && !viewingSavedVersion &&
+            <ModeChanges changes={pendingValueModes(form.fields, form.scriptOverrides ?? {}, form.baselineManualScripts ?? [])} />}
           <div className="record-fields-scroll">
             {filterEntry ? (
               <RecordFilterFields
@@ -3688,7 +3792,13 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         onRunCommandLine={runCommandLine}
       />
 
+      {isActive && copiedOpen && lifecycle?.row && <CopiedFieldsDialog
+        key={copiedKey} profile={profile} table={table} id={actionId} revision={lifecycle.row.revision}
+        readOnly={!recordAccess.canUpdate}
+        onBusy={setActionBusy} onChange={reloadAfterAction} onClose={() => setCopiedRecord(undefined)}
+      />}
       <RecordModals
+        onCopiedFields={openCopies}
         isActive={isActive}
         isPhone={isPhone}
         editing={editing}

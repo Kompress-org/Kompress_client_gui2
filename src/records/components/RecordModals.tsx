@@ -68,6 +68,7 @@ export type RecordModalsProps = {
   pricingNotice: string;
   onRefreshPricing: () => void;
   fxHelp: string | null;
+  onCopiedFields?: () => void;
   onAcceptLinkedVersion: (linkColumn: string, id: string, version: string) => void;
   linkPickerOpen: boolean;
   onLinkPickerOpenChange: (open: boolean) => void;
@@ -100,6 +101,7 @@ export function RecordModals({
   pricingNotice,
   onRefreshPricing,
   fxHelp,
+  onCopiedFields,
   onAcceptLinkedVersion,
   linkPickerOpen,
   onLinkPickerOpenChange,
@@ -139,6 +141,11 @@ export function RecordModals({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-medium">{tr("record-link-newer", { link: link.linkColumn })}</h2>
+                  {onCopiedFields && <Button type="button" size="sm" variant="outline"
+                    disabled={busy || editing || dirty}
+                    onClick={() => { onNoticesOpenChange(false); onCopiedFields(); }}>
+                    {tr("copied-fields-title")}
+                  </Button>}
                   <Button
                     type="button"
                     size="sm"

@@ -65,6 +65,7 @@ struct DraftColumn {
     linked_value: Option<DraftLinkedValue>,
     indexed: bool,
     quantity_ledger: bool,
+    allow_negative_balance: bool,
     required: bool,
     unique: bool,
     rounded: bool,
@@ -163,6 +164,10 @@ fn table_draft(
                 }),
                 indexed: table.indexes.contains(&column.name),
                 quantity_ledger: column.quantity_ledger,
+                allow_negative_balance: column.quantity_ledger && !table.lifecycle_policy
+                    .nonnegative_ledger_columns.iter().any(|name| {
+                        common::alias::canonical_alias(name) == common::alias::canonical_alias(&column.name)
+                    }),
                 required: column.required,
                 unique: column.unique,
                 rounded: column.rounding != MoneyRounding::None,
@@ -227,6 +232,21 @@ mod tests {
     }
 
     #[test]
+    fn imported_ledger_rules_use_aliases_and_preserve_unrestricted_columns() {
+        let source = blueprint(json!({
+            "name": "accounts",
+            "lifecycle_policy": { "nonnegative_ledger_columns": ["cash"] },
+            "columns": [
+                { "name": "Cash", "field_type": "money", "currency": "EUR", "quantity_ledger": true },
+                { "name": "Credit", "field_type": "money", "currency": "EUR", "quantity_ledger": true }
+            ]
+        }));
+        let draft = table_draft(&source, 0, &types()).unwrap();
+        assert!(!draft.columns[0].allow_negative_balance);
+        assert!(draft.columns[1].allow_negative_balance);
+    }
+
+    #[test]
     fn declarations_fill_the_form_without_reconstructing_storage() {
         let source = blueprint(json!({
             "name": "journal", "global": true,
@@ -251,6 +271,7 @@ mod tests {
         assert!(draft.global);
         let total = &draft.columns[0];
         assert_eq!(total.field_type, "money");
+        assert!(total.allow_negative_balance);
         assert!(total.required && total.unique && total.rounded && total.quantity_ledger && total.indexed);
         assert_eq!(total.currency, "EUR");
         assert_eq!(draft.columns[1].link_mode, Some(1));

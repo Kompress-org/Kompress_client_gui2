@@ -23,6 +23,7 @@ import { History, Search, SearchX, Eye, Database, X, ChevronDown } from "lucide-
 import { savedVersionTargetFromHit, savedVersionFromHit } from "@/records/history/historyVersionTarget";
 import { historyPreviewValue, normalizeHistoryPreview, type HistoryPreviewPayload } from "@/records/history/historyPreview";
 import { SavedChildren } from "@/records/history/SavedChildren";
+import { RowTimeline } from "./RowTimeline";
 import type { ExactRecordTarget } from "@/records/lib/openExactRecord";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { uiText } from "@/shared/utils/uiText";
@@ -341,6 +342,9 @@ export default function HistoryPage() {
                   </p>
                 )}
                 {previewTarget && <SavedChildren profile={previewTarget.profile} groups={previewState.payload.ownedChildren} />}
+                {previewTarget?.version && <RowTimeline profile={previewTarget.profile} table={previewTarget.table}
+                  recordId={previewTarget.id} initialVersion={String(previewTarget.version)}
+                  disabled={false} canRestore={false} onRestored={() => {}} />}
                 {previewState.payload.systemFields.length > 0 && (
                   <div>
                     <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">

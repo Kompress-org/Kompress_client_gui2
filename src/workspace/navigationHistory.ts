@@ -1,10 +1,12 @@
+import { normalizeRecordVersion } from "../records/lib/openExactRecord.ts";
+
 export const MAX_NAVIGATION_HISTORY = 50;
 
 export type NavigationHistoryEntry = {
   profile: string;
   table: string;
   recordId?: string;
-  version?: number;
+  version?: string;
   label?: string;
 };
 
@@ -23,9 +25,8 @@ function normalizeEntry(entry: NavigationHistoryEntry): NavigationHistoryEntry |
   const table = entry.table.trim();
   if (!profile || !table) return null;
   const recordId = entry.recordId?.trim() || undefined;
-  const version = typeof entry.version === "number" && Number.isSafeInteger(entry.version) && entry.version > 0
-    ? entry.version
-    : undefined;
+  const version = normalizeRecordVersion(entry.version);
+  if (entry.version !== undefined && (!recordId || !version)) return null;
   const label = entry.label?.trim() || undefined;
   return {
     profile,

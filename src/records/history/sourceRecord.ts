@@ -1,18 +1,24 @@
-import type { DocumentSource } from "../../documents/lib/documentSnapshot.ts";
+import { documentSourceKey, type DocumentSource } from "../../documents/lib/documentSnapshot.ts";
 import { canonicalTableName } from "../../tables/lib/tableNames.ts";
 import { normalizeLinkStatus } from "../lib/linkedRowInfo.ts";
+import type { CopiedField } from "../lib/copiedFields.ts";
 import type { ResolvedLink } from "../lib/linkVersions.ts";
 import { normalizeRecordId } from "../lib/openExactRecord.ts";
-import type { SavedChild } from "./historyPreview.ts";
+import type { SourcePath, SourcePoint } from "./timelineFields.ts";
 
-export type SourceRecordTarget = SavedChild & { profile: string; table: string };
+export type SourceRecordTarget = SourcePoint & {
+  via?: SourcePath;
+  positionVersion?: string;
+  copy?: { table: string; id: string; revision: string; field: CopiedField };
+};
 type SourceLink =
   | { status: "unavailable" | "restricted" }
-  | { status: "saved"; target: SourceRecordTarget; issueVersions: string[] };
+  | { status: "saved"; target: SourceRecordTarget; issueSources: DocumentSource[] };
 
 export function sourceRecordPath(path: SourceRecordTarget[], next: SourceRecordTarget) {
   const index = path.findIndex((step) => step.profile === next.profile && step.id === next.id
-    && step.version === next.version && canonicalTableName(step.table) === canonicalTableName(next.table));
+    && step.version === next.version && canonicalTableName(step.table) === canonicalTableName(next.table)
+    && JSON.stringify(step.via) === JSON.stringify(next.via));
   return index < 0 ? [...path, next] : path.slice(0, index + 1);
 }
 
@@ -42,6 +48,8 @@ export function sourceRecordLink(
   return {
     status: "saved",
     target: { profile: matches[0]?.profile_name ?? profile, table: matches[0]?.table_name ?? table, id, version },
-    issueVersions: versions.has(version) ? [] : [...versions],
+    issueSources: versions.has(version) ? [] : [...new Map(matches
+      .filter((row) => normalizeRecordId(row.row_version))
+      .map((row) => [documentSourceKey(row), row])).values()],
   };
 }

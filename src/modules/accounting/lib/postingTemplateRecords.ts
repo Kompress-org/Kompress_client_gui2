@@ -1,3 +1,4 @@
+import { requireRowRevision, type RowRevision } from "@/records/lib/rowRevision";
 import { recordsApi } from "@/records/api";
 import { POSTING_TEMPLATES_TABLE } from "@/modules/accounting/lib/postingTemplates";
 import { AMOUNT_INPUT_KEY, editableTemplate, lineRow, needsAmountInput, type EditorTemplate, type StoredInput, type StoredLine } from "@/modules/accounting/lib/postingTemplateEditor";
@@ -20,11 +21,10 @@ async function rowsOf(profile: string, table: string, templateId: string): Promi
   return ((response.hits ?? []) as Hit[]).map(rowOf);
 }
 
-async function revisionOf(profile: string, table: string, id: string): Promise<number> {
+async function revisionOf(profile: string, table: string, id: string): Promise<RowRevision> {
   const response = await recordsApi.getRecord(profile, table, id);
   const row = response?.row ?? response;
-  const revision = Number((row?.data ?? response?.data ?? {}).row_revision);
-  if (!Number.isInteger(revision) || revision < 1) throw new Error(`Record ${table}/${id} has no revision`);
+  const revision = requireRowRevision((row?.data ?? response?.data ?? {}).row_revision);
   return revision;
 }
 

@@ -180,6 +180,14 @@ export type CreateTableRequest = {
   global: boolean;
   generated_aliases: GeneratedColumnAlias[];
 };
+export type TablePolicyAction =
+  | { kind: "read" }
+  | { kind: "owner"; column: string | null; expected: number }
+  | { kind: "negative_balance"; column: string; allowed: boolean; expected: number };
+export type TablePolicyResult =
+  | { kind: "policy"; revision: number; restricted: string[] }
+  | { kind: "blocked"; records: string[]; more: boolean };
+
 export type CreateTableResponse = { success: boolean; sql: string };
 
 export type CarryRulesResponse = EffectiveCarryRules & { rules: CarryRules; row_version: number; can_edit_defaults: boolean };
@@ -221,10 +229,10 @@ export const tablesApi = {
       "set_table_qr_input_config",
       { profileName, tableName, config, expectedRowVersion },
     ),
-  createTable: (payload: CreateTableRequest, ownerLinkColumn: string | null) =>
-    invoke<CreateTableResponse>("create_table", { payload, ownerLinkColumn }),
-  setTableOwner: (profileName: string, tableName: string, ownerLinkColumn: string | null, expectedRowVersion: number) =>
-    invoke<number>("set_table_owner", { profileName, tableName, ownerLinkColumn, expectedRowVersion }),
+  createTable: (payload: CreateTableRequest, ownerLinkColumn: string | null, nonnegativeLedgerColumns: string[]) =>
+    invoke<CreateTableResponse>("create_table", { payload, ownerLinkColumn, nonnegativeLedgerColumns }),
+  tablePolicy: (profileName: string, tableName: string, action: TablePolicyAction) =>
+    invoke<TablePolicyResult>("table_policy", { profileName, tableName, action }),
   listColumnTypes: () => invoke<any>("list_column_types"),
 
   getCarryRules: (profile: string, table: string) => invoke<CarryRulesResponse>("get_carry_rules", { profile, table }),

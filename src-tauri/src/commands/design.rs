@@ -759,14 +759,28 @@ pub async fn set_column_form_visibility(
     serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum TablePolicyAction {
+    Read,
+    Owner { column: Option<String>, expected: i64 },
+    NegativeBalance { column: String, allowed: bool, expected: i64 },
+}
+
+#[derive(serde::Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TablePolicyResult {
+    Policy { revision: i64, restricted: Vec<String> },
+    Blocked { records: Vec<String>, more: bool },
+}
+
 #[tauri::command]
-pub async fn set_table_owner(
+pub async fn table_policy(
     state: State<'_, AppState>,
     profile_name: String,
     table_name: String,
-    owner_link_column: Option<String>,
-    expected_row_version: i64,
-) -> Result<i64, String> {
+    action: TablePolicyAction,
+) -> Result<TablePolicyResult, String> {
     use common::proto::kompress::table_definition::{
         GetTableLifecyclePolicyRequest, SetTableLifecyclePolicyRequest,
         table_definition_client::TableDefinitionClient,
@@ -784,19 +798,50 @@ pub async fn set_table_owner(
         profile_name: profile_name.clone(),
         table_name: table_name.clone(),
     };
-    let mut policy = client
+    let current = client
         .get_table_lifecycle_policy(authenticated_request(token.as_deref(), get).map_err(command_error)?)
-        .await.map_err(command_error)?.into_inner().policy.ok_or("Missing lifecycle policy")?;
-    policy.owner_link_column = owner_link_column;
+        .await.map_err(command_error)?.into_inner();
+    let mut policy = current.policy.ok_or("Missing lifecycle policy")?;
+    let expected_row_version = match action {
+        TablePolicyAction::Read => return Ok(TablePolicyResult::Policy {
+            revision: current.table_revision, restricted: policy.nonnegative_ledger_columns,
+        }),
+        TablePolicyAction::Owner { column, expected } => {
+            policy.owner_link_column = column;
+            expected
+        }
+        TablePolicyAction::NegativeBalance { column, allowed, expected } => {
+            policy.nonnegative_ledger_columns.retain(|name| name != &column);
+            if !allowed {
+                policy.nonnegative_ledger_columns.push(column);
+            }
+            expected
+        }
+    };
     // Keep the editor's revision so a concurrent policy change cannot be overwritten.
     let set = SetTableLifecyclePolicyRequest {
         profile_name, table_name, policy: Some(policy), expected_row_version,
     };
-    let saved = client
+    let saved = match client
         .set_table_lifecycle_policy(authenticated_request(token.as_deref(), set).map_err(command_error)?)
-        .await.map_err(command_error)?.into_inner();
+        .await
+    {
+        Ok(response) => response.into_inner(),
+        Err(status) => {
+            if let Some(blockers) = common::grpc_error::negative_balance_blockers(&status) {
+                return Ok(TablePolicyResult::Blocked {
+                    records: blockers.row_ids.into_iter().map(|id| id.to_string()).collect(),
+                    more: blockers.more,
+                });
+            }
+            return Err(command_error(status));
+        }
+    };
     state.table_structures.clear();
-    Ok(saved.table_revision)
+    Ok(TablePolicyResult::Policy {
+        revision: saved.table_revision,
+        restricted: saved.policy.ok_or("Missing lifecycle policy")?.nonnegative_ledger_columns,
+    })
 }
 
 #[derive(serde::Serialize)]

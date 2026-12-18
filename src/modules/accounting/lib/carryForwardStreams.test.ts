@@ -6,13 +6,13 @@ import { assignAccount, buildStreams, conditionChanges, lineConditions, lineReco
 
 function row(id: string, fields: Partial<CarryLineRow> = {}): CarryLineRow {
   return {
-    id, revision: 1, transferId: "1", label: "", kind: "query", groupBy: "account", take: "rest", takeAmount: "", takeQuantity: "",
+    id, revision: "1" as const, transferId: "1", label: "", kind: "query", groupBy: "account", take: "rest", takeAmount: "", takeQuantity: "",
     whenSign: "any", targetMode: "fixed", targetAccountId: "9", targetNumber: "431", counterAccountId: "", counterNumber: "", rewriteFrom: "", ...fields,
   };
 }
 
 function conditions(lineId: string, ...items: [string, string, string][]): CarryConditionRow[] {
-  return items.map(([attribute, operator, value], index) => ({ id: `${lineId}${index}`, revision: 1, lineId, attribute, operator, value }));
+  return items.map(([attribute, operator, value], index) => ({ id: `${lineId}${index}`, revision: "1" as const, lineId, attribute, operator, value }));
 }
 
 function line(row: CarryLineRow, items: CarryConditionRow[]): CarryLine {

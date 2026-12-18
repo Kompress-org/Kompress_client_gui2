@@ -48,7 +48,7 @@ import { ownerLinks, isLinkedValueType, currencySourceTablesFromDetails, ledgerT
 
 import { PhysicalDefinitionEditor } from "@/tables/components/PhysicalDefinitionEditor";
 import { CashRoundingSettings } from "@/tables/components/CashRoundingSettings";
-import { initialPhysicalEntries, physicalRoot, physicalReplacement, type NewPhysicalColumn, type PhysicalEntry } from "@/tables/lib/physicalDefinition";
+import { initialPhysicalEntries, nonnegativeLedgerColumns, physicalRoot, physicalReplacement, type NewPhysicalColumn, type PhysicalEntry } from "@/tables/lib/physicalDefinition";
 
 import { expandedRemovalIds } from "@/tables/lib/columnRemoval";
 import type { BlueprintCreatedTable, BlueprintSource } from "@/tables/lib/blueprintDraft";
@@ -220,6 +220,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [newIndexed, setNewIndexed] = useState(false);
   const [newUnique, setNewUnique] = useState(false);
   const [newQuantityLedger, setNewQuantityLedger] = useState(false);
+  const [newAllowNegative, setNewAllowNegative] = useState(false);
+  const [restrictedLedgers, setRestrictedLedgers] = useState<string[] | null>(null);
+  const [pendingLedger, setPendingLedger] = useState<string | null>(null);
+  const [balanceBlockers, setBalanceBlockers] = useState<{ column: string; records: string[]; more: boolean } | null>(null);
   const [newBooleanLedger, setNewBooleanLedger] = useState<BooleanLedger>(0);
   const [newRounded, setNewRounded] = useState(false);
   const [newLinkMode, setNewLinkMode] = useState<LinkMode>(LinkMode.Lookup);
@@ -437,7 +441,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     && copyMissingDependencies.length === 0;
 
   const designSelectionDirty = useMemo(() => presentationDirty
-    || stagedOwner !== ownerLink
+    || stagedOwner !== ownerLink || pendingLedger !== null
     || physicalDirty
     || rowDisplayDirty
     || indexesDirty
@@ -446,7 +450,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     || columns.some((column) => column.selected_for_removal)
     || (!!newTableName && newTableName.trim() !== table)
     || columns.some((column) => column.option_value_aliases.some((option) => (stagedOptionAliases[column.column_id]?.[option.value] ?? option.alias) !== option.alias)),
-  [columns, indexesDirty, newTableName, ownerLink, stagedOwner, physicalDirty, presentationDirty, requiredDirty, rowDisplayDirty, staged, stagedOptionAliases, table]);
+  [columns, indexesDirty, newTableName, ownerLink, stagedOwner, pendingLedger, physicalDirty, presentationDirty, requiredDirty, rowDisplayDirty, staged, stagedOptionAliases, table]);
   const columnCountsLabel = useMemo(() => {
     const user = columns.filter((c) => !c.system).length;
     const system = columns.filter((c) => c.system).length;
@@ -490,6 +494,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   async function load() {
     const request = ++loadRequest.current;
+    setRestrictedLedgers(null);
+    setPendingLedger(null);
+    setBalanceBlockers(null);
     if (!session?.isCurrent()) return;
     const isCurrent = () => request === loadRequest.current && session.isCurrent();
     if (!profile || !table) setFeatureTable(null);
@@ -641,6 +648,20 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           })),
         };
       });
+      if (canManageTables && cols.some((col) => col.quantity_ledger)) {
+        try {
+          const policy = await tablesApi.tablePolicy(profile, table, { kind: "read" });
+          if (!isCurrent()) return;
+          if (policy.kind === "policy" && policy.revision === (detail.row_version ?? detail.rowVersion)) {
+            setRestrictedLedgers(policy.restricted);
+          } else {
+            setError(tr("ledger-reload-settings"));
+          }
+        } catch (e) {
+          if (!isCurrent()) return;
+          setError(translateError(e));
+        }
+      }
       setColumns(cols);
       setOwnerLink(detail.owner_link_column ?? null);
       setStagedOwner(detail.owner_link_column ?? null);
@@ -783,6 +804,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         linked_value: isProjection ? { link_column: newFromLink, source_column: newFromSource, mode: newFromMode, overridable: newFromMode === LinkMode.Copied && newFromOverridable } : null,
         indexed: !isProjection && !compound && !newAutomaticallyIndexed && !newIsUnique && newIndexed,
         quantity_ledger: !isProjection && newQuantityLedger,
+        allow_negative_balance: newAllowNegative,
         boolean_ledger: isProjection ? 0 as const : newBooleanLedger,
         required: !compound && newRequired,
         unique: newIsUnique,
@@ -928,10 +950,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
     setBusy(true);
     try {
+      const nonnegative_ledger_columns = nonnegativeLedgerColumns(stagedColumns);
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
       const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
-        const res: any = await tablesApi.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
+        const res: any = await tablesApi.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, nonnegative_ledger_columns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
         if (res.success) {
           schemaChanged();
           if (operation === "add") setStaged([]);
@@ -940,7 +963,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           load();
         } else setError(res.sql || (res.message ? translateError(res.message) : tr("ui-the-structural-change-was-refused")));
       } else {
-        const res: any = await tablesApi.addTableColumns({ profile_name: profile, table_name: table, columns: addColumns, indexes, generated_aliases: [] });
+        const res: any = await tablesApi.addTableColumns({ profile_name: profile, table_name: table, columns: addColumns, nonnegative_ledger_columns, indexes, generated_aliases: [] });
         if (res.success) {
           schemaChanged();
           setStaged([]);
@@ -983,6 +1006,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         profile_name: profile, table_name: table, new_table_name: table,
         expected_row_version: rowVersion, remove_column_ids: [], add_columns: [],
         add_indexes: additions.filter((row) => row.column.indexed).map((row) => row.column.name),
+        nonnegative_ledger_columns: nonnegativeLedgerColumns(additions.map((row) => row.column)),
         generated_aliases: [], replacement: physicalReplacement(physicalRows),
       });
       if (!response.success) {
@@ -1065,6 +1089,40 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       : [...current, name]);
   }
 
+  async function saveLedgerRule(column: string, allowed: boolean) {
+    if (busy || switchingTable || !canManageTables || !restrictedLedgers || pendingLedger !== column) return;
+    const request = loadRequest.current;
+    setBusy(true);
+    setError("");
+    setOk("");
+    try {
+      const result = await tablesApi.tablePolicy(profile, table, {
+        kind: "negative_balance", column, allowed, expected: rowVersion,
+      });
+      if (request !== loadRequest.current) return;
+      setPendingLedger(null);
+      if (result.kind === "blocked") {
+        setBalanceBlockers({ column, records: result.records, more: result.more });
+        return;
+      }
+      setRestrictedLedgers(result.restricted);
+      setRowVersion(result.revision);
+      setOk(tr("msg-saved"));
+      schemaChanged();
+    } catch (e) {
+      if (request === loadRequest.current) setError(translateError(e));
+    } finally {
+      if (request === loadRequest.current) setBusy(false);
+    }
+  }
+
+  async function openBalanceBlocker(id: string) {
+    const request = loadRequest.current;
+    if (!await confirmDiscardUnsavedChanges(designSelectionDirty) || request !== loadRequest.current) return;
+    if (ws.openExactRecord(profile, table, id)) navigate("/record?view=form");
+    else setError(tr("msg-cannot-open-the-selected-record"));
+  }
+
   async function saveOwner() {
     if (busy || switchingTable || !canManageTables || !canReplaceDefinition || ownerLink === stagedOwner) return;
     const request = loadRequest.current;
@@ -1072,7 +1130,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setError("");
     setOk("");
     try {
-      const revision = await tablesApi.setTableOwner(profile, table, stagedOwner, rowVersion);
+      const result = await tablesApi.tablePolicy(profile, table, { kind: "owner", column: stagedOwner, expected: rowVersion });
+      if (result.kind !== "policy") throw new Error(tr("ledger-reload-settings"));
+      const revision = result.revision;
       schemaChanged();
       if (request !== loadRequest.current) return;
       setOwnerLink(stagedOwner);
@@ -1861,6 +1921,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       </Label>
                     )}
                     {!isLinkedValueType(newType) && <LedgerRoleField disabled={newPush}
+                      allowNegative={newAllowNegative} onAllowNegativeChange={setNewAllowNegative}
                       keeps={newQuantityLedger} onKeepsChange={setNewQuantityLedger} booleanLedger={newBooleanLedger} onBooleanLedgerChange={setNewBooleanLedger}
                       canKeepBoolean={!isGlobalTable && !!(newTypeMeta.allows_boolean_ledger ?? newTypeMeta.allowsBooleanLedger)}
                       canKeep={!isGlobalTable && (newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) !== false} />}
@@ -2252,6 +2313,46 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         <Save />{tr("common-save")}
                       </Button>
                     </div>
+                  </CardContent>
+                </Card>
+              )}
+              {canManageTables && !switchingTable && restrictedLedgers && columns.some((col) => col.quantity_ledger) && (
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-base">{tr("ledger-balance-rules")}</CardTitle>
+                    <CardDescription>{tr("ledger-balance-help")}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {columns.filter((col) => col.quantity_ledger).map((col) => {
+                      const editing = pendingLedger === col.name;
+                      const allowed = !restrictedLedgers.includes(col.name);
+                      return <div key={col.column_id} className="flex flex-wrap items-center gap-3">
+                        <Label className="flex flex-1 items-center gap-3 text-sm">
+                          <span className="w-40 break-words font-semibold">{col.name}</span>
+                          <Checkbox checked={editing ? !allowed : allowed}
+                            disabled={busy || (pendingLedger !== null && !editing)}
+                            onCheckedChange={() => {
+                              setBalanceBlockers(null);
+                              setPendingLedger(editing ? null : col.name);
+                            }} />
+                          {tr("ledger-allow-negative")}
+                        </Label>
+                        {editing && <>
+                          <Button type="button" size="sm" variant="outline" disabled={busy}
+                            onClick={() => setPendingLedger(null)}>{tr("common-cancel")}</Button>
+                          <Button type="button" size="sm" disabled={busy}
+                            onClick={() => saveLedgerRule(col.name, !allowed)}><Save />{tr("common-save")}</Button>
+                        </>}
+                      </div>;
+                    })}
+                    {balanceBlockers && <div role="alert" className="space-y-2 rounded-md border p-3 text-sm">
+                      <p>{tr("ledger-negative-records", { column: balanceBlockers.column })}</p>
+                      <div className="flex max-h-48 flex-wrap gap-2 overflow-auto">
+                        {balanceBlockers.records.map((id) => <Button key={id} type="button" size="sm" variant="outline"
+                          disabled={busy} onClick={() => openBalanceBlocker(id)}>{table} #{id}</Button>)}
+                      </div>
+                      {balanceBlockers.more && <p>{tr("ledger-negative-more")}</p>}
+                    </div>}
                   </CardContent>
                 </Card>
               )}

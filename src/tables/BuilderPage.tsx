@@ -30,6 +30,7 @@ import { hasValidTableNameSyntax } from "@/tables/lib/tableNames";
 import { hasValidColumnDisplayNameBoundary } from "@/tables/lib/columnDisplayNames";
 import { showErrorDialog } from "@/shared/utils/errorDialog";
 import { emptyPerRowCurrency, PER_ROW_CURRENCY, PerRowCurrencyFields, rowCurrencyDefinition, type PerRowCurrency } from "@/tables/components/PerRowCurrencyFields";
+import { nonnegativeLedgerColumns } from "@/tables/lib/physicalDefinition";
 import { OwnerLinkField } from "@/tables/components/OwnerLinkField";
 import { ManagedTableKind } from "@/shared/utils/protocolEnums";
 import { ownerLinks, isLinkedValueType, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type LedgerTargetTable, type ProjectionSourceTable } from "@/tables/lib/linkProjections";
@@ -113,6 +114,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [pendingPerRow, setPendingPerRow] = useState<PerRowCurrency | null>(null);
   const [pendingIndexed, setPendingIndexed] = useState(false);
   const [pendingQuantityLedger, setPendingQuantityLedger] = useState(false);
+  const [allowNegative, setAllowNegative] = useState(false);
   const [pendingBooleanLedger, setPendingBooleanLedger] = useState<BooleanLedger>(0);
   const [pendingRequired, setPendingRequired] = useState(false);
   const [pendingUnique, setPendingUnique] = useState(false);
@@ -304,7 +306,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     const postable = !global && POSTABLE_TYPES.has(t) && !pendingQuantityLedger && !pendingBooleanLedger;
     if (!isProjection && pendingQuantityLedger && !allowsQL) { showErrorDialog(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
     setColumns((prev) => [...prev, {
-      name, field_type: fieldType, link_mode: t === "link" ? pendingLinkMode : LinkMode.Lookup, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource, mode: pendingFromMode, overridable: pendingFromMode === LinkMode.Copied && pendingFromOverridable } : null, indexed: !isProjection && !isCompound && !automaticallyIndexed && !pendingIsUnique && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, boolean_ledger: isProjection ? 0 : pendingBooleanLedger, required: !isCompound && pendingRequired, unique: pendingIsUnique, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
+      name, field_type: fieldType, link_mode: t === "link" ? pendingLinkMode : LinkMode.Lookup, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource, mode: pendingFromMode, overridable: pendingFromMode === LinkMode.Copied && pendingFromOverridable } : null, indexed: !isProjection && !isCompound && !automaticallyIndexed && !pendingIsUnique && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, allow_negative_balance: allowNegative, boolean_ledger: isProjection ? 0 : pendingBooleanLedger, required: !isCompound && pendingRequired, unique: pendingIsUnique, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
       conversion: t === "money" && pendingConversion ? { ...pendingConversion, target_currency: pendingConversion.target_currency || conversionCurrency } : null,
       pushes: postable && pendingPush, ledger_postings: [],
@@ -457,7 +459,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         rate_source_id: newProfile && ratesEnabled ? rateSource.trim().toLowerCase() : "",
         foreign_currencies: newProfile && ratesEnabled ? foreignCurrencies : [],
         generated_aliases: aliases,
-      }, ownerLink);
+      }, ownerLink, nonnegativeLedgerColumns(columns));
       if (res.success) {
         if (session && !session.isCurrent()) return;
         session?.invalidateAll();
@@ -973,6 +975,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                 </Label>
               )}
               {!isLinkedValueType(pendingType) && <LedgerRoleField disabled={pendingPush}
+                allowNegative={allowNegative} onAllowNegativeChange={setAllowNegative}
                 keeps={pendingQuantityLedger} onKeepsChange={setPendingQuantityLedger} booleanLedger={pendingBooleanLedger} onBooleanLedgerChange={setPendingBooleanLedger}
                 canKeepBoolean={!global && !!(pendingMeta.allows_boolean_ledger ?? pendingMeta.allowsBooleanLedger)}
                 canKeep={!global && (pendingMeta.allows_quantity_ledger ?? pendingMeta.allowsQuantityLedger ?? true) !== false} />}
@@ -1043,7 +1046,13 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                       <Badge variant="outline">{tr("column-flag-unique")}</Badge>
                     )}
                     {col.quantity_ledger && (
-                      <Badge variant="outline">{tr("column-flag-quantity-ledger")}</Badge>
+                      <Label className="flex items-center gap-2 text-sm">
+                        <Badge variant="outline">{tr("column-flag-quantity-ledger")}</Badge>
+                        <Checkbox checked={!!col.allow_negative_balance} disabled={busy}
+                          onCheckedChange={(v) => setColumns((prev) => prev.map((entry, pos) =>
+                            pos === idx ? { ...entry, allow_negative_balance: v === true } : entry))} />
+                        {tr("ledger-allow-negative")}
+                      </Label>
                     )}
                     {col.boolean_ledger === 1 && <Badge variant="outline">{tr("builder-ledger-keep-any")}</Badge>}
                     {col.boolean_ledger === 2 && <Badge variant="outline">{tr("builder-ledger-keep-all")}</Badge>}

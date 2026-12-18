@@ -7,17 +7,18 @@ import { historyApi } from "@/records/history/api";
 import { normalizeHistoryPreview, type HistoryPreviewPayload } from "@/records/history/historyPreview";
 import { SavedChildren, SnapshotFields } from "@/records/history/SavedChildren";
 import { savedVersionFromHit, savedVersionTargetFromHit } from "@/records/history/historyVersionTarget";
-import type { ExactRecordTarget } from "@/records/lib/openExactRecord";
+import type { ExactRecordTarget, RecordVersion } from "@/records/lib/openExactRecord";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Placeholder } from "@/shared/layout/Placeholder";
 import { formatTemporal } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { RowTimeline } from "./RowTimeline";
 
 type HistoryEntryRow = {
   key: string;
-  version: number;
+  version: RecordVersion;
   timestamp: string;
   target: ExactRecordTarget;
 };
@@ -66,7 +67,7 @@ export function RecordHistoryPanel({
       const hits: any[] = res?.hits ?? res?.results ?? [];
       const matched = filterHistoryHitsForRecord(hits, recordId);
       const mapped: HistoryEntryRow[] = [];
-      const seen = new Set<number>();
+      const seen = new Set<RecordVersion>();
       for (const hit of matched) {
         const target = savedVersionTargetFromHit(hit, profile, table);
         const version = target?.version ?? savedVersionFromHit(hit);
@@ -80,7 +81,7 @@ export function RecordHistoryPanel({
           target,
         });
       }
-      mapped.sort((left, right) => right.version - left.version);
+      mapped.sort((left, right) => right.version.length - left.version.length || right.version.localeCompare(left.version));
       setRows(mapped);
     } catch (cause) {
       if (req === requestSeq.current) setError(translateError(cause));
@@ -201,7 +202,11 @@ export function RecordHistoryPanel({
                 </div>
                 {expanded && (
                   <div className="rounded-md border bg-muted p-2 text-xs">
-                    <div className="mb-1.5 font-medium text-muted-foreground">{tr("record-history-preview-title")}</div>
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 font-medium text-muted-foreground">
+                      {tr("record-history-preview-title")}
+                      <RowTimeline profile={entry.target.profile} table={entry.target.table} recordId={entry.target.id}
+                        initialVersion={String(entry.version)} disabled={busy} canRestore={false} onRestored={() => {}} />
+                    </div>
                     {snapshot?.status === "loading" && (
                       <div className="space-y-1.5">
                         <Skeleton className="h-5 w-full" />

@@ -33,19 +33,17 @@ function frozenProjection(state: FormStateShape, index: number) {
     && (source.mode ?? LinkMode.Lookup) === LinkMode.Lookup;
 }
 
-export function applyLinkedSourceValues(state: FormStateShape, linkColumn: string, data: Record<string, string>): void {
-  // A stored row keeps its overrides while its link still points where it did.
+export function applyLinkedSourceValues(state: FormStateShape, linkColumn: string, data: Record<string, string>, refreshCopies = false): void {
   const linkIndex = state.fields.findIndex((field) => field.dataKey === linkColumn);
   const sameRow = !!state.id && linkIndex >= 0 && state.values[linkIndex] === state.baselineValues?.[linkIndex];
   state.fields.forEach((field, index) => {
     const source = field.linkedValue;
     if (source?.linkColumn === linkColumn && Object.hasOwn(data, source.sourceColumn)) {
       if (frozenProjection(state, index)) return;
-      // The target of a live link carries today's data. A COPIED field on that
-      // same link already has its own saved value, even after LOOKUPs resume.
-      if (sameRow && state.fields[linkIndex].linkMode === LinkMode.Lookup && source.mode === LinkMode.Copied) return;
+      // Each copy can point at a different version from its parent link.
+      if (sameRow && !refreshCopies && (source.mode === LinkMode.Copied || source.overridable)) return;
       const copied = String(data[source.sourceColumn] ?? "");
-      if (source.overridable && applyCopiedValue(state, index, copied, sameRow)) return;
+      if (source.overridable && applyCopiedValue(state, index, copied)) return;
       state.values[index] = copied;
     }
   });
@@ -171,20 +169,32 @@ export function newerLinkedValues(state: FormStateShape) {
     const index = state.fields.indexOf(field);
     if (!link?.saved || !link.newer || String(link.id) !== state.values[index]) return [];
     if (link.status !== 1 && link.status !== "SUPERSEDED") return [];
-    const columns = new Set([
-      ...(field.linkDisplayColumns ?? []),
-      ...state.fields.filter((candidate) => candidate.linkedValue?.linkColumn === field.dataKey)
-        .map((candidate) => candidate.linkedValue!.sourceColumn),
-    ]);
+    const values = new Map<string, { column: string; saved: string; latest: string }>();
+    const compare = (source: string, label = source, copy?: string) => {
+      if (!Object.hasOwn(link.newer!.data, source)) return;
+      values.set(label, {
+        column: label,
+        saved: copy ?? link.saved!.data[source] ?? "",
+        latest: link.newer!.data[source] ?? "",
+      });
+    };
+    for (const column of field.linkDisplayColumns ?? []) compare(column);
+    state.fields.forEach((candidate, i) => {
+      const projection = candidate.linkedValue;
+      if (projection?.linkColumn !== field.dataKey) return;
+      // Two independent fields can copy the same source column at different versions.
+      if (projection.mode === LinkMode.Copied || projection.overridable) {
+        const saved = state.scriptOverrides?.[candidate.dataKey]?.savedCopy ?? state.baselineValues?.[i];
+        compare(projection.sourceColumn, candidate.dataKey, saved);
+      } else {
+        compare(projection.sourceColumn);
+      }
+    });
     return [{
       linkColumn: field.dataKey,
       id: String(link.id),
       version: String(link.newer.version),
-      values: [...columns].filter((column) => Object.hasOwn(link.newer!.data, column)).map((column) => ({
-        column,
-        saved: link.saved!.data[column] ?? "",
-        latest: link.newer!.data[column] ?? "",
-      })),
+      values: [...values.values()],
     }];
   });
 }

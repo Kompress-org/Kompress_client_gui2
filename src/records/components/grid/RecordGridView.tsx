@@ -1,3 +1,5 @@
+import { readRowRevision, type RowRevision } from "@/records/lib/rowRevision";
+import { reviewOwnerMoves, type ReviewedWrite } from "@/records/components/OwnerMoveReview";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/shared/temporal/temporal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -39,7 +41,8 @@ import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
 import { fetchTableMetadata } from "@/records/lib/recordPrefetch";
 import { clearDependentScriptFields, type FormTableScript } from "@/records/lib/scripts";
-import { applyScriptUpdates, ComputedScriptRunner, copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, scriptPreviewInput, type ScriptOverrideState } from "@/records/lib/computedScripts";
+import { applyScriptUpdates, ComputedScriptRunner, copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, manualScriptColumns, markScriptOverride, pendingValueModes, scriptPreviewInput, scriptWriteData, type ScriptOverrideState } from "@/records/lib/computedScripts";
+import { ModeChanges } from "../LedgerChanges";
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
 import { ensureRustChecks } from "@/records/lib/fieldChecks";
@@ -95,7 +98,7 @@ const USER_COLUMN_VISIBLE_SOURCES = new Set<string>([
 type GridRow = Record<string, string> & {
   __key: string;
   __id: string;
-  __rowRevision: string;
+  __rowRevision: RowRevision;
   __new: string;
 };
 
@@ -232,7 +235,7 @@ function rowFromHit(hit: any, fields: readonly FieldDefinition[]): GridRow {
   const row: GridRow = {
     __key: id || `new-${Date.now()}`,
     __id: id,
-    __rowRevision: String(data.row_revision ?? data.rowRevision ?? hit?.row_revision ?? hit?.rowRevision ?? "0"),
+    __rowRevision: readRowRevision(data.row_revision ?? data.rowRevision ?? hit?.row_revision ?? hit?.rowRevision ?? "0"),
     __new: "false",
   };
   for (const field of fields) {
@@ -263,7 +266,10 @@ function editableFields(fields: readonly FieldDefinition[]) {
 
 function gridUserChangedFields(row: GridRow, baseline: GridRow, fields: readonly FieldDefinition[]): FieldDefinition[] {
   const overrides = gridScriptOverrides(row);
+  const manual = manualScriptColumns(overrides);
+  const previous = manualScriptColumns(gridScriptOverrides(baseline));
   return editableFields(fields).filter((field) => {
+    if (field.overridableScript && manual.includes(field.dataKey) !== previous.includes(field.dataKey)) return true;
     if (row.__new === "true" && field.overridableScript && !Object.hasOwn(overrides, field.dataKey)) return false;
     return (row[field.dataKey] ?? "") !== (baseline[field.dataKey] ?? "");
   });
@@ -406,7 +412,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const scriptScope = JSON.stringify([auth.serverId, auth.userId, profile, table, bufferKey, recordDataRevision]);
   const scriptForm = (row: GridRow) => ({
     profileName: profile, tableName: table, id: row.__new === "true" ? "" : row.__id,
-    rowRevision: Number(row.__rowRevision) || 0, fields,
+    rowRevision: row.__rowRevision, fields,
     values: fields.map((field) => row[field.dataKey] ?? ""),
     scriptOverrides: gridScriptOverrides(row),
   });
@@ -476,7 +482,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       draft: {
         values: Object.fromEntries(changed.map((field) => [field.dataKey, row[field.dataKey] ?? ""])),
         baselineValues: Object.fromEntries(changed.map((field) => [field.dataKey, baseline[field.dataKey] ?? ""])),
-        rowRevision: Number(row.__rowRevision) || 0,
+        rowRevision: row.__rowRevision,
         stickyValues: {}, lastRowValues: {}, companyQueries: {},
         createOperation: createOperations.current.get(row.__key),
         scriptOverrides: gridScriptOverrides(row),
@@ -748,7 +754,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const companyLink = fields[fieldIndex].companySource?.linkColumn;
     if (companyLink) {
       row[companyLink] = "";
+      const overrides = gridScriptOverrides(row);
       for (const field of fields) {
+        const override = field.linkedValue?.overridable && overrides[field.dataKey];
+        if (override && !override.preserved) continue;
         if (field.linkedValue?.linkColumn === companyLink || field.dataKey.startsWith(`__link_display_${companyLink}_`)) row[field.dataKey] = "";
       }
     }
@@ -1034,13 +1043,41 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       }
     }
 
+    let reviewed: Map<string, ReviewedWrite> | null;
+    const writes = (row: GridRow, payload: Record<string, string>) => scriptWriteData(payload, {
+      ...scriptForm(row),
+      baselineManualScripts: manualScriptColumns(gridScriptOverrides(baselineRef.current.get(row.__key) ?? blankRow(row.__key, fields))),
+    }, tableScripts);
+    try {
+      reviewed = await reviewOwnerMoves(profile, table, fields, ready.flatMap(({ row, payload }) =>
+        row.__new === "true" ? [] : [{
+          id: row.__id, revision: row.__rowRevision, data: writes(row, payload), baseline: baselineRef.current.get(row.__key) ?? {},
+        }],
+      ));
+    } catch (error) {
+      const message = translateError(error);
+      setRowErrors(failed);
+      setError(message);
+      setSaving(false);
+      onSaveStateChange(false, message);
+      return false;
+    }
+    if (!reviewed) {
+      const message = failed.size ? tr("record-grid-save-errors", { count: failed.size }) : "";
+      setRowErrors(failed);
+      setError(message);
+      setSaving(false);
+      onSaveStateChange(false, message);
+      return false;
+    }
+
     for (const { row, payload } of ready) {
       try {
         const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
         if (createOperation) createOperations.current.set(row.__key, createOperation);
         const response: any = createOperation
-          ? await recordsApi.createRecord(profile, table, payload, null, createOperation)
-          : await recordsApi.updateRecord(profile, table, row.__id, payload, Number(row.__rowRevision) || 0);
+          ? await recordsApi.createRecord(profile, table, writes(row, payload), null, createOperation)
+          : await recordsApi.updateRecord(profile, table, row.__id, reviewed.get(row.__id)!.data, row.__rowRevision, null, null, reviewed.get(row.__id)!.guard);
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
         let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
         const initOverrides = (source: any) => {
@@ -1059,9 +1096,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             const link = links[field.dataKey];
             committed[linkLabelKey(field.dataKey)] = link && String(link.id) === committed[field.dataKey] ? linkDisplayValue(link.saved?.row_display_values ?? []) : "";
           }
-          committed.__rowRevision = String(data.row_revision ?? data.rowRevision ?? response?.row_revision ?? response?.rowRevision ?? committed.__rowRevision);
+          committed.__rowRevision = readRowRevision(data.row_revision ?? data.rowRevision ?? response?.row_revision ?? response?.rowRevision ?? committed.__rowRevision);
         } catch {
-          committed.__rowRevision = String(response?.row_revision ?? response?.rowRevision ?? committed.__rowRevision);
+          committed.__rowRevision = readRowRevision(response?.row_revision ?? response?.rowRevision ?? committed.__rowRevision);
         }
         createOperations.current.delete(row.__key);
         saved.set(row.__key, committed);
@@ -1496,6 +1533,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         </div>
       )}
 
+      {dirtyKeys.size > 0 && <ModeChanges changes={rows.flatMap(row => {
+        if (!row.__id || !dirtyKeys.has(row.__key)) return [];
+        const baseline = baselineRef.current.get(row.__key);
+        if (!baseline) return [];
+        return pendingValueModes(fields, gridScriptOverrides(row), manualScriptColumns(gridScriptOverrides(baseline)))
+          .map(change => ({ ...change, id: row.__id }));
+      })} />}
       {cardsMode ? (
         <RecordCardList
           key={`${loadedQueryRef.current}|${cardSort?.key ?? ""}:${cardSort?.direction ?? ""}`}

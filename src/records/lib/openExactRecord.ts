@@ -1,12 +1,13 @@
 const MAX_I64 = 9223372036854775807n;
 
 export type RecordId = string;
+export type RecordVersion = `${bigint}`;
 
 export type ExactRecordTarget = {
   profile: string;
   table: string;
   id: RecordId;
-  version?: number;
+  version?: RecordVersion;
   label?: string;
 };
 
@@ -67,9 +68,8 @@ export function recordIdFromResponse(response: unknown): RecordId | null {
   return normalizeRecordId(value.resolved_id ?? value.resolvedId ?? data?.id ?? rowData?.id ?? row?.id ?? value.id ?? value.record_id ?? value.recordId);
 }
 
-export function normalizeRecordVersion(value: unknown): number | null {
-  const parsed = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+export function normalizeRecordVersion(value: unknown): RecordVersion | null {
+  return normalizeRecordId(value) as RecordVersion | null;
 }
 
 export function normalizeRecordId(value: unknown): RecordId | null {
