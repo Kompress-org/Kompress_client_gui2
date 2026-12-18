@@ -13,11 +13,7 @@ import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { useWorkspace } from "@/workspace/store";
-import { LedgerChanges, ValueChanges } from "./LedgerChanges";
-
-function sourceVersion(version: string, entry: string | null) {
-  return [tr("dynamic-v-version", { version }), entry && tr("copied-fields-movement", { id: entry })].filter(Boolean).join(" · ");
-}
+import { LedgerChanges, sourcePosition, ValueChanges } from "./LedgerChanges";
 
 const overrideChoices: CopiedChoice[] = ["keep", "refresh", "reset_override", "refresh_replace_override"];
 
@@ -39,7 +35,7 @@ function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen }: {
   return <fieldset disabled={saving} className="min-w-0 space-y-2 rounded-md border p-3">
     <legend className="px-1 font-semibold">{field.column}</legend>
     <button type="button" disabled={!onOpen} className="inline-flex items-center gap-1 text-sm text-primary hover:underline disabled:text-muted-foreground" onClick={onOpen}>
-      {field.source_table} #{field.source_id} · {sourceVersion(field.source_version, field.source_entry_id)}
+      {field.source_table} #{field.source_id} · {sourcePosition(field.source_version, field.source_entry_id)}
       {onOpen ? <ChevronRight className="size-4" /> : tr("ui-unavailable")}
     </button>
     <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -48,7 +44,7 @@ function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen }: {
         <dd className="whitespace-pre-wrap">{display(field.copied, field.field_type)}</dd>
       </div>
       {showLatest && <div>
-        <dt className="text-xs text-muted-foreground">{tr("record-link-latest")} · {sourceVersion(field.latest_version, field.latest_entry_id)}</dt>
+        <dt className="text-xs text-muted-foreground">{tr("record-link-latest")} · {sourcePosition(field.latest_version, field.latest_entry_id)}</dt>
         <dd className="whitespace-pre-wrap">{display(field.latest, field.field_type)}</dd>
       </div>}
       {manual && <div>

@@ -7,6 +7,10 @@ import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import type { LedgerTargetChange, ValueChange } from "../lib/recordCell";
 export type { LedgerTargetChange, ValueChange } from "../lib/recordCell";
 
+export function sourcePosition(version: string, entry: string | null) {
+  return [tr("dynamic-v-version", { version }), entry && tr("copied-fields-movement", { id: entry })].filter(Boolean).join(" · ");
+}
+
 export function ValueChanges({ changes, blocked = [] }: { changes: ValueChange[]; blocked?: string[] }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   return <dl className="divide-y text-sm [overflow-wrap:anywhere]">

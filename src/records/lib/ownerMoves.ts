@@ -1,6 +1,6 @@
 import type { RowRevision } from "@/records/lib/rowRevision";
 import { restricted, type RecordStatus } from "./lifecycle.ts";
-import { normalizeRecordId } from "./openExactRecord.ts";
+import { normalizeRecordId, type RecordVersion } from "./openExactRecord.ts";
 import type { LedgerTargetChange, ValueChange } from "./recordCell.ts";
 import type { FieldDefinition } from "./state.ts";
 
@@ -31,6 +31,10 @@ export type MoveReader = {
 
 export type OwnerMovePreview = {
   preview_token: string; changes: ValueChange[]; underlying_copies: ValueChange[]; ledgers: LedgerTargetChange[];
+  refreshed_sources: {
+    column: string; source_id: string; before_version: RecordVersion; after_version: RecordVersion;
+    before_entry_id: string | null; after_entry_id: string | null;
+  }[];
 };
 
 export type OwnerMoveGuard = { owner: { id: string; revision: string } | null; previewToken: string };
@@ -58,8 +62,19 @@ function unavailable(): never {
   throw Object.assign(new Error(), { i18n_key: "owner-move-unavailable" });
 }
 
-function linkId(value: unknown) {
+function isScriptInput(value: unknown): value is { script: "manual" | "reset"; value: unknown } {
+  return !!value && typeof value === "object" && "value" in value && "script" in value
+    && (value.script === "manual" || value.script === "reset");
+}
+
+function linkId(input: unknown) {
+  const value = isScriptInput(input) ? input.value : input;
   return normalizeRecordId(value && typeof value === "object" && "id" in value ? value.id : value);
+}
+
+function acceptsVersion(input: unknown) {
+  const value = isScriptInput(input) ? input.value : input;
+  return !!value && typeof value === "object" && "version" in value && value.version != null;
 }
 
 export async function planOwnerMoves(
@@ -69,15 +84,16 @@ export async function planOwnerMoves(
   for (const { id, revision, baseline, data } of inputs) {
     // Most edits need no extra reads. New rows never move an existing child.
     const changed = fields.filter(field => field.isLink && !field.linkedValue && Object.hasOwn(data, field.dataKey)
-      && linkId(data[field.dataKey]) !== linkId(baseline[field.dataKey]));
+      && (linkId(data[field.dataKey]) !== linkId(baseline[field.dataKey]) || acceptsVersion(data[field.dataKey])));
     if (!id || !changed.length) continue;
     const status = await reader.status(table, id);
-    const owner = changed.find(field => field.dataKey === status.ownerColumn);
+    const owner = changed.find(field => field.dataKey === status.ownerColumn
+      && linkId(data[field.dataKey]) !== linkId(baseline[field.dataKey]));
     // Rules live on the server. A single review covers every affected link,
     // even when an owner and an ordinary reference change together.
     const references = new Map<string, string>();
     for (const field of changed) {
-      if (field !== owner && status.reviewLinkColumns.includes(field.dataKey)) {
+      if (field !== owner && (status.reviewLinkColumns.includes(field.dataKey) || acceptsVersion(data[field.dataKey]))) {
         references.set(field.dataKey, field.linkTargetTable ?? field.displayName);
       }
     }
@@ -124,6 +140,8 @@ export function reviewedMoveData(
   if (!move) return data;
   if (linkId(data[move.ownerColumn]) !== move.newId) unavailable();
   const updated = { ...data };
-  updated[move.ownerColumn] = { id: move.newId, version: move.newVersion };
+  const input = data[move.ownerColumn];
+  const selection = { id: move.newId, version: move.newVersion };
+  updated[move.ownerColumn] = isScriptInput(input) ? { ...input, value: selection } : selection;
   return updated;
 }

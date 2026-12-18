@@ -2073,7 +2073,14 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     setError("");
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
-      await recordsApi.updateRecord(profile, table, form.id, acceptLinkVersionData(linkColumn, id, version), form.rowRevision);
+      const reviewed = await reviewOwnerMoves(profile, table, form.fields, [{
+        id: form.id, revision: form.rowRevision, baseline: { [linkColumn]: id },
+        data: acceptLinkVersionData(linkColumn, id, version),
+      }]);
+      if (!reviewed) return;
+      const write = reviewed.get(form.id);
+      if (!write?.guard) throw new Error(tr("owner-move-unavailable"));
+      await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, null, null, write.guard);
       announceRecordWrite();
       await loadRecord(form.id, false, { afterWrite: true });
     } catch (error) {

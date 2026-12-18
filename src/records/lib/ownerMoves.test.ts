@@ -104,18 +104,38 @@ test("ordinary replacements use one server review and preserve the price the use
   assert.deepEqual(moveGuard(moves[0], "confirmed"), { owner: null, previewToken: "confirmed" });
 });
 
-test("clearing a reference and assigning one both need review, while saving an unchanged reference does not", async () => {
+test("clearing, assigning and accepting versions require review while echoing a bare id does not", async () => {
   const ordinary = read({ ownerColumn: null, reviewLinkColumns: ["Card"] });
   const moves = await planOwnerMoves("Receipts", fields, [
     { ...input, data: { Card: "" } },
     { ...input, id: "2", baseline: { Card: "" }, data: { Card: "5" } },
     { ...input, id: "3", data: { Card: { id: "9", version: "1" }, Cost: "32" } },
+    { ...input, id: "4", data: { Card: "9", Cost: "32" } },
     { ...input, id: "", data: { Card: "5" } },
   ], ordinary);
-  assert.deepEqual(moves.map(move => move.id), ["1", "2"]);
+  assert.deepEqual(moves.map(move => move.id), ["1", "2", "3"]);
   await assert.rejects(planOwnerMoves("Receipts", fields, [input], read({
     ownerColumn: null, reviewLinkColumns: ["Card"], revision: "6",
   })));
+});
+
+test("refreshing all copies from the same owner is reviewed without moving the child", async () => {
+  const data = { Card: { id: "9", version: destination } };
+  const reader = read({ reviewLinkColumns: ["Card"] });
+  reader.read = async () => assert.fail("unchanged owner needs no move");
+  const moves = await planOwnerMoves("Receipts", fields, [{ ...input, data }], reader);
+  assert.equal(moves[0].owner, null);
+  assert.deepEqual([...moves[0].references], [["Card", "Cards"]]);
+  assert.deepEqual(reviewedMoveData(data, moves, "1"), data);
+  assert.deepEqual(moveGuard(moves[0], "confirmed"), { owner: null, previewToken: "confirmed" });
+});
+
+test("review keeps the manual or reset instruction on a calculated owner link", async () => {
+  for (const script of ["manual", "reset"]) {
+    const data = { Card: { script, value: destination } };
+    const moves = await planOwnerMoves("Receipts", fields, [{ ...input, data }], read());
+    assert.deepEqual(reviewedMoveData(data, moves, "1").Card, { script, value: { id: destination, version: "4" } });
+  }
 });
 
 test("an owner and an independent product changed together share one review", async () => {

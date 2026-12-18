@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { translate as tr } from "@/i18n";
 import { recordsApi } from "@/records/api";
 import type { PricingChoice } from "@/modules/pricing/lib/pricing";
-import { LedgerChanges, UnderlyingCopies, ValueChanges } from "./LedgerChanges";
+import { LedgerChanges, sourcePosition, UnderlyingCopies, ValueChanges } from "./LedgerChanges";
 import { statusLabel } from "@/records/components/RecordLifecycle";
 import type { RecordStatus } from "@/records/lib/lifecycle";
 import { linkDisplayValue } from "@/records/lib/linkSuggestions";
@@ -28,6 +28,15 @@ function OwnerMoveReview({ table, moves }: { table: string; moves: readonly Prev
               <dd>{linkDisplayValue(parts.map((part, index) => formatFieldValue(part, move.owner?.labelTypes[index] ?? "text")))}</dd>
             </div>)}
         </dl>}
+        {move.refreshed_sources.map(source => (
+          <div className="flex flex-wrap justify-between gap-2" key={source.column}>
+            <span>{source.column} · #{source.source_id}</span>
+            <span className="tabular-nums">
+              <span className="text-muted-foreground">{sourcePosition(source.before_version, source.before_entry_id)} → </span>
+              <strong>{sourcePosition(source.after_version, source.after_entry_id)}</strong>
+            </span>
+          </div>
+        ))}
         {move.changes.length ? <ValueChanges changes={move.changes} />
           : <p className="text-muted-foreground">{tr("owner-move-unchanged")}</p>}
         <UnderlyingCopies changes={move.underlying_copies} />

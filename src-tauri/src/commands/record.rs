@@ -652,6 +652,14 @@ fn move_preview_json(
 ) -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({
         "preview_token": preview.preview_token,
+        "refreshed_sources": preview.refreshed_sources.into_iter().map(|source| serde_json::json!({
+            "column": source.column,
+            "source_id": source.source_id.to_string(),
+            "before_version": source.before_version.to_string(),
+            "after_version": source.after_version.to_string(),
+            "before_entry_id": source.before_entry_id.map(|id| id.to_string()),
+            "after_entry_id": source.after_entry_id.map(|id| id.to_string()),
+        })).collect::<Vec<_>>(),
         "underlying_copies": duplicate::value_changes(preview.underlying_copies)?,
         "changes": duplicate::value_changes(preview.changes)?,
         "ledgers": ledger_correction::ledger_json(preview.ledgers)?,
