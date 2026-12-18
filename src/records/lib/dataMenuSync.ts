@@ -1,18 +1,19 @@
 import type { DataMenuPreference } from "./recordViewPreference.ts";
+import type { RowRevision } from "./rowRevision.ts";
 
-export type RemoteMenu = { revision: string; layout: DataMenuPreference | null };
+export type RemoteMenu = { revision: RowRevision; layout: DataMenuPreference | null };
 
 type MenuAccess = {
   read: () => DataMenuPreference | undefined;
   apply: (layout: DataMenuPreference | undefined) => void;
   get: () => Promise<RemoteMenu>;
-  put: (revision: string, layout: DataMenuPreference | null) => Promise<RemoteMenu | null>;
+  put: (revision: RowRevision, layout: DataMenuPreference | null) => Promise<RemoteMenu | null>;
   conflict: () => void;
 };
 
 /** One writer per signed-in profile and table. Changes made while a write is in flight are coalesced. */
 export function syncDataMenu(access: MenuAccess) {
-  let revision: string | undefined;
+  let revision: RowRevision | undefined;
   let changed = false;
   let refresh = false;
   let running = false;

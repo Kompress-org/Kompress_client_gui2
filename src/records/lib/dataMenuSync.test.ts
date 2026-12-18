@@ -30,15 +30,15 @@ test("only seed a server without a saved preference, respect remote resets", asy
   sync.close();
 });
 
-test("serialize rapid edits, including a reset while an earlier pin is saving", async () => {
+test("serialize rapid edits and resets with exact 64-bit menu revisions", async () => {
   let menu: DataMenuPreference | undefined;
   const writes: RemoteMenu[] = [];
   const sync = syncDataMenu({
     read: () => menu, apply: value => { menu = value; },
-    get: async () => ({ revision: "4", layout: null }),
+    get: async () => ({ revision: "9007199254740992", layout: null }),
     put: async (revision, layout) => {
       writes.push({ revision, layout });
-      return { revision: String(Number(revision) + 1), layout };
+      return { revision: `${BigInt(revision) + 1n}` as const, layout };
     },
     conflict: () => assert.fail(),
   });
@@ -50,7 +50,7 @@ test("serialize rapid edits, including a reset while an earlier pin is saving", 
   menu = undefined;
   void sync.changed();
   await writing;
-  assert.deepEqual(writes, [{ revision: "4", layout: local }, { revision: "5", layout: null }]);
+  assert.deepEqual(writes, [{ revision: "9007199254740992", layout: local }, { revision: "9007199254740993", layout: null }]);
   sync.close();
 });
 
