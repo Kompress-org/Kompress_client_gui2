@@ -40,7 +40,7 @@ export type RecordMetadata = {
 
 type NavigationMode = "id" | "position";
 type Session = WorkspaceSession | null | undefined;
-type Exact = { id: string; version?: number };
+type Exact = { id: string; version?: string };
 type FetchOptions = { force?: boolean };
 
 export type PrefetchedTableOpen = {

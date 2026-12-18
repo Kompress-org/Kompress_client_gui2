@@ -67,7 +67,7 @@ import { SCRIPT_RECOMPUTE_DELAY } from "@/records/lib/computedScripts";
 import { carryFieldsFor, carrySourceValues } from "@/tables/lib/carryMappings";
 import { rememberCarryForm } from "@/tables/lib/carryForm";
 import { validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/records/lib/validation";
-import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, type ExactRecordTarget } from "@/records/lib/openExactRecord";
+import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, type ExactRecordTarget, type RecordVersion } from "@/records/lib/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave } from "@/records/lib/conflict";
 import { adjacentEditableField, firstEditableField } from "@/records/lib/keyboard";
 import { isMultilineField } from "@/records/lib/mobileInput";
@@ -423,7 +423,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const [linkPickerTarget, setLinkPickerTarget] = useState("");
   const [linkPickerQuery, setLinkPickerQuery] = useState("");
   const [viewingSavedVersion, setViewingSavedVersion] = useState(!!initial.hydrated && !!initial.version);
-  const [savedVersion, setSavedVersion] = useState<number | null>(initial.hydrated ? initial.version ?? null : null);
+  const [savedVersion, setSavedVersion] = useState<RecordVersion | null>(initial.hydrated ? initial.version ?? null : null);
   const [ownedChildren, setOwnedChildren] = useState(initial.hydrated?.ownedChildren ?? null);
   const [lookupRestoreId, setLookupRestoreId] = useState("");
   const savedChildrenRef = useRef<SavedChildrenHandle>(null);

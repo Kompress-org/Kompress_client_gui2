@@ -7,7 +7,7 @@ import { historyApi } from "@/records/history/api";
 import { normalizeHistoryPreview, type HistoryPreviewPayload } from "@/records/history/historyPreview";
 import { SavedChildren, SnapshotFields } from "@/records/history/SavedChildren";
 import { savedVersionFromHit, savedVersionTargetFromHit } from "@/records/history/historyVersionTarget";
-import type { ExactRecordTarget } from "@/records/lib/openExactRecord";
+import type { ExactRecordTarget, RecordVersion } from "@/records/lib/openExactRecord";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Placeholder } from "@/shared/layout/Placeholder";
 import { formatTemporal } from "@/shared/temporal/temporal";
@@ -18,7 +18,7 @@ import { RowTimeline } from "./RowTimeline";
 
 type HistoryEntryRow = {
   key: string;
-  version: number;
+  version: RecordVersion;
   timestamp: string;
   target: ExactRecordTarget;
 };
@@ -67,7 +67,7 @@ export function RecordHistoryPanel({
       const hits: any[] = res?.hits ?? res?.results ?? [];
       const matched = filterHistoryHitsForRecord(hits, recordId);
       const mapped: HistoryEntryRow[] = [];
-      const seen = new Set<number>();
+      const seen = new Set<RecordVersion>();
       for (const hit of matched) {
         const target = savedVersionTargetFromHit(hit, profile, table);
         const version = target?.version ?? savedVersionFromHit(hit);
@@ -81,7 +81,7 @@ export function RecordHistoryPanel({
           target,
         });
       }
-      mapped.sort((left, right) => right.version - left.version);
+      mapped.sort((left, right) => right.version.length - left.version.length || right.version.localeCompare(left.version));
       setRows(mapped);
     } catch (cause) {
       if (req === requestSeq.current) setError(translateError(cause));

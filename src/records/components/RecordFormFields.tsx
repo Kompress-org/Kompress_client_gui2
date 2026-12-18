@@ -65,7 +65,7 @@ export type RecordFormFieldsProps = {
   profile: string;
   recordTitle?: string;
   dirty?: boolean;
-  savedVersion?: number | null;
+  savedVersion?: string | null;
   filterActive?: boolean;
   bufferKey: string;
   authServerId: string;

@@ -255,7 +255,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     nav("/record");
   };
 
-  const openRecent = async (profileName: string, tableName: string, id: string, version?: number) => {
+  const openRecent = async (profileName: string, tableName: string, id: string, version?: string) => {
     if (location.pathname !== "/record" && !await confirmDiscardUnsavedChanges()) return;
     setOpen(false);
     ws.openExactRecord(profileName, tableName, id, version);

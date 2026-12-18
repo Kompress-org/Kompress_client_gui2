@@ -32,7 +32,7 @@ export function hydrateLoadedRecord(
   loaded: PrefetchedTableOpen["loaded"],
   navigationMode: NavigationMode,
   exactRecordId: string | undefined,
-  requestedVersion: number | undefined,
+  requestedVersion: string | undefined,
   linkRecords: PrefetchedTableOpen["linkRecords"] | null,
 ) {
   const { structure, details, scripts, rawValidations, columnInfo } = metadata;

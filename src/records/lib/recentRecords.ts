@@ -1,4 +1,4 @@
-import { exactRecordTarget, normalizeRecordId, type ExactRecordTarget } from "./openExactRecord.ts";
+import { exactRecordTarget, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "./openExactRecord.ts";
 
 export const RECENT_RECORD_LIMIT = 8;
 export const RECENT_RECORD_TOTAL_LIMIT = 64;
@@ -116,5 +116,6 @@ export function exactResponseMatchesTarget(response: unknown, target: ExactRecor
     : outer.data && typeof outer.data === "object"
       ? outer.data as Record<string, unknown>
       : row;
-  return normalizeRecordId(data.id ?? row.id) === target.id;
+  return normalizeRecordId(data.id ?? row.id) === target.id
+    && (target.version === undefined || normalizeRecordVersion(row.row_version ?? outer.row_version) === target.version);
 }

@@ -108,8 +108,10 @@ fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::
     } else {
         &mut value
     };
-    if let Some(revision) = row.get("row_revision").and_then(serde_json::Value::as_i64) {
-        row["row_revision"] = revision.to_string().into();
+    for key in ["row_revision", "row_version"] {
+        if let Some(number) = row.get(key).and_then(serde_json::Value::as_i64) {
+            row[key] = number.to_string().into();
+        }
     }
     if let Some(records) = row
         .get_mut("module_records")
@@ -945,7 +947,7 @@ pub async fn get_record_version(
         .get_table_data_version(profile_name, table_name, id, version)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_field(resp, "row_version")
+    record_response_json(resp)
 }
 
 fn json_to_string_map(
@@ -1063,7 +1065,7 @@ mod tests {
             }),
             ..Default::default()
         };
-        let response = super::json_with_string_field(version, "row_version").unwrap();
+        let response = super::record_response_json(version).unwrap();
         assert_eq!(response["row_version"], i64::MAX.to_string());
         let groups = &response["owned_children"]["groups"];
         assert_eq!(groups[0]["rows"][0]["id"], i64::MAX.to_string());

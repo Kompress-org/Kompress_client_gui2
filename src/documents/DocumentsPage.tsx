@@ -92,7 +92,7 @@ function useDocumentList(profile: string, table: string, refresh: number) {
       for (let index = 0; index < entries.length && !cancelled; index += 8) {
         const batch = await Promise.all(entries.slice(index, index + 8).map(async ([key, source]) => {
           const row = await (source.row_version
-            ? recordsApi.getRecordVersion(source.profile_name || profile, source.table_name, source.record_id, Number(source.row_version))
+            ? recordsApi.getRecordVersion(source.profile_name || profile, source.table_name, source.record_id, source.row_version)
             : recordsApi.getRecord(source.profile_name || profile, source.table_name, source.record_id)).catch(() => null);
           return [key, row?.row ?? row] as const;
         }));

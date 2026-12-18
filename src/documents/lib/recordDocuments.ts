@@ -219,7 +219,7 @@ export function documentActions(history: readonly DocumentEdition[], revision: n
   };
 }
 
-export function recordDocumentRoute(profile: string, table: string, id: string, savedVersion?: number | null) {
+export function recordDocumentRoute(profile: string, table: string, id: string, savedVersion?: string | null) {
   if (!profile || !table || !id) return "/documents?lookup=1";
   if (canonicalTableName(table) === "doc_runs") {
     const params = new URLSearchParams({ profile, document: id });
