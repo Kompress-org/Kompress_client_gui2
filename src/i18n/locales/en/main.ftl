@@ -5926,6 +5926,7 @@ row-history-field = Field
 row-history-current = Current
 row-history-referenced = As referenced
 row-history-now = Now called
+row-history-reference-only = This version has no full snapshot. Only the values saved with the reference are shown.
 row-history-unavailable = Unavailable in this version
 row-history-removed = Removed field
 row-history-legacy = An older version lacks field definitions. Only fields that can still be identified are shown.

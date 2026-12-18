@@ -122,10 +122,28 @@ pub async fn list_deletion_blockers(
     Ok(json!({ "groups": groups, "restricted": result.restricted }))
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopiedOrigin {
+    column: String,
+    expected_revision: String,
+}
+
+impl TryFrom<CopiedOrigin> for wire::CopiedFieldOrigin {
+    type Error = String;
+
+    fn try_from(origin: CopiedOrigin) -> Result<Self, Self::Error> {
+        Ok(Self {
+            column: origin.column,
+            expected_revision: parse_record_id(&origin.expected_revision)?,
+        })
+    }
+}
+
 #[tauri::command]
 pub async fn get_ledger_position(
     state: State<'_, AppState>, profile: String, table: String, id: String,
-    version: String, path: Vec<String>,
+    version: String, path: Vec<String>, copied: Option<CopiedOrigin>,
 ) -> Result<Value, String> {
     let client = connection(&state)?;
     let args = wire::LedgerPositionRequest {
@@ -133,7 +151,7 @@ pub async fn get_ledger_position(
             profile_name: profile, table_name: table,
             id: parse_record_id(&id)?, version: parse_record_id(&version)?,
         }),
-        path,
+        path, copied: copied.map(wire::CopiedFieldOrigin::try_from).transpose()?,
     };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let position = TablesDataClient::new(client.channel.clone()).get_ledger_position(request)
@@ -166,4 +184,21 @@ pub async fn get_ledger_position(
         "version": position.row_version.to_string(), "pinned": pinned,
         "movements": movements,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copied_position_keeps_the_reviewed_revision_exact() {
+        let origin: CopiedOrigin = serde_json::from_value(json!({
+            "column": "Quantity", "expectedRevision": i64::MAX.to_string(),
+        })).unwrap();
+        let selection = wire::CopiedFieldOrigin::try_from(origin).unwrap();
+        assert_eq!(selection.expected_revision, i64::MAX);
+        assert!(serde_json::from_value::<CopiedOrigin>(json!({
+            "column": "Quantity", "expectedRevision": i64::MAX,
+        })).is_err());
+    }
 }

@@ -1,3 +1,5 @@
+import { normalizeRecordId, normalizeRecordVersion } from "./openExactRecord.ts";
+import type { SourceRecordTarget } from "../history/sourceRecord.ts";
 import type { RecordCell, RecordFieldKind } from "./recordCell.ts";
 import type { LedgerTargetChange, ValueChange } from "../components/LedgerChanges";
 
@@ -43,4 +45,21 @@ export function canApplyCopiedFields(review: CopiedPreview, selections: CopiedSe
     && !review.ledgers.some(ledger => ledger.blocked_columns.length > 0)
     && selections.every(selection => review.fields.some(field => field.column === selection.column
       && (selection.action === "refresh" || field.manual != null)));
+}
+
+export function copiedSourceTarget(
+  profile: string, table: string, id: string, revision: string, field: CopiedField,
+): SourceRecordTarget | null {
+  const version = normalizeRecordVersion(field.source_version);
+  const sourceId = normalizeRecordId(field.source_id);
+  if (!version || !sourceId || !field.source_table || !normalizeRecordId(revision)
+    || (field.source_entry_id !== null && !normalizeRecordId(field.source_entry_id))) return null;
+  return {
+    profile, table: field.source_table, id: sourceId, version,
+    copy: { table, id, revision, field },
+  };
+}
+
+export function sameCopiedMovement(entry: string | null, movements: readonly { entryId: string | null }[]) {
+  return movements.length === 0 ? entry === null : movements.length === 1 && movements[0].entryId === entry;
 }

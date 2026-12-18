@@ -16,8 +16,11 @@ export type LedgerPosition = {
   pinned: Record<string, PinnedField>; movements: Movement[];
 };
 
-export function loadPosition(profile: string, table: string, id: string, version: string, path: string[]) {
-  return invoke<LedgerPosition | null>("get_ledger_position", { profile, table, id, version, path });
+export function loadPosition(
+  profile: string, table: string, id: string, version: string, path: string[],
+  copied?: { column: string; expectedRevision: string },
+) {
+  return invoke<LedgerPosition | null>("get_ledger_position", { profile, table, id, version, path, copied });
 }
 
 export function LedgerMovements({ position }: { position: LedgerPosition | null }) {

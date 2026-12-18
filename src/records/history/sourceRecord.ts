@@ -1,11 +1,15 @@
 import type { DocumentSource } from "../../documents/lib/documentSnapshot.ts";
 import { canonicalTableName } from "../../tables/lib/tableNames.ts";
 import { normalizeLinkStatus } from "../lib/linkedRowInfo.ts";
+import type { CopiedField } from "../lib/copiedFields.ts";
 import type { ResolvedLink } from "../lib/linkVersions.ts";
 import { normalizeRecordId } from "../lib/openExactRecord.ts";
 import type { SourcePath, SourcePoint } from "./timelineFields.ts";
 
-export type SourceRecordTarget = SourcePoint & { via?: SourcePath };
+export type SourceRecordTarget = SourcePoint & {
+  via?: SourcePath;
+  copy?: { table: string; id: string; revision: string; field: CopiedField };
+};
 type SourceLink =
   | { status: "unavailable" | "restricted" }
   | { status: "saved"; target: SourceRecordTarget; issueVersions: string[] };

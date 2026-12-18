@@ -5625,6 +5625,7 @@ row-history-field = Mező
 row-history-current = Jelenlegi
 row-history-referenced = Hivatkozott állapot
 row-history-now = Jelenlegi név
+row-history-reference-only = Ehhez a verzióhoz nincs teljes pillanatkép. Csak a hivatkozással mentett értékek láthatók.
 row-history-unavailable = Ebben a verzióban nem érhető el
 row-history-removed = Eltávolított mező
 row-history-legacy = A régebbi verzióban hiányoznak a meződefiníciók. Csak a még azonosítható mezők jelennek meg.

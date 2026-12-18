@@ -5948,6 +5948,7 @@ row-history-field = Pole
 row-history-current = Aktuálna
 row-history-referenced = Podľa odkazu
 row-history-now = Dnešný názov
+row-history-reference-only = Táto verzia nemá úplnú snímku. Zobrazujú sa iba hodnoty uložené s odkazom.
 row-history-unavailable = V tejto verzii nedostupné
 row-history-removed = Odstránené pole
 row-history-legacy = V staršej verzii chýbajú definície polí. Zobrazujú sa iba polia, ktoré sa ešte dajú identifikovať.

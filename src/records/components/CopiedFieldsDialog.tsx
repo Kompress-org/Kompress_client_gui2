@@ -1,8 +1,10 @@
 import { displayRecordCell as display } from "../lib/displayRecordCell";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { translate as tr, translateError } from "@/i18n";
-import { canApplyCopiedFields, chooseCopiedField, type CopiedChoice, type CopiedField, type CopiedPreview, type CopiedSelection } from "@/records/lib/copiedFields";
+import { SourceRecordPreview, type SourceRecordTarget } from "@/records/history/SourceRecordPreview";
+import { canApplyCopiedFields, chooseCopiedField, copiedSourceTarget, type CopiedChoice, type CopiedField, type CopiedPreview, type CopiedSelection } from "@/records/lib/copiedFields";
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -28,18 +30,21 @@ function choiceLabel(choice: CopiedChoice, manual: boolean) {
   }
 }
 
-function FieldChoice({ field, choice, reviewing, saving, onSelect }: {
+function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen }: {
   field: CopiedField; choice: CopiedChoice; reviewing: boolean; saving: boolean;
-  onSelect: (choice: CopiedChoice) => void;
+  onSelect: (choice: CopiedChoice) => void; onOpen?: () => void;
 }) {
   const manual = field.manual != null;
   const showLatest = !reviewing || choice !== "reset_override";
   return <fieldset disabled={saving} className="min-w-0 space-y-2 rounded-md border p-3">
     <legend className="px-1 font-semibold">{field.column}</legend>
-    <p className="text-xs text-muted-foreground">{field.source_table} #{field.source_id}</p>
+    <button type="button" disabled={!onOpen} className="inline-flex items-center gap-1 text-sm text-primary hover:underline disabled:text-muted-foreground" onClick={onOpen}>
+      {field.source_table} #{field.source_id} · {sourceVersion(field.source_version, field.source_entry_id)}
+      {onOpen ? <ChevronRight className="size-4" /> : tr("ui-unavailable")}
+    </button>
     <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <div>
-        <dt className="text-xs text-muted-foreground">{tr("copied-fields-saved-copy")} · {sourceVersion(field.source_version, field.source_entry_id)}</dt>
+        <dt className="text-xs text-muted-foreground">{tr("copied-fields-saved-copy")}</dt>
         <dd className="whitespace-pre-wrap">{display(field.copied, field.field_type)}</dd>
       </div>
       {showLatest && <div>
@@ -76,6 +81,7 @@ export function CopiedFieldsDialog({ profile, table, id, revision, onBusy, onClo
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const [fields, setFields] = useState<CopiedField[]>();
+  const [source, setSource] = useState<SourceRecordTarget>();
   const [selections, setSelections] = useState<CopiedSelection[]>([]);
   const [review, setReview] = useState<CopiedPreview>();
   const [saving, setSaving] = useState(false);
@@ -124,7 +130,11 @@ export function CopiedFieldsDialog({ profile, table, id, revision, onBusy, onClo
   }
 
   const otherChanges = review?.changes.filter(change => !selections.some(item => item.column === change.column));
-  return <Dialog open onOpenChange={open => { if (!open && !running.current) onClose(); }}>
+  return <Dialog open onOpenChange={open => {
+    if (open || running.current) return;
+    if (source) setSource(undefined);
+    else onClose();
+  }}>
     <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-2xl">
       <DialogHeader>
         <DialogTitle>{tr(review ? "copied-fields-review" : "copied-fields-title")}</DialogTitle>
@@ -132,13 +142,14 @@ export function CopiedFieldsDialog({ profile, table, id, revision, onBusy, onClo
       </DialogHeader>
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {draft && !saving && <FeedbackAlert tone="warning">{tr("record-lookup-draft", { table: draft.table_name, id: draft.id })}</FeedbackAlert>}
-      <div key={review ? "review" : "select"} className="min-h-0 space-y-3 overflow-y-auto text-sm [overflow-wrap:anywhere]">
+      <div hidden={!!source} key={review ? "review" : "select"} className="min-h-0 space-y-3 overflow-y-auto text-sm [overflow-wrap:anywhere]">
         {!fields && !error && <p>{tr("common-loading")}</p>}
         {fields && !review && <p>{tr(fields.length ? "copied-fields-help" : "copied-fields-empty")}</p>}
         {(review?.fields ?? fields)?.map(field => {
           const choice = selections.find(item => item.column === field.column)?.action ?? "keep";
           if (review && choice === "keep") return null;
-          return <FieldChoice key={field.column} field={field} choice={choice} reviewing={!!review} saving={saving}
+          const target = copiedSourceTarget(profile, table, id, revision, field);
+          return <FieldChoice key={field.column} onOpen={target ? () => setSource(target) : undefined} field={field} choice={choice} reviewing={!!review} saving={saving}
             onSelect={action => setSelections(current => chooseCopiedField(current, field, action))} />;
         })}
         {!!otherChanges?.length && <div className="space-y-1">
@@ -149,13 +160,13 @@ export function CopiedFieldsDialog({ profile, table, id, revision, onBusy, onClo
         {review && !review.preview_token && !review.ledgers.some(row => row.blocked_columns.length) &&
           <p>{tr("grants-no-changes")}</p>}
       </div>
-      <DialogFooter>
+      {source ? <SourceRecordPreview target={source} sources={[]} onBack={() => setSource(undefined)} /> : <DialogFooter>
         <Button type="button" variant="outline" disabled={saving} onClick={onClose}>{tr("common-cancel")}</Button>
         {review && <Button type="button" variant="outline" disabled={saving} onClick={() => setReview(undefined)}>{tr("common-back")}</Button>}
         <Button type="button" disabled={saving || !canSubmit} onClick={() => void reviewOrApply()}>
           {tr(review ? "record-grid-save-changes" : "gui-preview")}
         </Button>
-      </DialogFooter>
+      </DialogFooter>}
     </DialogContent>
   </Dialog>;
 }
