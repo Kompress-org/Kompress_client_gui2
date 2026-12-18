@@ -1,5 +1,6 @@
-import type { FormStateShape } from "./state.ts";
+import type { FieldDefinition, FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
+import type { RecordValueMode } from "./recordCell.ts";
 
 import type { ScriptOverrideWarning } from "../api";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
@@ -43,6 +44,31 @@ export function manualScriptColumns(overrides: ScriptOverrideState): string[] {
 }
 
 type ScriptWrite = { script: "manual" | "reset"; value: string };
+
+export type ModeChange = { column: string; before: RecordValueMode; after: RecordValueMode };
+
+export function acceptsScriptOverride(field: FieldDefinition): boolean {
+  return !!field.overridableScript || field.columnInfo?.origin === "script_overridable";
+}
+
+export function pendingValueModes(
+  fields: readonly FormStateShape["fields"][number][], overrides: ScriptOverrideState,
+  baseline: readonly string[],
+): ModeChange[] {
+  const changes: ModeChange[] = [];
+  for (const field of fields) {
+    const copy = isOverridableCopy(field);
+    if (!copy && !acceptsScriptOverride(field)) continue;
+    const entry = overrides[field.dataKey];
+    const wasManual = copy ? entry?.savedCopy !== undefined : baseline.includes(field.dataKey);
+    const manual = !!entry && !entry.preserved;
+    if (wasManual === manual) continue;
+    const automatic = copy ? "copied" : "calculated";
+    changes.push({ column: field.displayName || field.dataKey,
+      before: wasManual ? "manual" : automatic, after: manual ? "manual" : automatic });
+  }
+  return changes;
+}
 
 /** Automatic calculations, manual entries and explicit resets can all have the same value. */
 export function scriptWriteData(

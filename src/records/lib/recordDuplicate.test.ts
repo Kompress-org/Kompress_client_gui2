@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
-import { copiedOverrideWrites, markScriptOverride, resetScriptOverride } from "./computedScripts.ts";
+import { copiedOverrideWrites, markScriptOverride, pendingValueModes, resetScriptOverride } from "./computedScripts.ts";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
 import { duplicateCounts, duplicateInputs, duplicateRecordForm, duplicateRequestSource, initialDuplicateOptions, movementDelta } from "./recordDuplicate.ts";
 
@@ -15,6 +15,19 @@ function field(partial: Partial<FieldDefinition> & { dataKey: string }): FieldDe
     ...partial,
   };
 }
+
+test("the editor shows a mode change even when both values are 15", () => {
+  const fields = [field({ dataKey: "discount", overridableScript: true })];
+  const manual = { discount: { expected: "15", actual: "15" } };
+  assert.deepEqual(pendingValueModes(fields, manual, ["discount"]), []);
+  assert.deepEqual(pendingValueModes(fields, {}, ["discount"]), [
+    { column: "discount", before: "manual", after: "calculated" },
+  ]);
+  assert.deepEqual(pendingValueModes(fields, manual, []), [
+    { column: "discount", before: "calculated", after: "manual" },
+  ]);
+  assert.deepEqual(pendingValueModes(fields, { discount: { preserved: true } }, []), []);
+});
 
 function makeForm(fields: FieldDefinition[], values: string[]): FormStateShape {
   return {

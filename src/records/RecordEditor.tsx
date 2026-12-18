@@ -7,7 +7,8 @@ import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/compone
 import { restricted } from "@/records/lib/lifecycle";
 import { RowTimeline } from "@/records/history/RowTimeline";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
-import { copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, resetScriptOverride, scriptWriteData } from "@/records/lib/computedScripts";
+import { copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, pendingValueModes, resetScriptOverride, scriptWriteData } from "@/records/lib/computedScripts";
+import { ModeChanges } from "@/records/components/LedgerChanges";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/shared/keybindings/keybindings";
 import { useFieldModes, type FieldModesScreen } from "@/records/lib/fieldModes";
@@ -3585,6 +3586,8 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         )}
         <section className="record-fields-pane">
           {desktopForm && topBar}
+          {dirty && (form.id || form.duplicateSource) && !filterEntry && !viewingSavedVersion &&
+            <ModeChanges changes={pendingValueModes(form.fields, form.scriptOverrides ?? {}, form.baselineManualScripts ?? [])} />}
           <div className="record-fields-scroll">
             {filterEntry ? (
               <RecordFilterFields

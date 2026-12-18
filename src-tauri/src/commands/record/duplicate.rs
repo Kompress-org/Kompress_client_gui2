@@ -47,6 +47,11 @@ pub(super) fn movements_json(movements: Vec<wire::DuplicateMovement>) -> Result<
     }).collect()
 }
 
+fn value_mode(raw: i32) -> Result<Option<wire::RecordValueMode>, String> {
+    let mode = wire::RecordValueMode::try_from(raw).map_err(command_error)?;
+    Ok((mode != wire::RecordValueMode::Unspecified).then_some(mode))
+}
+
 pub(super) fn value_changes(changes: Vec<wire::DuplicateValueChange>) -> Result<Vec<Value>, String> {
     changes.into_iter().map(|change| Ok(json!({
         "column": change.column,
@@ -54,6 +59,8 @@ pub(super) fn value_changes(changes: Vec<wire::DuplicateValueChange>) -> Result<
         "before": super::cell_json(change.before.as_ref()),
         "after": super::cell_json(change.after.as_ref()),
         "retained_manual": super::cell_json(change.retained_manual.as_ref()),
+        "mode_before": value_mode(change.mode_before)?,
+        "mode_after": value_mode(change.mode_after)?,
     }))).collect()
 }
 
@@ -160,11 +167,15 @@ mod tests {
                         kind: Some(common::proto::kompress::common::cell_value::Kind::Decimal("12.50".into())),
                     }),
                     retained_manual: None,
+                    mode_before: wire::RecordValueMode::Manual.into(),
+                    mode_after: wire::RecordValueMode::Calculated.into(),
                     field_type: wire::RecordFieldKind::Decimal.into(),
                 }],
             }],
         }).unwrap();
         assert_eq!(response["rows"][0]["changes"][0]["field_type"], "decimal");
+        assert_eq!(response["rows"][0]["changes"][0]["mode_before"], "manual");
+        assert_eq!(response["rows"][0]["changes"][0]["mode_after"], "calculated");
         assert_eq!(response["inserted_id"], i64::MAX.to_string());
         assert_eq!(response["rows"][0]["id"], (i64::MAX - 1).to_string());
         assert_eq!(response["omitted"][0]["count"], 2);

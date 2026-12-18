@@ -2,6 +2,7 @@ import type { RowRevision } from "@/records/lib/rowRevision";
 import type { Money } from "../../shared/utils/money.ts";
 import type { ValueChange } from "./recordCell.ts";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
+import { acceptsScriptOverride } from "./computedScripts.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 
 export type DuplicateSource = {
@@ -72,10 +73,6 @@ const AUTO_ID_DATA_TYPES = new Set([
   "smallserial",
   "auto_id",
 ]);
-
-function acceptsScriptOverride(field: FieldDefinition): boolean {
-  return !!field.overridableScript || field.columnInfo?.origin === "script_overridable";
-}
 
 export function isDuplicableField(source: FormStateShape, index: number): boolean {
   const field: FieldDefinition | undefined = source.fields[index];

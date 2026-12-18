@@ -41,7 +41,8 @@ import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
 import { fetchTableMetadata } from "@/records/lib/recordPrefetch";
 import { clearDependentScriptFields, type FormTableScript } from "@/records/lib/scripts";
-import { applyScriptUpdates, ComputedScriptRunner, copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, manualScriptColumns, markScriptOverride, scriptPreviewInput, scriptWriteData, type ScriptOverrideState } from "@/records/lib/computedScripts";
+import { applyScriptUpdates, ComputedScriptRunner, copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, manualScriptColumns, markScriptOverride, pendingValueModes, scriptPreviewInput, scriptWriteData, type ScriptOverrideState } from "@/records/lib/computedScripts";
+import { ModeChanges } from "../LedgerChanges";
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
 import { ensureRustChecks } from "@/records/lib/fieldChecks";
@@ -1532,6 +1533,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         </div>
       )}
 
+      {dirtyKeys.size > 0 && <ModeChanges changes={rows.flatMap(row => {
+        if (!row.__id || !dirtyKeys.has(row.__key)) return [];
+        const baseline = baselineRef.current.get(row.__key);
+        if (!baseline) return [];
+        return pendingValueModes(fields, gridScriptOverrides(row), manualScriptColumns(gridScriptOverrides(baseline)))
+          .map(change => ({ ...change, id: row.__id }));
+      })} />}
       {cardsMode ? (
         <RecordCardList
           key={`${loadedQueryRef.current}|${cardSort?.key ?? ""}:${cardSort?.direction ?? ""}`}

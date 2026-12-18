@@ -18,9 +18,13 @@ export type RecordFieldKind =
 
 export type PinnedField = { fieldType: RecordFieldKind; value: RecordCell };
 
+export type RecordValueMode = "manual" | "calculated" | "copied";
+
 export type ValueChange = {
   column: string; field_type: RecordFieldKind; before: RecordCell | null; after: RecordCell | null;
   retained_manual?: RecordCell | null;
+  mode_before?: RecordValueMode | null;
+  mode_after?: RecordValueMode | null;
 };
 
 export type LedgerTargetChange = {

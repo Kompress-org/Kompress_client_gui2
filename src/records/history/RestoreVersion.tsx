@@ -5,6 +5,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { displayRecordCell } from "../lib/displayRecordCell";
+import { modeLabel } from "../components/LedgerChanges";
 import type { RecordCell, RecordFieldKind } from "../lib/recordCell";
 import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
@@ -26,10 +27,10 @@ function RestoreValue({ value, type, copy, manual }: {
   return <>
     {display(value)}
     {manual != null && <div className="pt-1 text-xs text-muted-foreground">
-      {tr(manual ? "copied-fields-manual" : "record-calculated")}
+      {modeLabel(manual ? "manual" : "calculated")}
     </div>}
     {copy && <div className="space-y-0.5 pt-1 text-xs text-muted-foreground">
-      {copy.overridden && <div>{tr("copied-fields-manual")}</div>}
+      <div>{modeLabel(copy.overridden ? "manual" : "copied")}</div>
       {copy.overridden && <div>{tr("copied-fields-saved-copy")} · {display(copy.underlying)}</div>}
       <div>#{copy.id} · {tr("dynamic-v-version", { version: copy.version })}</div>
       {copy.entry && <div>{tr("copied-fields-movement", { id: copy.entry })}</div>}
