@@ -7,7 +7,7 @@ import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/compone
 import { restricted } from "@/records/lib/lifecycle";
 import { RowTimeline } from "@/records/history/RowTimeline";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
-import { copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, resetScriptOverride } from "@/records/lib/computedScripts";
+import { copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, resetScriptOverride, scriptWriteData } from "@/records/lib/computedScripts";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/shared/keybindings/keybindings";
 import { useFieldModes, type FieldModesScreen } from "@/records/lib/fieldModes";
@@ -2256,7 +2256,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       const pricingChoices = pricing.choicesForSave();
       if (form.id) {
         const reviewed = await reviewOwnerMoves(profile, table, form.fields, [{
-          id: form.id, revision: form.rowRevision, data,
+          id: form.id, revision: form.rowRevision, data: scriptWriteData(data, form, tableScriptsRef.current),
           baseline: Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])),
         }], expectedAffectedProfiles, pricingChoices);
         if (!reviewed) return;
@@ -2287,7 +2287,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           });
           if (!normalizeRecordId(res.inserted_id)) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
         } else {
-          res = await recordsApi.createRecord(profile, table, data, pricingChoices, createOperation);
+          res = await recordsApi.createRecord(profile, table, scriptWriteData(data, form, tableScriptsRef.current), pricingChoices, createOperation);
         }
         const insertedId = res.inserted_id ?? res.insertedId ?? res.id ?? 0;
         if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {

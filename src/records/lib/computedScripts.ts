@@ -36,7 +36,32 @@ export function scriptOverridesFromResponse(response: { script_overrides?: Scrip
   ));
 }
 
-type OverrideFields = Pick<FormStateShape, "fields" | "values" | "scriptOverrides">;
+type OverrideFields = Pick<FormStateShape, "fields" | "values" | "scriptOverrides" | "baselineManualScripts">;
+
+export function manualScriptColumns(overrides: ScriptOverrideState): string[] {
+  return Object.keys(overrides).filter(column => !overrides[column].preserved && overrides[column].savedCopy === undefined);
+}
+
+type ScriptWrite = { script: "manual" | "reset"; value: string };
+
+/** Automatic calculations, manual entries and explicit resets can all have the same value. */
+export function scriptWriteData(
+  data: Record<string, unknown>, form: OverrideFields, scripts: readonly FormTableScript[],
+): Record<string, unknown> {
+  const writes = { ...data };
+  for (const script of scripts) {
+    if (script.enforcement !== ScriptEnforcement.Overridable) continue;
+    const column = script.targetColumn;
+    const override = form.scriptOverrides?.[column];
+    if (override && !override.preserved && typeof data[column] === "string") {
+      writes[column] = { script: "manual", value: data[column] } satisfies ScriptWrite;
+    } else if (!override && form.baselineManualScripts?.includes(column)) {
+      const index = form.fields.findIndex(field => field.dataKey === column);
+      if (index >= 0) writes[column] = { script: "reset", value: form.values[index] ?? "" } satisfies ScriptWrite;
+    }
+  }
+  return writes;
+}
 
 function matchesCalculation(actual: string, expected: string | undefined, dataType: string): boolean {
   if (actual === expected) return true;
@@ -70,7 +95,6 @@ export function markScriptOverride(form: OverrideFields, index: number, scripts:
   const previous = form.scriptOverrides?.[column];
   const expected = previous?.liveExpected ?? previous?.expected;
   form.scriptOverrides = { ...form.scriptOverrides, [column]: expected === undefined ? {} : { expected, liveExpected: previous?.liveExpected } };
-  if (matchesCalculation(form.values[index], expected, form.fields[index].dataType)) resetScriptOverride(form, index);
 }
 
 export function resetScriptOverride(form: OverrideFields, index: number): void {
@@ -116,6 +140,7 @@ export function copiedOverrideWrites(form: Pick<FormStateShape, "fields" | "valu
 
 export function initializeScriptOverrides(form: OverrideFields, scripts: readonly FormTableScript[], response?: Parameters<typeof scriptOverridesFromResponse>[0]): void {
   form.scriptOverrides = scriptOverridesFromResponse(response);
+  form.baselineManualScripts = manualScriptColumns(form.scriptOverrides);
   for (const script of scripts) {
     if (script.enforcement !== ScriptEnforcement.Overridable || Object.hasOwn(form.scriptOverrides, script.targetColumn)) continue;
     if (form.fields.some((field) => field.dataKey === script.targetColumn)) {
@@ -276,8 +301,6 @@ export function applyScriptUpdates(form: OverrideFields, updates: Record<string,
     else if (override.preserved) form.scriptOverrides![key] = { ...override, liveExpected: updates[key] };
     else if (override.overriddenAt && override.actual === form.values[index]) {
       form.scriptOverrides![key] = { ...override, liveExpected: updates[key] };
-    } else if (matchesCalculation(form.values[index], updates[key], field.dataType)) {
-      delete form.scriptOverrides![key];
     } else {
       form.scriptOverrides![key] = { ...override, expected: updates[key], liveExpected: updates[key] };
     }

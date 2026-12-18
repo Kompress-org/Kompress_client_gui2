@@ -215,6 +215,7 @@ export function duplicateRecordForm(source: FormStateShape, includeOwned = true)
     autofilledValues: undefined,
     hasUnsavedChanges: false,
     scriptOverrides: Object.keys(scriptOverrides).length ? scriptOverrides : undefined,
+    baselineManualScripts: undefined,
     companyQueries: {},
     resolvedLinks: {},
     hydratedLinkData: source.lookupsSuspended ? undefined : source.hydratedLinkData,

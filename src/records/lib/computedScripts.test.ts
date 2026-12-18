@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
-import { applyCopiedValue, applyScriptPreview, copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, keepCleanAfterPreview, markScriptOverride, resetScriptOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, scriptOverridesFromResponse, scriptPreviewInput } from "./computedScripts.ts";
+import { applyCopiedValue, applyScriptPreview, copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, keepCleanAfterPreview, markScriptOverride, resetScriptOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, scriptOverridesFromResponse, scriptPreviewInput, scriptWriteData } from "./computedScripts.ts";
 
 import { loadSource } from "../../shared/test/loadSource.ts";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
@@ -206,15 +206,42 @@ test("an unrelated edit preserves an override and passes it into the downstream 
   assert.equal(calculated.scriptOverrides?.total.expected, "2.00");
 });
 
-test("changing the linked dependency clears the override and allows a fresh calculation", () => {
+test("changing a dependency updates the suggestion and keeps the manual value until reset", () => {
   const current = form();
   current.values[1] = "9.00";
   markScriptOverride(current, 1, overridableScripts);
   current.values[2] = "8";
   clearDependentScriptFields(current, 2, overridableScripts);
   const input = scriptPreviewInput(current, overridableScripts, "editor")!;
-  assert.deepEqual(input.overridden, []);
-  assert.equal(applyScriptPreview(current, overridableScripts, "editor", input, { total: "4.00" }).values[1], "4.00");
+  assert.deepEqual(input.overridden, ["total"]);
+  const updated = applyScriptPreview(current, overridableScripts, "editor", input, { total: "4.00" });
+  assert.equal(updated.values[1], "9.00");
+  resetScriptOverride(updated, 1);
+  assert.equal(updated.values[1], "4.00");
+});
+
+test("pinning and resetting the same amount are distinct writes even when a formula catches up", () => {
+  const current = form();
+  current.fields[1] = { ...current.fields[1], isComputed: false, overridableScript: true };
+  current.values[1] = "15";
+  current.baselineValues = [...current.values];
+  initializeScriptOverrides(current, overridableScripts, { script_overrides: [] });
+  markScriptOverride(current, 1, overridableScripts);
+  const input = scriptPreviewInput(current, overridableScripts, "editor")!;
+  const pinned = applyScriptPreview(current, overridableScripts, "editor", input, { total: "15" });
+  recomputeUnsavedChanges(pinned);
+  assert.equal(pinned.hasUnsavedChanges, true);
+  assert.equal(hasVisibleScriptOverride(pinned.scriptOverrides?.total), true);
+  assert.deepEqual(scriptWriteData({ total: "15" }, pinned, overridableScripts), { total: { script: "manual", value: "15" } });
+  initializeScriptOverrides(pinned, overridableScripts, { script_overrides: [
+    { column: "total", expected_value: "15", actual_value: "15", overridden_at: "2026-12-01T10:00:00Z" },
+  ] });
+  recomputeUnsavedChanges(pinned);
+  assert.equal(pinned.hasUnsavedChanges, false);
+  resetScriptOverride(pinned, 1);
+  recomputeUnsavedChanges(pinned);
+  assert.equal(pinned.hasUnsavedChanges, true);
+  assert.deepEqual(scriptWriteData({}, pinned, overridableScripts), { total: { script: "reset", value: "15" } });
 });
 
 test("reset immediately restores the expected value from a stored warning", () => {

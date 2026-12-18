@@ -70,6 +70,7 @@ export type PendingLinkHydration = {
 
 export type FormStateShape = {
   scriptOverrides?: ScriptOverrideState;
+  baselineManualScripts?: string[];
   id: string;
   rowRevision: RowRevision;
   profileName: string;
@@ -176,7 +177,9 @@ export function syncBaseline(state: FormStateShape): void {
 
 export function recomputeUnsavedChanges(state: FormStateShape): void {
   state.hasUnsavedChanges = !!state.duplicateSource || hasCompanyDraft(state.companyQueries) || state.values.some((v, i) => {
-    const copy = state.scriptOverrides?.[state.fields[i].dataKey];
+    const field = state.fields[i];
+    const copy = state.scriptOverrides?.[field.dataKey];
+    if (field.overridableScript && !!(copy && !copy.preserved) !== !!state.baselineManualScripts?.includes(field.dataKey)) return true;
     if (copy?.preserved && copy.savedCopy !== undefined) return true;
     if (isDerivedFieldValue(state, i)) return false;
     return v !== (state.baselineValues[i] ?? "");
@@ -339,6 +342,7 @@ export function resetToEmpty(state: FormStateShape): void {
   state.rowRevision = "0";
   state.lookupsSuspended = false;
   state.scriptOverrides = undefined;
+  state.baselineManualScripts = undefined;
   state.values = state.fields.map((field, i) => {
     if (field.dataType === "exchange_rate_mode") return "none";
     if (state.quantityLedgerFields.has(i)) return "0";

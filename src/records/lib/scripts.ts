@@ -128,6 +128,10 @@ export function clearDependentScriptFields(state: Pick<FormStateShape, "fields" 
       if (!scriptDependsOnField(script, currentTable, changedKey)) continue;
       const targetIndex = targetIndexByKey.get(script.targetColumn);
       if (targetIndex === undefined || cleared.has(targetIndex)) continue;
+      const override = state.scriptOverrides?.[script.targetColumn];
+      // Recalculate the suggestion, but a manual field still supplies its
+      // own value to downstream scripts until the user resets it.
+      if (override && !override.preserved) continue;
       cleared.add(targetIndex);
       // clear without marking unsaved — same as Rust's set_field_value_with_mode(..., false)
       state.values[targetIndex] = "";

@@ -41,7 +41,7 @@ import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
 import { fetchTableMetadata } from "@/records/lib/recordPrefetch";
 import { clearDependentScriptFields, type FormTableScript } from "@/records/lib/scripts";
-import { applyScriptUpdates, ComputedScriptRunner, copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, scriptPreviewInput, type ScriptOverrideState } from "@/records/lib/computedScripts";
+import { applyScriptUpdates, ComputedScriptRunner, copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, manualScriptColumns, markScriptOverride, scriptPreviewInput, scriptWriteData, type ScriptOverrideState } from "@/records/lib/computedScripts";
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
 import { ensureRustChecks } from "@/records/lib/fieldChecks";
@@ -265,7 +265,10 @@ function editableFields(fields: readonly FieldDefinition[]) {
 
 function gridUserChangedFields(row: GridRow, baseline: GridRow, fields: readonly FieldDefinition[]): FieldDefinition[] {
   const overrides = gridScriptOverrides(row);
+  const manual = manualScriptColumns(overrides);
+  const previous = manualScriptColumns(gridScriptOverrides(baseline));
   return editableFields(fields).filter((field) => {
+    if (field.overridableScript && manual.includes(field.dataKey) !== previous.includes(field.dataKey)) return true;
     if (row.__new === "true" && field.overridableScript && !Object.hasOwn(overrides, field.dataKey)) return false;
     return (row[field.dataKey] ?? "") !== (baseline[field.dataKey] ?? "");
   });
@@ -1040,10 +1043,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     }
 
     let reviewed: Map<string, ReviewedWrite> | null;
+    const writes = (row: GridRow, payload: Record<string, string>) => scriptWriteData(payload, {
+      ...scriptForm(row),
+      baselineManualScripts: manualScriptColumns(gridScriptOverrides(baselineRef.current.get(row.__key) ?? blankRow(row.__key, fields))),
+    }, tableScripts);
     try {
       reviewed = await reviewOwnerMoves(profile, table, fields, ready.flatMap(({ row, payload }) =>
         row.__new === "true" ? [] : [{
-          id: row.__id, revision: row.__rowRevision, data: payload, baseline: baselineRef.current.get(row.__key) ?? {},
+          id: row.__id, revision: row.__rowRevision, data: writes(row, payload), baseline: baselineRef.current.get(row.__key) ?? {},
         }],
       ));
     } catch (error) {
@@ -1068,7 +1075,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
         if (createOperation) createOperations.current.set(row.__key, createOperation);
         const response: any = createOperation
-          ? await recordsApi.createRecord(profile, table, payload, null, createOperation)
+          ? await recordsApi.createRecord(profile, table, writes(row, payload), null, createOperation)
           : await recordsApi.updateRecord(profile, table, row.__id, reviewed.get(row.__id)!.data, row.__rowRevision, null, null, reviewed.get(row.__id)!.guard);
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
         let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
