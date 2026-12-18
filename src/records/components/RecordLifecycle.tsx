@@ -12,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { LedgerCorrectionDialog } from "./LedgerCorrectionDialog";
 import { availableActions, restricted, type RecordAction, type RecordStatus } from "@/records/lib/lifecycle";
 
-type Retired = { id: string; revision: string; at: string; label: string[]; sealed: boolean };
+type Retired = { id: string; revision: string; at: string; label: string[]; sealed: boolean; ownerRetired: boolean };
 type Choice = { id: string; revision: string; action: RecordAction };
 
 export function useRecordStatus(profile: string, table: string, id: string, revision: RowRevision, epoch: number) {
@@ -164,7 +164,8 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
               <span className="block truncate">#{row.id} {row.label.join(" · ")}</span>
               <span className="text-xs text-muted-foreground">{formatLocalDateTime(row.at, "minute")}</span>
             </button>
-            {row.sealed ? <span>{tr("row-sealed")}</span> : canUpdate &&
+            {row.ownerRetired ? <span className="text-sm">{tr("row-retired-by", { owner: tr("row-owner") })}</span>
+              : row.sealed ? <span>{tr("row-sealed")}</span> : canUpdate &&
               <Button size="sm" variant="outline" disabled={disabled} onClick={() => review({ id: row.id, revision: row.revision, action: "restore" })}>
                 {tr("row-restore")}
               </Button>}

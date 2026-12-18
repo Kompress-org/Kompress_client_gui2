@@ -74,6 +74,7 @@ pub async fn list_retired_records(
         Ok(json!({
             "id": row.id.to_string(), "revision": row.row_revision.to_string(),
             "at": at.to_string(), "label": row.label, "sealed": row.sealed,
+            "ownerRetired": row.owner_retired,
         }))
     }).collect::<Result<Vec<_>, String>>()?;
     Ok(json!({ "rows": rows, "more": page.has_more }))
