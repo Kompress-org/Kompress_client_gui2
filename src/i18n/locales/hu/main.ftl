@@ -5545,6 +5545,12 @@ interactions-default-dialog-title = Erősítse meg a rekord mentését
 interactions-default-proceed-label = Mentés mégis
 
 # Record Data Menu
+data-menu-title = Adatmenü
+data-menu-pinned = Kitűzött mezők
+data-menu-from = Mezők kitűzése a(z) { $table } táblából
+data-menu-search = Mezők keresése
+data-menu-reset = Alapértelmezések visszaállítása
+data-menu-default = Alapértelmezett
 data-menu-status-deleted = Az aktuális sor törölve
 data-menu-status-restricted = A cél részletei korlátozottak
 data-menu-status-unavailable = Az aktuális sor nem érhető el
