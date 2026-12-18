@@ -5863,6 +5863,12 @@ interactions-default-dialog-title = Potvrďte uložení záznamu
 interactions-default-proceed-label = Přesto uložit
 
 # Record Data Menu
+data-menu-title = Datové menu
+data-menu-pinned = Připnutá pole
+data-menu-from = Připnout pole z tabulky { $table }
+data-menu-search = Hledat pole
+data-menu-reset = Obnovit výchozí
+data-menu-default = Výchozí
 data-menu-status-deleted = Aktuální řádek byl smazán
 data-menu-status-restricted = Podrobnosti cíle jsou omezené
 data-menu-status-unavailable = Aktuální řádek není dostupný

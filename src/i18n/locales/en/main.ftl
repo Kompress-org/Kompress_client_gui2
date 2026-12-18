@@ -5840,6 +5840,12 @@ interactions-default-dialog-title = Please confirm before saving
 interactions-default-proceed-label = Save anyway
 
 # Record Data Menu
+data-menu-title = DataMenu
+data-menu-pinned = Pinned fields
+data-menu-from = Pin fields from { $table }
+data-menu-search = Search fields
+data-menu-reset = Restore defaults
+data-menu-default = Default
 data-menu-status-deleted = Current row deleted
 data-menu-status-restricted = Target details restricted
 data-menu-status-unavailable = Current row unavailable

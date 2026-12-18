@@ -10,6 +10,8 @@ import {
   linkedFieldSource, scriptInputEntries, validationRuleLines,
   type FieldDetails, type LedgerSourceEntry, type LedgerTargetEntry, type SourceFormula,
 } from "@/records/lib/fieldInfo";
+import { canPinField, type DataMenuLayout } from "@/records/lib/dataMenu";
+import type { DataMenuField } from "@/records/lib/recordViewPreference";
 import type { AccountingPeriodSummary, ConversionEvidenceInfo, LinkedRowSnapshot, LinkedRowStatus } from "@/records/lib/linkedRowInfo";
 import type { EffectiveCarryRules } from "@/tables/lib/carryMappings";
 import type { ResolvedLink } from "@/records/lib/linkVersions";
@@ -27,8 +29,7 @@ export type FieldInspectorCardProps = {
   override?: { expected?: string; actual?: string } | null;
   resolvedLink?: ResolvedLink | null;
   linkedRow?: LinkedRowSnapshot | null;
-  pinnedColumns?: ReadonlySet<string>;
-  onTogglePin?: (sourceColumn: string) => void;
+  dataMenu?: DataMenuLayout;
   newerLink?: NewerLinkInfo | null;
   conversionEvidence?: ConversionEvidenceInfo | null;
   conversionEvidenceLoading?: boolean;
@@ -220,10 +221,27 @@ function linkedStatusText(status: LinkedRowStatus): { text: string; className: s
   }
 }
 
+function PinField({ menu, field }: { menu: DataMenuLayout; field: DataMenuField }) {
+  const pinned = menu.isPinned(field);
+  const label = tr(pinned ? "data-menu-unpin-field" : "data-menu-pin-field", { column: field.column });
+  return (
+    <button
+      type="button"
+      className={`inline-flex size-6 shrink-0 items-center justify-center rounded hover:bg-muted ${pinned ? "text-primary" : "text-muted-foreground"}`}
+      aria-pressed={pinned}
+      aria-label={label}
+      title={label}
+      onClick={() => menu.toggle(field)}
+    >
+      {pinned ? <PinOff className="size-3.5" aria-hidden /> : <Pin className="size-3.5" aria-hidden />}
+    </button>
+  );
+}
+
 /** Everything the record page knows about one column: where its value comes from, what it feeds, and its rules. */
 export function FieldInspectorCard({
   field, fields, valuesByKey, linkDisplayByKey, modifiedKeys, override, resolvedLink, linkedRow,
-  pinnedColumns, onTogglePin, newerLink, conversionEvidence, conversionEvidenceLoading, accountingPeriod,
+  dataMenu, newerLink, conversionEvidence, conversionEvidenceLoading, accountingPeriod,
   filterLocked, carry, facts, onJumpToField, onResetOverride,
 }: FieldInspectorCardProps) {
   const kind = classifyFieldOrigin(field);
@@ -493,6 +511,7 @@ export function FieldInspectorCard({
       <header className="space-y-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="min-w-0 truncate text-base font-semibold" title={field.originalDisplayName}>{field.originalDisplayName}</span>
+          {dataMenu && canPinField(field) && <PinField menu={dataMenu} field={{ column: field.dataKey }} />}
           {tag && <span className="record-field-tag" data-tone={tag.tone} title={tag.title}>{tag.label}</span>}
           {showEditabilityBadge && <span className="record-field-tag">{editabilityText(details, locked)}</span>}
           {details.unique && <span className="record-field-tag">{tr("field-inspector-unique")}</span>}
@@ -508,32 +527,17 @@ export function FieldInspectorCard({
           {linkedStatus && <p className={linkedStatus.className}>{linkedStatus.text}</p>}
           {linkedRow.columns.length > 0 && (
             <dl className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
-              {linkedRow.columns.map((col) => {
-                const pinned = !!pinnedColumns?.has(col.column);
-                const pinLabel = pinned
-                  ? tr("data-menu-unpin-field", { column: col.column })
-                  : tr("data-menu-pin-field", { column: col.column });
-                return (
-                  <div key={col.column} className="contents">
-                    <dt className="truncate text-muted-foreground" title={col.column}>{col.column}</dt>
-                    <dd className={`min-w-0 truncate font-mono ${col.changed ? "text-warning-text" : ""}`} title={col.value || "—"}>
-                      {col.value || "—"}
-                    </dd>
-                    {onTogglePin ? (
-                      <button
-                        type="button"
-                        className={`inline-flex size-6 items-center justify-center rounded hover:bg-muted ${pinned ? "text-primary" : "text-muted-foreground"}`}
-                        aria-pressed={pinned}
-                        aria-label={pinLabel}
-                        title={pinLabel}
-                        onClick={() => onTogglePin(col.column)}
-                      >
-                        {pinned ? <PinOff className="size-3.5" aria-hidden /> : <Pin className="size-3.5" aria-hidden />}
-                      </button>
-                    ) : <span />}
-                  </div>
-                );
-              })}
+              {linkedRow.columns.map((col) => (
+                <div key={col.column} className="contents">
+                  <dt className="truncate text-muted-foreground" title={col.column}>{col.column}</dt>
+                  <dd className={`min-w-0 truncate font-mono ${col.changed ? "text-warning-text" : ""}`} title={col.value || "—"}>
+                    {col.value || "—"}
+                  </dd>
+                  {dataMenu
+                    ? <PinField menu={dataMenu} field={{ linkColumn: field.dataKey, column: col.column }} />
+                    : <span />}
+                </div>
+              ))}
             </dl>
           )}
         </Section>
