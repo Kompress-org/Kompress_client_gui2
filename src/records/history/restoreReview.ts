@@ -11,7 +11,8 @@ export type RestoreChange = {
 
 type RestoreItem = {
   table: string; id: string; version: string; changes: RestoreChange[];
-  issue: "missing" | "moved" | "extra" | "restricted" | "unavailable" | "ledger" | null;
+  incompatibleColumns: string[];
+  issue: "missing" | "moved" | "extra" | "restricted" | "unavailable" | "ledger" | "incompatible" | null;
 };
 
 export type RestorePreview = {

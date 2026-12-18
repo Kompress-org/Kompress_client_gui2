@@ -9,7 +9,7 @@ const change: RestoreChange = {
 };
 const preview: RestorePreview = {
   previewToken: "review", changes: [],
-  items: [{ table: "Items", id: "9223372036854775807", version: "2", issue: null, changes: [change] }],
+  items: [{ table: "Items", id: "9223372036854775807", version: "2", issue: null, incompatibleColumns: [], changes: [change] }],
 };
 
 test("a child-only change, including a change of source at the same price, needs explicit selection", () => {
@@ -22,7 +22,7 @@ test("a child-only change, including a change of source at the same price, needs
 test("incomplete or blocked preview cannot restore any part of the selection", () => {
   assert.equal(canRestore(undefined, true), false);
   assert.equal(canRestore({ ...preview, previewToken: "" }, true), false);
-  for (const issue of ["missing", "extra", "moved", "restricted", "ledger", "unavailable"] as const) {
+  for (const issue of ["missing", "extra", "moved", "restricted", "ledger", "unavailable", "incompatible"] as const) {
     assert.equal(canRestore({ ...preview, changes: [change], items: [{ ...preview.items[0], issue }] }, true), false);
   }
 });

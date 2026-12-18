@@ -127,7 +127,12 @@ export function RestoreVersion({ profile, point, disabled, onRestored }: {
                   {item.table} #{item.id}
                   {item.version !== "0" && <> · {tr("dynamic-v-version", { version: item.version })}</>}
                 </h4>
-                {item.issue ? <ErrorAlert>{tr(`row-history-item-${item.issue}`)}</ErrorAlert>
+                {item.issue ? <ErrorAlert>
+                  {tr(`row-history-item-${item.issue}`)}
+                  {item.issue === "incompatible" && <ul className="list-disc pl-5">
+                    {item.incompatibleColumns.map(column => <li key={column}>{column}</li>)}
+                  </ul>}
+                </ErrorAlert>
                   : <Changes changes={item.changes} />}
               </section>
             ))}

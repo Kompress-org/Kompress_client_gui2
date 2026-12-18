@@ -5992,6 +5992,7 @@ row-history-item-missing = Táto položka chýba. Najskôr ju obnovte samostatne
 row-history-item-moved = Táto položka teraz patrí inému záznamu. Najskôr skontrolujte presun.
 row-history-item-extra = Táto položka pribudla neskôr. Vyriešte ju samostatne alebo obnovte len nadradený záznam.
 row-history-item-restricted = Túto položku nemožno upraviť. Skontrolujte jej ochranu a svoje oprávnenia.
+row-history-item-incompatible = Tieto uložené stĺpce chýbajú alebo majú iný typ či menu. Ak chcete položky ponechať bez zmeny, obnovte iba nadradený záznam.
 row-history-item-unavailable = Uložené údaje položky nie sú dostupné. Obnovte len nadradený záznam.
 row-history-item-ledger = Zmenil by sa pohyb v evidencii. Opravte transakciu samostatne.
 owner-move-overlap = Tieto presuny ovplyvňujú rovnaký zostatok. Každý náhľad zobrazuje jeden samostatný presun. Na spoločnú kontrolu a uloženie použite presun záznamov evidencie.

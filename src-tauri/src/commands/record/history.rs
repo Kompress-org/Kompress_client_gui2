@@ -89,6 +89,7 @@ async fn restore(
             Ok(json!({
                 "table": item.table_name, "id": item.id.to_string(), "version": item.version.to_string(),
                 "issue": (issue != wire::RowRestoreIssue::Unspecified).then_some(issue),
+                "incompatibleColumns": item.incompatible_columns,
                 "changes": restore_changes(&item.changes)?,
             }))
         }).collect::<Result<Vec<_>, String>>()?,

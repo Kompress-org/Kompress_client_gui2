@@ -5669,6 +5669,7 @@ row-history-item-missing = Ez a tétel hiányzik. Először állítsa vissza kü
 row-history-item-moved = Ez a tétel már másik rekordhoz tartozik. Előbb ellenőrizze az áthelyezést.
 row-history-item-extra = Ez a tétel később került ide. Rendezze külön, vagy csak a szülőrekordot állítsa vissza.
 row-history-item-restricted = Ez a tétel nem szerkeszthető. Ellenőrizze a védelmét és a jogosultságait.
+row-history-item-incompatible = Ezek a mentett mezők hiányoznak, vagy megváltozott a típusuk vagy a pénznemük. Ha a tételeket változatlanul szeretné hagyni, csak a szülőrekordot állítsa vissza.
 row-history-item-unavailable = A mentett tétel adatai nem érhetők el. Csak a szülőrekordot állítsa vissza.
 row-history-item-ledger = Ez megváltoztatna egy mozgást. A tranzakciót külön javítsa.
 owner-move-overlap = Ezek az áthelyezések ugyanazt az egyenleget érintik. Az előnézet külön mutatja őket. Az együttes ellenőrzéshez és mentéshez használja a mozgások áthelyezését.
