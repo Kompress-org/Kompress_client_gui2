@@ -120,7 +120,7 @@ import {
 } from "@/records/lib/recordEditorHelpers";
 import { applyHydratedLink, hydrateLoadedRecord, navigationBounds } from "@/records/lib/hydrateRecord";
 import { buildRecordCommands } from "@/records/lib/recordCommands";
-import { duplicateInputs, duplicateRecordForm } from "@/records/lib/recordDuplicate";
+import { duplicateInputs, duplicateRecordForm, duplicateRequestSource } from "@/records/lib/recordDuplicate";
 import { useDuplicateReview } from "@/records/components/DuplicateRecordDialog";
 import { recordDisplayLabel } from "@/records/lib/recentRecords";
 import { useRecordLayout } from "@/records/lib/recordLayoutStore";
@@ -2272,12 +2272,12 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
             showSaveError(tr("record-duplicate-pricing"));
             return;
           }
-          if (Object.values(saveOverrides).some(entry => !entry.preserved && entry.actual !== undefined)) {
+          if (form.fields.some(field => field.linkedValue?.overridable && Object.hasOwn(data, field.dataKey))) {
             showSaveError(tr("record-duplicate-override"));
             return;
           }
           const inputs = duplicateInputs(form, data);
-          const source = form.duplicateSource;
+          const source = duplicateRequestSource(form.duplicateSource, form);
           const choice = await duplicateReview.review(options => recordsApi.previewDuplicate(profile, table, source, inputs, options));
           if (!choice) return;
           res = await recordsApi.confirmDuplicate(profile, table, source, inputs, choice.options, {

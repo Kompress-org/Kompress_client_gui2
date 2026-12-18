@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
-import { duplicateCounts, duplicateInputs, duplicateRecordForm, initialDuplicateOptions, movementDelta } from "./recordDuplicate.ts";
+import { markScriptOverride, resetScriptOverride } from "./computedScripts.ts";
+import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
+import { duplicateCounts, duplicateInputs, duplicateRecordForm, duplicateRequestSource, initialDuplicateOptions, movementDelta } from "./recordDuplicate.ts";
 
 function field(partial: Partial<FieldDefinition> & { dataKey: string }): FieldDefinition {
   return {
@@ -140,6 +142,44 @@ test("preview and confirmation use edited inputs and leave derived values to the
     number: "A002", buyer: "8", name: "Original", balance: "10", total: "15", id: "42",
   }), { number: "A002", buyer: "8" });
   assert.equal(source.values[0], "A001");
+});
+
+test("duplicate keeps a fresh manual script edit before preview, including an explicit empty input", () => {
+  const duplicate = duplicateRecordForm(makeForm([
+    field({ dataKey: "discount", dataType: "int", overridableScript: true }),
+    field({ dataKey: "strict", isComputed: true }),
+  ], ["10", "20"]));
+  assert.deepEqual(duplicate.values, ["", ""]);
+  const scripts = [{
+    id: 1, targetColumn: "discount", targetColumnType: "INT", script: "10", description: "",
+    displayEquation: "", clientEvaluable: true, enforcement: ScriptEnforcement.Overridable, dependencies: [],
+  }];
+  for (const value of ["15", ""]) {
+    duplicate.values[0] = value;
+    markScriptOverride(duplicate, 0, scripts);
+    assert.deepEqual(duplicateInputs(duplicate, { discount: value, strict: "20" }), { discount: value });
+  }
+});
+
+test("duplicate inherits manual scripts, recalculates automatic values and sends resets explicitly", () => {
+  const source = makeForm([
+    field({ dataKey: "manual", overridableScript: true }),
+    field({ dataKey: "automatic", overridableScript: true }),
+  ], ["15", "10"]);
+  source.scriptOverrides = {
+    manual: { actual: "15", expected: "10", overriddenAt: "2026-12-01T12:00:00Z" },
+    automatic: { preserved: true },
+  };
+  const draft = duplicateRecordForm(source);
+  const original = draft.duplicateSource!;
+  assert.deepEqual(draft.values, ["15", ""]);
+  assert.deepEqual(duplicateInputs(draft, { manual: "15", automatic: "10" }), {});
+  assert.deepEqual(duplicateRequestSource(original, draft).reset_script_columns, []);
+  assert.deepEqual(duplicateInputs(draft, { manual: "17" }), { manual: "17" });
+  resetScriptOverride(draft, 0);
+  assert.deepEqual(duplicateRequestSource(original, draft).reset_script_columns, ["manual"]);
+  assert.deepEqual(duplicateInputs(draft, { manual: "10" }), {});
+  assert.equal(source.scriptOverrides.manual.actual, "15");
 });
 
 test("unchanged instants are inherited but a newly entered local time is submitted", () => {

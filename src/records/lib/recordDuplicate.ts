@@ -3,7 +3,23 @@ import type { ValueChange } from "./recordCell.ts";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 
-export type DuplicateSource = { id: string; revision: string; inheritedInstants?: Record<string, string> };
+export type DuplicateSource = {
+  id: string;
+  revision: string;
+  inheritedInstants?: Record<string, string>;
+  inheritedScriptOverrides?: Record<string, string>;
+};
+
+export type DuplicateRequestSource = Pick<DuplicateSource, "id" | "revision"> & { reset_script_columns: string[] };
+
+export function duplicateRequestSource(source: DuplicateSource, form: FormStateShape): DuplicateRequestSource {
+  return {
+    id: source.id,
+    revision: source.revision,
+    reset_script_columns: Object.keys(source.inheritedScriptOverrides ?? {})
+      .filter(column => !Object.hasOwn(form.scriptOverrides ?? {}, column)),
+  };
+}
 export type DuplicateOptions = { include_posting_children: boolean; refresh_copied: boolean };
 export const initialDuplicateOptions: DuplicateOptions = { include_posting_children: false, refresh_copied: false };
 export type DuplicateMovement = {
@@ -56,6 +72,10 @@ const AUTO_ID_DATA_TYPES = new Set([
   "auto_id",
 ]);
 
+function acceptsScriptOverride(field: FieldDefinition): boolean {
+  return !!field.overridableScript || field.columnInfo?.origin === "script_overridable";
+}
+
 export function isDuplicableField(source: FormStateShape, index: number): boolean {
   const field: FieldDefinition | undefined = source.fields[index];
   if (!field) return false;
@@ -81,17 +101,23 @@ export function isDuplicableField(source: FormStateShape, index: number): boolea
     if (info.editability === "read_only") return false;
     if (info.origin === "read_only" || info.origin === "ledger" || info.origin === "script_strict") return false;
   }
-  if (field.overridableScript && !Object.hasOwn(source.scriptOverrides ?? {}, field.dataKey)) {
-    return false;
+  if (acceptsScriptOverride(field)) {
+    // An override entered before the first script preview has no expected or actual text yet.
+    const overrides = source.scriptOverrides ?? {};
+    return Object.hasOwn(overrides, field.dataKey) && !overrides[field.dataKey].preserved;
   }
+  if (info?.script) return false;
   return true;
 }
 
 /** Submit editable root inputs only. Descendants and historical copies are loaded server-side. */
 export function duplicateInputs(form: FormStateShape, data: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(form.fields.flatMap((field, index) => {
-    if (!Object.hasOwn(data, field.dataKey) || field.overridableScript || field.columnInfo?.script) return [];
+    if (!Object.hasOwn(data, field.dataKey)) return [];
     if (!field.sourcedCurrency && !isDuplicableField(form, index)) return [];
+    // Inherit the original typed cell on the server when the user kept the override.
+    const manual = form.duplicateSource?.inheritedScriptOverrides;
+    if (manual && Object.hasOwn(manual, field.dataKey) && manual[field.dataKey] === data[field.dataKey]) return [];
     // The local clock can show the same time twice when daylight saving ends.
     const inherited = form.duplicateSource?.inheritedInstants;
     if (inherited && Object.hasOwn(inherited, field.dataKey) && inherited[field.dataKey] === data[field.dataKey]) return [];
@@ -122,7 +148,7 @@ function isDerivedForUnsavedCheck(state: FormStateShape, index: number): boolean
   ) {
     return true;
   }
-  return !state.id && !!field.overridableScript && !Object.hasOwn(state.scriptOverrides ?? {}, field.dataKey);
+  return !state.id && acceptsScriptOverride(field) && !Object.hasOwn(state.scriptOverrides ?? {}, field.dataKey);
 }
 
 /**
@@ -135,13 +161,19 @@ export function duplicateRecordForm(source: FormStateShape, includeOwned = true)
   const values = [...baselineValues];
   const linkDisplayMap: Record<number, string> = {};
   const inheritedInstants: Record<string, string> = {};
+  const inheritedScriptOverrides: Record<string, string> = {};
+  const scriptOverrides: NonNullable<FormStateShape["scriptOverrides"]> = {};
 
   for (let index = 0; index < source.fields.length; index += 1) {
     if (!isDuplicableField(source, index)) continue;
     const field = source.fields[index];
-    if (includeOwned && (field.columnInfo?.unique || field.overridableScript || field.columnInfo?.script)) continue;
+    if (includeOwned && field.columnInfo?.unique) continue;
     const raw = source.values[index] ?? "";
     values[index] = raw;
+    if (acceptsScriptOverride(field)) {
+      scriptOverrides[field.dataKey] = { ...source.scriptOverrides![field.dataKey] };
+      if (includeOwned) inheritedScriptOverrides[field.dataKey] = raw;
+    }
     if (includeOwned && field.dataType.toLowerCase() === "instant" && raw && raw === source.baselineValues[index]) {
       inheritedInstants[field.dataKey] = raw;
     }
@@ -171,7 +203,7 @@ export function duplicateRecordForm(source: FormStateShape, includeOwned = true)
     baselineValues,
     autofilledValues: undefined,
     hasUnsavedChanges: false,
-    scriptOverrides: undefined,
+    scriptOverrides: Object.keys(scriptOverrides).length ? scriptOverrides : undefined,
     companyQueries: {},
     resolvedLinks: {},
     hydratedLinkData: source.lookupsSuspended ? undefined : source.hydratedLinkData,
@@ -179,6 +211,7 @@ export function duplicateRecordForm(source: FormStateShape, includeOwned = true)
     duplicateSource: includeOwned ? {
       id: source.id, revision: String(source.rowRevision),
       ...(Object.keys(inheritedInstants).length ? { inheritedInstants } : {}),
+      ...(Object.keys(inheritedScriptOverrides).length ? { inheritedScriptOverrides } : {}),
     } : undefined,
     stickyValues: { ...source.stickyValues },
     lastRowValues: { ...source.lastRowValues },

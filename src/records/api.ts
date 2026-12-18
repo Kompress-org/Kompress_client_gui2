@@ -2,7 +2,7 @@ import { invoke, wireRecordId, type RecordId } from "@/shared/api/transport";
 import type { PricingChoice } from "@/modules/pricing/lib/pricing";
 import type { CompanyDirectory, CompanySearch, CompanySelection, CompanySuggestion } from "@/records/lib/companies";
 import type { CompanyApproval, CompanyResult, CompanyTarget, CompanyUpdatePage } from "@/records/lib/companyUpdates";
-import type { DuplicateOptions, DuplicatePreview, DuplicateSource } from "@/records/lib/recordDuplicate";
+import type { DuplicateOptions, DuplicatePreview, DuplicateRequestSource } from "@/records/lib/recordDuplicate";
 import type { OwnerMoveGuard, OwnerMovePreview, OwnerMoveRequest } from "./lib/ownerMoves";
 import type { ValueChange } from "./lib/recordCell";
 import type { SaveOperation } from "@/records/lib/saveOperation";
@@ -76,9 +76,9 @@ export const recordsApi = {
     invoke<string>("prepare_record_script_preview", { profileName, tableName, rowId, rowData }),
   calculateRecordScriptPreview: (snapshot: string, rowData: Record<string, string>, overridden: readonly string[]) =>
     invoke<Record<string, string>>("calculate_record_script_preview", { snapshot, rowData, overridden }),
-  previewDuplicate: (profileName: string, tableName: string, source: DuplicateSource, data: Record<string, unknown>, options: DuplicateOptions) =>
+  previewDuplicate: (profileName: string, tableName: string, source: DuplicateRequestSource, data: Record<string, unknown>, options: DuplicateOptions) =>
     invoke<DuplicatePreview>("record_duplicate", { profileName, tableName, source, data, options, approval: null }),
-  confirmDuplicate: (profileName: string, tableName: string, source: DuplicateSource, data: Record<string, unknown>, options: DuplicateOptions, approval: {
+  confirmDuplicate: (profileName: string, tableName: string, source: DuplicateRequestSource, data: Record<string, unknown>, options: DuplicateOptions, approval: {
     preview_token: string; operation: SaveOperation;
   }) => invoke<{ inserted_id: string }>("record_duplicate", { profileName, tableName, source, data, options, approval }),
   createRecord: (profileName: string, tableName: string, data: Record<string, any>, pricingChoices: PricingChoice[] | null = null, operation: SaveOperation | null = null) =>

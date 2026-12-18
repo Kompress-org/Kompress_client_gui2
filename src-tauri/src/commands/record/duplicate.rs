@@ -5,9 +5,21 @@ use kompress_app::transport::authenticated_request;
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DuplicateSource {
     id: String,
     revision: String,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    inherited_instants: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    inherited_script_overrides: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct DuplicateRequestSource {
+    id: String,
+    revision: String,
+    reset_script_columns: Vec<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -73,7 +85,7 @@ pub async fn record_duplicate(
     state: State<'_, AppState>,
     profile_name: String,
     table_name: String,
-    source: DuplicateSource,
+    source: DuplicateRequestSource,
     data: Value,
     options: DuplicateOptions,
     approval: Option<Approval>,
@@ -88,6 +100,7 @@ pub async fn record_duplicate(
         id: parse_record_id(&source.id)?,
         expected_revision: parse_record_id(&source.revision)?,
         data: row.data,
+        reset_script_columns: source.reset_script_columns,
         refresh_copied: options.refresh_copied,
         include_posting_children: options.include_posting_children,
         preview_token: approval.as_ref().map(|choice| choice.preview_token.clone()).unwrap_or_default(),
@@ -110,6 +123,17 @@ pub async fn record_duplicate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kept_drafts_retain_the_original_override_keys_across_edits_and_resets() {
+        let draft = json!({
+            "id": "42", "revision": "9007199254740993",
+            "inheritedInstants": {"arrived": "2026-10-25T02:30:00"},
+            "inheritedScriptOverrides": {"discount": "15"},
+        });
+        let source: DuplicateSource = serde_json::from_value(draft.clone()).unwrap();
+        assert_eq!(serde_json::to_value(source).unwrap(), draft);
+    }
 
     #[test]
     fn preview_and_insert_ids_survive_javascript_round_trip() {
