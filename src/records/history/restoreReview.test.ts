@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  canRestore, itemDecisions, restoreDecisions, type RestoreChange, type RestoreConflict, type RestorePreview,
+  canRestore, itemDecisions, restoreBranches, restoreDecisions, type RestoreChange, type RestoreConflict, type RestorePreview,
 } from "./restoreReview.ts";
 
-const copy = { id: "4", version: "2", entry: null, overridden: true, underlying: { Decimal: "200" } };
+const copy = { id: "4", version: "2", entry: null, overridden: true, underlying: { Decimal: "200" }, fromRecreatedOwner: false };
 const change: RestoreChange = {
   column: "Cost", fieldType: "decimal", before: { Decimal: "130" }, after: { Decimal: "130" }, sourceChanged: true,
   manualBefore: null, manualAfter: null, copyBefore: copy, copyAfter: { ...copy, version: "1", underlying: { Decimal: "150" } },
@@ -12,8 +12,51 @@ const change: RestoreChange = {
 const preview: RestorePreview = {
   previewToken: "review", changes: [], conflicts: [],
   items: [{ decisionKey: "", choices: [], selected: null, originalOwner: null, currentOwner: null,
-    table: "Items", id: "9223372036854775807", version: "2", issue: null, conflicts: [], changes: [change] }],
+    table: "Items", id: "9223372036854775807", version: "2", issue: null, conflicts: [], changes: [change], recreateParentIndex: null }],
 };
+
+test("one choice covers the entire deleted branch even with repeated IDs across tables", () => {
+  const saved = preview.items[0];
+  const tree: RestorePreview = { ...preview, items: [
+    { ...saved, decisionKey: "restore-line", choices: ["keep", "recreate"], issue: "missing", selected: "recreate" },
+    { ...saved, table: "Discounts", originalOwner: saved.id, recreateParentIndex: 0 },
+    { ...saved, table: "Notes", originalOwner: saved.id, recreateParentIndex: 1 },
+  ] };
+  const roots = restoreBranches(tree.items)!;
+  assert.equal(roots.length, 1);
+  assert.equal(roots[0].children[0].children[0].item.table, "Notes");
+  assert.deepEqual(itemDecisions(tree, new Map()), [{ key: "restore-line", action: "recreate" }]);
+  assert.equal(canRestore(tree, true), true);
+  tree.items[0].selected = null;
+  assert.equal(canRestore(tree, true), false);
+  tree.items[0].selected = "keep";
+  tree.items.forEach(item => { item.changes = []; });
+  assert.equal(canRestore(tree, true), false);
+  tree.items[2].changes = [change];
+  assert.equal(restoreBranches(tree.items), null);
+});
+
+test("a broken parent index or owner cannot hide an item in the confirmation", () => {
+  const item = preview.items[0];
+  for (const index of [-1, 0, 1, 2]) {
+    const tree = { ...preview, items: [item, { ...item, originalOwner: "other", recreateParentIndex: index }] };
+    assert.equal(restoreBranches(tree.items), null);
+    assert.equal(canRestore(tree, true), false);
+  }
+});
+
+test("a copy through a recreated owner must identify the saved parent of that item", () => {
+  const saved = preview.items[0];
+  const source = { ...copy, id: saved.id, fromRecreatedOwner: true };
+  const tree: RestorePreview = { ...preview, items: [
+    { ...saved, decisionKey: "restore-line", choices: ["keep", "recreate"], issue: "missing", selected: "recreate" },
+    { ...saved, table: "Discounts", originalOwner: saved.id, recreateParentIndex: 0,
+      changes: [{ ...change, copyAfter: source }] },
+  ] };
+  assert.equal(canRestore(tree, true), true);
+  source.id = "3";
+  assert.equal(canRestore(tree, true), false);
+});
 
 test("a child-only change, including a change of source at the same price, needs explicit selection", () => {
   assert.equal(canRestore(preview, false), false);

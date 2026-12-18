@@ -16,6 +16,7 @@ export type RestoreConflict = {
 );
 
 export type RestoreCopy = {
+  fromRecreatedOwner: boolean;
   id: string; version: string; entry: string | null; overridden: boolean; underlying: RecordCell | null;
 };
 
@@ -31,6 +32,7 @@ export type ItemDecision = { key: string; action: RestoreAction };
 export type RestoreItem = {
   decisionKey: string; choices: RestoreAction[]; selected: RestoreAction | null;
   originalOwner: string | null; currentOwner: string | null;
+  recreateParentIndex: number | null;
   table: string; id: string; version: string; changes: RestoreChange[];
   conflicts: RestoreConflict[];
   issue: "missing" | "moved" | "extra" | "restricted" | "unavailable" | "ledger" | "incompatible" | null;
@@ -39,6 +41,34 @@ export type RestoreItem = {
 export type RestorePreview = {
   previewToken: string; changes: RestoreChange[]; conflicts: RestoreConflict[]; items: RestoreItem[];
 };
+
+export type RestoreBranch = { item: RestoreItem; children: RestoreBranch[] };
+
+/** IDs are local to a table. Only the server's parent index identifies which
+ * new row will own a recreated descendant. Never infer it from matching IDs. */
+export function restoreBranches(items: RestoreItem[]): RestoreBranch[] | null {
+  const roots: RestoreBranch[] = [];
+  const nodes: { branch: RestoreBranch; root: RestoreItem }[] = [];
+  for (const item of items) {
+    const branch: RestoreBranch = { item, children: [] };
+    const index = item.recreateParentIndex;
+    if (index === null) {
+      if (item.changes.some(change => change.copyAfter?.fromRecreatedOwner)) return null;
+      roots.push(branch);
+      nodes.push({ branch, root: item });
+    } else {
+      const parent = nodes[index];
+      if (!Number.isInteger(index) || !parent || item.originalOwner !== parent.branch.item.id
+        || !parent.root.choices.includes("recreate")
+        || (parent.root.selected !== "recreate" && item.changes.length > 0)
+        || item.changes.some(change => change.copyAfter?.fromRecreatedOwner && change.copyAfter.id !== item.originalOwner)
+        || item.decisionKey || item.choices.length || item.selected || item.issue || item.conflicts.length) return null;
+      parent.branch.children.push(branch);
+      nodes.push({ branch, root: parent.root });
+    }
+  }
+  return roots;
+}
 
 export function restoreConflicts(preview: RestorePreview) {
   return [...preview.conflicts, ...preview.items.flatMap(item => item.conflicts)];
@@ -61,7 +91,7 @@ export function itemDecisions(preview: RestorePreview, selected: ReadonlyMap<str
 }
 
 export function canRestore(preview: RestorePreview | undefined, includeOwned: boolean) {
-  if (!preview?.previewToken || (!includeOwned && preview.items.length)) return false;
+  if (!preview?.previewToken || (!includeOwned && preview.items.length) || !restoreBranches(preview.items)) return false;
   if (preview.items.some(item => item.issue !== null
     && (!item.selected || !item.decisionKey || !item.choices.includes(item.selected)))) return false;
   if (restoreConflicts(preview).some(conflict => !conflict.resolved)) return false;

@@ -15,8 +15,8 @@ import { Checkbox } from "@/shared/ui/checkbox";
 import { useWorkspace } from "@/workspace/store";
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import {
-  canRestore, itemDecisions, restoreConflicts, restoreDecisions,
-  type ItemDecision, type RestoreAction, type RestoreItem,
+  canRestore, itemDecisions, restoreBranches, restoreConflicts, restoreDecisions,
+  type ItemDecision, type RestoreAction, type RestoreBranch, type RestoreItem,
   type KeepCurrent, type RestoreChange, type RestoreConflict, type RestoreCopy, type RestorePreview,
 } from "./restoreReview";
 
@@ -32,8 +32,10 @@ function RestoreValue({ value, type, copy, manual }: {
     {copy && <div className="space-y-0.5 pt-1 text-xs text-muted-foreground">
       <div>{modeLabel(copy.overridden ? "manual" : "copied")}</div>
       {copy.overridden && <div>{tr("copied-fields-saved-copy")} · {display(copy.underlying)}</div>}
-      <div>#{copy.id} · {tr("dynamic-v-version", { version: copy.version })}</div>
-      {copy.entry && <div>{tr("copied-fields-movement", { id: copy.entry })}</div>}
+      {copy.fromRecreatedOwner ? <div>{tr("row-history-copy-restored-parent")}</div> : <>
+        <div>#{copy.id} · {tr("dynamic-v-version", { version: copy.version })}</div>
+        {copy.entry && <div>{tr("copied-fields-movement", { id: copy.entry })}</div>}
+      </>}
     </div>}
   </>;
 }
@@ -74,13 +76,13 @@ function Conflicts({ conflicts, selected, busy, onSelect }: {
   </div>;
 }
 
-function ItemChoice({ item, choice, busy, onSelect }: {
-  item: RestoreItem; choice?: RestoreAction; busy: boolean; onSelect: (action: RestoreAction) => void;
+function ItemChoice({ item, branch, choice, busy, onSelect }: {
+  item: RestoreItem; branch: boolean; choice?: RestoreAction; busy: boolean; onSelect: (action: RestoreAction) => void;
 }) {
   const label = (action: RestoreAction) => {
     switch (action) {
-      case "keep": return tr("row-history-action-keep");
-      case "recreate": return tr("row-history-action-recreate");
+      case "keep": return tr(branch ? "row-history-keep-branch" : "row-history-action-keep");
+      case "recreate": return tr(branch ? "row-history-recreate-branch" : "row-history-action-recreate");
       case "delete_extra": return tr("row-history-action-delete");
       case "move_back": return tr("row-history-action-move", {
         from: item.currentOwner ?? "", to: item.originalOwner ?? "",
@@ -101,6 +103,37 @@ function ItemChoice({ item, choice, busy, onSelect }: {
       </label>
     ))}
   </fieldset>;
+}
+
+function SavedItemName({ item }: { item: RestoreItem }) {
+  return <>{item.table} #{item.id}
+    {item.version !== "0" && <span className="text-muted-foreground"> · {tr("dynamic-v-version", { version: item.version })}</span>}
+  </>;
+}
+
+function NewValues({ changes }: { changes: RestoreChange[] }) {
+  useSyncExternalStore(subscribeDateOrder, getDateOrder);
+  if (!changes.length) return null;
+  return <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-3 gap-y-1 py-1 text-sm [overflow-wrap:anywhere]">
+    {changes.map(change => <div key={change.column} className="contents">
+      <dt className="text-muted-foreground">{change.column}</dt>
+      <dd className="whitespace-pre-wrap"><RestoreValue type={change.fieldType} value={change.after}
+        copy={change.copyAfter} manual={change.manualAfter} /></dd>
+    </div>)}
+  </dl>;
+}
+
+function OwnedItems({ nodes, reviewed, depth = 1 }: { nodes: RestoreBranch[]; reviewed: boolean; depth?: number }) {
+  if (!nodes.length) return null;
+  return <ul className={depth <= 5 ? "space-y-2 border-l pl-3" : "space-y-2 border-l"}>
+    {nodes.map(({ item, children }) => (
+      <li key={JSON.stringify([item.table, item.id])} className="space-y-1 text-sm">
+        <div className="font-medium"><SavedItemName item={item} /></div>
+        {reviewed && <NewValues changes={item.changes} />}
+        <OwnedItems nodes={children} reviewed={reviewed} depth={depth + 1} />
+      </li>
+    ))}
+  </ul>;
 }
 
 function Changes({ changes }: { changes: RestoreChange[] }) {
@@ -145,6 +178,7 @@ export function RestoreVersion({ profile, point, disabled, onRestored }: {
   const [picked, setPicked] = useState<Map<string, RestoreAction>>(new Map());
   const choices = preview ? itemDecisions(preview, picked) : [];
   const questions = preview?.items.filter(item => item.decisionKey) ?? [];
+  const branches = preview && restoreBranches(preview.items);
   const pending = questions.some(item => !item.selected);
   const deleting = choices.some(choice => choice.action === "delete_extra");
   const buffers = useWorkspace(state => state.recordBuffers);
@@ -220,16 +254,18 @@ export function RestoreVersion({ profile, point, disabled, onRestored }: {
             <Conflicts conflicts={preview.conflicts} selected={selected} busy={busy} onSelect={select} />
             {!preview.conflicts.some(conflict => !conflict.resolved) && <Changes changes={preview.changes} />}
             {includeOwned && !preview.items.length && <p className="text-sm">{tr("row-history-no-items")}</p>}
-            {preview.items.map(item => (
+            {branches === null && <ErrorAlert>{tr("row-history-invalid-tree")}</ErrorAlert>}
+            {branches?.map(({ item, children }) => (
               <section key={item.decisionKey || JSON.stringify([item.table, item.id])} className="space-y-2 rounded-md border p-3">
-                <h4 className="text-sm font-medium">
-                  {item.table} #{item.id}
-                  {item.version !== "0" && <> · {tr("dynamic-v-version", { version: item.version })}</>}
-                </h4>
+                <h4 className="text-sm font-medium"><SavedItemName item={item} /></h4>
                 <Conflicts conflicts={item.conflicts} selected={selected} busy={busy} onSelect={select} />
-                <ItemChoice item={item} choice={picked.get(item.decisionKey)} busy={busy}
+                <ItemChoice item={item} branch={children.length > 0} choice={picked.get(item.decisionKey)} busy={busy}
                   onSelect={action => setPicked(current => new Map(current).set(item.decisionKey, action))} />
-                {(!item.issue || (item.selected && item.selected !== "keep")) && <Changes changes={item.changes} />}
+                {children.length > 0 && item.selected !== "keep" &&
+                  <p className="text-xs text-muted-foreground">{tr("row-history-new-ids")}</p>}
+                {item.selected === "recreate" ? <NewValues changes={item.changes} />
+                  : (!item.issue || (item.selected && item.selected !== "keep")) && <Changes changes={item.changes} />}
+                <OwnedItems nodes={children} reviewed={item.selected === "recreate"} />
               </section>
             ))}
           </div>}
@@ -238,7 +274,7 @@ export function RestoreVersion({ profile, point, disabled, onRestored }: {
             {error && <Button type="button" disabled={busy || disabled} onClick={() => review(includeOwned)}>{tr("common-refresh")}</Button>}
             {questions.some(item => item.selected) &&
               <Button type="button" variant="outline" disabled={busy} onClick={() => review(includeOwned)}>{tr("common-back")}</Button>}
-            {(unresolved || pending) && (
+            {branches && (unresolved || pending) && (
               <Button type="button" disabled={busy || disabled || decisions.length !== conflicts.length || choices.length !== questions.length}
                 onClick={() => review(includeOwned, decisions, choices)}>
                 {tr("row-history-review-changes")}

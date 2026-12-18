@@ -52,6 +52,7 @@ fn copy_details(copy: &wire::RestoreCopy) -> Value {
         "version": copy.version.to_string(),
         "entry": copy.entry_id.map(|entry| entry.to_string()),
         "overridden": copy.overridden,
+        "fromRecreatedOwner": copy.from_recreated_owner,
         "underlying": super::cell_json(copy.underlying_value.as_ref()),
     })
 }
@@ -164,6 +165,7 @@ async fn restore(
                 "selected": (selected != wire::RowRestoreAction::Unspecified).then_some(selected),
                 "originalOwner": item.original_owner.map(|id| id.to_string()),
                 "currentOwner": item.current_owner.map(|id| id.to_string()),
+                "recreateParentIndex": item.recreate_parent_index,
                 "conflicts": restore_conflicts(&item.conflicts)?,
                 "changes": restore_changes(&item.changes)?,
             }))
@@ -216,6 +218,7 @@ mod tests {
         let changes = restore_changes(&[wire::RowRestoreChange {
             field_type: wire::RecordFieldKind::Money.into(),
             copy_after: Some(wire::RestoreCopy {
+                from_recreated_owner: false,
                 id: i64::MAX, version: 2, entry_id: Some(i64::MAX - 1),
                 overridden: true, underlying_value: Some(common::proto::kompress::common::CellValue {
                     kind: Some(common::proto::kompress::common::cell_value::Kind::Money(
