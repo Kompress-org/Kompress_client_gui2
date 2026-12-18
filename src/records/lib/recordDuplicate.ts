@@ -1,3 +1,5 @@
+import type { Money } from "../../shared/utils/money.ts";
+import type { ValueChange } from "./recordCell.ts";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 
@@ -8,7 +10,7 @@ export type DuplicateMovement = {
   table_name: string;
   column: string;
   target_id: string | null;
-  value: { Decimal: string } | { Money: { amount: string; currency: string } } | { Boolean: boolean } | { Text: string };
+  value: { Decimal: string } | { Money: Money } | { Boolean: boolean } | { Text: string };
   effective_on: string | null;
 };
 
@@ -20,13 +22,13 @@ export type DuplicatePreview = {
     table_name: string;
     id: string;
     movements: DuplicateMovement[];
-    underlying_copies?: Array<{ column: string; field_type: string; before: string | null; after: string | null }>;
-    changes: Array<{ column: string; field_type: string; before: string | null; after: string | null }>;
+    underlying_copies?: ValueChange[];
+    changes: ValueChange[];
   }>;
 };
 
 /** Never convert a ledger amount to a JavaScript number. */
-export function movementDelta(value: { Decimal: string } | { Money: { amount: string; currency: string } }): string {
+export function movementDelta(value: { Decimal: string } | { Money: Money }): string {
   const amount = "Money" in value ? value.Money.amount : value.Decimal;
   const signed = amount.startsWith("-") ? amount : `+${amount}`;
   return "Money" in value ? `${signed} ${value.Money.currency}` : signed;

@@ -5,7 +5,7 @@ import { canApplyCopiedFields, chooseCopiedField, type CopiedField, type CopiedP
 const price: CopiedField = {
   column: "price", field_type: "decimal", source_table: "products", source_id: "9223372036854775807",
   source_version: "1", latest_version: "2", source_entry_id: null, latest_entry_id: null,
-  copied: "150", manual: "130", latest: "200", after: "130",
+  copied: { Decimal: "150" }, manual: { Decimal: "130" }, latest: { Decimal: "200" }, after: { Decimal: "130" },
 };
 const stock: CopiedField = {
   ...price, column: "stock", manual: null, source_version: "2", latest_version: "2",

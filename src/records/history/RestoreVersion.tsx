@@ -4,7 +4,9 @@ import { toast } from "sonner";
 import { translate as tr, translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
-import { formatFieldValue, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
+import { displayRecordCell } from "../lib/displayRecordCell";
+import type { RecordCell } from "../lib/recordCell";
+import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import type { RecordPoint } from "./timelineFields";
@@ -13,8 +15,8 @@ import { useWorkspace } from "@/workspace/store";
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import { canRestore, type RestoreChange, type RestoreCopy, type RestorePreview } from "./restoreReview";
 
-function RestoreValue({ value, type, copy }: { value: string | null; type: string; copy: RestoreCopy | null }) {
-  const display = (amount: string | null) => amount == null ? "—" : formatFieldValue(amount, type);
+function RestoreValue({ value, type, copy }: { value: RecordCell | null; type: string; copy: RestoreCopy | null }) {
+  const display = (amount: RecordCell | null) => displayRecordCell(amount, type);
   return <>
     {display(value)}
     {copy && <div className="space-y-0.5 pt-1 text-xs text-muted-foreground">

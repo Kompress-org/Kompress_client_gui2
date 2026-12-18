@@ -1,3 +1,5 @@
+import { sameCell, type RecordCell } from "../lib/recordCell.ts";
+
 export type RecordPoint = { table: string; id: string; version: string };
 export type TimelineLink = RecordPoint & { column: string };
 export type TimelineField = {
@@ -5,8 +7,7 @@ export type TimelineField = {
   name: string;
   currentName: string | null;
   fieldType: string;
-  value: string | null;
-  currency: string | null;
+  value: RecordCell | null;
   unavailable: boolean;
 };
 export type TimelineRow = {
@@ -17,12 +18,11 @@ export type TimelineRow = {
   schemaCaptured: boolean;
 };
 
-export function fieldsAtPosition(fields: TimelineField[], pinned?: Record<string, string>) {
+export function fieldsAtPosition(fields: TimelineField[], pinned?: Record<string, RecordCell>) {
   if (!pinned) return fields;
   return fields.map((field) => {
-    const name = field.currentName;
-    if (!name || field.unavailable || !Object.hasOwn(pinned, name)) return field;
-    return { ...field, value: pinned[name] };
+    if (field.unavailable || !Object.hasOwn(pinned, field.key)) return field;
+    return { ...field, value: pinned[field.key] };
   });
 }
 
@@ -33,9 +33,9 @@ export function compareFields(left: TimelineField[], right: TimelineField[]) {
   return [...new Set([...before.keys(), ...after.keys()])].map((key) => {
     const first = before.get(key);
     const second = after.get(key);
-    const changed = !first || !second || first.value !== second.value ||
+    const changed = !first || !second || !sameCell(first.value, second.value) ||
       first.name !== second.name || first.unavailable !== second.unavailable ||
-      first.fieldType !== second.fieldType || first.currency !== second.currency;
+      first.fieldType !== second.fieldType;
     return { key, first, second, changed };
   });
 }

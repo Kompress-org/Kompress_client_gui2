@@ -14,7 +14,7 @@ fn history_payload(row: wire::RowHistoryResponse) -> Value {
         })).collect::<Vec<_>>(),
         "fields": row.fields.iter().map(|field| json!({
             "key": field.key, "name": field.name, "currentName": field.current_name,
-            "value": field.value, "fieldType": field.field_type, "currency": field.currency,
+            "value": super::cell_json(field.value.as_ref()), "fieldType": field.field_type,
             "unavailable": field.unavailable,
         })).collect::<Vec<_>>(),
         "links": row.links.iter().map(|link| json!({
@@ -45,14 +45,14 @@ fn copy_details(copy: &wire::RestoreCopy) -> Value {
         "version": copy.version.to_string(),
         "entry": copy.entry_id.map(|entry| entry.to_string()),
         "overridden": copy.overridden,
-        "underlying": copy.underlying_value,
+        "underlying": super::cell_json(copy.underlying_value.as_ref()),
     })
 }
 
 fn restore_changes(changes: &[wire::RowRestoreChange]) -> Vec<Value> {
     changes.iter().map(|item| json!({
         "column": item.column, "fieldType": item.field_type,
-        "before": item.before, "after": item.after, "sourceChanged": item.source_changed,
+        "before": super::cell_json(item.before.as_ref()), "after": super::cell_json(item.after.as_ref()), "sourceChanged": item.source_changed,
         "copyBefore": item.copy_before.as_ref().map(copy_details),
         "copyAfter": item.copy_after.as_ref().map(copy_details),
     })).collect()
@@ -121,14 +121,18 @@ mod tests {
         let changes = restore_changes(&[wire::RowRestoreChange {
             copy_after: Some(wire::RestoreCopy {
                 id: i64::MAX, version: 2, entry_id: Some(i64::MAX - 1),
-                overridden: true, underlying_value: Some("150".to_owned()),
+                overridden: true, underlying_value: Some(common::proto::kompress::common::CellValue {
+                    kind: Some(common::proto::kompress::common::cell_value::Kind::Money(
+                        common::proto::kompress::common::Money { amount: "150.00".into(), currency: "EUR".into() },
+                    )),
+                }),
             }),
             ..Default::default()
         }]);
         let copy = &changes[0]["copyAfter"];
         assert_eq!(copy["id"], i64::MAX.to_string());
         assert_eq!(copy["entry"], (i64::MAX - 1).to_string());
-        assert_eq!(copy["underlying"], "150");
+        assert_eq!(copy["underlying"]["Money"], json!({ "amount": "150.00", "currency": "EUR" }));
     }
 
     #[test]

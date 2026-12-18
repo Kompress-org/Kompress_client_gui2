@@ -3,14 +3,17 @@ import { translate as tr } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 
+import type { RecordCell } from "../lib/recordCell";
+import { displayRecordCell } from "../lib/displayRecordCell";
+
 type Movement = {
-  column: string; entryId: string | null; balance: string; unit: string;
-  added: string; subtracted: string; createdAt: string; corrects: string | null;
+  column: string; entryId: string | null; balance: RecordCell | null; unit: string;
+  added: RecordCell | null; subtracted: RecordCell | null; createdAt: string; corrects: string | null;
 };
 
 export type LedgerPosition = {
   table: string; id: string; version: string;
-  pinned: Record<string, string>; movements: Movement[];
+  pinned: Record<string, RecordCell>; movements: Movement[];
 };
 
 export function loadPosition(profile: string, table: string, id: string, version: string, path: string[]) {
@@ -27,12 +30,12 @@ export function LedgerMovements({ position }: { position: LedgerPosition | null 
         <p key={m.column} className="text-xs text-muted-foreground">{m.column} · {tr("row-ledger-empty")}</p>
       ) : (
         <details key={m.column} className="rounded-md border p-2 text-sm [overflow-wrap:anywhere]">
-          <summary className="cursor-pointer font-medium">{m.column} · #{m.entryId} · {m.balance} {m.unit}</summary>
+          <summary className="cursor-pointer font-medium">{m.column} · #{m.entryId} · {displayRecordCell(m.balance, "numeric")} {m.unit}</summary>
           <div className="mt-2 grid gap-1 text-xs tabular-nums">
             <time dateTime={m.createdAt}>{formatLocalDateTime(m.createdAt, "minute")}</time>
-            {m.added && <span>{tr("row-ledger-added")} +{m.added} {m.unit}</span>}
-            {m.subtracted && <span>{tr("row-ledger-subtracted")} −{m.subtracted} {m.unit}</span>}
-            <span>{tr("row-ledger-balance")} {m.balance} {m.unit}</span>
+            {m.added && <span>{tr("row-ledger-added")} +{displayRecordCell(m.added, "numeric")} {m.unit}</span>}
+            {m.subtracted && <span>{tr("row-ledger-subtracted")} −{displayRecordCell(m.subtracted, "numeric")} {m.unit}</span>}
+            <span>{tr("row-ledger-balance")} {displayRecordCell(m.balance, "numeric")} {m.unit}</span>
             {m.corrects && <span>{tr("row-ledger-corrects")} #{m.corrects}</span>}
           </div>
         </details>

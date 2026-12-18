@@ -866,13 +866,33 @@ async fn lookup_restore_request(
     Ok(lookup_restore_json(response))
 }
 
+/// Keep the protobuf variant through the webview boundary. JavaScript
+/// numbers cannot represent all signed 64-bit values or row identities.
+fn cell_json(cell: Option<&common::proto::kompress::common::CellValue>) -> serde_json::Value {
+    use common::proto::kompress::common::cell_value::Kind;
+    use serde_json::{Value, json};
+    match cell.and_then(|cell| cell.kind.as_ref()) {
+        None => Value::Null,
+        Some(Kind::Integer(value)) => json!({ "Integer": value.to_string() }),
+        Some(Kind::Link(link)) => json!({ "Link": {
+            "id": link.id.to_string(),
+            "version": link.version.map(|version| version.to_string()),
+        }}),
+        Some(value) => json!(value),
+    }
+}
+
 fn lookup_restore_json(
     response: common::proto::kompress::tables_data::LookupRestoreResponse,
 ) -> serde_json::Value {
     let rows = response.rows.into_iter().map(|row| serde_json::json!({
         "table_name": row.table_name,
         "id": row.id.to_string(),
-        "changes": row.changes,
+        "changes": row.changes.iter().map(|change| serde_json::json!({
+            "column": change.column, "field_type": change.field_type,
+            "before": cell_json(change.before.as_ref()), "after": cell_json(change.after.as_ref()),
+            "before_label": change.before_label, "after_label": change.after_label,
+        })).collect::<Vec<_>>(),
     })).collect::<Vec<_>>();
     serde_json::json!({
         "rows": rows,
@@ -968,14 +988,19 @@ mod tests {
                 changes: vec![LookupRestoreChange {
                     column: "Address".into(),
                     field_type: "text".into(),
-                    before: None,
-                    after: Some(String::new()),
+                    before: Some(common::proto::kompress::common::CellValue {
+                        kind: Some(common::proto::kompress::common::cell_value::Kind::Empty(Default::default())),
+                    }),
+                    after: Some(common::proto::kompress::common::CellValue {
+                        kind: Some(common::proto::kompress::common::cell_value::Kind::Text(String::new())),
+                    }),
+                    ..Default::default()
                 }],
             }],
         });
         assert_eq!(value["rows"][0]["id"], i64::MAX.to_string());
-        assert_eq!(value["rows"][0]["changes"][0]["before"], serde_json::Value::Null);
-        assert_eq!(value["rows"][0]["changes"][0]["after"], "");
+        assert_eq!(value["rows"][0]["changes"][0]["before"], serde_json::json!({"Empty": {}}));
+        assert_eq!(value["rows"][0]["changes"][0]["after"]["Text"], "");
         assert_eq!(value["preview_token"], "reviewed");
         assert_eq!(value["skipped_count"], 1);
     }

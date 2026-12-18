@@ -1,3 +1,4 @@
+import type { RecordCell } from "./recordCell.ts";
 import type { LedgerTargetChange, ValueChange } from "../components/LedgerChanges";
 
 export type CopiedField = {
@@ -9,10 +10,10 @@ export type CopiedField = {
   latest_version: string;
   source_entry_id: string | null;
   latest_entry_id: string | null;
-  copied: string | null;
-  manual: string | null;
-  latest: string | null;
-  after: string | null;
+  copied: RecordCell | null;
+  manual: RecordCell | null;
+  latest: RecordCell | null;
+  after: RecordCell | null;
 };
 
 export type CopiedSelection = {

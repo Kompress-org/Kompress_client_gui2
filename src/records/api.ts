@@ -3,6 +3,7 @@ import type { PricingChoice } from "@/modules/pricing/lib/pricing";
 import type { CompanyDirectory, CompanySearch, CompanySelection, CompanySuggestion } from "@/records/lib/companies";
 import type { CompanyApproval, CompanyResult, CompanyTarget, CompanyUpdatePage } from "@/records/lib/companyUpdates";
 import type { DuplicateOptions, DuplicatePreview, DuplicateSource } from "@/records/lib/recordDuplicate";
+import type { ValueChange } from "./lib/recordCell";
 import type { SaveOperation } from "@/records/lib/saveOperation";
 
 export type ScriptOverrideWarning = {
@@ -25,13 +26,14 @@ export type SearchHit = { id: string; position?: number | string | null; [key: s
 export type SearchResponse = { hits: SearchHit[]; total_hits?: number; totalHits?: number };
 export type SearchTableResponse = { hits: SearchHit[]; total_count: number };
 export type ReindexResponse = { row_count: number; affected_tables: number };
+
 export type LookupRestorePreview = {
   preview_token: string;
   skipped_count: number;
   rows: {
     table_name: string;
     id: string;
-    changes: { column: string; before: string | null; after: string | null; field_type: string }[];
+    changes: (ValueChange & { before_label: string | null; after_label: string | null })[];
   }[];
 };
 export type FollowedCurrency = { currency: string; paired: string; clear_amounts: boolean; notice: string | null };

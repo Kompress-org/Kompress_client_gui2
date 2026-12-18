@@ -4,15 +4,15 @@ import { compareFields, fieldsAtPosition, type TimelineField } from "./timelineF
 
 const stock: TimelineField = {
   key: "9223372036854775807", name: "Qty", currentName: "Stock",
-  fieldType: "integer", value: "115", currency: null, unavailable: false,
+  fieldType: "integer", value: { Integer: "115" }, unavailable: false,
 };
 
 test("a reference uses the captured ledger balance without changing the saved record", () => {
   const removed = { ...stock, key: "2", currentName: null, name: "Stock" };
   const added = { ...stock, key: "3", unavailable: true };
-  const fields = fieldsAtPosition([stock, removed, added], { Stock: "0" });
-  assert.equal(fields[0].value, "0");
-  assert.equal(stock.value, "115");
+  const fields = fieldsAtPosition([stock, removed, added], { [stock.key]: { Integer: "0" } });
+  assert.deepEqual(fields[0].value, { Integer: "0" });
+  assert.deepEqual(stock.value, { Integer: "115" });
   assert.equal(fields[1], removed);
   assert.equal(fields[2], added);
 });
@@ -27,7 +27,29 @@ test("comparison aligns renamed fields by stable id and separates a reused name"
 });
 
 test("an absent column is distinct from a saved null", () => {
-  const empty = { ...stock, value: null };
+  const empty = { ...stock, value: { Empty: {} } };
   assert.equal(compareFields([empty], [{ ...empty, unavailable: true }])[0].changed, true);
   assert.equal(compareFields([empty], [empty])[0].changed, false);
+});
+
+test("a saved reference replaces the whole money value by stable ID across renames", () => {
+  const usd = { Money: { amount: "150.00", currency: "USD" } };
+  const eur = { Money: { amount: "150.00", currency: "EUR" } };
+  const price = { ...stock, fieldType: "money", name: "Original", currentName: "Price", value: usd };
+  const reused = { ...price, key: "9", name: "Price" };
+  const pinned = fieldsAtPosition([price, reused], { [price.key]: eur });
+  assert.deepEqual(pinned[0].value, eur);
+  assert.deepEqual(pinned[1].value, usd);
+  assert.equal(compareFields([price], pinned)[0].changed, true);
+  assert.equal(compareFields([price], [{ ...price, value: structuredClone(usd) }])[0].changed, false);
+});
+
+test("saved NULL, empty text, missing pins and large integers remain distinct", () => {
+  const original = { ...stock, fieldType: "text", value: { Text: "new" } };
+  const cleared = fieldsAtPosition([original], { [stock.key]: { Empty: {} } });
+  const blank = fieldsAtPosition([original], { [stock.key]: { Text: "" } });
+  assert.equal(compareFields(cleared, blank)[0].changed, true);
+  assert.equal(fieldsAtPosition([original], {})[0], original);
+  const large = { Integer: "9223372036854775807" };
+  assert.deepEqual(fieldsAtPosition([stock], { [stock.key]: large })[0].value, large);
 });

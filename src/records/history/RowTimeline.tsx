@@ -3,7 +3,8 @@ import { ArrowLeft, ChevronRight, History } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
-import { formatFieldValue, formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
+import { displayRecordCell } from "../lib/displayRecordCell";
+import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { LedgerMovements, loadPosition, type LedgerPosition } from "./LedgerMovements";
@@ -89,10 +90,9 @@ function FieldValue({ page, field, onVisit }: {
   page: Page; field?: TimelineField; onVisit: (next: Destination) => void;
 }) {
   if (!field || field.unavailable) return <span className="text-muted-foreground">{tr("row-history-unavailable")}</span>;
-  const link = page.row.links.find((item) => item.column === field.name && item.id === field.value);
-  if (!link) return field.value == null ? "—" : (
-    <>{formatFieldValue(field.value, field.fieldType)}{field.currency && " " + field.currency}</>
-  );
+  const linkId = field.value && "Link" in field.value ? field.value.Link.id : null;
+  const link = page.row.links.find((item) => item.column === field.name && item.id === linkId);
+  if (!link) return displayRecordCell(field.value, field.fieldType);
   return (
     <button type="button" className="inline-flex max-w-full items-center gap-1 text-left text-primary hover:underline"
       onClick={() => onVisit({

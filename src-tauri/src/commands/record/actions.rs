@@ -125,11 +125,13 @@ pub async fn get_ledger_position(
     if position.row_id == 0 { return Ok(Value::Null) }
     Ok(json!({
         "table": position.table_name, "id": position.row_id.to_string(),
-        "version": position.row_version.to_string(), "pinned": position.pinned_values,
+        "version": position.row_version.to_string(), "pinned": position.pinned_values.iter().map(|(key, value)| {
+            (key.clone(), super::cell_json(Some(value)))
+        }).collect::<serde_json::Map<_, _>>(),
         "movements": position.movements.into_iter().map(|m| json!({
             "column": m.column, "entryId": m.entry_id.map(|id| id.to_string()),
-            "balance": m.balance, "unit": m.unit, "added": m.added,
-            "subtracted": m.subtracted, "createdAt": m.created_at,
+            "balance": super::cell_json(m.balance.as_ref()), "unit": m.unit, "added": super::cell_json(m.added.as_ref()),
+            "subtracted": super::cell_json(m.subtracted.as_ref()), "createdAt": m.created_at,
             "corrects": m.corrects.map(|id| id.to_string()),
         })).collect::<Vec<_>>(),
     }))

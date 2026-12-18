@@ -1,9 +1,11 @@
+import { displayRecordCell as display } from "../lib/displayRecordCell";
 import { useSyncExternalStore } from "react";
 import { translate as tr } from "@/i18n";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
-import { formatFieldValue, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
+import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 
-export type ValueChange = { column: string; field_type: string; before: string | null; after: string | null };
+import type { ValueChange } from "../lib/recordCell";
+export type { ValueChange } from "../lib/recordCell";
 export type LedgerTargetChange = {
   table_name: string; id: string; changes: ValueChange[]; blocked_columns: string[];
 };
@@ -11,15 +13,14 @@ export type LedgerTargetChange = {
 export function ValueChanges({ changes, blocked = [] }: { changes: ValueChange[]; blocked?: string[] }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   return <dl className="divide-y text-sm [overflow-wrap:anywhere]">
-    {changes.map(({ column, field_type, before, after }) => {
-      const display = (value: string | null) => value == null || value === ""
-        ? tr("record-lookup-unset") : formatFieldValue(value, field_type.split("(")[0]);
+    {changes.map(({ column, field_type, before, after, retained_manual }) => {
       const negative = blocked.includes(column);
       return <div key={column} className="grid gap-1 py-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <dt>{column}</dt>
         <dd className="whitespace-pre-wrap tabular-nums">
-          <span className="text-muted-foreground">{display(before)} → </span>
-          <strong className={negative ? "text-destructive" : "font-medium"}>{display(after)}</strong>
+          <span className="text-muted-foreground">{display(before, field_type)} → </span>
+          <strong className={negative ? "text-destructive" : "font-medium"}>{display(after, field_type)}</strong>
+          {retained_manual && <div className="font-medium">{tr("copied-fields-manual")} · {display(retained_manual, field_type)}</div>}
           {negative && <span className="ml-2 text-destructive">{tr("correction-negative")}</span>}
         </dd>
       </div>;

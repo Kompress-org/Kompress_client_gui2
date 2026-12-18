@@ -1,3 +1,4 @@
+import { displayRecordCell as display } from "../lib/displayRecordCell";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { translate as tr, translateError } from "@/i18n";
@@ -8,7 +9,7 @@ import { movementDelta, type DuplicateMovement } from "@/records/lib/recordDupli
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
-import { formatFieldValue, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
+import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -18,10 +19,6 @@ function effects(movements: DuplicateMovement[]) {
   return movements.map(({ column, value }) =>
     column + " " + ("Money" in value || "Decimal" in value ? movementDelta(value) : tr("record-lookup-unset")),
   ).join(" · ");
-}
-
-function display(value: string | null, type: string) {
-  return value == null ? tr("record-lookup-unset") : value === "" ? '""' : formatFieldValue(value, type);
 }
 
 export function LedgerCorrectionDialog({ profile, table, id, onBusy, onClose, onChange }: {
@@ -137,7 +134,7 @@ export function LedgerCorrectionDialog({ profile, table, id, onBusy, onClose, on
               <div key={JSON.stringify([balance.id, balance.column])}
                 className={"flex flex-wrap justify-between gap-2 border-b pb-2 " + (balance.blocked ? "font-medium text-destructive" : "")}>
                 <span>#{balance.id} · {balance.column}</span>
-                <span className="tabular-nums">{balance.before ?? "—"} → {balance.after ?? "—"}
+                <span className="tabular-nums">{display(balance.before, "numeric")} → {display(balance.after, "numeric")}
                   {balance.blocked && " · " + tr("correction-negative")}</span>
               </div>)}
             {preview.rows.map(row => {

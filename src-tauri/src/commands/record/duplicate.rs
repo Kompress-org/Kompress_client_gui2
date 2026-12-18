@@ -27,7 +27,7 @@ pub(super) fn movement_json(movement: wire::DuplicateMovement) -> Value {
         "table_name": movement.table_name,
         "column": movement.column,
         "target_id": movement.target_id.map(|id| id.to_string()),
-        "value": movement.value.and_then(|cell| cell.kind),
+        "value": super::cell_json(movement.value.as_ref()),
         "effective_on": movement.effective_on,
     })
 }
@@ -36,8 +36,9 @@ pub(super) fn value_change_json(change: wire::DuplicateValueChange) -> Value {
     json!({
         "column": change.column,
         "field_type": change.field_type,
-        "before": change.before,
-        "after": change.after,
+        "before": super::cell_json(change.before.as_ref()),
+        "after": super::cell_json(change.after.as_ref()),
+        "retained_manual": super::cell_json(change.retained_manual.as_ref()),
     })
 }
 
@@ -129,7 +130,10 @@ mod tests {
                 changes: vec![wire::DuplicateValueChange {
                     column: "price".to_owned(),
                     before: None,
-                    after: Some("12.50".to_owned()),
+                    after: Some(common::proto::kompress::common::CellValue {
+                        kind: Some(common::proto::kompress::common::cell_value::Kind::Decimal("12.50".into())),
+                    }),
+                    retained_manual: None,
                     field_type: "decimal".to_owned(),
                 }],
             }],

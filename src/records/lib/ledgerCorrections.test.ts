@@ -18,7 +18,7 @@ test("a receipt never selects sales implicitly and the same row ID may exist in 
 });
 
 test("a confirmed review requires a token and honors each column's negative balance rule", () => {
-  const entry = { id: "1", column: "stock", before: "70", after: "-30", blocked: true };
+  const entry = { id: "1", column: "stock", before: { Integer: "70" }, after: { Integer: "-30" }, blocked: true };
   const preview = { preview_token: "review", balances: [entry], rows: [] };
   assert.equal(canConfirmCorrection(preview), false);
   const allowed = { ...preview, balances: [{ ...entry, blocked: false }] };

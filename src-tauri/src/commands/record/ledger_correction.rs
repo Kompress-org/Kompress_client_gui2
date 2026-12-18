@@ -1,7 +1,6 @@
 use super::duplicate::{changes_json, movement_json};
 use super::{AppState, State, actions::connection, parse_record_id};
 use crate::commands::command_error;
-use common::proto::kompress::common::{CellValue, cell_value::Kind};
 use common::proto::kompress::tables_data::{self as wire, tables_data_client::TablesDataClient};
 use kompress_app::transport::authenticated_request;
 use serde_json::{Value, json};
@@ -67,15 +66,6 @@ pub async fn ledger_sources(
     }))
 }
 
-fn balance(cell: Option<CellValue>) -> Option<String> {
-    match cell?.kind? {
-        Kind::Integer(value) => Some(value.to_string()),
-        Kind::Decimal(value) => Some(value),
-        Kind::Money(value) => Some(format!("{} {}", value.amount, value.currency)),
-        _ => None,
-    }
-}
-
 #[tauri::command]
 pub async fn ledger_correction(
     state: State<'_, AppState>, profile: String, table: String, id: String, destination: String,
@@ -102,8 +92,8 @@ pub async fn ledger_correction(
         "balances": result.balances.into_iter().map(|entry| json!({
             "id": entry.id.to_string(),
             "column": entry.column,
-            "before": balance(entry.before),
-            "after": balance(entry.after),
+            "before": super::cell_json(entry.before.as_ref()),
+            "after": super::cell_json(entry.after.as_ref()),
             "blocked": entry.blocked,
         })).collect::<Vec<_>>(),
     }))
@@ -122,6 +112,8 @@ mod tests {
         assert_eq!(json["id"], i64::MAX.to_string());
         let parsed: Selection = serde_json::from_value(json).unwrap();
         assert_eq!(wire::LedgerMove::try_from(parsed).unwrap(), selection);
-        assert_eq!(balance(Some(CellValue { kind: Some(Kind::Integer(i64::MAX)) })), Some(i64::MAX.to_string()));
+        use common::proto::kompress::common::{CellValue, cell_value::Kind};
+        let balance = CellValue { kind: Some(Kind::Integer(i64::MAX)) };
+        assert_eq!(super::super::cell_json(Some(&balance))["Integer"], i64::MAX.to_string());
     }
 }

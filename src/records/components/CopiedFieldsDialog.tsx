@@ -1,3 +1,4 @@
+import { displayRecordCell as display } from "../lib/displayRecordCell";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { translate as tr, translateError } from "@/i18n";
@@ -5,16 +6,12 @@ import { canApplyCopiedFields, chooseCopiedField, type CopiedChoice, type Copied
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
-import { formatFieldValue, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
+import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { useWorkspace } from "@/workspace/store";
 import { LedgerChanges, ValueChanges } from "./LedgerChanges";
-
-function display(value: string | null, type: string) {
-  return value == null ? tr("record-lookup-unset") : value === "" ? '""' : formatFieldValue(value, type);
-}
 
 function sourceVersion(version: string, entry: string | null) {
   return [tr("dynamic-v-version", { version }), entry && tr("copied-fields-movement", { id: entry })].filter(Boolean).join(" · ");

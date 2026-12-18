@@ -1,3 +1,4 @@
+import type { RecordCell } from "./recordCell.ts";
 import type { DuplicateMovement, DuplicatePreview } from "./recordDuplicate.ts";
 
 export type LedgerSelection = { table_name: string; id: string; link_column: string; expected_revision: string };
@@ -5,7 +6,7 @@ export type Posting = { source: LedgerSelection; movements: DuplicateMovement[] 
 export type Correction = {
   preview_token: string;
   rows: DuplicatePreview["rows"];
-  balances: { id: string; column: string; before: string | null; after: string | null; blocked: boolean }[];
+  balances: { id: string; column: string; before: RecordCell | null; after: RecordCell | null; blocked: boolean }[];
 };
 
 export const correctionLimit = 100;

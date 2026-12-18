@@ -42,10 +42,10 @@ fn field_json(field: wire::CopiedField) -> Value {
         "latest_version": field.latest_version.to_string(),
         "source_entry_id": field.source_entry_id.map(|id| id.to_string()),
         "latest_entry_id": field.latest_entry_id.map(|id| id.to_string()),
-        "copied": field.copied,
-        "manual": field.manual,
-        "latest": field.latest,
-        "after": field.after,
+        "copied": super::cell_json(field.copied.as_ref()),
+        "manual": super::cell_json(field.manual.as_ref()),
+        "latest": super::cell_json(field.latest.as_ref()),
+        "after": super::cell_json(field.after.as_ref()),
     })
 }
 
@@ -96,7 +96,9 @@ mod tests {
             latest_version: i64::MAX,
             source_entry_id: Some(i64::MAX - 2),
             latest_entry_id: Some(i64::MAX - 1),
-            manual: Some(String::new()),
+            manual: Some(common::proto::kompress::common::CellValue {
+                kind: Some(common::proto::kompress::common::cell_value::Kind::Text(String::new())),
+            }),
             ..Default::default()
         });
         assert_eq!(result["source_id"], i64::MAX.to_string());
@@ -104,7 +106,7 @@ mod tests {
         assert_eq!(result["latest_version"], i64::MAX.to_string());
         assert_eq!(result["source_entry_id"], (i64::MAX - 2).to_string());
         assert_eq!(result["latest_entry_id"], (i64::MAX - 1).to_string());
-        assert_eq!(result["manual"], "");
+        assert_eq!(result["manual"]["Text"], "");
         assert!(result["copied"].is_null());
     }
 }
