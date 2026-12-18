@@ -1,4 +1,19 @@
 import type { RecordCell, RecordFieldKind } from "../lib/recordCell.ts";
+import type { RowRevision } from "../lib/rowRevision.ts";
+import type { TimelineField } from "./timelineFields.ts";
+
+export type KeepCurrent = {
+  tableId: string; rowId: string; version: string; rowRevision: RowRevision; schemaRevision: RowRevision; columnId: string;
+};
+
+export type RestoreConflict = {
+  keep: KeepCurrent;
+  resolved: boolean;
+  saved: TimelineField;
+} & (
+  | { kind: "removed"; current: null }
+  | { kind: "definition_changed" | "currency_changed"; current: TimelineField }
+);
 
 export type RestoreCopy = {
   id: string; version: string; entry: string | null; overridden: boolean; underlying: RecordCell | null;
@@ -11,16 +26,29 @@ export type RestoreChange = {
 
 type RestoreItem = {
   table: string; id: string; version: string; changes: RestoreChange[];
-  incompatibleColumns: string[];
+  conflicts: RestoreConflict[];
   issue: "missing" | "moved" | "extra" | "restricted" | "unavailable" | "ledger" | "incompatible" | null;
 };
 
 export type RestorePreview = {
-  previewToken: string; changes: RestoreChange[]; items: RestoreItem[];
+  previewToken: string; changes: RestoreChange[]; conflicts: RestoreConflict[]; items: RestoreItem[];
 };
+
+export function restoreConflicts(preview: RestorePreview) {
+  return [...preview.conflicts, ...preview.items.flatMap(item => item.conflicts)];
+}
+
+// Always submit in the preview's order, even when the user selected items in
+// reverse. Match the exact choice objects from this preview, never field names.
+export function restoreDecisions(preview: RestorePreview, selected: ReadonlySet<KeepCurrent>) {
+  return restoreConflicts(preview)
+    .filter(conflict => conflict.resolved || selected.has(conflict.keep))
+    .map(conflict => conflict.keep);
+}
 
 export function canRestore(preview: RestorePreview | undefined, includeOwned: boolean) {
   if (!preview?.previewToken || (!includeOwned && preview.items.length)) return false;
   if (preview.items.some(item => item.issue !== null)) return false;
+  if (restoreConflicts(preview).some(conflict => !conflict.resolved)) return false;
   return preview.changes.length > 0 || preview.items.some(item => item.changes.length > 0);
 }

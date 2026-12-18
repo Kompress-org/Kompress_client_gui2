@@ -13,7 +13,10 @@ import type { RecordPoint } from "./timelineFields";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { useWorkspace } from "@/workspace/store";
 import { hasRecordDraft } from "@/records/lib/rowKey";
-import { canRestore, type RestoreChange, type RestoreCopy, type RestorePreview } from "./restoreReview";
+import {
+  canRestore, restoreConflicts, restoreDecisions,
+  type KeepCurrent, type RestoreChange, type RestoreConflict, type RestoreCopy, type RestorePreview,
+} from "./restoreReview";
 
 function RestoreValue({ value, type, copy }: { value: RecordCell | null; type: RecordFieldKind; copy: RestoreCopy | null }) {
   const display = (amount: RecordCell | null) => displayRecordCell(amount, type);
@@ -26,6 +29,41 @@ function RestoreValue({ value, type, copy }: { value: RecordCell | null; type: R
       {copy.entry && <div>{tr("copied-fields-movement", { id: copy.entry })}</div>}
     </div>}
   </>;
+}
+
+function Conflicts({ conflicts, selected, busy, onSelect }: {
+  conflicts: RestoreConflict[]; selected: ReadonlySet<KeepCurrent>; busy: boolean;
+  onSelect: (choice: KeepCurrent, checked: boolean) => void;
+}) {
+  useSyncExternalStore(subscribeDateOrder, getDateOrder);
+  if (!conflicts.length) return null;
+  return <div className="space-y-2">
+    {conflicts.map(({ keep, saved, current, kind, resolved }) => (
+      <div key={keep.columnId} className="space-y-2 rounded-md border bg-muted/40 p-3 text-sm [overflow-wrap:anywhere]">
+        <p className="font-medium">
+          {saved.name}
+          {current && saved.name !== current.name && <> · {tr("row-history-now")} {current.name}</>}
+        </p>
+        <p>{kind === "removed" ? tr("row-history-removed")
+          : kind === "currency_changed" ? tr("row-history-currency-changed") : tr("row-history-definition-changed")}</p>
+        <div className="grid grid-cols-2 gap-3 whitespace-pre-wrap">
+          <div>
+            <div className="text-xs text-muted-foreground">{tr("row-history-saved-value")}</div>
+            {displayRecordCell(saved.value, saved.fieldType)}
+          </div>
+          {current && <div>
+            <div className="text-xs text-muted-foreground">{tr("row-history-current")}</div>
+            {displayRecordCell(current.value, current.fieldType)}
+          </div>}
+        </div>
+        <label className="flex items-center gap-2 font-medium">
+          <Checkbox checked={resolved || selected.has(keep)} disabled={busy || resolved}
+            onCheckedChange={checked => onSelect(keep, checked === true)} />
+          {kind === "removed" ? tr("row-history-skip-removed") : tr("row-history-keep-current")}
+        </label>
+      </div>
+    ))}
+  </div>;
 }
 
 function Changes({ changes }: { changes: RestoreChange[] }) {
@@ -63,18 +101,33 @@ export function RestoreVersion({ profile, point, disabled, onRestored }: {
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<RestorePreview>();
   const [includeOwned, setIncludeOwned] = useState(false);
+  const [selected, setSelected] = useState<Set<KeepCurrent>>(new Set());
+  const conflicts = preview ? restoreConflicts(preview) : [];
+  const unresolved = conflicts.some(conflict => !conflict.resolved);
+  const decisions = preview ? restoreDecisions(preview, selected) : [];
+  const hasBlocker = preview?.items.some(item => item.issue !== null && item.issue !== "incompatible");
   const buffers = useWorkspace(state => state.recordBuffers);
   const draft = preview?.items.find(item => hasRecordDraft(buffers, profile, item.table, item.id));
   const [error, setError] = useState("");
 
-  async function review(withItems: boolean) {
+  function select(choice: KeepCurrent, checked: boolean) {
+    setSelected(previous => {
+      const next = new Set(previous);
+      if (checked) next.add(choice);
+      else next.delete(choice);
+      return next;
+    });
+  }
+
+  async function review(withItems: boolean, keepCurrent: KeepCurrent[] = []) {
     setIncludeOwned(withItems);
     setOpen(true);
     setBusy(true);
     setError("");
     setPreview(undefined);
+    setSelected(new Set());
     try {
-      setPreview(await invoke<RestorePreview>("preview_row_restore", { profile, ...point, includeOwned: withItems }));
+      setPreview(await invoke<RestorePreview>("preview_row_restore", { profile, ...point, includeOwned: withItems, keepCurrent }));
     } catch (reason) {
       setError(translateError(reason));
     } finally {
@@ -87,7 +140,9 @@ export function RestoreVersion({ profile, point, disabled, onRestored }: {
     if (preview.items.some(item => hasRecordDraft(useWorkspace.getState().recordBuffers, profile, item.table, item.id))) return;
     setBusy(true);
     try {
-      await invoke("restore_row_version", { profile, ...point, includeOwned, previewToken: preview.previewToken });
+      await invoke("restore_row_version", {
+        profile, ...point, includeOwned, keepCurrent: decisions, previewToken: preview.previewToken,
+      });
     } catch (reason) {
       setError(translateError(reason));
       setPreview(undefined);
@@ -119,7 +174,9 @@ export function RestoreVersion({ profile, point, disabled, onRestored }: {
           {error && <ErrorAlert>{error}</ErrorAlert>}
           {busy && !preview && <p className="text-sm text-muted-foreground">{tr("common-loading")}</p>}
           {preview && <div className="max-h-[50dvh] space-y-3 overflow-y-auto">
-            <Changes changes={preview.changes} />
+            {unresolved && <p className="text-sm font-medium">{tr("row-history-resolve-fields")}</p>}
+            <Conflicts conflicts={preview.conflicts} selected={selected} busy={busy} onSelect={select} />
+            {!preview.conflicts.some(conflict => !conflict.resolved) && <Changes changes={preview.changes} />}
             {includeOwned && !preview.items.length && <p className="text-sm">{tr("row-history-no-items")}</p>}
             {preview.items.map(item => (
               <section key={JSON.stringify([item.table, item.id])} className="space-y-2 rounded-md border p-3">
@@ -127,19 +184,21 @@ export function RestoreVersion({ profile, point, disabled, onRestored }: {
                   {item.table} #{item.id}
                   {item.version !== "0" && <> · {tr("dynamic-v-version", { version: item.version })}</>}
                 </h4>
-                {item.issue ? <ErrorAlert>
-                  {tr(`row-history-item-${item.issue}`)}
-                  {item.issue === "incompatible" && <ul className="list-disc pl-5">
-                    {item.incompatibleColumns.map(column => <li key={column}>{column}</li>)}
-                  </ul>}
-                </ErrorAlert>
-                  : <Changes changes={item.changes} />}
+                <Conflicts conflicts={item.conflicts} selected={selected} busy={busy} onSelect={select} />
+                {item.issue && item.issue !== "incompatible" && <ErrorAlert>{tr(`row-history-item-${item.issue}`)}</ErrorAlert>}
+                {!item.issue && <Changes changes={item.changes} />}
               </section>
             ))}
           </div>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>{tr("common-cancel")}</Button>
             {error && <Button type="button" disabled={busy || disabled} onClick={() => review(includeOwned)}>{tr("common-refresh")}</Button>}
+            {unresolved && !hasBlocker && (
+              <Button type="button" disabled={busy || disabled || decisions.length !== conflicts.length}
+                onClick={() => review(includeOwned, decisions)}>
+                {tr("row-history-review-changes")}
+              </Button>
+            )}
             {canRestore(preview, includeOwned) && (
               <Button type="button" disabled={busy || disabled || !!draft} onClick={restore}>
                 {busy ? tr("common-loading") : tr("row-history-confirm")}
