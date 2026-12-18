@@ -18,10 +18,15 @@ import {
   type KeepCurrent, type RestoreChange, type RestoreConflict, type RestoreCopy, type RestorePreview,
 } from "./restoreReview";
 
-function RestoreValue({ value, type, copy }: { value: RecordCell | null; type: RecordFieldKind; copy: RestoreCopy | null }) {
+function RestoreValue({ value, type, copy, manual }: {
+  value: RecordCell | null; type: RecordFieldKind; copy: RestoreCopy | null; manual: boolean | null;
+}) {
   const display = (amount: RecordCell | null) => displayRecordCell(amount, type);
   return <>
     {display(value)}
+    {manual != null && <div className="pt-1 text-xs text-muted-foreground">
+      {tr(manual ? "copied-fields-manual" : "record-calculated")}
+    </div>}
     {copy && <div className="space-y-0.5 pt-1 text-xs text-muted-foreground">
       {copy.overridden && <div>{tr("copied-fields-manual")}</div>}
       {copy.overridden && <div>{tr("copied-fields-saved-copy")} · {display(copy.underlying)}</div>}
@@ -79,14 +84,14 @@ function Changes({ changes }: { changes: RestoreChange[] }) {
         </tr>
       </thead>
       <tbody>
-        {changes.map(({ column, fieldType, before, after, sourceChanged, copyBefore, copyAfter }) => (
+        {changes.map(({ column, fieldType, before, after, sourceChanged, copyBefore, copyAfter, manualBefore, manualAfter }) => (
           <tr key={column} className="border-b align-top">
             <th scope="row" className="p-2 font-medium">
               {column}
               {sourceChanged && <span className="block text-xs text-muted-foreground">{tr("row-history-source-changed")}</span>}
             </th>
-            <td className="whitespace-pre-wrap p-2 text-muted-foreground"><RestoreValue value={before} type={fieldType} copy={copyBefore} /></td>
-            <td className="whitespace-pre-wrap p-2"><RestoreValue value={after} type={fieldType} copy={copyAfter} /></td>
+            <td className="whitespace-pre-wrap p-2 text-muted-foreground"><RestoreValue value={before} type={fieldType} copy={copyBefore} manual={manualBefore} /></td>
+            <td className="whitespace-pre-wrap p-2"><RestoreValue value={after} type={fieldType} copy={copyAfter} manual={manualAfter} /></td>
           </tr>
         ))}
       </tbody>

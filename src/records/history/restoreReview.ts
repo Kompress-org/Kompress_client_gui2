@@ -21,6 +21,7 @@ export type RestoreCopy = {
 
 export type RestoreChange = {
   copyBefore: RestoreCopy | null; copyAfter: RestoreCopy | null;
+  manualBefore: boolean | null; manualAfter: boolean | null;
   column: string; fieldType: RecordFieldKind; before: RecordCell | null; after: RecordCell | null; sourceChanged: boolean;
 };
 

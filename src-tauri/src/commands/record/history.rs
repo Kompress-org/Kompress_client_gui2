@@ -61,6 +61,7 @@ fn restore_changes(changes: &[wire::RowRestoreChange]) -> Result<Vec<Value>, Str
         "column": item.column, "fieldType": super::field_kind(item.field_type)?,
         "before": super::cell_json(item.before.as_ref()), "after": super::cell_json(item.after.as_ref()),
         "sourceChanged": item.source_changed,
+        "manualBefore": item.manual_before, "manualAfter": item.manual_after,
         "copyBefore": item.copy_before.as_ref().map(copy_details),
         "copyAfter": item.copy_after.as_ref().map(copy_details),
     }))).collect()

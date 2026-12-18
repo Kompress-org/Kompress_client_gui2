@@ -7,7 +7,7 @@ import {
 const copy = { id: "4", version: "2", entry: null, overridden: true, underlying: { Decimal: "200" } };
 const change: RestoreChange = {
   column: "Cost", fieldType: "decimal", before: { Decimal: "130" }, after: { Decimal: "130" }, sourceChanged: true,
-  copyBefore: copy, copyAfter: { ...copy, version: "1", underlying: { Decimal: "150" } },
+  manualBefore: null, manualAfter: null, copyBefore: copy, copyAfter: { ...copy, version: "1", underlying: { Decimal: "150" } },
 };
 const preview: RestorePreview = {
   previewToken: "review", changes: [], conflicts: [],
