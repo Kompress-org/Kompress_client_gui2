@@ -55,6 +55,7 @@ fn duplicate_response(response: wire::RecordDuplicateResponse) -> Value {
     let rows = changes_json(response.rows);
     json!({
         "preview_token": response.preview_token,
+        "can_refresh_copied": response.can_refresh_copied,
         "rows": rows,
         "omitted": response.omitted.into_iter().map(|group| json!({
             "table_name": group.table_name,
@@ -111,6 +112,7 @@ mod tests {
     fn preview_and_insert_ids_survive_javascript_round_trip() {
         let response = duplicate_response(wire::RecordDuplicateResponse {
             new_id: i64::MAX,
+            can_refresh_copied: true,
             preview_token: "tree".to_owned(),
             omitted: vec![wire::DuplicateOmission { table_name: "receipts".into(), count: 2 }],
             rows: vec![wire::DuplicateSourceRow {

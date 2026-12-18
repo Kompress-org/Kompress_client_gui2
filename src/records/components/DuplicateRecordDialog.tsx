@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { translate as tr } from "@/i18n";
-import { RecordValueComparison } from "@/records/components/RecordModals";
+import { UnderlyingCopies, ValueChanges } from "./LedgerChanges";
 import {
   duplicateCounts, initialDuplicateOptions, movementDelta, type DuplicateMovement, type DuplicateOptions, type DuplicatePreview,
 } from "@/records/lib/recordDuplicate";
@@ -22,11 +22,6 @@ function movementText({ value, effective_on }: DuplicateMovement) {
   return movementDelta(value);
 }
 
-function display(value: string | null, type: string) {
-  if (value === null) return tr("record-lookup-unset");
-  return value === "" ? '""' : formatFieldValue(value, type.split("(")[0]);
-}
-
 function DuplicateRecordDialog({ profile, initial, load, choose }: {
   profile: string; initial: DuplicatePreview; load: LoadPreview; choose: (choice: Choice) => void;
 }) {
@@ -37,7 +32,7 @@ function DuplicateRecordDialog({ profile, initial, load, choose }: {
   const { preview, options } = review;
   const buffers = useWorkspace(state => state.recordBuffers);
   const draft = preview.rows.find(row => hasRecordDraft(buffers, profile, row.table_name, row.id));
-  const changed = preview.rows.filter(row => row.changes.length);
+  const changed = preview.rows.filter(row => row.changes.length || row.underlying_copies?.length);
   const counts = duplicateCounts(preview);
   const posting = preview.rows.filter(row => row.movements.length);
   const movementCount = posting.reduce((sum, row) => sum + row.movements.length, 0);
@@ -94,20 +89,21 @@ function DuplicateRecordDialog({ profile, initial, load, choose }: {
         {draft && <FeedbackAlert tone="warning">
           {tr("record-lookup-draft", { table: draft.table_name, id: draft.id })}
         </FeedbackAlert>}
-        {(changed.length > 0 || options.refresh_copied) && <section className="space-y-2">
+        {(preview.can_refresh_copied || options.refresh_copied) && <section className="space-y-2">
           <label className="flex cursor-pointer items-start gap-2 font-medium">
             <Checkbox className="mt-0.5" disabled={!!pending} checked={(pending ?? options).refresh_copied}
               onCheckedChange={checked => update({ ...options, refresh_copied: checked === true })} />
             {tr("record-duplicate-current")}
           </label>
-          {!options.refresh_copied && <p className="text-muted-foreground">{tr("record-duplicate-original")}</p>}
         </section>}
+        {(changed.length > 0 || preview.can_refresh_copied) && <p className="text-muted-foreground">
+          {tr("record-duplicate-original")}
+        </p>}
         {changed.map(row => (
           <section key={JSON.stringify([row.table_name, row.id])} className="min-w-0 rounded-md border p-3">
             <h3 className="mb-1 font-medium [overflow-wrap:anywhere]">{row.table_name} #{row.id}</h3>
-            <RecordValueComparison values={row.changes.map(change => ({
-              column: change.column, saved: display(change.before, change.field_type), latest: display(change.after, change.field_type),
-            }))} />
+            <ValueChanges changes={row.changes} />
+            <UnderlyingCopies changes={row.underlying_copies} />
           </section>
         ))}
         {failure && <FeedbackAlert tone="error">

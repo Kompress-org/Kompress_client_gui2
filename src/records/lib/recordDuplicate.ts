@@ -13,6 +13,7 @@ export type DuplicateMovement = {
 };
 
 export type DuplicatePreview = {
+  can_refresh_copied?: boolean;
   preview_token: string;
   omitted: Array<{ table_name: string; count: number }>;
   rows: Array<{
