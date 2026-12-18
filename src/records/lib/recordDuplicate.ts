@@ -115,6 +115,8 @@ export function isDuplicableField(source: FormStateShape, index: number): boolea
 export function duplicateInputs(form: FormStateShape, data: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(form.fields.flatMap((field, index) => {
     if (!Object.hasOwn(data, field.dataKey)) return [];
+    // copiedOverrideWrites includes only deliberate replacements and resets.
+    if (field.linkedValue?.overridable) return [[field.dataKey, data[field.dataKey]]];
     if (!field.sourcedCurrency && !isDuplicableField(form, index)) return [];
     // Inherit the original typed cell on the server when the user kept the override.
     const manual = form.duplicateSource?.inheritedScriptOverrides;
@@ -166,8 +168,16 @@ export function duplicateRecordForm(source: FormStateShape, includeOwned = true)
   const scriptOverrides: NonNullable<FormStateShape["scriptOverrides"]> = {};
 
   for (let index = 0; index < source.fields.length; index += 1) {
-    if (!isDuplicableField(source, index)) continue;
     const field = source.fields[index];
+    if (includeOwned && field.linkedValue?.overridable) {
+      const manual = source.scriptOverrides?.[field.dataKey];
+      if (manual && !manual.preserved) {
+        values[index] = baselineValues[index] = source.values[index] ?? "";
+        scriptOverrides[field.dataKey] = { ...manual };
+      }
+      continue;
+    }
+    if (!isDuplicableField(source, index)) continue;
     if (includeOwned && field.columnInfo?.unique) continue;
     const raw = source.values[index] ?? "";
     values[index] = raw;

@@ -5922,7 +5922,6 @@ record-duplicate-original = Ručne zadané ceny zostanú v platnosti. Náhľad z
 record-duplicate-current = Použiť aktuálne hodnoty pre všetky kopírované polia
 record-duplicate-confirm = Vytvoriť duplikát
 record-duplicate-pricing = Tento záznam vyžaduje samostatné nastavenie cien. Ak chcete vybrať ceny, vytvorte nový záznam.
-record-duplicate-override = Pred kopírovaním zrušte ručné zmeny odvodených hodnôt. Po uložení ich môžete upraviť v novom zázname.
 
 row-ledger-movements = Pohyby v tomto okamihu
 row-ledger-empty = Zatiaľ bez pohybov

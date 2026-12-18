@@ -5900,7 +5900,6 @@ record-duplicate-original = Manual prices stay in effect. The preview shows any 
 record-duplicate-current = Use current values for all copied fields
 record-duplicate-confirm = Create duplicate
 record-duplicate-pricing = This record requires a separate pricing step. Create a new record to choose prices.
-record-duplicate-override = Reset manual overrides before copying. You can edit them on the new record after saving.
 
 row-ledger-movements = Ledger movements at this point
 row-ledger-empty = No movements yet

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
-import { markScriptOverride, resetScriptOverride } from "./computedScripts.ts";
+import { copiedOverrideWrites, markScriptOverride, resetScriptOverride } from "./computedScripts.ts";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
 import { duplicateCounts, duplicateInputs, duplicateRecordForm, duplicateRequestSource, initialDuplicateOptions, movementDelta } from "./recordDuplicate.ts";
 
@@ -155,6 +155,23 @@ test("preview and confirmation use edited inputs and leave derived values to the
     number: "A002", buyer: "8", name: "Original", balance: "10", total: "15", id: "42",
   }), { number: "A002", buyer: "8" });
   assert.equal(source.values[0], "A001");
+});
+
+test("a copied batch inherits the manual value until explicitly replaced or reset", () => {
+  const source = makeForm([field({ dataKey: "Sarza",
+    linkedValue: { linkColumn: "Karta", sourceColumn: "Sarza", overridable: true },
+  })], ["negotiated"]);
+  source.scriptOverrides = { Sarza: { savedCopy: "original", expected: "original", actual: "negotiated" } };
+  const draft = duplicateRecordForm(source);
+  const inputs = () => duplicateInputs(draft, copiedOverrideWrites(draft));
+  assert.equal(draft.values[0], "negotiated");
+  assert.deepEqual(inputs(), {});
+  draft.values[0] = "replacement";
+  markScriptOverride(draft, 0, []);
+  assert.deepEqual(inputs(), { Sarza: "replacement" });
+  resetScriptOverride(draft, 0);
+  assert.deepEqual(inputs(), { Sarza: "" });
+  assert.equal(source.values[0], "negotiated");
 });
 
 test("duplicate keeps a fresh manual script edit before preview, including an explicit empty input", () => {

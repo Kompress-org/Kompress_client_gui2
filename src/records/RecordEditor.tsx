@@ -2270,10 +2270,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
             showSaveError(tr("record-duplicate-pricing"));
             return;
           }
-          if (form.fields.some(field => field.linkedValue?.overridable && Object.hasOwn(data, field.dataKey))) {
-            showSaveError(tr("record-duplicate-override"));
-            return;
-          }
           const inputs = duplicateInputs(form, data);
           const source = duplicateRequestSource(form.duplicateSource, form);
           const choice = await duplicateReview.review(options => recordsApi.previewDuplicate(profile, table, source, inputs, options));

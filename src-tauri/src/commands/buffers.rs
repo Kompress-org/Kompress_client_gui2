@@ -77,6 +77,8 @@ pub struct ScriptOverrideEntry {
     preserved: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     live_expected: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    saved_copy: Option<String>,
 }
 
 /// The unsaved edits of one row, by column name, as React's form holds them.

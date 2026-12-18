@@ -5599,7 +5599,6 @@ record-duplicate-original = A kézzel megadott árak érvényben maradnak. Az el
 record-duplicate-current = Az aktuális értékek használata az összes másolt mezőhöz
 record-duplicate-confirm = Másolat létrehozása
 record-duplicate-pricing = Ez a rekord külön árazást igényel. Az árak kiválasztásához hozzon létre új rekordot.
-record-duplicate-override = Másolás előtt állítsa vissza a kézi felülírásokat. Mentés után az új rekordon módosíthatja őket.
 
 row-ledger-movements = Mozgások ebben az időpontban
 row-ledger-empty = Még nincs mozgás
