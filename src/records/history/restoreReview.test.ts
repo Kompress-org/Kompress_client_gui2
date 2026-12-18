@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  canRestore, restoreDecisions, type RestoreChange, type RestoreConflict, type RestorePreview,
+  canRestore, itemDecisions, restoreDecisions, type RestoreChange, type RestoreConflict, type RestorePreview,
 } from "./restoreReview.ts";
 
 const copy = { id: "4", version: "2", entry: null, overridden: true, underlying: { Decimal: "200" } };
@@ -11,7 +11,8 @@ const change: RestoreChange = {
 };
 const preview: RestorePreview = {
   previewToken: "review", changes: [], conflicts: [],
-  items: [{ table: "Items", id: "9223372036854775807", version: "2", issue: null, conflicts: [], changes: [change] }],
+  items: [{ decisionKey: "", choices: [], selected: null, originalOwner: null, currentOwner: null,
+    table: "Items", id: "9223372036854775807", version: "2", issue: null, conflicts: [], changes: [change] }],
 };
 
 test("a child-only change, including a change of source at the same price, needs explicit selection", () => {
@@ -27,6 +28,21 @@ test("incomplete or blocked preview cannot restore any part of the selection", (
   for (const issue of ["missing", "extra", "moved", "restricted", "ledger", "unavailable", "incompatible"] as const) {
     assert.equal(canRestore({ ...preview, changes: [change], items: [{ ...preview.items[0], issue }] }, true), false);
   }
+});
+
+test("membership changes only apply after the server returns the exact reviewed decision", () => {
+  const item = { ...preview.items[0], issue: "extra" as const, decisionKey: "before", choices: ["keep", "delete_extra"] as const };
+  const pending: RestorePreview = { ...preview, items: [{ ...item, choices: [...item.choices] }] };
+  assert.deepEqual(itemDecisions(pending, new Map([["before", "move_back"]])), []);
+  assert.deepEqual(itemDecisions(pending, new Map([["another", "delete_extra"]])), []);
+  const selected = new Map([["before", "delete_extra" as const]]);
+  assert.deepEqual(itemDecisions(pending, selected), [{ key: "before", action: "delete_extra" }]);
+  assert.equal(canRestore(pending, true), false);
+  const review: RestorePreview = { ...pending, items: [{ ...pending.items[0], selected: "delete_extra" }] };
+  assert.equal(canRestore(review, true), true);
+  assert.equal(canRestore({ ...review, previewToken: "" }, true), false);
+  assert.equal(canRestore(review, false), false);
+  assert.deepEqual(itemDecisions(review, new Map()), itemDecisions(pending, selected));
 });
 
 const removed: RestoreConflict = {

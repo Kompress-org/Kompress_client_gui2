@@ -25,7 +25,12 @@ export type RestoreChange = {
   column: string; fieldType: RecordFieldKind; before: RecordCell | null; after: RecordCell | null; sourceChanged: boolean;
 };
 
-type RestoreItem = {
+export type RestoreAction = "keep" | "recreate" | "move_back" | "delete_extra";
+export type ItemDecision = { key: string; action: RestoreAction };
+
+export type RestoreItem = {
+  decisionKey: string; choices: RestoreAction[]; selected: RestoreAction | null;
+  originalOwner: string | null; currentOwner: string | null;
   table: string; id: string; version: string; changes: RestoreChange[];
   conflicts: RestoreConflict[];
   issue: "missing" | "moved" | "extra" | "restricted" | "unavailable" | "ledger" | "incompatible" | null;
@@ -47,9 +52,19 @@ export function restoreDecisions(preview: RestorePreview, selected: ReadonlySet<
     .map(conflict => conflict.keep);
 }
 
+export function itemDecisions(preview: RestorePreview, selected: ReadonlyMap<string, RestoreAction>): ItemDecision[] {
+  return preview.items.flatMap(item => {
+    const action = item.selected ?? selected.get(item.decisionKey);
+    return action && item.decisionKey && item.choices.includes(action)
+      ? [{ key: item.decisionKey, action }] : [];
+  });
+}
+
 export function canRestore(preview: RestorePreview | undefined, includeOwned: boolean) {
   if (!preview?.previewToken || (!includeOwned && preview.items.length)) return false;
-  if (preview.items.some(item => item.issue !== null)) return false;
+  if (preview.items.some(item => item.issue !== null
+    && (!item.selected || !item.decisionKey || !item.choices.includes(item.selected)))) return false;
   if (restoreConflicts(preview).some(conflict => !conflict.resolved)) return false;
-  return preview.changes.length > 0 || preview.items.some(item => item.changes.length > 0);
+  return preview.changes.length > 0 || preview.items.some(item =>
+    item.changes.length > 0 || (item.selected !== null && item.selected !== "keep"));
 }

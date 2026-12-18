@@ -119,9 +119,15 @@ fn restore_conflicts(conflicts: &[wire::RowRestoreConflict]) -> Result<Vec<Value
     }).collect()
 }
 
+#[derive(serde::Deserialize)]
+pub struct ItemDecision {
+    key: String,
+    action: wire::RowRestoreAction,
+}
+
 async fn restore(
     state: &AppState, profile: String, table: String, id: String, version: String,
-    include_owned: bool, keep_current: Vec<KeepCurrent>, confirmation: Option<String>,
+    include_owned: bool, keep_current: Vec<KeepCurrent>, item_decisions: Vec<ItemDecision>, confirmation: Option<String>,
 ) -> Result<Value, String> {
     let client = connection(state)?;
     let preview = confirmation.is_none();
@@ -129,6 +135,9 @@ async fn restore(
         profile_name: profile, table_name: table, id: parse_record_id(&id)?,
         version: parse_record_id(&version)?, include_owned, preview_token: confirmation.unwrap_or_default(),
         keep_current: keep_current.into_iter().map(|keep| keep.0).collect(),
+        item_decisions: item_decisions.into_iter().map(|item| wire::RowRestoreDecision {
+            key: item.key, action: item.action.into(),
+        }).collect(),
     };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let mut service = TablesDataClient::new(client.channel.clone());
@@ -145,9 +154,16 @@ async fn restore(
         "conflicts": restore_conflicts(&response.conflicts)?,
         "items": response.items.iter().map(|item| {
             let issue = wire::RowRestoreIssue::try_from(item.issue).map_err(command_error)?;
+            let selected = wire::RowRestoreAction::try_from(item.selected).map_err(command_error)?;
+            let choices = item.choices.iter().copied().map(wire::RowRestoreAction::try_from)
+                .collect::<Result<Vec<_>, _>>().map_err(command_error)?;
             Ok(json!({
                 "table": item.table_name, "id": item.id.to_string(), "version": item.version.to_string(),
                 "issue": (issue != wire::RowRestoreIssue::Unspecified).then_some(issue),
+                "decisionKey": item.decision_key, "choices": choices,
+                "selected": (selected != wire::RowRestoreAction::Unspecified).then_some(selected),
+                "originalOwner": item.original_owner.map(|id| id.to_string()),
+                "currentOwner": item.current_owner.map(|id| id.to_string()),
                 "conflicts": restore_conflicts(&item.conflicts)?,
                 "changes": restore_changes(&item.changes)?,
             }))
@@ -158,17 +174,17 @@ async fn restore(
 #[tauri::command]
 pub async fn preview_row_restore(
     state: State<'_, AppState>, profile: String, table: String, id: String, version: String,
-    include_owned: bool, keep_current: Vec<KeepCurrent>,
+    include_owned: bool, keep_current: Vec<KeepCurrent>, item_decisions: Vec<ItemDecision>,
 ) -> Result<Value, String> {
-    restore(&state, profile, table, id, version, include_owned, keep_current, None).await
+    restore(&state, profile, table, id, version, include_owned, keep_current, item_decisions, None).await
 }
 
 #[tauri::command]
 pub async fn restore_row_version(
     state: State<'_, AppState>, profile: String, table: String, id: String, version: String,
-    include_owned: bool, keep_current: Vec<KeepCurrent>, preview_token: String,
+    include_owned: bool, keep_current: Vec<KeepCurrent>, item_decisions: Vec<ItemDecision>, preview_token: String,
 ) -> Result<Value, String> {
-    restore(&state, profile, table, id, version, include_owned, keep_current, Some(preview_token)).await
+    restore(&state, profile, table, id, version, include_owned, keep_current, item_decisions, Some(preview_token)).await
 }
 
 #[cfg(test)]

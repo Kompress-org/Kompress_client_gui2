@@ -14,7 +14,8 @@ import { Checkbox } from "@/shared/ui/checkbox";
 import { useWorkspace } from "@/workspace/store";
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import {
-  canRestore, restoreConflicts, restoreDecisions,
+  canRestore, itemDecisions, restoreConflicts, restoreDecisions,
+  type ItemDecision, type RestoreAction, type RestoreItem,
   type KeepCurrent, type RestoreChange, type RestoreConflict, type RestoreCopy, type RestorePreview,
 } from "./restoreReview";
 
@@ -71,6 +72,35 @@ function Conflicts({ conflicts, selected, busy, onSelect }: {
   </div>;
 }
 
+function ItemChoice({ item, choice, busy, onSelect }: {
+  item: RestoreItem; choice?: RestoreAction; busy: boolean; onSelect: (action: RestoreAction) => void;
+}) {
+  const label = (action: RestoreAction) => {
+    switch (action) {
+      case "keep": return tr("row-history-action-keep");
+      case "recreate": return tr("row-history-action-recreate");
+      case "delete_extra": return tr("row-history-action-delete");
+      case "move_back": return tr("row-history-action-move", {
+        from: item.currentOwner ?? "", to: item.originalOwner ?? "",
+      });
+    }
+  };
+  if (item.selected) return <p className={item.selected === "delete_extra" ? "font-semibold text-destructive" : "font-medium"}>
+    {label(item.selected)}
+  </p>;
+  if (!item.issue || item.issue === "incompatible") return null;
+  return <fieldset disabled={busy} className="space-y-2 text-sm">
+    <legend className="pb-2">{tr(`row-history-item-${item.issue}`)}</legend>
+    {item.choices.map(action => (
+      <label key={action} className="flex items-start gap-2">
+        <input type="radio" name={item.decisionKey} className="mt-1 shrink-0" checked={choice === action}
+          onChange={() => onSelect(action)} />
+        <span className={action === "delete_extra" ? "text-destructive" : ""}>{label(action)}</span>
+      </label>
+    ))}
+  </fieldset>;
+}
+
 function Changes({ changes }: { changes: RestoreChange[] }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   if (!changes.length) return <p className="text-sm text-muted-foreground">{tr("row-history-no-changes")}</p>;
@@ -110,7 +140,11 @@ export function RestoreVersion({ profile, point, disabled, onRestored }: {
   const conflicts = preview ? restoreConflicts(preview) : [];
   const unresolved = conflicts.some(conflict => !conflict.resolved);
   const decisions = preview ? restoreDecisions(preview, selected) : [];
-  const hasBlocker = preview?.items.some(item => item.issue !== null && item.issue !== "incompatible");
+  const [picked, setPicked] = useState<Map<string, RestoreAction>>(new Map());
+  const choices = preview ? itemDecisions(preview, picked) : [];
+  const questions = preview?.items.filter(item => item.decisionKey) ?? [];
+  const pending = questions.some(item => !item.selected);
+  const deleting = choices.some(choice => choice.action === "delete_extra");
   const buffers = useWorkspace(state => state.recordBuffers);
   const draft = preview?.items.find(item => hasRecordDraft(buffers, profile, item.table, item.id));
   const [error, setError] = useState("");
@@ -124,15 +158,16 @@ export function RestoreVersion({ profile, point, disabled, onRestored }: {
     });
   }
 
-  async function review(withItems: boolean, keepCurrent: KeepCurrent[] = []) {
+  async function review(withItems: boolean, keepCurrent: KeepCurrent[] = [], items: ItemDecision[] = []) {
     setIncludeOwned(withItems);
     setOpen(true);
     setBusy(true);
     setError("");
     setPreview(undefined);
     setSelected(new Set());
+    setPicked(new Map());
     try {
-      setPreview(await invoke<RestorePreview>("preview_row_restore", { profile, ...point, includeOwned: withItems, keepCurrent }));
+      setPreview(await invoke<RestorePreview>("preview_row_restore", { profile, ...point, includeOwned: withItems, keepCurrent, itemDecisions: items }));
     } catch (reason) {
       setError(translateError(reason));
     } finally {
@@ -146,7 +181,7 @@ export function RestoreVersion({ profile, point, disabled, onRestored }: {
     setBusy(true);
     try {
       await invoke("restore_row_version", {
-        profile, ...point, includeOwned, keepCurrent: decisions, previewToken: preview.previewToken,
+        profile, ...point, includeOwned, keepCurrent: decisions, itemDecisions: choices, previewToken: preview.previewToken,
       });
     } catch (reason) {
       setError(translateError(reason));
@@ -184,29 +219,32 @@ export function RestoreVersion({ profile, point, disabled, onRestored }: {
             {!preview.conflicts.some(conflict => !conflict.resolved) && <Changes changes={preview.changes} />}
             {includeOwned && !preview.items.length && <p className="text-sm">{tr("row-history-no-items")}</p>}
             {preview.items.map(item => (
-              <section key={JSON.stringify([item.table, item.id])} className="space-y-2 rounded-md border p-3">
+              <section key={item.decisionKey || JSON.stringify([item.table, item.id])} className="space-y-2 rounded-md border p-3">
                 <h4 className="text-sm font-medium">
                   {item.table} #{item.id}
                   {item.version !== "0" && <> · {tr("dynamic-v-version", { version: item.version })}</>}
                 </h4>
                 <Conflicts conflicts={item.conflicts} selected={selected} busy={busy} onSelect={select} />
-                {item.issue && item.issue !== "incompatible" && <ErrorAlert>{tr(`row-history-item-${item.issue}`)}</ErrorAlert>}
-                {!item.issue && <Changes changes={item.changes} />}
+                <ItemChoice item={item} choice={picked.get(item.decisionKey)} busy={busy}
+                  onSelect={action => setPicked(current => new Map(current).set(item.decisionKey, action))} />
+                {(!item.issue || (item.selected && item.selected !== "keep")) && <Changes changes={item.changes} />}
               </section>
             ))}
           </div>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>{tr("common-cancel")}</Button>
             {error && <Button type="button" disabled={busy || disabled} onClick={() => review(includeOwned)}>{tr("common-refresh")}</Button>}
-            {unresolved && !hasBlocker && (
-              <Button type="button" disabled={busy || disabled || decisions.length !== conflicts.length}
-                onClick={() => review(includeOwned, decisions)}>
+            {questions.some(item => item.selected) &&
+              <Button type="button" variant="outline" disabled={busy} onClick={() => review(includeOwned)}>{tr("common-back")}</Button>}
+            {(unresolved || pending) && (
+              <Button type="button" disabled={busy || disabled || decisions.length !== conflicts.length || choices.length !== questions.length}
+                onClick={() => review(includeOwned, decisions, choices)}>
                 {tr("row-history-review-changes")}
               </Button>
             )}
             {canRestore(preview, includeOwned) && (
-              <Button type="button" disabled={busy || disabled || !!draft} onClick={restore}>
-                {busy ? tr("common-loading") : tr("row-history-confirm")}
+              <Button type="button" variant={deleting ? "destructive" : "default"} disabled={busy || disabled || !!draft} onClick={restore}>
+                {busy ? tr("common-loading") : tr(deleting ? "row-history-confirm-delete" : "row-history-confirm")}
               </Button>
             )}
           </DialogFooter>
