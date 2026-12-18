@@ -32,7 +32,7 @@ function choiceLabel(choice: CopiedChoice, manual: boolean) {
 
 function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen }: {
   field: CopiedField; choice: CopiedChoice; reviewing: boolean; saving: boolean;
-  onSelect: (choice: CopiedChoice) => void; onOpen?: () => void;
+  onSelect?: (choice: CopiedChoice) => void; onOpen?: () => void;
 }) {
   const manual = field.manual != null;
   const showLatest = !reviewing || choice !== "reset_override";
@@ -60,7 +60,7 @@ function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen }: {
         <dd className="whitespace-pre-wrap font-semibold">{display(field.after, field.field_type)}</dd>
       </div>}
     </dl>
-    {reviewing ? <p className="border-t pt-2">{choiceLabel(choice, manual)}</p>
+    {!onSelect ? null : reviewing ? <p className="border-t pt-2">{choiceLabel(choice, manual)}</p>
       : manual ? <div className="space-y-1.5 border-t pt-2">
         {overrideChoices.map(action => <label key={action} className="flex items-start gap-2">
           <input type="radio" className="mt-1 shrink-0 accent-primary" name={field.column} checked={choice === action}
@@ -75,8 +75,8 @@ function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen }: {
   </fieldset>;
 }
 
-export function CopiedFieldsDialog({ profile, table, id, revision, onBusy, onClose, onChange }: {
-  profile: string; table: string; id: string; revision: string;
+export function CopiedFieldsDialog({ profile, table, id, revision, readOnly, onBusy, onClose, onChange }: {
+  profile: string; table: string; id: string; revision: string; readOnly: boolean;
   onBusy: (busy: boolean) => void; onClose: () => void; onChange: (id?: string) => Promise<void>;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
@@ -90,7 +90,7 @@ export function CopiedFieldsDialog({ profile, table, id, revision, onBusy, onClo
   const buffers = useWorkspace(state => state.recordBuffers);
   const affected = [{ table_name: table, id }, ...(review?.ledgers ?? [])];
   const draft = affected.find(row => hasRecordDraft(buffers, profile, row.table_name, row.id));
-  const canSubmit = !draft && (review ? canApplyCopiedFields(review, selections) : selections.length > 0);
+  const canSubmit = !readOnly && !draft && (review ? canApplyCopiedFields(review, selections) : selections.length > 0);
 
   useEffect(() => {
     let active = true;
@@ -144,13 +144,13 @@ export function CopiedFieldsDialog({ profile, table, id, revision, onBusy, onClo
       {draft && !saving && <FeedbackAlert tone="warning">{tr("record-lookup-draft", { table: draft.table_name, id: draft.id })}</FeedbackAlert>}
       <div hidden={!!source} key={review ? "review" : "select"} className="min-h-0 space-y-3 overflow-y-auto text-sm [overflow-wrap:anywhere]">
         {!fields && !error && <p>{tr("common-loading")}</p>}
-        {fields && !review && <p>{tr(fields.length ? "copied-fields-help" : "copied-fields-empty")}</p>}
+        {fields && !review && <p>{tr(!fields.length ? "copied-fields-empty" : readOnly ? "record-state-read-only" : "copied-fields-help")}</p>}
         {(review?.fields ?? fields)?.map(field => {
           const choice = selections.find(item => item.column === field.column)?.action ?? "keep";
           if (review && choice === "keep") return null;
           const target = copiedSourceTarget(profile, table, id, revision, field);
           return <FieldChoice key={field.column} onOpen={target ? () => setSource(target) : undefined} field={field} choice={choice} reviewing={!!review} saving={saving}
-            onSelect={action => setSelections(current => chooseCopiedField(current, field, action))} />;
+            onSelect={readOnly ? undefined : action => setSelections(current => chooseCopiedField(current, field, action))} />;
         })}
         {!!otherChanges?.length && <div className="space-y-1">
           <h3 className="font-semibold">{tr("copied-fields-related")}</h3>
@@ -161,11 +161,11 @@ export function CopiedFieldsDialog({ profile, table, id, revision, onBusy, onClo
           <p>{tr("grants-no-changes")}</p>}
       </div>
       {source ? <SourceRecordPreview target={source} sources={[]} onBack={() => setSource(undefined)} /> : <DialogFooter>
-        <Button type="button" variant="outline" disabled={saving} onClick={onClose}>{tr("common-cancel")}</Button>
+        <Button type="button" variant="outline" disabled={saving} onClick={onClose}>{tr(readOnly ? "common-back" : "common-cancel")}</Button>
         {review && <Button type="button" variant="outline" disabled={saving} onClick={() => setReview(undefined)}>{tr("common-back")}</Button>}
-        <Button type="button" disabled={saving || !canSubmit} onClick={() => void reviewOrApply()}>
+        {!readOnly && <Button type="button" disabled={saving || !canSubmit} onClick={() => void reviewOrApply()}>
           {tr(review ? "record-grid-save-changes" : "gui-preview")}
-        </Button>
+        </Button>}
       </DialogFooter>}
     </DialogContent>
   </Dialog>;

@@ -502,7 +502,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const mutationGuard = recordMutationGuard({ viewingSavedVersion }) ?? lifecycleGuard;
   const permissions = tableCapabilities(auth.permissions, profile, table);
   const recordAccess = lifecycleGuard ? { ...permissions, canUpdate: false, canDelete: false } : permissions;
-  const copiedKey = actionId && lifecycle?.row?.dynamic && recordAccess.canUpdate
+  const copiedKey = actionId && lifecycle?.row?.dynamic
     && form?.fields.some(field => field.linkedValue?.mode === LinkMode.Copied || field.linkedValue?.overridable)
     ? JSON.stringify([profile, table, actionId, lifecycle.row.revision]) : undefined;
   const copiedOpen = !!copiedKey && copiedKey === copiedRecord;
@@ -3767,6 +3767,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
 
       {isActive && copiedOpen && lifecycle?.row && <CopiedFieldsDialog
         key={copiedKey} profile={profile} table={table} id={actionId} revision={lifecycle.row.revision}
+        readOnly={!recordAccess.canUpdate}
         onBusy={setActionBusy} onChange={reloadAfterAction} onClose={() => setCopiedRecord(undefined)}
       />}
       <RecordModals

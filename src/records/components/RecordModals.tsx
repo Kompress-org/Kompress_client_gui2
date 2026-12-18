@@ -142,7 +142,7 @@ export function RecordModals({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-medium">{tr("record-link-newer", { link: link.linkColumn })}</h2>
                   {onCopiedFields && <Button type="button" size="sm" variant="outline"
-                    disabled={busy || editing || dirty || !!mutationGuard}
+                    disabled={busy || editing || dirty}
                     onClick={() => { onNoticesOpenChange(false); onCopiedFields(); }}>
                     {tr("copied-fields-title")}
                   </Button>}
