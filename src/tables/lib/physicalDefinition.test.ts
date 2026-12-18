@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { initialPhysicalEntries, physicalReplacement, physicalRoot, type NewPhysicalColumn, type PhysicalColumn } from "./physicalDefinition.ts";
+import { initialPhysicalEntries, nonnegativeLedgerColumns, physicalReplacement, physicalRoot, type NewPhysicalColumn, type PhysicalColumn } from "./physicalDefinition.ts";
 import { LinkMode } from "./linkMode.ts";
 
 function existing(column_id: string, name: string, extra: Partial<PhysicalColumn> = {}): PhysicalColumn {
@@ -20,6 +20,17 @@ test("replacement sends native serde variants in the requested A X B order", () 
       { column: { ExistingColumnId: 102 } },
     ],
   });
+});
+
+test("new numeric ledger restrictions are independent and ordinary columns are skipped", () => {
+  const columns = [
+    { ...added, name: "Stock", field_type: "int", quantity_ledger: true },
+    { ...added, name: "Mass", field_type: "numeric", quantity_ledger: true, allow_negative_balance: false },
+    { ...added, name: "Credit", field_type: "money", quantity_ledger: true, allow_negative_balance: true },
+    { ...added, name: "Available", field_type: "boolean", boolean_ledger: 1 },
+    added,
+  ];
+  assert.deepEqual(nonnegativeLedgerColumns(columns), ["Stock", "Mass"]);
 });
 
 test("retained IDs ignore renamed and physical-looking aliases", () => {

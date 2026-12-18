@@ -5,7 +5,7 @@ import { sameRow, type RowKey } from "@/records/lib/rowKey";
 import { showErrorDialog } from "@/shared/utils/errorDialog";
 import type { CarryFields, EffectiveCarryRules } from "@/tables/lib/carryMappings";
 import type { FormFilter } from "@/records/lib/state";
-import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId } from "@/records/lib/openExactRecord";
+import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId, type RecordVersion } from "@/records/lib/openExactRecord";
 import { parseRecentRecords, reconcileRecentRecords, rememberRecentRecord } from "@/records/lib/recentRecords";
 import { navigationHistoryStore } from "@/workspace/navigationHistory";
 
@@ -74,7 +74,7 @@ export type RecordBuffer = {
   profile: string;
   table: string;
   id?: RecordId;
-  version?: number;
+  version?: RecordVersion;
   label?: string;
   dirty: boolean;
   /** The grid can edit a different record from the one last opened in the form. */

@@ -29,7 +29,7 @@ test("draft protection follows the actual edited row across forms, grids and kep
   const buffer: RecordBuffer = {
     key: "5", profile: "billing", table: "lines", id: "9", dirty: true, newRecord: false, saving: false, saveError: "",
     kept: [{ row: { kind: "record", id: "42" }, position: 1, draft: {
-      values: {}, baselineValues: {}, rowRevision: 3, stickyValues: {}, lastRowValues: {}, companyQueries: {},
+      values: {}, baselineValues: {}, rowRevision: "3", stickyValues: {}, lastRowValues: {}, companyQueries: {},
     } }],
   };
   assert.ok(hasRecordDraft([buffer], "billing", "lines", "9"));

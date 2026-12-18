@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { RecordVersion } from "./openExactRecord.ts";
 import { exactResponseMatchesTarget, normalizeRecentRecords, parseRecentRecords, recentRecordsForProfile, recordDisplayLabel, rememberRecentRecord } from "./recentRecords.ts";
 
-const target = (id: number, version?: number, profile = "books") => ({ profile, table: "entries", id: String(id), ...(version ? { version } : {}) });
+const target = (id: number, version?: RecordVersion, profile = "books") => ({ profile, table: "entries", id: String(id), ...(version ? { version } : {}) });
 
 test("caps normalized recent records at eight", () => {
   assert.deepEqual(normalizeRecentRecords(Array.from({ length: 12 }, (_, index) => target(index + 1))).map((item) => item.id), ["1", "2", "3", "4", "5", "6", "7", "8"]);
@@ -21,7 +22,12 @@ test("malformed and oversized storage is safely ignored", () => {
 });
 
 test("current and distinct saved versions have separate identities", () => {
-  assert.deepEqual(normalizeRecentRecords([target(1), target(1, 2), target(1, 3), target(1, 2)]), [target(1), target(1, 2), target(1, 3)]);
+  const first = target(1, "9223372036854775806");
+  const second = target(1, "9223372036854775807");
+  assert.deepEqual(normalizeRecentRecords([target(1), first, second, first]), [target(1), first, second]);
+  assert.equal(exactResponseMatchesTarget({ data: { id: "1" } }, first), false);
+  assert.equal(exactResponseMatchesTarget({ data: { id: "1" }, row_version: second.version }, first), false);
+  assert.equal(exactResponseMatchesTarget({ data: { id: "1" }, row_version: first.version }, first), true);
 });
 
 test("response validation requires the exact normalized target row", () => {

@@ -40,9 +40,10 @@ pub(crate) fn search_response_json(
         .and_then(serde_json::Value::as_array_mut)
     {
         for hit in hits {
-            let id = hit.get("id").and_then(serde_json::Value::as_i64);
-            if let (Some(id), Some(object)) = (id, hit.as_object_mut()) {
-                object.insert("id".to_owned(), serde_json::Value::String(id.to_string()));
+            for key in ["id", "version_number"] {
+                if let Some(number) = hit.get(key).and_then(serde_json::Value::as_i64) {
+                    hit[key] = number.to_string().into();
+                }
             }
         }
     }
@@ -588,6 +589,19 @@ pub async fn apply_company_updates(
 #[cfg(test)]
 mod filter_tests {
     use super::*;
+
+    #[test]
+    fn saved_search_hits_keep_distinct_int64_versions() {
+        use common::proto::kompress::search::{SearchResponse, search_response::Hit};
+        let response = search_response_json(SearchResponse {
+            hits: [i64::MAX - 1, i64::MAX].into_iter().map(|version_number| Hit {
+                id: i64::MAX, version_number, is_saved_version: true, ..Default::default()
+            }).collect(),
+        }).unwrap();
+        assert_eq!(response["hits"][0]["id"], i64::MAX.to_string());
+        assert_eq!(response["hits"][0]["version_number"], (i64::MAX - 1).to_string());
+        assert_eq!(response["hits"][1]["version_number"], i64::MAX.to_string());
+    }
 
     #[test]
     fn tagged_fields_convert_to_separate_constraints() {

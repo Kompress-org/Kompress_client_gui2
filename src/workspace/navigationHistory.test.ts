@@ -11,6 +11,20 @@ import {
   updateEntryLabel,
 } from "./navigationHistory.ts";
 
+test("back and forward keep adjacent int64 versions separate and reject invalid saved targets", () => {
+  const record = { profile: "books", table: "invoices", recordId: "12" };
+  const first = { ...record, version: "9223372036854775806" };
+  const second = { ...record, version: "9223372036854775807" };
+  let state = pushEntry(INITIAL_NAVIGATION_HISTORY, first);
+  state = pushEntry(state, second);
+  assert.deepEqual(state.entries, [first, second]);
+  const back = goBack(state);
+  assert.deepEqual(back.entry, first);
+  assert.deepEqual(goForward(back.state).entry, second);
+  assert.equal(pushEntry(state, { ...record, version: "9223372036854775808" }), state);
+  assert.equal(pushEntry(state, { ...record, version: "0" }), state);
+});
+
 test("pushEntry deduplicates consecutive identical visits and updates label in place", () => {
   let state = INITIAL_NAVIGATION_HISTORY;
   state = pushEntry(state, { profile: "books", table: "invoices", recordId: "12" });

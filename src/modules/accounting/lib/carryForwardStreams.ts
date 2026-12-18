@@ -1,10 +1,11 @@
+import type { RowRevision } from "@/records/lib/rowRevision";
 import type { CarryForwardAllocation } from "./accounting.ts";
 import { amountOf } from "../../../shared/utils/money.ts";
 
 /** One stored carry-forward line, as the record API returns it. */
 export type CarryLineRow = {
   id: string;
-  revision: number;
+  revision: RowRevision;
   transferId: string;
   label: string;
   kind: string;
@@ -24,7 +25,7 @@ export type CarryLineRow = {
 
 export type CarryConditionRow = {
   id: string;
-  revision: number;
+  revision: RowRevision;
   lineId: string;
   attribute: string;
   operator: string;

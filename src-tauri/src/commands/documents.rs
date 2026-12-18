@@ -70,6 +70,8 @@ fn document_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, 
                             | "table_def_id"
                             | "record_id"
                             | "row_version"
+                            | "column_id"
+                            | "position_version"
                     ) {
                         if let Some(number) = item.as_i64() {
                             *item = serde_json::Value::String(number.to_string());
@@ -443,7 +445,7 @@ pub async fn change_document_state(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::proto::kompress::document_data::{Document, SourceRecord};
+    use common::proto::kompress::document_data::{Document, SourceLink, SourcePath, SourceRecord};
 
     #[test]
     fn document_sources_keep_global_ownership_and_exact_ids() {
@@ -453,6 +455,12 @@ mod tests {
             table_def_id: 9_007_199_254_740_993,
             record_id: i64::MAX,
             row_version: Some(23),
+            via: Some(SourcePath {
+                origin_index: 0,
+                links: vec![SourceLink { column_id: i64::MAX, column_name: "Customer".into() }],
+                position_version: 9_007_199_254_740_995,
+                movement_digest: vec![7; 32],
+            }),
         };
         let response = document_json(Document {
             source_records: vec![source.clone()],
@@ -461,6 +469,9 @@ mod tests {
         let wire = response["source_records"][0].clone();
         assert_eq!(wire["record_id"], i64::MAX.to_string());
         assert_eq!(wire["row_version"], "23");
+        assert_eq!(wire["via"]["origin_index"], 0);
+        assert_eq!(wire["via"]["links"][0]["column_id"], i64::MAX.to_string());
+        assert_eq!(wire["via"]["position_version"], "9007199254740995");
         assert_eq!(wire["profile_name"], source.profile_name);
         assert_eq!(wire["table_def_id"], source.table_def_id.to_string());
         assert_eq!(positive_id(wire["record_id"].as_str().unwrap()).unwrap(), source.record_id);

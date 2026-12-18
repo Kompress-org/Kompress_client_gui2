@@ -3,11 +3,32 @@ import type { SourceRecordTarget } from "../../records/history/sourceRecord.ts";
 import { DocumentState, documentSourceKey, type DocumentSnapshot, type DocumentSource } from "./documentSnapshot.ts";
 import type { Template } from "../useDocumentPreview.ts";
 
-export function sourceRecordTarget(source: DocumentSource): SourceRecordTarget | null {
+function savedPoint(source: DocumentSource) {
   const id = normalizeRecordId(source.record_id);
   const version = normalizeRecordId(source.row_version);
   if (!id || !version || !source.profile_name?.trim() || !source.table_name?.trim()) return null;
   return { profile: source.profile_name, table: source.table_name, id, version };
+}
+
+export function sourceRecordTarget(source: DocumentSource, sources: readonly DocumentSource[] = []): SourceRecordTarget | null {
+  const target = savedPoint(source);
+  if (!target || !source.via) return target;
+  const { origin_index, links, position_version } = source.via;
+  const origin = sources[origin_index];
+  if (!Number.isInteger(origin_index) || !origin || origin.via || !links.length) return null;
+  const point = savedPoint(origin);
+  const positionVersion = normalizeRecordId(position_version);
+  const sourcePathIds = links.map((link) => link.column_id);
+  if (!point || !positionVersion || sourcePathIds.some((id) => !normalizeRecordId(id))) return null;
+  return { ...target, positionVersion, via: { ...point, path: [], sourcePathIds } };
+}
+
+export function sourcePathLabel(source: DocumentSource, sources: readonly DocumentSource[]) {
+  const via = source.via;
+  if (!via) return null;
+  const origin = sources[via.origin_index];
+  if (!origin) return null;
+  return [`${origin.table_name} #${origin.record_id}`, ...via.links.map((link) => link.column_name)].join(" › ");
 }
 
 // The server puts the root first. A record can contribute several versions

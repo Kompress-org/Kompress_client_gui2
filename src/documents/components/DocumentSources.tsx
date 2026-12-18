@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ChevronRight, FileText, FolderTree, Table2 } from "lucide-react";
 import { DocumentState, documentSourceKey, documentTitle, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
-import { issuedTemplate, issueSources, sourceRecordTarget } from "@/documents/lib/documentSources";
+import { issuedTemplate, issueSources, sourcePathLabel, sourceRecordTarget } from "@/documents/lib/documentSources";
 import type { Template } from "@/documents/useDocumentPreview";
 import { translate as tr } from "@/i18n";
 import { SourceRecordPreview, type SourceRecordTarget } from "@/records/history/SourceRecordPreview";
@@ -16,12 +16,14 @@ type SourcesProps = {
   templatePending: boolean;
 };
 
-function RecordRow({ source, profile, onOpen }: {
+function RecordRow({ source, sources, profile, onOpen }: {
   source: DocumentSource;
+  sources: readonly DocumentSource[];
   profile: string;
   onOpen: (target: SourceRecordTarget) => void;
 }) {
-  const target = sourceRecordTarget(source);
+  const target = sourceRecordTarget(source, sources);
+  const via = sourcePathLabel(source, sources);
   const label = `${source.profile_name === profile ? "" : `${source.profile_name} / `}${source.table_name} #${source.record_id}`;
   if (!target) {
     return (
@@ -34,7 +36,10 @@ function RecordRow({ source, profile, onOpen }: {
   return (
     <Button type="button" variant="ghost" className="h-auto w-full justify-start whitespace-normal px-3 py-2.5 text-left" onClick={() => onOpen(target)}>
       <Table2 className="text-muted-foreground" />
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{label}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        {label}
+        {via && <span className="block text-xs text-muted-foreground">{via}</span>}
+      </span>
       <span className="font-mono text-xs text-muted-foreground">{tr("dynamic-v-version", { version: target.version })}</span>
       <ChevronRight />
     </Button>
@@ -81,7 +86,7 @@ function SourceList({ profile, document, template, templatePending }: SourcesPro
         <div className="space-y-1.5">
           <h3 className="font-medium">{tr("documents-source")}</h3>
           <div className="rounded-md border">
-            {root ? <RecordRow source={root} profile={profile} onOpen={setTarget} />
+            {root ? <RecordRow source={root} sources={document.source_records} profile={profile} onOpen={setTarget} />
               : <p className="p-3 text-muted-foreground">{tr("documents-no-saved-record")}</p>}
           </div>
         </div>
@@ -90,7 +95,7 @@ function SourceList({ profile, document, template, templatePending }: SourcesPro
             <h3 className="font-medium">{tr("documents-source-records")}</h3>
             {groups.map((group) => group.rows.length === 1 ? (
               <div key={documentSourceKey(group.rows[0])} className="rounded-md border">
-                <RecordRow source={group.rows[0]} profile={profile} onOpen={setTarget} />
+                <RecordRow source={group.rows[0]} sources={document.source_records} profile={profile} onOpen={setTarget} />
               </div>
             ) : (
               <details key={JSON.stringify([group.profile, group.table])} className="rounded-md border">
@@ -98,7 +103,7 @@ function SourceList({ profile, document, template, templatePending }: SourcesPro
                   {group.profile !== profile && `${group.profile} / `}{group.table} ({group.rows.length})
                 </summary>
                 <div className="max-h-60 divide-y overflow-y-auto border-t">
-                  {group.rows.map((row) => <RecordRow key={documentSourceKey(row)} source={row} profile={profile} onOpen={setTarget} />)}
+                  {group.rows.map((row) => <RecordRow key={documentSourceKey(row)} source={row} sources={document.source_records} profile={profile} onOpen={setTarget} />)}
                 </div>
               </details>
             ))}

@@ -1,4 +1,4 @@
-import { exactRecordTarget, normalizeRecordVersion, type ExactRecordTarget } from "../lib/openExactRecord.ts";
+import { exactRecordTarget, normalizeRecordVersion, type ExactRecordTarget, type RecordVersion } from "../lib/openExactRecord.ts";
 
 export type SavedVersionHistoryHit = {
   id: unknown;
@@ -14,7 +14,7 @@ export type SavedVersionHistoryHit = {
   [key: string]: unknown;
 };
 
-export function savedVersionFromHit(hit: SavedVersionHistoryHit): number | null {
+export function savedVersionFromHit(hit: SavedVersionHistoryHit): RecordVersion | null {
   return normalizeRecordVersion(
     hit.version ?? hit.row_version ?? hit.rowVersion ?? hit.version_number ?? hit.versionNumber,
   );

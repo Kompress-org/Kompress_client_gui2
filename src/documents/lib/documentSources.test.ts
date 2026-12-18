@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DocumentState, type DocumentSnapshot, type DocumentSource } from "./documentSnapshot.ts";
-import { issuedTemplate, issueSources, sourceRecordTarget } from "./documentSources.ts";
+import { issuedTemplate, issueSources, sourcePathLabel, sourceRecordTarget } from "./documentSources.ts";
 
 const root: DocumentSource = {
   profile_name: "books", table_name: "invoices", record_id: "9007199254740993", row_version: "9007199254740995",
@@ -59,4 +59,29 @@ test("source navigation preserves exact 64-bit IDs and never substitutes live re
   assert.equal(sourceRecordTarget({ ...root, record_id: "0" }), null);
   assert.equal(sourceRecordTarget({ ...root, profile_name: "" }), null);
   assert.equal(sourceRecordTarget({ ...root, table_name: "" }), null);
+});
+
+test("two lines using the same product version retain their own origin and stable link path", () => {
+  const line = { ...root, table_name: "Lines", record_id: "17" };
+  const second = { ...line, record_id: "18" };
+  const product = (origin_index: number): DocumentSource => ({
+    ...root, table_name: "Products", record_id: "57", row_version: "1",
+    via: {
+      origin_index, position_version: "2",
+      links: [{ column_id: "9007199254740997", column_name: "Article" }, { column_id: "8", column_name: "Stock" }],
+    },
+  });
+  const rows = [root, line, product(1), second, product(3), product(1)];
+  const groups = issueSources({ ...issue, source_records: rows })!.groups;
+  assert.deepEqual(groups.find((group) => group.table === "Products")?.rows, [product(1), product(3)]);
+  assert.equal(sourcePathLabel(product(3), rows), "Lines #18 › Article › Stock");
+  for (const [index, id] of [[1, "17"], [3, "18"]] as const) {
+    assert.deepEqual(sourceRecordTarget(product(index), rows), {
+      profile: "books", table: "Products", id: "57", version: "1", positionVersion: "2",
+      via: { profile: "books", table: "Lines", id, version: root.row_version, path: [], sourcePathIds: ["9007199254740997", "8"] },
+    });
+  }
+  assert.equal(sourceRecordTarget(product(1)), null);
+  assert.equal(sourceRecordTarget(product(1), [root, { ...line, row_version: null }]), null);
+  assert.equal(sourceRecordTarget(product(2), rows), null);
 });

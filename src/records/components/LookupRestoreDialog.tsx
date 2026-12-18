@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { displayRecordCell as display } from "../lib/displayRecordCell";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { translate as tr, translateError } from "@/i18n";
 import { recordsApi, type LookupRestorePreview } from "@/records/api";
@@ -7,18 +8,13 @@ import { RecordSelectionDialog } from "@/records/components/RecordSelectionDialo
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
-import { formatFieldValue } from "@/shared/temporal/temporal";
+import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { useWorkspace } from "@/workspace/store";
 
 const MAX_SELECTION = 500;
 const PAGE_SIZE = 20;
-
-function display(value: string | null, type: string) {
-  if (value === null) return tr("record-lookup-unset");
-  return value === "" ? '""' : formatFieldValue(value, type.split("(")[0]);
-}
 
 export function LookupRestoreDialog({ profile, table, recordId, disabled, onClose, onSaving, onRestored }: {
   profile: string; table: string; recordId: string; disabled: boolean;
@@ -28,6 +24,7 @@ export function LookupRestoreDialog({ profile, table, recordId, disabled, onClos
   const ids = useMemo(() => Object.keys(selected), [selected]);
   const [picking, setPicking] = useState(false);
   const [page, setPage] = useState(0);
+  useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const [preview, setPreview] = useState<LookupRestorePreview | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -104,7 +101,7 @@ export function LookupRestoreDialog({ profile, table, recordId, disabled, onClos
           <section key={JSON.stringify([row.table_name, row.id])} className="min-w-0 rounded-md border p-3">
             <h3 className="mb-1 text-sm font-medium [overflow-wrap:anywhere]">{row.table_name} #{row.id}</h3>
             {row.changes.length ? <RecordValueComparison values={row.changes.map(change => ({
-              column: change.column, saved: display(change.before, change.field_type), latest: display(change.after, change.field_type),
+              column: change.column, saved: display(change.before, change.field_type, change.before_label), latest: display(change.after, change.field_type, change.after_label),
             }))} /> : <p className="text-sm text-muted-foreground">{tr("record-lookup-unchanged")}</p>}
           </section>
         ))}

@@ -66,9 +66,11 @@ export function ledgerPushOptions({ canPost, sourceType, currency, links, target
 /** "Is a ledger": a checkbox for a column that linked tables push into. A
  * Boolean ledger also asks whether any or all pushes must be true; inside a
  * flex row of checkboxes that select takes a line of its own below it. */
-export function LedgerRoleField({ keeps, onKeepsChange, canKeep, booleanLedger, onBooleanLedgerChange, canKeepBoolean, disabled }: {
+export function LedgerRoleField({ keeps, onKeepsChange, allowNegative, onAllowNegativeChange, canKeep, booleanLedger, onBooleanLedgerChange, canKeepBoolean, disabled }: {
   keeps: boolean;
   onKeepsChange: (keeps: boolean) => void;
+  allowNegative: boolean;
+  onAllowNegativeChange: (allowed: boolean) => void;
   canKeep: boolean;
   booleanLedger: BooleanLedger;
   onBooleanLedgerChange: (value: BooleanLedger) => void;
@@ -78,12 +80,23 @@ export function LedgerRoleField({ keeps, onKeepsChange, canKeep, booleanLedger, 
   useEffect(() => { if (keeps && !canKeep) onKeepsChange(false); }, [keeps, canKeep, onKeepsChange]);
   useEffect(() => { if (booleanLedger && !canKeepBoolean) onBooleanLedgerChange(0); }, [booleanLedger, canKeepBoolean, onBooleanLedgerChange]);
   if (!canKeep && !canKeepBoolean) return null;
-  const toggle = (checked: boolean) => canKeep ? onKeepsChange(checked) : onBooleanLedgerChange(checked ? 1 : 0);
+  const toggle = (checked: boolean) => {
+    if (canKeep) {
+      onKeepsChange(checked);
+      onAllowNegativeChange(false);
+    } else {
+      onBooleanLedgerChange(checked ? 1 : 0);
+    }
+  };
   return <>
     <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
       <Checkbox checked={keeps || booleanLedger !== 0} disabled={disabled} onCheckedChange={(checked) => toggle(!!checked)} />
       {tr("builder-ledger-is")}
     </Label>
+    {canKeep && keeps && <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
+      <Checkbox checked={allowNegative} disabled={disabled} onCheckedChange={(v) => onAllowNegativeChange(v === true)} />
+      {tr("ledger-allow-negative")}
+    </Label>}
     {booleanLedger !== 0 && <div className="order-last basis-full">
       <Select value={String(booleanLedger)} onValueChange={(value) => onBooleanLedgerChange(value === "2" ? 2 : 1)}>
         <SelectTrigger><SelectValue /></SelectTrigger>

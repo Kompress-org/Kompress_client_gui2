@@ -172,7 +172,7 @@ fn record(data: std::collections::HashMap<String, String>) -> Result<Value, Stri
         data.get("row_revision")
             .ok_or("Missing carry record revision")?,
     )?;
-    Ok(json!({ "id": id, "revision": revision, "data": data }))
+    Ok(json!({ "id": id, "revision": revision.to_string(), "data": data }))
 }
 
 #[tauri::command]

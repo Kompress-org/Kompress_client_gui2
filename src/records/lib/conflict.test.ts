@@ -21,7 +21,7 @@ test("classifies mine-only and server-only changes by dataKey", () => {
     baselineValues: { mine: "base-a", server: "base-b", stable: "same" },
     mineValues: { mine: "draft-a", server: "base-b", stable: "same" },
     serverValues: { mine: "base-a", server: "fresh-b", stable: "same" },
-    latestServerRevision: 8,
+    latestServerRevision: "8",
   });
 
   assert.deepEqual(review.fields.map((item) => item.classification), ["mine-only", "server-only", "unchanged"]);
@@ -33,7 +33,7 @@ test("identical concurrent edits are already resolved", () => {
     baselineValues: ["old"],
     mineValues: ["shared"],
     serverValues: ["shared"],
-    latestServerRevision: 2,
+    latestServerRevision: "2",
   });
 
   assert.equal(review.fields[0].classification, "identical-concurrent");
@@ -46,7 +46,7 @@ test("divergent edits require an explicit choice", () => {
     baselineValues: ["old"],
     mineValues: ["mine"],
     serverValues: ["server"],
-    latestServerRevision: 3,
+    latestServerRevision: "3",
   });
 
   assert.equal(review.fields[0].classification, "divergent");
@@ -61,7 +61,7 @@ test("computed and bookkeeping-owned fields are server-refreshed", () => {
     baselineValues: ["base", "base", "base", "base", "base"],
     mineValues: ["mine", "mine", "mine", "mine", "mine"],
     serverValues: ["server", "server", "server", "server", "server"],
-    latestServerRevision: 4,
+    latestServerRevision: "4",
     quantityLedgerFields: new Set([1]),
     serverOwnedFields: new Set([2]),
     referenceDisplayFields: new Set([3]),
@@ -81,7 +81,7 @@ test("computed and bookkeeping-owned fields are server-refreshed", () => {
     ok: true,
     values: ["server", "server", "server", "server", "server"],
     baselineValues: ["server", "server", "server", "server", "server"],
-    rowRevision: 4,
+    rowRevision: "4",
     hasUnsavedChanges: false,
   });
 });
@@ -92,7 +92,7 @@ test("applying choices rebases onto the latest server baseline for a dirty retry
     baselineValues: ["a0", "b0", "c0", "d0", "e0"],
     mineValues: ["a1", "b0", "c1", "mine-d", "mine-e"],
     serverValues: ["a0", "b1", "c1", "server-d", "server-e"],
-    latestServerRevision: 12,
+    latestServerRevision: "9223372036854775807",
   });
   const applied = applyStaleSaveReview(review, { keepMine: "mine", keepServer: "server" });
 
@@ -100,7 +100,7 @@ test("applying choices rebases onto the latest server baseline for a dirty retry
     ok: true,
     values: ["a1", "b1", "c1", "mine-d", "server-e"],
     baselineValues: ["a0", "b1", "c1", "server-d", "server-e"],
-    rowRevision: 12,
+    rowRevision: "9223372036854775807",
     hasUnsavedChanges: true,
   });
 });

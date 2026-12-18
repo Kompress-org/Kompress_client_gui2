@@ -29,6 +29,7 @@ import { RecordColumnsMenu } from "@/records/components/RecordColumnsMenu";
 import type { RecordTabSwitcher } from "@/records/components/RecordTabs";
 import type { NewerLinkedValues } from "@/records/lib/linkVersions";
 import { recordFilterSummary, type ActiveRecordFilter, type FieldView, type RecordViewMode } from "@/records/lib/recordEditorHelpers";
+import type { RecordVersion } from "@/records/lib/openExactRecord";
 import type { FormStateShape } from "@/records/lib/state";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -109,7 +110,7 @@ export type RecordTopBarProps = {
   onOpenDocuments: () => void;
   onPreviewLedger?: () => void;
   recordLabel: string;
-  savedVersion?: number | null;
+  savedVersion?: RecordVersion | null;
   isPhone: boolean;
   viewMode: RecordViewMode;
   tabSwitcher?: RecordTabSwitcher;

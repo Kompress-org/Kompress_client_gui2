@@ -1,3 +1,4 @@
+import type { RowRevision } from "@/records/lib/rowRevision";
 import type { ColumnInfo } from "@/tables/api";
 import type { ScriptOverrideState } from "./computedScripts";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
@@ -16,6 +17,7 @@ import { carryFieldsFor, carryMappingValue, carryRulesFingerprint, type CarryFie
 import { carrySourceFromSavedRow } from "../../tables/lib/carrySource.ts";
 import { linkProjectionUpdates, linkSelectedValue } from "./linkSuggestions.ts";
 import type { ResolvedLink } from "./linkVersions.ts";
+import type { DuplicateSource } from "@/records/lib/recordDuplicate";
 import type { SaveOperation } from "./saveOperation.ts";
 
 export type FieldDefinition = {
@@ -68,8 +70,9 @@ export type PendingLinkHydration = {
 
 export type FormStateShape = {
   scriptOverrides?: ScriptOverrideState;
+  baselineManualScripts?: string[];
   id: string;
-  rowRevision: number;
+  rowRevision: RowRevision;
   profileName: string;
   ownerProfile: string;
   tableName: string;
@@ -99,6 +102,7 @@ export type FormStateShape = {
   childReferenceFields: Set<number>;
   userTimezone?: string;
   createOperation?: SaveOperation;
+  duplicateSource?: DuplicateSource;
 };
 
 export function createEmptyFormState(
@@ -110,7 +114,7 @@ export function createEmptyFormState(
   const values = fields.map((field) => field.dataType === "exchange_rate_mode" ? "none" : "");
   return {
     id: "",
-    rowRevision: 0,
+    rowRevision: "0",
     profileName,
     ownerProfile: profileName,
     tableName,
@@ -172,7 +176,11 @@ export function syncBaseline(state: FormStateShape): void {
 }
 
 export function recomputeUnsavedChanges(state: FormStateShape): void {
-  state.hasUnsavedChanges = hasCompanyDraft(state.companyQueries) || state.values.some((v, i) => {
+  state.hasUnsavedChanges = !!state.duplicateSource || hasCompanyDraft(state.companyQueries) || state.values.some((v, i) => {
+    const field = state.fields[i];
+    const copy = state.scriptOverrides?.[field.dataKey];
+    if (field.overridableScript && !!(copy && !copy.preserved) !== !!state.baselineManualScripts?.includes(field.dataKey)) return true;
+    if (copy?.preserved && copy.savedCopy !== undefined) return true;
     if (isDerivedFieldValue(state, i)) return false;
     return v !== (state.baselineValues[i] ?? "");
   });
@@ -187,7 +195,7 @@ export function markAutofilled(state: FormStateShape): void {
 export function hasUserEdits(state: FormStateShape): boolean {
   if (!state.hasUnsavedChanges) return false;
   const autofilled = state.autofilledValues;
-  if (state.id || !autofilled || hasCompanyDraft(state.companyQueries)) return true;
+  if (state.id || state.duplicateSource || !autofilled || hasCompanyDraft(state.companyQueries)) return true;
   return state.values.some((v, i) => {
     if (isDerivedFieldValue(state, i)) return false;
     return v !== (autofilled[i] ?? "");
@@ -218,6 +226,8 @@ export function setFieldValue(state: FormStateShape, index: number, value: strin
       state.values[linkIndex] = "";
       delete state.linkDisplayMap[linkIndex];
       state.fields.forEach((field, fieldIndex) => {
+        const override = field.linkedValue?.overridable && state.scriptOverrides?.[field.dataKey];
+        if (override && !override.preserved) return;
         if (field.linkedValue?.linkColumn === companyLink || field.dataKey.startsWith(`__link_display_${companyLink}_`)) state.values[fieldIndex] = "";
       });
     }
@@ -241,12 +251,16 @@ export function setFieldValue(state: FormStateShape, index: number, value: strin
         const isDependent = (via !== undefined && clearedLinks.has(via))
           || [...clearedLinks].some((linkKey) => field.dataKey.startsWith(`__link_display_${linkKey}_`));
         if (!isDependent) return;
-        state.values[fieldIndex] = "";
-        delete state.linkDisplayMap[fieldIndex];
-        if (field.linkedValue?.overridable && state.scriptOverrides?.[field.dataKey]) {
-          state.scriptOverrides = { ...state.scriptOverrides };
-          delete state.scriptOverrides[field.dataKey];
+        const source = field.linkedValue;
+        const override = source?.overridable ? state.scriptOverrides?.[field.dataKey] : undefined;
+        const original = !!state.id && state.values[index] === state.baselineValues[index]
+          && (source?.mode === LinkMode.Copied || source?.overridable);
+        const saved = override?.savedCopy ?? state.baselineValues[fieldIndex] ?? "";
+        if (!override || override.preserved) state.values[fieldIndex] = original ? saved : "";
+        if (override && original) {
+          state.scriptOverrides = { ...state.scriptOverrides, [field.dataKey]: { ...override, expected: saved } };
         }
+        delete state.linkDisplayMap[fieldIndex];
         if (field.isLink && !clearedLinks.has(field.dataKey)) {
           clearedLinks.add(field.dataKey);
           expanded = true;
@@ -287,7 +301,7 @@ export function isFilterLockedField(state: FormStateShape, index: number): boole
 
 export function hasUnsavedChangesBeyondFilterLock(state: FormStateShape): boolean {
   if (!state.hasUnsavedChanges) return false;
-  if (state.id) return true;
+  if (state.id || state.duplicateSource) return true;
   if (hasCompanyDraft(state.companyQueries)) return true;
   return state.values.some((v, i) => {
     if (isDerivedFieldValue(state, i)) return false;
@@ -323,10 +337,12 @@ function rememberRowLeft(state: FormStateShape): void {
 }
 
 export function resetToEmpty(state: FormStateShape): void {
+  state.duplicateSource = undefined;
   state.id = "";
-  state.rowRevision = 0;
+  state.rowRevision = "0";
   state.lookupsSuspended = false;
   state.scriptOverrides = undefined;
+  state.baselineManualScripts = undefined;
   state.values = state.fields.map((field, i) => {
     if (field.dataType === "exchange_rate_mode") return "none";
     if (state.quantityLedgerFields.has(i)) return "0";

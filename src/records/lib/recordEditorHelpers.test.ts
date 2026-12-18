@@ -29,7 +29,7 @@ function minimalForm(fields: FieldDefinition[], values: string[]): FormStateShap
     isGlobal: false,
     tableName: "invoices",
     id: "42",
-    rowRevision: 3,
+    rowRevision: "3",
     fields,
     values,
     baselineValues: [...values],

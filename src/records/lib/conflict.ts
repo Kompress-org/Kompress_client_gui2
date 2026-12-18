@@ -1,3 +1,4 @@
+import type { RowRevision } from "@/records/lib/rowRevision";
 import { translate as tr } from "@/i18n";
 import type { FieldDefinition } from "./state.ts";
 
@@ -18,7 +19,7 @@ export type StaleSaveReviewInput = {
   baselineValues: ConflictValueSource;
   mineValues: ConflictValueSource;
   serverValues: ConflictValueSource;
-  latestServerRevision: number;
+  latestServerRevision: RowRevision;
   quantityLedgerFields?: ReadonlySet<number>;
   serverOwnedFields?: ReadonlySet<number>;
   referenceDisplayFields?: ReadonlySet<number>;
@@ -39,14 +40,14 @@ export type StaleSaveReviewField = {
 export type StaleSaveReview = {
   fields: readonly StaleSaveReviewField[];
   divergentFields: readonly StaleSaveReviewField[];
-  latestServerRevision: number;
+  latestServerRevision: RowRevision;
 };
 
 export type AppliedStaleSaveReview = {
   ok: true;
   values: string[];
   baselineValues: string[];
-  rowRevision: number;
+  rowRevision: RowRevision;
   hasUnsavedChanges: boolean;
 };
 

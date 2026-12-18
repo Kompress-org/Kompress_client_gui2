@@ -1,3 +1,4 @@
+import { requireRowRevision } from "@/records/lib/rowRevision";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { recordsApi } from "@/records/api";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
@@ -71,7 +72,7 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
     saving.current = true; setBusy(true); setError("");
     const data = inventoryBindingRecord(draft);
     try {
-      if (draft.id) await recordsApi.updateRecord(profile, INVENTORY_BINDINGS, draft.id, data, Number(draft.revision));
+      if (draft.id) await recordsApi.updateRecord(profile, INVENTORY_BINDINGS, draft.id, data, requireRowRevision(draft.revision));
       else await recordsApi.createRecord(profile, INVENTORY_BINDINGS, data);
       if (alive.current) onSaved();
     }

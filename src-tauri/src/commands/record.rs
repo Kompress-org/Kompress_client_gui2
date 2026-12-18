@@ -1,3 +1,9 @@
+pub mod actions;
+pub mod copied_fields;
+pub mod duplicate;
+pub mod ledger_correction;
+pub mod history;
+
 use crate::state::AppState;
 use common::grpc_error::{
     AFFECTED_PROFILES_METADATA_KEY, ERROR_REASON_METADATA_KEY, RATE_SELECTION_REQUIRED_REASON,
@@ -102,6 +108,11 @@ fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::
     } else {
         &mut value
     };
+    for key in ["row_revision", "row_version"] {
+        if let Some(number) = row.get(key).and_then(serde_json::Value::as_i64) {
+            row[key] = number.to_string().into();
+        }
+    }
     if let Some(records) = row
         .get_mut("module_records")
         .and_then(serde_json::Value::as_array_mut)
@@ -191,17 +202,66 @@ pub(super) async fn prepare_record(
     prepare_record_data(state, client, profile_name, table_name, data).await.map(|(row, _)| row)
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ScriptWrite {
+    Manual,
+    Reset,
+}
+
+/// Keep intent separate while the ordinary schema conversion and Steel
+/// evaluation process the same typed cells as every other write.
+fn take_script_writes(
+    data: &mut serde_json::Value,
+) -> Result<Vec<(String, ScriptWrite)>, String> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Input {
+        script: ScriptWrite,
+        value: serde_json::Value,
+    }
+
+    let mut modes = Vec::new();
+    for (name, value) in data.as_object_mut().ok_or("data must be object")? {
+        if value.get("script").is_none() {
+            continue;
+        }
+        let input: Input = serde_json::from_value(value.take()).map_err(|error| error.to_string())?;
+        *value = input.value;
+        modes.push((name.clone(), input.script));
+    }
+    Ok(modes)
+}
+
+fn attach_script_writes(
+    row: &mut common::proto::kompress::tables_data::PostTableDataRequest,
+    modes: Vec<(String, ScriptWrite)>,
+) -> Result<(), String> {
+    use common::proto::kompress::common::cell_value::Kind;
+    for (name, mode) in modes {
+        let cell = row.data.get_mut(&name).ok_or_else(|| format!("Missing script input '{name}'"))?;
+        let value = Box::new(std::mem::take(cell));
+        cell.kind = Some(match mode {
+            ScriptWrite::Manual => Kind::ManualScript(value),
+            ScriptWrite::Reset => Kind::ResetScript(value),
+        });
+    }
+    Ok(())
+}
+
 pub(super) async fn prepare_record_for_write(
     state: &AppState,
     client: &mut crate::grpc::GrpcClient,
     profile_name: String,
     table_name: String,
-    data: serde_json::Value,
+    mut data: serde_json::Value,
     row_id: Option<i64>,
 ) -> Result<common::proto::kompress::tables_data::PostTableDataRequest, String> {
+    let modes = take_script_writes(&mut data)?;
     let (mut row, schema) = prepare_record_data(state, client, profile_name, table_name, data).await?;
     kompress_app::scripts::populate_script_values(client, &mut row, row_id, &schema)
         .await.map_err(crate::commands::command_error)?;
+    attach_script_writes(&mut row, modes)?;
     Ok(row)
 }
 
@@ -623,6 +683,38 @@ pub async fn create_record(
     json_with_string_field(resp, "inserted_id")
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnerMoveGuard {
+    owner: Option<OwnerDestination>,
+    preview_token: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct OwnerDestination {
+    id: String,
+    revision: String,
+}
+
+fn move_preview_json(
+    preview: common::proto::kompress::tables_data::OwnerMovePreview,
+) -> Result<serde_json::Value, String> {
+    Ok(serde_json::json!({
+        "preview_token": preview.preview_token,
+        "refreshed_sources": preview.refreshed_sources.into_iter().map(|source| serde_json::json!({
+            "column": source.column,
+            "source_id": source.source_id.to_string(),
+            "before_version": source.before_version.to_string(),
+            "after_version": source.after_version.to_string(),
+            "before_entry_id": source.before_entry_id.map(|id| id.to_string()),
+            "after_entry_id": source.after_entry_id.map(|id| id.to_string()),
+        })).collect::<Vec<_>>(),
+        "underlying_copies": duplicate::value_changes(preview.underlying_copies)?,
+        "changes": duplicate::value_changes(preview.changes)?,
+        "ledgers": ledger_correction::ledger_json(preview.ledgers)?,
+    }))
+}
+
 #[tauri::command]
 pub async fn update_record(
     state: State<'_, AppState>,
@@ -630,10 +722,25 @@ pub async fn update_record(
     table_name: String,
     id: String,
     data: serde_json::Value,
-    expected_revision: i64,
+    expected_revision: String,
     expected_affected_profiles: Option<Vec<String>>,
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
+    owner_move: Option<OwnerMoveGuard>,
 ) -> Result<serde_json::Value, String> {
+    let expected_revision = parse_record_id(&expected_revision)?;
+    let preview = owner_move.as_ref().is_some_and(|guard| guard.preview_token.is_none());
+    let owner_move = owner_move.map(|guard| -> Result<_, String> {
+        Ok(common::proto::kompress::tables_data::OwnerMoveReview {
+            owner: guard.owner.map(|owner| -> Result<_, String> {
+                Ok(common::proto::kompress::tables_data::OwnerDestination {
+                    id: parse_record_id(&owner.id)?,
+                    revision: parse_record_id(&owner.revision)?,
+                })
+            }).transpose()?,
+            expected_values: Default::default(),
+            preview_token: guard.preview_token.unwrap_or_default(),
+        })
+    }).transpose()?;
     let id = parse_record_id(&id)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -659,6 +766,7 @@ pub async fn update_record(
         let request = kompress_app::transport::authenticated_request(
             client.auth_token.as_deref(),
             common::proto::kompress::pricing::PutPricedRecordRequest {
+                owner_move,
                 row: Some(row),
                 choices: super::pricing::choices(choices)?,
                 confirmed: expected_affected_profiles.is_some(),
@@ -666,6 +774,11 @@ pub async fn update_record(
             },
         )
         .map_err(crate::commands::command_error)?;
+        if preview {
+            let response = pricing.preview_priced_owner_move(request).await
+                .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?;
+            return move_preview_json(response.into_inner());
+        }
         pricing
             .put_priced_record(request)
             .await
@@ -676,15 +789,21 @@ pub async fn update_record(
             common::proto::kompress::tables_data::tables_data_client::TablesDataClient::new(
                 client.channel.clone(),
             );
-        if let Some(expected_affected_profiles) = expected_affected_profiles {
+        if expected_affected_profiles.is_some() || owner_move.is_some() {
             let request = kompress_app::transport::authenticated_request(
                 client.auth_token.as_deref(),
                 common::proto::kompress::tables_data::PutTableDataConfirmedRequest {
                     update: Some(row),
-                    expected_affected_profiles,
+                    owner_move,
+                    expected_affected_profiles: expected_affected_profiles.unwrap_or_default(),
                 },
             )
             .map_err(crate::commands::command_error)?;
+            if preview {
+                let response = tables.preview_owner_move(request).await
+                    .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?;
+                return move_preview_json(response.into_inner());
+            }
             tables
                 .put_table_data_confirmed(request)
                 .await
@@ -701,7 +820,9 @@ pub async fn update_record(
                 .into_inner()
         }
     };
-    record_response_json(response)
+    let mut result = record_response_json(&response)?;
+    result["updated_id"] = response.updated_id.to_string().into();
+    Ok(result)
 }
 
 #[tauri::command]
@@ -734,9 +855,10 @@ pub async fn delete_record(
     profile_name: String,
     table_name: String,
     record_id: String,
-    expected_revision: i64,
+    expected_revision: String,
 ) -> Result<serde_json::Value, String> {
     let record_id = parse_record_id(&record_id)?;
+    let expected_revision = parse_record_id(&expected_revision)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -818,22 +940,51 @@ async fn lookup_restore_request(
     }
     .map_err(crate::commands::command_error)?
     .into_inner();
-    Ok(lookup_restore_json(response))
+    lookup_restore_json(response)
+}
+
+/// Keep the protobuf variant through the webview boundary. JavaScript
+/// numbers cannot represent all signed 64-bit values or row identities.
+fn cell_json(cell: Option<&common::proto::kompress::common::CellValue>) -> serde_json::Value {
+    use common::proto::kompress::common::cell_value::Kind;
+    use serde_json::{Value, json};
+    match cell.and_then(|cell| cell.kind.as_ref()) {
+        None => Value::Null,
+        Some(Kind::Integer(value)) => json!({ "Integer": value.to_string() }),
+        Some(Kind::Link(link)) => json!({ "Link": {
+            "id": link.id.to_string(),
+            "version": link.version.map(|version| version.to_string()),
+        }}),
+        Some(value) => json!(value),
+    }
+}
+
+fn field_kind(raw: i32) -> Result<common::proto::kompress::tables_data::RecordFieldKind, String> {
+    use common::proto::kompress::tables_data::RecordFieldKind;
+    match RecordFieldKind::try_from(raw) {
+        Ok(RecordFieldKind::Unspecified) | Err(_) => Err(format!("Invalid record field kind {raw}")),
+        Ok(kind) => Ok(kind),
+    }
 }
 
 fn lookup_restore_json(
     response: common::proto::kompress::tables_data::LookupRestoreResponse,
-) -> serde_json::Value {
-    let rows = response.rows.into_iter().map(|row| serde_json::json!({
-        "table_name": row.table_name,
-        "id": row.id.to_string(),
-        "changes": row.changes,
-    })).collect::<Vec<_>>();
-    serde_json::json!({
+) -> Result<serde_json::Value, String> {
+    let rows = response.rows.into_iter().map(|row| {
+        let changes = row.changes.iter().map(|change| Ok(serde_json::json!({
+            "column": change.column, "field_type": field_kind(change.field_type)?,
+            "before": cell_json(change.before.as_ref()), "after": cell_json(change.after.as_ref()),
+            "before_label": change.before_label, "after_label": change.after_label,
+        }))).collect::<Result<Vec<_>, String>>()?;
+        Ok(serde_json::json!({
+            "table_name": row.table_name, "id": row.id.to_string(), "changes": changes,
+        }))
+    }).collect::<Result<Vec<_>, String>>()?;
+    Ok(serde_json::json!({
         "rows": rows,
         "preview_token": response.preview_token,
         "skipped_count": response.skipped_count,
-    })
+    }))
 }
 
 #[tauri::command]
@@ -862,7 +1013,7 @@ pub async fn get_record_version(
         .get_table_data_version(profile_name, table_name, id, version)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_field(resp, "row_version")
+    record_response_json(resp)
 }
 
 fn json_to_string_map(
@@ -886,6 +1037,41 @@ fn json_to_string_map(
 #[cfg(test)]
 mod tests {
     use super::{ERROR_REASON_METADATA_KEY, ROW_STALE_REASON, record_command_error};
+
+    #[test]
+    fn script_writes_preserve_typed_values_and_link_selections() {
+        use common::proto::kompress::common::{CellValue, cell_value::Kind};
+        let mut data = serde_json::json!({
+            "discount": {"script": "manual", "value": "15"},
+            "link": {"script": "reset", "value": {"id": "9223372036854775807", "version": "2"}},
+        });
+        let modes = super::take_script_writes(&mut data).unwrap();
+        let (id, version) = super::take_link_selections(&mut data).unwrap()["link"];
+        assert_eq!(data["discount"], "15");
+        let discount = CellValue { kind: Some(Kind::Integer(15)) };
+        let link = common::cell_input::accepted_link_value(id, version).unwrap();
+        let mut row = common::proto::kompress::tables_data::PostTableDataRequest {
+            data: [("discount".into(), discount.clone()), ("link".into(), link.clone())].into(),
+            ..Default::default()
+        };
+        super::attach_script_writes(&mut row, modes).unwrap();
+        assert_eq!(row.data["discount"].kind, Some(Kind::ManualScript(Box::new(discount))));
+        assert_eq!(row.data["link"].kind, Some(Kind::ResetScript(Box::new(link))));
+    }
+
+    #[test]
+    fn record_writes_keep_full_width_revisions_on_the_bridge() {
+        use common::proto::kompress::tables_data::{PostTableDataResponse, PutTableDataResponse};
+        let created = super::json_with_string_field(PostTableDataResponse {
+            inserted_id: i64::MAX, row_revision: i64::MAX - 1, ..Default::default()
+        }, "inserted_id").unwrap();
+        assert_eq!(created["row_revision"], (i64::MAX - 1).to_string());
+        assert_eq!(created["inserted_id"], i64::MAX.to_string());
+        let updated = super::record_response_json(PutTableDataResponse {
+            row_revision: i64::MAX, ..Default::default()
+        }).unwrap();
+        assert_eq!(updated["row_revision"], i64::MAX.to_string());
+    }
 
     #[test]
     fn link_selections_are_separate_from_scalar_record_fields() {
@@ -922,15 +1108,23 @@ mod tests {
                 id: i64::MAX,
                 changes: vec![LookupRestoreChange {
                     column: "Address".into(),
-                    field_type: "text".into(),
-                    before: None,
-                    after: Some(String::new()),
+                    field_type: common::proto::kompress::tables_data::RecordFieldKind::Text.into(),
+                    before: Some(common::proto::kompress::common::CellValue {
+                        kind: Some(common::proto::kompress::common::cell_value::Kind::Empty(Default::default())),
+                    }),
+                    after: Some(common::proto::kompress::common::CellValue {
+                        kind: Some(common::proto::kompress::common::cell_value::Kind::Text(String::new())),
+                    }),
+                    ..Default::default()
                 }],
             }],
-        });
+        }).unwrap();
+        assert_eq!(value["rows"][0]["changes"][0]["field_type"], "text");
+        assert!(super::field_kind(0).is_err());
+        assert!(super::field_kind(i32::MAX).is_err());
         assert_eq!(value["rows"][0]["id"], i64::MAX.to_string());
-        assert_eq!(value["rows"][0]["changes"][0]["before"], serde_json::Value::Null);
-        assert_eq!(value["rows"][0]["changes"][0]["after"], "");
+        assert_eq!(value["rows"][0]["changes"][0]["before"], serde_json::json!({"Empty": {}}));
+        assert_eq!(value["rows"][0]["changes"][0]["after"]["Text"], "");
         assert_eq!(value["preview_token"], "reviewed");
         assert_eq!(value["skipped_count"], 1);
     }
@@ -958,7 +1152,7 @@ mod tests {
             }),
             ..Default::default()
         };
-        let response = super::json_with_string_field(version, "row_version").unwrap();
+        let response = super::record_response_json(version).unwrap();
         assert_eq!(response["row_version"], i64::MAX.to_string());
         let groups = &response["owned_children"]["groups"];
         assert_eq!(groups[0]["rows"][0]["id"], i64::MAX.to_string());

@@ -5,8 +5,8 @@ import { assessSearchHit, extractSearchResponseRecordId, responseMatchesSearchHi
 test("assesses current and saved-version hits without treating a version number as a marker", () => {
   assert.deepEqual(assessSearchHit({ id: 12 }), { kind: "current", id: "12", label: "Current" });
   assert.deepEqual(assessSearchHit({ recordId: " 12 ", rowVersion: 8 }), { kind: "current", id: "12", label: "Current" });
-  assert.deepEqual(assessSearchHit({ record_id: "12", is_saved_version: true, version_number: "3" }), { kind: "saved_version", id: "12", version: 3, label: "Saved version v3" });
-  assert.deepEqual(assessSearchHit({ rowId: 12, hitStatus: "saved_version", savedVersion: 4 }), { kind: "saved_version", id: "12", version: 4, label: "Saved version v4" });
+  assert.deepEqual(assessSearchHit({ record_id: "12", is_saved_version: true, version_number: "3" }), { kind: "saved_version", id: "12", version: "3", label: "Saved version v3" });
+  assert.deepEqual(assessSearchHit({ rowId: 12, hitStatus: "saved_version", savedVersion: 4 }), { kind: "saved_version", id: "12", version: "4", label: "Saved version v4" });
 });
 
 test("marks malformed identities and incomplete saved version metadata stale", () => {
