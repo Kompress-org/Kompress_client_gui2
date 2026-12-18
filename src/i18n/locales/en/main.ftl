@@ -5914,7 +5914,9 @@ owner-move-from = Current owner
 owner-move-to = New owner
 owner-move-unchanged = No other displayed values will change.
 owner-move-confirm = Move and save
-owner-move-unavailable = The owner change could not be verified. Reload the record and check access to the new owner.
+owner-move-unavailable = The link change could not be verified. Reload the record and review the links again.
+link-change-title = Review linked records
+link-change-help = Review the new references, copied values, calculations and balances. Manual values stay in place unless you change or clear them.
 
 row-history-title = Compare versions
 row-history-version = Version

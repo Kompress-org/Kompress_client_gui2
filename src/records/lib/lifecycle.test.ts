@@ -4,7 +4,7 @@ import { availableActions, restricted, type RecordStatus } from "./lifecycle.ts"
 
 const row: RecordStatus = {
   supported: true, dynamic: true, state: "open", manual: false, retired: null, inherited: false,
-  ownerTable: null, ownerId: null, ownerRetired: false, ownerColumn: null, revision: "5",
+  ownerTable: null, ownerId: null, ownerRetired: false, ownerColumn: null, reviewLinkColumns: [], revision: "5",
 };
 
 test("a manual unlock is offered only for the record's own lock", () => {

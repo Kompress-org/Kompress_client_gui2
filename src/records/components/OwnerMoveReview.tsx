@@ -20,14 +20,14 @@ function OwnerMoveReview({ table, moves }: { table: string; moves: readonly Prev
     {moves.map(move => (
       <section key={move.id} className="space-y-3 rounded-md border p-3 text-sm [overflow-wrap:anywhere]">
         <h3 className="font-medium">{table} #{move.id}</h3>
-        <dl className="grid gap-3 sm:grid-cols-2">
-          {([["owner-move-from", move.oldId, move.oldLabel], ["owner-move-to", move.newId, move.newLabel]] as const)
+        {move.owner && <dl className="grid gap-3 sm:grid-cols-2">
+          {([["owner-move-from", move.owner.oldId, move.owner.oldLabel], ["owner-move-to", move.owner.newId, move.owner.newLabel]] as const)
             .map(([label, id, parts]) => <div key={id}>
               <dt className="text-muted-foreground">{tr(label)}</dt>
-              <dd className="font-medium">{move.ownerTable} #{id}</dd>
-              <dd>{linkDisplayValue(parts.map((part, index) => formatFieldValue(part, move.labelTypes[index] ?? "text")))}</dd>
+              <dd className="font-medium">{move.owner?.ownerTable} #{id}</dd>
+              <dd>{linkDisplayValue(parts.map((part, index) => formatFieldValue(part, move.owner?.labelTypes[index] ?? "text")))}</dd>
             </div>)}
-        </dl>
+        </dl>}
         {move.changes.length ? <ValueChanges changes={move.changes} />
           : <p className="text-muted-foreground">{tr("owner-move-unchanged")}</p>}
         <UnderlyingCopies changes={move.underlying_copies} />
@@ -46,10 +46,8 @@ export async function reviewOwnerMoves(
 ): Promise<Map<string, ReviewedWrite> | null> {
   const reader: MoveReader = {
     status: (table, id) => invoke<RecordStatus>("record_status", { profile, table, id }),
-    read: async (table, id, version) => {
-      const result = version
-        ? await recordsApi.getRecordVersion(profile, table, id, version)
-        : await recordsApi.getRecord(profile, table, id);
+    read: async (table, id) => {
+      const result = await recordsApi.getRecord(profile, table, id);
       return result?.row ?? result;
     },
     blocked: (table, id, status) => new Error(`${table} #${id} · ${statusLabel(status)}`),
@@ -74,15 +72,22 @@ export async function reviewOwnerMoves(
       if (targets.has(key)) overlap = true;
       targets.add(key);
     }
-    previews.push({ ...move, ...preview, changes: preview.changes.filter(change => change.column !== move.ownerColumn) });
+    const changes = preview.changes.filter(change => change.column !== move.owner?.ownerColumn)
+      .map(change => {
+        const target = move.references.get(change.column);
+        return target && target !== change.column ? { ...change, column: change.column + " · " + target } : change;
+      });
+    previews.push({ ...move, ...preview, changes });
     writes.set(input.id, { data, guard: moveGuard(move, preview.preview_token) });
   }
   if (previews.length) {
     // Separate grid writes cannot promise a combined final balance for a shared target.
     const blocked = overlap || previews.some(move => !move.preview_token || move.ledgers.some(row => row.blocked_columns.length));
+    const ownership = previews.some(move => move.owner !== null);
     const accepted = await requestConfirm({
-      title: tr("owner-move-title"), description: tr(overlap ? "owner-move-overlap" : "owner-move-help"),
-      confirmLabel: tr(blocked ? "common-back" : "owner-move-confirm"),
+      title: tr(ownership ? "owner-move-title" : "link-change-title"),
+      description: tr(overlap ? "owner-move-overlap" : ownership ? "owner-move-help" : "link-change-help"),
+      confirmLabel: tr(blocked ? "common-back" : ownership ? "owner-move-confirm" : "record-grid-save-changes"),
       children: <OwnerMoveReview table={table} moves={previews} />,
     });
     if (blocked || !accepted) return null;

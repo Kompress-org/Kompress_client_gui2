@@ -637,9 +637,14 @@ pub async fn create_record(
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnerMoveGuard {
-    destination_id: String,
-    destination_revision: String,
+    owner: Option<OwnerDestination>,
     preview_token: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct OwnerDestination {
+    id: String,
+    revision: String,
 }
 
 fn move_preview_json(
@@ -669,8 +674,12 @@ pub async fn update_record(
     let preview = owner_move.as_ref().is_some_and(|guard| guard.preview_token.is_none());
     let owner_move = owner_move.map(|guard| -> Result<_, String> {
         Ok(common::proto::kompress::tables_data::OwnerMoveReview {
-            destination_id: parse_record_id(&guard.destination_id)?,
-            destination_revision: parse_record_id(&guard.destination_revision)?,
+            owner: guard.owner.map(|owner| -> Result<_, String> {
+                Ok(common::proto::kompress::tables_data::OwnerDestination {
+                    id: parse_record_id(&owner.id)?,
+                    revision: parse_record_id(&owner.revision)?,
+                })
+            }).transpose()?,
             expected_values: Default::default(),
             preview_token: guard.preview_token.unwrap_or_default(),
         })

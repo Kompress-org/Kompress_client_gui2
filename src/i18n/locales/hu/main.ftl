@@ -5613,7 +5613,9 @@ owner-move-from = Jelenlegi tulajdonos
 owner-move-to = Új tulajdonos
 owner-move-unchanged = A többi megjelenített érték nem változik.
 owner-move-confirm = Áthelyezés és mentés
-owner-move-unavailable = A tulajdonosváltást nem sikerült ellenőrizni. Töltse be újra a rekordot, és ellenőrizze a hozzáférést az új tulajdonoshoz.
+owner-move-unavailable = A hivatkozás módosítását nem sikerült ellenőrizni. Töltse be újra a rekordot, és ellenőrizze a hivatkozásokat.
+link-change-title = Hivatkozott rekordok ellenőrzése
+link-change-help = Ellenőrizze az új hivatkozásokat, a másolt értékeket, a számításokat és az egyenlegeket. A kézzel megadott értékek megmaradnak, amíg nem módosítja vagy törli őket.
 
 row-history-title = Verziók összehasonlítása
 row-history-version = Verzió

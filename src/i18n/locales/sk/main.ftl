@@ -5936,7 +5936,9 @@ owner-move-from = Súčasný vlastník
 owner-move-to = Nový vlastník
 owner-move-unchanged = Ostatné zobrazené hodnoty sa nezmenia.
 owner-move-confirm = Presunúť a uložiť
-owner-move-unavailable = Zmenu vlastníka sa nepodarilo overiť. Obnovte záznam a skontrolujte prístup k novému vlastníkovi.
+owner-move-unavailable = Zmenu odkazu sa nepodarilo overiť. Obnovte záznam a znova skontrolujte odkazy.
+link-change-title = Skontrolovať prepojené záznamy
+link-change-help = Skontrolujte nové odkazy, skopírované hodnoty, výpočty a zostatky. Ručne zadané hodnoty zostanú zachované, kým ich nezmeníte alebo nevymažete.
 
 row-history-title = Porovnať verzie
 row-history-version = Verzia

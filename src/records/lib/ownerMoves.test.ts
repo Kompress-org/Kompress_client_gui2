@@ -24,7 +24,7 @@ const input: MoveInput = {
 };
 const status: RecordStatus = {
   supported: true, dynamic: true, state: "open", manual: false, retired: null, inherited: false,
-  ownerTable: null, ownerId: null, ownerRetired: false, ownerColumn: "Card", revision: "5",
+  ownerTable: null, ownerId: null, ownerRetired: false, ownerColumn: "Card", reviewLinkColumns: [], revision: "5",
 };
 
 function read(source: Partial<RecordStatus> = {}, target: Partial<RecordStatus> = {}): MoveReader {
@@ -41,8 +41,8 @@ function read(source: Partial<RecordStatus> = {}, target: Partial<RecordStatus> 
 
 test("a move retains manual overrides and pins the destination for server review", async () => {
   const moves = await planOwnerMoves("Receipts", fields, [input], read());
-  assert.equal(moves[0].oldId, "9");
-  assert.equal(moves[0].newId, destination);
+  assert.equal(moves[0].owner?.oldId, "9");
+  assert.equal(moves[0].owner?.newId, destination);
   assert.deepEqual(reviewedMoveData(input.data, moves, "1"), {
     Card: { id: destination, version: "4" }, Vendor: "6", Cost: "30",
   });
@@ -71,8 +71,8 @@ test("only confirmation carries the server preview token for the selected destin
   const [move] = await planOwnerMoves("Receipts", fields, [input], read());
   assert.equal(moveGuard(move)?.previewToken, null);
   const guard = moveGuard(move, "reviewed-balances")!;
-  assert.equal(guard.destinationId, destination);
-  assert.equal(guard.destinationRevision, "20");
+  assert.equal(guard.owner?.id, destination);
+  assert.equal(guard.owner?.revision, "20");
   assert.equal(guard.previewToken, "reviewed-balances");
   assert.equal(Object.hasOwn(guard, "expectedValues"), false, "only the server computes the move's values");
 });
@@ -86,7 +86,42 @@ test("move review preserves a full-width revision and rejects rounded JavaScript
     return row;
   };
   const [move] = await planOwnerMoves("Receipts", fields, [{ ...input, revision: destination }], reader);
-  assert.equal(move.newId, destination);
+  assert.equal(move.owner?.newId, destination);
   const rounded = JSON.parse(destination);
   await assert.rejects(planOwnerMoves("Receipts", fields, [{ ...input, revision: rounded }], reader));
+});
+
+test("ordinary replacements use one server review and preserve the price the user explicitly entered", async () => {
+  const ordinary = read({ ownerColumn: null, reviewLinkColumns: ["Card", "Vendor"] });
+  ordinary.read = async () => assert.fail("ordinary references do not require editable owners");
+  const data = { ...input.data, Card: { id: destination, version: "3" }, Cost: "30" };
+  const moves = await planOwnerMoves("Receipts", fields, [{ ...input, data }], ordinary);
+  assert.equal(moves.length, 1);
+  assert.equal(moves[0].owner, null);
+  assert.deepEqual([...moves[0].references], [["Card", "Cards"], ["Vendor", "Suppliers"]]);
+  assert.equal(reviewedMoveData(data, moves, "1"), data);
+  assert.deepEqual(moveGuard(moves[0]), { owner: null, previewToken: null });
+  assert.deepEqual(moveGuard(moves[0], "confirmed"), { owner: null, previewToken: "confirmed" });
+});
+
+test("clearing a reference and assigning one both need review, while saving an unchanged reference does not", async () => {
+  const ordinary = read({ ownerColumn: null, reviewLinkColumns: ["Card"] });
+  const moves = await planOwnerMoves("Receipts", fields, [
+    { ...input, data: { Card: "" } },
+    { ...input, id: "2", baseline: { Card: "" }, data: { Card: "5" } },
+    { ...input, id: "3", data: { Card: { id: "9", version: "1" }, Cost: "32" } },
+    { ...input, id: "", data: { Card: "5" } },
+  ], ordinary);
+  assert.deepEqual(moves.map(move => move.id), ["1", "2"]);
+  await assert.rejects(planOwnerMoves("Receipts", fields, [input], read({
+    ownerColumn: null, reviewLinkColumns: ["Card"], revision: "6",
+  })));
+});
+
+test("an owner and an independent product changed together share one review", async () => {
+  const moves = await planOwnerMoves("Receipts", fields, [input], read({ reviewLinkColumns: ["Card", "Vendor"] }));
+  assert.equal(moves.length, 1);
+  assert.equal(moves[0].owner?.ownerColumn, "Card");
+  assert.deepEqual([...moves[0].references], [["Vendor", "Suppliers"]]);
+  assert.deepEqual(moveGuard(moves[0], "confirmed").owner, { id: destination, revision: "20" });
 });

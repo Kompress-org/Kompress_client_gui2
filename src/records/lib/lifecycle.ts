@@ -9,6 +9,7 @@ export type RecordStatus = {
   ownerId: string | null;
   ownerRetired: boolean;
   ownerColumn: string | null;
+  reviewLinkColumns: string[];
   revision: string;
 };
 
