@@ -128,6 +128,18 @@ test("an empty parent still has a pending duplicate and keeps the original 64-bi
   assert.equal(duplicateRecordForm(source, false).duplicateSource, undefined);
 });
 
+test("a renamed editable phone extension survives the draft while calculated companions stay derived", () => {
+  const draft = duplicateRecordForm(makeForm([
+    field({ dataKey: "Phone", dataType: "phone" }),
+    field({ dataKey: "Klapka", dataType: "phone_extension", generatedFrom: "Phone" }),
+    field({ dataKey: "Country", dataType: "phone_country", generatedFrom: "Phone", isComputed: true }),
+  ], ["+421905123456", "104", "SK"]));
+  assert.equal(draft.values[1], "104");
+  assert.deepEqual(duplicateInputs(draft, { Phone: draft.values[0], Klapka: "205", Country: "SK" }), {
+    Phone: "+421905123456", Klapka: "205",
+  });
+});
+
 test("preview and confirmation use edited inputs and leave derived values to the server", () => {
   const source = makeForm([
     field({ dataKey: "number", columnInfo: { unique: true } as FieldDefinition["columnInfo"] }),
