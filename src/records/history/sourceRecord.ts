@@ -3,9 +3,9 @@ import { canonicalTableName } from "../../tables/lib/tableNames.ts";
 import { normalizeLinkStatus } from "../lib/linkedRowInfo.ts";
 import type { ResolvedLink } from "../lib/linkVersions.ts";
 import { normalizeRecordId } from "../lib/openExactRecord.ts";
-import type { SavedChild } from "./historyPreview.ts";
+import type { SourcePath, SourcePoint } from "./timelineFields.ts";
 
-export type SourceRecordTarget = SavedChild & { profile: string; table: string };
+export type SourceRecordTarget = SourcePoint & { via?: SourcePath };
 type SourceLink =
   | { status: "unavailable" | "restricted" }
   | { status: "saved"; target: SourceRecordTarget; issueVersions: string[] };

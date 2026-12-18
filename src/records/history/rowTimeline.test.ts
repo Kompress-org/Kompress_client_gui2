@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compareFields, fieldsAtPosition, type TimelineField } from "./timelineFields.ts";
+import { compareFields, fieldsAtPosition, linkSourcePath, samePosition, type TimelineField } from "./timelineFields.ts";
 
 const stock: TimelineField = {
   key: "9223372036854775807", name: "Qty", currentName: "Stock",
@@ -61,4 +61,24 @@ test("a saved reference carries its own temporal kind and never changes the orig
   assert.equal(field.fieldType, "instant");
   assert.deepEqual(field.value, saved);
   assert.equal(local.fieldType, "raw_datetime");
+});
+
+test("document sources retain their original reference path across nested links", () => {
+  const invoice = { profile: "books", table: "Invoice", id: "5", version: "3" };
+  const first = linkSourcePath(invoice, "Product");
+  const product = { profile: "global", table: "Products", id: "9", version: "1", via: first };
+  const next = linkSourcePath(product, "Supplier");
+  assert.deepEqual(next, { ...invoice, path: ["Product", "Supplier"] });
+  assert.deepEqual(first, { ...invoice, path: ["Product"] });
+  const child = { ...invoice, table: "Items", id: "6" };
+  assert.deepEqual(linkSourcePath(child, "Product"), { ...child, path: ["Product"] });
+});
+
+test("a document version never accepts the movement of a different source record", () => {
+  const expected = { table: "Products", id: "9223372036854775807", version: "9223372036854775806" };
+  assert.ok(samePosition(expected, { ...expected, table: "products" }));
+  assert.ok(!samePosition(expected, null));
+  assert.ok(!samePosition(expected, { ...expected, version: "9223372036854775807" }));
+  assert.ok(!samePosition(expected, { ...expected, table: "Other" }));
+  assert.ok(!samePosition(expected, { ...expected, id: "9223372036854775806" }));
 });

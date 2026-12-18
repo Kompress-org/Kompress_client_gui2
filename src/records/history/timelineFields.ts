@@ -1,6 +1,21 @@
+import { canonicalTableName } from "../../tables/lib/tableNames.ts";
 import { sameCell, type PinnedField, type RecordCell, type RecordFieldKind } from "../lib/recordCell.ts";
 
 export type RecordPoint = { table: string; id: string; version: string };
+export type SourcePoint = RecordPoint & { profile: string };
+export type SourcePath = SourcePoint & { path: string[] };
+
+export function linkSourcePath(source: SourcePoint & { via?: SourcePath }, alias: string): SourcePath {
+  const { profile, table, id, version } = source;
+  const origin = source.via ?? { profile, table, id, version, path: [] };
+  return { ...origin, path: [...origin.path, alias] };
+}
+
+export function samePosition(expected: RecordPoint, actual: RecordPoint | null) {
+  return !!actual && expected.id === actual.id && expected.version === actual.version
+    && canonicalTableName(expected.table) === canonicalTableName(actual.table);
+}
+
 export type TimelineLink = RecordPoint & { column: string };
 export type TimelineField = {
   key: string;
