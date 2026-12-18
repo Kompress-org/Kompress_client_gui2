@@ -1,6 +1,6 @@
 import { useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { CircleAlert, ExternalLink, Pin, PinOff, TriangleAlert } from "lucide-react";
+import { CircleAlert, ExternalLink, Pin, PinOff, SquareFunction, TriangleAlert } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { rateModeLabel } from "@/modules/exchange_rates/currencyConversion";
@@ -32,7 +32,6 @@ import {
 } from "@/records/lib/linkedRowInfo";
 import type { NewerLinkedValues } from "@/records/lib/linkVersions";
 import { isNumberDataType, mobileInputProps } from "@/records/lib/mobileInput";
-import { hiddenPhoneExtension } from "@/records/lib/phoneExtension";
 import { recordCanvasSegments, type FieldView } from "@/records/lib/recordEditorHelpers";
 import { semanticKindFor } from "@/records/lib/semantics";
 import type { FormStateShape } from "@/records/lib/state";
@@ -40,7 +39,6 @@ import type { FieldValidation } from "@/records/lib/validation";
 import type { RecordFormSelection } from "@/records/recordForm";
 import { Placeholder } from "@/shared/layout/Placeholder";
 import { temporalInputType } from "@/shared/temporal/temporal";
-import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { DatePicker } from "@/shared/ui/date-picker";
 import { Input } from "@/shared/ui/input";
@@ -63,10 +61,6 @@ function recordCanvasText(value: string, cursor: number | null, from: number, to
 
 export type RecordFormFieldsProps = {
   profile: string;
-  recordTitle?: string;
-  dirty?: boolean;
-  savedVersion?: number | null;
-  filterActive?: boolean;
   bufferKey: string;
   authServerId: string;
   authUserId: string;
@@ -79,6 +73,7 @@ export type RecordFormFieldsProps = {
   recordAccess: { canInsert: boolean; canUpdate: boolean };
   form: FormStateShape;
   fieldViews: FieldView[];
+  wide: boolean;
   fieldValidations: Array<FieldValidation | null>;
   visitedFields: ReadonlySet<number>;
   active: number;
@@ -117,10 +112,6 @@ export type RecordFormFieldsProps = {
 
 export function RecordFormFields({
   profile,
-  recordTitle,
-  dirty = false,
-  savedVersion = null,
-  filterActive = false,
   bufferKey,
   authServerId,
   authUserId,
@@ -133,6 +124,7 @@ export function RecordFormFields({
   recordAccess,
   form,
   fieldViews,
+  wide,
   fieldValidations,
   visitedFields,
   active,
@@ -170,7 +162,6 @@ export function RecordFormFields({
 }: RecordFormFieldsProps) {
   // What was last typed into each link field, so Pick… searches for it like the list's own last row does.
   const typedLinkQueries = useRef<Record<string, string>>({});
-  const headerHeading = recordTitle || (form.id ? `#${form.id}` : tr("record-grid-new-row"));
 
   return (
     fieldViews.length === 0 ? (
@@ -178,44 +169,13 @@ export function RecordFormFields({
         {busy ? tr("common-loading") : tr("msg-no-fields")}
       </Placeholder>
     ) : (
-      <>
-        {!isPhone && (
-          <div className="mb-1.5 flex flex-wrap items-center gap-2 border-b px-2 py-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <h2 className="min-w-0 truncate text-base font-semibold" title={headerHeading}>{headerHeading}</h2>
-              {recordTitle && form.id && (
-                <Badge variant="outline" className="shrink-0 font-mono text-xs">#{form.id}</Badge>
-              )}
-            </div>
-            {(dirty || viewingSavedVersion || filterActive) && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {dirty && (
-                  <Badge variant="outline" className="text-xs text-warning-text">
-                    {tr("record-header-unsaved")}
-                  </Badge>
-                )}
-                {viewingSavedVersion && (
-                  <Badge variant="secondary" className="font-mono text-xs">
-                    {savedVersion ? tr("dynamic-saved-version", { version: savedVersion }) : tr("gui-saved-version")}
-                  </Badge>
-                )}
-                {filterActive && (
-                  <Badge variant="secondary" className="text-xs">
-                    {tr("record-header-filter-active")}
-                  </Badge>
-                )}
-              </div>
-            )}
-          </div>
-        )}
         <div
           ref={recordFieldsRef}
           className="record-fields"
-          data-wide={fieldViews.length > 24 || undefined}
-          style={{ "--record-rows": Math.ceil(fieldViews.filter((f) => !hiddenPhoneExtension(form.fields, form.values, f.index, active, semanticKindFor)).length / 2) } as CSSProperties}
+          data-wide={wide || undefined}
+          style={{ "--record-rows": Math.ceil(fieldViews.length / 2) } as CSSProperties}
         >
           {fieldViews.map((f) => {
-            if (form && hiddenPhoneExtension(form.fields, form.values, f.index, active, semanticKindFor)) return null;
             const override = form.scriptOverrides?.[f.def.dataKey];
             const isFieldActive = f.index === active;
             const selected = selection !== null && f.index >= firstSelectedField && f.index <= lastSelectedField;
@@ -236,6 +196,7 @@ export function RecordFormFields({
               : null;
             const shownDiagnostic = visitedFields.has(f.index) ? f.diagnostic : "";
             const fieldTag = fieldTagInfo(f.def, { overridden: hasVisibleScriptOverride(override), stale: staleLinkColumns.has(f.def.dataKey) });
+            const showCalculation = !isPhone && !f.def.isLink && !f.def.childReference && fieldTag?.kind === "script-strict";
             const validation = fieldValidations[f.index];
             const requiredBy = validation?.required_by ?? [];
             const isRequired = Boolean(validation?.required);
@@ -322,7 +283,7 @@ export function RecordFormFields({
                     </span>
                   )}
                   {/* A phone label is one line, so its notes show only on the focused field, where it wraps. */}
-                  {fieldTag && (!isPhone || isFieldActive) && <FieldOriginIcon tag={fieldTag} />}
+                  {fieldTag && !showCalculation && (!isPhone || isFieldActive) && <FieldOriginIcon tag={fieldTag} />}
                   {hasVisibleScriptOverride(override) && (!isPhone || isFieldActive) && (
                     <span className="shrink-0 text-xs text-warning-text" title={tr("record-script-override-detail", { expected: override!.expected!, actual: override!.actual ?? f.value })}>
                       {tr("record-script-override")}
@@ -626,6 +587,12 @@ export function RecordFormFields({
                       >
                         {middleCut ? <MiddleEllipsis text={f.displayValue} /> : canvasText ?? (f.def.isAccountNumber && f.value ? <AccountNumber value={f.value} /> : form.companyQueries?.[f.def.dataKey] || (f.linkDisplay ?? (isEmptyEditableOnPhone ? <span className="record-field-placeholder text-muted-foreground">{f.def.originalDisplayName}</span> : (f.value === "" && f.displayValue === "—" ? "\u00a0" : f.displayValue))))}
                       </div>
+                      {showCalculation && (
+                        <span className="record-calculated" title={fieldTag.title} aria-label={tr("record-calculated")}>
+                          <SquareFunction className="size-3.5 shrink-0" aria-hidden />
+                          <span>{tr("record-calculated")}</span>
+                        </span>
+                      )}
                       {(f.def.isLink || (f.def.childReference && form.id)) && (
                         <Button
                           type="button"
@@ -659,7 +626,6 @@ export function RecordFormFields({
             );
           })}
         </div>
-      </>
       )
   );
 }
@@ -725,6 +691,14 @@ export function RecordFieldDetails({
   const activeField = fieldViews[active];
   const activeOverride = activeField && form.scriptOverrides?.[activeField.def.dataKey];
   const activeSummary = activeField && summaryFor(activeField);
+  const currency = activeField?.def.columnInfo?.fixed_currency;
+  const rules = activeField?.def.columnInfo?.validation;
+  const showNote = activeSummary?.kind !== "plain" || activeField?.filterLocked || rules?.locked || rules?.required || rules?.required_by.length;
+  const context = [
+    currency,
+    activeSummary?.kind !== "plain" && activeSummary?.kindText,
+    showNote && activeSummary?.note,
+  ].filter(Boolean).join(" · ");
   const activeNewerLinkColumn = activeField && (activeField.def.isLink ? activeField.def.dataKey : linkedFieldSource(activeField.def)?.linkColumn);
   const activeDiagnostic = !isPhone && showActiveDiagnostic && activeField ? activeField.diagnostic : "";
   const activeLinkedRow = useMemo(
@@ -770,7 +744,12 @@ export function RecordFieldDetails({
     <>
       {activeField && !isPhone && (activeSummary || activeDiagnostic || hasPinnedStrip) && (
         <div className="record-field-hint">
-          {activeDiagnostic && <div className="record-field-diagnostic" data-level={activeField.diagnosticLevel} role="status">{activeDiagnostic}</div>}
+          {activeDiagnostic && (
+            <div className="record-field-diagnostic" data-level={activeField.diagnosticLevel} role="status">
+              {activeDiagnostic}
+              {activeField.facts.map(([key, value]) => <span key={key}> · {key}: {value}</span>)}
+            </div>
+          )}
           {hasPinnedStrip && (
             <div className="record-pinned-strip">
               {pinnedGroups.map((group) => (
@@ -824,14 +803,9 @@ export function RecordFieldDetails({
               ))}
             </div>
           )}
-          {activeSummary && <span className="flex min-w-0 max-w-full items-center gap-2">
-            <FieldSummary name={activeField.def.originalDisplayName} summary={activeSummary} script={activeField.def.columnInfo?.script?.script} />
-            {activeField.facts.length > 0 && (
-              <span className="min-w-0 truncate text-xs text-muted-foreground" title={activeField.facts.map(([k, v]) => `${k}: ${v}`).join(" · ")}>
-                · {activeField.facts.map(([k, v]) => `${k}: ${v}`).join(" · ")}
-              </span>
-            )}
+          {activeSummary && <span className="record-field-info">
             <FieldDetailsPopover
+              inStatusBar
               field={activeField.def}
               fields={form.fields}
               valuesByKey={fieldValuesByKey}
@@ -852,6 +826,14 @@ export function RecordFieldDetails({
               onJumpToField={onSelectFieldByKey}
               onResetOverride={canResetOverride(activeField) && !busy ? () => onResetOverride(activeField.index) : undefined}
             />
+            <span className="truncate font-medium" title={activeField.def.originalDisplayName}>
+              {activeField.def.originalDisplayName}
+            </span>
+            {context && (
+              <span className={`min-w-0 truncate border-l pl-3 ${activeSummary.noteTone === "warning" ? "text-warning-text" : "text-muted-foreground"}`} title={context}>
+                {context}
+              </span>
+            )}
           </span>}
           {form.id && pricing.bindings.filter((binding) => priceColumn(binding) === activeField.def.dataKey).map((binding) => (
             <PriceDecisionDetails key={binding.id} pricing={pricing} binding={binding} />
