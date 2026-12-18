@@ -142,6 +142,15 @@ test("preview and confirmation use edited inputs and leave derived values to the
   assert.equal(source.values[0], "A001");
 });
 
+test("unchanged instants are inherited but a newly entered local time is submitted", () => {
+  const local = "2026-10-25T02:30:00";
+  const source = makeForm([field({ dataKey: "arrival", dataType: "INSTANT" })], [local]);
+  const duplicate = duplicateRecordForm(source);
+  assert.deepEqual(duplicateInputs(duplicate, { arrival: local }), {});
+  assert.deepEqual(duplicateInputs(duplicate, { arrival: "2026-10-25T03:30:00" }), { arrival: "2026-10-25T03:30:00" });
+  assert.deepEqual(duplicateInputs(duplicate, { arrival: "" }), { arrival: "" });
+});
+
 test("review counts include nested rows with repeating IDs but exclude omitted posting branches", () => {
   assert.deepEqual(initialDuplicateOptions, { include_posting_children: false, refresh_copied: false });
   const counts = duplicateCounts({ preview_token: "tree", omitted: [{ table_name: "receipts", count: 2 }], rows: [

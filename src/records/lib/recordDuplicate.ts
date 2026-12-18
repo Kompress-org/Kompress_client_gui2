@@ -1,7 +1,7 @@
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 
-export type DuplicateSource = { id: string; revision: string };
+export type DuplicateSource = { id: string; revision: string; inheritedInstants?: Record<string, string> };
 export type DuplicateOptions = { include_posting_children: boolean; refresh_copied: boolean };
 export const initialDuplicateOptions: DuplicateOptions = { include_posting_children: false, refresh_copied: false };
 export type DuplicateMovement = {
@@ -89,6 +89,9 @@ export function duplicateInputs(form: FormStateShape, data: Record<string, unkno
   return Object.fromEntries(form.fields.flatMap((field, index) => {
     if (!Object.hasOwn(data, field.dataKey) || field.overridableScript || field.columnInfo?.script) return [];
     if (!field.sourcedCurrency && !isDuplicableField(form, index)) return [];
+    // The local clock can show the same time twice when daylight saving ends.
+    const inherited = form.duplicateSource?.inheritedInstants;
+    if (inherited && Object.hasOwn(inherited, field.dataKey) && inherited[field.dataKey] === data[field.dataKey]) return [];
     return [[field.dataKey, data[field.dataKey]]];
   }));
 }
@@ -128,6 +131,7 @@ export function duplicateRecordForm(source: FormStateShape, includeOwned = true)
   const baselineValues = source.fields.map((_, index) => emptyDefaultValue(source, index));
   const values = [...baselineValues];
   const linkDisplayMap: Record<number, string> = {};
+  const inheritedInstants: Record<string, string> = {};
 
   for (let index = 0; index < source.fields.length; index += 1) {
     if (!isDuplicableField(source, index)) continue;
@@ -135,6 +139,9 @@ export function duplicateRecordForm(source: FormStateShape, includeOwned = true)
     if (includeOwned && (field.columnInfo?.unique || field.overridableScript || field.columnInfo?.script)) continue;
     const raw = source.values[index] ?? "";
     values[index] = raw;
+    if (includeOwned && field.dataType.toLowerCase() === "instant" && raw && raw === source.baselineValues[index]) {
+      inheritedInstants[field.dataKey] = raw;
+    }
     if (field.isLink && raw.trim() && source.linkDisplayMap[index] && (!source.lookupsSuspended || field.linkMode === LinkMode.Copied)) {
       linkDisplayMap[index] = source.linkDisplayMap[index];
     }
@@ -166,7 +173,10 @@ export function duplicateRecordForm(source: FormStateShape, includeOwned = true)
     resolvedLinks: {},
     hydratedLinkData: source.lookupsSuspended ? undefined : source.hydratedLinkData,
     createOperation: undefined,
-    duplicateSource: includeOwned ? { id: source.id, revision: String(source.rowRevision) } : undefined,
+    duplicateSource: includeOwned ? {
+      id: source.id, revision: String(source.rowRevision),
+      ...(Object.keys(inheritedInstants).length ? { inheritedInstants } : {}),
+    } : undefined,
     stickyValues: { ...source.stickyValues },
     lastRowValues: { ...source.lastRowValues },
     linkDisplayMap,
