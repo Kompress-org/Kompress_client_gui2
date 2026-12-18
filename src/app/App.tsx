@@ -11,6 +11,7 @@ import { PageLayout, PageViewport } from "@/shared/layout/PageLayout";
 import { configureDateOrder, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { useSyncExternalStore } from "react";
 import { useCustomEshopAvailability } from "@/modules/eshop/useCustomEshopAvailability";
+import { useRecordSync } from "@/records/useRecordSync";
 import { useCompanyUpdates } from "@/records/useCompanyUpdates";
 import { useEshopSyncNotices } from "@/modules/eshop/useEshopSyncNotices";
 import { translate as tr, translateError } from "@/i18n";
@@ -290,6 +291,7 @@ export default function App() {
   const connectionLock = useSyncExternalStore(connectionOutage.subscribe, connectionOutage.lock);
   const customEshopAvailable = useCustomEshopAvailability();
   useEshopSyncNotices();
+  useRecordSync();
   const companyUpdates = useCompanyUpdates();
   const auth = useAuth();
   const ui = useUi();

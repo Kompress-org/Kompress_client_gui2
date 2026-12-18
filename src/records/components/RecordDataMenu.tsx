@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useLiveDataMenu } from "@/records/useLiveDataMenu";
+import { useRecordFeed } from "@/records/useRecordSync";
 import { ArrowDown, ArrowUp, ChevronUp, Pin, RotateCcw, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { dataMenuItems, type DataMenuItem, type DataMenuLayout } from "@/records/lib/dataMenu";
@@ -11,6 +13,7 @@ import { Input } from "@/shared/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 
 type RecordDataMenuProps = {
+  liveProfile?: string;
   form: FormStateShape;
   fieldViews: FieldView[];
   formatter: TargetTableFormatter;
@@ -33,11 +36,16 @@ function sourceOf({ source, field }: DataMenuItem) {
   return field.linkColumn ? `${source} · ${field.linkColumn}` : source;
 }
 
-export function RecordDataMenu({ form, fieldViews, formatter, dataMenu, open, onOpenChange, onSelectField }: RecordDataMenuProps) {
-  const { pins, sources } = dataMenuItems(form, fieldViews, formatter, dataMenu, open);
+export function RecordDataMenu({ liveProfile, form, fieldViews, formatter, dataMenu, open, onOpenChange, onSelectField }: RecordDataMenuProps) {
+  const current = useLiveDataMenu(form, dataMenu.pins, open, liveProfile);
+  const disconnected = useRecordFeed(s => s.disconnected);
+  const { pins, sources } = dataMenuItems(current, fieldViews, formatter, dataMenu, open);
   if (!pins.length && !open) return null;
   return (
     <div className="flex min-w-0 shrink-0 items-center justify-end gap-4 px-4 py-2">
+      {liveProfile && disconnected && (
+        <span role="status" className="text-xs text-warning-text">{tr("data-menu-sync-paused")}</span>
+      )}
       <div className="flex min-w-0 flex-wrap justify-end gap-y-1 overflow-y-auto max-h-[20vh] divide-x" aria-live="polite">
         {pins.map((item) => {
           const value = valueOf(item);

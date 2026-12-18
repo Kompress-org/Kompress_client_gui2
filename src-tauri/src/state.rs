@@ -10,6 +10,7 @@ pub(crate) fn lock_state<'a, T>(state: &'a Mutex<T>, label: &str) -> Result<std:
 }
 
 pub struct AppState {
+    pub record_streams: Mutex<HashMap<u32, tauri::async_runtime::JoinHandle<()>>>,
     pub company_streams: Mutex<HashMap<u32, tokio::task::JoinHandle<()>>>,
     pub connections: tokio::sync::Mutex<crate::connection_management::Manager>,
     pub grpc: Arc<Mutex<Option<GrpcClient>>>,
@@ -27,6 +28,7 @@ impl AppState {
             .or_else(configured_endpoint)
             .unwrap_or_else(|| kompress_app::transport::DEFAULT_GRPC_ENDPOINT.into());
         Self {
+            record_streams: Mutex::new(HashMap::new()),
             company_streams: Mutex::new(HashMap::new()),
             connections: tokio::sync::Mutex::new(Default::default()),
             grpc: Arc::new(Mutex::new(None)),

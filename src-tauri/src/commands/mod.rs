@@ -36,6 +36,7 @@ pub mod rates;
 pub mod record;
 pub mod record_form;
 pub mod record_scripts;
+pub mod record_sync;
 pub mod reporting;
 pub mod scheme_lsp;
 pub mod search;
