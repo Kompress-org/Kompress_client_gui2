@@ -4,11 +4,8 @@ import { translate as tr } from "@/i18n";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 
-import type { ValueChange } from "../lib/recordCell";
-export type { ValueChange } from "../lib/recordCell";
-export type LedgerTargetChange = {
-  table_name: string; id: string; changes: ValueChange[]; blocked_columns: string[];
-};
+import type { LedgerTargetChange, ValueChange } from "../lib/recordCell";
+export type { LedgerTargetChange, ValueChange } from "../lib/recordCell";
 
 export function ValueChanges({ changes, blocked = [] }: { changes: ValueChange[]; blocked?: string[] }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);

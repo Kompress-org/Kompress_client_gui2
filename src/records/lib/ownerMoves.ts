@@ -1,5 +1,6 @@
 import { restricted, type RecordStatus } from "./lifecycle.ts";
 import { normalizeRecordId } from "./openExactRecord.ts";
+import type { LedgerTargetChange, ValueChange } from "./recordCell.ts";
 import type { FieldDefinition } from "./state.ts";
 
 export type MoveInput = {
@@ -27,9 +28,12 @@ export type MoveReader = {
   blocked: (table: string, id: string, status: RecordStatus) => Error;
 };
 
-export type OwnerMoveGuard = {
-  destinationId: string; destinationRevision: string; previewToken: string | null;
+export type OwnerMovePreview = {
+  preview_token: string; changes: ValueChange[]; underlying_copies: ValueChange[]; ledgers: LedgerTargetChange[];
 };
+
+export type OwnerMoveGuard = { destinationId: string; destinationRevision: string; previewToken: string };
+export type OwnerMoveRequest = Omit<OwnerMoveGuard, "previewToken"> & { previewToken: null };
 
 export type OwnerMove = {
   id: string;
@@ -68,7 +72,7 @@ export async function planOwnerMoves(
     const ownerTable = owner.linkTargetTable;
     const newId = linkId(data[owner.dataKey]);
     const oldId = linkId(baseline[owner.dataKey]);
-    if (!ownerTable || !oldId || !newId || status.revision !== String(revision)) unavailable();
+    if (!ownerTable || !oldId || !newId || status.revision !== normalizeRecordId(revision)) unavailable();
     const [original, target, destination] = await Promise.all([
       reader.read(table, id), reader.read(ownerTable, newId), reader.status(ownerTable, newId),
     ]);
@@ -86,10 +90,11 @@ export async function planOwnerMoves(
   return moves;
 }
 
-export function moveGuard(move?: OwnerMove, previewToken: string | null = null): OwnerMoveGuard | null {
-  return move ? {
-    destinationId: move.newId, destinationRevision: move.newRevision, previewToken,
-  } : null;
+export function moveGuard(move: OwnerMove): OwnerMoveRequest;
+export function moveGuard(move: OwnerMove, previewToken: string): OwnerMoveGuard;
+export function moveGuard(move: OwnerMove, previewToken: string | null = null): OwnerMoveRequest | OwnerMoveGuard {
+  const destination = { destinationId: move.newId, destinationRevision: move.newRevision };
+  return previewToken === null ? { ...destination, previewToken: null } : { ...destination, previewToken };
 }
 
 export function reviewedMoveData(

@@ -2,17 +2,17 @@ import { useSyncExternalStore } from "react";
 import { translate as tr } from "@/i18n";
 import { recordsApi } from "@/records/api";
 import type { PricingChoice } from "@/modules/pricing/lib/pricing";
-import { LedgerChanges, UnderlyingCopies, ValueChanges, type LedgerTargetChange, type ValueChange } from "./LedgerChanges";
+import { LedgerChanges, UnderlyingCopies, ValueChanges } from "./LedgerChanges";
 import { statusLabel } from "@/records/components/RecordLifecycle";
 import type { RecordStatus } from "@/records/lib/lifecycle";
 import { linkDisplayValue } from "@/records/lib/linkSuggestions";
-import { planOwnerMoves, reviewedMoveData, moveGuard, type OwnerMoveGuard, type MoveInput, type MoveReader, type OwnerMove } from "@/records/lib/ownerMoves";
+import { planOwnerMoves, reviewedMoveData, moveGuard, type OwnerMoveGuard, type OwnerMovePreview, type MoveInput, type MoveReader, type OwnerMove } from "@/records/lib/ownerMoves";
 import type { FieldDefinition } from "@/records/lib/state";
 import { invoke } from "@/shared/api/transport";
 import { formatFieldValue, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { requestConfirm } from "@/shared/utils/confirmService";
 
-type PreviewedMove = OwnerMove & { preview_token: string; changes: ValueChange[]; underlying_copies: ValueChange[]; ledgers: LedgerTargetChange[] };
+type PreviewedMove = OwnerMove & OwnerMovePreview;
 
 function OwnerMoveReview({ table, moves }: { table: string; moves: readonly PreviewedMove[] }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
@@ -66,8 +66,8 @@ export async function reviewOwnerMoves(
       writes.set(input.id, { data, guard: null });
       continue;
     }
-    const preview: Pick<PreviewedMove, "preview_token" | "changes" | "ledgers" | "underlying_copies"> = await recordsApi.updateRecord(
-      profile, table, input.id, data, Number(input.revision), expectedAffectedProfiles, pricingChoices, moveGuard(move),
+    const preview = await recordsApi.previewOwnerMove(
+      profile, table, input.id, data, input.revision, expectedAffectedProfiles, pricingChoices, moveGuard(move),
     );
     for (const target of preview.ledgers) {
       const key = JSON.stringify([target.table_name, target.id]);

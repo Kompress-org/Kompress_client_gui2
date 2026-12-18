@@ -1068,7 +1068,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         if (createOperation) createOperations.current.set(row.__key, createOperation);
         const response: any = createOperation
           ? await recordsApi.createRecord(profile, table, payload, null, createOperation)
-          : await recordsApi.updateRecord(profile, table, row.__id, reviewed.get(row.__id)!.data, Number(row.__rowRevision) || 0, null, null, reviewed.get(row.__id)!.guard);
+          : await recordsApi.updateRecord(profile, table, row.__id, reviewed.get(row.__id)!.data, row.__rowRevision, null, null, reviewed.get(row.__id)!.guard);
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
         let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
         const initOverrides = (source: any) => {

@@ -23,6 +23,10 @@ export type ValueChange = {
   retained_manual?: RecordCell | null;
 };
 
+export type LedgerTargetChange = {
+  table_name: string; id: string; changes: ValueChange[]; blocked_columns: string[];
+};
+
 export function sameCell(a: RecordCell | null, b: RecordCell | null) {
   if (a === b) return true;
   if (!a || !b) return false;

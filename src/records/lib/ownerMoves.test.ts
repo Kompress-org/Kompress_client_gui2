@@ -75,5 +75,17 @@ test("only confirmation carries the server preview token for the selected destin
   assert.equal(guard.destinationRevision, "20");
   assert.equal(guard.previewToken, "reviewed-balances");
   assert.equal(Object.hasOwn(guard, "expectedValues"), false, "only the server computes the move's values");
-  assert.equal(moveGuard(), null);
+});
+
+test("move review preserves a full-width revision and rejects rounded JavaScript numbers", async () => {
+  const reader = read({ revision: destination });
+  const original = reader.read;
+  reader.read = async (table, id) => {
+    const row = await original(table, id);
+    if (table === "Receipts") row.data.row_revision = destination;
+    return row;
+  };
+  const [move] = await planOwnerMoves("Receipts", fields, [{ ...input, revision: destination }], reader);
+  assert.equal(move.newId, destination);
+  await assert.rejects(planOwnerMoves("Receipts", fields, [{ ...input, revision: Number(destination) }], reader));
 });

@@ -655,11 +655,12 @@ pub async fn update_record(
     table_name: String,
     id: String,
     data: serde_json::Value,
-    expected_revision: i64,
+    expected_revision: String,
     expected_affected_profiles: Option<Vec<String>>,
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
     owner_move: Option<OwnerMoveGuard>,
 ) -> Result<serde_json::Value, String> {
+    let expected_revision = parse_record_id(&expected_revision)?;
     let preview = owner_move.as_ref().is_some_and(|guard| guard.preview_token.is_none());
     let owner_move = owner_move.map(|guard| -> Result<_, String> {
         Ok(common::proto::kompress::tables_data::OwnerMoveReview {
@@ -748,7 +749,10 @@ pub async fn update_record(
                 .into_inner()
         }
     };
-    record_response_json(response)
+    let mut result = record_response_json(&response)?;
+    result["updated_id"] = response.updated_id.to_string().into();
+    result["row_revision"] = response.row_revision.to_string().into();
+    Ok(result)
 }
 
 #[tauri::command]
