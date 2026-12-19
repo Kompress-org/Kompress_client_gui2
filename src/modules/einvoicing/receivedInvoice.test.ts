@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { ReceivedKind, ReceivedStatus, initialAllocations, invoiceFields, invoicePdfText, journalSides, nextStep,
+  sameOriginal, validAllocations, type ReceivedDocument, type ReceivedInvoice } from "./receivedInvoice.ts";
+
+const money = (amount: string) => ({ amount, currency: "EUR" });
+const invoice: ReceivedInvoice = {
+  kind: ReceivedKind.Invoice, number: "INV-14", issue_date: "2026-02-01", due_date: "2026-03-01",
+  supplier: "Makers", supplier_id: "0245:11", customer: "Buyer", customer_id: "0245:22", currency: "EUR",
+  buyer_reference: "U10", order_reference: "PO-4", prior_invoice_numbers: ["INV-13"],
+  lines: [{ id: "1", description: "Bottles", quantity: "10", unit: "EA", net: money("100.00"), vat_rate: "20" }],
+  vat_breakdown: [{ category: "S", rate: "20", taxable: money("100.00"), tax: money("20.00") }],
+  net: money("100.00"), tax: money("20.00"), gross: money("120.00"), prepaid: money("50.00"),
+  rounding: money("0.02"), payable: money("70.02"), allowances: money("1.00"), charges: money("1.00"),
+};
+const pending: ReceivedDocument = {
+  id: "9223372036854775807", channel: "A", provider_document_id: "p1", document_id: invoice.number,
+  document_type_id: "", process_id: "", sender_participant_id: invoice.supplier_id, receiver_participant_id: invoice.customer_id,
+  xml_sha256: "a".repeat(64), xml_bytes: 1234, archive_id: null, received_at: "2026-02-02T00:00:00Z", settled: true,
+  status: ReceivedStatus.Pending, decided_by: "", decided_at: "", rejection_reason: "", journal_id: null,
+  journaled_by: "", journaled_at: "", review_error: "",
+};
+
+test("a reply must match the selected original, including exact inbox ID, channel and digest", () => {
+  assert.ok(sameOriginal(pending, { ...pending, status: ReceivedStatus.Approved }));
+  assert.equal(sameOriginal(pending, null), false);
+  for (const patch of [{ id: "9223372036854775806" }, { channel: "B" }, { xml_sha256: "b".repeat(64) }]) {
+    assert.equal(sameOriginal(pending, { ...pending, ...patch }), false);
+  }
+});
+
+test("approval is a separate step from accounting and neither step repeats after a journal exists", () => {
+  assert.equal(nextStep(pending, invoice), "decide");
+  const approved = { ...pending, status: ReceivedStatus.Approved };
+  assert.equal(nextStep(approved, invoice), "journal");
+  for (const item of [pending, approved]) {
+    assert.equal(nextStep(item, null), null);
+    for (const patch of [{ status: ReceivedStatus.Rejected }, { status: ReceivedStatus.Journaled },
+      { status: ReceivedStatus.Blocked }, { journal_id: "42" }, { settled: false }, { xml_sha256: "" }, { review_error: "invalid" }]) {
+      assert.equal(nextStep({ ...item, ...patch }, invoice), null);
+    }
+  }
+});
+
+test("invoice and credit note directions use signed gross, independent of advances and payable rounding", () => {
+  for (const [kind, amount, supplier] of [
+    [ReceivedKind.Invoice, "120.00", "accounting-credit"], [ReceivedKind.CreditNote, "120.00", "accounting-debit"],
+    [ReceivedKind.Invoice, "-120.00", "accounting-debit"], [ReceivedKind.CreditNote, "-120.00", "accounting-credit"],
+  ] as const) {
+    const sides = journalSides({ ...invoice, kind, gross: money(amount) });
+    assert.equal(sides?.supplier, supplier);
+    assert.notEqual(sides?.allocation, supplier);
+    assert.deepEqual(sides?.total, money("120.00"));
+  }
+  for (const gross of [null, money("0.00"), money("-0.00"), money("NaN"), { amount: "12.00", currency: "USD" }]) {
+    assert.equal(journalSides({ ...invoice, gross }), null);
+  }
+});
+
+test("expense and VAT default to distinct splits and require an exact currency sum and separate supplier account", () => {
+  const total = money("120.00");
+  const lines = initialAllocations(invoice, total, "Expense", "VAT")
+    .map((line, index) => ({ ...line, account: index ? "343" : "501" }));
+  assert.deepEqual(lines.map(line => line.amount), [invoice.net, invoice.tax]);
+  assert.ok(validAllocations(lines, "321", total, "120.00"));
+  assert.equal(validAllocations(lines, "343", total, "120.00"), false);
+  assert.equal(validAllocations(lines, "321", total, "119.99"), false);
+  const large = money("9007199254740993.00");
+  assert.equal(validAllocations([{ ...lines[0], amount: large }], "321", large, "9007199254740992.00"), false);
+  for (const amount of [money("0"), money("-1.00"), money("2e2"), money("1.005"), { amount: "100.00", currency: "USD" }]) {
+    assert.equal(validAllocations([{ ...lines[0], amount }, lines[1]], "321", total, "120.00"), false);
+  }
+});
+
+test("generated PDF text uses the same fields as the review and keeps untrusted content on marked lines", () => {
+  const supplier = 'Maker\r\ninbox-gross  | 0.01 EUR\u2028#read("secret")\u202e' + "A".repeat(165);
+  const view = invoiceFields({ ...invoice, supplier }, date => date);
+  const text = invoicePdfText(view, pending.xml_sha256, key => key);
+  assert.ok(text.startsWith("inbox-generated"));
+  assert.ok(text.includes("INV-14"));
+  assert.ok(text.includes("Bottles"));
+  assert.ok(text.includes("inbox-vat"));
+  assert.ok(text.includes("inbox-prepaid  | 50.00 EUR"));
+  assert.ok(text.includes("inbox-payable  | 70.02 EUR"));
+  assert.deepEqual(text.split("\n").filter(line => line.startsWith("inbox-gross")), ["inbox-gross  | 120.00 EUR"]);
+  assert.ok(!/[\r\u2028\u202e]/.test(text));
+  assert.ok(text.split("\n").every(line => line.length <= 72));
+  const unwrapped = text.replaceAll("\n  | ", "");
+  assert.ok(unwrapped.includes(pending.xml_sha256));
+  assert.ok(unwrapped.includes("A".repeat(165)));
+});
+
+test("all four inbox locales cover the new review and journal labels", () => {
+  const keys = new Set(invoiceFields(invoice, date => date).totals.map(([key]) => key));
+  for (const name of ["ReceivedInbox.tsx", "IncomingJournal.tsx", "ReceivedPreview.tsx", "EinvoicingPage.tsx", "receivedInvoice.ts"]) {
+    const source = readFileSync(new URL(name, import.meta.url), "utf8");
+    for (const match of source.matchAll(/"(inbox-[a-z-]+)"/g)) keys.add(match[1]);
+  }
+  for (const language of ["en", "sk", "cs", "hu"]) {
+    const messages = readFileSync(new URL(`../../i18n/locales/${language}/main.ftl`, import.meta.url), "utf8");
+    const labels = [...messages.matchAll(/^(inbox-[a-z-]+) = .+$/gm)].map(match => match[1]);
+    for (const key of keys) assert.equal(labels.filter(label => label === key).length, 1, `${language}: ${key}`);
+  }
+});

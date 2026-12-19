@@ -1,0 +1,212 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { ChevronRight, RefreshCw } from "lucide-react";
+import { canReadJournal, permissionsPermit, permitsTable } from "@/auth/authz";
+import { useAuth } from "@/auth/store";
+import { translate as tr, translateError } from "@/i18n";
+import { accountingLocation } from "@/modules/accounting/lib/accountingWorkspace";
+import { ACCOUNTING_MODULE } from "@/modules/shared/modules";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { formatLocalDateTime } from "@/shared/temporal/temporal";
+import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { Textarea } from "@/shared/ui/textarea";
+import { useEnabledModules } from "@/workspace/useModuleConfiguration";
+import { einvoicingApi } from "./api";
+import { IncomingJournal } from "./IncomingJournal";
+import { ReceivedPreview } from "./ReceivedPreview";
+import { ReceivedDecision, ReceivedStatus, nextStep, sameOriginal, type ReceivedDetail, type ReceivedDocument } from "./receivedInvoice";
+
+const statusLabels = {
+  [ReceivedStatus.Unspecified]: "inbox-blocked",
+  [ReceivedStatus.Pending]: "inbox-pending",
+  [ReceivedStatus.Approved]: "inbox-approved",
+  [ReceivedStatus.Rejected]: "inbox-rejected",
+  [ReceivedStatus.Journaled]: "inbox-journaled",
+  [ReceivedStatus.Blocked]: "inbox-blocked",
+};
+
+function Status({ item }: { item: ReceivedDocument }) {
+  const attention = item.status === ReceivedStatus.Blocked || item.status === ReceivedStatus.Rejected;
+  return <Badge variant={attention ? "outline" : item.status === ReceivedStatus.Pending ? "default" : "secondary"}
+    className={attention ? "text-warning-text" : ""}>{tr(statusLabels[item.status] ?? "inbox-blocked")}</Badge>;
+}
+
+export function ReceivedInbox({ profile, channel }: { profile: string; channel: string }) {
+  const permissions = useAuth(state => state.permissions);
+  const archiveEnabled = useEnabledModules(profile).includes("legal_archive") && permitsTable(permissions, profile, "legal_archive", "insert");
+  const read = permitsTable(permissions, profile, "e_inbox", "read");
+  const receive = read && permitsTable(permissions, profile, "e_inbox", "import");
+  const [archive, setArchive] = useState(false);
+  const [entries, setEntries] = useState<ReceivedDocument[]>([]);
+  const [older, setOlder] = useState("0");
+  const [opened, setOpened] = useState<ReceivedDocument>();
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const sequence = useRef(0);
+
+  const refresh = useCallback(async (before = "0", receiveWithArchive?: boolean) => {
+    const request = ++sequence.current;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      if (receiveWithArchive !== undefined) {
+        const result = await einvoicingApi.einvoicingReceive(profile, channel, receiveWithArchive);
+        if (sequence.current !== request) return;
+        setMessage(tr("einvoicing-received-count", { count: String(result.documents.length) }));
+        setError(result.failures.map(failure => tr("einvoicing-receive-failed", {
+          id: failure.provider_document_id, error: failure.error,
+        })).join("\n"));
+      }
+      const page = await einvoicingApi.einvoicingReceived(profile, channel, before);
+      if (sequence.current !== request) return;
+      setEntries(current => before === "0" ? page.documents : [...current, ...page.documents]);
+      setOlder(page.next_before_id);
+    } catch (cause) {
+      if (sequence.current === request) setError(previous => [previous, translateError(cause)].filter(Boolean).join("\n"));
+    } finally { if (sequence.current === request) setBusy(false); }
+  }, [profile, channel]);
+  useEffect(() => {
+    setEntries([]);
+    setOlder("0");
+    setOpened(undefined);
+    if (read) void refresh();
+    return () => { sequence.current++; };
+  }, [refresh, read]);
+  const changed = useCallback((next: ReceivedDocument) => {
+    setEntries(items => items.map(item => item.id === next.id ? next : item));
+  }, []);
+
+  if (!read) return null;
+  return <section className="grid min-w-0 gap-3">
+    <div className="flex flex-wrap items-center gap-2">
+      <h2 className="mr-auto text-lg font-semibold">{tr("einvoicing-received")} · {channel}</h2>
+      <Button variant="outline" size="sm" disabled={busy} onClick={() => refresh()}><RefreshCw />{tr("gui-refresh")}</Button>
+      {receive && archiveEnabled && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={archive}
+        disabled={busy} onChange={event => setArchive(event.target.checked)} />{tr("einvoicing-archive")}</label>}
+      {receive && <Button size="sm" disabled={busy} onClick={() => refresh("0", archiveEnabled && archive)}>{tr("einvoicing-receive")}</Button>}
+    </div>
+    <p className="text-sm text-muted-foreground">{tr("inbox-retention")}</p>
+    {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
+    {error && <ErrorAlert>{error}</ErrorAlert>}
+    {busy && <p role="status">{tr("common-loading")}</p>}
+    {!error && !busy && entries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-received")}</p>}
+    {entries.length > 0 && <div className="divide-y rounded-lg border">
+      {entries.map(item => <button key={item.id} type="button" disabled={busy} onClick={() => setOpened(item)}
+        className="flex w-full flex-wrap items-center gap-3 p-3 text-left text-sm hover:bg-muted disabled:opacity-60">
+        <div className="min-w-0 flex-1 basis-44 [overflow-wrap:anywhere]">
+          <p className="font-semibold"><bdi>{item.document_id || item.provider_document_id}</bdi></p>
+          <p className="text-muted-foreground"><bdi>{item.sender_participant_id}</bdi></p>
+        </div>
+        <span className="text-xs text-muted-foreground">{formatLocalDateTime(item.received_at)}</span>
+        {!item.settled && <span className="text-warning-text">{tr("einvoicing-unsettled")}</span>}
+        <Status item={item} /><ChevronRight aria-hidden className="size-4" />
+      </button>)}
+    </div>}
+    {older !== "0" && <Button size="sm" variant="outline" className="justify-self-start" disabled={busy}
+      onClick={() => refresh(older)}>{tr("gui-load-more")}</Button>}
+    {opened && <ReviewDialog key={opened.id} profile={profile} selected={opened} onChanged={changed} onClose={() => setOpened(undefined)} />}
+  </section>;
+}
+
+function ReviewDialog({ profile, selected, onChanged, onClose }: {
+  profile: string; selected: ReceivedDocument; onChanged: (item: ReceivedDocument) => void; onClose: () => void;
+}) {
+  const permissions = useAuth(state => state.permissions);
+  const accounting = useEnabledModules(profile).includes(ACCOUNTING_MODULE);
+  const [detail, setDetail] = useState<ReceivedDetail>();
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const target = { profile_name: profile, channel: selected.channel, id: selected.id };
+  useEffect(() => {
+    let current = true;
+    setError("");
+    setDetail(undefined);
+    setRejecting(false);
+    setReason("");
+    void einvoicingApi.receivedDetail(target).then(result => {
+      if (!current) return;
+      if (!sameOriginal(selected, result.document)) throw new Error(tr("inbox-changed"));
+      setDetail(result);
+      onChanged(result.document);
+    }).catch(cause => { if (current) setError(translateError(cause)); });
+    return () => { current = false; };
+  }, [profile, selected, revision, onChanged]);
+
+  const item = detail?.document;
+  const step = detail && item && nextStep(item, detail.invoice);
+  async function change(send: () => Promise<ReceivedDocument>) {
+    if (busy || !item || !detail) return;
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await send();
+      if (!sameOriginal(item, updated)) throw new Error(tr("inbox-changed"));
+      setDetail({ ...detail, document: updated });
+      onChanged(updated);
+    } catch (cause) { setError(translateError(cause)); }
+    finally { setBusy(false); }
+  }
+
+  return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
+    <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-4xl" aria-describedby={undefined} showCloseButton={!busy}>
+      <DialogHeader>
+        <DialogTitle className="mr-7 [overflow-wrap:anywhere]"><bdi>{selected.document_id || selected.provider_document_id}</bdi></DialogTitle>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {item && <Status item={item} />} {selected.channel} · {formatLocalDateTime(selected.received_at)}
+        </div>
+      </DialogHeader>
+      {!detail && !error && <p role="status">{tr("common-loading")}</p>}
+      {detail && item && <>
+        {!item.settled && <FeedbackAlert tone="warning">{tr("einvoicing-unsettled")}</FeedbackAlert>}
+        {item.review_error && <ErrorAlert>{item.review_error}</ErrorAlert>}
+        {!detail.invoice && !item.review_error && <FeedbackAlert tone="warning">{tr("inbox-blocked")}</FeedbackAlert>}
+        <ReceivedPreview id={item.id} xml={detail.xml} digest={item.xml_sha256} invoice={detail.invoice} />
+        <p className="break-all font-mono text-xs text-muted-foreground">SHA-256 · {item.xml_sha256}</p>
+        {item.archive_id && <p className="text-sm">{tr("legal-archive-stored", { id: item.archive_id })}</p>}
+        {item.decided_at && <p className="text-sm [overflow-wrap:anywhere]">{tr(item.status === ReceivedStatus.Rejected ? "inbox-rejected" : "inbox-approved")}
+          {" · "}{item.decided_by} · {formatLocalDateTime(item.decided_at)}</p>}
+        {item.rejection_reason && <FeedbackAlert tone="warning">{item.rejection_reason}</FeedbackAlert>}
+        {item.journal_id && <div className="flex flex-wrap items-center gap-2 text-sm">
+          {canReadJournal(permissions, profile)
+            ? <Link className="font-semibold underline" to={accountingLocation(profile, "", "journal", "", false, item.journal_id)}>{tr("accounting-journal")} #{item.journal_id}</Link>
+            : <span>{tr("accounting-journal")} #{item.journal_id}</span>}
+          {item.journaled_by} · {formatLocalDateTime(item.journaled_at)}
+        </div>}
+        {step === "decide" && permitsTable(permissions, profile, "e_inbox", "update") &&
+          <section className="grid gap-3 border-t pt-3 text-sm">
+            {rejecting ? <>
+              <label className="grid gap-1">{tr("inbox-reason")}
+                <Textarea autoFocus disabled={busy} value={reason} onChange={event => setReason(event.target.value)} />
+              </label>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button variant="outline" disabled={busy} onClick={() => setRejecting(false)}>{tr("common-cancel")}</Button>
+                <Button variant="destructive" disabled={busy || !reason.trim()} onClick={() =>
+                  change(() => einvoicingApi.decideReceived(target, item.xml_sha256, ReceivedDecision.Reject, reason.trim()))}>{tr("inbox-reject")}</Button>
+              </div>
+            </> : <>
+              <p>{tr("inbox-approval-help")}</p>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button variant="outline" disabled={busy} onClick={() => setRejecting(true)}>{tr("inbox-reject")}</Button>
+                <Button disabled={busy} onClick={() => change(() =>
+                  einvoicingApi.decideReceived(target, item.xml_sha256, ReceivedDecision.Approve, ""))}>{tr("inbox-approve")}</Button>
+              </div>
+            </>}
+          </section>}
+        {step === "journal" && detail.invoice && accounting
+          && permissionsPermit(permissions, `journal:${profile}`, "insert") &&
+          <IncomingJournal profile={profile} invoice={detail.invoice} busy={busy}
+            onCreate={journal => change(() => einvoicingApi.createReceivedJournal(target, item.xml_sha256, journal))} />}
+      </>}
+      {error && <><ErrorAlert>{error}</ErrorAlert>
+        <Button className="justify-self-start" variant="outline" disabled={busy} onClick={() => setRevision(value => value + 1)}>{tr("gui-refresh")}</Button>
+      </>}
+    </DialogContent>
+  </Dialog>;
+}
