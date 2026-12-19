@@ -18,7 +18,7 @@ import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { FieldSummary } from "@/records/components/FieldSummary";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
 import { COMPANY_DIRECTORY_TABLE, companyFieldDirectory, isCompanyTable, type CompanySelection } from "@/records/lib/companies";
-import { hasVisibleScriptOverride } from "@/records/lib/computedScripts";
+import { acceptsOverride, hasManualValue } from "@/records/lib/computedScripts";
 import { fieldSummaryInfo, fieldTagInfo, linkedFieldSource } from "@/records/lib/fieldInfo";
 import {
   accountingPeriodForField,
@@ -174,7 +174,7 @@ export function RecordFormFields({
           style={{ "--record-rows": Math.ceil(fieldViews.length / 2) } as CSSProperties}
         >
           {fieldViews.map((f) => {
-            const override = form.scriptOverrides?.[f.def.dataKey];
+            const override = form.valueOverrides?.[f.def.dataKey];
             const isFieldActive = f.index === active;
             const selected = selection !== null && f.index >= firstSelectedField && f.index <= lastSelectedField;
             const fieldReadOnly = viewingSavedVersion || f.def.isComputed || f.filterLocked || !!f.def.childReference
@@ -193,7 +193,7 @@ export function RecordFormFields({
               )
               : null;
             const shownDiagnostic = visitedFields.has(f.index) ? f.diagnostic : "";
-            const fieldTag = fieldTagInfo(f.def, { overridden: hasVisibleScriptOverride(override), stale: staleLinkColumns.has(f.def.dataKey) });
+            const fieldTag = fieldTagInfo(f.def, { overridden: hasManualValue(override), stale: staleLinkColumns.has(f.def.dataKey) });
             const showCalculation = !isPhone && !f.def.isLink && !f.def.childReference && fieldTag?.kind === "script-strict";
             const validation = fieldValidations[f.index];
             const requiredBy = validation?.required_by ?? [];
@@ -282,13 +282,13 @@ export function RecordFormFields({
                   )}
                   {/* A phone label is one line, so its notes show only on the focused field, where it wraps. */}
                   {fieldTag && !showCalculation && (!isPhone || isFieldActive) && <FieldOriginIcon tag={fieldTag} />}
-                  {hasVisibleScriptOverride(override) && (!isPhone || isFieldActive) && (
+                  {hasManualValue(override) && (!isPhone || isFieldActive) && (
                     <span className="shrink-0 text-xs text-warning-text" title={tr("record-script-override-detail", { expected: override!.expected!, actual: override!.actual ?? f.value })}>
                       {tr("record-script-override")}
                     </span>
                   )}
-                  {editing && isFieldActive && !fieldReadOnly && (f.def.linkedValue?.overridable || f.def.overridableScript)
-                    && (!override || override.preserved) && f.value.trim() && (
+                  {editing && isFieldActive && !fieldReadOnly && acceptsOverride(f.def)
+                    && !hasManualValue(override) && f.value.trim() && (
                     <button
                       type="button"
                       className="shrink-0 text-xs underline"
@@ -697,7 +697,7 @@ export function RecordFieldDetails({
   conversionEvidenceLoading,
 }: RecordFieldDetailsProps) {
   const activeField = fieldViews[active];
-  const activeOverride = activeField && form.scriptOverrides?.[activeField.def.dataKey];
+  const activeOverride = activeField && form.valueOverrides?.[activeField.def.dataKey];
   const activeSummary = activeField && summaryFor(activeField);
   const currency = activeField?.def.columnInfo?.fixed_currency;
   const rules = activeField?.def.columnInfo?.validation;
@@ -718,7 +718,7 @@ export function RecordFieldDetails({
     : null;
 
   const infoField = isPhone && fieldInfo !== null ? fieldViews[fieldInfo] : undefined;
-  const infoOverride = infoField && form.scriptOverrides?.[infoField.def.dataKey];
+  const infoOverride = infoField && form.valueOverrides?.[infoField.def.dataKey];
   const infoNewerLinkColumn = infoField && (infoField.def.isLink ? infoField.def.dataKey : linkedFieldSource(infoField.def)?.linkColumn);
 
   return (
@@ -739,7 +739,7 @@ export function RecordFieldDetails({
               valuesByKey={fieldValuesByKey}
               linkDisplayByKey={fieldLinkDisplayByKey}
               modifiedKeys={modifiedFieldKeys}
-              override={hasVisibleScriptOverride(activeOverride) ? activeOverride : null}
+              override={hasManualValue(activeOverride) ? activeOverride : null}
               resolvedLink={activeField.def.isLink ? form.resolvedLinks?.[activeField.def.dataKey] ?? null : null}
               linkedRow={activeLinkedRow}
               dataMenu={dataMenu}
@@ -802,7 +802,7 @@ export function RecordFieldDetails({
                 valuesByKey={fieldValuesByKey}
                 linkDisplayByKey={fieldLinkDisplayByKey}
                 modifiedKeys={modifiedFieldKeys}
-                override={hasVisibleScriptOverride(infoOverride) ? infoOverride : null}
+                override={hasManualValue(infoOverride) ? infoOverride : null}
                 resolvedLink={infoField.def.isLink ? form.resolvedLinks?.[infoField.def.dataKey] ?? null : null}
                 newerLink={infoNewerLinkColumn ? newerLinksByColumn[infoNewerLinkColumn] ?? null : null}
                 filterLocked={infoField.filterLocked}

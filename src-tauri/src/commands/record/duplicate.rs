@@ -5,21 +5,19 @@ use kompress_app::transport::authenticated_request;
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DuplicateSource {
     id: String,
     revision: String,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     inherited_instants: std::collections::BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    inherited_script_overrides: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DuplicateRequestSource {
     id: String,
     revision: String,
-    reset_script_columns: Vec<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -107,7 +105,6 @@ pub async fn record_duplicate(
         id: parse_record_id(&source.id)?,
         expected_revision: parse_record_id(&source.revision)?,
         data: row.data,
-        reset_script_columns: source.reset_script_columns,
         refresh_copied: options.refresh_copied,
         include_posting_children: options.include_posting_children,
         preview_token: approval.as_ref().map(|choice| choice.preview_token.clone()).unwrap_or_default(),
@@ -132,11 +129,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn kept_drafts_retain_the_original_override_keys_across_edits_and_resets() {
+    fn kept_drafts_retain_original_instants_without_a_second_override_model() {
         let draft = json!({
             "id": "42", "revision": "9007199254740993",
             "inheritedInstants": {"arrived": "2026-10-25T02:30:00"},
-            "inheritedScriptOverrides": {"discount": "15"},
         });
         let source: DuplicateSource = serde_json::from_value(draft.clone()).unwrap();
         assert_eq!(serde_json::to_value(source).unwrap(), draft);

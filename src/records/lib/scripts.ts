@@ -2,6 +2,7 @@
 // The Tauri save path evaluates Steel through the shared Rust runtime.
 // The browser uses metadata to mark computed fields and clear dependents on edit.
 
+import { hasManualValue } from "./computedScripts.ts";
 import type { FormStateShape } from "./state";
 import {
   AggregateOperation, LedgerEffectOperation, ScriptDependencyKind, ScriptEnforcement, parseScriptEnforcement,
@@ -104,7 +105,7 @@ function scriptDependsOnField(script: FormTableScript, currentTable: string, cha
 
 // Mirrors `clear_dependent_script_fields` — transitively clears computed targets
 // when a dependency changes, without marking them dirty.
-export function clearDependentScriptFields(state: Pick<FormStateShape, "fields" | "values" | "tableName" | "scriptOverrides">, changedFieldIndex: number, scripts: FormTableScript[]): void {
+export function clearDependentScriptFields(state: Pick<FormStateShape, "fields" | "values" | "tableName" | "valueOverrides">, changedFieldIndex: number, scripts: FormTableScript[]): void {
   if (scripts.length === 0) return;
   const changedField = state.fields[changedFieldIndex];
   if (!changedField) return;
@@ -128,16 +129,21 @@ export function clearDependentScriptFields(state: Pick<FormStateShape, "fields" 
       if (!scriptDependsOnField(script, currentTable, changedKey)) continue;
       const targetIndex = targetIndexByKey.get(script.targetColumn);
       if (targetIndex === undefined || cleared.has(targetIndex)) continue;
-      const override = state.scriptOverrides?.[script.targetColumn];
+      const override = state.valueOverrides?.[script.targetColumn];
       // Recalculate the suggestion, but a manual field still supplies its
       // own value to downstream scripts until the user resets it.
-      if (override && !override.preserved) continue;
+      if (hasManualValue(override)) continue;
       cleared.add(targetIndex);
       // clear without marking unsaved — same as Rust's set_field_value_with_mode(..., false)
       state.values[targetIndex] = "";
-      if (state.scriptOverrides?.[script.targetColumn]) {
-        state.scriptOverrides = { ...state.scriptOverrides };
-        delete state.scriptOverrides[script.targetColumn];
+      if (override?.intent === "omitted") {
+        state.valueOverrides = { ...state.valueOverrides };
+        // A recalculated owner or reference must participate in move review.
+        if (state.fields[targetIndex].isLink) {
+          state.valueOverrides[script.targetColumn] = { ...override, intent: "automatic" };
+        } else {
+          delete state.valueOverrides[script.targetColumn];
+        }
       }
       queue.push(script.targetColumn);
     }

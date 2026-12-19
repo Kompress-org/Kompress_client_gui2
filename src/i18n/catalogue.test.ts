@@ -226,12 +226,13 @@ test("copied and calculated field tips name the localized manual action", () => 
       const pattern = bundle.getMessage(key)?.value;
       assert.ok(pattern, key);
       const errors: Error[] = [];
-      const value = bundle.formatPattern(pattern, { script: "Formula", link: "Karta", source: "PC" }, errors);
+      const value = bundle.formatPattern(pattern, { script: "Formula", link: "Karta", source: "PC", column: "Cena" }, errors);
       assert.deepEqual(errors, [], key);
       return value;
     };
     const manual = format("record-keep-manual");
     assert.ok(format("field-tag-auto-editable-title").includes(manual), language);
     assert.ok(format("field-tag-from-overridable-title").includes(manual), language);
+    assert.ok(format("record-manual-copy-empty").includes(format("record-copied-reset")), language);
   }
 });

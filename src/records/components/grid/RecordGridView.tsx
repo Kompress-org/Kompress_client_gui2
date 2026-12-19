@@ -41,7 +41,7 @@ import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
 import { fetchTableMetadata } from "@/records/lib/recordPrefetch";
 import { clearDependentScriptFields, type FormTableScript } from "@/records/lib/scripts";
-import { applyScriptUpdates, ComputedScriptRunner, copiedOverrideWrites, effectiveInput, hasVisibleScriptOverride, initializeScriptOverrides, manualScriptColumns, markScriptOverride, overrideModeChanged, pendingValueModes, resetScriptOverride, scriptPreviewInput, overrideWriteData, type ScriptOverrideState } from "@/records/lib/computedScripts";
+import { applyScriptUpdates, ComputedScriptRunner, acceptsOverride, effectiveLinkValues, invalidManualCopy, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, type ValueOverrideState } from "@/records/lib/computedScripts";
 import { ModeChanges } from "../LedgerChanges";
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
@@ -246,8 +246,8 @@ function rowFromHit(hit: any, fields: readonly FieldDefinition[]): GridRow {
   return row;
 }
 
-function gridScriptOverrides(row: GridRow): ScriptOverrideState {
-  return row.__scriptOverrides ? JSON.parse(row.__scriptOverrides) : {};
+function gridValueOverrides(row: GridRow): ValueOverrideState {
+  return row.__valueOverrides ? JSON.parse(row.__valueOverrides) : {};
 }
 
 function rowKeyOf(row: GridRow): RowKey {
@@ -265,11 +265,10 @@ function editableFields(fields: readonly FieldDefinition[]) {
 }
 
 function gridUserChangedFields(row: GridRow, baseline: GridRow, fields: readonly FieldDefinition[]): FieldDefinition[] {
-  const overrides = gridScriptOverrides(row);
-  const previous = manualScriptColumns(gridScriptOverrides(baseline));
+  const overrides = gridValueOverrides(row);
   return editableFields(fields).filter((field) => {
-    if (overrideModeChanged(field, overrides[field.dataKey], previous)) return true;
-    if (row.__new === "true" && field.overridableScript && !Object.hasOwn(overrides, field.dataKey)) return false;
+    if (overrideModeChanged(overrides[field.dataKey])) return true;
+    if (acceptsOverride(field) && !hasManualValue(overrides[field.dataKey])) return false;
     return (row[field.dataKey] ?? "") !== (baseline[field.dataKey] ?? "");
   });
 }
@@ -413,7 +412,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     profileName: profile, tableName: table, id: row.__new === "true" ? "" : row.__id,
     rowRevision: row.__rowRevision, fields,
     values: fields.map((field) => row[field.dataKey] ?? ""),
-    scriptOverrides: gridScriptOverrides(row),
+    valueOverrides: gridValueOverrides(row),
   });
 
   useEffect(() => {
@@ -439,13 +438,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           const snapshot = scriptForm(candidate);
           applyScriptUpdates(snapshot, updates);
           return { ...candidate, ...Object.fromEntries(fields.map((field, index) => [field.dataKey, snapshot.values[index]])),
-            __scriptOverrides: JSON.stringify(snapshot.scriptOverrides) };
+            __valueOverrides: JSON.stringify(snapshot.valueOverrides) };
 
         }));
         const snapshot = scriptForm(current);
         applyScriptUpdates(snapshot, updates);
         const calculated = Object.fromEntries(fields.map((field, index) => [field.dataKey, snapshot.values[index]]));
-        if (!rowChanged({ ...current, ...calculated, __scriptOverrides: JSON.stringify(snapshot.scriptOverrides) }, baselineRef.current.get(row.__key), fields)) {
+        if (!rowChanged({ ...current, ...calculated, __valueOverrides: JSON.stringify(snapshot.valueOverrides) }, baselineRef.current.get(row.__key), fields)) {
           setDirtyKeys((before) => { const next = new Set(before); next.delete(row.__key); return next; });
         }
       }, (cause) => setScriptErrors((before) => new Map(before).set(row.__key, translateError(cause))));
@@ -484,7 +483,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         rowRevision: row.__rowRevision,
         stickyValues: {}, lastRowValues: {}, companyQueries: {},
         createOperation: createOperations.current.get(row.__key),
-        scriptOverrides: gridScriptOverrides(row),
+        valueOverrides: gridValueOverrides(row),
       },
     };
   }
@@ -551,9 +550,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       const { fields: nextFields, validations: nextValidations } = metadata;
       const serverRows = (searchResponse?.hits ?? []).map((hit: any) => {
         const row = rowFromHit(hit, nextFields);
-        const snapshot = { fields: nextFields, values: nextFields.map((field) => row[field.dataKey]), scriptOverrides: {} };
-        initializeScriptOverrides(snapshot, metadata.scripts, hit);
-        row.__scriptOverrides = JSON.stringify(snapshot.scriptOverrides);
+        const snapshot = { fields: nextFields, values: nextFields.map((field) => row[field.dataKey]), valueOverrides: {} };
+        initializeValueOverrides(snapshot, metadata.scripts, hit);
+        row.__valueOverrides = JSON.stringify(snapshot.valueOverrides);
         return row;
       });
       const nextRows = [...serverRows];
@@ -725,16 +724,16 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           "record-grid-cell-dirty": (params) => {
             const baseline = params.data ? baselineRef.current.get(params.data.__key) : undefined;
             return !!params.data && (params.data.__new === "true" || params.data[field.dataKey] !== baseline?.[field.dataKey]
-              || (!!(field.linkedValue?.overridable || field.overridableScript) && !!baseline
-                && overrideModeChanged(field, gridScriptOverrides(params.data)[field.dataKey], manualScriptColumns(gridScriptOverrides(baseline)))));
+              || (acceptsOverride(field) && !!baseline
+                && overrideModeChanged(gridValueOverrides(params.data)[field.dataKey])));
           },
           "record-grid-cell-invalid": (params) => !!params.data && cellErrors.has(`${params.data.__key}:${field.dataKey}`),
         },
         tooltipValueGetter: (params) => {
           if (!params.data) return "";
-          const override = gridScriptOverrides(params.data)[field.dataKey];
+          const override = gridValueOverrides(params.data)[field.dataKey];
           return cellErrors.get(`${params.data.__key}:${field.dataKey}`)
-            ?? (hasVisibleScriptOverride(override) ? tr("record-script-override-detail", { expected: override!.expected!, actual: override!.actual ?? params.data[field.dataKey] }) : undefined)
+            ?? (hasManualValue(override) ? tr("record-script-override-detail", { expected: override!.expected!, actual: override!.actual ?? params.data[field.dataKey] }) : undefined)
             ?? (isKept(params.data) ? tr("msg-unsaved-changes-save-or-discard-first") : undefined)
             ?? (validationIndex >= 0 && validations[validationIndex]?.locked ? tr("record-grid-locked") : "");
         },
@@ -761,10 +760,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const companyLink = fields[fieldIndex].companySource?.linkColumn;
     if (companyLink) {
       row[companyLink] = "";
-      const overrides = gridScriptOverrides(row);
+      const overrides = gridValueOverrides(row);
       for (const field of fields) {
         const override = field.linkedValue?.overridable && overrides[field.dataKey];
-        if (override && !override.preserved) continue;
+        if (override && hasManualValue(override)) continue;
         if (field.linkedValue?.linkColumn === companyLink || field.dataKey.startsWith(`__link_display_${companyLink}_`)) row[field.dataKey] = "";
       }
     }
@@ -772,12 +771,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       clearRateModeInputs(fields, fields[fieldIndex], row[fieldKey], (key) => { row[key] = ""; });
     }
     const snapshot = scriptForm(row);
-    if (reset) resetScriptOverride(snapshot, fieldIndex);
-    else markScriptOverride(snapshot, fieldIndex, tableScripts);
-    // Grid edits commit at once, so clearing an override immediately displays the underlying copy.
-    row[fieldKey] = effectiveInput(snapshot, fieldIndex);
+    if (reset) resetValueOverride(snapshot, fieldIndex);
+    else markManualValue(snapshot, fieldIndex);
+    row[fieldKey] = snapshot.values[fieldIndex];
     if (row[fieldKey] !== before) clearDependentScriptFields(snapshot, fieldIndex, tableScripts);
-    row.__scriptOverrides = JSON.stringify(snapshot.scriptOverrides);
+    row.__valueOverrides = JSON.stringify(snapshot.valueOverrides);
     for (const script of tableScripts) {
       const index = fields.findIndex((field) => field.dataKey === script.targetColumn);
       if (index >= 0) row[script.targetColumn] = snapshot.values[index];
@@ -786,7 +784,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     void followCurrencySource(row, fieldKey);
     const validation = validations[fieldIndex];
     const showCellError = () => {
-      const validationError = fieldError(fields[fieldIndex], row[fieldKey], validation);
+      const validationError = invalidManualCopy(snapshot) === fieldIndex
+        ? tr("record-manual-copy-empty", { column: fields[fieldIndex].originalDisplayName })
+        : fieldError(fields[fieldIndex], row[fieldKey], validation);
       setCellErrors((previous) => {
         const next = new Map(previous);
         const key = `${row.__key}:${fieldKey}`;
@@ -921,6 +921,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         continue;
       }
       const values = fields.map((field) => row[field.dataKey] ?? "");
+      const invalidCopy = invalidManualCopy(scriptForm(row));
+      if (invalidCopy >= 0) {
+        failed.set(row.__key, tr("record-manual-copy-empty", { column: fields[invalidCopy].originalDisplayName }));
+        continue;
+      }
       try {
         await ensureRustChecks(fields.map((field, index) => ({ dataType: field.dataType, value: values[index] })), auth.phoneCountry);
       } catch (error) {
@@ -934,22 +939,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         failed.set(row.__key, validationError);
         continue;
       }
-      const rowOverrides = gridScriptOverrides(row);
       const baselineRow = baselineRef.current.get(row.__key);
       const payload = Object.fromEntries(fields.flatMap((field, index) => {
-        if (field.linkedValue?.overridable) return [];
-        const override = rowOverrides[field.dataKey];
-        const untouchedPreserved = row.__new !== "true" && Boolean(override?.preserved) && row[field.dataKey] === baselineRow?.[field.dataKey];
+        if (acceptsOverride(field)) return [];
         return (!field.isComputed || field.sourcedCurrency || field.sourceCurrency) && !field.dataKey.startsWith("__") && (!validations[index]?.locked || field.sourcedCurrency || field.sourceCurrency)
-          && !untouchedPreserved
-          && (Object.hasOwn(rowOverrides, field.dataKey) || !tableScripts.some((script) => script.clientEvaluable && script.targetColumn === field.dataKey))
+          && !tableScripts.some((script) => script.clientEvaluable && script.targetColumn === field.dataKey)
           && (field.sourceCurrency || !conversionInputLocked(fields, field, (key) => row[key] ?? "") || row[field.dataKey] !== baselineRow?.[field.dataKey])
           ? [[field.dataKey, row[field.dataKey] ?? ""]]
           : [];
-      }));
-      Object.assign(payload, copiedOverrideWrites({
-        fields, values, scriptOverrides: rowOverrides,
-        baselineValues: fields.map((field) => row.__new === "true" ? "" : baselineRow?.[field.dataKey] ?? ""),
       }));
       ready.push({ row, payload });
     }
@@ -1021,7 +1018,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const { global, postingDateColumn } = periodCheckRef.current;
     if (!global && profile !== "global") {
       const dates: Array<DateToSave & { rowKey: string; dataKey: string }> = ready.flatMap(({ row, payload }) => fields.flatMap((field) => {
-        const value = payload[field.dataKey];
+        const value = acceptsOverride(field) && gridValueOverrides(row)[field.dataKey]?.intent === "manual"
+          ? row[field.dataKey] : payload[field.dataKey];
         return value !== undefined && field.dataKey !== postingDateColumn && semanticKindFor(field.dataType) === "jiff-date"
           && isCanonicalDate(value) && value !== baselineRef.current.get(row.__key)?.[field.dataKey]
           ? [{ label: `${rowName(row)} · ${field.displayName}`, value, rowKey: row.__key, dataKey: field.dataKey }]
@@ -1052,14 +1050,12 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     }
 
     let reviewed: Map<string, ReviewedWrite> | null;
-    const writes = (row: GridRow, payload: Record<string, string>) => overrideWriteData(payload, {
-      ...scriptForm(row),
-      baselineManualScripts: manualScriptColumns(gridScriptOverrides(baselineRef.current.get(row.__key) ?? blankRow(row.__key, fields))),
-    }, tableScripts);
+    const writes = (row: GridRow, payload: Record<string, string>) => overrideWriteData(payload, scriptForm(row));
     try {
       reviewed = await reviewOwnerMoves(profile, table, fields, ready.flatMap(({ row, payload }) =>
         row.__new === "true" ? [] : [{
-          id: row.__id, revision: row.__rowRevision, data: writes(row, payload), baseline: baselineRef.current.get(row.__key) ?? {},
+          id: row.__id, revision: row.__rowRevision, data: writes(row, payload), effectiveLinks: effectiveLinkValues(scriptForm(row)),
+          baseline: baselineRef.current.get(row.__key) ?? {},
         }],
       ));
     } catch (error) {
@@ -1089,9 +1085,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
         let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
         const initOverrides = (source: any) => {
-          const snapshot = { fields, values: fields.map((field) => committed[field.dataKey] ?? ""), scriptOverrides: {} };
-          initializeScriptOverrides(snapshot, tableScripts, source);
-          committed.__scriptOverrides = JSON.stringify(snapshot.scriptOverrides);
+          const snapshot = { fields, values: fields.map((field) => committed[field.dataKey] ?? ""), valueOverrides: {} };
+          initializeValueOverrides(snapshot, tableScripts, source);
+          committed.__valueOverrides = JSON.stringify(snapshot.valueOverrides);
         };
         initOverrides(response);
         try {
@@ -1142,9 +1138,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const selectedRow = rows.find((row) => row.__key === selectedKey);
   const focusedFieldIndex = focusedFieldKey === null ? -1 : fieldIndexByKey.get(focusedFieldKey) ?? -1;
   const focusedField = focusedFieldIndex < 0 ? null : fields[focusedFieldIndex] ?? null;
-  const focusedOverride = focusedField && selectedRow ? gridScriptOverrides(selectedRow)[focusedField.dataKey] : undefined;
+  const focusedOverride = focusedField && selectedRow ? gridValueOverrides(selectedRow)[focusedField.dataKey] : undefined;
   const focusedSummary = focusedField && fieldSummaryInfo(focusedField, {
-    override: hasVisibleScriptOverride(focusedOverride) ? focusedOverride : null,
+    override: hasManualValue(focusedOverride) ? focusedOverride : null,
   });
   const selectedValuesByKey = selectedRow ? Object.fromEntries(fields.map((field) => [field.dataKey, selectedRow[field.dataKey] ?? ""])) : undefined;
   const selectedLinkLabels = selectedRow ? Object.fromEntries(fields.flatMap((field) => selectedRow[linkLabelKey(field.dataKey)] ? [[field.dataKey, selectedRow[linkLabelKey(field.dataKey)]!]] : [])) : undefined;
@@ -1545,7 +1541,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         if (!row.__id || !dirtyKeys.has(row.__key)) return [];
         const baseline = baselineRef.current.get(row.__key);
         if (!baseline) return [];
-        return pendingValueModes(fields, gridScriptOverrides(row), manualScriptColumns(gridScriptOverrides(baseline)))
+        return pendingValueModes(fields, gridValueOverrides(row))
           .map(change => ({ ...change, id: row.__id }));
       })} />}
       {cardsMode ? (
@@ -1652,22 +1648,22 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           <>
             {/* Phones keep the footer one height as cells are tapped; the details button holds the summary. */}
             {!isPhone && <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.columnInfo?.script?.script} />}
-            {selectedRow && (focusedField.linkedValue?.overridable || focusedField.overridableScript)
+            {selectedRow && acceptsOverride(focusedField)
               && !focusedField.isComputed && !validations[focusedFieldIndex]?.locked && !isKept(selectedRow)
               && !conversionInputLocked(fields, focusedField, key => selectedRow[key] ?? "")
               && (selectedRow.__new === "true" ? canInsert : canUpdate)
               && (dirtyKeys.size === 0 || dirtyKeys.has(selectedRow.__key))
-              && (hasVisibleScriptOverride(focusedOverride) || ((!focusedOverride || focusedOverride.preserved) && selectedRow[focusedField.dataKey]?.trim())) && (
+              && (hasManualValue(focusedOverride) || selectedRow[focusedField.dataKey]?.trim()) && (
               <Button type="button" variant="outline" size="sm" disabled={saving || loading}
-                onClick={() => applyGridEdit({ ...selectedRow }, focusedFieldIndex, selectedRow[focusedField.dataKey], hasVisibleScriptOverride(focusedOverride))}>
-                {hasVisibleScriptOverride(focusedOverride)
+                onClick={() => applyGridEdit({ ...selectedRow }, focusedFieldIndex, selectedRow[focusedField.dataKey], hasManualValue(focusedOverride))}>
+                {hasManualValue(focusedOverride)
                   ? focusedField.linkedValue?.overridable ? tr("record-copied-reset") : tr("record-script-reset")
                   : tr("record-keep-manual")}
               </Button>
             )}
             <FieldDetailsPopover field={focusedField} fields={fields}
               valuesByKey={selectedValuesByKey} linkDisplayByKey={selectedLinkLabels} modifiedKeys={selectedModifiedKeys}
-              override={hasVisibleScriptOverride(focusedOverride) ? focusedOverride : null}
+              override={hasManualValue(focusedOverride) ? focusedOverride : null}
               onJumpToField={focusGridColumn} />
           </>
         )}

@@ -2,200 +2,170 @@ import type { FieldDefinition, FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
 import type { RecordValueMode } from "./recordCell.ts";
 
-import type { ScriptOverrideWarning } from "../api";
+import type { ValueOverride } from "../api";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
 
-export type ScriptOverrideEntry = {
+export type ValueIntent = "omitted" | "automatic" | "manual" | "reset";
+export type ValueWrite = { mode: "manual"; value: unknown } | { mode: "automatic" | "reset" };
+
+export type ValueOverrideEntry = {
+  intent: ValueIntent;
+  baseline: "manual" | "automatic";
   expected?: string;
   actual?: string;
   overriddenAt?: string;
-  preserved?: boolean;
   liveExpected?: string;
-  /** Original source value under a persisted manual copy, even while previewing another source. */
-  savedCopy?: string;
+  /** Original value under a stored override, even while previewing another source. */
+  savedExpected?: string;
 };
 
-export type ScriptOverrideState = Record<string, ScriptOverrideEntry>;
+export type ValueOverrideState = Record<string, ValueOverrideEntry>;
 
-export function hasVisibleScriptOverride(override: ScriptOverrideEntry | undefined): boolean {
-  return Boolean(override && !override.preserved && override.expected !== undefined);
+export function hasManualValue(entry: ValueOverrideEntry | undefined): boolean {
+  return entry?.intent === "manual" || (entry?.intent === "omitted" && entry.baseline === "manual");
 }
-
-/** `ScriptOverrideWarning.source` of a row overriding its copied linked value. */
-export const COPIED_LINKED_VALUE_SOURCE = 1;
-
-/** A COPIED linked value the row may override with its own value. */
-export function isOverridableCopy(field: Pick<FormStateShape["fields"][number], "linkedValue"> | undefined): boolean {
-  return field?.linkedValue?.overridable === true;
-}
-
-export function scriptOverridesFromResponse(response: { script_overrides?: ScriptOverrideWarning[]; row?: { script_overrides?: ScriptOverrideWarning[] } } | null | undefined): ScriptOverrideState {
-  return Object.fromEntries((response?.row?.script_overrides ?? response?.script_overrides ?? []).map((warning) =>
-    [warning.column, warning.source === COPIED_LINKED_VALUE_SOURCE
-      ? { expected: warning.expected_value, actual: warning.actual_value, savedCopy: warning.expected_value }
-      : { expected: warning.expected_value, actual: warning.actual_value, overriddenAt: warning.overridden_at }],
-  ));
-}
-
-type OverrideFields = Pick<FormStateShape, "fields" | "values" | "scriptOverrides" | "baselineManualScripts">;
-
-export function manualScriptColumns(overrides: ScriptOverrideState): string[] {
-  return Object.keys(overrides).filter(column => !overrides[column].preserved && overrides[column].savedCopy === undefined);
-}
-
-type OverrideWrite = { mode: "manual" | "reset"; value: string };
-
-export type ModeChange = { column: string; before: RecordValueMode; after: RecordValueMode };
 
 export function acceptsScriptOverride(field: FieldDefinition): boolean {
   return !!field.overridableScript || field.columnInfo?.origin === "script_overridable";
 }
 
-export function pendingValueModes(
-  fields: readonly FormStateShape["fields"][number][], overrides: ScriptOverrideState,
-  baseline: readonly string[],
-): ModeChange[] {
+export function acceptsOverride(field: FieldDefinition): boolean {
+  return !!field.linkedValue?.overridable || acceptsScriptOverride(field);
+}
+
+const OverrideSource = { Script: 1, CopiedLinkedValue: 2 } as const;
+
+export function valueOverridesFromResponse(response: { value_overrides?: ValueOverride[]; row?: { value_overrides?: ValueOverride[] } }): ValueOverrideState {
+  const entries: ValueOverrideState = Object.create(null);
+  for (const warning of response.row?.value_overrides ?? response.value_overrides ?? []) {
+    if (warning.source !== OverrideSource.Script && warning.source !== OverrideSource.CopiedLinkedValue) {
+      throw new Error(`Invalid override source for ${warning.column}`);
+    }
+    entries[warning.column] = {
+      intent: "omitted", baseline: "manual", expected: warning.expected_value,
+      savedExpected: warning.expected_value, actual: warning.actual_value,
+      ...(warning.source === OverrideSource.Script ? { overriddenAt: warning.overridden_at } : {}),
+    };
+  }
+  return entries;
+}
+
+type OverrideFields = Pick<FormStateShape, "fields" | "values" | "valueOverrides">;
+export type ModeChange = { column: string; before: RecordValueMode; after: RecordValueMode };
+
+export function overrideModeChanged(entry: ValueOverrideEntry | undefined): boolean {
+  return !!entry && hasManualValue(entry) !== (entry.baseline === "manual");
+}
+
+export function pendingValueModes(fields: readonly FieldDefinition[], overrides: ValueOverrideState): ModeChange[] {
   const changes: ModeChange[] = [];
   for (const field of fields) {
-    const copy = isOverridableCopy(field);
-    if (!copy && !acceptsScriptOverride(field)) continue;
     const entry = overrides[field.dataKey];
-    const wasManual = copy ? entry?.savedCopy !== undefined : baseline.includes(field.dataKey);
-    const manual = !!entry && !entry.preserved;
-    if (wasManual === manual) continue;
-    const automatic = copy ? "copied" : "calculated";
+    if (!overrideModeChanged(entry)) continue;
+    const automatic = field.linkedValue?.overridable ? "copied" : "calculated";
     changes.push({ column: field.displayName || field.dataKey,
-      before: wasManual ? "manual" : automatic, after: manual ? "manual" : automatic });
+      before: entry.baseline === "manual" ? "manual" : automatic, after: hasManualValue(entry) ? "manual" : automatic });
   }
   return changes;
 }
 
-/** Automatic calculations, manual entries and explicit resets can all have the same value. */
+export function effectiveLinkValues(form: OverrideFields): Record<string, string> {
+  return Object.fromEntries(form.fields.flatMap((field, index) =>
+    field.isLink && acceptsOverride(field) ? [[field.dataKey, form.values[index]]] : []));
+}
+
+export function invalidManualCopy(form: OverrideFields): number {
+  return form.fields.findIndex((field, index) => field.linkedValue?.overridable
+    && form.valueOverrides?.[field.dataKey]?.intent === "manual" && !form.values[index]?.trim());
+}
+
+/** Omission keeps the stored mode. The server may recalculate automatic values when inputs change. */
 export function overrideWriteData(
-  data: Record<string, unknown>, form: OverrideFields, scripts: readonly FormTableScript[],
+  data: Record<string, unknown>, form: OverrideFields & Pick<FormStateShape, "id" | "duplicateSource">,
 ): Record<string, unknown> {
   const writes = { ...data };
-  for (const field of form.fields) {
-    if (!isOverridableCopy(field)) continue;
+  form.fields.forEach((field, index) => {
+    if (!acceptsOverride(field)) return;
     const column = field.dataKey;
-    // Never submit an echoed projection as an explicit manual choice.
-    const override = form.scriptOverrides?.[column];
-    if (!override || override.preserved) {
-      if (override?.savedCopy !== undefined) writes[column] = { mode: "reset", value: "" } satisfies OverrideWrite;
-      else delete writes[column];
-    } else if (typeof data[column] === "string") {
-      writes[column] = { mode: "manual", value: data[column] } satisfies OverrideWrite;
+    const intent = form.valueOverrides?.[column]?.intent ?? (form.id || form.duplicateSource ? "omitted" : "automatic");
+    switch (intent) {
+      case "omitted":
+        delete writes[column];
+        break;
+      case "manual":
+        writes[column] = { mode: "manual", value: Object.hasOwn(data, column) ? data[column] : form.values[index] } satisfies ValueWrite;
+        break;
+      case "automatic":
+      case "reset":
+        writes[column] = { mode: intent } satisfies ValueWrite;
+        break;
     }
-  }
-  for (const script of scripts) {
-    if (script.enforcement !== ScriptEnforcement.Overridable) continue;
-    const column = script.targetColumn;
-    const override = form.scriptOverrides?.[column];
-    if (override && !override.preserved && typeof data[column] === "string") {
-      writes[column] = { mode: "manual", value: data[column] } satisfies OverrideWrite;
-    } else if (!override && form.baselineManualScripts?.includes(column)) {
-      const index = form.fields.findIndex(field => field.dataKey === column);
-      if (index >= 0) writes[column] = { mode: "reset", value: form.values[index] ?? "" } satisfies OverrideWrite;
-    }
-  }
+  });
   return writes;
 }
 
-/** An explicit mode change can leave the displayed value unchanged. */
-export function overrideModeChanged(field: FieldDefinition, override: ScriptOverrideEntry | undefined, baseline?: readonly string[]): boolean {
-  const manual = !!override && !override.preserved;
-  if (isOverridableCopy(field)) return manual !== (override?.savedCopy !== undefined);
-  return !!field.overridableScript && manual !== !!baseline?.includes(field.dataKey);
+export function markManualValue(form: OverrideFields, index: number): void {
+  const field = form.fields[index];
+  if (!acceptsOverride(field)) return;
+  const previous = form.valueOverrides?.[field.dataKey];
+  form.valueOverrides = { ...form.valueOverrides, [field.dataKey]: {
+    ...previous, baseline: previous?.baseline ?? "automatic", intent: "manual",
+    expected: previous?.liveExpected ?? previous?.expected ?? "", actual: form.values[index],
+    overriddenAt: undefined,
+  } };
 }
 
-export function markScriptOverride(form: OverrideFields, index: number, scripts: readonly FormTableScript[]): void {
-  if (isOverridableCopy(form.fields[index])) {
-    // Typing the same price is still a manual choice. Clearing returns to the saved copy.
-    const field = form.fields[index];
-    const previous = form.scriptOverrides?.[field.dataKey];
-    const expected = previous?.expected ?? "";
-    const value = form.values[index] ?? "";
-    const overridden = value.trim() !== "";
-    const next: ScriptOverrideEntry = overridden ? { expected, actual: value } : { expected, preserved: true };
-    if (previous?.savedCopy !== undefined) next.savedCopy = previous.savedCopy;
-    form.scriptOverrides = { ...form.scriptOverrides, [field.dataKey]: next };
+/** Only deliberate new-row assignments select a mode. Hydration and defaults leave it alone. */
+export function applyMappedIntent(form: OverrideFields, index: number): void {
+  const field = form.fields[index];
+  if (!acceptsOverride(field)) return;
+  if (form.values[index]?.trim()) {
+    markManualValue(form, index);
     return;
   }
-  const column = form.fields[index]?.dataKey;
-  if (!scripts.some((script) => script.targetColumn === column && script.enforcement === ScriptEnforcement.Overridable)) return;
-  const previous = form.scriptOverrides?.[column];
-  const expected = previous?.liveExpected ?? previous?.expected;
-  form.scriptOverrides = { ...form.scriptOverrides, [column]: expected === undefined ? {} : { expected, liveExpected: previous?.liveExpected } };
+  form.valueOverrides = { ...form.valueOverrides, [field.dataKey]: { intent: "automatic", baseline: "automatic" } };
 }
 
-export function resetScriptOverride(form: OverrideFields, index: number): void {
+export function resetValueOverride(form: OverrideFields, index: number): void {
   const column = form.fields[index].dataKey;
-  const override = form.scriptOverrides?.[column];
-  if (!override) return;
-  form.scriptOverrides = { ...form.scriptOverrides };
-  delete form.scriptOverrides[column];
-  if (isOverridableCopy(form.fields[index])) {
-    const next: ScriptOverrideEntry = { expected: override.expected, preserved: true };
-    if (override.savedCopy !== undefined) next.savedCopy = override.savedCopy;
-    form.scriptOverrides[column] = next;
-  }
-  form.values[index] = override.liveExpected ?? override.expected ?? "";
+  const entry = form.valueOverrides?.[column];
+  if (!entry || !hasManualValue(entry)) return;
+  form.valueOverrides = { ...form.valueOverrides, [column]: {
+    ...entry, intent: entry.baseline === "manual" ? "reset" : "automatic", actual: undefined, overriddenAt: undefined,
+  } };
+  form.values[index] = entry.liveExpected ?? entry.expected ?? "";
 }
 
 /** Refreshing the source changes the copy underneath a manual value. */
 export function applyCopiedValue(form: OverrideFields, index: number, copied: string): boolean {
   const column = form.fields[index].dataKey;
-  const override = form.scriptOverrides?.[column];
-  form.scriptOverrides = {
-    ...form.scriptOverrides,
-    [column]: { ...(override ?? { preserved: true }), expected: copied },
+  const entry = form.valueOverrides?.[column];
+  form.valueOverrides = {
+    ...form.valueOverrides,
+    [column]: { ...(entry ?? { intent: "automatic", baseline: "automatic" }), expected: copied },
   };
-  return !!override && !override.preserved;
+  return hasManualValue(entry);
 }
 
-/** Omit unchanged overrides. An explicit reset clears the override even if the amount stayed equal. */
-export function copiedOverrideWrites(form: Pick<FormStateShape, "fields" | "values" | "baselineValues" | "scriptOverrides">): Record<string, string> {
-  const writes: Record<string, string> = {};
-  form.fields.forEach((field, index) => {
-    if (!isOverridableCopy(field)) return;
-    const override = form.scriptOverrides?.[field.dataKey];
-    if (!override) return;
-    if (override.preserved) {
-      if (override.savedCopy !== undefined) writes[field.dataKey] = "";
-    } else if (override.savedCopy === undefined || form.values[index] !== form.baselineValues[index]) {
-      writes[field.dataKey] = form.values[index] ?? "";
-    }
-  });
-  return writes;
-}
-
-export function initializeScriptOverrides(form: OverrideFields, scripts: readonly FormTableScript[], response?: Parameters<typeof scriptOverridesFromResponse>[0]): void {
-  form.scriptOverrides = scriptOverridesFromResponse(response);
-  form.baselineManualScripts = manualScriptColumns(form.scriptOverrides);
+export function initializeValueOverrides(form: OverrideFields, scripts: readonly FormTableScript[], response: Parameters<typeof valueOverridesFromResponse>[0]): void {
+  const entries = valueOverridesFromResponse(response);
   for (const script of scripts) {
-    if (script.enforcement !== ScriptEnforcement.Overridable || Object.hasOwn(form.scriptOverrides, script.targetColumn)) continue;
+    if (script.enforcement !== ScriptEnforcement.Overridable || Object.hasOwn(entries, script.targetColumn)) continue;
     if (form.fields.some((field) => field.dataKey === script.targetColumn)) {
-      form.scriptOverrides[script.targetColumn] = { preserved: true };
+      entries[script.targetColumn] = { intent: "omitted", baseline: "automatic" };
     }
   }
   form.fields.forEach((field, index) => {
-    if (isOverridableCopy(field) && !Object.hasOwn(form.scriptOverrides!, field.dataKey)) {
-      form.scriptOverrides![field.dataKey] = { expected: form.values[index] ?? "", preserved: true };
+    if (field.linkedValue?.overridable && !Object.hasOwn(entries, field.dataKey)) {
+      entries[field.dataKey] = { expected: form.values[index] ?? "", intent: "omitted", baseline: "automatic" };
     }
   });
+  form.valueOverrides = entries;
 }
 
 export const SCRIPT_RECOMPUTE_DELAY = 150;
 
-type ScriptForm = Pick<FormStateShape, "profileName" | "tableName" | "id" | "rowRevision" | "fields" | "values" | "scriptOverrides">;
-
-/** Clearing an override submits Empty, but calculations and validation use the underlying copy. */
-export function effectiveInput(form: OverrideFields, index: number): string {
-  const field = form.fields[index];
-  const value = form.values[index] ?? "";
-  if (!field.linkedValue?.overridable || value.trim() !== "") return value;
-  return form.scriptOverrides?.[field.dataKey]?.expected ?? "";
-}
+type ScriptForm = Pick<FormStateShape, "profileName" | "tableName" | "id" | "rowRevision" | "fields" | "values" | "valueOverrides">;
 
 export type ScriptPreviewInput = {
   key: string;
@@ -214,9 +184,12 @@ export function scriptPreviewInput(form: ScriptForm, scripts: readonly FormTable
   const targets = active.map((script) => script.targetColumn);
   const targetSet = new Set(targets);
   const rowData = Object.fromEntries(form.fields.flatMap((field, index) =>
-    field.dataKey.startsWith("__") ? [] : [[field.dataKey, effectiveInput(form, index)]],
+    field.dataKey.startsWith("__") ? [] : [[field.dataKey, form.values[index] ?? ""]],
   ));
-  const overridden = targets.filter((key) => Object.hasOwn(form.scriptOverrides ?? {}, key));
+  const overridden = targets.filter((key) => {
+    const entry = form.valueOverrides?.[key];
+    return entry?.intent === "omitted" || hasManualValue(entry);
+  });
   const sources = Object.entries(rowData).filter(([key]) => !targetSet.has(key) || overridden.includes(key));
   const identity = [scope, form.profileName, form.tableName, form.id, form.rowRevision, active];
   const key = JSON.stringify([identity, sources, overridden]);
@@ -258,7 +231,7 @@ export function applyScriptPreview(
   const next = { ...form, values: [...form.values] };
   applyScriptUpdates(next, updates);
   return next.values.some((value, index) => value !== form.values[index])
-    || JSON.stringify(next.scriptOverrides ?? {}) !== JSON.stringify(form.scriptOverrides ?? {}) ? next : form;
+    || JSON.stringify(next.valueOverrides ?? {}) !== JSON.stringify(form.valueOverrides ?? {}) ? next : form;
 }
 
 type CleanPreviewPrevious = Pick<FormStateShape, "hasUnsavedChanges" | "values"> & {
@@ -270,13 +243,13 @@ type CleanPreviewPrevious = Pick<FormStateShape, "hasUnsavedChanges" | "values">
   serverOwnedFields?: FormStateShape["serverOwnedFields"];
   referenceDisplayFields?: FormStateShape["referenceDisplayFields"];
   childReferenceFields?: FormStateShape["childReferenceFields"];
-  scriptOverrides?: FormStateShape["scriptOverrides"];
+  valueOverrides?: FormStateShape["valueOverrides"];
 };
 
 type CleanPreviewNext = Pick<FormStateShape, "fields" | "values" | "baselineValues"> & {
   id?: string;
   autofilledValues?: string[];
-  scriptOverrides?: FormStateShape["scriptOverrides"];
+  valueOverrides?: FormStateShape["valueOverrides"];
 };
 
 function hasNoUserEditsBeforePreview(previous: CleanPreviewPrevious): boolean {
@@ -285,17 +258,17 @@ function hasNoUserEditsBeforePreview(previous: CleanPreviewPrevious): boolean {
   if (Object.values(previous.companyQueries ?? {}).some((query) => query.length > 0)) return false;
   return !previous.values.some((value, index) => {
     const field = previous.fields?.[index];
-    if (field && overrideModeChanged(field, previous.scriptOverrides?.[field.dataKey])) return true;
+    if (field && overrideModeChanged(previous.valueOverrides?.[field.dataKey])) return true;
     if (
       previous.referenceDisplayFields?.has(index)
       || previous.childReferenceFields?.has(index)
       || previous.quantityLedgerFields?.has(index)
       || previous.serverOwnedFields?.has(index)
-      || (field?.linkedValue && (!field.linkedValue.overridable || !hasVisibleScriptOverride(previous.scriptOverrides?.[field.dataKey])))
+      || (field?.linkedValue && (!field.linkedValue.overridable || !hasManualValue(previous.valueOverrides?.[field.dataKey])))
       || field?.isComputed
       || field?.fixedCurrency
       || field?.sourceCurrency
-      || (field?.overridableScript && !Object.hasOwn(previous.scriptOverrides ?? {}, field.dataKey))
+      || (field?.overridableScript && !hasManualValue(previous.valueOverrides?.[field.dataKey]))
     ) {
       return false;
     }
@@ -319,7 +292,7 @@ export function keepCleanAfterPreview(
     const field = next.fields[index];
     if (!field) return false;
     if (field.isComputed) return true;
-    if (Object.hasOwn(next.scriptOverrides ?? {}, field.dataKey)) return false;
+    if (hasManualValue(next.valueOverrides?.[field.dataKey])) return false;
     return Boolean(
       (updates && Object.hasOwn(updates, field.dataKey))
       || (!next.id && field.overridableScript),
@@ -331,18 +304,22 @@ export function keepCleanAfterPreview(
   }
 }
 
-export function applyScriptUpdates(form: OverrideFields, updates: Record<string, string>): void {
-  form.scriptOverrides = { ...form.scriptOverrides };
+export function applyScriptUpdates(form: OverrideFields & Pick<FormStateShape, "id" | "duplicateSource">, updates: Record<string, string>): void {
+  form.valueOverrides = { ...form.valueOverrides };
   form.fields.forEach((field, index) => {
     const key = field.dataKey;
     if (!Object.hasOwn(updates, key)) return;
-    const override = Object.hasOwn(form.scriptOverrides!, key) ? form.scriptOverrides![key] : undefined;
-    if (!override) form.values[index] = updates[key];
-    else if (override.preserved) form.scriptOverrides![key] = { ...override, liveExpected: updates[key] };
-    else if (override.overriddenAt && override.actual === form.values[index]) {
-      form.scriptOverrides![key] = { ...override, liveExpected: updates[key] };
+    const override = Object.hasOwn(form.valueOverrides!, key) ? form.valueOverrides![key] : undefined;
+    if (!override || override.intent === "automatic" || override.intent === "reset") {
+      form.values[index] = updates[key];
+      if (override) form.valueOverrides![key] = { ...override, liveExpected: updates[key] };
+      else if (!form.id && !form.duplicateSource && acceptsScriptOverride(field)) {
+        form.valueOverrides![key] = { baseline: "automatic", intent: "automatic", liveExpected: updates[key] };
+      }
+    } else if (override.intent === "omitted") {
+      form.valueOverrides![key] = { ...override, liveExpected: updates[key] };
     } else {
-      form.scriptOverrides![key] = { ...override, expected: updates[key], liveExpected: updates[key] };
+      form.valueOverrides![key] = { ...override, expected: updates[key], liveExpected: updates[key] };
     }
   });
 }

@@ -5391,6 +5391,7 @@ logic-script-strict = Přísný
 logic-script-overridable = S možností přepsání
 record-script-override = Přepsáno
 record-script-override-detail = Očekávaná hodnota { $expected }, skutečná hodnota { $actual }
+record-manual-copy-empty = Zadejte hodnotu do pole { $column } nebo použijte zkopírovanou hodnotu volbou „{ record-copied-reset }“.
 record-keep-manual = Ponechat jako ruční hodnotu
 record-script-reset = Obnovit vypočtenou hodnotu
 record-copied-reset = Obnovit zkopírovanou hodnotu

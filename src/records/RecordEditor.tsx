@@ -7,7 +7,7 @@ import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/compone
 import { restricted } from "@/records/lib/lifecycle";
 import { RowTimeline } from "@/records/history/RowTimeline";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
-import { copiedOverrideWrites, effectiveInput, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, overrideModeChanged, pendingValueModes, resetScriptOverride, overrideWriteData } from "@/records/lib/computedScripts";
+import { acceptsOverride, acceptsScriptOverride, effectiveLinkValues, invalidManualCopy, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData } from "@/records/lib/computedScripts";
 import { ModeChanges } from "@/records/components/LedgerChanges";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/shared/keybindings/keybindings";
@@ -499,7 +499,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const pricingBaseline = form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])) : {};
   const pricing = useRecordPricing({ profile, table, recordId, revision: form && form.rowRevision !== "0" ? form.rowRevision : null,
     row: pricingRow, baseline: pricingBaseline, editing: (editing || !!form?.hasUnsavedChanges) && !viewingSavedVersion, enabled: !!form && viewMode !== "grid",
-    onAmount: (column, amount) => updateField(column, amount) });
+    onAmount: (column, amount) => updateField(column, amount, true) });
   const dirty = !!form?.hasUnsavedChanges || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
   const userDirty = (form ? hasUserEdits(form) : false) || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
   const filterDirty = form
@@ -672,7 +672,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       companyQueries: target.companyQueries ?? {},
       createOperation: target.createOperation,
       duplicateSource: target.duplicateSource,
-      scriptOverrides: target.scriptOverrides,
+      valueOverrides: target.valueOverrides,
     };
   }
 
@@ -1040,10 +1040,14 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         latestData.row_revision ?? latestData.rowRevision ?? row?.row_revision ?? row?.rowRevision ?? latest?.row_revision ?? latest?.rowRevision,
       );
       const serverValues = valuesFromRow(current.fields, latestData);
+      const server = { fields: current.fields, values: serverValues, valueOverrides: {} };
+      initializeValueOverrides(server, tableScriptsRef.current, latest);
       const review = reviewStaleSave({
         fields: current.fields,
         baselineValues: current.baselineValues,
         mineValues: current.values,
+        mineOverrides: current.valueOverrides,
+        serverOverrides: server.valueOverrides,
         serverValues,
         latestServerRevision: latestRevision,
         quantityLedgerFields: current.quantityLedgerFields,
@@ -1271,7 +1275,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     if (!form) return [];
     const computedSet = new Set(tableScripts.filter((s) => s.clientEvaluable && isStrictScript(s)).map((s) => s.targetColumn));
     return form.fields.map((def, idx) => {
-      const value = def.fixedCurrency ?? effectiveInput(form, idx);
+      const value = def.fixedCurrency ?? form.values[idx] ?? "";
       // Validation-driven diagnostic takes precedence over semantic diagnostics
       const validation = fieldValidations[idx];
       let diagnostic = "";
@@ -1303,13 +1307,13 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       const semanticFacts = dataFactsFor(kind, value, { timezone: auth.timezone, phoneCountry: auth.phoneCountry });
       const facts = diagnostic ? semanticFacts.filter(([label]) => label === tr("ui-corrected-value")) : semanticFacts;
       const modified = !def.fixedCurrency && (!!form.companyQueries?.[def.dataKey]
-        || overrideModeChanged(def, form.scriptOverrides?.[def.dataKey], form.baselineManualScripts)
+        || overrideModeChanged(form.valueOverrides?.[def.dataKey])
         || !isDerivedFieldValue(form, idx) && value !== (form.baselineValues[idx] ?? ""));
       const isBoolean = def.dataType.toLowerCase().includes("bool");
       return {
         index: idx,
         def,
-        value: fieldEditing === idx && def.linkedValue?.overridable ? form.values[idx] ?? "" : value,
+        value,
         displayValue: def.dataType === "exchange_rate_mode" && value ? rateModeLabel(value) : def.catalogReference && value
           ? catalogReferenceChoices(pricingCatalog.tables, def.catalogReference).find((choice) => choice.value === value)?.label ?? tr("pricing-selection-unavailable")
           : formatFieldValue(value, def.dataType) || "—",
@@ -1325,7 +1329,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         choices: def.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validation) ?? (def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
       };
     });
-  }, [form, fieldEditing, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder, pricingCatalog.tables, currencyCodes, rustCheckRevision]);
+  }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder, pricingCatalog.tables, currencyCodes, rustCheckRevision]);
 
   // A row's currency follows the source its link field points at.
   const currencySourceKey = form ? currencySources.map((source) => form.values[form.fields.findIndex((field) => field.dataKey === source.link)] ?? "").join("\u0000") : "";
@@ -1903,9 +1907,9 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       if (companyLink && pendingPricingLinks[companyLink]) {
         setPricingLinks(before => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== companyLink)) }));
       }
-      const before = effectiveInput(next, index);
+      const before = next.values[index];
       setFieldValue(next, index, value, true);
-      markScriptOverride(next, index, tableScriptsRef.current);
+      markManualValue(next, index);
       if (field.dataType === "exchange_rate_mode") clearRateModeInputs(next.fields, field, value, (key) => {
         const index = next.fields.findIndex((field) => field.dataKey === key);
         setFieldValue(next, index, "", true);
@@ -1917,7 +1921,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         delete next.linkDisplayMap[index];
       });
       // A mode-only edit does not trigger a new preview of dependent formulas.
-      if (effectiveInput(next, index) !== before) clearDependentScriptFields(next, index, tableScriptsRef.current);
+      if (next.values[index] !== before) clearDependentScriptFields(next, index, tableScriptsRef.current);
       written = true;
     }
     if (!written) return;
@@ -1950,7 +1954,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     };
     next.companyQueries = { ...next.companyQueries };
     delete next.companyQueries[next.fields[fieldIndex].dataKey];
-    if (!company && next.values[fieldIndex] === id) {
+    if (!company && next.values[fieldIndex] === id && !acceptsOverride(next.fields[fieldIndex])) {
       setForm(next);
       return;
     }
@@ -1967,7 +1971,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       applyLinkedSourceValues(next, linkColumn, data, true);
       setPricingLinks({ key: pricingLinkKey, values: { ...pendingPricingLinks, [linkColumn]: { id, version } } });
     }
-    markScriptOverride(next, fieldIndex, tableScriptsRef.current);
+    markManualValue(next, fieldIndex);
     if (!id) applyLinkHydration(next, fieldIndex, displayValues);
     clearDependentScriptFields(next, fieldIndex, tableScriptsRef.current);
     recomputeUnsavedChanges(next);
@@ -2001,7 +2005,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       next.values[index] = draft.values[field.dataKey];
       next.baselineValues[index] = draft.baselineValues[field.dataKey] ?? "";
     });
-    next.scriptOverrides = draft.scriptOverrides;
+    next.valueOverrides = draft.valueOverrides;
     const gone = Object.entries(draft.values)
       .filter(([key, value]) => !keys.has(key) && value !== (draft.baselineValues[key] ?? ""))
       .map(([key, value]) => `${key}: ${value}`);
@@ -2053,6 +2057,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     const next: FormStateShape = {
       ...current,
       values: [...applied.values],
+      valueOverrides: applied.valueOverrides,
       baselineValues: [...applied.baselineValues],
       rowRevision: applied.rowRevision,
       resolvedLinks: state.resolvedLinks,
@@ -2088,6 +2093,8 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     if (!form?.id || busy || editing || form.hasUnsavedChanges || viewingSavedVersion || mutationGuard || !recordAccess.canUpdate) return;
     if (!newerLinkedValues(form).some((link) => link.linkColumn === linkColumn && link.id === id && link.version === version)) return;
     if (pricing.setupLoading || pricing.setupError) { showSaveError(pricing.setupError || tr("pricing-wait-for-preview")); return; }
+    const field = form.fields.find(candidate => candidate.dataKey === linkColumn);
+    const manualLink = field && acceptsScriptOverride(field);
     if (pricing.bindings.some((binding) => binding.fields.some((field) => (field.via_column_name ?? field.column_name) === linkColumn))) {
       const next = { ...form, values: [...form.values], linkDisplayMap: { ...form.linkDisplayMap }, resolvedLinks: { ...form.resolvedLinks } };
       const link = next.resolvedLinks[linkColumn];
@@ -2097,6 +2104,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         applyLinkedSourceValues(next, linkColumn, link.newer.data, true);
         hydrateSavedLinks(next);
       }
+      if (field && manualLink) markManualValue(next, form.fields.indexOf(field));
       next.hasUnsavedChanges = true;
       setPricingLinks({ key: pricingLinkKey, values: { ...pendingPricingLinks, [linkColumn]: { id, version } } });
       setForm(next);
@@ -2108,7 +2116,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     try {
       const reviewed = await reviewOwnerMoves(profile, table, form.fields, [{
         id: form.id, revision: form.rowRevision, baseline: { [linkColumn]: id },
-        data: acceptLinkVersionData(linkColumn, id, version),
+        data: manualLink ? { [linkColumn]: { mode: "manual", value: { id, version } } } : acceptLinkVersionData(linkColumn, id, version),
       }]);
       if (!reviewed) return;
       const write = reviewed.get(form.id);
@@ -2158,7 +2166,13 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       const issue = await recordsApi.fxRuleIssue(Object.fromEntries(form.fields.map((field, idx) => [field.dataKey, form.values[idx] ?? ""])));
       if (issue) { showSaveError(tr(issue)); return; }
     }
-    const saveValues = form.fields.map((_, index) => effectiveInput(form, index));
+    const invalidCopy = invalidManualCopy(form);
+    if (invalidCopy >= 0) {
+      setActive(invalidCopy);
+      showSaveError(tr("record-manual-copy-empty", { column: form.fields[invalidCopy].originalDisplayName }));
+      return;
+    }
+    const saveValues = form.values;
     // 1) Server-driven validation first — mirrors `validate_form_before_save` (validation.rs)
     const validationError = validateFormBeforeSave(
       form.fields.map((f) => ({ dataKey: f.dataKey, dataType: f.dataType })),
@@ -2211,7 +2225,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         }
       }
     }
-    const saveOverrides = form.scriptOverrides ?? {};
     // Save-warning rules run before the save (skip on profile-impact retries).
     if (expectedAffectedProfiles === null && hasInteractionRules(tableInteractionsRef.current)) {
       const valueOf = (dataKey: string) => {
@@ -2258,7 +2271,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           && !field.childReference && field.dataKey !== postingDateColumn
           && !form.referenceDisplayFields.has(index) && !form.childReferenceFields.has(index)
           && !form.serverOwnedFields.has(index) && !form.quantityLedgerFields.has(index)
-          && !(!Object.hasOwn(saveOverrides, field.dataKey) && tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === field.dataKey))
+          && (!acceptsOverride(field) || form.valueOverrides?.[field.dataKey]?.intent === "manual")
           ? [{ index, label: field.displayName, value }]
           : [];
       });
@@ -2277,21 +2290,20 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     try {
       const data: Record<string, unknown> = {};
       form.fields.forEach((f, idx) => {
-        if (f.childReference || f.linkedValue?.overridable) return;
+        if (f.childReference || acceptsOverride(f)) return;
         if (form.quantityLedgerFields.has(idx) || (f.isComputed || form.serverOwnedFields.has(idx)) && !f.sourcedCurrency && !f.sourceCurrency) return;
         // Tauri calculates unpinned targets against the submitted row.
-        if (!Object.hasOwn(saveOverrides, f.dataKey) && tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === f.dataKey)) return;
+        if (tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === f.dataKey)) return;
         if (!f.sourceCurrency && conversionInputLocked(form.fields, f, (key) => saveValues[form.fields.findIndex((field) => field.dataKey === key)] ?? "")
           && saveValues[idx] === form.baselineValues[idx]) return;
         data[f.dataKey] = saveValues[idx] ?? "";
       });
-      Object.assign(data, copiedOverrideWrites(form));
       Object.assign(data, pendingPricingLinks);
       let savedRecordId = form.id;
       const pricingChoices = pricing.choicesForSave();
       if (form.id) {
         const reviewed = await reviewOwnerMoves(profile, table, form.fields, [{
-          id: form.id, revision: form.rowRevision, data: overrideWriteData(data, form, tableScriptsRef.current),
+          id: form.id, revision: form.rowRevision, data: overrideWriteData(data, form), effectiveLinks: effectiveLinkValues(form),
           baseline: Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])),
         }], expectedAffectedProfiles, pricingChoices);
         if (!reviewed) return;
@@ -2300,7 +2312,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         setForm((current) => {
           if (current?.id !== form.id) return current;
           const next = { ...current };
-          initializeScriptOverrides(next, tableScriptsRef.current, response);
+          initializeValueOverrides(next, tableScriptsRef.current, response);
           return next;
         });
       } else {
@@ -2315,7 +2327,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
             return;
           }
           const inputs = duplicateInputs(form, data);
-          const source = duplicateRequestSource(form.duplicateSource, form);
+          const source = duplicateRequestSource(form.duplicateSource);
           const choice = await duplicateReview.review(options => recordsApi.previewDuplicate(profile, table, source, inputs, options));
           if (!choice) return;
           res = await recordsApi.confirmDuplicate(profile, table, source, inputs, choice.options, {
@@ -2323,7 +2335,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           });
           if (!normalizeRecordId(res.inserted_id)) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
         } else {
-          res = await recordsApi.createRecord(profile, table, overrideWriteData(data, form, tableScriptsRef.current), pricingChoices, createOperation);
+          res = await recordsApi.createRecord(profile, table, overrideWriteData(data, form), pricingChoices, createOperation);
         }
         const insertedId = res.inserted_id ?? res.insertedId ?? res.id ?? 0;
         if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {
@@ -2331,7 +2343,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           if (!insertedRecordId) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
           savedRecordId = insertedRecordId;
           const next: FormStateShape = { ...form, id: insertedRecordId, rowRevision: readRowRevision(res.row_revision ?? res.rowRevision), createOperation: undefined, duplicateSource: undefined };
-          initializeScriptOverrides(next, tableScriptsRef.current, res);
+          initializeValueOverrides(next, tableScriptsRef.current, res);
           next.quantityLedgerFields = new Set(form.quantityLedgerFields);
           next.serverOwnedFields = new Set(form.serverOwnedFields);
           next.referenceDisplayFields = new Set(form.referenceDisplayFields);
@@ -2426,7 +2438,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       next.resolvedLinks = recordResolvedLinks(response);
       next.lookupsSuspended = recordLookupsSuspended(response);
       next.hydratedLinkData = {};
-      initializeScriptOverrides(next, tableScriptsRef.current, response);
+      initializeValueOverrides(next, tableScriptsRef.current, response);
       syncBaseline(next);
       await hydrateLinks(next);
       if (loadGeneration !== loadGenerationRef.current) return;
@@ -2580,7 +2592,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           next.resolvedLinks = recordResolvedLinks(last);
           next.lookupsSuspended = recordLookupsSuspended(last);
           next.hydratedLinkData = {};
-          initializeScriptOverrides(next, tableScriptsRef.current, last);
+          initializeValueOverrides(next, tableScriptsRef.current, last);
           syncBaseline(next);
           await hydrateLinks(next);
           recomputeUnsavedChanges(next);
@@ -2673,7 +2685,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       next.resolvedLinks = recordResolvedLinks(r);
       next.lookupsSuspended = recordLookupsSuspended(r);
       next.hydratedLinkData = {};
-      initializeScriptOverrides(next, tableScriptsRef.current, r);
+      initializeValueOverrides(next, tableScriptsRef.current, r);
       syncBaseline(next);
       await hydrateLinks(next);
       if (loadGeneration !== loadGenerationRef.current) return;
@@ -2954,10 +2966,10 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       const idx = next.fields.findIndex((field) => field.dataKey === columnName);
       if (idx < 0 || next.fields[idx].isComputed || isFilterLockedField(next, idx)) continue;
       next.values[idx] = rawValue;
+      markManualValue(next, idx);
+      clearDependentScriptFields(next, idx, tableScriptsRef.current);
     }
-    next.hasUnsavedChanges = next.values.some(
-      (value, idx) => !next.fields[idx]?.isComputed && value !== (next.baselineValues[idx] ?? ""),
-    );
+    recomputeUnsavedChanges(next);
     if (!fillingCurrentNewDraft) {
       clearCommittedRowLedger();
       currencyGeneration.current += 1;
@@ -3401,24 +3413,28 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   } : undefined;
   const activeField = fieldViews[active];
   const summaryFor = (field: FieldView) => {
-    const override = form.scriptOverrides?.[field.def.dataKey];
+    const override = form.valueOverrides?.[field.def.dataKey];
     const linkColumn = field.def.isLink ? field.def.dataKey : field.def.linkedValue?.linkColumn;
     return fieldSummaryInfo(field.def, {
-      override: hasVisibleScriptOverride(override) ? override : null,
+      override: hasManualValue(override) ? override : null,
       resolvedLink: field.def.isLink ? form.resolvedLinks?.[field.def.dataKey] : null,
       hasNewerLink: !!linkColumn && staleLinkColumns.has(linkColumn),
       filterLocked: field.filterLocked,
     });
   };
-  const canResetOverride = (f: FieldView) => hasVisibleScriptOverride(form.scriptOverrides?.[f.def.dataKey])
+  const canResetOverride = (f: FieldView) => hasManualValue(form.valueOverrides?.[f.def.dataKey])
     && !viewingSavedVersion && (form.id ? recordAccess.canUpdate : recordAccess.canInsert) && !f.filterLocked;
   const resetFieldOverride = (index: number) => {
     if (busy) return;
+    const column = form.fields[index].dataKey;
+    if (pendingPricingLinks[column]) {
+      setPricingLinks(before => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== column)) }));
+    }
     setForm((current) => {
       if (!current) return current;
       const next = { ...current, values: [...current.values] };
-      resetScriptOverride(next, index);
-      if (effectiveInput(next, index) !== effectiveInput(current, index)) clearDependentScriptFields(next, index, tableScriptsRef.current);
+      resetValueOverride(next, index);
+      if (next.values[index] !== current.values[index]) clearDependentScriptFields(next, index, tableScriptsRef.current);
       recomputeUnsavedChanges(next);
       return next;
     });
@@ -3619,7 +3635,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         <section className="record-fields-pane">
           {desktopForm && topBar}
           {dirty && (form.id || form.duplicateSource) && !filterEntry && !viewingSavedVersion &&
-            <ModeChanges changes={pendingValueModes(form.fields, form.scriptOverrides ?? {}, form.baselineManualScripts ?? [])} />}
+            <ModeChanges changes={pendingValueModes(form.fields, form.valueOverrides ?? {})} />}
           <div className="record-fields-scroll">
             {filterEntry ? (
               <RecordFilterFields
