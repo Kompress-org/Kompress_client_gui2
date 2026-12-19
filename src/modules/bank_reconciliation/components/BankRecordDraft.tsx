@@ -66,10 +66,6 @@ export function BankRecordDraft({ profile, binding, source, table, entry, amount
       const key = field.dataKey;
       if (acceptsOverride(field)) {
         const entered = Object.hasOwn(values, key);
-        if (entered && field.linkedValue?.overridable && !values[key].trim()) {
-          setError(tr("record-manual-copy-empty", { column: field.originalDisplayName }));
-          return;
-        }
         data[key] = entered ? { mode: "manual", value: values[key] } : { mode: "automatic" };
       } else if (values[key]) data[key] = values[key];
     }

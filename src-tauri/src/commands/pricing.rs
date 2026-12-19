@@ -228,7 +228,7 @@ pub async fn preview_pricing(
     conversions: Vec<ConversionInput>,
 ) -> Result<serde_json::Value, String> {
     let mut client = client(&state)?;
-    let row = super::record::prepare_record(&state, &mut client, profile_name, table_name, data).await?;
+    let (data, _) = super::record::prepare_record_values(&state, &mut client, &profile_name, &table_name, data).await?;
     let conversions = conversions
         .into_iter()
         .map(|input| {
@@ -242,9 +242,9 @@ pub async fn preview_pricing(
     let request = kompress_app::transport::authenticated_request(
         client.auth_token.as_deref(),
         api::PreviewPricingRequest {
-            profile_name: row.profile_name,
-            table_name: row.table_name,
-            data: row.data,
+            profile_name,
+            table_name,
+            data,
             record_id: record_id.as_deref().map(positive_id).transpose()?,
             expected_revision: expected_revision.as_deref().map(positive_id).transpose()?,
             conversions,

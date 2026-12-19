@@ -7,7 +7,7 @@ import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/compone
 import { restricted } from "@/records/lib/lifecycle";
 import { RowTimeline } from "@/records/history/RowTimeline";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
-import { acceptsOverride, acceptsScriptOverride, effectiveLinkValues, invalidManualCopy, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData } from "@/records/lib/computedScripts";
+import { acceptsOverride, acceptsScriptOverride, effectiveLinkValues, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData } from "@/records/lib/computedScripts";
 import { ModeChanges } from "@/records/components/LedgerChanges";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/shared/keybindings/keybindings";
@@ -2165,12 +2165,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     if (table === "fx_rules") {
       const issue = await recordsApi.fxRuleIssue(Object.fromEntries(form.fields.map((field, idx) => [field.dataKey, form.values[idx] ?? ""])));
       if (issue) { showSaveError(tr(issue)); return; }
-    }
-    const invalidCopy = invalidManualCopy(form);
-    if (invalidCopy >= 0) {
-      setActive(invalidCopy);
-      showSaveError(tr("record-manual-copy-empty", { column: form.fields[invalidCopy].originalDisplayName }));
-      return;
     }
     const saveValues = form.values;
     // 1) Server-driven validation first — mirrors `validate_form_before_save` (validation.rs)

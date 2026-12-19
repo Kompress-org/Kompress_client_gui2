@@ -41,7 +41,7 @@ import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
 import { fetchTableMetadata } from "@/records/lib/recordPrefetch";
 import { clearDependentScriptFields, type FormTableScript } from "@/records/lib/scripts";
-import { applyScriptUpdates, ComputedScriptRunner, acceptsOverride, effectiveLinkValues, invalidManualCopy, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, type ValueOverrideState } from "@/records/lib/computedScripts";
+import { applyScriptUpdates, ComputedScriptRunner, acceptsOverride, effectiveLinkValues, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, type ValueOverrideState } from "@/records/lib/computedScripts";
 import { ModeChanges } from "../LedgerChanges";
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
@@ -784,9 +784,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     void followCurrencySource(row, fieldKey);
     const validation = validations[fieldIndex];
     const showCellError = () => {
-      const validationError = invalidManualCopy(snapshot) === fieldIndex
-        ? tr("record-manual-copy-empty", { column: fields[fieldIndex].originalDisplayName })
-        : fieldError(fields[fieldIndex], row[fieldKey], validation);
+      const validationError = fieldError(fields[fieldIndex], row[fieldKey], validation);
       setCellErrors((previous) => {
         const next = new Map(previous);
         const key = `${row.__key}:${fieldKey}`;
@@ -921,11 +919,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         continue;
       }
       const values = fields.map((field) => row[field.dataKey] ?? "");
-      const invalidCopy = invalidManualCopy(scriptForm(row));
-      if (invalidCopy >= 0) {
-        failed.set(row.__key, tr("record-manual-copy-empty", { column: fields[invalidCopy].originalDisplayName }));
-        continue;
-      }
       try {
         await ensureRustChecks(fields.map((field, index) => ({ dataType: field.dataType, value: values[index] })), auth.phoneCountry);
       } catch (error) {
@@ -1652,8 +1645,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
               && !focusedField.isComputed && !validations[focusedFieldIndex]?.locked && !isKept(selectedRow)
               && !conversionInputLocked(fields, focusedField, key => selectedRow[key] ?? "")
               && (selectedRow.__new === "true" ? canInsert : canUpdate)
-              && (dirtyKeys.size === 0 || dirtyKeys.has(selectedRow.__key))
-              && (hasManualValue(focusedOverride) || selectedRow[focusedField.dataKey]?.trim()) && (
+              && (dirtyKeys.size === 0 || dirtyKeys.has(selectedRow.__key)) && (
               <Button type="button" variant="outline" size="sm" disabled={saving || loading}
                 onClick={() => applyGridEdit({ ...selectedRow }, focusedFieldIndex, selectedRow[focusedField.dataKey], hasManualValue(focusedOverride))}>
                 {hasManualValue(focusedOverride)

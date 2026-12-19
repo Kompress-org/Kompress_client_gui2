@@ -1573,13 +1573,13 @@ mod tests {
         });
         let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.problem.title));
         for (row, currency) in rows.iter().zip(["EUR", "CZK"]) {
-            let Some(common::proto::kompress::common::cell_value::Kind::Money(money)) = &row.data["amount"].kind else { panic!("money expected") };
+            let Some(common::proto::kompress::common::cell_value::Kind::Money(money)) = &row.data["amount"].plain_value().unwrap().kind else { panic!("money expected") };
             assert_eq!(money.currency, currency);
         }
         prepared.money_columns.get_mut("amount").unwrap().currency_fill = common::proto::kompress::common::CurrencyFill::LockedToSource as i32;
         prepared.row_currencies = vec![HashMap::from([("amount".into(), "JPY".into())]); 2];
         let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.problem.title));
-        let Some(common::proto::kompress::common::cell_value::Kind::Money(money)) = &rows[0].data["amount"].kind else { panic!("money expected") };
+        let Some(common::proto::kompress::common::cell_value::Kind::Money(money)) = &rows[0].data["amount"].plain_value().unwrap().kind else { panic!("money expected") };
         assert_eq!(money.currency, "JPY");
     }
 
@@ -1604,7 +1604,7 @@ mod tests {
 
             let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.problem.title));
             assert_eq!(prepared.rows[0][0], "2017-01-09");
-            assert_eq!(rows[0].data["category"].kind, Some(Kind::Temporal("2017-01-09".into())));
+            assert_eq!(rows[0].data["category"].plain_value().unwrap().kind, Some(Kind::Temporal("2017-01-09".into())));
         }
     }
 
@@ -1696,15 +1696,15 @@ mod tests {
 
     #[test]
     fn mapped_overridable_links_request_manual_values_or_automatic_blanks() {
-        use common::proto::kompress::common::cell_value::Kind;
+        use common::proto::kompress::common::cell_write::Operation;
         for display in [false, true] {
             let mut prepared = link_import("42", display);
             prepared.fields.get_mut("category").unwrap().overridable = true;
             let rows = convert_import_rows(&prepared).unwrap();
-            assert!(matches!(&rows[0].data["category"].kind, Some(Kind::ManualValue(_))));
+            assert!(matches!(&rows[0].data["category"].operation, Some(Operation::Manual(_))));
             prepared.rows[0][0].clear();
             let rows = convert_import_rows(&prepared).unwrap();
-            assert!(matches!(&rows[0].data["category"].kind, Some(Kind::AutomaticValue(_))));
+            assert!(matches!(&rows[0].data["category"].operation, Some(Operation::Automatic(_))));
         }
     }
 
@@ -1715,8 +1715,8 @@ mod tests {
                 let rows = convert_import_rows(&link_import(blank, display))
                     .unwrap_or_else(|error| panic!("{}", error.problem.title));
                 assert_eq!(
-                    rows[0].data["category"],
-                    kompress_app::value::convert_input_value("", common::proto::kompress::common::CellKind::Integer, &FieldType::BigInt, "", "category").unwrap()
+                    rows[0].data["category"].plain_value().unwrap(),
+                    &kompress_app::value::convert_input_value("", common::proto::kompress::common::CellKind::Integer, &FieldType::BigInt, "", "category").unwrap()
                 );
             }
         }
@@ -1730,11 +1730,11 @@ mod tests {
             link_column: "category".into(),
             by: Some(By::DisplayValue(common::proto::kompress::common::Empty {})),
         }]);
-        assert_eq!(format!("{:?}", rows[0].data["category"].kind), "Some(Text(\"100\"))");
+        assert_eq!(format!("{:?}", rows[0].data["category"].plain_value().unwrap().kind), "Some(Text(\"100\"))");
         let rows = convert_import_rows(&link_import("100", false)).unwrap();
         assert!(rows[0].link_matches.is_empty());
         assert_eq!(
-            format!("{:?}", rows[0].data["category"].kind),
+            format!("{:?}", rows[0].data["category"].plain_value().unwrap().kind),
             "Some(Link(LinkValue { id: 100, version: None }))"
         );
     }
@@ -1749,7 +1749,7 @@ mod tests {
 
         let rows = convert_import_rows(&prepared).unwrap();
 
-        assert_eq!(format!("{:?}", rows[0].data["category"].kind), "Some(Text(\"100\"))");
+        assert_eq!(format!("{:?}", rows[0].data["category"].plain_value().unwrap().kind), "Some(Text(\"100\"))");
         assert_eq!(rows[0].link_matches, [ProtoLinkMatch {
             link_column: "category".into(),
             by: Some(By::TargetColumn("name".into())),
@@ -1774,8 +1774,8 @@ mod tests {
             assert!(rows[0].link_matches.is_empty());
             assert_eq!(rows[0].reference_match, ImportReferenceMatch::Key as i32);
             assert_eq!(
-                rows[0].data["category"],
-                kompress_app::value::convert_input_value(account, common::proto::kompress::common::CellKind::Text, &FieldType::Text, "", "category").unwrap()
+                rows[0].data["category"].plain_value().unwrap(),
+                &kompress_app::value::convert_input_value(account, common::proto::kompress::common::CellKind::Text, &FieldType::Text, "", "category").unwrap()
             );
         }
     }
@@ -1794,8 +1794,8 @@ mod tests {
             convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.problem.title));
 
         assert_eq!(
-            rows[0].data["category"],
-            kompress_app::value::convert_input_value("311402", common::proto::kompress::common::CellKind::Text, &FieldType::Text, "", "category").unwrap()
+            rows[0].data["category"].plain_value().unwrap(),
+            &kompress_app::value::convert_input_value("311402", common::proto::kompress::common::CellKind::Text, &FieldType::Text, "", "category").unwrap()
         );
     }
 
@@ -1818,7 +1818,7 @@ mod tests {
         assert_eq!(rows[0].reference_match, ImportReferenceMatch::Id as i32);
         assert!(rows[0].link_matches.is_empty());
         assert_eq!(
-            format!("{:?}", rows[0].data["category"].kind),
+            format!("{:?}", rows[0].data["category"].plain_value().unwrap().kind),
             "Some(Text(\"9007199254740993\"))"
         );
 
@@ -1863,7 +1863,7 @@ mod tests {
         let rows = convert_import_rows(&prepared).unwrap();
 
         assert_eq!(
-            format!("{:?}", rows[0].data[&name].kind),
+            format!("{:?}", rows[0].data[&name].plain_value().unwrap().kind),
             "Some(Text(\"  Exact value  \"))"
         );
     }

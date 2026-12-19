@@ -17,6 +17,7 @@ export type ValueOverride = {
   expected_value: string;
   actual_value: string;
   overridden_at: string;
+  overridden_by?: string | null;
   source: number;
 };
 
