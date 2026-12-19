@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
@@ -222,7 +223,11 @@ function EinvoicingScope({ profile }: { profile: string }) {
         {deliveries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-deliveries")}</p>}
         {deliveries.map(delivery => <div key={delivery.id} className="flex flex-wrap gap-3 rounded-md border p-2 text-sm">
           <span>{formatLocalDateTime(delivery.created_at)}</span><span>#{delivery.record_id}</span>
-          <span className={delivery.status === DeliveryStatus.Accepted ? "" : "text-destructive-text"}>{tr(delivery.status === DeliveryStatus.Accepted ? "einvoicing-accepted" : delivery.status === DeliveryStatus.Rejected ? "einvoicing-rejected" : delivery.status === DeliveryStatus.Unconfirmed ? "einvoicing-unconfirmed" : "einvoicing-failed")} {delivery.http_status || ""}</span>
+          {delivery.document_revision && <Link className="underline" to={`/documents?${new URLSearchParams({
+            profile: delivery.document_revision.profile_name, document: delivery.document_revision.document_id,
+            revision: String(delivery.document_revision.expected_version_number),
+          })}`}>{tr("documents-invoice-xml")} #{delivery.document_revision.document_id}</Link>}
+          <span className={delivery.status === DeliveryStatus.Accepted ? "" : "text-destructive-text"}>{tr(delivery.status === DeliveryStatus.Accepted ? "einvoicing-accepted" : delivery.status === DeliveryStatus.Rejected ? "einvoicing-rejected" : delivery.status === DeliveryStatus.Pending ? "einvoicing-pending" : delivery.status === DeliveryStatus.Unconfirmed ? "einvoicing-unconfirmed" : "einvoicing-failed")} {delivery.http_status || ""}</span>
           {delivery.provider_document_id && <span>{delivery.provider_document_id}</span>}
           <span className="truncate text-muted-foreground max-sm:basis-full">{delivery.response}</span>
         </div>)}
