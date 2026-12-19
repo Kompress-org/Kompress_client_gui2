@@ -1,7 +1,9 @@
 use crate::state::AppState;
 use common::money::MoneyRounding;
 use common::proto::kompress::ecb::{CurrencyCoverageStatus, ImportBatchStatus};
-use common::proto::kompress::exchange_rates::WaitingReason;
+use common::proto::kompress::exchange_rates::{
+    CustomRateUsageState, ListCustomRateUsageRequest, ListCustomRateUsageResponse, WaitingReason,
+};
 use common::proto::kompress::tables_data::ConversionChange;
 use tauri::State;
 
@@ -10,7 +12,11 @@ fn conversion_response_json<T: serde::Serialize>(response: T) -> Result<serde_js
         match value {
             serde_json::Value::Object(object) => {
                 for (key, value) in object {
-                    if key == "id" || key.ends_with("_id") || key.ends_with("_revision") || key == "custom_rate_version" {
+                    if key == "id"
+                        || key.ends_with("_id")
+                        || key.ends_with("_revision")
+                        || matches!(key.as_str(), "custom_rate_version" | "current_rate_version")
+                    {
                         if let Some(number) = value.as_i64() {
                             *value = serde_json::Value::String(number.to_string());
                         } else {
@@ -65,9 +71,123 @@ fn parse_evidence_id(
     Ok(())
 }
 
+fn custom_rate_usage_request(
+    profile: String,
+    rate_id: &str,
+    after_table: String,
+    after_id: &str,
+) -> Result<ListCustomRateUsageRequest, String> {
+    let positive_id = |value: &str| {
+        value
+            .parse::<i64>()
+            .ok()
+            .filter(|id| *id > 0 && id.to_string() == value)
+    };
+    if profile.trim().is_empty() {
+        return Err("Missing profile for custom rate usage".into());
+    }
+    let after_record_id = if after_table.is_empty() && after_id == "0" {
+        0
+    } else {
+        positive_id(after_id)
+            .filter(|_| !after_table.trim().is_empty())
+            .ok_or("Invalid custom rate usage cursor")?
+    };
+    Ok(ListCustomRateUsageRequest {
+        profile_name: profile,
+        custom_rate_record_id: positive_id(rate_id).ok_or("Invalid custom rate ID")?,
+        after_table_name: after_table,
+        after_record_id,
+    })
+}
+
+fn custom_rate_usage_json(
+    response: ListCustomRateUsageResponse,
+) -> Result<serde_json::Value, String> {
+    if response.current_rate_version <= 0 || (response.has_more && response.rows.is_empty()) {
+        return Err("Invalid custom rate usage page".into());
+    }
+    for row in &response.rows {
+        let state =
+            CustomRateUsageState::try_from(row.state).map_err(crate::commands::command_error)?;
+        if state == CustomRateUsageState::Unspecified
+            || row.table_name.trim().is_empty()
+            || row.record_id <= 0
+            || row.row_revision <= 0
+            || row.amounts.is_empty()
+            || row.amounts.iter().any(|amount| {
+                amount.amount_column.trim().is_empty() || amount.custom_rate_version <= 0
+            })
+        {
+            return Err("Invalid custom rate usage row".into());
+        }
+    }
+    conversion_response_json(response)
+}
+
 #[cfg(test)]
 mod conversion_tests {
     use super::*;
+
+    #[test]
+    fn custom_rate_usage_requires_a_positive_rate_and_a_complete_cursor() {
+        let request = |id: &str, table: &str, after: &str| {
+            custom_rate_usage_request("Books".into(), id, table.into(), after)
+        };
+        let first = request(&i64::MAX.to_string(), "", "0").unwrap();
+        assert_eq!(first.custom_rate_record_id, i64::MAX);
+        assert_eq!(first.after_record_id, 0);
+        let next = request("1", "Invoices", "9007199254740993").unwrap();
+        assert_eq!(next.after_table_name, "Invoices");
+        assert_eq!(next.after_record_id, 9007199254740993);
+        assert!(request("1", "", "2").is_err());
+        assert!(request("1", " ", "2").is_err());
+        for invalid in ["", "0", "-1", "1.5", "9223372036854775808"] {
+            assert!(request(invalid, "", "0").is_err());
+            assert!(request("1", "Invoices", invalid).is_err());
+        }
+    }
+
+    #[test]
+    fn custom_rate_usage_preserves_versions_and_rejects_invalid_proofs_and_states() {
+        use common::proto::kompress::exchange_rates::{CustomRateUsageAmount, CustomRateUsageRow};
+
+        let mut response = ListCustomRateUsageResponse {
+            rows: vec![CustomRateUsageRow {
+                table_name: "Invoices".into(),
+                record_id: i64::MAX,
+                row_revision: 9007199254740993,
+                state: CustomRateUsageState::Editable as i32,
+                amounts: vec![CustomRateUsageAmount {
+                    amount_column: "Net".into(),
+                    rate_group: "Totals".into(),
+                    custom_rate_version: i64::MAX - 1,
+                    inherit_owner_rate: false,
+                    refreshable: true,
+                }],
+            }],
+            has_more: false,
+            current_rate_version: i64::MAX,
+        };
+        let page = custom_rate_usage_json(response.clone()).unwrap();
+        assert_eq!(page["current_rate_version"], i64::MAX.to_string());
+        let row = &page["rows"][0];
+        assert_eq!(row["record_id"], i64::MAX.to_string());
+        assert_eq!(row["row_revision"], "9007199254740993");
+        assert_eq!(row["state"], 1);
+        assert_eq!(
+            row["amounts"][0]["custom_rate_version"],
+            (i64::MAX - 1).to_string()
+        );
+        assert_eq!(row["amounts"][0]["refreshable"], true);
+        for invalid in [CustomRateUsageState::Unspecified as i32, 99] {
+            response.rows[0].state = invalid;
+            assert!(custom_rate_usage_json(response.clone()).is_err());
+        }
+        response.rows[0].state = CustomRateUsageState::Locked as i32;
+        response.rows[0].amounts[0].custom_rate_version = 0;
+        assert!(custom_rate_usage_json(response).is_err());
+    }
 
     #[test]
     fn conversion_evidence_ids_round_trip_without_javascript_number_loss() {
@@ -234,6 +354,25 @@ pub async fn list_waiting_conversions(
         }
     }
     conversion_response_json(resp)
+}
+
+#[tauri::command]
+pub async fn list_custom_rate_usage(
+    state: State<'_, AppState>,
+    profile: String,
+    rate_id: String,
+    after_table: String,
+    after_id: String,
+) -> Result<serde_json::Value, String> {
+    let request = custom_rate_usage_request(profile, &rate_id, after_table, &after_id)?;
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
+        .clone()
+        .ok_or("not connected")?;
+    let response = client
+        .list_custom_rate_usage(request)
+        .await
+        .map_err(crate::commands::command_error)?;
+    custom_rate_usage_json(response)
 }
 
 #[tauri::command]
