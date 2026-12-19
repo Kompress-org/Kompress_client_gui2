@@ -33,7 +33,7 @@ import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/rec
 import { parseRecordCommandError } from "@/records/lib/recordCommandError";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { hasMoneyConversion, conversionInputLocked, clearRateModeInputs, rateModeValues, rateModeLabel } from "@/modules/exchange_rates/currencyConversion";
+import { hasMoneyConversion, conversionInputLocked, clearRateModeInputs, isRateSelector, rateModeValues, rateModeLabel } from "@/modules/exchange_rates/currencyConversion";
 import { RecordConversionDialog } from "@/modules/exchange_rates/components/RecordConversionDialog";
 import { allowedFieldValues } from "@/records/lib/fieldChoices";
 import { catalogReferenceChoices } from "@/modules/pricing/lib/catalogReferences";
@@ -531,10 +531,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const behaviors: Record<string, any> = tableDetail?.column_behaviors ?? tableDetail?.columnBehaviors ?? {};
         const protectedFields = new Set<string>(
           (tableDetail?.columns ?? columns)
-            .filter((column: any) => !!(column.quantity_ledger ?? column.quantityLedger) || !!behaviors[column.name]?.generated_from?.includes("."))
+            .filter((column: any) => !!(column.quantity_ledger ?? column.quantityLedger))
             .map((column: any) => column.name),
         );
         const nextFields = layOutMoneyFields(buildRecordFieldDefinitions(columns, details, table, scripts, columnInfo).filter((field) => !field.childReference).map((field) => protectedFields.has(field.dataKey)
+          || (!isRateSelector(field) && behaviors[field.dataKey]?.generated_from?.includes("."))
           ? { ...field, isComputed: true, displayName: `${field.originalDisplayName} ${tr("gui-auto")}` }
           : field), structure);
         const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;

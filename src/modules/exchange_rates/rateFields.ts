@@ -18,6 +18,14 @@ export function parseRateMode(value: unknown): RateMode {
   throw new Error("conversion-invalid-mode");
 }
 
+export const rateChoices = ["none", "date", "rate"] as const;
+
+/** Custom mode can additionally require the saved quote to match an entered date. */
+export function rateChoice(value: string) {
+  const mode = parseRateMode(value);
+  return { choice: mode === "date_and_rate" ? "rate" as const : mode, checkDate: mode === "date_and_rate" };
+}
+
 type ConversionField = {
   dataKey: string;
   generatedFrom?: string;
@@ -29,7 +37,7 @@ type ConversionField = {
   overridableScript?: boolean;
 };
 
-function selector(field: ConversionField) {
+export function isRateSelector(field: ConversionField) {
   return field.generatedRole === CompanionRole.RateMode || field.generatedRole === CompanionRole.RateDate || field.generatedRole === CompanionRole.Rate;
 }
 
@@ -41,7 +49,7 @@ export function recordRates<T extends ConversionField>(fields: readonly T[]) {
     if (!first?.conversion) return [];
     const rate = first.conversion;
     const members = rate.rate_group ? amounts.filter((field) => field.conversion?.rate_group === rate.rate_group) : [first];
-    const controls = fields.filter((field) => field.generatedFrom === first.dataKey && selector(field));
+    const controls = fields.filter((field) => field.generatedFrom === first.dataKey && isRateSelector(field));
     const proofs = fields.filter((field) => field.generatedRole === CompanionRole.Conversion
       && members.some((member) => member.dataKey === field.generatedFrom));
     return [{ first, members, controls, proofs, mode, rate }];
@@ -59,14 +67,14 @@ export function waitingForRate(fields: readonly ConversionField[], amount: Conve
 
 export function needsRateReview(fields: readonly ConversionField[], baseline: Record<string, string>, data: Record<string, unknown>) {
   const changed = (key: string) => Object.hasOwn(data, key) && data[key] !== (baseline[key] ?? "");
-  return fields.some((field) => (selector(field) && changed(field.dataKey))
+  return fields.some((field) => (isRateSelector(field) && changed(field.dataKey))
     || (!!field.conversion && (changed(field.dataKey) || field.conversionInputs?.some(changed)
       || field.isComputed || field.overridableScript || waitingForRate(fields, field, (key) => baseline[key]))));
 }
 
 export function conversionInputLocked(fields: readonly ConversionField[], field: ConversionField, value: (key: string) => string): boolean {
   if (field.generatedRole === CompanionRole.Converted || field.generatedRole === CompanionRole.Conversion) return true;
-  if (selector(field) && fields.some((source) => source.dataKey === field.generatedFrom && source.conversion?.inherit_owner_rate)) return true;
+  if (isRateSelector(field) && fields.some((source) => source.dataKey === field.generatedFrom && source.conversion?.inherit_owner_rate)) return true;
   for (const proof of fields.filter((candidate) => candidate.generatedRole === CompanionRole.Conversion && value(candidate.dataKey))) {
     const source = fields.find((candidate) => candidate.dataKey === proof.generatedFrom);
     // Only declared money conversions participate in reviewed edits. Keep posting inputs protected.

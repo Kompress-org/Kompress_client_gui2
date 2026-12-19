@@ -6038,3 +6038,5 @@ fx-wait-custom = Choose a saved custom rate
 fx-wait-ready = Rate available for review
 fx-wait-owner = Waiting for the owner’s rate
 fx-wait-more = More conversions are waiting. Refresh after resolving these records.
+
+fx-check-rate-date = Check the rate date

@@ -1,4 +1,5 @@
 import { readRowRevision } from "@/records/lib/rowRevision";
+import { isRateSelector } from "@/modules/exchange_rates/rateFields";
 import { translate as tr } from "@/i18n";
 import { savedChildCount, savedChildGroups } from "@/records/history/historyPreview";
 import { journalIdFromRecordResponse, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
@@ -60,7 +61,8 @@ export function hydrateLoadedRecord(
     defs.forEach((def, idx) => {
       if (quantityNames.has(def.dataKey)) next.quantityLedgerFields.add(idx);
       const beh: any = behaviors[def.dataKey];
-      if (def.isComputed || (def.linkedValue && !def.linkedValue.overridable) || def.fixedCurrency || beh?.generated_from?.includes(".")) next.serverOwnedFields.add(idx);
+      if (def.isComputed || (def.linkedValue && !def.linkedValue.overridable) || def.fixedCurrency
+        || (!isRateSelector(def) && beh?.generated_from?.includes("."))) next.serverOwnedFields.add(idx);
     });
   } catch {}
   const tableDetail = (details?.tables ?? []).find((t: any) => t.name === table);

@@ -5737,3 +5737,5 @@ fx-wait-custom = Válasszon mentett egyéni árfolyamot
 fx-wait-ready = Az árfolyam ellenőrizhető
 fx-wait-owner = A tulajdonos árfolyamára vár
 fx-wait-more = További átváltások várakoznak. A rekordok feldolgozása után frissítse a listát.
+
+fx-check-rate-date = Az árfolyam dátumának ellenőrzése

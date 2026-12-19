@@ -6060,3 +6060,5 @@ fx-wait-custom = Vyberte uložený vlastný kurz
 fx-wait-ready = Kurz je pripravený na kontrolu
 fx-wait-owner = Čaká na kurz vlastníka
 fx-wait-more = Čakajú ďalšie prepočty. Po spracovaní týchto záznamov obnovte zoznam.
+
+fx-check-rate-date = Overiť dátum kurzu
