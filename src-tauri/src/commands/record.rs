@@ -1144,6 +1144,12 @@ mod tests {
         let value = super::move_preview_json(common::proto::kompress::tables_data::OwnerMovePreview {
             conversions: vec![common::proto::kompress::tables_data::ConversionChange {
                 id: i64::MAX,
+                rate_column: "Invoice".into(),
+                before_rate: Some(common::proto::kompress::exchange_rates::AcceptedRate {
+                    custom_rate_record_id: Some(i64::MAX),
+                    custom_rate_version: Some(9007199254740995),
+                    ..Default::default()
+                }),
                 after: Some(common::proto::kompress::exchange_rates::ConversionEvidence {
                     official_observation_id: Some(9007199254740993),
                     ..Default::default()
@@ -1154,6 +1160,9 @@ mod tests {
         }).unwrap();
         assert_eq!(value["conversions"][0]["id"], i64::MAX.to_string());
         assert_eq!(value["conversions"][0]["after"]["official_observation_id"], "9007199254740993");
+        assert_eq!(value["conversions"][0]["rate_column"], "Invoice");
+        assert_eq!(value["conversions"][0]["before_rate"]["custom_rate_record_id"], i64::MAX.to_string());
+        assert_eq!(value["conversions"][0]["before_rate"]["custom_rate_version"], "9007199254740995");
     }
 
     #[test]

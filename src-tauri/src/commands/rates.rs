@@ -41,7 +41,18 @@ pub(super) fn conversion_changes_json(changes: &[ConversionChange]) -> Result<Ve
         for evidence in change.before.iter().chain(&change.after) {
             MoneyRounding::try_from(evidence.rounding_method).map_err(crate::commands::command_error)?;
         }
-        conversion_response_json(change)
+        conversion_response_json(serde_json::json!({
+            "table_name": change.table_name,
+            "id": change.id,
+            "amount_column": change.amount_column,
+            "rate_column": change.rate_column,
+            "before": change.before,
+            "after": change.after,
+            "before_rate": change.before_rate,
+            "after_rate": change.after_rate,
+            "before_waiting": change.before_waiting,
+            "waiting": change.waiting,
+        }))
     }).collect()
 }
 
