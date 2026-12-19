@@ -1,7 +1,7 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { invoke } from "@/shared/api/transport";
 import { parseModuleConfiguration, type ModuleDataAccessUpdate, type ModuleScope } from "@/modules/shared/modules";
-import type { TableCreationDraft } from "@/tables/lib/blueprintDraft";
+import type { BlueprintReview, TableCreationDraft } from "@/tables/lib/blueprintDraft";
 
 export const workspaceApi = {
   listProfiles: () => invoke<string[]>("list_profiles"),
@@ -17,7 +17,7 @@ export const workspaceApi = {
   exportProfileBlueprint: (payload: any) => invoke<any>("export_profile_blueprint", { payload }),
   planProfileBlueprintImport: (payload: any) => invoke<any>("plan_profile_blueprint_import", { payload }),
   importProfileBlueprint: (payload: any) => invoke<any>("import_profile_blueprint", { payload }),
-  readBlueprint: (path: string) => invoke<any>("read_blueprint", { path }),
+  readBlueprint: (path: string) => invoke<BlueprintReview>("read_blueprint", { path }),
   blueprintTableDraft: (path: string, tableIndex: number) =>
     invoke<TableCreationDraft>("blueprint_table_draft", { path, tableIndex }),
   logBlueprintImportStage: (stage: "opening-picker" | "cancelled" | "reading-file" | "rendering-preview" | "preview-rendered" | "failed") =>

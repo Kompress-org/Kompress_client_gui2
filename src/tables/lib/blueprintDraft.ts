@@ -1,4 +1,5 @@
 import type { AccountingDefinition, ConversionDefinition, LedgerPostingDefinition, RowCurrencyDefinition } from "../api";
+import type { BlueprintImportTableStatus } from "./blueprintImportPlan.ts";
 import type { LinkMode } from "./linkMode.ts";
 
 export type TableCreationDraft = {
@@ -31,8 +32,35 @@ export type TableCreationDraft = {
 
 export type BlueprintCreatedTable = { name: string; profile: string; global: boolean };
 
-export type BlueprintSource = {
+export type BlueprintReview = {
   blueprint: any;
+  copySuggestions: Array<{
+    tableIndex: number;
+    column: string;
+    linkColumn: string;
+    sourceTableIndex: number;
+    sourceColumn: string;
+    enforcement: "strict" | "overridable";
+  }>;
+};
+
+export function blueprintCopySuggestions(review: BlueprintReview, statuses?: (BlueprintImportTableStatus | undefined)[]) {
+  const name = (index: number) => {
+    const table = review.blueprint.tables[index];
+    return `${table.global ? "global." : ""}${table.name}`;
+  };
+  return review.copySuggestions
+    .filter(({ tableIndex, sourceTableIndex }) => !statuses
+      || (statuses[tableIndex] === "new" && (statuses[sourceTableIndex] === "new" || statuses[sourceTableIndex] === "matches")))
+    .map(({ tableIndex, column, linkColumn, sourceTableIndex, sourceColumn, enforcement }) => ({
+      target: `${name(tableIndex)}.${column}`,
+      link: linkColumn,
+      source: `${name(sourceTableIndex)}.${sourceColumn}`,
+      enforcement,
+    }));
+}
+
+export type BlueprintSource = BlueprintReview & {
   filePath: string;
   target: string;
   returnTo: string;
@@ -68,7 +96,7 @@ export function blueprintTableDependencies(table: any, available: BlueprintCreat
     .map((link) => `${link.target_global ? "global." : ""}${link.target_table}`))];
 }
 
-export function blueprintTableStatus(source: BlueprintSource, tableIndex: number, target: string, catalog?: BlueprintCreatedTable[]) {
+export function blueprintTableStatus(source: Pick<BlueprintSource, "blueprint" | "created">, tableIndex: number, target: string, catalog?: BlueprintCreatedTable[]) {
   const inTarget = (table: BlueprintCreatedTable) => table.global || table.profile === target;
   const available = (catalog ?? Object.values(source.created ?? {})).filter(inTarget);
   const imported = source.blueprint.tables[tableIndex];

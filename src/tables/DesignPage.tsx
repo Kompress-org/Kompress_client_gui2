@@ -1708,11 +1708,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         return;
       }
       await workspaceApi.logBlueprintImportStage("reading-file");
-      const draft = await workspaceApi.readBlueprint(selected);
+      const review = await workspaceApi.readBlueprint(selected);
       await workspaceApi.logBlueprintImportStage("rendering-preview");
       setBlueprintPlan(null);
       setBlueprintKeepExisting([]);
-      setBlueprintSource({ blueprint: draft, filePath: selected, target: blueprintTarget, returnTo: location.pathname + location.search });
+      setBlueprintSource({ ...review, filePath: selected, target: blueprintTarget, returnTo: location.pathname + location.search });
       setBlueprintImportError("");
       setBlueprintImportSuccess(false);
     } catch (error: any) {

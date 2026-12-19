@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blueprintTableDependencies, blueprintTableLinks, blueprintTableStatus } from "./blueprintDraft.ts";
+import { blueprintCopySuggestions, blueprintTableDependencies, blueprintTableLinks, blueprintTableStatus, type BlueprintReview } from "./blueprintDraft.ts";
 
 const table = (name: string, columns: any[] = [], extra = {}): any => ({ name, columns, ...extra });
 const blueprint = (tables: any[]) => ({
@@ -58,4 +58,26 @@ test("created dependencies are satisfied while remaining tables can still be cre
   assert.deepEqual(blueprintTableStatus(source, 1, "billing", [source.created[0], { name: "countries", profile: "global", global: true }]),
     { existing: undefined, dependencies: [] });
   assert.deepEqual(blueprintTableStatus(source, 1, "other").dependencies, ["customers", "global.countries"]);
+});
+
+test("blueprint copy suggestions describe only new scripts with a verified source in the plan", () => {
+  const review: BlueprintReview = {
+    blueprint: blueprint([table("Vydaj"), table("Skladova_karta", [], { global: true })]),
+    copySuggestions: [
+      { tableIndex: 0, column: "Cena", linkColumn: "Karta", sourceTableIndex: 1, sourceColumn: "PC", enforcement: "overridable" },
+      { tableIndex: 0, column: "Sarza", linkColumn: "Karta", sourceTableIndex: 1, sourceColumn: "Sarza", enforcement: "strict" },
+    ],
+  };
+  const expected = [
+    { target: "Vydaj.Cena", link: "Karta", source: "global.Skladova_karta.PC", enforcement: "overridable" },
+    { target: "Vydaj.Sarza", link: "Karta", source: "global.Skladova_karta.Sarza", enforcement: "strict" },
+  ];
+  assert.deepEqual(blueprintCopySuggestions(review), expected);
+  assert.deepEqual(blueprintCopySuggestions(review, ["new", "new"]), expected);
+  assert.deepEqual(blueprintCopySuggestions(review, ["new", "matches"]), expected);
+  assert.deepEqual(blueprintCopySuggestions(review, ["matches", "new"]), []);
+  assert.deepEqual(blueprintCopySuggestions(review, ["kept", "new"]), []);
+  assert.deepEqual(blueprintCopySuggestions(review, ["new", "kept"]), []);
+  assert.deepEqual(blueprintCopySuggestions(review, ["new", "conflict"]), []);
+  assert.deepEqual(blueprintCopySuggestions(review, ["new", undefined]), []);
 });
