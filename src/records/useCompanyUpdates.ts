@@ -108,7 +108,7 @@ export function useCompanyUpdates() {
   return {
     groups: loaded?.groups ?? [],
     directory: scope ? { pending: summary ? total : undefined, disconnected: !!failed } : undefined,
-    errors: failed ? [tr("companies-registry-unavailable")] : loaded?.errors ?? [],
+    errors: failed ? [tr("ui-unavailable")] : loaded?.errors ?? [],
     count: loaded ? loaded.groups.reduce((n, group) => n + group.rows.length, 0) : total,
     loading: !!scope && reviewing && !loaded && !failed,
     refresh: () => refresh(n => n + 1), current, sameSession,

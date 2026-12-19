@@ -40,6 +40,21 @@ export type OwnerMovePreview = {
   }[];
 };
 
+export function moveReviewStatus(previews: readonly OwnerMovePreview[]) {
+  const targets = new Set<string>();
+  let overlap = false;
+  for (const preview of previews) {
+    for (const target of preview.ledgers) {
+      const key = JSON.stringify([target.table_name, target.id]);
+      if (targets.has(key)) overlap = true;
+      targets.add(key);
+    }
+  }
+  // Independent writes cannot promise a combined final balance for a shared target.
+  const blocked = overlap || previews.some(move => !move.preview_token || move.ledgers.some(row => row.blocked_columns.length));
+  return { overlap, blocked };
+}
+
 export type OwnerMoveGuard = { owner: { id: string; revision: string } | null; previewToken: string };
 export type OwnerMoveRequest = Omit<OwnerMoveGuard, "previewToken"> & { previewToken: null };
 

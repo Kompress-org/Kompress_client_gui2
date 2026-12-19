@@ -200,6 +200,7 @@ pub fn run() {
             commands::search::watch_company_updates,
             commands::search::stop_company_updates,
             commands::search::list_company_updates,
+            commands::search::preview_company_update,
             commands::search::apply_company_updates,
             commands::search::search,
             commands::search::search_table,
