@@ -3,7 +3,7 @@ import { isRateSelector } from "@/modules/exchange_rates/rateFields";
 import { translate as tr } from "@/i18n";
 import { savedChildCount, savedChildGroups } from "@/records/history/historyPreview";
 import { journalIdFromRecordResponse, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
-import { initializeScriptOverrides } from "@/records/lib/computedScripts";
+import { initializeValueOverrides } from "@/records/lib/computedScripts";
 import type { StaleSaveReview } from "@/records/lib/conflict";
 import { applyHydratedLinkResponse, hydrateSavedLinks, recordLookupsSuspended, recordResolvedLinks } from "@/records/lib/linkVersions";
 import { layOutMoneyFields } from "@/records/lib/moneyLayout";
@@ -116,7 +116,7 @@ export function hydrateLoadedRecord(
   if (next.id && linkRecords) {
     next.resolvedLinks = recordResolvedLinks(loaded);
     next.hydratedLinkData = {};
-    initializeScriptOverrides(next, scripts, loaded);
+    initializeValueOverrides(next, scripts, loaded);
     syncBaseline(next);
     hydrateSavedLinks(next);
     for (const link of pendingLinkHydrations(next)) {

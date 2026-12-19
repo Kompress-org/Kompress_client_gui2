@@ -8,7 +8,7 @@ use common::field_type::FieldType;
 use common::money::MoneyRounding;
 use common::proto::kompress::table_definition::{
     AccountingDefinition, ColumnTypeSpelling, ConversionDefinition, LedgerPostingDefinition,
-    RowCurrencyDefinition,
+    LinkMode, RowCurrencyDefinition,
 };
 use common::proto::kompress::table_definition::list_column_types_response::ColumnType;
 use serde::Serialize;
@@ -35,7 +35,6 @@ fn parse_error(error: ParseError) -> String {
     }
 }
 
-/// Reads the blueprint file at `path`.
 #[tauri::command]
 pub fn read_blueprint(path: String) -> Result<Blueprint, String> {
     let json = std::fs::read_to_string(&path).map_err(crate::commands::command_error)?;

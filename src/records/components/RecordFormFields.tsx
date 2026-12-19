@@ -17,8 +17,8 @@ import { FieldDetailsPopover, FieldInspectorCard } from "@/records/components/Fi
 import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { FieldSummary } from "@/records/components/FieldSummary";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
-import { COMPANY_DIRECTORY_TABLE, companyFieldDirectory, isCompanyTable } from "@/records/lib/companies";
-import { hasVisibleScriptOverride } from "@/records/lib/computedScripts";
+import { COMPANY_DIRECTORY_TABLE, companyFieldDirectory, isCompanyTable, type CompanySelection } from "@/records/lib/companies";
+import { acceptsOverride, hasManualValue } from "@/records/lib/computedScripts";
 import { fieldSummaryInfo, fieldTagInfo, linkedFieldSource } from "@/records/lib/fieldInfo";
 import {
   accountingPeriodForField,
@@ -99,10 +99,10 @@ export type RecordFormFieldsProps = {
   onEditFieldByTouch: (field: FieldView) => boolean;
   onSetBooleanFieldDirectly: (field: FieldView, value: string) => void;
   onFieldChoiceKeyDown: (event: ReactKeyboardEvent) => void;
-  onUpdateField: (dataKey: string, value: string) => void;
+  onUpdateField: (dataKey: string, value: string, pin?: boolean) => void;
   onFillTodayWord: (dataKey: string, text: string) => void;
   onUpdateCompanyQuery: (dataKey: string, query: string) => void;
-  onUpdateLinkField: (fieldIndex: number, id: string, displayValues: string[]) => void;
+  onUpdateLinkField: (fieldIndex: number, id: string, displayValues: string[], company?: CompanySelection) => void;
   onOpenCompanyCreate: () => void;
   onOpenLinkPicker: (dataKey: string, targetTable: string, query?: string) => void;
   onGoToDefinition: (field: FieldView) => void;
@@ -175,7 +175,7 @@ export function RecordFormFields({
           style={{ "--record-rows": Math.ceil(fieldViews.length / 2) } as CSSProperties}
         >
           {fieldViews.map((f) => {
-            const override = form.scriptOverrides?.[f.def.dataKey];
+            const override = form.valueOverrides?.[f.def.dataKey];
             const isFieldActive = f.index === active;
             const selected = selection !== null && f.index >= firstSelectedField && f.index <= lastSelectedField;
             const fieldReadOnly = viewingSavedVersion || f.def.isComputed || f.filterLocked || !!f.def.childReference
@@ -194,7 +194,7 @@ export function RecordFormFields({
               )
               : null;
             const shownDiagnostic = visitedFields.has(f.index) ? f.diagnostic : "";
-            const fieldTag = fieldTagInfo(f.def, { overridden: hasVisibleScriptOverride(override), stale: staleLinkColumns.has(f.def.dataKey) });
+            const fieldTag = fieldTagInfo(f.def, { overridden: hasManualValue(override), stale: staleLinkColumns.has(f.def.dataKey) });
             const showCalculation = !isPhone && !f.def.isLink && !f.def.childReference && fieldTag?.kind === "script-strict";
             const validation = fieldValidations[f.index];
             const requiredBy = validation?.required_by ?? [];
@@ -284,10 +284,24 @@ export function RecordFormFields({
                   )}
                   {/* A phone label is one line, so its notes show only on the focused field, where it wraps. */}
                   {fieldTag && !showCalculation && (!isPhone || isFieldActive) && <FieldOriginIcon tag={fieldTag} />}
-                  {hasVisibleScriptOverride(override) && (!isPhone || isFieldActive) && (
+                  {hasManualValue(override) && (!isPhone || isFieldActive) && (
                     <span className="shrink-0 text-xs text-warning-text" title={tr("record-script-override-detail", { expected: override!.expected!, actual: override!.actual ?? f.value })}>
                       {tr("record-script-override")}
                     </span>
+                  )}
+                  {editing && isFieldActive && !fieldReadOnly && acceptsOverride(f.def)
+                    && !hasManualValue(override) && f.value.trim() && (
+                    <button
+                      type="button"
+                      className="shrink-0 text-xs underline"
+                      disabled={busy}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onUpdateField(f.def.dataKey, f.value, true);
+                      }}
+                    >
+                      {tr("record-keep-manual")}
+                    </button>
                   )}
                   {canResetOverride(f) && (!isPhone || isFieldActive) && (
                     <button
@@ -427,7 +441,7 @@ export function RecordFormFields({
                           query={form.companyQueries?.[f.def.dataKey]}
                           selectedDisplay={f.linkDisplay ?? f.value}
                           onQuery={(query) => onUpdateCompanyQuery(f.def.dataKey, query)}
-                          onSelect={(id) => onUpdateLinkField(f.index, id, [])}
+                          onSelect={company => onUpdateLinkField(f.index, company.id, [], company)}
                           onCreate={onOpenCompanyCreate}
                         />
                       ) : (
@@ -707,7 +721,7 @@ export function RecordFieldDetails({
   onOpenRateSource,
 }: RecordFieldDetailsProps) {
   const activeField = fieldViews[active];
-  const activeOverride = activeField && form.scriptOverrides?.[activeField.def.dataKey];
+  const activeOverride = activeField && form.valueOverrides?.[activeField.def.dataKey];
   const activeSummary = activeField && summaryFor(activeField);
   const currency = activeField?.def.columnInfo?.fixed_currency;
   const rules = activeField?.def.columnInfo?.validation;
@@ -728,7 +742,7 @@ export function RecordFieldDetails({
     : null;
 
   const infoField = isPhone && fieldInfo !== null ? fieldViews[fieldInfo] : undefined;
-  const infoOverride = infoField && form.scriptOverrides?.[infoField.def.dataKey];
+  const infoOverride = infoField && form.valueOverrides?.[infoField.def.dataKey];
   const infoNewerLinkColumn = infoField && (infoField.def.isLink ? infoField.def.dataKey : linkedFieldSource(infoField.def)?.linkColumn);
 
   return (
@@ -749,7 +763,7 @@ export function RecordFieldDetails({
               valuesByKey={fieldValuesByKey}
               linkDisplayByKey={fieldLinkDisplayByKey}
               modifiedKeys={modifiedFieldKeys}
-              override={hasVisibleScriptOverride(activeOverride) ? activeOverride : null}
+              override={hasManualValue(activeOverride) ? activeOverride : null}
               resolvedLink={activeField.def.isLink ? form.resolvedLinks?.[activeField.def.dataKey] ?? null : null}
               linkedRow={activeLinkedRow}
               dataMenu={dataMenu}
@@ -813,7 +827,7 @@ export function RecordFieldDetails({
                 valuesByKey={fieldValuesByKey}
                 linkDisplayByKey={fieldLinkDisplayByKey}
                 modifiedKeys={modifiedFieldKeys}
-                override={hasVisibleScriptOverride(infoOverride) ? infoOverride : null}
+                override={hasManualValue(infoOverride) ? infoOverride : null}
                 resolvedLink={infoField.def.isLink ? form.resolvedLinks?.[infoField.def.dataKey] ?? null : null}
                 newerLink={infoNewerLinkColumn ? newerLinksByColumn[infoNewerLinkColumn] ?? null : null}
                 filterLocked={infoField.filterLocked}

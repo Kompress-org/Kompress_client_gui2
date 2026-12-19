@@ -295,7 +295,7 @@ export function RecordTopBar({
                 modifiedKeys={modifiedFieldKeys}
                 resolvedLinks={form.resolvedLinks}
                 newerLinksByColumn={newerLinksByColumn}
-                scriptOverrides={form.scriptOverrides}
+                valueOverrides={form.valueOverrides}
                 carry={form.carry}
                 factsByKey={factsByKey}
                 onResetOverride={handleResetByKey}
@@ -367,7 +367,7 @@ export function RecordTopBar({
             modifiedKeys={modifiedFieldKeys}
             resolvedLinks={form.resolvedLinks}
             newerLinksByColumn={newerLinksByColumn}
-            scriptOverrides={form.scriptOverrides}
+            valueOverrides={form.valueOverrides}
             carry={form.carry}
             factsByKey={factsByKey}
             onResetOverride={handleResetByKey}

@@ -6,10 +6,11 @@ import { recordsApi } from "@/records/api";
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import { RecordEditor } from "@/records/RecordEditor";
 import { RecordValueComparison } from "@/records/components/RecordModals";
+import { confirmMovePreviews } from "@/records/components/OwnerMoveReview";
 import { CompanyAttribution } from "@/records/components/CompanyInput";
-import { CompanySource, CompanyStatus, type CompanyDetails } from "@/records/lib/companies";
+import { CompanySource, CompanyStatus } from "@/records/lib/companies";
 import {
-  ApplyOutcome, CheckOutcome, canApprove, changedCompanyFields,
+  ApplyOutcome, CheckOutcome, canApprove, prepareCompanyApprovals,
   type CompanyChange, type CompanyGroup,
 } from "@/records/lib/companyUpdates";
 import type { CompanyUpdates } from "@/records/useCompanyUpdates";
@@ -23,9 +24,18 @@ import { requestConfirm } from "@/shared/utils/confirmService";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 
-function display(company: CompanyDetails, field: keyof CompanyDetails) {
+function sourceName(source: CompanySource) {
+  switch (source) {
+    case CompanySource.SlovakRpo: return "RPO";
+    case CompanySource.CzechAres: return "ARES";
+    case CompanySource.Gleif: return "GLEIF";
+    case CompanySource.Manual: return tr("companies-manual");
+  }
+}
+
+function display(company: Record<string, string>, field: string) {
   if (field === "status") {
-    switch (company.status) {
+    switch (Number(company.status)) {
       case CompanyStatus.Active: return tr("server-active");
       case CompanyStatus.Inactive: return tr("registry-inactive");
       case CompanyStatus.Terminated: return tr("registry-terminated");
@@ -36,20 +46,21 @@ function display(company: CompanyDetails, field: keyof CompanyDetails) {
     ? formatFieldValue(company[field], "date") : company[field];
 }
 
-function label(group: CompanyGroup, field: keyof CompanyDetails) {
+function label(group: CompanyGroup, field: string) {
   return group.labels[field] ?? tr(`registry-field-${field.replaceAll("_", "-")}`);
 }
 
 function comparison(group: CompanyGroup, row: CompanyChange) {
   if (row.outcome === CheckOutcome.NotFound) return tr("registry-missing");
-  if (row.outcome === CheckOutcome.Unavailable) return tr("companies-registry-unavailable");
-  const proposed = row.proposed;
-  if (!proposed || !canApprove(row)) return tr("registry-unsupported");
+  if (row.outcome === CheckOutcome.Unavailable) return tr("ui-unavailable");
+  const { saved, newer } = row.link;
+  if (!saved || !newer || !canApprove(row)) return tr("registry-unsupported");
   return <>
+    <div className="text-xs text-muted-foreground">v{saved.version} → v{newer.version}</div>
     {row.outcome === CheckOutcome.Terminated && <p className="text-warning-text">{tr("registry-terminated")}</p>}
-    <RecordValueComparison values={changedCompanyFields(row).map(field => ({
-      column: label(group, field), saved: display(row.current, field), latest: display(proposed, field),
-    }))} />
+    {newer.changed_fields?.length ? <RecordValueComparison values={newer.changed_fields.map(field => ({
+      column: label(group, field), saved: display(saved.data, field), latest: display(newer.data, field),
+    }))} /> : tr("ui-unchanged")}
   </>;
 }
 
@@ -71,7 +82,7 @@ export function CompanyReview({ updates, close }: { updates: CompanyUpdates; clo
       <Button variant="outline" disabled={busy || updates.loading} onClick={updates.refresh}>{tr("common-refresh")}</Button>
     </div>
     {updates.errors.map((error, index) => <ErrorAlert key={index}>{error}</ErrorAlert>)}
-    {updates.loading && <LoadingStatus label={tr("companies-verifying")} />}
+    {updates.loading && <LoadingStatus label={tr("common-loading")} />}
     {!active && !updates.loading && !updates.errors.length && <FeedbackAlert>{tr("registry-empty")}</FeedbackAlert>}
     {active && <CompanyPage key={JSON.stringify([active.group.target, active.index])} {...active}
       updates={updates} busy={busy} setBusy={setBusy} />}
@@ -111,23 +122,23 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
     if (updates.current()) navigate("/record");
   }
 
-  async function apply(approved: CompanyChange[]) {
+  async function apply(approved: CompanyChange[], keepCurrent = false) {
     if (busy || !approved.length || !updates.current()) return;
     setError("");
     setBusy(true);
     try {
-      const approvals = await Promise.all(approved.map(async row => ({
-        proposal: row.proposal!,
-        expected_affected_profiles: await recordsApi.getRecordUpdateImpact(profile, table, row.rowId),
-      })));
-      if (!updates.current()) return;
-      const profiles = [...new Set(approvals.flatMap(a => a.expected_affected_profiles))];
-      if (profiles.length && !await requestConfirm({
-        title: tr("registry-accept"),
-        description: tr("record-confirm-profiles", { profiles: profiles.join(", ") }),
-        confirmLabel: tr("registry-accept"), cancelLabel: tr("common-cancel"), tone: "warning",
-      })) return;
-      if (!updates.current()) return;
+      const approvals = await prepareCompanyApprovals(approved, keepCurrent, {
+        current: updates.current,
+        profiles: rowId => recordsApi.getRecordUpdateImpact(profile, table, rowId),
+        confirmProfiles: profiles => requestConfirm({
+          title: tr("registry-accept"),
+          description: tr("record-confirm-profiles", { profiles: profiles.join(", ") }),
+          confirmLabel: tr("registry-accept"), cancelLabel: tr("common-cancel"), tone: "warning",
+        }),
+        preview: (proposal, profiles) => recordsApi.previewCompanyUpdate(target, proposal, profiles),
+        confirmImpacts: previews => confirmMovePreviews(table, previews),
+      });
+      if (!approvals || !updates.current()) return;
       if (approved.some(row => hasRecordDraft(useWorkspace.getState().recordBuffers, profile, table, row.rowId))) {
         setError(tr("record-link-snapshot-hint"));
         return;
@@ -137,16 +148,18 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
       // The server can publish a replacement summary before the approval response arrives.
       if (applied.length && updates.sameSession()) useWorkspace.getState().bumpRecordDataRevision();
       if (!updates.current()) return;
+      const kept = results.filter(r => r.outcome === ApplyOutcome.Kept).map(r => r.rowId);
+      if (kept.length) updates.resolve(group, kept);
       if (applied.length) {
         updates.resolve(group, applied);
         toast.success(tr("registry-applied", { count: applied.length }));
       }
       const failures: Record<string, string> = {};
       for (const result of results) {
-        if (result.outcome === ApplyOutcome.Applied) continue;
+        if (result.outcome === ApplyOutcome.Applied || result.outcome === ApplyOutcome.Kept) continue;
         failures[result.rowId] = result.outcome === ApplyOutcome.Stale ? tr("record-changed-after-load")
           : result.outcome === ApplyOutcome.NotFound ? tr("registry-missing")
-          : result.outcome === ApplyOutcome.Unavailable && !result.error ? tr("companies-registry-unavailable")
+          : result.outcome === ApplyOutcome.Unavailable && !result.error ? tr("ui-unavailable")
           : result.error ? translateError(result.error) : tr("error-unknown");
       }
       setFailed(current => ({ ...current, ...failures }));
@@ -161,6 +174,9 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
   return <>
     <div className="flex flex-wrap items-center gap-2">
       <h2 className="mr-auto font-medium">{profile} / {table} · {link}</h2>
+      <Button variant="outline" disabled={busy || !chosen.length} onClick={() => void apply(chosen, true)}>
+        {tr("registry-keep")}
+      </Button>
       <Button disabled={busy || !chosen.length} onClick={() => void apply(chosen)}>
         {tr("registry-accept-selected", { count: chosen.length })}
       </Button>
@@ -178,18 +194,19 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
           <TableHead>{link}</TableHead><TableHead>{tr("registry-changes")}</TableHead>
         </TableRow></TableHeader>
         <TableBody>{rows.map(row => {
+          const company = row.link.saved?.data;
           const checked = chosen.includes(row);
           const draft = hasRecordDraft(buffers, profile, table, row.rowId);
           return <Fragment key={row.rowId}><TableRow data-state={checked ? "selected" : undefined}>
             <TableCell><Checkbox disabled={busy || !available.includes(row)} checked={checked}
-              aria-label={row.current.name + " #" + row.rowId}
+              aria-label={(company?.name ?? "") + " #" + row.rowId}
               onCheckedChange={value => setSelected(ids => value === true ? [...ids, row.rowId] : ids.filter(id => id !== row.rowId))} /></TableCell>
             <TableCell className="whitespace-normal">
               <button type="button" className="text-left font-medium text-primary-text hover:underline"
                 aria-expanded={opened === row.rowId} onClick={() => open(opened === row.rowId ? "" : row.rowId)}>
-                {row.current.name} · #{row.rowId}
+                {company?.name} · #{row.rowId}
               </button>
-              <div className="text-xs text-muted-foreground">{row.source === CompanySource.SlovakRpo ? "RPO" : "ARES"} · {row.current.registration_number}</div>
+              <div className="text-xs text-muted-foreground">{sourceName(row.source)} · {company?.registration_number}</div>
               <Button type="button" size="sm" variant="outline" className="mt-2" disabled={busy} onClick={() => void openRecord(row.rowId)}>
                 {tr("accounting-edit-records")}
               </Button>
@@ -201,10 +218,10 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
             </TableCell>
           </TableRow>
           {detail && detail === row && <TableRow><TableCell colSpan={3} className="space-y-3 whitespace-normal p-4">
-            <h3 className="font-medium">{detail.current.name} · #{detail.rowId}</h3>
+            <h3 className="font-medium">{company?.name} · #{detail.rowId}</h3>
             <RecordEditor key={detail.rowId} comparison={{ profile, table, rowId: detail.rowId }} />
             <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="outline" disabled={busy} onClick={() => updates.resolve(group, [detail.rowId])}>{tr("registry-keep")}</Button>
+              <Button variant="outline" disabled={busy || !available.includes(detail)} onClick={() => void apply([detail], true)}>{tr("registry-keep")}</Button>
               <Button disabled={busy || !available.includes(detail)} onClick={() => void apply([detail])}>{tr("registry-accept")}</Button>
             </div>
           </TableCell></TableRow>}

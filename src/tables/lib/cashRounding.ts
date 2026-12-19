@@ -1,3 +1,5 @@
+import { requireRowRevision, type RowRevision } from "../../records/lib/rowRevision.ts";
+
 export const CASH_ROUNDING_RULES = "rounding_rules";
 export const CASH_ROUNDING_ACCOUNTS = "rounding_accounts";
 
@@ -5,7 +7,7 @@ export type RoundingColumn = { id: string; name: string; type: string; currency:
 export type RoundingTable = { id: string; name: string; accounting: boolean; columns: RoundingColumn[]; links: Array<{ columnId: string; targetId: string }> };
 export type DueOption = { key: string; columnId: string; linkColumnId: string | null; label: string };
 export type CashRoundingDraft = { paidColumnId: string; dueKey: string; methodColumnId: string; increment: string };
-export type CashRoundingRecord = { id: string; revision: number; enabled: boolean; draft: CashRoundingDraft };
+export type CashRoundingRecord = { id: string; revision: RowRevision; enabled: boolean; draft: CashRoundingDraft };
 export type CashRoundingSetup = { table: RoundingTable; dueOptions: DueOption[]; record: CashRoundingRecord | null; accountsReady: boolean };
 
 type ObjectValue = Record<string, unknown>;
@@ -95,13 +97,18 @@ export function roundingIncrement(value: string): string {
 export function parseRoundingRecord(value: unknown, id: string, tableId: string): CashRoundingRecord {
   const row = object(value);
   const data = object(row.data);
-  if (roundingId(data.table_id) !== tableId || roundingId(data.id) !== id
-    || typeof row.row_version !== "number" || !Number.isSafeInteger(row.row_version) || row.row_version <= 0) {
+  if (roundingId(data.table_id) !== tableId || roundingId(data.id) !== id) {
     throw new Error("cash-rounding-invalid-response");
+  }
+  let revision: RowRevision;
+  try {
+    revision = requireRowRevision(data.row_revision);
+  } catch (cause) {
+    throw new Error("cash-rounding-invalid-response", { cause });
   }
   const link = data.amount_due_link_column_id;
   const linkId = link === null || link === undefined || link === "" ? null : roundingId(link);
-  return { id, revision: row.row_version, enabled: boolean(data.enabled), draft: {
+  return { id, revision, enabled: boolean(data.enabled), draft: {
     paidColumnId: roundingId(data.amount_paid_column_id),
     dueKey: `${linkId ?? "local"}:${roundingId(data.amount_due_column_id)}`,
     methodColumnId: roundingId(data.payment_method_column_id), increment: roundingIncrement(string(data.increment)),
@@ -134,8 +141,8 @@ export type CashRoundingApi = {
   getRecord(profile: string, table: string, id: string): Promise<unknown>;
   getLastRecord(profile: string, table: string, mode: "id"): Promise<unknown>;
   createRecord(profile: string, table: string, data: Record<string, string | boolean | null>): Promise<unknown>;
-  updateRecord(profile: string, table: string, id: string, data: Record<string, string | boolean | null>, revision: number): Promise<unknown>;
-  deleteRecord(profile: string, table: string, id: string, revision: number): Promise<unknown>;
+  updateRecord(profile: string, table: string, id: string, data: Record<string, string | boolean | null>, revision: RowRevision): Promise<unknown>;
+  deleteRecord(profile: string, table: string, id: string, revision: RowRevision): Promise<unknown>;
 };
 
 export async function loadCashRounding(api: CashRoundingApi, profile: string, tableName: string): Promise<CashRoundingSetup> {

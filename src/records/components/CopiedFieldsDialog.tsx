@@ -4,6 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { translate as tr, translateError } from "@/i18n";
 import { SourceRecordPreview, type SourceRecordTarget } from "@/records/history/SourceRecordPreview";
+import { isCompanyTable } from "@/records/lib/companies";
 import { canApplyCopiedFields, chooseCopiedField, copiedSourceTarget, type CopiedChoice, type CopiedField, type CopiedPreview, type CopiedSelection } from "@/records/lib/copiedFields";
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import { invoke } from "@/shared/api/transport";
@@ -31,6 +32,8 @@ function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen }: {
   onSelect?: (choice: CopiedChoice) => void; onOpen?: () => void;
 }) {
   const manual = field.manual != null;
+  const company = isCompanyTable(field.source_table);
+  const choices = company ? overrideChoices.filter(action => action === "keep" || action === "reset_override") : overrideChoices;
   const showLatest = !reviewing || choice !== "reset_override";
   return <fieldset disabled={saving} className="min-w-0 space-y-2 rounded-md border p-3">
     <legend className="px-1 font-semibold">{field.column}</legend>
@@ -56,9 +59,9 @@ function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen }: {
         <dd className="whitespace-pre-wrap font-semibold">{display(field.after, field.field_type)}</dd>
       </div>}
     </dl>
-    {!onSelect ? null : reviewing ? <p className="border-t pt-2">{choiceLabel(choice, manual)}</p>
+    {!onSelect || (company && !manual) ? null : reviewing ? <p className="border-t pt-2">{choiceLabel(choice, manual)}</p>
       : manual ? <div className="space-y-1.5 border-t pt-2">
-        {overrideChoices.map(action => <label key={action} className="flex items-start gap-2">
+        {choices.map(action => <label key={action} className="flex items-start gap-2">
           <input type="radio" className="mt-1 shrink-0 accent-primary" name={field.column} checked={choice === action}
             onChange={() => onSelect(action)} />
           {choiceLabel(action, true)}

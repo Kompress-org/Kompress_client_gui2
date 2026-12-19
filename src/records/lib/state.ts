@@ -1,7 +1,7 @@
 import type { RowRevision } from "@/records/lib/rowRevision";
 import type { ColumnInfo, ConversionDefinition } from "@/tables/api";
-import type { ScriptOverrideState } from "./computedScripts";
 import type { MoneyCurrency } from "./interactionColumns";
+import { acceptsOverride, applyMappedIntent, hasManualValue, overrideModeChanged, type ValueOverrideState } from "./computedScripts.ts";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { CompanionRole } from "../../modules/exchange_rates/currencyConversion";
 import { translate as uiMessage } from "../../i18n";
@@ -72,8 +72,7 @@ export type PendingLinkHydration = {
 };
 
 export type FormStateShape = {
-  scriptOverrides?: ScriptOverrideState;
-  baselineManualScripts?: string[];
+  valueOverrides?: ValueOverrideState;
   id: string;
   rowRevision: RowRevision;
   profileName: string;
@@ -145,17 +144,12 @@ export function createEmptyFormState(
 
 /**
  * True when field `index` currently holds an app/server-derived value rather than a user edit:
- * read-only projections, server-owned/computed fields, and un-overridden overridable script
- * targets on a new row (which are recalculated on save and not submitted).
+ * read-only projections, server-owned fields and automatic scripts or copies.
  */
 export function isDerivedFieldValue(state: FormStateShape, index: number): boolean {
   const field = state.fields[index];
   if (!field) return true;
-  if (field.linkedValue?.overridable) {
-    // An overridable copy is the user's when overridden, or reset on a stored row.
-    const override = state.scriptOverrides?.[field.dataKey];
-    return !(override && (!override.preserved || (!!state.id && (state.values[index] ?? "") !== (state.baselineValues[index] ?? ""))));
-  }
+  if (acceptsOverride(field)) return !hasManualValue(state.valueOverrides?.[field.dataKey]);
   if (
     state.referenceDisplayFields.has(index)
     || state.childReferenceFields.has(index)
@@ -168,7 +162,7 @@ export function isDerivedFieldValue(state: FormStateShape, index: number): boole
   ) {
     return true;
   }
-  return !state.id && !!field.overridableScript && !Object.hasOwn(state.scriptOverrides ?? {}, field.dataKey);
+  return false;
 }
 
 export function syncBaseline(state: FormStateShape): void {
@@ -181,9 +175,8 @@ export function syncBaseline(state: FormStateShape): void {
 export function recomputeUnsavedChanges(state: FormStateShape): void {
   state.hasUnsavedChanges = !!state.duplicateSource || hasCompanyDraft(state.companyQueries) || state.values.some((v, i) => {
     const field = state.fields[i];
-    const copy = state.scriptOverrides?.[field.dataKey];
-    if (field.overridableScript && !!(copy && !copy.preserved) !== !!state.baselineManualScripts?.includes(field.dataKey)) return true;
-    if (copy?.preserved && copy.savedCopy !== undefined) return true;
+    const copy = state.valueOverrides?.[field.dataKey];
+    if (overrideModeChanged(copy)) return true;
     if (isDerivedFieldValue(state, i)) return false;
     return v !== (state.baselineValues[i] ?? "");
   });
@@ -192,6 +185,11 @@ export function recomputeUnsavedChanges(state: FormStateShape): void {
 /** Remembers the new row as the app filled it (filter locks, carry), so leaving it untouched keeps nothing. */
 export function markAutofilled(state: FormStateShape): void {
   state.autofilledValues = [...state.values];
+  // Mapped inputs are deliberate writes, but leaving the new row untouched keeps no draft.
+  for (const [key, entry] of Object.entries(state.valueOverrides ?? {})) {
+    if (entry.intent === "manual") state.valueOverrides![key] = { ...entry, baseline: "manual" };
+  }
+  recomputeUnsavedChanges(state);
 }
 
 /** Unsaved changes the user made: a new row still exactly as the app filled it has none. */
@@ -200,6 +198,8 @@ export function hasUserEdits(state: FormStateShape): boolean {
   const autofilled = state.autofilledValues;
   if (state.id || state.duplicateSource || !autofilled || hasCompanyDraft(state.companyQueries)) return true;
   return state.values.some((v, i) => {
+    const field = state.fields[i];
+    if (overrideModeChanged(state.valueOverrides?.[field.dataKey])) return true;
     if (isDerivedFieldValue(state, i)) return false;
     return v !== (autofilled[i] ?? "");
   });
@@ -229,8 +229,8 @@ export function setFieldValue(state: FormStateShape, index: number, value: strin
       state.values[linkIndex] = "";
       delete state.linkDisplayMap[linkIndex];
       state.fields.forEach((field, fieldIndex) => {
-        const override = field.linkedValue?.overridable && state.scriptOverrides?.[field.dataKey];
-        if (override && !override.preserved) return;
+        const override = field.linkedValue?.overridable && state.valueOverrides?.[field.dataKey];
+        if (override && hasManualValue(override)) return;
         if (field.linkedValue?.linkColumn === companyLink || field.dataKey.startsWith(`__link_display_${companyLink}_`)) state.values[fieldIndex] = "";
       });
     }
@@ -255,13 +255,13 @@ export function setFieldValue(state: FormStateShape, index: number, value: strin
           || [...clearedLinks].some((linkKey) => field.dataKey.startsWith(`__link_display_${linkKey}_`));
         if (!isDependent) return;
         const source = field.linkedValue;
-        const override = source?.overridable ? state.scriptOverrides?.[field.dataKey] : undefined;
+        const override = source?.overridable ? state.valueOverrides?.[field.dataKey] : undefined;
         const original = !!state.id && state.values[index] === state.baselineValues[index]
           && (source?.mode === LinkMode.Copied || source?.overridable);
-        const saved = override?.savedCopy ?? state.baselineValues[fieldIndex] ?? "";
-        if (!override || override.preserved) state.values[fieldIndex] = original ? saved : "";
-        if (override && original) {
-          state.scriptOverrides = { ...state.scriptOverrides, [field.dataKey]: { ...override, expected: saved } };
+        const saved = override?.savedExpected ?? state.baselineValues[fieldIndex] ?? "";
+        if (!hasManualValue(override)) state.values[fieldIndex] = original ? saved : "";
+        if (override) {
+          state.valueOverrides = { ...state.valueOverrides, [field.dataKey]: { ...override, expected: original ? saved : "" } };
         }
         delete state.linkDisplayMap[fieldIndex];
         if (field.isLink && !clearedLinks.has(field.dataKey)) {
@@ -309,7 +309,9 @@ export function hasUnsavedChangesBeyondFilterLock(state: FormStateShape): boolea
   return state.values.some((v, i) => {
     if (isDerivedFieldValue(state, i)) return false;
     if (isFilterLockedField(state, i) && v === state.activeFilter?.lockedValues[state.fields[i].dataKey]) return false;
-    return v !== (state.baselineValues[i] ?? "");
+    const field = state.fields[i];
+    return overrideModeChanged(state.valueOverrides?.[field.dataKey])
+      || v !== (state.baselineValues[i] ?? "");
   });
 }
 
@@ -328,7 +330,9 @@ export function applyFilterLockedValues(state: FormStateShape): void {
   if (!locked) return;
   for (const [dataKey, value] of Object.entries(locked)) {
     const idx = state.fields.findIndex((f) => f.dataKey === dataKey);
-    if (idx >= 0) setFieldValue(state, idx, value, true);
+    if (idx < 0) continue;
+    setFieldValue(state, idx, value, true);
+    if (!state.id && !state.duplicateSource && state.values[idx] === value) applyMappedIntent(state, idx);
   }
 }
 
@@ -344,8 +348,7 @@ export function resetToEmpty(state: FormStateShape): void {
   state.id = "";
   state.rowRevision = "0";
   state.lookupsSuspended = false;
-  state.scriptOverrides = undefined;
-  state.baselineManualScripts = undefined;
+  state.valueOverrides = undefined;
   state.values = state.fields.map((field, i) => {
     if (field.dataType === "exchange_rate_mode") return "none";
     if (state.quantityLedgerFields.has(i)) return "0";
@@ -406,7 +409,10 @@ export function applyCarryMappings(state: FormStateShape, mappings: CarryFields,
     if (error) throw new Error(`${key}: ${error.message}`);
     updates.push([index, value]);
   }
-  for (const [index, value] of updates) setFieldValue(state, index, value, false);
+  for (const [index, value] of updates) {
+    setFieldValue(state, index, value, false);
+    if (state.values[index] === value) applyMappedIntent(state, index);
+  }
 }
 
 // ── link hydration — mirrors pending_link_hydrations ──────────────────────

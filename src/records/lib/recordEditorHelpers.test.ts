@@ -35,7 +35,7 @@ function minimalForm(fields: FieldDefinition[], values: string[]): FormStateShap
     baselineValues: [...values],
     linkDisplayMap: {},
     resolvedLinks: {},
-    scriptOverrides: {},
+    valueOverrides: {},
     stickyValues: {},
     lastRowValues: {},
     companyQueries: {},

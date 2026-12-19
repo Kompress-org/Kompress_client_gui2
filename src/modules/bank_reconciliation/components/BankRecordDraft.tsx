@@ -4,6 +4,7 @@ import { scriptsApi } from "@/scripts/api";
 import { bankReconciliationApi } from "@/modules/bank_reconciliation/api";
 import { translate as tr, translateError } from "@/i18n";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { acceptsOverride, type ValueWrite } from "@/records/lib/computedScripts";
 import { buildRecordFieldDefinitions } from "@/records/lib/recordFields";
 import { formScriptsFromResponse } from "@/records/lib/scripts";
 import type { FieldDefinition } from "@/records/lib/state";
@@ -42,7 +43,7 @@ export function BankRecordDraft({ profile, binding, source, table, entry, amount
         if (!isCurrent()) return;
         const definitions = buildRecordFieldDefinitions(structure.columns ?? [], details, table.name, formScriptsFromResponse(scripts)).filter((field) => !field.isComputed);
         const data: Record<string, string> = {};
-        const put = (id: string, value: string) => { const column = table.columns.find((column) => column.id === id); if (column && definitions.some((field) => field.dataKey === column.name && !field.isAccountNumber)) data[column.name] = value; };
+        const put = (id: string, value: string) => { const column = table.columns.find((column) => column.id === id); if (column && value && definitions.some((field) => field.dataKey === column.name && !field.isAccountNumber)) data[column.name] = value; };
         const negative = entry.amount.amount.startsWith("-");
         put(source.amount_column_id, source.flow === 4 ? (negative ? "0" : amount) : source.flow === 1 && negative ? `-${amount}` : amount);
         if (source.flow === 4) put(source.credit_column_id, negative ? amount : "0");
@@ -60,7 +61,18 @@ export function BankRecordDraft({ profile, binding, source, table, entry, amount
 
   async function save() {
     if (busy || saved || loading) return;
-    const data = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== ""));
+    const data: Record<string, string | ValueWrite> = {};
+    for (const field of fields) {
+      const key = field.dataKey;
+      if (acceptsOverride(field)) {
+        const entered = Object.hasOwn(values, key);
+        if (entered && field.linkedValue?.overridable && !values[key].trim()) {
+          setError(tr("record-manual-copy-empty", { column: field.originalDisplayName }));
+          return;
+        }
+        data[key] = entered ? { mode: "manual", value: values[key] } : { mode: "automatic" };
+      } else if (values[key]) data[key] = values[key];
+    }
     const serialized = JSON.stringify(data);
     if (operation.current?.data !== serialized) operation.current = { data: serialized, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
     setBusy(true); onBusy(true); setError("");
@@ -88,6 +100,16 @@ export function BankRecordDraft({ profile, binding, source, table, entry, amount
             <option value="">—</option><option value="true">{tr("bank-yes")}</option><option value="false">{tr("bank-no")}</option></select>
           : <Input type={temporalInputType(field.dataType) ?? "text"} value={values[field.dataKey] ?? ""}
             onChange={(event) => { setValues((values) => ({ ...values, [field.dataKey]: event.target.value })); setDirty(true); }} />}
+        {acceptsOverride(field) && Object.hasOwn(values, field.dataKey) && (
+          <Button type="button" variant="outline" size="sm" onClick={() => {
+            setValues(current => {
+              const next = { ...current };
+              delete next[field.dataKey];
+              return next;
+            });
+            setDirty(true);
+          }}>{tr(field.linkedValue?.overridable ? "record-copied-reset" : "record-script-reset")}</Button>
+        )}
       </label>)}
     </fieldset>}
     <p className="text-sm text-muted-foreground">{tr("bank-create-help")}</p>

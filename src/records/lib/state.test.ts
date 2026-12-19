@@ -176,14 +176,14 @@ test("strict and un-overridden overridable script targets on a new row never cou
 
   // Explicit override on an overridable script target DOES count as a user edit.
   state.values[3] = "9";
-  state.scriptOverrides = { total: { expected: "0", liveExpected: "0" } };
+  state.valueOverrides = { total: { intent: "manual", baseline: "automatic", expected: "0", liveExpected: "0" } };
   recomputeUnsavedChanges(state);
   assert.equal(state.hasUnsavedChanges, true);
   assert.equal(hasUserEdits(state), true);
 
   // Resetting the override back to calculated "0" clears unsaved state even if baseline was "".
   state.values[3] = "0";
-  state.scriptOverrides = {};
+  state.valueOverrides = { total: { intent: "automatic", baseline: "automatic" } };
   recomputeUnsavedChanges(state);
   assert.equal(state.hasUnsavedChanges, false);
   assert.equal(hasUserEdits(state), false);
@@ -207,13 +207,12 @@ test("resetting a stored override on an existing row stays dirty so it can be sa
   state.id = "42";
   state.values = ["5", "9"];
   state.baselineValues = ["5", "9"];
-  state.scriptOverrides = { total: { expected: "10", actual: "9", overriddenAt: "2026-11-21T00:00:00Z" } };
+  state.valueOverrides = { total: { intent: "omitted", baseline: "manual", expected: "10", actual: "9", overriddenAt: "2026-11-21T00:00:00Z" } };
   recomputeUnsavedChanges(state);
   assert.equal(state.hasUnsavedChanges, false);
 
-  // Resetting removes scriptOverrides.total and sets value back to "10" (!== baseline "9").
   state.values[1] = "10";
-  state.scriptOverrides = {};
+  state.valueOverrides = { total: { intent: "reset", baseline: "manual" } };
   recomputeUnsavedChanges(state);
   assert.equal(state.hasUnsavedChanges, true);
   assert.equal(hasUserEdits(state), true);

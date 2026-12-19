@@ -11,7 +11,7 @@ import { FieldInspectorCard, type NewerLinkInfo } from "@/records/components/Fie
 import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { fieldFilterCategory, fieldSummaryInfo, fieldTagInfo, linkedFieldSource, type FieldFilterCategory } from "@/records/lib/fieldInfo";
 import type { EffectiveCarryRules } from "@/tables/lib/carryMappings";
-import { hasVisibleScriptOverride, type ScriptOverrideState } from "@/records/lib/computedScripts";
+import { hasManualValue, type ValueOverrideState } from "@/records/lib/computedScripts";
 import type { ResolvedLink } from "@/records/lib/linkVersions";
 import type { FieldDefinition } from "@/records/lib/state";
 
@@ -97,7 +97,7 @@ export type RecordColumnsMenuProps = {
   modifiedKeys?: ReadonlySet<string>;
   resolvedLinks?: Record<string, ResolvedLink>;
   newerLinksByColumn?: Record<string, NewerLinkInfo>;
-  scriptOverrides?: ScriptOverrideState;
+  valueOverrides?: ValueOverrideState;
   carry?: EffectiveCarryRules | null;
   factsByKey?: Record<string, Array<[string, string]>>;
   onResetOverride?: (dataKey: string) => void;
@@ -109,7 +109,7 @@ export type RecordColumnsMenuProps = {
 /** The table's columns at a glance: what each one is, where its value comes from, and (on the grid) which are shown. */
 export function RecordColumnsMenu({
   fields, hiddenColumns, onToggleColumn, onSetColumnsVisible, onShowOnlyColumns, savedFilter, activeDataKey, onSelectField,
-  valuesByKey, linkDisplayByKey, modifiedKeys, resolvedLinks, newerLinksByColumn, scriptOverrides, carry, factsByKey, onResetOverride, triggerClassName, isPhone = false,
+  valuesByKey, linkDisplayByKey, modifiedKeys, resolvedLinks, newerLinksByColumn, valueOverrides, carry, factsByKey, onResetOverride, triggerClassName, isPhone = false,
 }: RecordColumnsMenuProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -344,8 +344,8 @@ export function RecordColumnsMenu({
               const key = field.dataKey;
               const isExpanded = expanded === key;
               const isHighlighted = showHighlight && shownIndex === clampedHighlight;
-              const override = scriptOverrides?.[key];
-              const overridden = hasVisibleScriptOverride(override);
+              const override = valueOverrides?.[key];
+              const overridden = hasManualValue(override);
               const linkColumn = field.isLink ? key : linkedFieldSource(field)?.linkColumn;
               const newerLink = linkColumn ? newerLinksByColumn?.[linkColumn] ?? null : null;
               const tag = fieldTagInfo(field, { overridden, stale: !!newerLink });

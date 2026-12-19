@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blueprintImportTableStatuses, blueprintImportSummary, type BlueprintImportAction, type BlueprintTableDifferences } from "./blueprintImportPlan.ts";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { loadSource } from "../../shared/test/loadSource.ts";
+import { blueprintImportTableStatuses, blueprintImportSummary, currentBlueprintPlan, type BlueprintCopySuggestion, type BlueprintImportAction, type BlueprintPlanReview, type BlueprintTableDifferences } from "./blueprintImportPlan.ts";
 
 const action = (action: string, resource: string, detail = "server explanation"): BlueprintImportAction => ({ action, resource, detail });
 
@@ -79,4 +82,52 @@ test("v5 table differences preserve the reported settings parts and default loca
   const blueprint = { tables: [{ name: "orders" }] };
   assert.deepEqual(blueprintImportSummary([input], blueprint, "target").conflicts[0].differences, differences);
   assert.deepEqual(blueprintImportTableStatuses([action("reuse", "profile/target/orders")], blueprint, "target", [{ name: "orders", global: false }]), ["kept"]);
+});
+
+const suggestions: BlueprintCopySuggestion[] = [
+  { table: { name: "Vydaj", global: false }, column: "Cena", link_column: "Karta",
+    source_table: { name: "Skladova_karta", global: true }, source_column: "PC", overridable: true },
+  { table: { name: "Vydaj", global: false }, column: "Sarza", link_column: "Karta",
+    source_table: { name: "Skladova_karta", global: false }, source_column: "Sarza", overridable: false },
+];
+
+test("blueprint approval and advice expire together when the file, contents, target or kept tables change", () => {
+  const blueprint = { tables: [{ name: "Vydaj", scripts: [{ column: "Cena", script: "@Karta.PC" }] }] };
+  const source = { filePath: "prod9.json", blueprint };
+  const keep = [{ name: "Orders", global: true }];
+  const review: BlueprintPlanReview = {
+    filePath: source.filePath,
+    payload: { target_profile_name: "books", blueprint_json: JSON.stringify(blueprint), keep_existing_tables: keep },
+    plan: { can_import: true, plan_sha256: "reviewed", actions: [], copy_suggestions: suggestions },
+  };
+  const original = structuredClone({ source, review });
+  assert.equal(currentBlueprintPlan(null, source, "books", keep), null);
+  assert.equal(currentBlueprintPlan(review, source, " books ", structuredClone(keep)), review.plan);
+  assert.equal(currentBlueprintPlan(review, null, "books", keep), null);
+  assert.equal(currentBlueprintPlan(review, { ...source, filePath: "another.json" }, "books", keep), null);
+  assert.equal(currentBlueprintPlan(review, { ...source, blueprint: { tables: [] } }, "books", keep), null);
+  assert.equal(currentBlueprintPlan(review, source, "other", keep), null);
+  assert.equal(currentBlueprintPlan(review, source, "books", []), null);
+  assert.equal(currentBlueprintPlan(review, source, "books", [{ name: "Orders", global: false }]), null);
+  assert.deepEqual({ source, review }, original);
+});
+
+test("blueprint review displays the server's scoped suggestions without rechecking local declarations or statuses", () => {
+  const { BlueprintImportPlan } = loadSource("tables/components/BlueprintImportPlan.tsx") as typeof import("../components/BlueprintImportPlan");
+  const { translate } = loadSource("i18n") as typeof import("../../i18n");
+  const props = {
+    actions: [action("reuse", "profile/books/Vydaj")],
+    blueprint: { tables: [{ name: "Vydaj" }] },
+    target: "books", canImport: true, children: null,
+  };
+  const render = (copySuggestions: BlueprintCopySuggestion[]) =>
+    renderToStaticMarkup(createElement(BlueprintImportPlan, { ...props, copySuggestions }));
+  const html = render(suggestions);
+  assert.ok(html.includes(translate("blueprint-copy-suggestions", { count: 2 })));
+  assert.match(html, /aria-expanded="true"/);
+  assert.ok(html.includes("Vydaj.Cena"));
+  assert.ok(html.includes(translate("blueprint-copy-overridable", { link: "Karta", source: "global.Skladova_karta.PC" })));
+  assert.ok(html.includes("Vydaj.Sarza"));
+  assert.ok(html.includes(translate("blueprint-copy-strict", { link: "Karta", source: "Skladova_karta.Sarza" })));
+  assert.ok(!render([]).includes(translate("blueprint-copy-suggestions-hint")));
 });

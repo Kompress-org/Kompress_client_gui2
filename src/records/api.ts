@@ -9,16 +9,15 @@ import type { ValueChange } from "./lib/recordCell";
 import type { SaveOperation } from "@/records/lib/saveOperation";
 
 type RecordUpdate = {
-  success: boolean; message: string; updated_id: string; row_revision: RowRevision; script_overrides: ScriptOverrideWarning[];
+  success: boolean; message: string; updated_id: string; row_revision: RowRevision; value_overrides: ValueOverride[];
 };
 
-export type ScriptOverrideWarning = {
+export type ValueOverride = {
   column: string;
   expected_value: string;
   actual_value: string;
   overridden_at: string;
-  /** 0 for a script, 1 for a copied linked value. */
-  source?: number;
+  source: number;
 };
 
 /** `exact` matches a picked link's id; `display` is only what the filter shows for it. */
@@ -114,6 +113,8 @@ export const recordsApi = {
     invoke<CompanySearch>("search_companies", { profileName, directory: directory ?? null, query }),
   listCompanyUpdates: (target: CompanyTarget, afterRowId: string) =>
     invoke<CompanyUpdatePage>("list_company_updates", { target, afterRowId }),
+  previewCompanyUpdate: (target: CompanyTarget, proposal: string, expectedAffectedProfiles: string[]) =>
+    invoke<OwnerMovePreview>("preview_company_update", { target, proposal, expectedAffectedProfiles }),
   applyCompanyUpdates: (target: CompanyTarget, approvals: CompanyApproval[]) =>
     invoke<CompanyResult[]>("apply_company_updates", { target, approvals }),
   selectCompany: (profileName: string, company: CompanySuggestion) =>

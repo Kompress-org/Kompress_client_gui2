@@ -217,3 +217,39 @@ test("JSX presentation text is routed through Fluent", () => {
   }
   assert.deepEqual(violations, [], "hardcoded JSX presentation text bypasses Fluent");
 });
+
+test("copied and calculated field tips name the localized manual action", () => {
+  for (const language of languages) {
+    const bundle = new FluentBundle(language, { useIsolating: false });
+    bundle.addResource(new FluentResource(readFileSync(resolve(root, language, "main.ftl"), "utf8")));
+    const format = (key: string) => {
+      const pattern = bundle.getMessage(key)?.value;
+      assert.ok(pattern, key);
+      const errors: Error[] = [];
+      const value = bundle.formatPattern(pattern, { script: "Formula", link: "Karta", source: "PC", column: "Cena" }, errors);
+      assert.deepEqual(errors, [], key);
+      return value;
+    };
+    const manual = format("record-keep-manual");
+    assert.ok(format("field-tag-auto-editable-title").includes(manual), language);
+    assert.ok(format("field-tag-from-overridable-title").includes(manual), language);
+    assert.ok(format("record-manual-copy-empty").includes(format("record-copied-reset")), language);
+  }
+});
+
+test("blueprint review localizes both COPIED recommendations with the server's source and link", () => {
+  for (const language of languages) {
+    const bundle = new FluentBundle(language, { useIsolating: false });
+    bundle.addResource(new FluentResource(readFileSync(resolve(root, language, "main.ftl"), "utf8")));
+    const labels = ["blueprint-copy-strict", "blueprint-copy-overridable"].map((key) => {
+      const pattern = bundle.getMessage(key)?.value;
+      assert.ok(pattern, key);
+      const errors: Error[] = [];
+      const value = bundle.formatPattern(pattern, { link: "Karta", source: "global.Skladova_karta.PC" }, errors);
+      assert.deepEqual(errors, [], key);
+      assert.ok(value.includes("Karta") && value.includes("global.Skladova_karta.PC"), language);
+      return value;
+    });
+    assert.notEqual(labels[0], labels[1], language);
+  }
+});

@@ -20,7 +20,7 @@ const fields = [
 const destination = "9223372036854775807";
 const input: MoveInput = {
   id: "1", revision: "5", baseline: { Card: "9", Vendor: "4" },
-  data: { Card: destination, Vendor: "6", Cost: "30" },
+  data: { Card: destination, Vendor: "6", Cost: { mode: "manual", value: "30" } },
 };
 const status: RecordStatus = {
   supported: true, dynamic: true, state: "open", manual: false, retired: null, inherited: false,
@@ -39,21 +39,29 @@ function read(source: Partial<RecordStatus> = {}, target: Partial<RecordStatus> 
   };
 }
 
+test("a company selection only needs additional review for server-declared effects", async () => {
+  const company = field("Vendor", { isLink: true, linkTargetTable: "company_directory" });
+  const selected = { ...input, data: { Vendor: { id: "4", version: "3" } } };
+  assert.deepEqual(await planOwnerMoves("Receipts", [company], [selected], read()), []);
+  const [move] = await planOwnerMoves("Receipts", [company], [selected], read({ reviewLinkColumns: ["Vendor"] }));
+  assert.equal(move.references.get("Vendor"), "company_directory");
+});
+
 test("a move retains manual overrides and pins the destination for server review", async () => {
   const moves = await planOwnerMoves("Receipts", fields, [input], read());
   assert.equal(moves[0].owner?.oldId, "9");
   assert.equal(moves[0].owner?.newId, destination);
   assert.deepEqual(reviewedMoveData(input.data, moves, "1"), {
-    Card: { id: destination, version: "4" }, Vendor: "6", Cost: "30",
+    Card: { id: destination, version: "4" }, Vendor: "6", Cost: { mode: "manual", value: "30" },
   });
-  assert.equal(input.data.Cost, "30");
+  assert.deepEqual(input.data.Cost, { mode: "manual", value: "30" });
   assert.throws(() => reviewedMoveData({ ...input.data, Card: "99" }, moves, "1"));
 });
 
 test("a new manual override is shown, and unrelated links cannot trigger a move", async () => {
-  const data = { ...input.data, Cost: "42" };
+  const data = { ...input.data, Cost: { mode: "manual", value: "42" } };
   const moves = await planOwnerMoves("Receipts", fields, [{ ...input, data }], read());
-  assert.equal(reviewedMoveData(data, moves, "1").Cost, "42");
+  assert.deepEqual(reviewedMoveData(data, moves, "1").Cost, { mode: "manual", value: "42" });
   assert.deepEqual(await planOwnerMoves("Receipts", fields, [
     { ...input, id: "" }, { ...input, data: { Card: "9", Vendor: "6" } },
   ], read()), []);
@@ -94,7 +102,7 @@ test("move review preserves a full-width revision and rejects rounded JavaScript
 test("ordinary replacements use one server review and preserve the price the user explicitly entered", async () => {
   const ordinary = read({ ownerColumn: null, reviewLinkColumns: ["Card", "Vendor"] });
   ordinary.read = async () => assert.fail("ordinary references do not require editable owners");
-  const data = { ...input.data, Card: { id: destination, version: "3" }, Cost: "30" };
+  const data = { ...input.data, Card: { id: destination, version: "3" }, Cost: { mode: "manual", value: "30" } };
   const moves = await planOwnerMoves("Receipts", fields, [{ ...input, data }], ordinary);
   assert.equal(moves.length, 1);
   assert.equal(moves[0].owner, null);
@@ -109,8 +117,8 @@ test("clearing, assigning and accepting versions require review while echoing a 
   const moves = await planOwnerMoves("Receipts", fields, [
     { ...input, data: { Card: "" } },
     { ...input, id: "2", baseline: { Card: "" }, data: { Card: "5" } },
-    { ...input, id: "3", data: { Card: { id: "9", version: "1" }, Cost: "32" } },
-    { ...input, id: "4", data: { Card: "9", Cost: "32" } },
+    { ...input, id: "3", data: { Card: { id: "9", version: "1" }, Cost: { mode: "manual", value: "32" } } },
+    { ...input, id: "4", data: { Card: "9", Cost: { mode: "manual", value: "32" } } },
     { ...input, id: "", data: { Card: "5" } },
   ], ordinary);
   assert.deepEqual(moves.map(move => move.id), ["1", "2", "3"]);
@@ -130,12 +138,30 @@ test("refreshing all copies from the same owner is reviewed without moving the c
   assert.deepEqual(moveGuard(moves[0], "confirmed"), { owner: null, previewToken: "confirmed" });
 });
 
-test("review keeps the manual or reset instruction on a calculated owner link", async () => {
-  for (const script of ["manual", "reset"]) {
-    const data = { Card: { script, value: destination } };
-    const moves = await planOwnerMoves("Receipts", fields, [{ ...input, data }], read());
-    assert.deepEqual(reviewedMoveData(data, moves, "1").Card, { script, value: { id: destination, version: "4" } });
+test("review guards the effective owner while preserving automatic, reset and manual writes", async () => {
+  for (const mode of ["manual", "reset", "automatic"]) {
+    const Card = mode === "manual" ? { mode, value: destination } : { mode };
+    const data = { Card, Cost: { mode: "reset" } };
+    const moves = await planOwnerMoves("Receipts", fields, [{ ...input, data, effectiveLinks: { Card: destination } }], read());
+    assert.deepEqual(moveGuard(moves[0], "confirmed").owner, { id: destination, revision: "20" });
+    assert.deepEqual(reviewedMoveData(data, moves, "1"), {
+      Card: mode === "manual" ? { mode, value: { id: destination, version: "4" } } : { mode },
+      Cost: data.Cost,
+    });
   }
+});
+
+test("a rate refresh and an owner reset share a guard without replacing a manual copy", async () => {
+  const data = { Card: { mode: "reset" }, Cost: { mode: "manual", value: "30" } };
+  const moves = await planOwnerMoves("Receipts", fields, [{
+    ...input, data, effectiveLinks: { Card: destination }, refreshRateColumns: ["Net"],
+  }], read());
+  assert.equal(moves.length, 1);
+  assert.equal(moves[0].reviewRates, true);
+  assert.deepEqual(reviewedMoveData(data, moves, "1"), data);
+  const guard = { owner: { id: destination, revision: "20" }, refreshRateColumns: ["Net"] };
+  assert.deepEqual(moveGuard(moves[0]), { ...guard, previewToken: null });
+  assert.deepEqual(moveGuard(moves[0], "confirmed"), { ...guard, previewToken: "confirmed" });
 });
 
 test("an owner and an independent product changed together share one review", async () => {

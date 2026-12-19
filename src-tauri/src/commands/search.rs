@@ -475,11 +475,11 @@ pub async fn select_company(
     if response.details.is_none() {
         return Err("Company verification returned no details".into());
     }
-    if !response.preview_changed && response.id <= 0 {
+    if !response.preview_changed && (response.id <= 0 || response.version <= 0) {
         return Err("Company verification returned no saved record".into());
     }
     Ok(
-        serde_json::json!({ "id": response.id.to_string(), "details": response.details, "preview_changed": response.preview_changed }),
+        serde_json::json!({ "id": response.id.to_string(), "version": response.version.to_string(), "details": response.details, "preview_changed": response.preview_changed }),
     )
 }
 
@@ -547,19 +547,42 @@ pub async fn list_company_updates(
     for update in page.updates {
         // Keep the entire approval token opaque so JS never rounds 64-bit IDs or revisions.
         let proposal = update.proposal.as_ref().map(serde_json::to_string).transpose().map_err(command_error)?;
+        let mut link = serde_json::to_value(update.link.ok_or("Missing company link")?).map_err(command_error)?;
+        super::record::stringify_link_versions(&mut link);
         updates.push(serde_json::json!({
-            "rowId": update.row_id.to_string(), "source": update.key.ok_or("Missing company identity")?.source,
-            "outcome": update.outcome, "current": update.current.ok_or("Missing company details")?,
-            "proposed": update.proposed, "changedFields": update.changed_fields, "proposal": proposal,
+            "rowId": update.row_id.to_string(), "source": update.source,
+            "outcome": update.outcome, "link": link, "proposal": proposal,
+            "requiresImpactReview": update.requires_impact_review,
         }));
     }
     Ok(serde_json::json!({ "updates": updates, "next": page.next_after_row_id.to_string() }))
+}
+
+#[tauri::command]
+pub async fn preview_company_update(
+    state: State<'_, AppState>,
+    target: common::proto::kompress::companies::CompanyLinkTarget,
+    proposal: String,
+    expected_affected_profiles: Vec<String>,
+) -> Result<serde_json::Value, String> {
+    use common::proto::kompress::companies::PreviewCompanyUpdateRequest;
+    use crate::commands::command_error;
+    let (mut client, token) = registry_client(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), PreviewCompanyUpdateRequest {
+        target: Some(target),
+        proposal: Some(serde_json::from_str(&proposal).map_err(command_error)?),
+        expected_affected_profiles,
+    }).map_err(command_error)?;
+    let preview = client.preview_company_update(request).await.map_err(command_error)?.into_inner();
+    super::record::move_preview_json(preview)
 }
 
 #[derive(serde::Deserialize)]
 pub struct RegistryApproval {
     proposal: String,
     expected_affected_profiles: Vec<String>,
+    keep_current: bool,
+    preview_token: String,
 }
 
 #[tauri::command]
@@ -575,6 +598,8 @@ pub async fn apply_company_updates(
         Ok(CompanyUpdateApproval {
             proposal: Some(serde_json::from_str(&approval.proposal).map_err(command_error)?),
             expected_affected_profiles: approval.expected_affected_profiles,
+            keep_current: approval.keep_current,
+            preview_token: approval.preview_token,
         })
     }).collect::<Result<Vec<_>, String>>()?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), ApplyCompanyUpdatesRequest {

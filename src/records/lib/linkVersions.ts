@@ -1,5 +1,6 @@
 import { LinkMode } from "../../tables/lib/linkMode.ts";
-import { applyCopiedValue } from "./computedScripts.ts";
+import { isCompanyTable } from "./companies.ts";
+import { acceptsScriptOverride, applyCopiedValue, hasManualValue } from "./computedScripts.ts";
 import { normalizeRecordId } from "./openExactRecord.ts";
 import { applyLinkHydration, isSuspendedLookupLink, recomputeUnsavedChanges, type FormStateShape, type PendingLinkHydration } from "./state.ts";
 import { linkProjectionUpdates, linkSelectedValue } from "./linkSuggestions.ts";
@@ -164,7 +165,9 @@ export function mergeHydratedLinks(
 }
 
 export function newerLinkedValues(state: FormStateShape) {
-  return state.fields.filter((field) => field.isLink && field.linkMode === LinkMode.Copied && !field.linkedValue).flatMap((field) => {
+  return state.fields.filter((field) => field.isLink && field.linkMode === LinkMode.Copied && !field.linkedValue
+    && !field.isComputed && (!acceptsScriptOverride(field) || hasManualValue(state.valueOverrides?.[field.dataKey]))
+    && !isCompanyTable(field.linkTargetTable)).flatMap((field) => {
     const link = state.resolvedLinks?.[field.dataKey];
     const index = state.fields.indexOf(field);
     if (!link?.saved || !link.newer || String(link.id) !== state.values[index]) return [];
@@ -184,7 +187,7 @@ export function newerLinkedValues(state: FormStateShape) {
       if (projection?.linkColumn !== field.dataKey) return;
       // Two independent fields can copy the same source column at different versions.
       if (projection.mode === LinkMode.Copied || projection.overridable) {
-        const saved = state.scriptOverrides?.[candidate.dataKey]?.savedCopy ?? state.baselineValues?.[i];
+        const saved = state.valueOverrides?.[candidate.dataKey]?.savedExpected ?? state.baselineValues?.[i];
         compare(projection.sourceColumn, candidate.dataKey, saved);
       } else {
         compare(projection.sourceColumn);
