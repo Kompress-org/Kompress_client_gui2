@@ -700,7 +700,7 @@ struct OwnerDestination {
     revision: String,
 }
 
-fn move_preview_json(
+pub(super) fn move_preview_json(
     preview: common::proto::kompress::tables_data::OwnerMovePreview,
 ) -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({

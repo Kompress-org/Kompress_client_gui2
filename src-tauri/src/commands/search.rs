@@ -552,9 +552,29 @@ pub async fn list_company_updates(
         updates.push(serde_json::json!({
             "rowId": update.row_id.to_string(), "source": update.source,
             "outcome": update.outcome, "link": link, "proposal": proposal,
+            "requiresImpactReview": update.requires_impact_review,
         }));
     }
     Ok(serde_json::json!({ "updates": updates, "next": page.next_after_row_id.to_string() }))
+}
+
+#[tauri::command]
+pub async fn preview_company_update(
+    state: State<'_, AppState>,
+    target: common::proto::kompress::companies::CompanyLinkTarget,
+    proposal: String,
+    expected_affected_profiles: Vec<String>,
+) -> Result<serde_json::Value, String> {
+    use common::proto::kompress::companies::PreviewCompanyUpdateRequest;
+    use crate::commands::command_error;
+    let (mut client, token) = registry_client(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), PreviewCompanyUpdateRequest {
+        target: Some(target),
+        proposal: Some(serde_json::from_str(&proposal).map_err(command_error)?),
+        expected_affected_profiles,
+    }).map_err(command_error)?;
+    let preview = client.preview_company_update(request).await.map_err(command_error)?.into_inner();
+    super::record::move_preview_json(preview)
 }
 
 #[derive(serde::Deserialize)]
@@ -562,6 +582,7 @@ pub struct RegistryApproval {
     proposal: String,
     expected_affected_profiles: Vec<String>,
     keep_current: bool,
+    preview_token: String,
 }
 
 #[tauri::command]
@@ -578,6 +599,7 @@ pub async fn apply_company_updates(
             proposal: Some(serde_json::from_str(&approval.proposal).map_err(command_error)?),
             expected_affected_profiles: approval.expected_affected_profiles,
             keep_current: approval.keep_current,
+            preview_token: approval.preview_token,
         })
     }).collect::<Result<Vec<_>, String>>()?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), ApplyCompanyUpdatesRequest {

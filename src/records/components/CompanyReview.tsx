@@ -6,10 +6,11 @@ import { recordsApi } from "@/records/api";
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import { RecordEditor } from "@/records/RecordEditor";
 import { RecordValueComparison } from "@/records/components/RecordModals";
+import { confirmMovePreviews } from "@/records/components/OwnerMoveReview";
 import { CompanyAttribution } from "@/records/components/CompanyInput";
 import { CompanySource, CompanyStatus } from "@/records/lib/companies";
 import {
-  ApplyOutcome, CheckOutcome, canApprove,
+  ApplyOutcome, CheckOutcome, canApprove, prepareCompanyApprovals,
   type CompanyChange, type CompanyGroup,
 } from "@/records/lib/companyUpdates";
 import type { CompanyUpdates } from "@/records/useCompanyUpdates";
@@ -126,19 +127,18 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
     setError("");
     setBusy(true);
     try {
-      const approvals = await Promise.all(approved.map(async row => ({
-        proposal: row.proposal!,
-        keep_current: keepCurrent,
-        expected_affected_profiles: keepCurrent ? [] : await recordsApi.getRecordUpdateImpact(profile, table, row.rowId),
-      })));
-      if (!updates.current()) return;
-      const profiles = [...new Set(approvals.flatMap(a => a.expected_affected_profiles))];
-      if (profiles.length && !await requestConfirm({
-        title: tr("registry-accept"),
-        description: tr("record-confirm-profiles", { profiles: profiles.join(", ") }),
-        confirmLabel: tr("registry-accept"), cancelLabel: tr("common-cancel"), tone: "warning",
-      })) return;
-      if (!updates.current()) return;
+      const approvals = await prepareCompanyApprovals(approved, keepCurrent, {
+        current: updates.current,
+        profiles: rowId => recordsApi.getRecordUpdateImpact(profile, table, rowId),
+        confirmProfiles: profiles => requestConfirm({
+          title: tr("registry-accept"),
+          description: tr("record-confirm-profiles", { profiles: profiles.join(", ") }),
+          confirmLabel: tr("registry-accept"), cancelLabel: tr("common-cancel"), tone: "warning",
+        }),
+        preview: (proposal, profiles) => recordsApi.previewCompanyUpdate(target, proposal, profiles),
+        confirmImpacts: previews => confirmMovePreviews(table, previews),
+      });
+      if (!approvals || !updates.current()) return;
       if (approved.some(row => hasRecordDraft(useWorkspace.getState().recordBuffers, profile, table, row.rowId))) {
         setError(tr("record-link-snapshot-hint"));
         return;
