@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { translate as tr } from "@/i18n";
 import { recordsApi } from "@/records/api";
+import { RateChanges } from "@/modules/exchange_rates/components/RateChanges";
 import type { PricingChoice } from "@/modules/pricing/lib/pricing";
 import { LedgerChanges, sourcePosition, UnderlyingCopies, ValueChanges } from "./LedgerChanges";
 import { statusLabel } from "@/records/components/RecordLifecycle";
@@ -37,8 +38,9 @@ function OwnerMoveReview({ table, moves }: { table: string; moves: readonly Prev
             </span>
           </div>
         ))}
+        <RateChanges changes={move.conversions} />
         {move.changes.length ? <ValueChanges changes={move.changes} />
-          : <p className="text-muted-foreground">{tr("owner-move-unchanged")}</p>}
+          : !move.conversions.length && <p className="text-muted-foreground">{tr("owner-move-unchanged")}</p>}
         <UnderlyingCopies changes={move.underlying_copies} />
         <LedgerChanges ledgers={move.ledgers} />
       </section>
@@ -93,9 +95,10 @@ export async function reviewOwnerMoves(
     // Separate grid writes cannot promise a combined final balance for a shared target.
     const blocked = overlap || previews.some(move => !move.preview_token || move.ledgers.some(row => row.blocked_columns.length));
     const ownership = previews.some(move => move.owner !== null);
+    const conversions = previews.some(move => move.conversions.length || move.reviewRates);
     const accepted = await requestConfirm({
-      title: tr(ownership ? "owner-move-title" : "link-change-title"),
-      description: tr(overlap ? "owner-move-overlap" : ownership ? "owner-move-help" : "link-change-help"),
+      title: tr(ownership ? "owner-move-title" : conversions ? "fx-review-title" : "link-change-title"),
+      description: tr(overlap ? "owner-move-overlap" : ownership ? "owner-move-help" : conversions ? "fx-review-help" : "link-change-help"),
       confirmLabel: tr(blocked ? "common-back" : ownership ? "owner-move-confirm" : "record-grid-save-changes"),
       children: <OwnerMoveReview table={table} moves={previews} />,
     });

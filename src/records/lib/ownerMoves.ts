@@ -3,12 +3,15 @@ import { restricted, type RecordStatus } from "./lifecycle.ts";
 import { normalizeRecordId, type RecordVersion } from "./openExactRecord.ts";
 import type { LedgerTargetChange, ValueChange } from "./recordCell.ts";
 import type { FieldDefinition } from "./state.ts";
+import { needsRateReview } from "../../modules/exchange_rates/rateFields.ts";
+import type { RateChange } from "../../modules/exchange_rates/rateReview.ts";
 
 export type MoveInput = {
   id: string;
   revision: RowRevision;
   baseline: Record<string, string>;
   data: Record<string, unknown>;
+  refreshRateColumns?: string[];
 };
 
 type Link = {
@@ -30,6 +33,7 @@ export type MoveReader = {
 };
 
 export type OwnerMovePreview = {
+  conversions: RateChange[];
   preview_token: string; changes: ValueChange[]; underlying_copies: ValueChange[]; ledgers: LedgerTargetChange[];
   refreshed_sources: {
     column: string; source_id: string; before_version: RecordVersion; after_version: RecordVersion;
@@ -37,11 +41,13 @@ export type OwnerMovePreview = {
   }[];
 };
 
-export type OwnerMoveGuard = { owner: { id: string; revision: string } | null; previewToken: string };
+export type OwnerMoveGuard = { owner: { id: string; revision: string } | null; previewToken: string; refreshRateColumns?: string[] };
 export type OwnerMoveRequest = Omit<OwnerMoveGuard, "previewToken"> & { previewToken: null };
 
 export type OwnerMove = {
   id: string;
+  reviewRates: boolean;
+  refreshRateColumns?: string[];
   owner: OwnerChange | null;
   references: ReadonlyMap<string, string>;
 };
@@ -81,11 +87,12 @@ export async function planOwnerMoves(
   table: string, fields: readonly FieldDefinition[], inputs: readonly MoveInput[], reader: MoveReader,
 ): Promise<OwnerMove[]> {
   const moves: OwnerMove[] = [];
-  for (const { id, revision, baseline, data } of inputs) {
+  for (const { id, revision, baseline, data, refreshRateColumns } of inputs) {
     // Most edits need no extra reads. New rows never move an existing child.
     const changed = fields.filter(field => field.isLink && !field.linkedValue && Object.hasOwn(data, field.dataKey)
       && (linkId(data[field.dataKey]) !== linkId(baseline[field.dataKey]) || acceptsVersion(data[field.dataKey])));
-    if (!id || !changed.length) continue;
+    const reviewRates = !!refreshRateColumns?.length || needsRateReview(fields, baseline, data);
+    if (!id || (!changed.length && !reviewRates)) continue;
     const status = await reader.status(table, id);
     const owner = changed.find(field => field.dataKey === status.ownerColumn
       && linkId(data[field.dataKey]) !== linkId(baseline[field.dataKey]));
@@ -97,12 +104,12 @@ export async function planOwnerMoves(
         references.set(field.dataKey, field.linkTargetTable ?? field.displayName);
       }
     }
-    if (!owner && !references.size) continue;
+    if (!owner && !references.size && !reviewRates) continue;
     if (restricted(status)) throw reader.blocked(table, id, status);
     if (status.revision !== normalizeRecordId(revision)) unavailable();
     if (!owner) {
       // A reference can point to a locked record. Only owners need to be editable.
-      moves.push({ id, references, owner: null });
+      moves.push({ id, references, owner: null, refreshRateColumns, reviewRates });
       continue;
     }
     const ownerTable = owner.linkTargetTable;
@@ -121,7 +128,7 @@ export async function planOwnerMoves(
       oldLabel: original.resolved_links?.[owner.dataKey]?.saved?.row_display_values ?? [],
       newLabel: target.row_display_values ?? [], labelTypes: owner.linkDisplayTypes ?? [],
     };
-    moves.push({ id, references, owner: move });
+    moves.push({ id, references, owner: move, refreshRateColumns, reviewRates });
   }
   return moves;
 }
@@ -130,7 +137,8 @@ export function moveGuard(move: OwnerMove): OwnerMoveRequest;
 export function moveGuard(move: OwnerMove, previewToken: string): OwnerMoveGuard;
 export function moveGuard(move: OwnerMove, previewToken: string | null = null): OwnerMoveRequest | OwnerMoveGuard {
   const owner = move.owner && { id: move.owner.newId, revision: move.owner.newRevision };
-  return previewToken === null ? { owner, previewToken: null } : { owner, previewToken };
+  const refresh = move.refreshRateColumns?.length ? { refreshRateColumns: move.refreshRateColumns } : {};
+  return previewToken === null ? { owner, previewToken: null, ...refresh } : { owner, previewToken, ...refresh };
 }
 
 export function reviewedMoveData(

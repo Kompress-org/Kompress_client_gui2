@@ -1,6 +1,6 @@
 import { isOverridableScript, isStrictScript } from "./scripts";
 import type { LinkMode } from "../../tables/lib/linkMode.ts";
-import { parseCompanionRole } from "../../modules/exchange_rates/currencyConversion";
+import { CompanionRole, parseCompanionRole } from "../../modules/exchange_rates/rateFields.ts";
 import { parseCompanyDirectory } from "./companies.ts";
 import type { FieldDefinition } from "./state";
 import type { FormTableScript } from "./scripts";
@@ -119,11 +119,15 @@ export function buildRecordFieldDefinitions(
   for (const definition of definitions) {
     if (definition.childReference) continue;
     const declaration = detailColumns.get(definition.dataKey);
-    const dateColumn = declaration?.conversion?.date_column;
+    const basis = declaration?.conversion?.inherit_owner_rate ? tableDetail.owner_link_column : declaration?.conversion?.date_column;
+    if (declaration?.conversion && definition.generatedFrom !== "accounting") definition.conversion = declaration.conversion;
+    if (definition.generatedFrom && detailColumns.get(definition.generatedFrom)?.conversion?.inherit_owner_rate
+      && (definition.generatedRole === CompanionRole.RateMode || definition.generatedRole === CompanionRole.Rate
+        || definition.generatedRole === CompanionRole.RateDate)) definition.isComputed = true;
     const amountColumn = columns.find((column: any) => column.name === definition.dataKey);
     const currencyColumn = amountColumn?.currency_column;
     const currencySource = amountColumn?.currency_source_link || columns.find((column: any) => column.name === currencyColumn)?.currency_source_link;
-    definition.conversionInputs = [dateColumn, currencyColumn, currencySource, ...(definition.generatedFrom === "accounting"
+    definition.conversionInputs = [basis, currencyColumn, currencySource, ...(definition.generatedFrom === "accounting"
       ? definitions.filter((field) => field.generatedFrom === "accounting").map((field) => field.dataKey) : [])].filter((key): key is string => !!key);
   }
 

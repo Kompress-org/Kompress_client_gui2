@@ -688,6 +688,8 @@ pub async fn create_record(
 pub struct OwnerMoveGuard {
     owner: Option<OwnerDestination>,
     preview_token: Option<String>,
+    #[serde(default)]
+    refresh_rate_columns: Vec<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -701,6 +703,7 @@ fn move_preview_json(
 ) -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({
         "preview_token": preview.preview_token,
+        "conversions": super::rates::conversion_response_json(preview.conversions)?,
         "refreshed_sources": preview.refreshed_sources.into_iter().map(|source| serde_json::json!({
             "column": source.column,
             "source_id": source.source_id.to_string(),
@@ -739,6 +742,7 @@ pub async fn update_record(
             }).transpose()?,
             expected_values: Default::default(),
             preview_token: guard.preview_token.unwrap_or_default(),
+            refresh_rate_columns: guard.refresh_rate_columns,
         })
     }).transpose()?;
     let id = parse_record_id(&id)?;
@@ -1093,6 +1097,23 @@ mod tests {
                 super::take_link_selections(&mut serde_json::json!({"link": selection})).is_err()
             );
         }
+    }
+
+    #[test]
+    fn conversion_review_preserves_owned_ids_and_exact_observations() {
+        let value = super::move_preview_json(common::proto::kompress::tables_data::OwnerMovePreview {
+            conversions: vec![common::proto::kompress::tables_data::ConversionChange {
+                id: i64::MAX,
+                after: Some(common::proto::kompress::exchange_rates::ConversionEvidence {
+                    official_observation_id: Some(9007199254740993),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }).unwrap();
+        assert_eq!(value["conversions"][0]["id"], i64::MAX.to_string());
+        assert_eq!(value["conversions"][0]["after"]["official_observation_id"], "9007199254740993");
     }
 
     #[test]

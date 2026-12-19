@@ -96,7 +96,7 @@ test("structure roles preserve aliased conversion relationships and logical mode
   assert.equal(choice.generatedRole, CompanionRole.RateMode);
   assert.equal(choice.generatedFrom, "Amount");
   const read = (key: string) => key === "Evidence" ? "42" : "";
-  for (const field of fields) assert.equal(conversionInputLocked(fields, field, read), true);
+  for (const field of fields) assert.equal(conversionInputLocked(fields, field, read), field.dataKey === "Evidence");
 });
 
 test("hasUnsavedChangesBeyondFilterLock ignores auto-filled locked parent FK on a new row", () => {

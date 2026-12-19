@@ -5198,10 +5198,10 @@ builder-conversion-name = Generated column name (optional)
 builder-conversion-date = Date from
 builder-conversion-generated = Read-only: { $name } · { $name } conversion
 
-conversion-row-mode-none = None
-conversion-row-mode-date = Date only
-conversion-row-mode-rate = Rate only
-conversion-row-mode-date_and_rate = Date and rate
+conversion-row-mode-none = Automatic official rate
+conversion-row-mode-date = Official rate for a date
+conversion-row-mode-rate = Saved custom rate
+conversion-row-mode-date_and_rate = Saved rate with date check
 conversion-row-choice-hint = Choose the rate mode, date and saved rate in the row fields.
 
 year-closing-title = Year closing
@@ -6014,7 +6014,14 @@ builder-rate-name = Shared rate name (optional)
 builder-rate-help = Name this rate to reuse it for other amounts on the same record.
 builder-rate-badge = Shared rate { $name }
 builder-rate-owner = From owner · { $name }
-builder-rate-owner-help = The owner sets the rate. Choose a local date column whose value matches the owner's date.
+builder-rate-owner-help = The owner sets the rate and its basis date. Select a local date column for the table definition.
 builder-rate-owner-missing = Choose a rate available on the current owner.
 builder-rate-mismatch = Amounts sharing a rate need the same target currency, date column and rate source.
 builder-rate-currency = Choose the same currency or currency column as the other amounts sharing this rate.
+
+fx-review-title = Review currency conversions
+fx-review-help = Check the rates and amounts before saving. Previous proofs stay available.
+fx-rate-waiting = Waiting for a rate
+fx-rate-empty = No conversion
+fx-rate-revision = Revision { $revision }
+fx-refresh-review = Review rate refresh and edits

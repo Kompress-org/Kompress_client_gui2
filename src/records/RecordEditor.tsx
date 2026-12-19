@@ -2101,7 +2101,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     }
   }
 
-  async function handleSave(expectedAffectedProfiles: string[] | null = null) {
+  async function handleSave(expectedAffectedProfiles: string[] | null = null, refreshRateColumns?: string[]) {
     if (!form || !profile || !table || busy) return;
     if (hasCompanyDraft(form.companyQueries)) { showSaveError(tr("companies-accept-required")); return; }
     setSaveConfirmation(null);
@@ -2266,7 +2266,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       const pricingChoices = pricing.choicesForSave();
       if (form.id) {
         const reviewed = await reviewOwnerMoves(profile, table, form.fields, [{
-          id: form.id, revision: form.rowRevision, data: scriptWriteData(data, form, tableScriptsRef.current),
+          id: form.id, revision: form.rowRevision, data: scriptWriteData(data, form, tableScriptsRef.current), refreshRateColumns,
           baseline: Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])),
         }], expectedAffectedProfiles, pricingChoices);
         if (!reviewed) return;
@@ -2349,7 +2349,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       confirmLabel: tr("conversion-confirm-save"),
       cancelLabel: tr("common-cancel"),
       tone: "warning",
-    })) return await handleSave(confirmProfiles);
+    })) return await handleSave(confirmProfiles, refreshRateColumns);
   }
 
   async function loadFilteredRecord(filter: ActiveRecordFilter, offset: number, entering = false, { silent = false }: { silent?: boolean } = {}) {

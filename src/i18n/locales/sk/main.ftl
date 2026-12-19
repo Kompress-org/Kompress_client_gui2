@@ -5216,10 +5216,10 @@ builder-conversion-name = Názov vytvoreného stĺpca (nepovinný)
 builder-conversion-date = Dátum zo stĺpca
 builder-conversion-generated = Iba na čítanie: { $name } · { $name } conversion
 
-conversion-row-mode-none = Žiadny
-conversion-row-mode-date = Iba dátum
-conversion-row-mode-rate = Iba kurz
-conversion-row-mode-date_and_rate = Dátum a kurz
+conversion-row-mode-none = Automatický oficiálny kurz
+conversion-row-mode-date = Oficiálny kurz na vybraný dátum
+conversion-row-mode-rate = Uložený vlastný kurz
+conversion-row-mode-date_and_rate = Uložený kurz s kontrolou dátumu
 conversion-row-choice-hint = Režim kurzu, dátum a uložený kurz vyberte v poliach riadka.
 
 year-closing-title = Ročná uzávierka
@@ -6036,7 +6036,14 @@ builder-rate-name = Názov spoločného kurzu (nepovinný)
 builder-rate-help = Ak chcete kurz použiť aj pri iných sumách v zázname, pomenujte ho.
 builder-rate-badge = Spoločný kurz { $name }
 builder-rate-owner = Od vlastníka · { $name }
-builder-rate-owner-help = Kurz určuje vlastník. Vyberte miestny stĺpec s rovnakým dátumom ako u vlastníka.
+builder-rate-owner-help = Kurz a rozhodujúci dátum určuje vlastník. Pre definíciu tabuľky vyberte miestny stĺpec dátumu.
 builder-rate-owner-missing = Vyberte kurz dostupný u aktuálneho vlastníka.
 builder-rate-mismatch = Sumy so spoločným kurzom musia mať rovnakú cieľovú menu, stĺpec dátumu a zdroj kurzu.
 builder-rate-currency = Vyberte rovnakú menu alebo stĺpec meny ako pri ostatných sumách s týmto kurzom.
+
+fx-review-title = Kontrola prepočtov mien
+fx-review-help = Pred uložením skontrolujte kurzy a sumy. Predchádzajúce doklady ostanú dostupné.
+fx-rate-waiting = Čaká na kurz
+fx-rate-empty = Bez prepočtu
+fx-rate-revision = Revízia { $revision }
+fx-refresh-review = Skontrolovať obnovu kurzu a úpravy

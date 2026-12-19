@@ -3,12 +3,12 @@ use common::money::MoneyRounding;
 use common::proto::kompress::ecb::{CurrencyCoverageStatus, ImportBatchStatus};
 use tauri::State;
 
-fn conversion_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
+pub(super) fn conversion_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
     fn stringify_ids(value: &mut serde_json::Value) {
         match value {
             serde_json::Value::Object(object) => {
                 for (key, value) in object {
-                    if key.ends_with("_id") || key.ends_with("_revision") {
+                    if key == "id" || key.ends_with("_id") || key.ends_with("_revision") || key == "custom_rate_version" {
                         if let Some(number) = value.as_i64() {
                             *value = serde_json::Value::String(number.to_string());
                         } else {

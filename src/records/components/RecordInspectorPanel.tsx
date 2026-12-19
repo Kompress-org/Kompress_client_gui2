@@ -7,6 +7,8 @@ import { PostingTemplateDialog } from "@/modules/accounting/components/PostingTe
 import type { AccountingRecordContext, AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
 import type { JournalPreview } from "@/modules/accounting/lib/journalPreview";
 import { RecordConversionDialog } from "@/modules/exchange_rates/components/RecordConversionDialog";
+import { recordRates } from "@/modules/exchange_rates/rateFields";
+import { rateModeLabel } from "@/modules/exchange_rates/currencyConversion";
 import { PriceFieldTools, SavedPricingHistory } from "@/modules/pricing/components/PriceFieldTools";
 import type { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
 import { priceColumn, type PricingRow } from "@/modules/pricing/lib/pricingState";
@@ -72,7 +74,7 @@ export type RecordInspectorPanelProps = {
   onSalesBusyChange: (saving: boolean) => void;
   onSalesReload: () => Promise<void>;
   onPostingApplied: (id?: string) => Promise<void>;
-  onConversionSave: (expectedAffectedProfiles: string[] | null) => Promise<boolean | void>;
+  onConversionSave: (expectedAffectedProfiles: string[] | null, refreshRateColumns?: string[]) => Promise<boolean | void>;
   onOpenVersion: (target: ExactRecordTarget) => void;
   onOpenRoute: (path: string) => void;
 };
@@ -176,6 +178,24 @@ export function RecordInspectorPanel({
           />
         </div>
       )}
+      {recordRates(form.fields).map(({ first, members, mode, rate, proofs }) => {
+        const selected = form.values[form.fields.findIndex((field) => field.dataKey === mode.dataKey)];
+        const amount = proofs.find((field) => form.baselineValues[form.fields.findIndex((f) => f.dataKey === field.dataKey)])?.generatedFrom;
+        return <section key={first.dataKey} className="space-y-1 rounded-md border p-3 text-sm [overflow-wrap:anywhere]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-medium">{rate.inherit_owner_rate ? tr("builder-rate-owner", { name: rate.rate_group }) : rate.rate_group || first.originalDisplayName}</h3>
+            <Badge variant="outline">{rate.target_currency}</Badge>
+          </div>
+          {!rate.inherit_owner_rate && selected && <p>{rateModeLabel(selected)}</p>}
+          <p className="text-muted-foreground">{members.map((field) => field.dataKey).join(", ")}</p>
+          {form.id && editing && !viewingSavedVersion && !rate.inherit_owner_rate && amount && (
+            <Button type="button" size="sm" variant="outline" disabled={busy || gridDirty || !!mutationGuard || !recordAccess.canUpdate}
+              onClick={() => void onConversionSave(null, [amount])}>
+              {tr("fx-refresh-review")}
+            </Button>
+          )}
+        </section>;
+      })}
       {/* Outside edit mode a disabled copy keeps its place, so saving does not pull the tools below it up. */}
       {(tableHasLedger || tableHasConversion) && !viewingSavedVersion && (
         <div className="flex justify-end">

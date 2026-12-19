@@ -4897,10 +4897,10 @@ builder-conversion-name = Létrehozott oszlop neve (nem kötelező)
 builder-conversion-date = Dátum forrása
 builder-conversion-generated = Csak olvasható: { $name } · { $name } conversion
 
-conversion-row-mode-none = Nincs
-conversion-row-mode-date = Csak dátum
-conversion-row-mode-rate = Csak árfolyam
-conversion-row-mode-date_and_rate = Dátum és árfolyam
+conversion-row-mode-none = Automatikus hivatalos árfolyam
+conversion-row-mode-date = Hivatalos árfolyam a választott napra
+conversion-row-mode-rate = Mentett egyéni árfolyam
+conversion-row-mode-date_and_rate = Mentett árfolyam dátumellenőrzéssel
 conversion-row-choice-hint = Az árfolyammódot, dátumot és mentett árfolyamot a sor mezőiben válassza ki.
 
 year-closing-title = Évzárás
@@ -5713,7 +5713,14 @@ builder-rate-name = Közös árfolyam neve (nem kötelező)
 builder-rate-help = Adjon nevet az árfolyamnak, ha a rekord többi összegéhez is használni szeretné.
 builder-rate-badge = Közös árfolyam { $name }
 builder-rate-owner = Tulajdonostól · { $name }
-builder-rate-owner-help = Az árfolyamot a tulajdonos adja meg. Válasszon olyan helyi dátumoszlopot, amelynek értéke megegyezik a tulajdonos dátumával.
+builder-rate-owner-help = Az árfolyamot és az alapnapot a tulajdonos határozza meg. A táblaleíráshoz válasszon helyi dátumoszlopot.
 builder-rate-owner-missing = Válasszon a jelenlegi tulajdonosnál elérhető árfolyamot.
 builder-rate-mismatch = A közös árfolyamhoz azonos célpénznem, dátumoszlop és árfolyamforrás szükséges.
 builder-rate-currency = Válassza ugyanazt a pénznemet vagy pénznemoszlopot, mint az azonos árfolyamú többi összegnél.
+
+fx-review-title = Átváltások ellenőrzése
+fx-review-help = Mentés előtt ellenőrizze az árfolyamokat és az összegeket. A korábbi igazolások elérhetők maradnak.
+fx-rate-waiting = Árfolyamra vár
+fx-rate-empty = Nincs átváltás
+fx-rate-revision = { $revision }. módosítás
+fx-refresh-review = Árfolyamfrissítés és módosítások ellenőrzése
