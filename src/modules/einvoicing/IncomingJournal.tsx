@@ -1,14 +1,15 @@
 import { useRef, useState } from "react";
 import { Plus } from "lucide-react";
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
+import { accountingApi } from "@/modules/accounting/api";
 import { MoneySum } from "@/modules/accounting/components/MoneySum";
 import { AccountNumberInput } from "@/records/components/AccountNumberInput";
 import { formatAccountNumberDisplay } from "@/records/lib/accountNumberInput";
 import { formatTemporal, isCanonicalDate } from "@/shared/temporal/temporal";
-import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { displayMoney, initialAllocations, journalSides, validAllocations,
+import { allocationLabels, displayMoney, initialAllocations, journalSides, validAllocations,
   type ReceivedAllocation, type ReceivedInvoice, type ReceivedJournal } from "./receivedInvoice";
 
 export function IncomingJournal({ profile, invoice, busy, onCreate }: {
@@ -33,29 +34,40 @@ function JournalForm({ profile, invoice, sides, busy, onCreate, onCancel }: {
   const nextId = useRef(0);
   const [lines, setLines] = useState(() => initialAllocations(invoice, total, tr("inbox-expense"), tr("inbox-tax"))
     .map(line => ({ key: ++nextId.current, line })));
-  const [review, setReview] = useState<ReceivedJournal | null>(null);
+  const [review, setReview] = useState<{ journal: ReceivedJournal; amounts: string[] } | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [error, setError] = useState("");
   const allocations = lines.map(entry => entry.line);
   function update(key: number, patch: Partial<ReceivedAllocation>) {
     setLines(current => current.map(entry => entry.key === key ? { key, line: { ...entry.line, ...patch } } : entry));
   }
+  async function prepareReview() {
+    const journal = { journal_name: name.trim(), accounting_date: date, supplier_account: supplier.trim(), allocations };
+    setPreparing(true);
+    setError("");
+    try {
+      const amounts = await allocationLabels(journal.allocations, accountingApi.moneySum);
+      setReview({ journal, amounts });
+    } catch (cause) { setError(translateError(cause)); }
+    finally { setPreparing(false); }
+  }
+  if (preparing) return <p role="status">{tr("common-loading")}</p>;
   if (review) return <section className="grid gap-3 rounded-lg border p-3 text-sm">
-    <h3 className="font-semibold">{review.journal_name} · {formatTemporal(review.accounting_date)}</h3>
+    <h3 className="font-semibold">{review.journal.journal_name} · {formatTemporal(review.journal.accounting_date)}</h3>
     <p>{tr("inbox-confirm-help")}</p>
     <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-2 tabular-nums [overflow-wrap:anywhere]">
       <span>{tr(sides.supplier)}</span>
-      <span>{formatAccountNumberDisplay(review.supplier_account)} · <bdi>{invoice.supplier}</bdi></span>
+      <span>{formatAccountNumberDisplay(review.journal.supplier_account)} · <bdi>{invoice.supplier}</bdi></span>
       <strong className="text-right">{displayMoney(total)}</strong>
-      {review.allocations.map((line, index) => <div key={index} className="contents">
+      {review.journal.allocations.map((line, index) => <div key={index} className="contents">
         <span>{tr(sides.allocation)}</span>
         <span>{formatAccountNumberDisplay(line.account)} · {line.description}</span>
-        <span className="text-right"><MoneySum currency={total.currency} amounts={[line.amount.amount]}>
-          {amount => amount === "…" || amount === "—" ? displayMoney(line.amount) : `${amount} ${total.currency}`}
-        </MoneySum></span>
+        <span className="text-right">{review.amounts[index]}</span>
       </div>)}
     </div>
     <div className="flex flex-wrap justify-end gap-2">
       <Button variant="outline" disabled={busy} onClick={() => setReview(null)}>{tr("common-back")}</Button>
-      <Button className="h-auto whitespace-normal" disabled={busy} onClick={() => onCreate(review)}>{tr("inbox-confirm")}</Button>
+      <Button className="h-auto whitespace-normal" disabled={busy} onClick={() => onCreate(review.journal)}>{tr("inbox-confirm")}</Button>
     </div>
   </section>;
   return <section className="grid min-w-0 gap-3 rounded-lg border p-3 text-sm">
@@ -88,17 +100,18 @@ function JournalForm({ profile, invoice, sides, busy, onCreate, onCancel }: {
       <Button variant="ghost" disabled={lines.length === 1} onClick={() => setLines(lines.filter(entry => entry.key !== key))}>{tr("common-remove")}</Button>
     </div>)}
     <Button size="sm" className="justify-self-start" variant="outline" onClick={() => setLines([...lines, {
-      key: ++nextId.current, line: { account: "", description: "", amount: { amount: "", currency: total.currency } },
+      key: ++nextId.current, line: { account: "", description: "", amount: { amount: total.amount.startsWith("-") ? "-" : "", currency: total.currency } },
     }])}><Plus />{tr("inbox-add")}</Button>
     <MoneySum currency={total.currency} amounts={allocations.map(line => line.amount.amount)}>{sum => {
       const valid = validAllocations(allocations, supplier, total, sum);
       return <div className="grid gap-2">
         <p className="tabular-nums">{tr("inbox-allocated")} · {sum} {total.currency} / {displayMoney(total)}</p>
         {!valid && <p className="text-warning-text">{tr("inbox-invalid-split")}</p>}
+        {error && <ErrorAlert>{error}</ErrorAlert>}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={onCancel}>{tr("common-cancel")}</Button>
           <Button disabled={!valid || !supplier.trim() || !nameLength || nameLength > 10 || !isCanonicalDate(date)}
-            onClick={() => setReview({ journal_name: name.trim(), accounting_date: date, supplier_account: supplier.trim(), allocations })}>
+            onClick={prepareReview}>
             {tr("inbox-review-journal")}
           </Button>
         </div>

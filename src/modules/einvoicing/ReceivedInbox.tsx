@@ -157,7 +157,7 @@ function ReviewDialog({ profile, selected, onChanged, onClose }: {
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
     <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-4xl" aria-describedby={undefined} showCloseButton={!busy}>
       <DialogHeader>
-        <DialogTitle className="mr-7 [overflow-wrap:anywhere]"><bdi>{selected.document_id || selected.provider_document_id}</bdi></DialogTitle>
+        <DialogTitle className="mr-7 [overflow-wrap:anywhere]"><bdi>{detail?.invoice?.number || selected.document_id || selected.provider_document_id}</bdi></DialogTitle>
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {item && <Status item={item} />} {selected.channel} · {formatLocalDateTime(selected.received_at)}
         </div>

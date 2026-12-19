@@ -105,24 +105,24 @@ export function journalSides(invoice: ReceivedInvoice) {
   const { gross, kind, currency } = invoice;
   if (!gross || gross.currency !== currency || !/^-?\d+(?:\.\d+)?$/.test(gross.amount) || !/[1-9]/.test(gross.amount)
     || (kind !== ReceivedKind.Invoice && kind !== ReceivedKind.CreditNote)) return null;
-  const negative = gross.amount.startsWith("-");
-  const creditSupplier = (kind === ReceivedKind.Invoice) !== negative;
+  // The ledger records negative movements on their original side.
+  const creditSupplier = kind === ReceivedKind.Invoice;
   return {
     supplier: creditSupplier ? "accounting-credit" : "accounting-debit",
     allocation: creditSupplier ? "accounting-debit" : "accounting-credit",
-    total: { currency, amount: gross.amount.replace(/^-/, "") },
+    total: gross,
   };
 }
 
 export function initialAllocations(invoice: ReceivedInvoice, total: Money, expense: string, vat: string): ReceivedAllocation[] {
   const { net, tax } = invoice;
   if (!net || !tax || ![net, tax].every(value => value.currency === total.currency && /[1-9]/.test(value.amount)
-    && value.amount.startsWith("-") === invoice.gross?.amount.startsWith("-"))) {
+    && value.amount.startsWith("-") === total.amount.startsWith("-"))) {
     return [{ account: "", description: expense, amount: total }];
   }
   return [
-    { account: "", description: expense, amount: { currency: total.currency, amount: net.amount.replace(/^-/, "") } },
-    { account: "", description: vat, amount: { currency: total.currency, amount: tax.amount.replace(/^-/, "") } },
+    { account: "", description: expense, amount: net },
+    { account: "", description: vat, amount: tax },
   ];
 }
 
@@ -130,6 +130,15 @@ export function initialAllocations(invoice: ReceivedInvoice, total: Money, expen
 export function validAllocations(lines: ReceivedAllocation[], supplier: string, total: Money, sum: string): boolean {
   const decimals = total.amount.split(".")[1]?.length ?? 0;
   return lines.length > 0 && sum === total.amount && lines.every(({ amount, account }) =>
-    !!account.trim() && account.trim() !== supplier.trim() && amount.currency === total.currency && /^\d+(?:\.\d+)?$/.test(amount.amount)
+    !!account.trim() && account.trim() !== supplier.trim() && amount.currency === total.currency && /^-?\d+(?:\.\d+)?$/.test(amount.amount)
+    && amount.amount.startsWith("-") === total.amount.startsWith("-")
     && /[1-9]/.test(amount.amount) && (amount.amount.split(".")[1]?.length ?? 0) <= decimals);
+}
+
+/** Format the confirmation with the shared money formatter, keeping each entered scale for posting. */
+export async function allocationLabels(lines: ReceivedAllocation[], moneySum: (currency: string, amounts: string[]) => Promise<string>) {
+  return Promise.all(lines.map(async ({ amount }) => {
+    const padded = await moneySum(amount.currency, [amount.amount]);
+    return displayMoney({ amount: padded, currency: amount.currency });
+  }));
 }

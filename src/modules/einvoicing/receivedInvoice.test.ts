@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { ReceivedKind, ReceivedStatus, initialAllocations, invoiceFields, invoicePdfText, journalSides, nextStep,
+import { ReceivedKind, ReceivedStatus, allocationLabels, displayMoney, initialAllocations, invoiceFields, invoicePdfText, journalSides, nextStep,
   sameOriginal, validAllocations, type ReceivedDocument, type ReceivedInvoice } from "./receivedInvoice.ts";
 
 const money = (amount: string) => ({ amount, currency: "EUR" });
@@ -43,19 +43,51 @@ test("approval is a separate step from accounting and neither step repeats after
   }
 });
 
-test("invoice and credit note directions use signed gross, independent of advances and payable rounding", () => {
+test("invoices credit the supplier and credit notes debit it even for negative gross", () => {
   for (const [kind, amount, supplier] of [
     [ReceivedKind.Invoice, "120.00", "accounting-credit"], [ReceivedKind.CreditNote, "120.00", "accounting-debit"],
-    [ReceivedKind.Invoice, "-120.00", "accounting-debit"], [ReceivedKind.CreditNote, "-120.00", "accounting-credit"],
+    [ReceivedKind.Invoice, "-120.00", "accounting-credit"], [ReceivedKind.CreditNote, "-120.00", "accounting-debit"],
   ] as const) {
     const sides = journalSides({ ...invoice, kind, gross: money(amount) });
     assert.equal(sides?.supplier, supplier);
-    assert.notEqual(sides?.allocation, supplier);
-    assert.deepEqual(sides?.total, money("120.00"));
+    assert.equal(sides?.allocation, supplier === "accounting-credit" ? "accounting-debit" : "accounting-credit");
+    assert.deepEqual(sides?.total, money(amount));
+    assert.equal(displayMoney(sides!.total), `${amount} EUR`);
   }
   for (const gross of [null, money("0.00"), money("-0.00"), money("NaN"), { amount: "12.00", currency: "USD" }]) {
     assert.equal(journalSides({ ...invoice, gross }), null);
   }
+});
+
+test("negative expense and VAT splits retain their signs and reconcile to the signed gross", () => {
+  const total = money("-120.00");
+  const negative = { ...invoice, gross: total, net: money("-100.00"), tax: money("-20.00") };
+  const lines = initialAllocations(negative, total, "Expense", "VAT")
+    .map((line, index) => ({ ...line, account: index ? "343" : "501" }));
+  assert.deepEqual(lines.map(line => line.amount), [negative.net, negative.tax]);
+  assert.ok(validAllocations(lines, "321", total, "-120.00"));
+  assert.equal(validAllocations(lines, "321", total, "120.00"), false);
+  assert.equal(validAllocations(lines, "321", total, "-120.01"), false);
+  const mixed = [{ ...lines[0], amount: money("-140.00") }, { ...lines[1], amount: money("20.00") }];
+  assert.equal(validAllocations(mixed, "321", total, "-120.00"), false);
+  assert.equal(validAllocations([{ ...lines[0], amount: money("-0.00") }, { ...lines[1], amount: total }], "321", total, "-120.00"), false);
+  assert.deepEqual(initialAllocations({ ...negative, tax: null }, total, "Expense", "VAT")[0].amount, total);
+});
+
+test("journal confirmation awaits signed, padded amounts and keeps the entered scale for posting", async () => {
+  const lines = [
+    { account: "501", description: "Expense", amount: money("-100.5") },
+    { account: "343", description: "VAT", amount: money("-19.5") },
+  ];
+  assert.ok(validAllocations(lines, "321", money("-120.00"), "-120.00"));
+  const labels = await allocationLabels(lines, async (currency, amounts) => {
+    assert.equal(currency, "EUR");
+    assert.equal(amounts.length, 1);
+    return amounts[0] === "-100.5" ? "-100.50" : "-19.50";
+  });
+  assert.deepEqual(labels, ["-100.50 EUR", "-19.50 EUR"]);
+  assert.deepEqual(lines.map(line => line.amount.amount), ["-100.5", "-19.5"]);
+  await assert.rejects(allocationLabels(lines, async () => { throw new Error("Formatting failed"); }), /Formatting failed/);
 });
 
 test("expense and VAT default to distinct splits and require an exact currency sum and separate supplier account", () => {
