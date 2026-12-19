@@ -495,3 +495,16 @@ test("clearing a persisted copied price previews its saved amount and writes an 
   ]);
   assert.deepEqual(overrideWriteData(copiedOverrideWrites(state), state, []), { total: { mode: "reset", value: "" } });
 });
+
+test("clearing an automatic copy keeps its effective value and creates no pending write", () => {
+  const state = copiedForm();
+  state.baselineValues = [...state.values];
+  initializeScriptOverrides(state, []);
+  state.values[1] = "";
+  markScriptOverride(state, 1, []);
+  recomputeUnsavedChanges(state);
+  assert.equal(state.hasUnsavedChanges, false);
+  assert.equal(scriptPreviewInput(state, [{ ...scripts[0], targetColumn: "amount" }], "editor")?.rowData.total, "2");
+  assert.deepEqual(copiedOverrideWrites(state), {});
+  assert.deepEqual(pendingValueModes(state.fields, state.scriptOverrides!, []), []);
+});

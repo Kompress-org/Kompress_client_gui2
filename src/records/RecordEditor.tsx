@@ -7,7 +7,7 @@ import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/compone
 import { restricted } from "@/records/lib/lifecycle";
 import { RowTimeline } from "@/records/history/RowTimeline";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
-import { copiedOverrideWrites, effectiveInput, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, pendingValueModes, resetScriptOverride, overrideWriteData } from "@/records/lib/computedScripts";
+import { copiedOverrideWrites, effectiveInput, hasVisibleScriptOverride, initializeScriptOverrides, markScriptOverride, overrideModeChanged, pendingValueModes, resetScriptOverride, overrideWriteData } from "@/records/lib/computedScripts";
 import { ModeChanges } from "@/records/components/LedgerChanges";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/shared/keybindings/keybindings";
@@ -1271,7 +1271,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     if (!form) return [];
     const computedSet = new Set(tableScripts.filter((s) => s.clientEvaluable && isStrictScript(s)).map((s) => s.targetColumn));
     return form.fields.map((def, idx) => {
-      const value = def.fixedCurrency ?? form.values[idx] ?? "";
+      const value = def.fixedCurrency ?? effectiveInput(form, idx);
       // Validation-driven diagnostic takes precedence over semantic diagnostics
       const validation = fieldValidations[idx];
       let diagnostic = "";
@@ -1302,12 +1302,14 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       }
       const semanticFacts = dataFactsFor(kind, value, { timezone: auth.timezone, phoneCountry: auth.phoneCountry });
       const facts = diagnostic ? semanticFacts.filter(([label]) => label === tr("ui-corrected-value")) : semanticFacts;
-      const modified = !def.fixedCurrency && (!!form.companyQueries?.[def.dataKey] || !isDerivedFieldValue(form, idx) && value !== (form.baselineValues[idx] ?? ""));
+      const modified = !def.fixedCurrency && (!!form.companyQueries?.[def.dataKey]
+        || overrideModeChanged(def, form.scriptOverrides?.[def.dataKey], form.baselineManualScripts)
+        || !isDerivedFieldValue(form, idx) && value !== (form.baselineValues[idx] ?? ""));
       const isBoolean = def.dataType.toLowerCase().includes("bool");
       return {
         index: idx,
         def,
-        value,
+        value: fieldEditing === idx && def.linkedValue?.overridable ? form.values[idx] ?? "" : value,
         displayValue: def.dataType === "exchange_rate_mode" && value ? rateModeLabel(value) : def.catalogReference && value
           ? catalogReferenceChoices(pricingCatalog.tables, def.catalogReference).find((choice) => choice.value === value)?.label ?? tr("pricing-selection-unavailable")
           : formatFieldValue(value, def.dataType) || "—",
@@ -1323,7 +1325,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         choices: def.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validation) ?? (def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
       };
     });
-  }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder, pricingCatalog.tables, currencyCodes, rustCheckRevision]);
+  }, [form, fieldEditing, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder, pricingCatalog.tables, currencyCodes, rustCheckRevision]);
 
   // A row's currency follows the source its link field points at.
   const currencySourceKey = form ? currencySources.map((source) => form.values[form.fields.findIndex((field) => field.dataKey === source.link)] ?? "").join("\u0000") : "";
@@ -1873,7 +1875,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   }
 
   function updateFields(form: FormStateShape, changes: { index: number; value: string; pin?: boolean }[]) {
-    if (!changes.length || mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
+    if (busy || !changes.length || mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
     const next: FormStateShape = {
       ...form,
       values: [...form.values],
@@ -1923,6 +1925,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   }
 
   function updateLinkField(fieldIndex: number, id: string, displayValues: string[]) {
+    if (busy) return;
     const linkColumn = form?.fields[fieldIndex]?.dataKey;
     if (linkColumn && pendingPricingLinks[linkColumn]) {
       setPricingLinks((before) => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== linkColumn)) }));
@@ -2104,6 +2107,17 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
 
   async function handleSave(expectedAffectedProfiles: string[] | null = null) {
     if (!form || !profile || !table || busy) return;
+    // Freeze edits from the first async validation through the write. A reset
+    // can change only the mode and would be lost when the saved row reloads.
+    setBusy(true);
+    try {
+      return await saveForm(form, expectedAffectedProfiles);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveForm(form: FormStateShape, expectedAffectedProfiles: string[] | null): Promise<boolean | void> {
     if (hasCompanyDraft(form.companyQueries)) { showSaveError(tr("companies-accept-required")); return; }
     setSaveConfirmation(null);
     if (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) {
@@ -2146,7 +2160,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     }
     // 2) Hard semantic checks (decimal strict, etc.) — always enforced
     try {
-      await ensureRustChecks(form.fields.map((field, idx) => ({ dataType: field.dataType, value: form.values[idx] ?? "" })), auth.phoneCountry);
+      await ensureRustChecks(form.fields.map((field, idx) => ({ dataType: field.dataType, value: saveValues[idx] ?? "" })), auth.phoneCountry);
     } catch (error) {
       showSaveError(translateError(error));
       return;
@@ -2159,7 +2173,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       if (tableScriptsRef.current.some((s) => s.clientEvaluable && isStrictScript(s) && s.targetColumn === dk)) continue;
       const kind = semanticKindFor(form.fields[i].dataType);
       if (kind === "decimal") {
-        const raw = form.values[i] ?? "";
+        const raw = saveValues[i] ?? "";
         if (raw.trim() !== "") {
           const failure = await accountingApi.decimalParse(raw).then(() => null, (error: unknown) => ({ error }));
           if (failure) {
@@ -2169,7 +2183,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           }
         }
       } else {
-        const diags = diagnosticsFor(kind, form.values[i] ?? "");
+        const diags = diagnosticsFor(kind, saveValues[i] ?? "");
         const err = diags.find((d) => d.level === "error");
         if (err) {
           showSaveError(tr("dynamic-invalid-value-for-originaldisplayname-message", { originalDisplayName: form.fields[i].originalDisplayName, message: translateError(err.message) }));
@@ -2189,7 +2203,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         const index = form.fields.findIndex((field) => field.dataKey === dataKey);
         return index >= 0 ? (form.baselineValues[index] ?? "") : "";
       };
-      setBusy(true);
       let interactionResult;
       try {
         interactionResult = await runRecordInteractions({
@@ -2202,12 +2215,10 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           baselineOf: form.id ? baselineOf : undefined,
         });
       } catch (error) {
-        setBusy(false);
         showSaveError(translateError(error));
         return;
       }
       if (interactionResult.status === "cancel") {
-        setBusy(false);
         if (interactionResult.focusColumn) {
           const focusIndex = form.fields.findIndex((field) => field.dataKey === interactionResult.focusColumn);
           if (focusIndex >= 0) setActive(focusIndex);
@@ -2232,19 +2243,15 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           ? [{ index, label: field.displayName, value }]
           : [];
       });
-      // Busy while the dialog is open, so a second save or a background shortcut cannot run.
-      setBusy(true);
       let declined: number | null;
       try {
         declined = await confirmDatesOutsidePeriod(profile, dates);
       } catch (error) {
-        setBusy(false);
         showSaveError(translateError(error));
         return;
       }
-      if (declined !== null) { setBusy(false); setActive(dates[declined].index); return; }
+      if (declined !== null) { setActive(dates[declined].index); return; }
     }
-    setBusy(true);
     setError("");
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     let confirmProfiles: string[] | null = null;
@@ -2338,7 +2345,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       showSaveError(msg);
       if (details?.kind === "versioned-update-confirmation" && expectedAffectedProfiles === null) confirmProfiles = details.affected_profiles ?? [];
     } finally {
-      setBusy(false);
       ws.updateRecordBuffer(buffer.key, { saving: false });
     }
     // Other profiles use this row: like the TUI, ask before saving it for them too.
@@ -2348,7 +2354,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       confirmLabel: tr("conversion-confirm-save"),
       cancelLabel: tr("common-cancel"),
       tone: "warning",
-    })) return await handleSave(confirmProfiles);
+    })) return await saveForm(form, confirmProfiles);
   }
 
   async function loadFilteredRecord(filter: ActiveRecordFilter, offset: number, entering = false, { silent = false }: { silent?: boolean } = {}) {
@@ -3387,6 +3393,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const canResetOverride = (f: FieldView) => hasVisibleScriptOverride(form.scriptOverrides?.[f.def.dataKey])
     && !viewingSavedVersion && (form.id ? recordAccess.canUpdate : recordAccess.canInsert) && !f.filterLocked;
   const resetFieldOverride = (index: number) => {
+    if (busy) return;
     setForm((current) => {
       if (!current) return current;
       const next = { ...current, values: [...current.values] };
@@ -3654,6 +3661,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
                 onUpdateField={updateField}
                 onFillTodayWord={fillTodayWord}
                 onUpdateCompanyQuery={(dataKey, query) => {
+                  if (busy) return;
                   updateField(dataKey, "");
                   setForm((current) => {
                     if (!current) return current;

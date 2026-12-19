@@ -700,7 +700,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         hide: hiddenColumns.has(field.dataKey),
         minWidth: type.includes("text") ? 180 : 130,
         flex: type.includes("text") ? 1.3 : 1,
-        editable: (params) => !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
+        editable: (params) => !savingRef.current && !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
           && !conversionInputLocked(fields, field, (key) => params.data?.[key] ?? "")
           && (params.data?.__new === "true" ? canInsert : canUpdate)
           && !!params.data && !isKept(params.data)

@@ -151,7 +151,7 @@ export function isDerivedFieldValue(state: FormStateShape, index: number): boole
   if (field.linkedValue?.overridable) {
     // An overridable copy is the user's when overridden, or reset on a stored row.
     const override = state.scriptOverrides?.[field.dataKey];
-    return !(override && (!override.preserved || (!!state.id && (state.values[index] ?? "") !== (state.baselineValues[index] ?? ""))));
+    return !override || (!!override.preserved && override.savedCopy === undefined);
   }
   if (
     state.referenceDisplayFields.has(index)

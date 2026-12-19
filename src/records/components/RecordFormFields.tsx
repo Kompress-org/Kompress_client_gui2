@@ -288,14 +288,14 @@ export function RecordFormFields({
                     </span>
                   )}
                   {editing && isFieldActive && !fieldReadOnly && (f.def.linkedValue?.overridable || f.def.overridableScript)
-                    && (!override || override.preserved) && form.values[f.index]?.trim() && (
+                    && (!override || override.preserved) && f.value.trim() && (
                     <button
                       type="button"
                       className="shrink-0 text-xs underline"
                       disabled={busy}
                       onClick={(event) => {
                         event.stopPropagation();
-                        onUpdateField(f.def.dataKey, form.values[f.index], true);
+                        onUpdateField(f.def.dataKey, f.value, true);
                       }}
                     >
                       {tr("record-keep-manual")}
