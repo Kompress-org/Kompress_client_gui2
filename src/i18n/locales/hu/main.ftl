@@ -5053,6 +5053,7 @@ logic-script-strict = Szigorú
 logic-script-overridable = Felülírható
 record-script-override = Felülírva
 record-script-override-detail = Várt érték: { $expected }, tényleges érték: { $actual }
+record-keep-manual = Megtartás kézi értékként
 record-script-reset = Számított érték visszaállítása
 record-copied-reset = Másolt érték visszaállítása
 

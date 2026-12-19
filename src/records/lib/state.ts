@@ -1,6 +1,6 @@
 import type { RowRevision } from "@/records/lib/rowRevision";
 import type { ColumnInfo } from "@/tables/api";
-import type { ScriptOverrideState } from "./computedScripts";
+import { overrideModeChanged, type ScriptOverrideState } from "./computedScripts.ts";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { CompanionRole } from "../../modules/exchange_rates/currencyConversion";
 import { translate as uiMessage } from "../../i18n";
@@ -179,8 +179,7 @@ export function recomputeUnsavedChanges(state: FormStateShape): void {
   state.hasUnsavedChanges = !!state.duplicateSource || hasCompanyDraft(state.companyQueries) || state.values.some((v, i) => {
     const field = state.fields[i];
     const copy = state.scriptOverrides?.[field.dataKey];
-    if (field.overridableScript && !!(copy && !copy.preserved) !== !!state.baselineManualScripts?.includes(field.dataKey)) return true;
-    if (copy?.preserved && copy.savedCopy !== undefined) return true;
+    if (overrideModeChanged(field, copy, state.baselineManualScripts)) return true;
     if (isDerivedFieldValue(state, i)) return false;
     return v !== (state.baselineValues[i] ?? "");
   });
@@ -197,6 +196,8 @@ export function hasUserEdits(state: FormStateShape): boolean {
   const autofilled = state.autofilledValues;
   if (state.id || state.duplicateSource || !autofilled || hasCompanyDraft(state.companyQueries)) return true;
   return state.values.some((v, i) => {
+    const field = state.fields[i];
+    if (overrideModeChanged(field, state.scriptOverrides?.[field.dataKey], state.baselineManualScripts)) return true;
     if (isDerivedFieldValue(state, i)) return false;
     return v !== (autofilled[i] ?? "");
   });
@@ -257,8 +258,8 @@ export function setFieldValue(state: FormStateShape, index: number, value: strin
           && (source?.mode === LinkMode.Copied || source?.overridable);
         const saved = override?.savedCopy ?? state.baselineValues[fieldIndex] ?? "";
         if (!override || override.preserved) state.values[fieldIndex] = original ? saved : "";
-        if (override && original) {
-          state.scriptOverrides = { ...state.scriptOverrides, [field.dataKey]: { ...override, expected: saved } };
+        if (override) {
+          state.scriptOverrides = { ...state.scriptOverrides, [field.dataKey]: { ...override, expected: original ? saved : "" } };
         }
         delete state.linkDisplayMap[fieldIndex];
         if (field.isLink && !clearedLinks.has(field.dataKey)) {
@@ -306,7 +307,9 @@ export function hasUnsavedChangesBeyondFilterLock(state: FormStateShape): boolea
   return state.values.some((v, i) => {
     if (isDerivedFieldValue(state, i)) return false;
     if (isFilterLockedField(state, i) && v === state.activeFilter?.lockedValues[state.fields[i].dataKey]) return false;
-    return v !== (state.baselineValues[i] ?? "");
+    const field = state.fields[i];
+    return overrideModeChanged(field, state.scriptOverrides?.[field.dataKey], state.baselineManualScripts)
+      || v !== (state.baselineValues[i] ?? "");
   });
 }
 

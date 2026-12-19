@@ -62,18 +62,18 @@ function unavailable(): never {
   throw Object.assign(new Error(), { i18n_key: "owner-move-unavailable" });
 }
 
-function isScriptInput(value: unknown): value is { script: "manual" | "reset"; value: unknown } {
-  return !!value && typeof value === "object" && "value" in value && "script" in value
-    && (value.script === "manual" || value.script === "reset");
+function isOverrideInput(value: unknown): value is { mode: "manual" | "reset"; value: unknown } {
+  return !!value && typeof value === "object" && "value" in value && "mode" in value
+    && (value.mode === "manual" || value.mode === "reset");
 }
 
 function linkId(input: unknown) {
-  const value = isScriptInput(input) ? input.value : input;
+  const value = isOverrideInput(input) ? input.value : input;
   return normalizeRecordId(value && typeof value === "object" && "id" in value ? value.id : value);
 }
 
 function acceptsVersion(input: unknown) {
-  const value = isScriptInput(input) ? input.value : input;
+  const value = isOverrideInput(input) ? input.value : input;
   return !!value && typeof value === "object" && "version" in value && value.version != null;
 }
 
@@ -142,6 +142,6 @@ export function reviewedMoveData(
   const updated = { ...data };
   const input = data[move.ownerColumn];
   const selection = { id: move.newId, version: move.newVersion };
-  updated[move.ownerColumn] = isScriptInput(input) ? { ...input, value: selection } : selection;
+  updated[move.ownerColumn] = isOverrideInput(input) ? { ...input, value: selection } : selection;
   return updated;
 }

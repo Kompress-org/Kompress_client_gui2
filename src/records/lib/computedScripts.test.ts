@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
-import { applyCopiedValue, applyScriptPreview, copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, keepCleanAfterPreview, markScriptOverride, resetScriptOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, scriptOverridesFromResponse, scriptPreviewInput, scriptWriteData } from "./computedScripts.ts";
+import { applyCopiedValue, applyScriptPreview, copiedOverrideWrites, hasVisibleScriptOverride, initializeScriptOverrides, keepCleanAfterPreview, markScriptOverride, resetScriptOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, pendingValueModes, scriptOverridesFromResponse, scriptPreviewInput, overrideWriteData } from "./computedScripts.ts";
 
 import { loadSource } from "../../shared/test/loadSource.ts";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
 
 const { clearDependentScriptFields } = loadSource("records/lib/scripts") as typeof import("./scripts.ts");
-const { setFieldValue, recomputeUnsavedChanges } = loadSource("records/lib/state") as typeof import("./state.ts");
+const { setFieldValue, recomputeUnsavedChanges, hasUserEdits, hasUnsavedChangesBeyondFilterLock } = loadSource("records/lib/state") as typeof import("./state.ts");
 const { applyLinkedSourceValues } = loadSource("records/lib/linkVersions") as typeof import("./linkVersions.ts");
 
 const scripts: FormTableScript[] = [{
@@ -232,7 +232,7 @@ test("pinning and resetting the same amount are distinct writes even when a form
   recomputeUnsavedChanges(pinned);
   assert.equal(pinned.hasUnsavedChanges, true);
   assert.equal(hasVisibleScriptOverride(pinned.scriptOverrides?.total), true);
-  assert.deepEqual(scriptWriteData({ total: "15" }, pinned, overridableScripts), { total: { script: "manual", value: "15" } });
+  assert.deepEqual(overrideWriteData({ total: "15" }, pinned, overridableScripts), { total: { mode: "manual", value: "15" } });
   initializeScriptOverrides(pinned, overridableScripts, { script_overrides: [
     { column: "total", expected_value: "15", actual_value: "15", overridden_at: "2026-12-01T10:00:00Z" },
   ] });
@@ -241,7 +241,7 @@ test("pinning and resetting the same amount are distinct writes even when a form
   resetScriptOverride(pinned, 1);
   recomputeUnsavedChanges(pinned);
   assert.equal(pinned.hasUnsavedChanges, true);
-  assert.deepEqual(scriptWriteData({}, pinned, overridableScripts), { total: { script: "reset", value: "15" } });
+  assert.deepEqual(overrideWriteData({}, pinned, overridableScripts), { total: { mode: "reset", value: "15" } });
 });
 
 test("reset immediately restores the expected value from a stored warning", () => {
@@ -393,7 +393,7 @@ test("an overridable copy writes only a new manual value or an explicit reset", 
   assert.deepEqual(copiedOverrideWrites(state), { total: "5" });
   state.values[1] = "2";
   markScriptOverride(state, 1, []);
-  assert.deepEqual(state.scriptOverrides?.total, { expected: "2", preserved: true });
+  assert.deepEqual(state.scriptOverrides?.total, { expected: "2", actual: "2" });
   state.values[1] = "";
   markScriptOverride(state, 1, []);
   assert.deepEqual(state.scriptOverrides?.total, { expected: "2", preserved: true });
@@ -453,4 +453,45 @@ test("resetting a manual copy equal to the saved value still removes the overrid
   recomputeUnsavedChanges(state);
   assert.equal(state.hasUnsavedChanges, true);
   assert.deepEqual(copiedOverrideWrites(state), { total: "" });
+});
+
+test("a copied price can be kept manually without changing a digit on existing and autofilled rows", () => {
+  for (const id of ["42", ""]) {
+    const state = copiedForm();
+    state.id = id;
+    state.baselineValues = [...state.values];
+    state.autofilledValues = [...state.values];
+    initializeScriptOverrides(state, []);
+    recomputeUnsavedChanges(state);
+    assert.equal(state.hasUnsavedChanges, false);
+    assert.deepEqual(overrideWriteData({ total: "2" }, state, []), {});
+    markScriptOverride(state, 1, []);
+    recomputeUnsavedChanges(state);
+    assert.ok(hasUserEdits(state));
+    assert.ok(hasUnsavedChangesBeyondFilterLock(state));
+    assert.deepEqual(pendingValueModes(state.fields, state.scriptOverrides!, []), [
+      { column: "total", before: "copied", after: "manual" },
+    ]);
+    assert.deepEqual(overrideWriteData(copiedOverrideWrites(state), state, []), { total: { mode: "manual", value: "2" } });
+    assert.equal(applyCopiedValue(state, 1, "3"), true);
+    assert.equal(state.values[1], "2");
+    resetScriptOverride(state, 1);
+    assert.equal(state.values[1], "3");
+    assert.deepEqual(overrideWriteData(copiedOverrideWrites(state), state, []), {});
+  }
+});
+
+test("clearing a persisted copied price previews its saved amount and writes an explicit reset", () => {
+  const state = copiedForm();
+  state.baselineValues = [...state.values];
+  initializeScriptOverrides(state, [], { script_overrides: [{ column: "total", expected_value: "2", actual_value: "2", overridden_at: "", source: 1 }] });
+  assert.deepEqual(overrideWriteData(copiedOverrideWrites(state), state, []), {});
+  state.values[1] = "";
+  markScriptOverride(state, 1, []);
+  const preview = scriptPreviewInput(state, [{ ...scripts[0], targetColumn: "amount" }], "editor");
+  assert.equal(preview?.rowData.total, "2");
+  assert.deepEqual(pendingValueModes(state.fields, state.scriptOverrides!, []), [
+    { column: "total", before: "manual", after: "copied" },
+  ]);
+  assert.deepEqual(overrideWriteData(copiedOverrideWrites(state), state, []), { total: { mode: "reset", value: "" } });
 });

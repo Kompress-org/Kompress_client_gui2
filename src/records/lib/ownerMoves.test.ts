@@ -131,10 +131,12 @@ test("refreshing all copies from the same owner is reviewed without moving the c
 });
 
 test("review keeps the manual or reset instruction on a calculated owner link", async () => {
-  for (const script of ["manual", "reset"]) {
-    const data = { Card: { script, value: destination } };
+  for (const mode of ["manual", "reset"]) {
+    const data = { Card: { mode, value: destination }, Cost: { mode, value: mode === "manual" ? "15" : "" } };
     const moves = await planOwnerMoves("Receipts", fields, [{ ...input, data }], read());
-    assert.deepEqual(reviewedMoveData(data, moves, "1").Card, { script, value: { id: destination, version: "4" } });
+    assert.deepEqual(reviewedMoveData(data, moves, "1"), {
+      Card: { mode, value: { id: destination, version: "4" } }, Cost: data.Cost,
+    });
   }
 });
 

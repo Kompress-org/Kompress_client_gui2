@@ -98,7 +98,7 @@ export type RecordFormFieldsProps = {
   onEditFieldByTouch: (field: FieldView) => boolean;
   onSetBooleanFieldDirectly: (field: FieldView, value: string) => void;
   onFieldChoiceKeyDown: (event: ReactKeyboardEvent) => void;
-  onUpdateField: (dataKey: string, value: string) => void;
+  onUpdateField: (dataKey: string, value: string, pin?: boolean) => void;
   onFillTodayWord: (dataKey: string, text: string) => void;
   onUpdateCompanyQuery: (dataKey: string, query: string) => void;
   onUpdateLinkField: (fieldIndex: number, id: string, displayValues: string[]) => void;
@@ -286,6 +286,20 @@ export function RecordFormFields({
                     <span className="shrink-0 text-xs text-warning-text" title={tr("record-script-override-detail", { expected: override!.expected!, actual: override!.actual ?? f.value })}>
                       {tr("record-script-override")}
                     </span>
+                  )}
+                  {editing && isFieldActive && !fieldReadOnly && (f.def.linkedValue?.overridable || f.def.overridableScript)
+                    && (!override || override.preserved) && form.values[f.index]?.trim() && (
+                    <button
+                      type="button"
+                      className="shrink-0 text-xs underline"
+                      disabled={busy}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onUpdateField(f.def.dataKey, form.values[f.index], true);
+                      }}
+                    >
+                      {tr("record-keep-manual")}
+                    </button>
                   )}
                   {canResetOverride(f) && (!isPhone || isFieldActive) && (
                     <button

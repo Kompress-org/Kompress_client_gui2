@@ -43,7 +43,7 @@ export function manualScriptColumns(overrides: ScriptOverrideState): string[] {
   return Object.keys(overrides).filter(column => !overrides[column].preserved && overrides[column].savedCopy === undefined);
 }
 
-type ScriptWrite = { script: "manual" | "reset"; value: string };
+type OverrideWrite = { mode: "manual" | "reset"; value: string };
 
 export type ModeChange = { column: string; before: RecordValueMode; after: RecordValueMode };
 
@@ -71,46 +71,51 @@ export function pendingValueModes(
 }
 
 /** Automatic calculations, manual entries and explicit resets can all have the same value. */
-export function scriptWriteData(
+export function overrideWriteData(
   data: Record<string, unknown>, form: OverrideFields, scripts: readonly FormTableScript[],
 ): Record<string, unknown> {
   const writes = { ...data };
+  for (const field of form.fields) {
+    if (!isOverridableCopy(field)) continue;
+    const column = field.dataKey;
+    // Never submit an echoed projection as an explicit manual choice.
+    const override = form.scriptOverrides?.[column];
+    if (!override || override.preserved) {
+      if (override?.savedCopy !== undefined) writes[column] = { mode: "reset", value: "" } satisfies OverrideWrite;
+      else delete writes[column];
+    } else if (typeof data[column] === "string") {
+      writes[column] = { mode: "manual", value: data[column] } satisfies OverrideWrite;
+    }
+  }
   for (const script of scripts) {
     if (script.enforcement !== ScriptEnforcement.Overridable) continue;
     const column = script.targetColumn;
     const override = form.scriptOverrides?.[column];
     if (override && !override.preserved && typeof data[column] === "string") {
-      writes[column] = { script: "manual", value: data[column] } satisfies ScriptWrite;
+      writes[column] = { mode: "manual", value: data[column] } satisfies OverrideWrite;
     } else if (!override && form.baselineManualScripts?.includes(column)) {
       const index = form.fields.findIndex(field => field.dataKey === column);
-      if (index >= 0) writes[column] = { script: "reset", value: form.values[index] ?? "" } satisfies ScriptWrite;
+      if (index >= 0) writes[column] = { mode: "reset", value: form.values[index] ?? "" } satisfies OverrideWrite;
     }
   }
   return writes;
 }
 
-function matchesCalculation(actual: string, expected: string | undefined, dataType: string): boolean {
-  if (actual === expected) return true;
-  if (expected === undefined || !/^(numeric|decimal|money|int(?:eger|[248])?|smallint|bigint)\b/i.test(dataType)) return false;
-  const decimal = /^([+-]?)(\d+)(?:\.(\d+))?$/;
-  const normalize = (value: string) => {
-    const match = decimal.exec(value);
-    if (!match) return value;
-    const integer = match[2].replace(/^0+(?=\d)/, "");
-    const fraction = (match[3] ?? "").replace(/0+$/, "");
-    return `${match[1] === "-" && (integer !== "0" || fraction) ? "-" : ""}${integer}${fraction ? "." + fraction : ""}`;
-  };
-  return normalize(actual) === normalize(expected);
+/** An explicit mode change can leave the displayed value unchanged. */
+export function overrideModeChanged(field: FieldDefinition, override: ScriptOverrideEntry | undefined, baseline?: readonly string[]): boolean {
+  const manual = !!override && !override.preserved;
+  if (isOverridableCopy(field)) return manual !== (override?.savedCopy !== undefined);
+  return !!field.overridableScript && manual !== !!baseline?.includes(field.dataKey);
 }
 
 export function markScriptOverride(form: OverrideFields, index: number, scripts: readonly FormTableScript[]): void {
   if (isOverridableCopy(form.fields[index])) {
-    // An overridable copy keeps its copy as `expected`. Emptied or equal to the copy, it is no override.
+    // Typing the same price is still a manual choice. Clearing returns to the saved copy.
     const field = form.fields[index];
     const previous = form.scriptOverrides?.[field.dataKey];
-    const expected = previous?.expected;
+    const expected = previous?.expected ?? "";
     const value = form.values[index] ?? "";
-    const overridden = value.trim() !== "" && !matchesCalculation(value, expected, field.dataType);
+    const overridden = value.trim() !== "";
     const next: ScriptOverrideEntry = overridden ? { expected, actual: value } : { expected, preserved: true };
     if (previous?.savedCopy !== undefined) next.savedCopy = previous.savedCopy;
     form.scriptOverrides = { ...form.scriptOverrides, [field.dataKey]: next };
@@ -184,6 +189,14 @@ export const SCRIPT_RECOMPUTE_DELAY = 150;
 
 type ScriptForm = Pick<FormStateShape, "profileName" | "tableName" | "id" | "rowRevision" | "fields" | "values" | "scriptOverrides">;
 
+/** Clearing an override submits Empty, but calculations and validation use the underlying copy. */
+export function effectiveInput(form: OverrideFields, index: number): string {
+  const field = form.fields[index];
+  const value = form.values[index] ?? "";
+  if (!field.linkedValue?.overridable || value.trim() !== "") return value;
+  return form.scriptOverrides?.[field.dataKey]?.expected ?? "";
+}
+
 export type ScriptPreviewInput = {
   key: string;
   hydrationKey: string;
@@ -201,7 +214,7 @@ export function scriptPreviewInput(form: ScriptForm, scripts: readonly FormTable
   const targets = active.map((script) => script.targetColumn);
   const targetSet = new Set(targets);
   const rowData = Object.fromEntries(form.fields.flatMap((field, index) =>
-    field.dataKey.startsWith("__") ? [] : [[field.dataKey, form.values[index] ?? ""]],
+    field.dataKey.startsWith("__") ? [] : [[field.dataKey, effectiveInput(form, index)]],
   ));
   const overridden = targets.filter((key) => Object.hasOwn(form.scriptOverrides ?? {}, key));
   const sources = Object.entries(rowData).filter(([key]) => !targetSet.has(key) || overridden.includes(key));
@@ -272,6 +285,7 @@ function hasNoUserEditsBeforePreview(previous: CleanPreviewPrevious): boolean {
   if (Object.values(previous.companyQueries ?? {}).some((query) => query.length > 0)) return false;
   return !previous.values.some((value, index) => {
     const field = previous.fields?.[index];
+    if (field && overrideModeChanged(field, previous.scriptOverrides?.[field.dataKey])) return true;
     if (
       previous.referenceDisplayFields?.has(index)
       || previous.childReferenceFields?.has(index)

@@ -5354,6 +5354,7 @@ logic-script-strict = Strict
 logic-script-overridable = Overridable
 record-script-override = Overridden
 record-script-override-detail = Expected { $expected }, actual { $actual }
+record-keep-manual = Keep as manual
 record-script-reset = Reset to calculated
 record-copied-reset = Reset to copied
 

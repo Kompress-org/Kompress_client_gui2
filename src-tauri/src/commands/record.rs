@@ -204,46 +204,46 @@ pub(super) async fn prepare_record(
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum ScriptWrite {
+enum ValueWrite {
     Manual,
     Reset,
 }
 
 /// Keep intent separate while the ordinary schema conversion and Steel
 /// evaluation process the same typed cells as every other write.
-fn take_script_writes(
+fn take_value_writes(
     data: &mut serde_json::Value,
-) -> Result<Vec<(String, ScriptWrite)>, String> {
+) -> Result<Vec<(String, ValueWrite)>, String> {
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Input {
-        script: ScriptWrite,
+        mode: ValueWrite,
         value: serde_json::Value,
     }
 
     let mut modes = Vec::new();
     for (name, value) in data.as_object_mut().ok_or("data must be object")? {
-        if value.get("script").is_none() {
+        if value.get("mode").is_none() {
             continue;
         }
         let input: Input = serde_json::from_value(value.take()).map_err(|error| error.to_string())?;
         *value = input.value;
-        modes.push((name.clone(), input.script));
+        modes.push((name.clone(), input.mode));
     }
     Ok(modes)
 }
 
-fn attach_script_writes(
+fn attach_value_writes(
     row: &mut common::proto::kompress::tables_data::PostTableDataRequest,
-    modes: Vec<(String, ScriptWrite)>,
+    modes: Vec<(String, ValueWrite)>,
 ) -> Result<(), String> {
     use common::proto::kompress::common::cell_value::Kind;
     for (name, mode) in modes {
-        let cell = row.data.get_mut(&name).ok_or_else(|| format!("Missing script input '{name}'"))?;
+        let cell = row.data.get_mut(&name).ok_or_else(|| format!("Missing override input '{name}'"))?;
         let value = Box::new(std::mem::take(cell));
         cell.kind = Some(match mode {
-            ScriptWrite::Manual => Kind::ManualScript(value),
-            ScriptWrite::Reset => Kind::ResetScript(value),
+            ValueWrite::Manual => Kind::ManualValue(value),
+            ValueWrite::Reset => Kind::ResetValue(value),
         });
     }
     Ok(())
@@ -257,11 +257,11 @@ pub(super) async fn prepare_record_for_write(
     mut data: serde_json::Value,
     row_id: Option<i64>,
 ) -> Result<common::proto::kompress::tables_data::PostTableDataRequest, String> {
-    let modes = take_script_writes(&mut data)?;
+    let modes = take_value_writes(&mut data)?;
     let (mut row, schema) = prepare_record_data(state, client, profile_name, table_name, data).await?;
     kompress_app::scripts::populate_script_values(client, &mut row, row_id, &schema)
         .await.map_err(crate::commands::command_error)?;
-    attach_script_writes(&mut row, modes)?;
+    attach_value_writes(&mut row, modes)?;
     Ok(row)
 }
 
@@ -1039,24 +1039,29 @@ mod tests {
     use super::{ERROR_REASON_METADATA_KEY, ROW_STALE_REASON, record_command_error};
 
     #[test]
-    fn script_writes_preserve_typed_values_and_link_selections() {
+    fn value_writes_preserve_typed_values_and_link_selections() {
         use common::proto::kompress::common::{CellValue, cell_value::Kind};
         let mut data = serde_json::json!({
-            "discount": {"script": "manual", "value": "15"},
-            "link": {"script": "reset", "value": {"id": "9223372036854775807", "version": "2"}},
+            "discount": {"mode": "manual", "value": "15"},
+            "batch": {"mode": "reset", "value": ""},
+            "link": {"mode": "reset", "value": {"id": "9223372036854775807", "version": "2"}},
         });
-        let modes = super::take_script_writes(&mut data).unwrap();
+        let modes = super::take_value_writes(&mut data).unwrap();
         let (id, version) = super::take_link_selections(&mut data).unwrap()["link"];
         assert_eq!(data["discount"], "15");
+        assert_eq!(data["batch"], "");
+        let cleared = CellValue { kind: Some(Kind::Empty(Default::default())) };
         let discount = CellValue { kind: Some(Kind::Integer(15)) };
         let link = common::cell_input::accepted_link_value(id, version).unwrap();
         let mut row = common::proto::kompress::tables_data::PostTableDataRequest {
-            data: [("discount".into(), discount.clone()), ("link".into(), link.clone())].into(),
+            data: [("discount".into(), discount.clone()), ("link".into(), link.clone()),
+                   ("batch".into(), cleared.clone())].into(),
             ..Default::default()
         };
-        super::attach_script_writes(&mut row, modes).unwrap();
-        assert_eq!(row.data["discount"].kind, Some(Kind::ManualScript(Box::new(discount))));
-        assert_eq!(row.data["link"].kind, Some(Kind::ResetScript(Box::new(link))));
+        super::attach_value_writes(&mut row, modes).unwrap();
+        assert_eq!(row.data["batch"].kind, Some(Kind::ResetValue(Box::new(cleared))));
+        assert_eq!(row.data["discount"].kind, Some(Kind::ManualValue(Box::new(discount))));
+        assert_eq!(row.data["link"].kind, Some(Kind::ResetValue(Box::new(link))));
     }
 
     #[test]
