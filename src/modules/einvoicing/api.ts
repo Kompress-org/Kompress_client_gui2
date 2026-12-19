@@ -1,7 +1,7 @@
 import { invoke } from "@/shared/api/transport";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
 export { DeliveryStatus } from "./delivery";
-import type { ReceivedDecision, ReceivedDetail, ReceivedDocument, ReceivedJournal, ReceivedTarget } from "./receivedInvoice";
+import type { ReceivedDecision, ReceivedDetail, ReceivedDocument, ReceivedJournal, ReceivedJournalPreview, ReceivedTarget } from "./receivedInvoice";
 
 export type XmlMappingSummary = { name: string; table_name: string; root_element: string };
 /** As `XmlImportOutcome` of xml.proto. */
@@ -93,6 +93,8 @@ export const einvoicingApi = {
     invoke<ReceivedDetail>("einvoicing_get_received", { target }),
   decideReceived: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string, decision: ReceivedDecision, reason: string) =>
     invoke<ReceivedDocument>("einvoicing_decide_received", { target, xmlSha256, snapshotSha256, decision, reason }),
+  previewReceivedJournal: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string, journal: ReceivedJournal) =>
+    invoke<ReceivedJournalPreview>("einvoicing_preview_received_journal", { target, xmlSha256, snapshotSha256, journal }),
   createReceivedJournal: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string, journal: ReceivedJournal) =>
     invoke<ReceivedDocument>("einvoicing_create_received_journal", { target, xmlSha256, snapshotSha256, journal }),
 };

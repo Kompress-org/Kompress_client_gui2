@@ -295,6 +295,46 @@ pub struct ReceivedJournal {
     accounting_date: String,
     supplier_account: String,
     allocations: Vec<api::ReceivedAllocation>,
+    conversion_options: Option<common::proto::kompress::common::CurrencyConversionOptions>,
+    conversion_review_sha256: String,
+    rounding_account: String,
+}
+
+fn journal_request(
+    target: ReceivedTarget,
+    xml_sha256: String,
+    snapshot_sha256: String,
+    journal: ReceivedJournal,
+) -> Result<api::CreateReceivedJournalRequest, String> {
+    Ok(api::CreateReceivedJournalRequest {
+        profile_name: target.profile_name,
+        channel: target.channel,
+        id: positive_id(&target.id)?,
+        xml_sha256,
+        snapshot_sha256,
+        journal_name: journal.journal_name,
+        accounting_date: journal.accounting_date,
+        supplier_account: journal.supplier_account,
+        allocations: journal.allocations,
+        conversion_options: journal.conversion_options,
+        conversion_review_sha256: journal.conversion_review_sha256,
+        rounding_account: journal.rounding_account,
+    })
+}
+
+#[tauri::command]
+pub async fn einvoicing_preview_received_journal(
+    state: State<'_, AppState>,
+    target: ReceivedTarget,
+    xml_sha256: String,
+    snapshot_sha256: String,
+    journal: ReceivedJournal,
+) -> Result<api::ReceivedJournalPreview, String> {
+    let payload = journal_request(target, xml_sha256, snapshot_sha256, journal)?;
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service.preview_received_journal(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]
@@ -305,17 +345,7 @@ pub async fn einvoicing_create_received_journal(
     snapshot_sha256: String,
     journal: ReceivedJournal,
 ) -> Result<serde_json::Value, String> {
-    let payload = api::CreateReceivedJournalRequest {
-        profile_name: target.profile_name,
-        channel: target.channel,
-        id: positive_id(&target.id)?,
-        xml_sha256,
-        snapshot_sha256,
-        journal_name: journal.journal_name,
-        accounting_date: journal.accounting_date,
-        supplier_account: journal.supplier_account,
-        allocations: journal.allocations,
-    };
+    let payload = journal_request(target, xml_sha256, snapshot_sha256, journal)?;
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;

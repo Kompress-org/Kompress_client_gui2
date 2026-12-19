@@ -210,6 +210,7 @@ function ReviewDialog({ profile, selected, onChanged, onClose }: {
         {step === "journal" && detail.invoice && accounting
           && permissionsPermit(permissions, `journal:${profile}`, "insert") &&
           <IncomingJournal profile={profile} invoice={detail.invoice} busy={busy}
+            onPreview={journal => einvoicingApi.previewReceivedJournal(target, item.xml_sha256, item.snapshot_sha256, journal)}
             onCreate={journal => change(() => einvoicingApi.createReceivedJournal(target, item.xml_sha256, item.snapshot_sha256, journal))} />}
       </>}
       {error && <><ErrorAlert>{error}</ErrorAlert>

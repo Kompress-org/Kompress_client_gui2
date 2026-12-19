@@ -1,4 +1,5 @@
 import type { Money } from "../../shared/utils/money.ts";
+import type { CurrencyConversionOptions } from "../exchange_rates/currencyConversion.ts";
 
 export const ReceivedStatus = { Unspecified: 0, Pending: 1, Approved: 2, Rejected: 3, Journaled: 4, Blocked: 5 } as const;
 export type ReceivedStatus = typeof ReceivedStatus[keyof typeof ReceivedStatus];
@@ -34,7 +35,34 @@ export type ReceivedDetail = { document: ReceivedDocument | null; xml: string; i
 export type ReceivedAllocation = { account: string; amount: Money; description: string };
 export type ReceivedJournal = {
   journal_name: string; accounting_date: string; supplier_account: string; allocations: ReceivedAllocation[];
+  conversion_options: CurrencyConversionOptions | null;
+  conversion_review_sha256: string;
+  rounding_account: string;
 };
+export type ReceivedJournalConversion = {
+  source_id: string; rate_date: string;
+  original_units: Money | null; accounting_units: Money | null;
+  supplier_amount: Money | null; allocation_amounts: Money[]; difference: Money | null;
+  review_sha256: string; rounding_account: string;
+};
+export type ReceivedJournalPreview = { accounting_currency: string; conversion: ReceivedJournalConversion | null };
+
+/** Never confirm partial conversions or recalculate the server's signed difference in JavaScript. */
+export function journalPreviewStep(currency: string, journal: ReceivedJournal, preview: ReceivedJournalPreview) {
+  const { accounting_currency: target, conversion } = preview;
+  if (!target) return "invalid";
+  if (target === currency) return !conversion && !journal.conversion_options && !journal.rounding_account ? "confirm" : "invalid";
+  if (!conversion) return journal.conversion_options || journal.rounding_account ? "invalid" : "select";
+  if (!journal.conversion_options || conversion.supplier_amount?.currency !== target
+    || conversion.difference?.currency !== target || conversion.allocation_amounts.length !== journal.allocations.length
+    || conversion.allocation_amounts.some(value => value.currency !== target)
+    || conversion.original_units?.currency !== currency || conversion.accounting_units?.currency !== target) return "invalid";
+  if (conversion.rounding_account !== journal.rounding_account) return "invalid";
+  const balanced = /^-?0(?:\.0+)?$/.test(conversion.difference.amount);
+  if (balanced && journal.rounding_account) return "invalid";
+  if (!balanced && !journal.rounding_account) return "imbalance";
+  return conversion.review_sha256 ? "confirm" : "invalid";
+}
 
 export function sameOriginal(expected: ReceivedDocument, actual: ReceivedDocument | null): actual is ReceivedDocument {
   return actual !== null && expected.id === actual.id && expected.channel === actual.channel

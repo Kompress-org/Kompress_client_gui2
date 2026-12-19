@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { ReceivedKind, ReceivedStatus, allocationLabels, displayMoney, initialAllocations, invoiceFields, invoicePdfText, journalSides, nextStep,
-  sameOriginal, sameReview, ReceivedValidation, validAllocations, type ReceivedDocument, type ReceivedInvoice } from "./receivedInvoice.ts";
+  sameOriginal, sameReview, ReceivedValidation, validAllocations, journalPreviewStep,
+  type ReceivedDocument, type ReceivedInvoice, type ReceivedJournal } from "./receivedInvoice.ts";
 
 const money = (amount: string) => ({ amount, currency: "EUR" });
 const invoice: ReceivedInvoice = {
@@ -105,6 +106,43 @@ test("journal confirmation awaits signed, padded amounts and keeps the entered s
   assert.deepEqual(labels, ["-100.50 EUR", "-19.50 EUR"]);
   assert.deepEqual(lines.map(line => line.amount.amount), ["-100.5", "-19.5"]);
   await assert.rejects(allocationLabels(lines, async () => { throw new Error("Formatting failed"); }), /Formatting failed/);
+});
+
+test("foreign journals need an explicit quote, all allocations and a reviewed rounding account for any difference", () => {
+  const usd = (amount: string) => ({ amount, currency: "USD" });
+  const journal: ReceivedJournal = {
+    journal_name: "PURCHASE", accounting_date: "2026-03-20", supplier_account: "321",
+    allocations: [
+      { account: "501", description: "Expense", amount: usd("1.01") },
+      { account: "343", description: "VAT", amount: usd("0.21") },
+    ],
+    conversion_options: null, conversion_review_sha256: "", rounding_account: "",
+  };
+  const domestic = { accounting_currency: "USD", conversion: null };
+  assert.equal(journalPreviewStep("USD", journal, domestic), "confirm");
+  assert.equal(journalPreviewStep("USD", journal, { accounting_currency: "EUR", conversion: null }), "select");
+  journal.conversion_options = { module_id: "exchange_rates", options_json: "{}" };
+  assert.equal(journalPreviewStep("USD", journal, domestic), "invalid");
+  const conversion = {
+    source_id: "ecb", rate_date: "2026-03-19", original_units: usd("2.00"), accounting_units: money("1.00"),
+    supplier_amount: money("0.61"), allocation_amounts: [money("0.51"), money("0.11")],
+    difference: money("-0.01"), rounding_account: "", review_sha256: "",
+  };
+  const step = (patch: Partial<typeof conversion>) => journalPreviewStep("USD", journal, {
+    accounting_currency: "EUR", conversion: { ...conversion, ...patch },
+  });
+  assert.equal(step({}), "imbalance");
+  assert.equal(step({ allocation_amounts: [money("0.61")] }), "invalid");
+  assert.equal(step({ supplier_amount: usd("0.61") }), "invalid");
+  assert.equal(step({ difference: money("0.00") }), "invalid");
+  journal.rounding_account = "548";
+  assert.equal(step({}), "invalid");
+  assert.equal(step({ rounding_account: "548" }), "invalid");
+  const confirmed = { rounding_account: "548", review_sha256: "e".repeat(64) };
+  assert.equal(step(confirmed), "confirm");
+  assert.equal(step({ ...confirmed, difference: money("0.00") }), "invalid");
+  journal.rounding_account = "549";
+  assert.equal(step(confirmed), "invalid");
 });
 
 test("expense and VAT default to distinct splits and require an exact currency sum and separate supplier account", () => {
