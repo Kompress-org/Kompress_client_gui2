@@ -4,6 +4,7 @@ use common::proto::kompress::einvoicing::{self as api, einvoicing_client::Einvoi
 use tauri::State;
 
 use crate::{commands::command_error, state::AppState};
+use super::accounting::json_with_string_ids;
 use super::documents::{document_json, positive_id};
 
 fn service(
@@ -172,11 +173,11 @@ pub async fn einvoicing_test_channel(
 pub async fn einvoicing_receive(
     state: State<'_, AppState>,
     payload: api::ReceiveDocumentsRequest,
-) -> Result<api::ReceiveDocumentsResponse, String> {
+) -> Result<serde_json::Value, String> {
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    json_with_string_ids(service
         .receive_documents(request)
         .await
         .map_err(command_error)?
@@ -186,31 +187,108 @@ pub async fn einvoicing_receive(
 #[tauri::command]
 pub async fn einvoicing_list_received(
     state: State<'_, AppState>,
-    payload: api::ListReceivedDocumentsRequest,
-) -> Result<api::ListReceivedDocumentsResponse, String> {
+    profile_name: String,
+    channel: String,
+    before_id: String,
+) -> Result<serde_json::Value, String> {
+    let payload = api::ListReceivedDocumentsRequest {
+        profile_name,
+        channel,
+        page_size: 0,
+        before_id: if before_id == "0" { 0 } else { positive_id(&before_id)? },
+    };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    json_with_string_ids(service
         .list_received_documents(request)
         .await
         .map_err(command_error)?
         .into_inner())
 }
 
+#[derive(serde::Deserialize)]
+pub struct ReceivedTarget {
+    profile_name: String,
+    channel: String,
+    id: String,
+}
+
 #[tauri::command]
 pub async fn einvoicing_get_received(
     state: State<'_, AppState>,
-    payload: api::GetReceivedDocumentRequest,
-) -> Result<api::GetReceivedDocumentResponse, String> {
+    target: ReceivedTarget,
+) -> Result<serde_json::Value, String> {
+    let payload = api::GetReceivedDocumentRequest {
+        profile_name: target.profile_name,
+        channel: target.channel,
+        id: positive_id(&target.id)?,
+    };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    json_with_string_ids(service
         .get_received_document(request)
         .await
         .map_err(command_error)?
         .into_inner())
+}
+
+#[tauri::command]
+pub async fn einvoicing_decide_received(
+    state: State<'_, AppState>,
+    target: ReceivedTarget,
+    xml_sha256: String,
+    decision: i32,
+    reason: String,
+) -> Result<serde_json::Value, String> {
+    let decision = match api::ReceivedDecision::try_from(decision) {
+        Ok(value @ (api::ReceivedDecision::Approve | api::ReceivedDecision::Reject)) => value,
+        _ => return Err("Invalid invoice decision".into()),
+    };
+    let payload = api::DecideReceivedDocumentRequest {
+        profile_name: target.profile_name,
+        channel: target.channel,
+        id: positive_id(&target.id)?,
+        xml_sha256,
+        decision: decision as i32,
+        reason,
+    };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    json_with_string_ids(service.decide_received_document(request).await.map_err(command_error)?.into_inner())
+}
+
+#[derive(serde::Deserialize)]
+pub struct ReceivedJournal {
+    journal_name: String,
+    accounting_date: String,
+    supplier_account: String,
+    allocations: Vec<api::ReceivedAllocation>,
+}
+
+#[tauri::command]
+pub async fn einvoicing_create_received_journal(
+    state: State<'_, AppState>,
+    target: ReceivedTarget,
+    xml_sha256: String,
+    journal: ReceivedJournal,
+) -> Result<serde_json::Value, String> {
+    let payload = api::CreateReceivedJournalRequest {
+        profile_name: target.profile_name,
+        channel: target.channel,
+        id: positive_id(&target.id)?,
+        xml_sha256,
+        journal_name: journal.journal_name,
+        accounting_date: journal.accounting_date,
+        supplier_account: journal.supplier_account,
+        allocations: journal.allocations,
+    };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    json_with_string_ids(service.create_received_journal(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]
