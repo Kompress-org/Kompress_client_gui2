@@ -1,4 +1,4 @@
-import type { ConversionDefinition } from "../../tables/api";
+import type { ColumnInfo, ConversionDefinition } from "../../tables/api";
 import type { MoneyCurrency } from "../../records/lib/interactionColumns";
 
 export const CompanionRole = { Unspecified: 0, Source: 1, Extension: 2, Type: 3, Country: 4, CallingCode: 5,
@@ -35,6 +35,8 @@ type ConversionField = {
   conversionInputs?: string[];
   isComputed?: boolean;
   overridableScript?: boolean;
+  columnInfo?: ColumnInfo;
+  sourceCurrency?: boolean;
 };
 
 export function isRateSelector(field: ConversionField) {
@@ -67,9 +69,18 @@ export function waitingForRate(fields: readonly ConversionField[], amount: Conve
 
 export function needsRateReview(fields: readonly ConversionField[], baseline: Record<string, string>, data: Record<string, unknown>) {
   const changed = (key: string) => Object.hasOwn(data, key) && data[key] !== (baseline[key] ?? "");
-  return fields.some((field) => (isRateSelector(field) && changed(field.dataKey))
-    || (!!field.conversion && (changed(field.dataKey) || field.conversionInputs?.some(changed)
-      || field.isComputed || field.overridableScript || waitingForRate(fields, field, (key) => baseline[key]))));
+  const scripted = (field: ConversionField) => !!field.overridableScript || !!field.columnInfo?.script;
+  return fields.some((field) => {
+    if (isRateSelector(field)) {
+      // Posting selectors belong to accounting and have no draft conversion to review.
+      const source = fields.find((amount) => amount.dataKey === field.generatedFrom);
+      return source?.generatedFrom !== "accounting" && (changed(field.dataKey) || scripted(field));
+    }
+    return !!field.conversion && (changed(field.dataKey) || field.isComputed || scripted(field)
+      || field.conversionInputs?.some((key) => changed(key)
+        || fields.some((input) => input.dataKey === key && (scripted(input) || (input.isComputed && !input.sourceCurrency))))
+      || waitingForRate(fields, field, (key) => baseline[key]));
+  });
 }
 
 /** Only explicitly selected dates and active custom links are editable inputs. */

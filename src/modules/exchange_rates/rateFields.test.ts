@@ -41,8 +41,10 @@ test("drafts with proof can change amounts, posting inputs and inherited selecto
   const inherited = fields.map((field) => field.conversion ? { ...field, conversion: { ...invoice, inherit_owner_rate: true } } : field);
   assert.equal(conversionInputLocked(inherited, choice, read), true);
   const accounting = [{ dataKey: "Debit", generatedFrom: "accounting", conversionInputs: ["Day"] },
-    { dataKey: "Proof", generatedFrom: "Debit", generatedRole: Role.Conversion }];
+    { dataKey: "Proof", generatedFrom: "Debit", generatedRole: Role.Conversion },
+    { dataKey: "Posting rate", generatedFrom: "Debit", generatedRole: Role.RateMode }];
   assert.equal(conversionInputLocked(accounting, { dataKey: "Day" }, read), true);
+  assert.equal(needsRateReview(accounting, {}, { "Posting rate": "date" }), false);
 });
 
 test("date, currency, rate, member and indirect changes request review, unrelated edits keep the proof", () => {
@@ -51,6 +53,18 @@ test("date, currency, rate, member and indirect changes request review, unrelate
   }
   assert.equal(needsRateReview(fields, saved, { VAT: saved.VAT, Note: "memo" }), false);
   assert.equal(needsRateReview([{ ...fields[0], isComputed: true }], saved, { Quantity: "2" }), true);
+  for (const scripted of [{ dataKey: "Day", isComputed: true }, { dataKey: "Currency", overridableScript: true }]) {
+    assert.equal(needsRateReview([...fields, scripted], saved, { Quantity: "2" }), true);
+  }
+  assert.equal(needsRateReview([...fields, { dataKey: "Currency", isComputed: true, sourceCurrency: true }], saved, { Note: "memo" }), false);
+});
+
+test("returning a named rate to automatic clears the explicit date and custom link before review", () => {
+  const baseline = { ...saved, Treatment: "date_and_rate", Publication: "2026-12-10", Stored: "42" };
+  const data: Record<string, string> = { Treatment: "none" };
+  clearRateModeInputs(fields, choice, data.Treatment, (key) => { data[key] = ""; });
+  assert.deepEqual(data, { Treatment: "none", Publication: "", Stored: "" });
+  assert.equal(needsRateReview(fields, baseline, data), true);
 });
 
 test("review and confirmation bind the exact group refresh even without a link change", async () => {
