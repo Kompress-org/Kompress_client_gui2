@@ -1,7 +1,7 @@
 //! Reads profile blueprint files and turns their tables into builder drafts.
 //! The server checks a blueprint again when it plans or imports it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common::alias::{canonical_alias, canonical_table_name};
 use common::blueprint::{Blueprint, ColumnDeclaration, ParseError, ScriptEnforcement, TableDeclaration};
@@ -67,14 +67,12 @@ pub fn read_blueprint(path: String) -> Result<BlueprintReview, String> {
 }
 
 // An ambiguous name must never resolve to the first or last declaration by accident.
-fn unique_indices(names: impl Iterator<Item = String>) -> impl Fn(&str) -> Option<usize> {
+fn unique_indices<K: Ord>(names: impl Iterator<Item = K>) -> BTreeMap<K, Option<usize>> {
     let mut indices = BTreeMap::new();
     for (index, name) in names.enumerate() {
-        if !name.is_empty() {
-            indices.entry(name).and_modify(|slot| *slot = None).or_insert(Some(index));
-        }
+        indices.entry(name).and_modify(|slot| *slot = None).or_insert(Some(index));
     }
-    move |name| indices.get(name).copied().flatten()
+    indices
 }
 
 fn plain_scalar(column: &ColumnDeclaration) -> bool {
@@ -98,42 +96,48 @@ fn currency<'a>(table: &'a TableDeclaration, column: &'a ColumnDeclaration) -> O
 }
 
 fn copy_suggestions(blueprint: &Blueprint) -> Vec<CopySuggestion> {
-    let tables = unique_indices(blueprint.tables.iter().map(|t| canonical_table_name(&t.name)));
+    let tables = unique_indices(blueprint.tables.iter().map(|t| (t.global, canonical_table_name(&t.name))));
+    let resolve_table = |global: bool, name: &str| {
+        let name = canonical_table_name(name);
+        // Fall back to global only if the local name is absent, never if it is ambiguous.
+        tables.get(&(global, name.clone())).or_else(|| tables.get(&(true, name))).copied().flatten()
+    };
     let columns = blueprint.tables.iter().map(|table| {
         unique_indices(table.columns.iter().map(|c| canonical_alias(&c.name)))
     }).collect::<Vec<_>>();
+    let resolve_column = |table: usize, alias: &str| {
+        if alias.is_empty() { return None; }
+        let index = columns[table].get(alias).copied().flatten()?;
+        Some(&blueprint.tables[table].columns[index])
+    };
     let mut suggestions = Vec::new();
     for (table_index, table) in blueprint.tables.iter().enumerate() {
         if !table.create || table.scripts.is_empty()
-            || tables(&canonical_table_name(&table.name)) != Some(table_index)
+            || resolve_table(table.global, &table.name) != Some(table_index)
         {
             continue;
         }
+        let indexed = table.indexes.iter().map(|name| canonical_alias(name)).collect::<BTreeSet<_>>();
         let scripts = unique_indices(table.scripts.iter().map(|s| canonical_alias(&s.column)));
         suggestions.extend(table.scripts.iter().filter_map(|script| {
             let (link_name, source_name) = common::steel::formula::direct_linked_column(&script.script)?;
             let target = canonical_alias(&script.column);
-            scripts(&target)?;
-            let output = &table.columns[columns[table_index](&target)?];
-            let link = &table.columns[columns[table_index](&canonical_alias(&link_name))?];
+            scripts.get(&target).copied().flatten()?;
+            let output = resolve_column(table_index, &target)?;
+            let link = resolve_column(table_index, &canonical_alias(&link_name))?;
             let FieldType::Link(name) = link.field_type.as_ref()? else { return None };
             if link.link_mode != LinkMode::Copied || link.linked_value.is_some()
-                || output.unique || !plain_scalar(output)
+                || output.unique || indexed.contains(&target) || !plain_scalar(output)
             {
                 return None;
             }
 
-            let name = canonical_table_name(name);
-            let global = name.strip_prefix("global.");
-            let source_table_index = tables(global.unwrap_or(&name))?;
+            let source_table_index = resolve_table(table.global, name)?;
             let source_table = &blueprint.tables[source_table_index];
-            if table_index == source_table_index || !source_table.create
-                || ((table.global || global.is_some()) && !source_table.global)
-            {
+            if table_index == source_table_index || !source_table.create {
                 return None;
             }
-            let source_index = columns[source_table_index](&canonical_alias(&source_name))?;
-            let source = &source_table.columns[source_index];
+            let source = resolve_column(source_table_index, &canonical_alias(&source_name))?;
             if !plain_scalar(source) || source.field_type != output.field_type || source.rounding != output.rounding {
                 return None;
             }
@@ -400,6 +404,20 @@ mod tests {
     }
 
     #[test]
+    fn copy_suggestions_resolve_tables_in_the_declaring_scope() {
+        let mut source = prod9_copies();
+        let mut global = source.tables[1].clone();
+        global.global = true;
+        source.tables.push(global);
+        assert_eq!(copy_suggestions(&source)[0].source_table_index, 1);
+        source.tables[0].global = true;
+        assert_eq!(copy_suggestions(&source)[0].source_table_index, 2);
+        source.tables[0].global = false;
+        source.tables.push(source.tables[1].clone());
+        assert!(copy_suggestions(&source).is_empty());
+    }
+
+    #[test]
     fn copy_suggestions_skip_unsupported_or_mismatched_declarations() {
         let mut source = prod9_copies();
         source.tables[0].columns[1].field_type = Some(FieldType::Phone);
@@ -411,6 +429,10 @@ mod tests {
         assert!(copy_suggestions(&source).is_empty());
         source.tables[1].columns[1].quantity_ledger = false;
         source.tables[0].columns[2].unique = true;
+        assert!(copy_suggestions(&source).is_empty());
+        source.tables[0].columns[2].unique = false;
+        assert_eq!(copy_suggestions(&source).len(), 1);
+        source.tables[0].indexes.push("cEnA".into());
         assert!(copy_suggestions(&source).is_empty());
     }
 
