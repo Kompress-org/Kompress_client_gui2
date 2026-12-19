@@ -27,8 +27,9 @@ function metadata() {
   return { details: { tables }, catalog };
 }
 const draft: CashRoundingDraft = { paidColumnId: "101", dueKey: "104:201", methodColumnId: "103", increment: "0.05" };
+const revision = "9223372036854775807";
 function record(enabled = "true") {
-  return { row_version: 7, data: { id: "50", table_id: "10", amount_paid_column_id: "101", amount_due_column_id: "201",
+  return { row_version: "7", data: { id: "50", row_revision: revision, table_id: "10", amount_paid_column_id: "101", amount_due_column_id: "201",
     amount_due_link_column_id: "104", payment_method_column_id: "103", increment: "0.0500", enabled } };
 }
 function fakeApi(row: ReturnType<typeof record> | null = null) {
@@ -81,16 +82,22 @@ test("increments accept exact cents without floating-point rounding", () => {
   }
 });
 
-test("loading restores enabled or disabled rules and their revisions", async () => {
+test("loading restores enabled or disabled rules with their exact edit revision", async () => {
   for (const enabled of ["true", "false"]) {
     const { api } = fakeApi(record(enabled));
     const setup = await loadCashRounding(api, "demo", "Payments");
-    assert.deepEqual(setup.record, { id: "50", revision: 7, enabled: enabled === "true", draft });
+    assert.deepEqual(setup.record, { id: "50", revision, enabled: enabled === "true", draft });
     assert.equal(setup.accountsReady, true);
   }
   assert.throws(() => parseRoundingRecord(record(), "51", "10"), /invalid-response/);
   assert.throws(() => parseRoundingRecord(record(), "50", "20"), /invalid-response/);
-  assert.throws(() => parseRoundingRecord({ ...record(), row_version: 0 }, "50", "10"), /invalid-response/);
+});
+
+test("missing or invalid edit revisions are rejected even with a valid history version", () => {
+  const row = record();
+  for (const row_revision of [undefined, null, 0, "0", "-1", "1.5", "bad", Number.MAX_SAFE_INTEGER + 1, "9223372036854775808"]) {
+    assert.throws(() => parseRoundingRecord({ ...row, data: { ...row.data, row_revision } }, "50", "10"), /cash-rounding-invalid-response/);
+  }
 });
 
 test("create saves selected column IDs and an internal enabled flag", async () => {
@@ -111,13 +118,13 @@ test("update clears an old invoice link when a local due column is selected and 
   assert.deepEqual(writes, [["update", "demo", CASH_ROUNDING_RULES, "50", {
     table_id: "10", amount_paid_column_id: "101", amount_due_column_id: "102", amount_due_link_column_id: null,
     payment_method_column_id: "103", increment: "0.05", enabled: true,
-  }, 7]]);
+  }, revision]]);
 });
 
 test("disable deletes the binding with its revision; no existing rule means no write", async () => {
   const { api, writes } = fakeApi(record());
   await saveCashRounding(api, "demo", await loadCashRounding(api, "demo", "Payments"), null);
-  assert.deepEqual(writes, [["delete", "demo", CASH_ROUNDING_RULES, "50", 7]]);
+  assert.deepEqual(writes, [["delete", "demo", CASH_ROUNDING_RULES, "50", revision]]);
   const empty = fakeApi();
   await saveCashRounding(empty.api, "demo", await loadCashRounding(empty.api, "demo", "Payments"), null);
   assert.deepEqual(empty.writes, []);
