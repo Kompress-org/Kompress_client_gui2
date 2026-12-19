@@ -28,7 +28,7 @@ export type CompanyDetails = {
 };
 export type CompanySuggestion = { key: { source: CompanySource; id: string }; details: CompanyDetails };
 export type CompanySearch = { suggestions: CompanySuggestion[]; registry_unavailable: boolean };
-export type CompanySelection = { id: string; details: CompanyDetails; preview_changed: boolean };
+export type CompanySelection = { id: string; version: string; details: CompanyDetails; preview_changed: boolean };
 export function companyIdentity(company: CompanySuggestion): string {
   return `${company.key.source}:${company.key.id}`;
 }

@@ -10,7 +10,7 @@ import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { moduleScope } from "@/modules/shared/modules";
-import { companyIdentity, companyLabel, COMPANY_DIRECTORY_MODULE, CompanyDirectory, CompanySource, initialCompanyHighlight, rankCompanySuggestions, type CompanySuggestion } from "@/records/lib/companies";
+import { companyIdentity, companyLabel, COMPANY_DIRECTORY_MODULE, CompanyDirectory, CompanySource, initialCompanyHighlight, rankCompanySuggestions, type CompanySuggestion, type CompanySelection } from "@/records/lib/companies";
 import { translate as tr, translateError } from "@/i18n";
 import { keepInputFocusOnTouch } from "@/records/lib/pickerNavigation";
 
@@ -31,7 +31,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   query: string | undefined;
   selectedDisplay: string;
   onQuery: (query: string) => void;
-  onSelect: (id: string) => void;
+  onSelect: (selection: CompanySelection) => void;
   onCreate: () => void;
 }) {
   const modules = useModuleConfiguration(moduleScope(profile));
@@ -94,7 +94,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
         setMessage(tr("companies-details-changed"));
         setOpen(true);
       } else {
-        selectRef.current(result.id);
+        selectRef.current(result);
         setSuggestions([]);
         setMessage("");
         setOpen(false);

@@ -39,6 +39,14 @@ function read(source: Partial<RecordStatus> = {}, target: Partial<RecordStatus> 
   };
 }
 
+test("a company selection only needs additional review for server-declared effects", async () => {
+  const company = field("Vendor", { isLink: true, linkTargetTable: "company_directory" });
+  const selected = { ...input, data: { Vendor: { id: "4", version: "3" } } };
+  assert.deepEqual(await planOwnerMoves("Receipts", [company], [selected], read()), []);
+  const [move] = await planOwnerMoves("Receipts", [company], [selected], read({ reviewLinkColumns: ["Vendor"] }));
+  assert.equal(move.references.get("Vendor"), "company_directory");
+});
+
 test("a move retains manual overrides and pins the destination for server review", async () => {
   const moves = await planOwnerMoves("Receipts", fields, [input], read());
   assert.equal(moves[0].owner?.oldId, "9");

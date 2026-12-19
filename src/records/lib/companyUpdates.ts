@@ -1,7 +1,7 @@
 import type { CompanyDetails, CompanySource } from "./companies.ts";
 
 export const CheckOutcome = { Changed: 1, Terminated: 2, NotFound: 3, Unavailable: 4 } as const;
-export const ApplyOutcome = { Applied: 1, Stale: 2, NotFound: 3, Unavailable: 4, Rejected: 5 } as const;
+export const ApplyOutcome = { Applied: 1, Stale: 2, NotFound: 3, Unavailable: 4, Rejected: 5, Kept: 6 } as const;
 export type CompanyTarget = { profile_name: string; table_name: string; link_column: string };
 export type CompanyChange = {
   rowId: string;
@@ -11,9 +11,11 @@ export type CompanyChange = {
   proposed: CompanyDetails | null;
   changedFields: number[];
   proposal: string | null;
+  acceptedVersion: string | null;
+  proposedVersion: string | null;
 };
 export type CompanyUpdatePage = { updates: CompanyChange[]; next: string };
-export type CompanyApproval = { proposal: string; expected_affected_profiles: string[] };
+export type CompanyApproval = { proposal: string; keep_current: boolean; expected_affected_profiles: string[] };
 export type CompanyResult = { rowId: string; outcome: typeof ApplyOutcome[keyof typeof ApplyOutcome]; error: string };
 export type CompanyGroup = { target: CompanyTarget; labels: Record<string, string>; rows: CompanyChange[] };
 
@@ -31,6 +33,9 @@ export function changedCompanyFields(row: CompanyChange) {
 
 export function canApprove(row: CompanyChange) {
   return Boolean(row.proposal && row.proposed && row.changedFields.length
+    && row.acceptedVersion && row.proposedVersion
+    && /^[1-9]\d*$/.test(row.acceptedVersion) && /^[1-9]\d*$/.test(row.proposedVersion)
+    && BigInt(row.proposedVersion) > BigInt(row.acceptedVersion)
     && row.changedFields.every(id => fields[id])
     && (row.outcome === CheckOutcome.Changed || row.outcome === CheckOutcome.Terminated));
 }

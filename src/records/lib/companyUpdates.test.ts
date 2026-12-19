@@ -9,6 +9,7 @@ const company = {
   established_on: "", terminated_on: "", headquarters_address: "", registration_authority: "",
 };
 const change: CompanyChange = {
+  acceptedVersion: "9007199254740992", proposedVersion: "9007199254740993",
   rowId: "9007199254740995", proposal: "opaque", source: CompanySource.SlovakRpo, current: company,
   proposed: { ...company, name: "Updated", tax_id: "123" }, changedFields: [1, 15], outcome: CheckOutcome.Changed,
 };
@@ -37,6 +38,9 @@ test("a session change prevents the next registry page from loading", async () =
 test("only complete, understood proposals can be accepted", () => {
   assert.deepEqual(changedCompanyFields(change), ["name", "tax_id"]);
   assert.equal(canApprove(change), true);
+  assert.equal(canApprove({ ...change, proposedVersion: change.acceptedVersion }), false);
+  assert.equal(canApprove({ ...change, proposedVersion: "1" }), false);
+  assert.equal(canApprove({ ...change, proposedVersion: null }), false);
   assert.equal(canApprove({ ...change, proposal: null }), false);
   assert.equal(canApprove({ ...change, proposed: null }), false);
   assert.equal(canApprove({ ...change, changedFields: [1, 999] }), false);

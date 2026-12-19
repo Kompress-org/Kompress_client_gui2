@@ -1,4 +1,5 @@
 import type { RowRevision } from "@/records/lib/rowRevision";
+import { isCompanyTable } from "./companies.ts";
 import { restricted, type RecordStatus } from "./lifecycle.ts";
 import { normalizeRecordId, type RecordVersion } from "./openExactRecord.ts";
 import type { LedgerTargetChange, ValueChange } from "./recordCell.ts";
@@ -93,7 +94,8 @@ export async function planOwnerMoves(
     // even when an owner and an ordinary reference change together.
     const references = new Map<string, string>();
     for (const field of changed) {
-      if (field !== owner && (status.reviewLinkColumns.includes(field.dataKey) || acceptsVersion(data[field.dataKey]))) {
+      if (field !== owner && (status.reviewLinkColumns.includes(field.dataKey)
+        || (acceptsVersion(data[field.dataKey]) && !isCompanyTable(field.linkTargetTable)))) {
         references.set(field.dataKey, field.linkTargetTable ?? field.displayName);
       }
     }

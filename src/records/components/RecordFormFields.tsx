@@ -17,7 +17,7 @@ import { FieldDetailsPopover, FieldInspectorCard } from "@/records/components/Fi
 import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { FieldSummary } from "@/records/components/FieldSummary";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
-import { COMPANY_DIRECTORY_TABLE, companyFieldDirectory, isCompanyTable } from "@/records/lib/companies";
+import { COMPANY_DIRECTORY_TABLE, companyFieldDirectory, isCompanyTable, type CompanySelection } from "@/records/lib/companies";
 import { hasVisibleScriptOverride } from "@/records/lib/computedScripts";
 import { fieldSummaryInfo, fieldTagInfo, linkedFieldSource } from "@/records/lib/fieldInfo";
 import {
@@ -101,7 +101,7 @@ export type RecordFormFieldsProps = {
   onUpdateField: (dataKey: string, value: string, pin?: boolean) => void;
   onFillTodayWord: (dataKey: string, text: string) => void;
   onUpdateCompanyQuery: (dataKey: string, query: string) => void;
-  onUpdateLinkField: (fieldIndex: number, id: string, displayValues: string[]) => void;
+  onUpdateLinkField: (fieldIndex: number, id: string, displayValues: string[], company?: CompanySelection) => void;
   onOpenCompanyCreate: () => void;
   onOpenLinkPicker: (dataKey: string, targetTable: string, query?: string) => void;
   onGoToDefinition: (field: FieldView) => void;
@@ -419,7 +419,7 @@ export function RecordFormFields({
                           query={form.companyQueries?.[f.def.dataKey]}
                           selectedDisplay={f.linkDisplay ?? f.value}
                           onQuery={(query) => onUpdateCompanyQuery(f.def.dataKey, query)}
-                          onSelect={(id) => onUpdateLinkField(f.index, id, [])}
+                          onSelect={company => onUpdateLinkField(f.index, company.id, [], company)}
                           onCreate={onOpenCompanyCreate}
                         />
                       ) : (

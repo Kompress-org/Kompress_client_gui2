@@ -475,11 +475,11 @@ pub async fn select_company(
     if response.details.is_none() {
         return Err("Company verification returned no details".into());
     }
-    if !response.preview_changed && response.id <= 0 {
+    if !response.preview_changed && (response.id <= 0 || response.version <= 0) {
         return Err("Company verification returned no saved record".into());
     }
     Ok(
-        serde_json::json!({ "id": response.id.to_string(), "details": response.details, "preview_changed": response.preview_changed }),
+        serde_json::json!({ "id": response.id.to_string(), "version": response.version.to_string(), "details": response.details, "preview_changed": response.preview_changed }),
     )
 }
 
@@ -551,6 +551,8 @@ pub async fn list_company_updates(
             "rowId": update.row_id.to_string(), "source": update.key.ok_or("Missing company identity")?.source,
             "outcome": update.outcome, "current": update.current.ok_or("Missing company details")?,
             "proposed": update.proposed, "changedFields": update.changed_fields, "proposal": proposal,
+            "acceptedVersion": update.proposal.as_ref().map(|p| p.accepted_version.to_string()),
+            "proposedVersion": update.proposal.as_ref().map(|p| p.proposed_version.to_string()),
         }));
     }
     Ok(serde_json::json!({ "updates": updates, "next": page.next_after_row_id.to_string() }))
@@ -560,6 +562,7 @@ pub async fn list_company_updates(
 pub struct RegistryApproval {
     proposal: String,
     expected_affected_profiles: Vec<String>,
+    keep_current: bool,
 }
 
 #[tauri::command]
@@ -575,6 +578,7 @@ pub async fn apply_company_updates(
         Ok(CompanyUpdateApproval {
             proposal: Some(serde_json::from_str(&approval.proposal).map_err(command_error)?),
             expected_affected_profiles: approval.expected_affected_profiles,
+            keep_current: approval.keep_current,
         })
     }).collect::<Result<Vec<_>, String>>()?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), ApplyCompanyUpdatesRequest {
