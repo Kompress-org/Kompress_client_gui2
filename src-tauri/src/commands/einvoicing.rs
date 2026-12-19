@@ -5,7 +5,7 @@ use tauri::State;
 
 use crate::{commands::command_error, state::AppState};
 use super::accounting::json_with_string_ids;
-use super::documents::{document_json, positive_id};
+use super::documents::positive_id;
 
 fn service(
     state: &State<'_, AppState>,
@@ -117,7 +117,7 @@ pub async fn einvoicing_send(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    document_json(service
+    json_with_string_ids(service
         .send_document(request)
         .await
         .map_err(command_error)?
@@ -132,11 +132,38 @@ pub async fn einvoicing_list_deliveries(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    document_json(service
+    json_with_string_ids(service
         .list_deliveries(request)
         .await
         .map_err(command_error)?
         .into_inner())
+}
+
+#[tauri::command]
+pub async fn einvoicing_archive_delivery(
+    state: State<'_, AppState>,
+    profile_name: String,
+    delivery_id: String,
+) -> Result<serde_json::Value, String> {
+    let payload = api::ArchiveDeliveryRequest { profile_name, delivery_id: positive_id(&delivery_id)? };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    json_with_string_ids(service.archive_delivery(request).await.map_err(command_error)?.into_inner())
+}
+
+#[tauri::command]
+pub async fn einvoicing_reconcile_delivery(
+    state: State<'_, AppState>,
+    mut payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let id = payload.get_mut("delivery_id").ok_or("Missing delivery ID")?;
+    *id = positive_id(id.as_str().ok_or("Expected a delivery ID string")?)?.into();
+    let payload: api::ReconcileDeliveryRequest = serde_json::from_value(payload).map_err(command_error)?;
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    json_with_string_ids(service.reconcile_delivery(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]
@@ -323,11 +350,15 @@ mod tests {
         let revision = send.document_revision.unwrap();
         assert_eq!(revision.document_id, i64::MAX);
         assert_eq!(revision.expected_version_number, 12);
-        let delivery = document_json(api::Delivery {
+        let delivery = json_with_string_ids(api::Delivery {
+            id: i64::MAX,
+            archive_id: Some(i64::MAX),
             document_revision: Some(revision),
             ..Default::default()
         }).unwrap();
         assert_eq!(delivery["document_revision"], wire["document_revision"]);
+        assert_eq!(delivery["id"], i64::MAX.to_string());
+        assert_eq!(delivery["archive_id"], i64::MAX.to_string());
         let mut bad = wire;
         bad["document_revision"]["document_id"] = serde_json::json!(9007199254740992_i64);
         assert!(invoice_request::<api::CheckDocumentRequest>(bad).is_err());

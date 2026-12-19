@@ -1,4 +1,6 @@
 import { invoke } from "@/shared/api/transport";
+import type { DeliveryResolution, DeliveryStatus } from "./delivery";
+export { DeliveryStatus } from "./delivery";
 import type { ReceivedDecision, ReceivedDetail, ReceivedDocument, ReceivedJournal, ReceivedTarget } from "./receivedInvoice";
 
 export type XmlMappingSummary = { name: string; table_name: string; root_element: string };
@@ -36,14 +38,15 @@ export type InvoiceTarget = {
   document_revision: { profile_name: string; document_id: string; expected_version_number: number };
 };
 export type Check = { xml: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean; review_sha256: string };
-/** As `DeliveryStatus` of einvoicing.proto. */
-export const DeliveryStatus = { Accepted: 1, Rejected: 2, Failed: 3, Unconfirmed: 4, Pending: 5 } as const;
 export type Delivery = {
-  id: string; channel: string; record_id: string; status: number; http_status: number; response: string;
+  id: string; channel: string; record_id: string; status: DeliveryStatus; http_status: number; response: string;
   document_sha256: string; created_at: string; provider_document_id: string;
   document_revision: InvoiceTarget["document_revision"] | null;
+  archive_requested: boolean; archive_id: string | null; retried: boolean; can_reconcile: boolean;
+  protocol: number; submission_origin: string; submission_key: string;
+  reconciliation: { previous_status: DeliveryStatus; evidence: string; decided_at: string; decided_by: string } | null;
 };
-export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: number | null };
+export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: string | null };
 export type Preset = { name: string; description: string; blueprint_json: string };
 export type Provider = { name: string; protocol: number; endpoint: string; documentation_url: string; description: string; test_credentials: Record<string, string>; test_participant_id: string };
 export type ChannelTest = { token_seconds: number; inbox_readable: boolean };
@@ -73,6 +76,13 @@ export const einvoicingApi = {
     invoke<Sent>("einvoicing_send", { payload: { ...target, resend: false, archive } }),
   einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
     invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
+  archiveDelivery: (profileName: string, deliveryId: string) =>
+    invoke<{ archive_id: string; already_archived: boolean }>("einvoicing_archive_delivery", { profileName, deliveryId }),
+  reconcileDelivery: (profile_name: string, delivery: Delivery, resolution: DeliveryResolution, evidence: string, provider_document_id: string) =>
+    invoke<Delivery>("einvoicing_reconcile_delivery", { payload: {
+      profile_name, delivery_id: delivery.id, document_sha256: delivery.document_sha256,
+      expected_status: delivery.status, resolution, evidence, provider_document_id,
+    } }),
   einvoicingPresets: () => invoke<{ presets: Preset[] }>("einvoicing_list_presets", { payload: {} }).then(r => r.presets),
   einvoicingProviders: () => invoke<{ providers: Provider[] }>("einvoicing_list_providers", { payload: {} }).then(r => r.providers),
   einvoicingTestChannel: (profile_name: string, channel: string) => invoke<ChannelTest>("einvoicing_test_channel", { payload: { profile_name, channel } }),

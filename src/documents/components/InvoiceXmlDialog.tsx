@@ -11,6 +11,7 @@ import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { currentInvoiceCheck, invoiceAvailability, invoiceTarget, issueReviewedInvoice, type InvoicePreview } from "@/documents/lib/invoiceXml";
 import { translate as tr, translateError } from "@/i18n";
 import { DeliveryStatus, Severity, einvoicingApi, type Channel, type Sent } from "@/modules/einvoicing/api";
+import { archivePending } from "@/modules/einvoicing/delivery";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { formatTemporal } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
@@ -20,10 +21,11 @@ function deliveryMessage({ check, delivery, archive_id }: Sent) {
   if (!delivery) return check?.already_sent ? tr("documents-xml-duplicate") : tr("einvoicing-blocked");
   if (delivery.status === DeliveryStatus.Accepted) {
     toast.success(archive_id ? tr("einvoicing-sent-archived", { id: String(archive_id) }) : tr("einvoicing-sent"));
+    if (archivePending(delivery)) toast.warning(tr("delivery-archive-pending"), { duration: Infinity });
     return "";
   }
   if (delivery.status === DeliveryStatus.Pending) return tr("einvoicing-pending");
-  return tr(delivery.status === DeliveryStatus.Unconfirmed ? "einvoicing-unconfirmed-sent" : "einvoicing-not-accepted",
+  return tr(delivery.status === DeliveryStatus.Rejected ? "einvoicing-not-accepted" : "einvoicing-unconfirmed-sent",
     { status: String(delivery.http_status), response: delivery.response });
 }
 
