@@ -114,6 +114,8 @@ export const recordsApi = {
     invoke<CompanySearch>("search_companies", { profileName, directory: directory ?? null, query }),
   listCompanyUpdates: (target: CompanyTarget, afterRowId: string) =>
     invoke<CompanyUpdatePage>("list_company_updates", { target, afterRowId }),
+  previewCompanyUpdate: (target: CompanyTarget, proposal: string, expectedAffectedProfiles: string[]) =>
+    invoke<OwnerMovePreview>("preview_company_update", { target, proposal, expectedAffectedProfiles }),
   applyCompanyUpdates: (target: CompanyTarget, approvals: CompanyApproval[]) =>
     invoke<CompanyResult[]>("apply_company_updates", { target, approvals }),
   selectCompany: (profileName: string, company: CompanySuggestion) =>

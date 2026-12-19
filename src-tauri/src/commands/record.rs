@@ -145,21 +145,25 @@ fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::
         .and_then(serde_json::Value::as_object_mut)
     {
         for link in links.values_mut() {
-            if let Some(id) = link.get("id").and_then(serde_json::Value::as_i64) {
-                link["id"] = serde_json::Value::String(id.to_string());
-            }
-            for key in ["saved", "newer"] {
-                if let Some(version) = link
-                    .get(key)
-                    .and_then(|item| item.get("version"))
-                    .and_then(serde_json::Value::as_i64)
-                {
-                    link[key]["version"] = serde_json::Value::String(version.to_string());
-                }
-            }
+            stringify_link_versions(link);
         }
     }
     Ok(value)
+}
+
+pub(super) fn stringify_link_versions(link: &mut serde_json::Value) {
+    if let Some(id) = link.get("id").and_then(serde_json::Value::as_i64) {
+        link["id"] = serde_json::Value::String(id.to_string());
+    }
+    for key in ["saved", "newer"] {
+        if let Some(version) = link
+            .get(key)
+            .and_then(|item| item.get("version"))
+            .and_then(serde_json::Value::as_i64)
+        {
+            link[key]["version"] = serde_json::Value::String(version.to_string());
+        }
+    }
 }
 
 fn take_link_selections(
@@ -696,7 +700,7 @@ struct OwnerDestination {
     revision: String,
 }
 
-fn move_preview_json(
+pub(super) fn move_preview_json(
     preview: common::proto::kompress::tables_data::OwnerMovePreview,
 ) -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({
