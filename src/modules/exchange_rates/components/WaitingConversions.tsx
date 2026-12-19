@@ -53,8 +53,8 @@ export function WaitingConversions({ profile, permissions, onOpen }: {
             </Button>
             <ul className="min-w-0 flex-1 basis-72 space-y-1">
               {amounts.map((row) => (
-                <li key={row.amount_column_name} className="flex flex-wrap justify-between gap-x-3">
-                  <span className="break-all">{row.amount_column_name} · {row.amount.amount} {row.amount.currency} → {row.target_currency} · {formatTemporal(row.date)}</span>
+                <li key={JSON.stringify([row.rate_column, row.amount_column_name])} className="flex flex-wrap justify-between gap-x-3">
+                  <span className="break-all">{row.rate_column} · {row.amount ? <>{row.amount_column_name} · {row.amount.amount} {row.amount.currency}</> : row.source_currency} → {row.target_currency}{row.date && <> · {formatTemporal(row.date)}</>}</span>
                   <span className={row.reason === WaitingReason.Ready ? "text-success-text" : "text-muted-foreground"}>
                     {tr(reasons[row.reason])}
                   </span>

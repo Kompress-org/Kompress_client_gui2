@@ -5,19 +5,20 @@ import { conversionGroupForField, conversionSourceTarget, normalizeConversionEvi
 import type { FieldDefinition } from "./state.ts";
 
 test("a shared control can show the populated member’s proof without redirecting the other amounts", () => {
-  const conversion = { column: "", date_column: "Day", target_currency: "EUR", rate_group: "Sale", inherit_owner_rate: false };
+  const conversion = { column: "", rate_column: "Sale" };
   const fields: FieldDefinition[] = [
     { dataKey: "Net", conversion },
     { dataKey: "Tax", conversion },
-    { dataKey: "Mode", generatedFrom: "Net", generatedRole: CompanionRole.RateMode },
+    { dataKey: "Mode", generatedFrom: "Sale", generatedRole: CompanionRole.RateMode },
     { dataKey: "Net proof", generatedFrom: "Net", generatedRole: CompanionRole.Conversion },
     { dataKey: "Tax proof", generatedFrom: "Tax", generatedRole: CompanionRole.Conversion },
+    { dataKey: "Sale", exchangeRate: { date_column: "Day", target_currency: "EUR", source_currency: "USD", source_currency_column: "", owner_rate_column: "" } },
     { dataKey: "Tax in EUR", generatedFrom: "Tax", generatedRole: CompanionRole.Converted },
   ].map((field) => ({ ...field, dataType: "text", originalDisplayName: field.dataKey, displayName: field.dataKey, isLink: false, isComputed: false }));
-  const values = ["", "8.00", "none", "", "9223372036854775807", "6.56"];
+  const values = ["", "8.00", "none", "", "9223372036854775807", "75", "6.56"];
   assert.deepEqual(conversionGroupForField(fields, 2, values), { amountKey: "Tax", proofKey: "Tax proof", convertedKey: "Tax in EUR" });
   assert.equal(conversionGroupForField(fields, 0, values)?.proofKey, "Net proof");
-  assert.equal(conversionGroupForField(fields, 5, values)?.proofKey, "Tax proof");
+  assert.equal(conversionGroupForField(fields, 6, values)?.proofKey, "Tax proof");
   const hiddenResult = fields.slice(0, -1);
   hiddenResult[1] = { ...hiddenResult[1], conversion: { ...conversion, column: "Local tax" } };
   assert.deepEqual(conversionGroupForField(hiddenResult, 2, values), { amountKey: "Tax", proofKey: "Tax proof", convertedKey: "Local tax" });

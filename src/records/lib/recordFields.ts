@@ -73,7 +73,7 @@ export function buildRecordFieldDefinitions(
     // server resolves its text to account_id, so treating it as one would leak
     // the internal ID and make the form depend on search access to ledger_accounts.
     const isAccountNumber = column.account_number === true;
-    const linkTargetTable: string | undefined = column.link_target ?? undefined;
+    const linkTargetTable: string | undefined = tableDetailColumn?.exchange_rate ? undefined : column.link_target ?? undefined;
     const isLink = !!linkTargetTable;
     const linkTargetDetail = linkTargetTable
       ? (profileDetails?.tables ?? []).find((table: any) => table.name === linkTargetTable)
@@ -86,7 +86,7 @@ export function buildRecordFieldDefinitions(
     // the value is server-owned. Only the explicit read_only signal and
     // computed scripts make a record field non-editable.
     const linkedValue = projections.get(column.name);
-    const isComputed = !!(column.read_only ?? column.readOnly ?? behavior?.read_only ?? behavior?.readOnly) || (!!linkedValue && !linkedValue.overridable) || isComputedScript;
+    const isComputed = !!tableDetailColumn?.exchange_rate || !!(column.read_only ?? column.readOnly ?? behavior?.read_only ?? behavior?.readOnly) || (!!linkedValue && !linkedValue.overridable) || isComputedScript;
     definitions.push({
       ...(logicalType === "company_source" && generatedFrom ? { companySource: {
         linkColumn: generatedFrom,
@@ -119,13 +119,15 @@ export function buildRecordFieldDefinitions(
   for (const definition of definitions) {
     if (definition.childReference) continue;
     const declaration = detailColumns.get(definition.dataKey);
-    const basis = declaration?.conversion?.inherit_owner_rate ? tableDetail.owner_link_column : declaration?.conversion?.date_column;
+    const rate = declaration?.exchange_rate ?? detailColumns.get(declaration?.conversion?.rate_column)?.exchange_rate;
+    if (declaration?.exchange_rate) definition.exchangeRate = declaration.exchange_rate;
+    const basis = rate?.owner_rate_column ? tableDetail.owner_link_column : rate?.date_column;
     if (declaration?.conversion && definition.generatedFrom !== "accounting") definition.conversion = declaration.conversion;
-    if (definition.generatedFrom && detailColumns.get(definition.generatedFrom)?.conversion?.inherit_owner_rate
+    if (definition.generatedFrom && detailColumns.get(definition.generatedFrom)?.exchange_rate?.owner_rate_column
       && (definition.generatedRole === CompanionRole.RateMode || definition.generatedRole === CompanionRole.Rate
         || definition.generatedRole === CompanionRole.RateDate)) definition.isComputed = true;
     const amountColumn = columns.find((column: any) => column.name === definition.dataKey);
-    const currencyColumn = amountColumn?.currency_column;
+    const currencyColumn = rate?.source_currency_column || amountColumn?.currency_column;
     if (definition.conversion) {
       if (currencyColumn) definition.conversionCurrency = { kind: "column", name: currencyColumn };
       else if (amountColumn?.currency) definition.conversionCurrency = { kind: "fixed", code: amountColumn.currency };

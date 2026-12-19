@@ -232,17 +232,21 @@ test("unchanged instants are inherited but a newly entered local time is submitt
 });
 
 function rateDraft(mode: string, inherited = false) {
-  const generatedFrom = "Net";
-  const conversion = { date_column: "Day", target_currency: "EUR", column: "", rate_group: "Sale", inherit_owner_rate: inherited };
+  const generatedFrom = "Sale";
+  const conversion = { column: "", rate_column: "Sale" };
   return makeForm([
     field({ dataKey: "Net", conversion }),
     field({ dataKey: "Tax", conversion }),
     field({ dataKey: "Choice", generatedFrom, generatedRole: Role.RateMode, dataType: "exchange_rate_mode" }),
     field({ dataKey: "Publication", generatedFrom, generatedRole: Role.RateDate }),
     field({ dataKey: "Quote", generatedFrom, generatedRole: Role.Rate, isLink: true }),
-    field({ dataKey: "EUR", generatedFrom, generatedRole: Role.Converted }),
+    field({ dataKey: "EUR", generatedFrom: "Net", generatedRole: Role.Converted }),
     field({ dataKey: "Proof", generatedFrom: "Tax", generatedRole: Role.Conversion, isLink: true }),
-  ], ["10.00", "2.00", mode, "2026-12-11", "9007199254740993", "8.00", "9223372036854775807"]);
+    field({ dataKey: "Sale", isComputed: true, exchangeRate: {
+      date_column: inherited ? "" : "Day", target_currency: "EUR", source_currency: "USD", source_currency_column: "",
+      owner_rate_column: inherited ? "Invoice" : "",
+    } }),
+  ], ["10.00", "2.00", mode, "2026-12-11", "9007199254740993", "8.00", "9223372036854775807", "99"]);
 }
 
 test("rate review copies only active selector inputs and drops outputs from the draft and the wire", () => {
@@ -251,7 +255,7 @@ test("rate review copies only active selector inputs and drops outputs from the 
     const draft = duplicateRecordForm(source);
     const dated = mode === "date" || mode === "date_and_rate";
     const custom = mode === "rate" || mode === "date_and_rate";
-    assert.deepEqual(draft.values, ["10.00", "2.00", mode, dated ? "2026-12-11" : "", custom ? "9007199254740993" : "", "", ""]);
+    assert.deepEqual(draft.values, ["10.00", "2.00", mode, dated ? "2026-12-11" : "", custom ? "9007199254740993" : "", "", "", ""]);
     const payload = Object.fromEntries(source.fields.map(({ dataKey }, i) => [dataKey, source.values[i]]));
     assert.deepEqual(duplicateInputs(draft, payload), {
       Net: "10.00", Tax: "2.00", Choice: mode,
@@ -272,7 +276,7 @@ test("rate review keeps inherited selectors and proof out of locked duplicate fi
   const lockedValues = { Choice: "rate", Quote: "42", Proof: "84", EUR: "8.00" };
   source.activeFilter = { freeQuery: "", lockedValues };
   const draft = duplicateRecordForm(source);
-  assert.deepEqual(draft.values, ["10.00", "2.00", "none", "", "", "", ""]);
+  assert.deepEqual(draft.values, ["10.00", "2.00", "none", "", "", "", "", ""]);
   assert.deepEqual(duplicateInputs(draft, lockedValues), {});
 });
 

@@ -154,12 +154,12 @@ test("review guards the effective owner while preserving automatic, reset and ma
 test("a rate refresh and an owner reset share a guard without replacing a manual copy", async () => {
   const data = { Card: { mode: "reset" }, Cost: { mode: "manual", value: "30" } };
   const moves = await planOwnerMoves("Receipts", fields, [{
-    ...input, data, effectiveLinks: { Card: destination }, refreshRateColumns: ["Net"],
+    ...input, data, effectiveLinks: { Card: destination }, refreshRateColumns: ["Invoice"],
   }], read());
   assert.equal(moves.length, 1);
   assert.equal(moves[0].reviewRates, true);
   assert.deepEqual(reviewedMoveData(data, moves, "1"), data);
-  const guard = { owner: { id: destination, revision: "20" }, refreshRateColumns: ["Net"] };
+  const guard = { owner: { id: destination, revision: "20" }, refreshRateColumns: ["Invoice"] };
   assert.deepEqual(moveGuard(moves[0]), { ...guard, previewToken: null });
   assert.deepEqual(moveGuard(moves[0], "confirmed"), { ...guard, previewToken: "confirmed" });
 });

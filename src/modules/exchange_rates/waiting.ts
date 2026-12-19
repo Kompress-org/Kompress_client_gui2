@@ -9,7 +9,9 @@ export type WaitingConversion = {
   table_name: string;
   record_id: string;
   amount_column_name: string;
-  amount: Money;
+  amount: Money | null;
+  rate_column: string;
+  source_currency: string;
   target_currency: string;
   date: string;
   reason: WaitingReason;

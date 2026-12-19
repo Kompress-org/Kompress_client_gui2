@@ -73,7 +73,7 @@ test("rate review permits a proof-only restore on the record or a selected child
     custom_rate_record_id: null, custom_rate_version: null, custom_rate_row_revision: null,
   };
   const conversions = [{
-    table_name: "Items", id: preview.items[0].id, amount_column: "Net", rate_group: "Sale",
+    table_name: "Items", id: preview.items[0].id, amount_column: "Net", rate_column: "Sale", before_rate: null, after_rate: null, before_waiting: false,
     before: rate, after: { ...rate, evidence_id: "9223372036854775806", official_observation_id: "9007199254740992" }, waiting: false,
   }];
   const root = { ...preview, items: [], conversions };
@@ -91,7 +91,7 @@ test("rate review blocks a hidden conversion under a skipped recreation branch",
   const tree: RestorePreview = { ...preview, items: [
     { ...saved, changes: [], decisionKey: "line", choices: ["keep", "recreate"], issue: "missing", selected: "keep" },
     { ...saved, changes: [], table: "Taxes", originalOwner: saved.id, recreateParentIndex: 0, conversions: [{
-      table_name: "Taxes", id: saved.id, amount_column: "Tax", rate_group: "Sale", before: null, after: null, waiting: true,
+      table_name: "Taxes", id: saved.id, amount_column: "Tax", rate_column: "Sale", before_rate: null, after_rate: null, before_waiting: false, before: null, after: null, waiting: true,
     }] },
   ] };
   assert.equal(restoreBranches(tree.items), null);

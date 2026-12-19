@@ -1,4 +1,4 @@
-import type { ColumnInfo, ConversionDefinition } from "../../tables/api";
+import type { ColumnInfo, ConversionDefinition, ExchangeRateDefinition } from "../../tables/api";
 import type { MoneyCurrency } from "../../records/lib/interactionColumns";
 
 export const CompanionRole = { Unspecified: 0, Source: 1, Extension: 2, Type: 3, Country: 4, CallingCode: 5,
@@ -31,6 +31,7 @@ type ConversionField = {
   generatedFrom?: string;
   generatedRole?: CompanionRole;
   conversion?: ConversionDefinition;
+  exchangeRate?: ExchangeRateDefinition;
   conversionCurrency?: MoneyCurrency;
   conversionInputs?: string[];
   isComputed?: boolean;
@@ -43,27 +44,27 @@ export function isRateSelector(field: ConversionField) {
   return field.generatedRole === CompanionRole.RateMode || field.generatedRole === CompanionRole.RateDate || field.generatedRole === CompanionRole.Rate;
 }
 
-/** Presentation order and aliases can change independently of the physical selector owner. */
+/** Rates are independent of their amounts and may have no local consumers. */
 export function recordRates<T extends ConversionField>(fields: readonly T[]) {
-  const amounts = fields.filter((field) => field.conversion);
-  return fields.filter((field) => field.generatedRole === CompanionRole.RateMode).flatMap((mode) => {
-    const first = amounts.find((field) => field.dataKey === mode.generatedFrom);
-    if (!first?.conversion) return [];
-    const rate = first.conversion;
-    const members = rate.rate_group ? amounts.filter((field) => field.conversion?.rate_group === rate.rate_group) : [first];
-    const controls = fields.filter((field) => field.generatedFrom === first.dataKey && isRateSelector(field));
-    const proofs = fields.filter((field) => field.generatedRole === CompanionRole.Conversion
-      && members.some((member) => member.dataKey === field.generatedFrom));
-    return [{ first, members, controls, proofs, mode, rate }];
+  return fields.flatMap((selection) => {
+    const rate = selection.exchangeRate;
+    if (!rate) return [];
+    const members = fields.filter(field => field.conversion?.rate_column === selection.dataKey);
+    const controls = fields.filter(field => field.generatedFrom === selection.dataKey && isRateSelector(field));
+    const mode = controls.find(field => field.generatedRole === CompanionRole.RateMode);
+    const proofs = fields.filter(field => field.generatedRole === CompanionRole.Conversion
+      && members.some(member => member.dataKey === field.generatedFrom));
+    return [{ selection, members, controls, proofs, mode, rate }];
   });
 }
 
-export function waitingForRate(fields: readonly ConversionField[], amount: ConversionField, saved: (key: string) => string) {
-  if (!amount.conversion || !saved(amount.dataKey)) return false;
-  const source = amount.conversionCurrency;
-  const currency = source?.kind === "column" ? saved(source.name) : source?.code;
-  if (!currency || currency === amount.conversion.target_currency) return false;
-  const proof = fields.find((field) => field.generatedFrom === amount.dataKey && field.generatedRole === CompanionRole.Conversion);
+export function waitingForRate(fields: readonly ConversionField[], field: ConversionField, saved: (key: string) => string) {
+  const rate = field.exchangeRate ?? fields.find(f => f.dataKey === field.conversion?.rate_column)?.exchangeRate;
+  if (!rate || (!field.exchangeRate && !saved(field.dataKey))) return false;
+  const currency = rate.source_currency || saved(rate.source_currency_column);
+  if (!currency || currency === rate.target_currency) return false;
+  if (field.exchangeRate) return !saved(field.dataKey);
+  const proof = fields.find(f => f.generatedFrom === field.dataKey && f.generatedRole === CompanionRole.Conversion);
   return !!proof && !saved(proof.dataKey);
 }
 
@@ -76,7 +77,7 @@ export function needsRateReview(fields: readonly ConversionField[], baseline: Re
       const source = fields.find((amount) => amount.dataKey === field.generatedFrom);
       return source?.generatedFrom !== "accounting" && (changed(field.dataKey) || scripted(field));
     }
-    return !!field.conversion && (changed(field.dataKey) || field.isComputed || scripted(field)
+    return !!(field.conversion || field.exchangeRate) && ((!!field.conversion && (changed(field.dataKey) || field.isComputed || scripted(field)))
       || field.conversionInputs?.some((key) => changed(key)
         || fields.some((input) => input.dataKey === key && (scripted(input) || (input.isComputed && !input.sourceCurrency))))
       || waitingForRate(fields, field, (key) => baseline[key]));
@@ -85,8 +86,8 @@ export function needsRateReview(fields: readonly ConversionField[], baseline: Re
 
 /** Only explicitly selected dates and active custom links are editable inputs. */
 export function derivedRateValue(fields: readonly ConversionField[], field: ConversionField, value: (key: string) => string): boolean {
-  if (field.generatedRole === CompanionRole.Converted || field.generatedRole === CompanionRole.Conversion) return true;
-  if (isRateSelector(field) && fields.some((source) => source.dataKey === field.generatedFrom && source.conversion?.inherit_owner_rate)) return true;
+  if (field.exchangeRate || field.generatedRole === CompanionRole.Converted || field.generatedRole === CompanionRole.Conversion) return true;
+  if (isRateSelector(field) && fields.some((source) => source.dataKey === field.generatedFrom && source.exchangeRate?.owner_rate_column)) return true;
   if (field.generatedRole !== CompanionRole.RateDate && field.generatedRole !== CompanionRole.Rate) return false;
   const mode = fields.find((candidate) => candidate.generatedRole === CompanionRole.RateMode && candidate.generatedFrom === field.generatedFrom);
   const selected = mode ? value(mode.dataKey) : "none";

@@ -94,7 +94,7 @@ function UsageDialog({ profile, rateId, onClose, onReload, onOpened, onSaved }: 
     </DialogHeader>
     {data && <div className="space-y-1 text-sm" aria-live="polite">
       <p className="font-medium">{tr(data.has_more ? "fx-usage-loaded" : "fx-usage-counts", {
-        records: records.length, amounts: records.reduce((sum, row) => sum + row.amounts.length, 0),
+        records: records.length, amounts: records.reduce((sum, row) => sum + row.amounts.filter(amount => amount.amount_column).length, 0),
       })}</p>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
         {Object.values(UsageState).map(state => <span key={state}>
@@ -132,9 +132,9 @@ function UsageDialog({ profile, rateId, onClose, onReload, onOpened, onSaved }: 
               {draft && <span className="text-warning-text">{tr("record-buffer-unsaved")}</span>}
             </div>
             <ul className="space-y-1">
-              {row.amounts.map(amount => <li key={amount.amount_column} className="flex flex-wrap justify-between gap-x-2">
-                <span>{amount.amount_column}
-                  {amount.rate_group && <span className="text-muted-foreground"> · {amount.rate_group}</span>}
+              {row.amounts.map(amount => <li key={JSON.stringify([amount.rate_column, amount.amount_column])} className="flex flex-wrap justify-between gap-x-2">
+                <span>{amount.amount_column || amount.rate_column}
+                  {amount.amount_column && amount.rate_column && <span className="text-muted-foreground"> · {amount.rate_column}</span>}
                   {amount.inherit_owner_rate && <> · {tr("fx-usage-inherited")}</>}
                   {!amount.inherit_owner_rate && !amount.refreshable && row.state === UsageState.Editable
                     && <> · {tr("record-state-read-only")}</>}

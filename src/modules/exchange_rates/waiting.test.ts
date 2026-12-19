@@ -6,7 +6,7 @@ import { waitingRecords, WaitingReason, type WaitingConversion } from "./waiting
 test("the pending list keeps amounts together per record and requires both read and update", () => {
   const sale: WaitingConversion = {
     table_name: "Sales", record_id: "9223372036854775807", amount_column_name: "Net", amount: { amount: "12.00", currency: "USD" },
-    target_currency: "EUR", date: "2026-12-11", reason: WaitingReason.Publication,
+    source_currency: "USD", rate_column: "Sale", target_currency: "EUR", date: "2026-12-11", reason: WaitingReason.Publication,
   };
   const rows = [sale, { ...sale, table_name: "Other" }, { ...sale, amount_column_name: "Tax", reason: WaitingReason.Ready }];
   const read = { object: "data:Books/*", action: "read" };
@@ -22,13 +22,16 @@ test("the pending list keeps amounts together per record and requires both read 
 test("saving a waiting foreign amount requests review even when the user has not edited it", () => {
   const amount = {
     dataKey: "Net", conversionCurrency: { kind: "column", name: "Currency" } as const,
-    conversion: { column: "Net", date_column: "Day", target_currency: "EUR", rate_group: "Sale", inherit_owner_rate: false },
+    conversion: { column: "Net", rate_column: "Sale" },
   };
-  const fields = [amount, { generatedFrom: "Net", generatedRole: CompanionRole.Conversion, dataKey: "Proof" }];
-  const saved = { Net: "12.00", Currency: "USD", Proof: "" };
+  const selection = { dataKey: "Sale", exchangeRate: {
+    source_currency: "", source_currency_column: "Currency", date_column: "Day", target_currency: "EUR", owner_rate_column: "",
+  } };
+  const fields = [selection, amount, { generatedFrom: "Net", generatedRole: CompanionRole.Conversion, dataKey: "Proof" }];
+  const saved = { Sale: "5", Net: "12.00", Currency: "USD", Proof: "" };
   assert.equal(needsRateReview(fields, saved, {}), true);
   assert.equal(needsRateReview(fields, { ...saved, Proof: "3" }, {}), false);
   assert.equal(needsRateReview(fields, { ...saved, Currency: "EUR" }, {}), false);
   assert.equal(needsRateReview(fields, { ...saved, Net: "" }, {}), false);
-  assert.equal(waitingForRate(fields, { ...amount, conversionCurrency: { kind: "fixed", code: "USD" } }, (key) => key === "Net" ? "12.00" : ""), true);
+  assert.equal(waitingForRate(fields, amount, (key) => key === "Net" ? "12.00" : key === "Currency" ? "USD" : ""), true);
 });

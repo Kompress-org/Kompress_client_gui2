@@ -178,23 +178,24 @@ export function RecordInspectorPanel({
           />
         </div>
       )}
-      {recordRates(form.fields).map(({ first, members, mode, rate, proofs }) => {
-        const selected = form.values[form.fields.findIndex((field) => field.dataKey === mode.dataKey)];
+      {recordRates(form.fields).map(({ selection, members, mode, rate }) => {
+        const selected = mode && form.values[form.fields.indexOf(mode)];
         const saved = (key: string) => form.baselineValues[form.fields.findIndex((f) => f.dataKey === key)] ?? "";
-        const amount = proofs.find((field) => saved(field.dataKey))?.generatedFrom;
-        const waiting = form.id && members.some((member) => waitingForRate(form.fields, member, saved));
-        return <section key={first.dataKey} className="space-y-1 rounded-md border p-3 text-sm [overflow-wrap:anywhere]">
+        const accepted = saved(selection.dataKey);
+        const waiting = form.id && waitingForRate(form.fields, selection, saved);
+        return <section key={selection.dataKey} className="space-y-1 rounded-md border p-3 text-sm [overflow-wrap:anywhere]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-medium">{rate.inherit_owner_rate ? tr("builder-rate-owner", { name: rate.rate_group }) : rate.rate_group || first.originalDisplayName}</h3>
+            <h3 className="font-medium">{selection.originalDisplayName}</h3>
             <Badge variant="outline">{rate.target_currency}</Badge>
           </div>
-          {!rate.inherit_owner_rate && selected && <p>{rateModeLabel(selected)}</p>}
-          <p className="text-muted-foreground">{members.map((field) => field.dataKey).join(", ")}</p>
-          {waiting && <p className="text-warning-text">{tr(rate.inherit_owner_rate ? "fx-wait-owner" : "fx-rate-waiting")}</p>}
-          {form.id && editing && !viewingSavedVersion && !rate.inherit_owner_rate && (amount || waiting) && (
+          {!rate.owner_rate_column && selected && <p>{rateModeLabel(selected)}</p>}
+          {rate.owner_rate_column && <p>{tr("builder-rate-owner", { name: rate.owner_rate_column })}</p>}
+          {members.length > 0 && <p className="text-muted-foreground">{members.map((field) => field.dataKey).join(", ")}</p>}
+          {waiting && <p className="text-warning-text">{tr(rate.owner_rate_column ? "fx-wait-owner" : "fx-rate-waiting")}</p>}
+          {form.id && editing && !viewingSavedVersion && !rate.owner_rate_column && (accepted || waiting) && (
             <Button type="button" size="sm" variant="outline" disabled={busy || gridDirty || !!mutationGuard || !recordAccess.canUpdate}
-              onClick={() => void onConversionSave(null, amount ? [amount] : undefined)}>
-              {tr(amount ? "fx-refresh-review" : "fx-review-title")}
+              onClick={() => void onConversionSave(null, [selection.dataKey])}>
+              {tr(accepted ? "fx-refresh-review" : "fx-review-title")}
             </Button>
           )}
         </section>;

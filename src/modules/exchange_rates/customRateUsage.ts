@@ -10,7 +10,7 @@ export type UsageState = typeof UsageState[keyof typeof UsageState];
 
 export type CustomRateUsageAmount = {
   amount_column: string;
-  rate_group: string;
+  rate_column: string;
   custom_rate_version: string;
   inherit_owner_rate: boolean;
   refreshable: boolean;
@@ -55,7 +55,7 @@ export function appendUsagePage(previous: CustomRateUsage | undefined, page: Cus
     const key = usageKey(row);
     if (seen.has(key) || !row.table_name.trim() || normalizeRecordId(row.record_id) !== row.record_id
       || normalizeRecordId(row.row_revision) !== row.row_revision || !Object.values(UsageState).includes(row.state)
-      || !row.amounts.length || row.amounts.some(amount => !amount.amount_column.trim()
+      || !row.amounts.length || row.amounts.some(amount => (!amount.rate_column.trim() && (!amount.amount_column.trim() || amount.refreshable))
         || normalizeRecordId(amount.custom_rate_version) !== amount.custom_rate_version)) throw staleUsage();
     seen.add(key);
   }
@@ -79,15 +79,9 @@ export function usageRecords(profile: string, data: CustomRateUsage) {
 
 export type UsageRecord = ReturnType<typeof usageRecords>[number];
 
-/** Shared selectors take one public amount alias. Unnamed selectors stay independent. */
+/** Each rate refreshes once, even when several amounts have accepted it. */
 export function refreshRequest(row: UsageRecord): OwnerMoveRequest {
-  const groups = new Set<string>();
-  const refreshRateColumns: string[] = [];
-  for (const amount of row.refresh) {
-    if (amount.rate_group && groups.has(amount.rate_group)) continue;
-    groups.add(amount.rate_group);
-    refreshRateColumns.push(amount.amount_column);
-  }
+  const refreshRateColumns = [...new Set(row.refresh.map(item => item.rate_column))];
   if (!refreshRateColumns.length) throw staleUsage();
   return { owner: null, refreshRateColumns, previewToken: null };
 }
@@ -106,10 +100,12 @@ export function approvedRefresh(row: UsageRecord, rateId: string, version: strin
   if (!preview.preview_token || !row.refresh.length || preview.ledgers.some(ledger => ledger.blocked_columns.length)) return null;
   for (const amount of row.refresh) {
     const change = preview.conversions.find(item => item.table_name === row.table_name && item.id === row.record_id
-      && item.amount_column === amount.amount_column && item.rate_group === amount.rate_group);
-    if (!change || change.waiting || change.before?.custom_rate_record_id !== rateId
-      || change.before.custom_rate_version !== amount.custom_rate_version
-      || change.after?.custom_rate_record_id !== rateId || change.after.custom_rate_version !== version) return null;
+      && item.amount_column === amount.amount_column && item.rate_column === amount.rate_column);
+    if (!change || change.waiting || change.before_waiting) return null;
+    const before = amount.amount_column ? change.before : change.before_rate;
+    const after = amount.amount_column ? change.after : change.after_rate;
+    if (before?.custom_rate_record_id !== rateId || before.custom_rate_version !== amount.custom_rate_version
+      || after?.custom_rate_record_id !== rateId || after.custom_rate_version !== version) return null;
   }
   return { ...refreshRequest(row), previewToken: preview.preview_token };
 }

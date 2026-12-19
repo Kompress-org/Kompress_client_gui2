@@ -87,16 +87,20 @@ test("structure roles preserve aliased conversion relationships and logical mode
     { name: "Day", field_type: "date", data_type: "DATE" },
     { name: "Evidence", field_type: "link(conversions)", link_target: "conversions", data_type: "BIGINT",
       generated_from: "Amount", generated_role: CompanionRole.Conversion, read_only: true },
+    { name: "Invoice", field_type: "link(rate_evidence)", link_target: "rate_evidence", data_type: "BIGINT" },
     { name: "Choice", field_type: "exchange_rate_mode", data_type: "TEXT",
-      generated_from: "Amount", generated_role: CompanionRole.RateMode },
+      generated_from: "Invoice", generated_role: CompanionRole.RateMode },
   ], { tables: [{ name: "orders", columns: [{ name: "Amount", field_type: "money",
-    conversion: { column: "", date_column: "Day", target_currency: "EUR", rate_group: "", inherit_owner_rate: false } }] }] }, "orders");
+    conversion: { column: "", rate_column: "Invoice" } }, { name: "Invoice", exchange_rate: {
+      date_column: "Day", target_currency: "EUR", source_currency_column: "Currency", source_currency: "", owner_rate_column: "",
+    } }] }] }, "orders");
   const choice = fields.find((field) => field.dataKey === "Choice")!;
   assert.equal(choice.dataType, "exchange_rate_mode");
   assert.equal(choice.generatedRole, CompanionRole.RateMode);
-  assert.equal(choice.generatedFrom, "Amount");
+  assert.equal(choice.generatedFrom, "Invoice");
+  assert.equal(fields.find(field => field.dataKey === "Invoice")?.isLink, false);
   const read = (key: string) => key === "Evidence" ? "42" : "";
-  for (const field of fields) assert.equal(conversionInputLocked(fields, field, read), field.dataKey === "Evidence");
+  for (const field of fields) assert.equal(conversionInputLocked(fields, field, read), ["Invoice", "Evidence"].includes(field.dataKey));
 });
 
 test("hasUnsavedChangesBeyondFilterLock ignores auto-filled locked parent FK on a new row", () => {

@@ -18,7 +18,7 @@ const permissions = [
   { object: "data:Books/Invoices", action: "update" },
 ];
 const net: CustomRateUsageAmount = {
-  amount_column: "Net", rate_group: "Sale", custom_rate_version: "9007199254740992",
+  amount_column: "Net", rate_column: "Sale", custom_rate_version: "9007199254740992",
   inherit_owner_rate: false, refreshable: true,
 };
 const invoice: CustomRateUsageRow = {
@@ -62,17 +62,17 @@ test("paging preserves server-authorized child rows even when the login lists on
 
 test("only outdated, local, server-refreshable amounts are selected, with one public alias per shared rate", () => {
   const amounts = [
-    ...invoice.amounts, { ...net, amount_column: "Duty", rate_group: "" },
-    { ...net, amount_column: "Fees", rate_group: "" },
-    { ...net, amount_column: "Owner", inherit_owner_rate: true, rate_group: "Parent" },
-    { ...net, amount_column: "Posting", rate_group: "", refreshable: false },
-    { ...net, amount_column: "Current", rate_group: "", custom_rate_version: version },
+    ...invoice.amounts, { ...net, amount_column: "Duty", rate_column: "Duty FX" },
+    { ...net, amount_column: "Fees", rate_column: "Fee FX" },
+    { ...net, amount_column: "Owner", inherit_owner_rate: true, rate_column: "Parent" },
+    { ...net, amount_column: "Posting", rate_column: "", refreshable: false },
+    { ...net, amount_column: "Current", rate_column: "Current FX", custom_rate_version: version },
   ];
   const rows = Object.values(UsageState).map(state => ({ ...invoice, record_id: String(state), amounts, state }));
   const [editable, ...restricted] = usageRecords(profile, { ...page, rows });
   assert.deepEqual(editable.refresh.map(amount => amount.amount_column), ["Net", "Tax", "Duty", "Fees"]);
   assert.deepEqual(refreshRequest(editable), {
-    owner: null, refreshRateColumns: ["Net", "Duty", "Fees"], previewToken: null,
+    owner: null, refreshRateColumns: ["Sale", "Duty FX", "Fee FX"], previewToken: null,
   });
   for (const row of restricted) {
     assert.equal(row.refresh.length, 0);
@@ -94,20 +94,20 @@ const preview: OwnerMovePreview = {
   ledgers: [{ table_name: "Accounts", id: "5", blocked_columns: [], changes: [] }],
   conversions: invoice.amounts.map(amount => ({
     table_name: invoice.table_name, id: invoice.record_id, amount_column: amount.amount_column,
-    rate_group: amount.rate_group, before: quote(amount.custom_rate_version), after: quote(version), waiting: false,
+    rate_column: amount.rate_column, before_rate: null, after_rate: null, before_waiting: false, before: quote(amount.custom_rate_version), after: quote(version), waiting: false,
   })),
 };
 
 test("confirmation requires the reviewed token, all matching before and after proofs, and unblocked balances", () => {
   const [row] = usageRecords(profile, page);
   const confirm = (changes: Partial<OwnerMovePreview>) => approvedRefresh(row, rateId, version, { ...preview, ...changes });
-  assert.deepEqual(confirm({}), { owner: null, refreshRateColumns: ["Net"], previewToken: "proof" });
+  assert.deepEqual(confirm({}), { owner: null, refreshRateColumns: ["Sale"], previewToken: "proof" });
   assert.equal(confirm({ preview_token: "" }), null);
   assert.equal(confirm({ ledgers: [{ ...preview.ledgers[0], blocked_columns: ["Balance"] }] }), null);
   const [first, second] = preview.conversions;
   assert.equal(confirm({ conversions: [first] }), null);
   for (const wrong of [
-    { waiting: true }, { id: "1" }, { table_name: "Child" }, { rate_group: "Other" }, { after: null },
+    { waiting: true }, { id: "1" }, { table_name: "Child" }, { rate_column: "Other" }, { after: null },
     { before: quote(version) }, { before: { ...quote(net.custom_rate_version), custom_rate_record_id: "5" } },
     { after: quote("9007199254740994") }, { after: { ...quote(version), custom_rate_record_id: "7" } },
   ]) assert.equal(confirm({ conversions: [first, { ...second, ...wrong }] }), null);
@@ -133,4 +133,22 @@ test("do not combine different generations, repeated records, unknown states or 
   for (const invalid of [{ state: 0 as UsageState }, { row_revision: "0" }, { record_id: "9223372036854775808" }]) {
     assert.throws(() => appendUsagePage(undefined, { ...page, rows: [{ ...invoice, ...invalid }] }));
   }
+});
+
+test("a header with no amount refreshes by rate and binds both quote generations", () => {
+  const header = { ...invoice, amounts: [{ ...net, amount_column: "" }] };
+  const [row] = usageRecords(profile, appendUsagePage(undefined, { ...page, rows: [header] }));
+  const accepted = {
+    original_currency: "USD", target_currency: "EUR", source_units: "1.20", target_units: "1",
+    source_id: "custom", rate_date: "2026-11-30", conversion_basis_date: "2026-12-01",
+    custom_rate_record_id: rateId, custom_rate_version: net.custom_rate_version,
+    custom_rate_table_definition_id: "124", official_observation_id: null,
+  };
+  const change = {
+    ...preview.conversions[0], amount_column: "", before: null, after: null,
+    before_rate: accepted, after_rate: { ...accepted, custom_rate_version: version },
+  };
+  const review = { ...preview, conversions: [change] };
+  assert.deepEqual(approvedRefresh(row, rateId, version, review)?.refreshRateColumns, ["Sale"]);
+  assert.equal(approvedRefresh(row, rateId, version, { ...review, conversions: [{ ...change, after_rate: null }] }), null);
 });

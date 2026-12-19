@@ -41,15 +41,7 @@ pub(super) fn conversion_changes_json(changes: &[ConversionChange]) -> Result<Ve
         for evidence in change.before.iter().chain(&change.after) {
             MoneyRounding::try_from(evidence.rounding_method).map_err(crate::commands::command_error)?;
         }
-        Ok(serde_json::json!({
-            "table_name": change.table_name,
-            "id": change.id.to_string(),
-            "amount_column": change.amount_column,
-            "rate_group": change.rate_group,
-            "before": conversion_response_json(&change.before)?,
-            "after": conversion_response_json(&change.after)?,
-            "waiting": change.waiting,
-        }))
+        conversion_response_json(change)
     }).collect()
 }
 
@@ -116,7 +108,8 @@ fn custom_rate_usage_json(
             || row.row_revision <= 0
             || row.amounts.is_empty()
             || row.amounts.iter().any(|amount| {
-                amount.amount_column.trim().is_empty() || amount.custom_rate_version <= 0
+                (amount.rate_column.trim().is_empty() && (amount.amount_column.trim().is_empty() || amount.refreshable))
+                    || amount.custom_rate_version <= 0
             })
         {
             return Err("Invalid custom rate usage row".into());
@@ -160,7 +153,7 @@ mod conversion_tests {
                 state: CustomRateUsageState::Editable as i32,
                 amounts: vec![CustomRateUsageAmount {
                     amount_column: "Net".into(),
-                    rate_group: "Totals".into(),
+                    rate_column: "Totals".into(),
                     custom_rate_version: i64::MAX - 1,
                     inherit_owner_rate: false,
                     refreshable: true,
@@ -348,7 +341,8 @@ pub async fn list_waiting_conversions(
     for row in &resp.rows {
         if WaitingReason::try_from(row.reason).map_err(crate::commands::command_error)?
             == WaitingReason::Unspecified
-            || row.amount.is_none() || row.record_id <= 0
+            || row.amount.is_none() != row.amount_column_name.is_empty()
+            || row.rate_column.trim().is_empty() || row.source_currency.is_empty() || row.record_id <= 0
         {
             return Err("Invalid waiting conversion".into());
         }
