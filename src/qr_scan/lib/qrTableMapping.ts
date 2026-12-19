@@ -1,6 +1,7 @@
 // Maps parsed QR fields to a target table's writable columns and builds the
 // record payload for `recordsApi.createRecord`.
 
+import type { ValueWrite } from "../../records/lib/computedScripts.ts";
 import type { ColumnInfo } from "../../tables/api.ts";
 import type { ParsedQrData, ParsedQrField } from "./qrPayloadParser.ts";
 
@@ -161,7 +162,16 @@ export function suggestQrColumnMappings(
   return mapping;
 }
 
-/** Builds the `data` object for `recordsApi.createRecord(profile, table, data)`. */
+/** A scan supplies explicit inputs for mapped fields. Leave unmapped fields to the server. */
+export function qrRecordWrites(values: Record<string, string>, writable: readonly ColumnInfo[]) {
+  return Object.fromEntries(writable.flatMap((column) => {
+    if (!Object.hasOwn(values, column.name)) return [];
+    const value = values[column.name];
+    return [[column.name, column.origin === "script_overridable" ? { mode: "manual", value } satisfies ValueWrite : value]];
+  }));
+}
+
+/** Mapped nonempty values for either the editable form or a direct QR insert. */
 export function buildRecordPayload(
   entries: readonly ParsedQrField[],
   mapping: QrColumnMapping,

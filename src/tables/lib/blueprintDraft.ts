@@ -68,7 +68,7 @@ export function blueprintTableDependencies(table: any, available: BlueprintCreat
     .map((link) => `${link.target_global ? "global." : ""}${link.target_table}`))];
 }
 
-export function blueprintTableStatus(source: BlueprintSource, tableIndex: number, target: string, catalog?: BlueprintCreatedTable[]) {
+export function blueprintTableStatus(source: Pick<BlueprintSource, "blueprint" | "created">, tableIndex: number, target: string, catalog?: BlueprintCreatedTable[]) {
   const inTarget = (table: BlueprintCreatedTable) => table.global || table.profile === target;
   const available = (catalog ?? Object.values(source.created ?? {})).filter(inTarget);
   const imported = source.blueprint.tables[tableIndex];

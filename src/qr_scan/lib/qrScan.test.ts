@@ -10,7 +10,7 @@ import {
   selectQrTargetTable,
   serverQrMappingRecord,
 } from "./qrTableConfig.ts";
-import { buildRecordPayload, suggestQrColumnMappings } from "./qrTableMapping.ts";
+import { buildRecordPayload, qrRecordWrites, suggestQrColumnMappings } from "./qrTableMapping.ts";
 
 test("Pay by Square TSV parser extracts invoice payment fields cleanly", () => {
   const tsv = [
@@ -181,4 +181,15 @@ test("QR scan page profile and target table resolution honor query params withou
   // Falls back cleanly when current selection disappears.
   assert.equal(selectQrTargetTable(tables, "deleted", null, "receipts"), "receipts");
   assert.equal(selectQrTargetTable([], "invoices", "invoices", "receipts"), "");
+});
+
+test("direct QR inserts pin only mapped overrides and keep ordinary inputs plain", () => {
+  const writable = [
+    { name: "Total", origin: "script_overridable" },
+    { name: "Reference" },
+    { name: "Discount", origin: "script_overridable" },
+  ] as ColumnInfo[];
+  assert.deepEqual(qrRecordWrites({ Total: "15", Reference: "A", ReadOnly: "excluded" }, writable), {
+    Total: { mode: "manual", value: "15" }, Reference: "A",
+  });
 });

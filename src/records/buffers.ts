@@ -1,5 +1,5 @@
 import type { RowRevision } from "@/records/lib/rowRevision";
-import type { ScriptOverrideState } from "@/records/lib/computedScripts";
+import type { ValueOverrideState } from "@/records/lib/computedScripts";
 import { invoke } from "@tauri-apps/api/core";
 import type { RowKey } from "@/records/lib/rowKey";
 import type { DuplicateSource } from "@/records/lib/recordDuplicate";
@@ -7,7 +7,7 @@ import type { SaveOperation } from "@/records/lib/saveOperation";
 
 /** The unsaved edits of one row, by column name. */
 export type RowDraft = {
-  scriptOverrides?: ScriptOverrideState;
+  valueOverrides?: ValueOverrideState;
   values: Record<string, string>;
   baselineValues: Record<string, string>;
   rowRevision: RowRevision;

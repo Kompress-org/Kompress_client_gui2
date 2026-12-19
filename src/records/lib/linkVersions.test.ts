@@ -38,6 +38,17 @@ test("company update offers are reserved for company review", () => {
   assert.deepEqual(newerLinkedValues(state), []);
 });
 
+test("only a manual calculated link can accept a newer version explicitly", () => {
+  const state = form();
+  state.fields[0].overridableScript = true;
+  state.valueOverrides = { "primary.link": { intent: "omitted", baseline: "automatic" } };
+  assert.deepEqual(newerLinkedValues(state), []);
+  state.valueOverrides["primary.link"] = { intent: "omitted", baseline: "manual" };
+  assert.equal(newerLinkedValues(state).length, 1);
+  state.valueOverrides["primary.link"].intent = "reset";
+  assert.deepEqual(newerLinkedValues(state), []);
+});
+
 test("a copied FK cannot accept a version independently of its owning link", () => {
   const state = form();
   state.fields[0].linkedValue = { linkColumn: "owner", sourceColumn: "customer" };

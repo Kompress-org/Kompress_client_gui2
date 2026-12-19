@@ -1,5 +1,6 @@
 import type { RowRevision } from "@/records/lib/rowRevision";
 import { translate as tr } from "@/i18n";
+import { hasManualValue, overrideModeChanged, type ValueOverrideEntry, type ValueOverrideState } from "./computedScripts.ts";
 import type { FieldDefinition } from "./state.ts";
 
 export type ConflictClassification =
@@ -19,6 +20,8 @@ export type StaleSaveReviewInput = {
   baselineValues: ConflictValueSource;
   mineValues: ConflictValueSource;
   serverValues: ConflictValueSource;
+  mineOverrides?: ValueOverrideState;
+  serverOverrides?: ValueOverrideState;
   latestServerRevision: RowRevision;
   quantityLedgerFields?: ReadonlySet<number>;
   serverOwnedFields?: ReadonlySet<number>;
@@ -35,6 +38,7 @@ export type StaleSaveReviewField = {
   serverValue: string;
   classification: ConflictClassification;
   selectable: boolean;
+  override?: { mine?: ValueOverrideEntry; server: ValueOverrideEntry; automatic: "copied" | "calculated" };
 };
 
 export type StaleSaveReview = {
@@ -49,6 +53,7 @@ export type AppliedStaleSaveReview = {
   baselineValues: string[];
   rowRevision: RowRevision;
   hasUnsavedChanges: boolean;
+  valueOverrides?: ValueOverrideState;
 };
 
 export type IncompleteStaleSaveReview = {
@@ -76,14 +81,17 @@ function isServerRefreshed(input: StaleSaveReviewInput, field: FieldDefinition, 
   );
 }
 
-function classify(baseValue: string, mineValue: string, serverValue: string): Exclude<ConflictClassification, "server-refreshed"> {
-  const mineChanged = mineValue !== baseValue;
-  const serverChanged = serverValue !== baseValue;
+function classify(baseValue: string, mineValue: string, serverValue: string, override: StaleSaveReviewField["override"]): Exclude<ConflictClassification, "server-refreshed"> {
+  const baseManual = override?.mine?.baseline === "manual";
+  const mineManual = hasManualValue(override?.mine);
+  const serverManual = hasManualValue(override?.server);
+  const mineChanged = mineValue !== baseValue || mineManual !== baseManual;
+  const serverChanged = serverValue !== baseValue || serverManual !== baseManual;
 
   if (!mineChanged && !serverChanged) return "unchanged";
   if (!mineChanged) return "server-only";
   if (!serverChanged) return "mine-only";
-  if (mineValue === serverValue) return "identical-concurrent";
+  if (mineValue === serverValue && mineManual === serverManual) return "identical-concurrent";
   return "divergent";
 }
 
@@ -97,7 +105,11 @@ export function reviewStaleSave(input: StaleSaveReviewInput): StaleSaveReview {
     const mineValue = valueAt(input.mineValues, index, field.dataKey);
     const serverValue = valueAt(input.serverValues, index, field.dataKey);
     const serverRefreshed = isServerRefreshed(input, field, index);
-    const classification = serverRefreshed ? "server-refreshed" : classify(baseValue, mineValue, serverValue);
+    const server = input.serverOverrides?.[field.dataKey];
+    const override: StaleSaveReviewField["override"] = server ? {
+      mine: input.mineOverrides?.[field.dataKey], server, automatic: field.linkedValue?.overridable ? "copied" : "calculated",
+    } : undefined;
+    const classification = serverRefreshed ? "server-refreshed" : classify(baseValue, mineValue, serverValue, override);
 
     return {
       index,
@@ -108,6 +120,7 @@ export function reviewStaleSave(input: StaleSaveReviewInput): StaleSaveReview {
       serverValue,
       classification,
       selectable: classification === "divergent",
+      override,
     };
   });
 
@@ -129,7 +142,23 @@ export function applyStaleSaveReview(
   if (missingChoices.length > 0) return { ok: false, missingChoices };
 
   const baselineValues = review.fields.map((field) => field.serverValue);
+  const valueOverrides: ValueOverrideState = Object.create(null);
   const values = review.fields.map((field) => {
+    if (field.override) {
+      const { mine, server } = field.override;
+      const keepMine = field.classification === "mine-only"
+        || (field.classification === "divergent" && choices[field.dataKey] === "mine");
+      // A server choice (including an identical concurrent change) sends no write on retry.
+      if (!keepMine) {
+        valueOverrides[field.dataKey] = server;
+      } else {
+        const intent = !mine || mine.intent === "omitted" ? "automatic" : mine.intent;
+        valueOverrides[field.dataKey] = {
+          ...mine, intent, baseline: server.baseline, savedExpected: server.savedExpected,
+          expected: intent === "manual" ? server.expected ?? field.serverValue : mine?.expected,
+        };
+      }
+    }
     switch (field.classification) {
       case "mine-only":
       case "identical-concurrent":
@@ -148,6 +177,8 @@ export function applyStaleSaveReview(
     values,
     baselineValues,
     rowRevision: review.latestServerRevision,
-    hasUnsavedChanges: values.some((value, index) => value !== baselineValues[index]),
+    ...(Object.keys(valueOverrides).length ? { valueOverrides } : {}),
+    hasUnsavedChanges: values.some((value, index) => value !== baselineValues[index])
+      || Object.values(valueOverrides).some(overrideModeChanged),
   };
 }

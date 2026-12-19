@@ -1,7 +1,7 @@
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
 import { Fragment, useMemo, type ReactNode } from "react";
 import { translate as tr, translateSystemMessage, useTranslation } from "@/i18n";
-import { blueprintImportSummary, type BlueprintImportAction, type BlueprintTableDifferences } from "@/tables/lib/blueprintImportPlan";
+import { blueprintColumnLabel, blueprintImportSummary, type BlueprintCopySuggestion, type BlueprintImportAction, type BlueprintTableDifferences } from "@/tables/lib/blueprintImportPlan";
 import { Button } from "@/shared/ui/button";
 import { Badge } from "@/shared/ui/badge";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -39,8 +39,9 @@ function TableDifferences({ differences }: { differences: BlueprintTableDifferen
   return <ul className="my-2 list-disc space-y-1 pl-5">{lines.map((line, index) => <li key={index} className="break-words">{line}</li>)}</ul>;
 }
 
-export function BlueprintImportPlan({ actions, blueprint, target, canImport, children, onKeepExisting }: {
+export function BlueprintImportPlan({ actions, copySuggestions, blueprint, target, canImport, children, onKeepExisting }: {
   actions: BlueprintImportAction[];
+  copySuggestions: BlueprintCopySuggestion[];
   blueprint: any;
   target: string;
   canImport: boolean;
@@ -75,6 +76,21 @@ export function BlueprintImportPlan({ actions, blueprint, target, canImport, chi
           </DisclosureContent></Disclosure>
         </> : <p className="whitespace-pre-wrap break-words">{translateSystemMessage(item.detail)}</p>}
     </Card>)}
+    {copySuggestions.length > 0 && <Disclosure defaultOpen className="rounded-md border p-2 text-sm">
+      <DisclosureTrigger>{tr("blueprint-copy-suggestions", { count: copySuggestions.length })}</DisclosureTrigger>
+      <DisclosureContent className="space-y-2 px-3 pb-2">
+        <p className="text-muted-foreground">{tr("blueprint-copy-suggestions-hint")}</p>
+        <ul className="list-disc space-y-1 pl-5">
+          {copySuggestions.map((item) => {
+            const target = blueprintColumnLabel(item.table, item.column);
+            const source = blueprintColumnLabel(item.source_table, item.source_column);
+            return <li key={target} className="break-words">
+              <strong>{target}</strong> {tr(item.overridable ? "blueprint-copy-overridable" : "blueprint-copy-strict", { link: item.link_column, source })}
+            </li>;
+          })}
+        </ul>
+      </DisclosureContent>
+    </Disclosure>}
     {children}
     {!!summary.modules.length && <div className="space-y-2">
       <h4 className="text-sm font-medium">{tr("blueprint-plan-enable-modules")}</h4>

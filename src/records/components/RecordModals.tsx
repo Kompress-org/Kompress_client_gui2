@@ -2,6 +2,8 @@ import type { Dispatch, SetStateAction } from "react";
 import { translate as tr } from "@/i18n";
 import { CurrencySourceNotice } from "@/modules/exchange_rates/components/CurrencySourceNotice";
 import { RecordPickDialog } from "@/records/components/RecordPickDialog";
+import { modeLabel } from "@/records/components/LedgerChanges";
+import { hasManualValue } from "@/records/lib/computedScripts";
 import { conflictClassificationLabel } from "@/records/lib/hydrateRecord";
 import { newerLinkedValues } from "@/records/lib/linkVersions";
 import type { ConflictState } from "@/records/lib/recordEditorHelpers";
@@ -218,6 +220,7 @@ export function RecordModals({
                           </div>
                           <div className="mt-1 break-words whitespace-pre-wrap text-sm">
                             {field.mineValue || "—"}
+                            {field.override && ` · ${modeLabel(hasManualValue(field.override.mine) ? "manual" : field.override.automatic)}`}
                           </div>
                         </div>
                         <div className="min-w-0 rounded bg-muted p-2">
@@ -226,6 +229,7 @@ export function RecordModals({
                           </div>
                           <div className="mt-1 break-words whitespace-pre-wrap text-sm">
                             {field.serverValue || "—"}
+                            {field.override && ` · ${modeLabel(hasManualValue(field.override.server) ? "manual" : field.override.automatic)}`}
                           </div>
                         </div>
                       </div>
