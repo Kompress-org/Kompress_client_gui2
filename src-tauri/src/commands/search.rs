@@ -547,12 +547,11 @@ pub async fn list_company_updates(
     for update in page.updates {
         // Keep the entire approval token opaque so JS never rounds 64-bit IDs or revisions.
         let proposal = update.proposal.as_ref().map(serde_json::to_string).transpose().map_err(command_error)?;
+        let mut link = serde_json::to_value(update.link.ok_or("Missing company link")?).map_err(command_error)?;
+        super::record::stringify_link_versions(&mut link);
         updates.push(serde_json::json!({
-            "rowId": update.row_id.to_string(), "source": update.key.ok_or("Missing company identity")?.source,
-            "outcome": update.outcome, "current": update.current.ok_or("Missing company details")?,
-            "proposed": update.proposed, "changedFields": update.changed_fields, "proposal": proposal,
-            "acceptedVersion": update.proposal.as_ref().map(|p| p.accepted_version.to_string()),
-            "proposedVersion": update.proposal.as_ref().map(|p| p.proposed_version.to_string()),
+            "rowId": update.row_id.to_string(), "source": update.source,
+            "outcome": update.outcome, "link": link, "proposal": proposal,
         }));
     }
     Ok(serde_json::json!({ "updates": updates, "next": page.next_after_row_id.to_string() }))
