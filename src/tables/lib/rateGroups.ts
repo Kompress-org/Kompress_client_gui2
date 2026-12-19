@@ -32,8 +32,9 @@ export function ratesByOwner(details?: { tables?: { name: string; global?: boole
 }
 
 export function rateDraft(target: string, date = "", owner?: Rate): RateDraft {
+  // The owner's currency column is scoped to its table. A line must choose its own source.
   if (!date && owner) return { name: "", column: "", existing: "",
-    definition: { ...owner.definition, owner_rate_column: owner.name, date_column: "" } };
+    definition: { ...owner.definition, source_currency_column: "", owner_rate_column: owner.name, date_column: "" } };
   return { name: "", column: "", existing: "", definition: {
     source_currency: "", source_currency_column: "", target_currency: target, date_column: date, owner_rate_column: "",
   } };

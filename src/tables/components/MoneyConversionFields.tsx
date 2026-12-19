@@ -19,11 +19,8 @@ export function MoneyConversionFields({ value, onChange, currency, dates, enable
   const local = standalone ? [] : groups;
   const available = enabled && !!currency && !!(dates.length || local.length || ownerGroups.length);
   const initial = () => {
-    const draft = rateDraft(currency, dates[0]);
-    if (!dates.length) {
-      if (local.length) draft.existing = local[0].name;
-      else if (ownerGroups.length) draft.definition = { ...ownerGroups[0].definition, date_column: "", owner_rate_column: ownerGroups[0].name };
-    }
+    const draft = rateDraft(currency, dates[0], local.length ? undefined : ownerGroups[0]);
+    if (!dates.length && local.length) draft.existing = local[0].name;
     return draft;
   };
   const draft = value ?? initial();
@@ -40,10 +37,8 @@ export function MoneyConversionFields({ value, onChange, currency, dates, enable
       {!!(local.length || ownerGroups.length) && <div className="space-y-2"><Label>{tr("builder-rate-selection")}</Label>
         <Select value={choice} onValueChange={(key) => {
           const owner = ownerGroups.find(group => key === `owner:${group.name}`);
-          onChange({ ...rateDraft(currency, dates[0]), column: draft.column,
-            existing: key.startsWith("local:") ? key.slice(6) : "",
-            definition: owner ? { ...owner.definition, owner_rate_column: owner.name, date_column: "" }
-              : rateDraft(currency, dates[0]).definition });
+          onChange({ ...rateDraft(currency, owner ? "" : dates[0], owner), column: draft.column,
+            existing: key.startsWith("local:") ? key.slice(6) : "" });
         }}>
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent>

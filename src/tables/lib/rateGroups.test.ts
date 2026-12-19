@@ -42,3 +42,12 @@ test("an inherited line can select the owner's rate without a local date", () =>
   assert.equal(invalidRateReference([result.rate!], []), "builder-rate-owner-missing");
   assert.equal(invalidRateReference([result.rate!], owners), undefined);
 });
+
+test("a standalone inherited rate asks for a local currency source", () => {
+  const owner = { name: "Invoice", definition: { ...definition, source_currency: "", source_currency_column: "Header currency" } };
+  const draft = rateDraft("EUR", "", owner);
+  assert.equal(draft.definition.source_currency_column, "");
+  assert.equal(stageRate(draft, true, "Line rate", "", "", [], [owner], []).issue, "builder-rate-currency");
+  draft.definition.source_currency = "CZK";
+  assert.equal(stageRate(draft, true, "Line rate", "", "", [], [owner], []).issue, undefined);
+});
