@@ -91,8 +91,8 @@ export const einvoicingApi = {
     invoke<ReceivedPage>("einvoicing_list_received", { profileName, channel, beforeId }),
   receivedDetail: (target: ReceivedTarget) =>
     invoke<ReceivedDetail>("einvoicing_get_received", { target }),
-  decideReceived: (target: ReceivedTarget, xmlSha256: string, decision: ReceivedDecision, reason: string) =>
-    invoke<ReceivedDocument>("einvoicing_decide_received", { target, xmlSha256, decision, reason }),
-  createReceivedJournal: (target: ReceivedTarget, xmlSha256: string, journal: ReceivedJournal) =>
-    invoke<ReceivedDocument>("einvoicing_create_received_journal", { target, xmlSha256, journal }),
+  decideReceived: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string, decision: ReceivedDecision, reason: string) =>
+    invoke<ReceivedDocument>("einvoicing_decide_received", { target, xmlSha256, snapshotSha256, decision, reason }),
+  createReceivedJournal: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string, journal: ReceivedJournal) =>
+    invoke<ReceivedDocument>("einvoicing_create_received_journal", { target, xmlSha256, snapshotSha256, journal }),
 };

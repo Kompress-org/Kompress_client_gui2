@@ -16,7 +16,8 @@ import { useEnabledModules } from "@/workspace/useModuleConfiguration";
 import { einvoicingApi } from "./api";
 import { IncomingJournal } from "./IncomingJournal";
 import { ReceivedPreview } from "./ReceivedPreview";
-import { ReceivedDecision, ReceivedStatus, nextStep, sameOriginal, type ReceivedDetail, type ReceivedDocument } from "./receivedInvoice";
+import { ReceivedDecision, ReceivedStatus, ReceivedValidation, nextStep, sameOriginal, sameReview,
+  type ReceivedDetail, type ReceivedDocument } from "./receivedInvoice";
 
 const statusLabels = {
   [ReceivedStatus.Unspecified]: "inbox-blocked",
@@ -58,7 +59,7 @@ export function ReceivedInbox({ profile, channel }: { profile: string; channel: 
         if (sequence.current !== request) return;
         setMessage(tr("einvoicing-received-count", { count: String(result.documents.length) }));
         setError(result.failures.map(failure => tr("einvoicing-receive-failed", {
-          id: failure.provider_document_id, error: failure.error,
+          id: failure.provider_document_id, error: translateError(failure.error),
         })).join("\n"));
       }
       const page = await einvoicingApi.einvoicingReceived(profile, channel, before);
@@ -147,7 +148,7 @@ function ReviewDialog({ profile, selected, onChanged, onClose }: {
     setError("");
     try {
       const updated = await send();
-      if (!sameOriginal(item, updated)) throw new Error(tr("inbox-changed"));
+      if (!sameReview(item, updated)) throw new Error(tr("inbox-changed"));
       setDetail({ ...detail, document: updated });
       onChanged(updated);
     } catch (cause) { setError(translateError(cause)); }
@@ -165,10 +166,17 @@ function ReviewDialog({ profile, selected, onChanged, onClose }: {
       {!detail && !error && <p role="status">{tr("common-loading")}</p>}
       {detail && item && <>
         {!item.settled && <FeedbackAlert tone="warning">{tr("einvoicing-unsettled")}</FeedbackAlert>}
-        {item.review_error && <ErrorAlert>{item.review_error}</ErrorAlert>}
+        {item.validation === ReceivedValidation.UnsupportedVersion ? <ErrorAlert>{tr("server-receipt-version")}</ErrorAlert>
+          : item.validation === ReceivedValidation.Damaged ? <ErrorAlert>{tr("server-receipt-damaged")}</ErrorAlert>
+          : item.review_error && <ErrorAlert>{item.review_error}</ErrorAlert>}
         {!detail.invoice && !item.review_error && <FeedbackAlert tone="warning">{tr("inbox-blocked")}</FeedbackAlert>}
         <ReceivedPreview id={item.id} xml={detail.xml} digest={item.xml_sha256} invoice={detail.invoice} />
-        <p className="break-all font-mono text-xs text-muted-foreground">SHA-256 · {item.xml_sha256}</p>
+        <p className="break-all font-mono text-xs text-muted-foreground">XML SHA-256 · {item.xml_sha256}</p>
+        {item.snapshot_sha256 && <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer">{tr("inbox-review-evidence")}</summary>
+          <p>{tr(item.validation === ReceivedValidation.V1Passed ? "inbox-checks-passed" : "inbox-checks-blocked")}</p>
+          <p className="break-all font-mono">SHA-256 · {item.snapshot_sha256}</p>
+        </details>}
         {item.archive_id && <p className="text-sm">{tr("legal-archive-stored", { id: item.archive_id })}</p>}
         {item.decided_at && <p className="text-sm [overflow-wrap:anywhere]">{tr(item.status === ReceivedStatus.Rejected ? "inbox-rejected" : "inbox-approved")}
           {" · "}{item.decided_by} · {formatLocalDateTime(item.decided_at)}</p>}
@@ -188,21 +196,21 @@ function ReviewDialog({ profile, selected, onChanged, onClose }: {
               <div className="flex flex-wrap justify-end gap-2">
                 <Button variant="outline" disabled={busy} onClick={() => setRejecting(false)}>{tr("common-cancel")}</Button>
                 <Button variant="destructive" disabled={busy || !reason.trim()} onClick={() =>
-                  change(() => einvoicingApi.decideReceived(target, item.xml_sha256, ReceivedDecision.Reject, reason.trim()))}>{tr("inbox-reject")}</Button>
+                  change(() => einvoicingApi.decideReceived(target, item.xml_sha256, item.snapshot_sha256, ReceivedDecision.Reject, reason.trim()))}>{tr("inbox-reject")}</Button>
               </div>
             </> : <>
               <p>{tr("inbox-approval-help")}</p>
               <div className="flex flex-wrap justify-end gap-2">
                 <Button variant="outline" disabled={busy} onClick={() => setRejecting(true)}>{tr("inbox-reject")}</Button>
                 <Button disabled={busy} onClick={() => change(() =>
-                  einvoicingApi.decideReceived(target, item.xml_sha256, ReceivedDecision.Approve, ""))}>{tr("inbox-approve")}</Button>
+                  einvoicingApi.decideReceived(target, item.xml_sha256, item.snapshot_sha256, ReceivedDecision.Approve, ""))}>{tr("inbox-approve")}</Button>
               </div>
             </>}
           </section>}
         {step === "journal" && detail.invoice && accounting
           && permissionsPermit(permissions, `journal:${profile}`, "insert") &&
           <IncomingJournal profile={profile} invoice={detail.invoice} busy={busy}
-            onCreate={journal => change(() => einvoicingApi.createReceivedJournal(target, item.xml_sha256, journal))} />}
+            onCreate={journal => change(() => einvoicingApi.createReceivedJournal(target, item.xml_sha256, item.snapshot_sha256, journal))} />}
       </>}
       {error && <><ErrorAlert>{error}</ErrorAlert>
         <Button className="justify-self-start" variant="outline" disabled={busy} onClick={() => setRevision(value => value + 1)}>{tr("gui-refresh")}</Button>

@@ -2,6 +2,8 @@ import type { Money } from "../../shared/utils/money.ts";
 
 export const ReceivedStatus = { Unspecified: 0, Pending: 1, Approved: 2, Rejected: 3, Journaled: 4, Blocked: 5 } as const;
 export type ReceivedStatus = typeof ReceivedStatus[keyof typeof ReceivedStatus];
+export const ReceivedValidation = { Unspecified: 0, V1Passed: 1, V1Blocked: 2, UnsupportedVersion: 3, Damaged: 4 } as const;
+export type ReceivedValidation = typeof ReceivedValidation[keyof typeof ReceivedValidation];
 export const ReceivedDecision = { Approve: 1, Reject: 2 } as const;
 export type ReceivedDecision = typeof ReceivedDecision[keyof typeof ReceivedDecision];
 export const ReceivedKind = { Invoice: 1, CreditNote: 2 } as const;
@@ -11,6 +13,7 @@ export type ReceivedTarget = { profile_name: string; channel: string; id: string
 export type ReceivedDocument = {
   id: string; channel: string; provider_document_id: string; document_id: string; document_type_id: string; process_id: string;
   sender_participant_id: string; receiver_participant_id: string; xml_sha256: string; xml_bytes: number;
+  snapshot_sha256: string; validation: ReceivedValidation;
   archive_id: string | null; received_at: string; settled: boolean; status: ReceivedStatus;
   decided_by: string; decided_at: string; rejection_reason: string; journal_id: string | null;
   journaled_by: string; journaled_at: string; review_error: string;
@@ -38,7 +41,13 @@ export function sameOriginal(expected: ReceivedDocument, actual: ReceivedDocumen
     && !!expected.xml_sha256 && expected.xml_sha256 === actual.xml_sha256;
 }
 
+export function sameReview(expected: ReceivedDocument, actual: ReceivedDocument | null): actual is ReceivedDocument {
+  return sameOriginal(expected, actual) && !!expected.snapshot_sha256
+    && expected.snapshot_sha256 === actual.snapshot_sha256 && expected.validation === actual.validation;
+}
+
 export function nextStep(item: ReceivedDocument, invoice: ReceivedInvoice | null): "decide" | "journal" | null {
+  if (item.validation !== ReceivedValidation.V1Passed || !item.snapshot_sha256) return null;
   if (!item.settled || !invoice || item.review_error || item.journal_id || !item.xml_sha256) return null;
   if (item.status === ReceivedStatus.Pending) return "decide";
   if (item.status === ReceivedStatus.Approved) return "journal";

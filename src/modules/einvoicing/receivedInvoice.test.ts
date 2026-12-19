@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { ReceivedKind, ReceivedStatus, allocationLabels, displayMoney, initialAllocations, invoiceFields, invoicePdfText, journalSides, nextStep,
-  sameOriginal, validAllocations, type ReceivedDocument, type ReceivedInvoice } from "./receivedInvoice.ts";
+  sameOriginal, sameReview, ReceivedValidation, validAllocations, type ReceivedDocument, type ReceivedInvoice } from "./receivedInvoice.ts";
 
 const money = (amount: string) => ({ amount, currency: "EUR" });
 const invoice: ReceivedInvoice = {
@@ -18,6 +18,7 @@ const pending: ReceivedDocument = {
   id: "9223372036854775807", channel: "A", provider_document_id: "p1", document_id: invoice.number,
   document_type_id: "", process_id: "", sender_participant_id: invoice.supplier_id, receiver_participant_id: invoice.customer_id,
   xml_sha256: "a".repeat(64), xml_bytes: 1234, archive_id: null, received_at: "2026-02-02T00:00:00Z", settled: true,
+  snapshot_sha256: "b".repeat(64), validation: ReceivedValidation.V1Passed,
   status: ReceivedStatus.Pending, decided_by: "", decided_at: "", rejection_reason: "", journal_id: null,
   journaled_by: "", journaled_at: "", review_error: "",
 };
@@ -27,6 +28,22 @@ test("a reply must match the selected original, including exact inbox ID, channe
   assert.equal(sameOriginal(pending, null), false);
   for (const patch of [{ id: "9223372036854775806" }, { channel: "B" }, { xml_sha256: "b".repeat(64) }]) {
     assert.equal(sameOriginal(pending, { ...pending, ...patch }), false);
+  }
+});
+
+test("the verified review must match for decisions and journals even with identical XML", () => {
+  const approved = { ...pending, status: ReceivedStatus.Approved };
+  assert.ok(sameReview(pending, approved));
+  assert.equal(sameReview(pending, { ...approved, snapshot_sha256: "c".repeat(64) }), false);
+  for (const original of [pending, approved]) {
+    for (const change of [{ snapshot_sha256: "" }, { validation: ReceivedValidation.Unspecified },
+      { validation: ReceivedValidation.Damaged }, { validation: ReceivedValidation.UnsupportedVersion },
+      { validation: ReceivedValidation.V1Blocked }]) {
+      const current = { ...original, ...change };
+      assert.ok(sameOriginal(original, current));
+      assert.equal(sameReview(original, current), false);
+      assert.equal(nextStep(current, invoice), null);
+    }
   }
 });
 
@@ -123,7 +140,7 @@ test("generated PDF text uses the same fields as the review and keeps untrusted 
   assert.ok(unwrapped.includes("A".repeat(165)));
 });
 
-test("all four inbox locales cover the new review and journal labels", () => {
+test("all four inbox locales cover the evidence, review and journal labels", () => {
   const keys = new Set(invoiceFields(invoice, date => date).totals.map(([key]) => key));
   for (const name of ["ReceivedInbox.tsx", "IncomingJournal.tsx", "ReceivedPreview.tsx", "EinvoicingPage.tsx", "receivedInvoice.ts"]) {
     const source = readFileSync(new URL(name, import.meta.url), "utf8");
@@ -133,5 +150,8 @@ test("all four inbox locales cover the new review and journal labels", () => {
     const messages = readFileSync(new URL(`../../i18n/locales/${language}/main.ftl`, import.meta.url), "utf8");
     const labels = [...messages.matchAll(/^(inbox-[a-z-]+) = .+$/gm)].map(match => match[1]);
     for (const key of keys) assert.equal(labels.filter(label => label === key).length, 1, `${language}: ${key}`);
+    assert.ok(messages.includes("inbox-review-evidence = "));
+    assert.ok(messages.includes("inbox-checks-passed = "));
+    assert.ok(messages.includes("inbox-checks-blocked = "));
   }
 });

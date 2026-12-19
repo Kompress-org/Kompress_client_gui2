@@ -266,6 +266,7 @@ pub async fn einvoicing_decide_received(
     state: State<'_, AppState>,
     target: ReceivedTarget,
     xml_sha256: String,
+    snapshot_sha256: String,
     decision: i32,
     reason: String,
 ) -> Result<serde_json::Value, String> {
@@ -278,6 +279,7 @@ pub async fn einvoicing_decide_received(
         channel: target.channel,
         id: positive_id(&target.id)?,
         xml_sha256,
+        snapshot_sha256,
         decision: decision as i32,
         reason,
     };
@@ -300,6 +302,7 @@ pub async fn einvoicing_create_received_journal(
     state: State<'_, AppState>,
     target: ReceivedTarget,
     xml_sha256: String,
+    snapshot_sha256: String,
     journal: ReceivedJournal,
 ) -> Result<serde_json::Value, String> {
     let payload = api::CreateReceivedJournalRequest {
@@ -307,6 +310,7 @@ pub async fn einvoicing_create_received_journal(
         channel: target.channel,
         id: positive_id(&target.id)?,
         xml_sha256,
+        snapshot_sha256,
         journal_name: journal.journal_name,
         accounting_date: journal.accounting_date,
         supplier_account: journal.supplier_account,
