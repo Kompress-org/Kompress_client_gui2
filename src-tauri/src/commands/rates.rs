@@ -357,6 +357,9 @@ pub async fn list_waiting_conversions(
         {
             return Err("Invalid waiting conversion".into());
         }
+        if let Some(amount) = &row.amount {
+            common::iso_money::money_from_proto_in(amount, &row.source_currency)?;
+        }
     }
     conversion_response_json(resp)
 }
