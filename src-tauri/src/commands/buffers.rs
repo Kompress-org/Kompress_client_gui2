@@ -64,9 +64,27 @@ mod record_id_text {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ScriptOverrideEntry {
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ValueIntent {
+    Omitted,
+    Automatic,
+    Manual,
+    Reset,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum StoredMode {
+    Manual,
+    Automatic,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ValueOverrideEntry {
+    intent: ValueIntent,
+    baseline: StoredMode,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     expected: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -74,19 +92,17 @@ pub struct ScriptOverrideEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     overridden_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    preserved: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     live_expected: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    saved_copy: Option<String>,
+    saved_expected: Option<String>,
 }
 
 /// The unsaved edits of one row, by column name, as React's form holds them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RowDraft {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    script_overrides: Option<BTreeMap<String, ScriptOverrideEntry>>,
+    value_overrides: Option<BTreeMap<String, ValueOverrideEntry>>,
     values: BTreeMap<String, String>,
     baseline_values: BTreeMap<String, String>,
     #[serde(serialize_with = "record_id_text::serialize", deserialize_with = "record_id_text::revision")]
@@ -641,6 +657,19 @@ pub fn buffers_clear(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kept_edits_require_known_value_modes_and_preserve_explicit_resets() {
+        let mut json = serde_json::to_value(RowDraft::default()).unwrap();
+        json["valueOverrides"] = serde_json::json!({
+            "price": { "intent": "reset", "baseline": "manual", "savedExpected": "15" },
+            "total": { "intent": "manual", "baseline": "automatic", "actual": "15" },
+        });
+        let draft = serde_json::from_value::<RowDraft>(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(draft).unwrap(), json);
+        json["valueOverrides"]["price"]["intent"] = serde_json::json!("invalid");
+        assert!(serde_json::from_value::<RowDraft>(json).is_err());
+    }
 
     #[test]
     fn kept_edits_round_trip_exact_revisions_including_a_new_row() {

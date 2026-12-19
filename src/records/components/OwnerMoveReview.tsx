@@ -6,13 +6,13 @@ import { LedgerChanges, sourcePosition, UnderlyingCopies, ValueChanges } from ".
 import { statusLabel } from "@/records/components/RecordLifecycle";
 import type { RecordStatus } from "@/records/lib/lifecycle";
 import { linkDisplayValue } from "@/records/lib/linkSuggestions";
-import { planOwnerMoves, reviewedMoveData, moveGuard, type OwnerMoveGuard, type OwnerMovePreview, type MoveInput, type MoveReader, type OwnerMove } from "@/records/lib/ownerMoves";
+import { planOwnerMoves, reviewedMoveData, moveGuard, moveReviewStatus, type OwnerMoveGuard, type OwnerMovePreview, type MoveInput, type MoveReader, type OwnerMove } from "@/records/lib/ownerMoves";
 import type { FieldDefinition } from "@/records/lib/state";
 import { invoke } from "@/shared/api/transport";
 import { formatFieldValue, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { requestConfirm } from "@/shared/utils/confirmService";
 
-type PreviewedMove = OwnerMove & OwnerMovePreview;
+type PreviewedMove = Pick<OwnerMove, "id" | "owner"> & OwnerMovePreview;
 
 function OwnerMoveReview({ table, moves }: { table: string; moves: readonly PreviewedMove[] }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
@@ -64,8 +64,6 @@ export async function reviewOwnerMoves(
   const moves = await planOwnerMoves(table, fields, inputs, reader);
   const writes = new Map<string, ReviewedWrite>();
   const previews: PreviewedMove[] = [];
-  const targets = new Set<string>();
-  let overlap = false;
   for (const input of inputs) {
     const move = moves.find(candidate => candidate.id === input.id);
     const data = reviewedMoveData(input.data, moves, input.id);
@@ -76,11 +74,6 @@ export async function reviewOwnerMoves(
     const preview = await recordsApi.previewOwnerMove(
       profile, table, input.id, data, input.revision, expectedAffectedProfiles, pricingChoices, moveGuard(move),
     );
-    for (const target of preview.ledgers) {
-      const key = JSON.stringify([target.table_name, target.id]);
-      if (targets.has(key)) overlap = true;
-      targets.add(key);
-    }
     const changes = preview.changes.filter(change => change.column !== move.owner?.ownerColumn)
       .map(change => {
         const target = move.references.get(change.column);
@@ -89,17 +82,18 @@ export async function reviewOwnerMoves(
     previews.push({ ...move, ...preview, changes });
     writes.set(input.id, { data, guard: moveGuard(move, preview.preview_token) });
   }
-  if (previews.length) {
-    // Separate grid writes cannot promise a combined final balance for a shared target.
-    const blocked = overlap || previews.some(move => !move.preview_token || move.ledgers.some(row => row.blocked_columns.length));
-    const ownership = previews.some(move => move.owner !== null);
-    const accepted = await requestConfirm({
-      title: tr(ownership ? "owner-move-title" : "link-change-title"),
-      description: tr(overlap ? "owner-move-overlap" : ownership ? "owner-move-help" : "link-change-help"),
-      confirmLabel: tr(blocked ? "common-back" : ownership ? "owner-move-confirm" : "record-grid-save-changes"),
-      children: <OwnerMoveReview table={table} moves={previews} />,
-    });
-    if (blocked || !accepted) return null;
-  }
-  return writes;
+  return await confirmMovePreviews(table, previews) ? writes : null;
+}
+
+export async function confirmMovePreviews(table: string, previews: readonly PreviewedMove[]): Promise<boolean> {
+  if (!previews.length) return true;
+  const { overlap, blocked } = moveReviewStatus(previews);
+  const ownership = previews.some(move => move.owner !== null);
+  const accepted = await requestConfirm({
+    title: tr(ownership ? "owner-move-title" : "link-change-title"),
+    description: tr(overlap ? "owner-move-overlap" : ownership ? "owner-move-help" : "link-change-help"),
+    confirmLabel: tr(blocked ? "common-back" : ownership ? "owner-move-confirm" : "record-grid-save-changes"),
+    children: <OwnerMoveReview table={table} moves={previews} />,
+  });
+  return !blocked && accepted;
 }

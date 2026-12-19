@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
-import { copiedOverrideWrites, markScriptOverride, pendingValueModes, resetScriptOverride } from "./computedScripts.ts";
-import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
+import { markManualValue, pendingValueModes, resetValueOverride } from "./computedScripts.ts";
 import { duplicateCounts, duplicateInputs, duplicateRecordForm, duplicateRequestSource, initialDuplicateOptions, movementDelta } from "./recordDuplicate.ts";
 
 function field(partial: Partial<FieldDefinition> & { dataKey: string }): FieldDefinition {
@@ -18,15 +17,15 @@ function field(partial: Partial<FieldDefinition> & { dataKey: string }): FieldDe
 
 test("the editor shows a mode change even when both values are 15", () => {
   const fields = [field({ dataKey: "discount", overridableScript: true })];
-  const manual = { discount: { expected: "15", actual: "15" } };
-  assert.deepEqual(pendingValueModes(fields, manual, ["discount"]), []);
-  assert.deepEqual(pendingValueModes(fields, {}, ["discount"]), [
+  const manual = { discount: { intent: "manual", baseline: "automatic", expected: "15", actual: "15" } } as const;
+  assert.deepEqual(pendingValueModes(fields, { discount: { intent: "omitted", baseline: "manual" } }), []);
+  assert.deepEqual(pendingValueModes(fields, { discount: { intent: "reset", baseline: "manual" } }), [
     { column: "discount", before: "manual", after: "calculated" },
   ]);
-  assert.deepEqual(pendingValueModes(fields, manual, []), [
+  assert.deepEqual(pendingValueModes(fields, manual), [
     { column: "discount", before: "calculated", after: "manual" },
   ]);
-  assert.deepEqual(pendingValueModes(fields, { discount: { preserved: true } }, []), []);
+  assert.deepEqual(pendingValueModes(fields, { discount: { intent: "omitted", baseline: "automatic" } }), []);
 });
 
 function makeForm(fields: FieldDefinition[], values: string[]): FormStateShape {
@@ -174,16 +173,16 @@ test("a copied batch inherits the manual value until explicitly replaced or rese
   const source = makeForm([field({ dataKey: "Sarza",
     linkedValue: { linkColumn: "Karta", sourceColumn: "Sarza", overridable: true },
   })], ["negotiated"]);
-  source.scriptOverrides = { Sarza: { savedCopy: "original", expected: "original", actual: "negotiated" } };
+  source.valueOverrides = { Sarza: { intent: "omitted", baseline: "manual", savedExpected: "original", expected: "original", actual: "negotiated" } };
   const draft = duplicateRecordForm(source);
-  const inputs = () => duplicateInputs(draft, copiedOverrideWrites(draft));
+  const inputs = () => duplicateInputs(draft, {});
   assert.equal(draft.values[0], "negotiated");
   assert.deepEqual(inputs(), {});
   draft.values[0] = "replacement";
-  markScriptOverride(draft, 0, []);
-  assert.deepEqual(inputs(), { Sarza: "replacement" });
-  resetScriptOverride(draft, 0);
-  assert.deepEqual(inputs(), { Sarza: "" });
+  markManualValue(draft, 0);
+  assert.deepEqual(inputs(), { Sarza: { mode: "manual", value: "replacement" } });
+  resetValueOverride(draft, 0);
+  assert.deepEqual(inputs(), { Sarza: { mode: "reset" } });
   assert.equal(source.values[0], "negotiated");
 });
 
@@ -193,14 +192,10 @@ test("duplicate keeps a fresh manual script edit before preview, including an ex
     field({ dataKey: "strict", isComputed: true }),
   ], ["10", "20"]));
   assert.deepEqual(duplicate.values, ["", ""]);
-  const scripts = [{
-    id: 1, targetColumn: "discount", targetColumnType: "INT", script: "10", description: "",
-    displayEquation: "", clientEvaluable: true, enforcement: ScriptEnforcement.Overridable, dependencies: [],
-  }];
   for (const value of ["15", ""]) {
     duplicate.values[0] = value;
-    markScriptOverride(duplicate, 0, scripts);
-    assert.deepEqual(duplicateInputs(duplicate, { discount: value, strict: "20" }), { discount: value });
+    markManualValue(duplicate, 0);
+    assert.deepEqual(duplicateInputs(duplicate, { discount: value, strict: "20" }), { discount: { mode: "manual", value } });
   }
 });
 
@@ -209,20 +204,21 @@ test("duplicate inherits manual scripts, recalculates automatic values and sends
     field({ dataKey: "manual", overridableScript: true }),
     field({ dataKey: "automatic", overridableScript: true }),
   ], ["15", "10"]);
-  source.scriptOverrides = {
-    manual: { actual: "15", expected: "10", overriddenAt: "2026-12-01T12:00:00Z" },
-    automatic: { preserved: true },
+  source.valueOverrides = {
+    manual: { intent: "omitted", baseline: "manual", actual: "15", expected: "10", overriddenAt: "2026-12-01T12:00:00Z" },
+    automatic: { intent: "omitted", baseline: "automatic" },
   };
   const draft = duplicateRecordForm(source);
   const original = draft.duplicateSource!;
   assert.deepEqual(draft.values, ["15", ""]);
   assert.deepEqual(duplicateInputs(draft, { manual: "15", automatic: "10" }), {});
-  assert.deepEqual(duplicateRequestSource(original, draft).reset_script_columns, []);
-  assert.deepEqual(duplicateInputs(draft, { manual: "17" }), { manual: "17" });
-  resetScriptOverride(draft, 0);
-  assert.deepEqual(duplicateRequestSource(original, draft).reset_script_columns, ["manual"]);
-  assert.deepEqual(duplicateInputs(draft, { manual: "10" }), {});
-  assert.equal(source.scriptOverrides.manual.actual, "15");
+  assert.deepEqual(duplicateRequestSource(original), { id: "42", revision: "7" });
+  draft.values[0] = "17";
+  markManualValue(draft, 0);
+  assert.deepEqual(duplicateInputs(draft, {}), { manual: { mode: "manual", value: "17" } });
+  resetValueOverride(draft, 0);
+  assert.deepEqual(duplicateInputs(draft, { manual: "10" }), { manual: { mode: "reset" } });
+  assert.equal(source.valueOverrides.manual.actual, "15");
 });
 
 test("unchanged instants are inherited but a newly entered local time is submitted", () => {
@@ -250,4 +246,21 @@ test("posting review shows the direction, exact decimals and currency", () => {
   assert.equal(movementDelta({ Decimal: "-9007199254740993.0001" }), "-9007199254740993.0001");
   assert.equal(movementDelta({ Money: { amount: "-12.50", currency: "EUR" } }), "-12.50 EUR");
   assert.equal(movementDelta({ Money: { amount: "20.000", currency: "KWD" } }), "+20.000 KWD");
+});
+
+test("a local duplicate without a server source resubmits inherited overrides and deliberate filter values", () => {
+  const source = makeForm([
+    field({ dataKey: "batch", linkedValue: { linkColumn: "card", sourceColumn: "batch", overridable: true } }),
+    field({ dataKey: "total", overridableScript: true }),
+  ], ["saved", "15"]);
+  source.valueOverrides = {
+    batch: { intent: "omitted", baseline: "manual" },
+    total: { intent: "omitted", baseline: "automatic" },
+  };
+  source.activeFilter = { freeQuery: "", lockedValues: { total: "15" } };
+  const draft = duplicateRecordForm(source, false);
+  assert.deepEqual(duplicateInputs(draft, {}), {
+    batch: { mode: "manual", value: "saved" },
+    total: { mode: "manual", value: "15" },
+  });
 });

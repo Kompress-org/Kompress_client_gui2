@@ -1026,7 +1026,7 @@ fn prepare_import_rows(
     let selected_fields = importable
         .iter()
         .filter(|field| {
-            (field.writable && !field.system && !field.calculated)
+            (field.writable && !field.system && !field.calculated && !field.overridable)
                 || sources_by_key.contains_key(&destination_key(field))
                 || defaults_by_key.contains_key(&destination_key(field))
         })
@@ -1279,7 +1279,7 @@ fn convert_import_rows(
                     {
                         return Err((row_index, column.clone(), "Column does not accept this cell kind".to_string()));
                     }
-                    Ok((column.clone(), value))
+                    Ok((column.clone(), common::cell_input::import_value_write(value, field.overridable)))
                 })
                 .collect::<Result<HashMap<_, _>, _>>()?;
             Ok(TableDataImportRow {
@@ -1692,6 +1692,20 @@ mod tests {
         assert_eq!(error.failed_data.len(), 1);
         assert_eq!(error.failed_data[0].column, "category");
         assert_eq!(error.failed_data[0].value, "not-an-id");
+    }
+
+    #[test]
+    fn mapped_overridable_links_request_manual_values_or_automatic_blanks() {
+        use common::proto::kompress::common::cell_value::Kind;
+        for display in [false, true] {
+            let mut prepared = link_import("42", display);
+            prepared.fields.get_mut("category").unwrap().overridable = true;
+            let rows = convert_import_rows(&prepared).unwrap();
+            assert!(matches!(&rows[0].data["category"].kind, Some(Kind::ManualValue(_))));
+            prepared.rows[0][0].clear();
+            let rows = convert_import_rows(&prepared).unwrap();
+            assert!(matches!(&rows[0].data["category"].kind, Some(Kind::AutomaticValue(_))));
+        }
     }
 
     #[test]

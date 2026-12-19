@@ -187,7 +187,7 @@ test("Tovar refreshes stock without touching the negotiated JNC or following a p
   const id = "9223372036854775807";
   form.values = ["Draft", id, "130", "7"];
   form.baselineValues = ["Saved", id, "150", "7"];
-  form.scriptOverrides = { JNC: { expected: "150", actual: "130", savedCopy: "150" } };
+  form.valueOverrides = { JNC: { intent: "omitted", baseline: "manual", expected: "150", actual: "130", savedExpected: "150" } };
   const targets = liveTargets(form, [stockPin], true);
   assert.deepEqual(targets, [{ column: "C.Karty", table: "Skladova_karta", id }]);
   const updates = new Map([[targetKey(targets[0]), { Pocet_MJ: "38", Nakupna_cena: "200" }]]);
@@ -195,7 +195,7 @@ test("Tovar refreshes stock without touching the negotiated JNC or following a p
   assert.equal(view.hydratedLinkData?.["C.Karty"].data.Pocet_MJ, "38");
   assert.equal(view.values[2], "130");
   assert.equal(view.baselineValues[2], "150");
-  assert.equal(view.scriptOverrides?.JNC.savedCopy, "150");
+  assert.equal(view.valueOverrides?.JNC.savedExpected, "150");
   form.lookupsSuspended = true;
   assert.equal(liveMenuView(form, targets, updates), form);
 });

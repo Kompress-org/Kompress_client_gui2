@@ -17,6 +17,7 @@ import {
 import { useQrEnabledTables } from "@/qr_scan/lib/useQrTables";
 import {
   buildRecordPayload,
+  qrRecordWrites,
   loadSavedQrMapping,
   saveQrMapping,
   suggestQrColumnMappings,
@@ -215,7 +216,7 @@ export default function QrScanPage() {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const response = await recordsApi.createRecord(targetProfile, targetTable, mappedPayload);
+      const response = await recordsApi.createRecord(targetProfile, targetTable, qrRecordWrites(mappedPayload, writableColumns));
       const insertedId = String(response?.inserted_id ?? response?.id ?? "");
       session?.recordCount(targetProfile, targetTable).invalidate();
       ws.bumpRecordDataRevision();

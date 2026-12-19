@@ -145,21 +145,25 @@ fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::
         .and_then(serde_json::Value::as_object_mut)
     {
         for link in links.values_mut() {
-            if let Some(id) = link.get("id").and_then(serde_json::Value::as_i64) {
-                link["id"] = serde_json::Value::String(id.to_string());
-            }
-            for key in ["saved", "newer"] {
-                if let Some(version) = link
-                    .get(key)
-                    .and_then(|item| item.get("version"))
-                    .and_then(serde_json::Value::as_i64)
-                {
-                    link[key]["version"] = serde_json::Value::String(version.to_string());
-                }
-            }
+            stringify_link_versions(link);
         }
     }
     Ok(value)
+}
+
+pub(super) fn stringify_link_versions(link: &mut serde_json::Value) {
+    if let Some(id) = link.get("id").and_then(serde_json::Value::as_i64) {
+        link["id"] = serde_json::Value::String(id.to_string());
+    }
+    for key in ["saved", "newer"] {
+        if let Some(version) = link
+            .get(key)
+            .and_then(|item| item.get("version"))
+            .and_then(serde_json::Value::as_i64)
+        {
+            link[key]["version"] = serde_json::Value::String(version.to_string());
+        }
+    }
 }
 
 fn take_link_selections(
@@ -204,47 +208,56 @@ pub(super) async fn prepare_record(
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum ScriptWrite {
+enum ValueWrite {
     Manual,
+    Automatic,
     Reset,
 }
 
-/// Keep intent separate while the ordinary schema conversion and Steel
-/// evaluation process the same typed cells as every other write.
-fn take_script_writes(
+/// Only manual values go through ordinary field conversion. Automatic and
+/// reset are instructions to the server and carry no client-computed value.
+fn take_value_writes(
     data: &mut serde_json::Value,
-) -> Result<Vec<(String, ScriptWrite)>, String> {
-    #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Input {
-        script: ScriptWrite,
-        value: serde_json::Value,
-    }
-
+) -> Result<Vec<(String, ValueWrite)>, String> {
+    let object = data.as_object_mut().ok_or("data must be object")?;
     let mut modes = Vec::new();
-    for (name, value) in data.as_object_mut().ok_or("data must be object")? {
-        if value.get("script").is_none() {
+    for (name, value) in object.iter_mut() {
+        let Some(input) = value.as_object_mut().filter(|input| input.contains_key("mode")) else {
             continue;
+        };
+        let mode = serde_json::from_value(input.remove("mode").unwrap()).map_err(|error| error.to_string())?;
+        match mode {
+            ValueWrite::Manual if input.len() == 1 && input.contains_key("value") => {
+                *value = input.remove("value").unwrap();
+            }
+            ValueWrite::Automatic | ValueWrite::Reset if input.is_empty() => {}
+            _ => return Err(format!("Invalid override input '{name}'")),
         }
-        let input: Input = serde_json::from_value(value.take()).map_err(|error| error.to_string())?;
-        *value = input.value;
-        modes.push((name.clone(), input.script));
+        modes.push((name.clone(), mode));
+    }
+    for (name, mode) in &modes {
+        if !matches!(mode, ValueWrite::Manual) {
+            object.remove(name);
+        }
     }
     Ok(modes)
 }
 
-fn attach_script_writes(
+fn attach_value_writes(
     row: &mut common::proto::kompress::tables_data::PostTableDataRequest,
-    modes: Vec<(String, ScriptWrite)>,
+    modes: Vec<(String, ValueWrite)>,
 ) -> Result<(), String> {
-    use common::proto::kompress::common::cell_value::Kind;
+    use common::proto::kompress::common::{CellValue, cell_value::Kind};
     for (name, mode) in modes {
-        let cell = row.data.get_mut(&name).ok_or_else(|| format!("Missing script input '{name}'"))?;
-        let value = Box::new(std::mem::take(cell));
-        cell.kind = Some(match mode {
-            ScriptWrite::Manual => Kind::ManualScript(value),
-            ScriptWrite::Reset => Kind::ResetScript(value),
-        });
+        let kind = match mode {
+            ValueWrite::Manual => {
+                let value = row.data.remove(&name).ok_or_else(|| format!("Missing override input '{name}'"))?;
+                Kind::ManualValue(Box::new(value))
+            }
+            ValueWrite::Automatic => Kind::AutomaticValue(Default::default()),
+            ValueWrite::Reset => Kind::ResetValue(Default::default()),
+        };
+        row.data.insert(name, CellValue { kind: Some(kind) });
     }
     Ok(())
 }
@@ -254,14 +267,12 @@ pub(super) async fn prepare_record_for_write(
     client: &mut crate::grpc::GrpcClient,
     profile_name: String,
     table_name: String,
-    mut data: serde_json::Value,
+    data: serde_json::Value,
     row_id: Option<i64>,
 ) -> Result<common::proto::kompress::tables_data::PostTableDataRequest, String> {
-    let modes = take_script_writes(&mut data)?;
     let (mut row, schema) = prepare_record_data(state, client, profile_name, table_name, data).await?;
     kompress_app::scripts::populate_script_values(client, &mut row, row_id, &schema)
         .await.map_err(crate::commands::command_error)?;
-    attach_script_writes(&mut row, modes)?;
     Ok(row)
 }
 
@@ -292,6 +303,7 @@ fn record_request(
     mut data: serde_json::Value,
     schema: &common::proto::kompress::table_structure::TableStructureResponse,
 ) -> Result<common::proto::kompress::tables_data::PostTableDataRequest, String> {
+    let modes = take_value_writes(&mut data)?;
     let selections = take_link_selections(&mut data)?;
     let mut raw = json_to_string_map(data)?;
     for column in &schema.columns {
@@ -328,11 +340,13 @@ fn record_request(
         }
         map.insert(name, kompress_app::value::accepted_link_value(id, version)?);
     }
-    Ok(common::proto::kompress::tables_data::PostTableDataRequest {
+    let mut row = common::proto::kompress::tables_data::PostTableDataRequest {
         profile_name,
         table_name,
         data: map,
-    })
+    };
+    attach_value_writes(&mut row, modes)?;
+    Ok(row)
 }
 
 /// A save the server refuses may have been made against a structure changed
@@ -696,7 +710,7 @@ struct OwnerDestination {
     revision: String,
 }
 
-fn move_preview_json(
+pub(super) fn move_preview_json(
     preview: common::proto::kompress::tables_data::OwnerMovePreview,
 ) -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({
@@ -1039,24 +1053,37 @@ mod tests {
     use super::{ERROR_REASON_METADATA_KEY, ROW_STALE_REASON, record_command_error};
 
     #[test]
-    fn script_writes_preserve_typed_values_and_link_selections() {
+    fn value_writes_preserve_typed_values_and_link_selections() {
         use common::proto::kompress::common::{CellValue, cell_value::Kind};
         let mut data = serde_json::json!({
-            "discount": {"script": "manual", "value": "15"},
-            "link": {"script": "reset", "value": {"id": "9223372036854775807", "version": "2"}},
+            "discount": {"mode": "manual", "value": "15"},
+            "batch": {"mode": "reset"},
+            "price": {"mode": "automatic"},
+            "link": {"mode": "manual", "value": {"id": "9223372036854775807", "version": "2"}},
         });
-        let modes = super::take_script_writes(&mut data).unwrap();
+        let modes = super::take_value_writes(&mut data).unwrap();
         let (id, version) = super::take_link_selections(&mut data).unwrap()["link"];
         assert_eq!(data["discount"], "15");
+        assert!(data.get("batch").is_none() && data.get("price").is_none());
         let discount = CellValue { kind: Some(Kind::Integer(15)) };
         let link = common::cell_input::accepted_link_value(id, version).unwrap();
         let mut row = common::proto::kompress::tables_data::PostTableDataRequest {
             data: [("discount".into(), discount.clone()), ("link".into(), link.clone())].into(),
             ..Default::default()
         };
-        super::attach_script_writes(&mut row, modes).unwrap();
-        assert_eq!(row.data["discount"].kind, Some(Kind::ManualScript(Box::new(discount))));
-        assert_eq!(row.data["link"].kind, Some(Kind::ResetScript(Box::new(link))));
+        super::attach_value_writes(&mut row, modes).unwrap();
+        assert_eq!(row.data["batch"].kind, Some(Kind::ResetValue(Default::default())));
+        assert_eq!(row.data["price"].kind, Some(Kind::AutomaticValue(Default::default())));
+        assert_eq!(row.data["discount"].kind, Some(Kind::ManualValue(Box::new(discount))));
+        assert_eq!(row.data["link"].kind, Some(Kind::ManualValue(Box::new(link))));
+        for invalid in [
+            serde_json::json!({"price": {"mode": "reset", "value": ""}}),
+            serde_json::json!({"price": {"mode": "automatic", "value": "5"}}),
+            serde_json::json!({"price": {"mode": "manual"}}),
+            serde_json::json!({"price": {"mode": "omitted"}}),
+        ] {
+            assert!(super::take_value_writes(&mut invalid.clone()).is_err());
+        }
     }
 
     #[test]

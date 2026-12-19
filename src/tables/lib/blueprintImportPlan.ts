@@ -1,3 +1,5 @@
+import type { BlueprintSource } from "./blueprintDraft.ts";
+
 export type BlueprintTablePart = 5 | 6 | 7 | 8 | 9;
 export type BlueprintColumnDifference = {
   column: string; blueprint_type?: string | null; stored_type?: string | null;
@@ -8,6 +10,44 @@ export type BlueprintTableDifferences = {
   column_order_differs: boolean; other_parts: BlueprintTablePart[];
 };
 export type BlueprintImportAction = { action: string; resource: string; detail: string; differences?: BlueprintTableDifferences | null };
+
+export type BlueprintTableRef = { name: string; global: boolean };
+export type BlueprintCopySuggestion = {
+  table: BlueprintTableRef | null;
+  column: string;
+  link_column: string;
+  source_table: BlueprintTableRef | null;
+  source_column: string;
+  overridable: boolean;
+};
+
+export type PlanProfileBlueprintImportResponse = {
+  can_import: boolean;
+  plan_sha256: string;
+  actions: BlueprintImportAction[];
+  copy_suggestions: BlueprintCopySuggestion[];
+};
+
+export type BlueprintPlanReview = {
+  filePath: string;
+  payload: { target_profile_name: string; blueprint_json: string; keep_existing_tables: BlueprintTableRef[] };
+  plan: PlanProfileBlueprintImportResponse;
+};
+
+/** Advice and the approval hash belong to the same reviewed file and destination. */
+export function currentBlueprintPlan(
+  review: BlueprintPlanReview | null, source: Pick<BlueprintSource, "filePath" | "blueprint"> | null,
+  target: string, keepExisting: BlueprintTableRef[],
+): PlanProfileBlueprintImportResponse | null {
+  if (!review || !source || review.filePath !== source.filePath) return null;
+  const { payload } = review;
+  return payload.target_profile_name === target.trim() && payload.blueprint_json === JSON.stringify(source.blueprint)
+    && JSON.stringify(payload.keep_existing_tables) === JSON.stringify(keepExisting) ? review.plan : null;
+}
+
+export function blueprintColumnLabel(table: BlueprintTableRef | null, column: string): string {
+  return table ? `${table.global ? "global." : ""}${table.name}.${column}` : column;
+}
 
 export function blueprintImportSummary(actions: BlueprintImportAction[], blueprint: any, target: string) {
   const tables = new Map<string, string>((blueprint.tables ?? []).map((table: any) => [
@@ -39,7 +79,7 @@ export function blueprintImportSummary(actions: BlueprintImportAction[], bluepri
 
 export type BlueprintImportTableStatus = "new" | "matches" | "kept" | "conflict";
 
-export function blueprintImportTableStatuses(actions: BlueprintImportAction[], blueprint: any, target: string, keepExisting: { name: string; global: boolean }[]): (BlueprintImportTableStatus | undefined)[] {
+export function blueprintImportTableStatuses(actions: BlueprintImportAction[], blueprint: any, target: string, keepExisting: BlueprintTableRef[]): (BlueprintImportTableStatus | undefined)[] {
   return (blueprint.tables ?? []).map((table: any) => {
     const resource = table.global ? `global/${table.name}` : `profile/${target}/${table.name}`;
     const operations = actions.filter((item) => item.resource === resource);
