@@ -30,6 +30,14 @@ function form(): FormStateShape {
   } as unknown as FormStateShape;
 }
 
+test("company update offers are reserved for company review", () => {
+  const state = form();
+  state.fields[0].linkTargetTable = "company_directory";
+  hydrateSavedLinks(state);
+  assert.equal(state.linkDisplayMap[0], "Old name");
+  assert.deepEqual(newerLinkedValues(state), []);
+});
+
 test("a copied FK cannot accept a version independently of its owning link", () => {
   const state = form();
   state.fields[0].linkedValue = { linkColumn: "owner", sourceColumn: "customer" };
