@@ -148,10 +148,14 @@ export type LinkedValueDefinition = { link_column: string; source_column: string
 export type ChildReferenceDefinition = { profile_name: string; table_name: string; link_column: string };
 export type ConversionDefinition = {
   column: string;
+  rate_column: string;
+};
+export type ExchangeRateDefinition = {
+  source_currency: string;
+  source_currency_column: string;
   target_currency: string;
   date_column: string;
-  rate_group: string;
-  inherit_owner_rate: boolean;
+  owner_rate_column: string;
 };
 export type LedgerPostingDefinition = { link_column: string; target_column: string; date_column: string; direction?: number };
 export type RowCurrencyDefinition = { column: string; fill: number; source_link_column: string; source_column: string };
@@ -170,6 +174,7 @@ export type TableColumnDefinition = {
   linked_value?: LinkedValueDefinition | null;
   row_currency?: RowCurrencyDefinition | null;
   conversion?: ConversionDefinition | null;
+  exchange_rate?: ExchangeRateDefinition | null;
   ledger_postings?: LedgerPostingDefinition[];
   accounting?: AccountingDefinition | null;
 };

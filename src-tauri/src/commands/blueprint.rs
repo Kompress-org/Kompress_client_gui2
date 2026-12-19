@@ -7,7 +7,7 @@ use common::blueprint::{Blueprint, ParseError};
 use common::field_type::FieldType;
 use common::money::MoneyRounding;
 use common::proto::kompress::table_definition::{
-    AccountingDefinition, ColumnTypeSpelling, ConversionDefinition, LedgerPostingDefinition,
+    AccountingDefinition, ColumnTypeSpelling, ConversionDefinition, ExchangeRateDefinition, LedgerPostingDefinition,
     LinkMode, RowCurrencyDefinition,
 };
 use common::proto::kompress::table_definition::list_column_types_response::ColumnType;
@@ -73,6 +73,7 @@ struct DraftColumn {
     boolean_ledger: i32,
     row_currency: Option<RowCurrencyDefinition>,
     conversion: Option<ConversionDefinition>,
+    exchange_rate: Option<ExchangeRateDefinition>,
     ledger_postings: Vec<LedgerPostingDefinition>,
     accounting: Option<AccountingDefinition>,
 }
@@ -175,6 +176,7 @@ fn table_draft(
                 boolean_ledger: definition.boolean_ledger,
                 row_currency: definition.row_currency,
                 conversion: definition.conversion,
+                exchange_rate: definition.exchange_rate,
                 ledger_postings: definition.ledger_postings,
                 accounting: definition.accounting,
             })
@@ -214,7 +216,7 @@ mod tests {
 
     fn blueprint(table: Value) -> Blueprint {
         common::blueprint::parse(&json!({
-            "format": common::blueprint::FORMAT, "version": 5,
+            "format": common::blueprint::FORMAT, "version": common::blueprint::VERSION,
             "source_profile": "dev", "profile": { "description": null, "is_active": true },
             "tables": [table], "reports": [], "modules": [], "module_tables": [],
         }).to_string()).unwrap()
@@ -289,19 +291,16 @@ mod tests {
     fn named_and_inherited_rate_choices_survive_the_table_draft() {
         let source = blueprint(json!({ "name": "lines", "columns": [
             { "name": "Net", "field_type": "money", "currency": "CZK",
-              "conversion": { "column": "Net EUR", "target_currency": "EUR", "date_column": "Day",
-                  "rate_group": "Invoice", "inherit_owner_rate": true } },
-            { "name": "Fee", "field_type": "money", "currency": "CZK",
-              "conversion": { "column": "Fee EUR", "target_currency": "EUR", "date_column": "Day",
-                  "rate_group": "Settlement" } }
+              "conversion": { "column": "Net EUR", "rate_column": "Line quote" } },
+            { "name": "Line quote", "field_type": "link(rate_evidence)", "link_mode": "Copied",
+              "exchange_rate": { "source_currency": "CZK", "target_currency": "EUR",
+                  "owner_rate_column": "Invoice" } }
         ] }));
         let draft = table_draft(&source, 0, &types()).unwrap();
-        let invoice = draft.columns[0].conversion.as_ref().unwrap();
-        assert_eq!(invoice.rate_group, "Invoice");
-        assert!(invoice.inherit_owner_rate);
-        let settlement = draft.columns[1].conversion.as_ref().unwrap();
-        assert_eq!(settlement.rate_group, "Settlement");
-        assert!(!settlement.inherit_owner_rate);
+        assert_eq!(draft.columns[0].conversion.as_ref().unwrap().rate_column, "Line quote");
+        let rate = draft.columns[1].exchange_rate.as_ref().unwrap();
+        assert_eq!(rate.owner_rate_column, "Invoice");
+        assert!(rate.date_column.is_empty());
     }
 
     #[test]
@@ -310,9 +309,11 @@ mod tests {
             { "name": "Amount", "field_type": "money", "row_currency": {
                 "column": "Currency", "fill": { "kind": "locked_to_source", "source": {
                     "link_column": "Customer", "source_column": "Currency" } } },
-              "conversion": { "column": "Converted", "target_currency": "USD", "date_column": "Date" },
+              "conversion": { "column": "Converted", "rate_column": "Settlement" },
               "ledger_postings": [{ "link_column": "Customer", "target_column": "Balance", "date_column": "Date" }] },
             { "name": "Paid", "field_type": "boolean", "boolean_ledger": "all" },
+            { "name": "Settlement", "field_type": "link(rate_evidence)", "link_mode": "Copied",
+              "exchange_rate": { "source_currency_column": "Currency", "target_currency": "USD", "date_column": "Date" } },
         ] }));
         let draft = table_draft(&source, 0, &types()).unwrap();
         let definition = source.tables[0].columns[0].to_definition();

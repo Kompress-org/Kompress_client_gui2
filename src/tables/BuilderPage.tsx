@@ -1,7 +1,6 @@
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/tables/lib/linkMode";
 import { MoneyConversionFields } from "@/tables/components/MoneyConversionFields";
-import { generatedRateFields, rateDefinition, rateGroupIssue, rateGroups, ratesByOwner } from "@/tables/lib/rateGroups";
-import type { ConversionDefinition } from "@/tables/api";
+import { generatedRateFields, currencyColumns, invalidRateReference, rateDraft, rates, ratesByOwner, stageRate, type RateDraft } from "@/tables/lib/rateGroups";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
@@ -110,7 +109,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [pendingFromOverridable, setPendingFromOverridable] = useState(false);
   const [pendingCurrency, setPendingCurrency] = useState("");
   const conversionCurrency = newProfile ? accountingCurrency : modules.configuration?.accounting_currency ?? "";
-  const [pendingConversion, setPendingConversion] = useState<ConversionDefinition | null>(null);
+  const [pendingConversion, setPendingConversion] = useState<RateDraft | null>(null);
   const [pendingPush, setPendingPush] = useState(false);
   const [pendingPerRow, setPendingPerRow] = useState<PerRowCurrency | null>(null);
   const [pendingIndexed, setPendingIndexed] = useState(false);
@@ -305,14 +304,19 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     const requiresCurrency = !!meta.requires_currency || !!meta.requiresCurrency;
     if (requiresCurrency && currency && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) { showErrorDialog(tr("msg-money-and-accounting-columns-require-a-three-letter-cur")); return; }
     if (pendingPerRow?.link && !pendingPerRow.source) { showErrorDialog(tr("builder-currency-source-required")); return; }
-    const conversion = t === "money" ? rateDefinition(pendingConversion, conversionCurrency) : null;
-    const rateIssue = rateGroupIssue({ currency, row_currency: pendingPerRow && rowCurrencyDefinition(pendingPerRow), conversion }, groups, ownerGroups);
-    if (rateIssue) { showErrorDialog(tr(rateIssue)); return; }
+    const standalone = t === "exchange_rate";
+    const draft = standalone ? pendingConversion ?? rateDraft(conversionCurrency, requiredDates[0], ownerGroups[0])
+      : t === "money" ? pendingConversion : null;
+    if (draft && (!ratesEnabled || global)) { showErrorDialog(tr("modules-type-unavailable")); return; }
+    const stagedRate = draft && stageRate(draft, standalone, name, currency || tableCurrency || conversionCurrency,
+      pendingPerRow ? pendingPerRow.column.trim() || "currency" : "", columns, ownerGroups, requiredDates);
+    if (stagedRate?.issue) { showErrorDialog(tr(stagedRate.issue)); return; }
+    const conversion = stagedRate?.conversion ?? null;
     if (!requiresCurrency && currency) { showErrorDialog(tr("msg-only-money-and-accounting-columns-take-a-currency")); return; }
     const allowsQL = meta.allows_quantity_ledger ?? meta.allowsQuantityLedger ?? true;
     const postable = !global && POSTABLE_TYPES.has(t) && !pendingQuantityLedger && !pendingBooleanLedger;
     if (!isProjection && pendingQuantityLedger && !allowsQL) { showErrorDialog(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
-    setColumns((prev) => [...prev, {
+    const added = {
       name, field_type: fieldType, link_mode: t === "link" ? pendingLinkMode : LinkMode.Lookup, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource, mode: pendingFromMode, overridable: pendingFromMode === LinkMode.Copied && pendingFromOverridable } : null, indexed: !isProjection && !isCompound && !automaticallyIndexed && !pendingIsUnique && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, allow_negative_balance: allowNegative, boolean_ledger: isProjection ? 0 : pendingBooleanLedger, required: !isCompound && pendingRequired, unique: pendingIsUnique, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
       conversion,
@@ -321,7 +325,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       accounting: t === "accounting" && (pendingAccountingNameColumn || pendingAccountingDateColumn)
         ? { name_column: pendingAccountingNameColumn, tax_point_date_column: pendingAccountingDateColumn }
         : null,
-    }]);
+    };
+    setColumns((prev) => [...prev, ...(stagedRate?.rate ? [stagedRate.rate] : []), ...(standalone ? [] : [added])]);
     setPendingName(""); setPendingLinkMode(LinkMode.Lookup); setPendingLinkTarget(""); setPendingEnumOptions(""); setPendingFromLink(""); setPendingFromSource(""); setPendingFromMode(LinkMode.Lookup); setPendingFromOverridable(false); setPendingCurrency(""); setPendingPerRow(null); setPendingConversion(null); setPendingPush(false); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingBooleanLedger(0); setPendingRequired(false); setPendingUnique(false); setPendingRounded(false); setPendingAccountingNameColumn(""); setPendingAccountingDateColumn(""); toast.success(tr("msg-column-staged"));
   }
 
@@ -365,7 +370,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     if (String(column.field_type).toLowerCase() === "accounting" && !generated.some((candidate) => candidate.source === "account")) {
       generated.push({ source: "account", fieldType: "account" });
     }
-    if (column.conversion) generated.push(...generatedRateFields(column.name, column.conversion));
+    generated.push(...generatedRateFields(column, groups));
     return generated;
   }
 
@@ -384,7 +389,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       const baseType = String(column.field_type ?? "").toLowerCase();
       const generatedNames = generatedColumnsFor(column).map((generatedColumn) => generatedColumn.name);
       names.push(...generatedNames);
-      if (column.conversion) names.push(...generatedRateFields(column.name, column.conversion)
+      names.push(...generatedRateFields(column, groups)
         .map(({ source }) => generatedAliases[source]?.trim() || source));
       if (baseType === "accounting" && !generatedColumnsFor(column).some((generatedColumn) => generatedColumn.source_name === "account")) names.push(generatedAliases.account?.trim() || "account");
     });
@@ -401,6 +406,9 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
 
   function removeColumn(index: number) {
     const removedColumn = columns[index];
+    if (removedColumn.exchange_rate && columns.some(c => c.conversion?.rate_column === removedColumn.name)) {
+      showErrorDialog(tr("builder-rate-in-use")); return;
+    }
     const removedAliasSources = aliasableGeneratedColumnsFor(removedColumn).map((candidate) => candidate.source);
     const removedNames = new Set(
       columns.filter((column, columnIndex) => columnIndex === index || projectionLinkFromColumn(column) === removedColumn.name).map((column) => column.name),
@@ -441,6 +449,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     const effProfile = global ? "" : newProfile ? newProfileName.trim() : profile.trim();
     if (!global && (!effProfile || effProfile === "global" || !/^[a-z][a-z0-9_]*$/.test(effProfile))) { showErrorDialog(tr("msg-choose-or-enter-a-valid-profile-name")); return; }
     if (columns.length === 0) { showErrorDialog(tr("msg-add-at-least-one-column")); return; }
+    const invalid = invalidRateReference(columns, ownerGroups);
+    if (invalid) { showErrorDialog(tr(invalid)); return; }
     const noLedger = pushWithoutLedger(columns);
     if (noLedger) { showErrorDialog(tr("builder-push-pick-ledger", { name: noLedger })); return; }
     const acctCurr = accountingCurrency.trim().toUpperCase();
@@ -460,7 +470,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     try {
       const res = await tablesApi.createTable({
         table_name: tableName.trim(),
-        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, unique: c.unique, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, conversion: c.conversion ? { ...c.conversion, target_currency: c.conversion.target_currency || conversionCurrency } : undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, accounting: c.accounting ?? undefined }),
+        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, unique: c.unique, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, exchange_rate: c.exchange_rate ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, accounting: c.accounting ?? undefined }),
         indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
@@ -485,6 +495,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     } catch (e: any) { showErrorDialog(translateError(e)); } finally { setBusy(false); }
   }
 
+  const groups = rates(columns);
   const rowDisplayCandidates = rowDisplayNamesFor(columns);
   const generatedAliasRows = columns.flatMap(aliasableGeneratedColumnsFor).filter((candidate, index, all) => all.findIndex((other) => other.source === candidate.source) === index);
   const visibleTypes = types.filter((type) => {
@@ -495,9 +506,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const pendingGroupMembers = (typeGroups[pendingType] ?? []).filter((member) => (!global || !PROFILE_ONLY_TYPES.includes(member)) && moduleAllowsFieldType(modules.configuration, member));
   const pendingConcreteType = pendingGroupMembers.length ? pendingGroupType : pendingType;
   const pendingMeta = typeMeta[pendingConcreteType] ?? {};
-  const stagedLinkColumns = projectionLinksFromColumns(columns);
+  const stagedLinkColumns = projectionLinksFromColumns(columns.filter(c => !c.exchange_rate));
   const ownerChoices = ownerLinks(columns, ownerTargets);
-  const groups = rateGroups(columns);
   const ownerGroups = ownerRates.get(ownerChoices.find((link) => link.name === ownerLink)?.target ?? "") ?? [];
   const resolvedColumnType = (column: any): string => {
     if (!column.linked_value) return String(column.field_type ?? "").trim().toLowerCase();
@@ -508,7 +518,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     return String(source?.fieldType ?? "").trim().toLowerCase();
   };
   const accountingNameCandidates = columns
-    .filter((column) => !column.compound)
+    .filter((column) => !column.compound && !column.exchange_rate)
     .filter((column) => {
       const effective = resolvedColumnType(column);
       return effective === "text" || (effective.startsWith("link(") && effective !== "link(ledger_accounts)");
@@ -522,7 +532,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     currency: pendingCurrency.trim().toUpperCase(), links: stagedLinkColumns, targetTables: ledgerTargetTables });
   const pendingFromLinkColumn = stagedLinkColumns.find((column) => column.name === pendingFromLink);
   const pendingFromSourceColumns = projectionSourceTables.find((sourceTable) => sourceTable.name === pendingFromLinkColumn?.target)?.columns ?? [];
-  const pendingAutomaticallyIndexed = isAutomaticallyIndexedFieldType(pendingConcreteType);
+  const pendingAutomaticallyIndexed = pendingType === "exchange_rate" || isAutomaticallyIndexedFieldType(pendingConcreteType);
   const pendingCanBeUnique = !isLinkedValueType(pendingType) && !!(pendingMeta.allows_unique ?? pendingMeta.allowsUnique)
     && !pendingQuantityLedger && !pendingBooleanLedger;
   const pendingIsUnique = pendingCanBeUnique && pendingUnique;
@@ -727,6 +737,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                 value={pendingType}
                 onValueChange={(value) => {
                   setPendingType(value);
+                  setPendingConversion(null); setPendingPerRow(null);
                   setPendingGroupType("");
                   setPendingLinkTarget("");
                   setPendingEnumOptions("");
@@ -747,6 +758,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   <SelectValue placeholder={tr("td-choose-type")} />
                 </SelectTrigger>
                 <SelectContent>
+                  {ratesEnabled && !global && <SelectItem value="exchange_rate">{tr("builder-rate-selection")}</SelectItem>}
                   {visibleTypes.map((t) => (
                     <SelectItem key={t} value={t}>
                       {t === "link" ? tr("td-fk-link") : isLinkedValueType(t) ? tr("builder-from-type") : t}
@@ -929,9 +941,9 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                 </Select>
               </div>
             )}
-            {pendingType === "money" && <MoneyConversionFields value={pendingConversion} onChange={setPendingConversion}
+            {(pendingType === "money" || pendingType === "exchange_rate") && <MoneyConversionFields standalone={pendingType === "exchange_rate"} sources={currencyColumns(columns)} value={pendingConversion} onChange={setPendingConversion}
               groups={groups} ownerGroups={ownerGroups}
-              currency={conversionCurrency} dates={columns.filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} enabled={ratesEnabled && !global} />}
+              currency={conversionCurrency} dates={requiredDates} enabled={ratesEnabled && !global} />}
             {pendingPerRow && (pendingMeta.requires_currency || pendingMeta.requiresCurrency) && (
               <PerRowCurrencyFields value={pendingPerRow} onChange={setPendingPerRow} links={stagedLinkColumns}
                 sourceColumnsOf={(target) => currencySourceTables.find((sourceTable) => sourceTable.name === target)?.columns ?? []} />
@@ -973,7 +985,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
               <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
                 <Checkbox
                   checked={pendingRequired}
-                  disabled={!!pendingMeta.compound}
+                  disabled={!!pendingMeta.compound || pendingType === "exchange_rate"}
                   onCheckedChange={(v) => setPendingRequired(!!v)}
                 />
                 {tr("td-required")}
@@ -987,7 +999,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   {tr("td-unique")}
                 </Label>
               )}
-              {!isLinkedValueType(pendingType) && <LedgerRoleField disabled={pendingPush}
+              {pendingType !== "exchange_rate" && !isLinkedValueType(pendingType) && <LedgerRoleField disabled={pendingPush}
                 allowNegative={allowNegative} onAllowNegativeChange={setAllowNegative}
                 keeps={pendingQuantityLedger} onKeepsChange={setPendingQuantityLedger} booleanLedger={pendingBooleanLedger} onBooleanLedgerChange={setPendingBooleanLedger}
                 canKeepBoolean={!global && !!(pendingMeta.allows_boolean_ledger ?? pendingMeta.allowsBooleanLedger)}
@@ -1034,7 +1046,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     {col.name}
                   </span>
                   <span className="min-w-0 w-full break-words text-sm text-muted-foreground sm:w-[200px]">
-                    {col.linked_value ? `${tr("builder-from-type")}: ${col.linked_value.link_column} → ${col.linked_value.source_column} · ${tr(linkedValueModeLabelKey(col.linked_value.mode))}${col.linked_value.overridable ? ` · ${tr("column-flag-overridable")}` : ""}` : `${col.field_type}${col.field_type.startsWith("link(") ? ` · ${tr(linkModeLabelKey(col.link_mode))}` : ""}`}
+                    {col.exchange_rate ? tr("builder-rate-selection") : col.linked_value ? `${tr("builder-from-type")}: ${col.linked_value.link_column} → ${col.linked_value.source_column} · ${tr(linkedValueModeLabelKey(col.linked_value.mode))}${col.linked_value.overridable ? ` · ${tr("column-flag-overridable")}` : ""}` : `${col.field_type}${col.field_type.startsWith("link(") ? ` · ${tr(linkModeLabelKey(col.link_mode))}` : ""}`}
                   </span>
                   <div className="flex w-full items-center sm:w-[170px]">
                     {indexable ? (
@@ -1069,8 +1081,9 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     )}
                     {col.boolean_ledger === 1 && <Badge variant="outline">{tr("builder-ledger-keep-any")}</Badge>}
                     {col.boolean_ledger === 2 && <Badge variant="outline">{tr("builder-ledger-keep-all")}</Badge>}
-                    {col.conversion && <Badge variant="outline">{tr("builder-conversion-generated", { name: col.conversion.column || `${col.name} in ${col.conversion.target_currency}` })}</Badge>}
-                    {col.conversion?.rate_group && <Badge variant="outline">{tr(col.conversion.inherit_owner_rate ? "builder-rate-owner" : "builder-rate-badge", { name: col.conversion.rate_group })}</Badge>}
+                    {col.conversion && <Badge variant="outline">{tr("builder-conversion-generated", { name: col.conversion.column || `${col.name} in ${groups.find(r => r.name === col.conversion?.rate_column)?.definition.target_currency ?? ""}` })}</Badge>}
+                    {col.conversion && <Badge variant="outline">{tr("builder-rate-badge", { name: col.conversion.rate_column })}</Badge>}
+                    {col.exchange_rate && <Badge variant="outline">{col.exchange_rate.source_currency || col.exchange_rate.source_currency_column} → {col.exchange_rate.target_currency} · {col.exchange_rate.date_column || tr("builder-rate-owner", { name: col.exchange_rate.owner_rate_column })}</Badge>}
                     {(col.pushes || !!col.ledger_postings?.length) && <LedgerPushTargets column={col} links={stagedLinkColumns} targetTables={ledgerTargetTables}
                       onAddLink={addLinkColumn} dates={requiredDates} disabled={busy}
                       onChange={(postings) => setColumns((prev) => prev.map((entry, position) => position === idx ? { ...entry, ledger_postings: postings } : entry))} />}

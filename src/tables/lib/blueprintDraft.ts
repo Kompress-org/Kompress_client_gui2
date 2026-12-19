@@ -1,4 +1,4 @@
-import type { AccountingDefinition, ConversionDefinition, LedgerPostingDefinition, RowCurrencyDefinition } from "../api";
+import type { AccountingDefinition, ConversionDefinition, ExchangeRateDefinition, LedgerPostingDefinition, RowCurrencyDefinition } from "../api";
 import type { LinkMode } from "./linkMode.ts";
 
 export type TableCreationDraft = {
@@ -20,6 +20,7 @@ export type TableCreationDraft = {
     boolean_ledger: 0 | 1 | 2;
     row_currency: RowCurrencyDefinition | null;
     conversion: ConversionDefinition | null;
+    exchange_rate: ExchangeRateDefinition | null;
     ledger_postings: LedgerPostingDefinition[];
     accounting?: AccountingDefinition | null;
   }>;
@@ -51,7 +52,7 @@ export function blueprintDocuments(blueprint: any) {
 export function blueprintTableLinks(table: any, tables: Array<{ name: string; global?: boolean }> = []): Array<{ column: string; target_table: string; target_global: boolean }> {
   return table.columns.flatMap((column: any) => {
     const target = /^link\((.+)\)$/i.exec(column.field_type ?? "")?.[1];
-    if (!target) return [];
+    if (!target || column.exchange_rate) return [];
     const name = target.replace(/^global\./i, "");
     const candidates = tables.filter((candidate) => candidate.name.toLowerCase() === name.toLowerCase());
     const global = /^global\./i.test(target) || !!table.global

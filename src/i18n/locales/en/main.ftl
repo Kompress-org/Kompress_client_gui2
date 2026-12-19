@@ -6074,16 +6074,21 @@ owner-move-underlying = Saved copies behind manual values
 ledger-preview-title = Balance changes and recalculations
 ledger-preview-blocked = A balance would fall below zero. Resolve the shortage before saving.
 
+builder-rate-source = Source currency
+builder-rate-fixed = Fixed currency
+builder-rate-missing = Choose an existing exchange rate for each converted amount.
+builder-rate-in-use = Remove the amounts using this rate first.
+builder-rate-duplicate = Choose another rate name or select the existing rate.
 builder-rate-selection = Exchange rate
-builder-rate-new = Separate or new shared rate
-builder-rate-name = Shared rate name (optional)
-builder-rate-help = Name this rate to reuse it for other amounts on the same record.
+builder-rate-new = New exchange rate
+builder-rate-name = Rate name (optional)
+builder-rate-help = Leave blank to create a rate named after the amount. You can reuse it later.
 builder-rate-badge = Shared rate { $name }
 builder-rate-owner = From owner · { $name }
-builder-rate-owner-help = The owner sets the rate and its basis date. Select a local date column for the table definition.
+builder-rate-owner-help = The owner supplies the accepted rate and its date.
 builder-rate-owner-missing = Choose a rate available on the current owner.
 builder-rate-mismatch = Amounts sharing a rate need the same target currency, date column and rate source.
-builder-rate-currency = Choose the same currency or currency column as the other amounts sharing this rate.
+builder-rate-currency = Choose valid currencies. The amount and its rate must use the same source currency or currency column.
 
 fx-review-title = Review currency conversions
 fx-review-help = Check the rates and amounts before saving. Previous proofs stay available.

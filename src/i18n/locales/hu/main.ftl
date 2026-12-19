@@ -5773,16 +5773,21 @@ owner-move-underlying = A kézi értékek mögötti mentett másolatok
 ledger-preview-title = Egyenlegváltozások és újraszámítások
 ledger-preview-blocked = Egy egyenleg nulla alá csökkenne. Mentés előtt rendezze a hiányt.
 
+builder-rate-source = Forráspénznem
+builder-rate-fixed = Rögzített pénznem
+builder-rate-missing = Minden átváltandó összeghez válasszon létező árfolyamot.
+builder-rate-in-use = Először távolítsa el az árfolyamot használó összegeket.
+builder-rate-duplicate = Adjon meg másik nevet vagy válassza a meglévő árfolyamot.
 builder-rate-selection = Árfolyam
-builder-rate-new = Külön vagy új közös árfolyam
-builder-rate-name = Közös árfolyam neve (nem kötelező)
-builder-rate-help = Adjon nevet az árfolyamnak, ha a rekord többi összegéhez is használni szeretné.
+builder-rate-new = Új árfolyam
+builder-rate-name = Árfolyam neve (nem kötelező)
+builder-rate-help = Ha üresen hagyja, az árfolyam az összeg nevét kapja. Később újra felhasználhatja.
 builder-rate-badge = Közös árfolyam { $name }
 builder-rate-owner = Tulajdonostól · { $name }
-builder-rate-owner-help = Az árfolyamot és az alapnapot a tulajdonos határozza meg. A táblaleíráshoz válasszon helyi dátumoszlopot.
+builder-rate-owner-help = A tulajdonos adja meg az elfogadott árfolyamot és a dátumát.
 builder-rate-owner-missing = Válasszon a jelenlegi tulajdonosnál elérhető árfolyamot.
 builder-rate-mismatch = A közös árfolyamhoz azonos célpénznem, dátumoszlop és árfolyamforrás szükséges.
-builder-rate-currency = Válassza ugyanazt a pénznemet vagy pénznemoszlopot, mint az azonos árfolyamú többi összegnél.
+builder-rate-currency = Válasszon érvényes pénznemeket. Az összeg és az árfolyam forráspénzneme vagy pénznemoszlopa egyezzen meg.
 
 fx-review-title = Átváltások ellenőrzése
 fx-review-help = Mentés előtt ellenőrizze az árfolyamokat és az összegeket. A korábbi igazolások elérhetők maradnak.

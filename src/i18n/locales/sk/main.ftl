@@ -6096,16 +6096,21 @@ owner-move-underlying = Uložené kópie pod ručnými hodnotami
 ledger-preview-title = Zmeny zostatkov a prepočty
 ledger-preview-blocked = Zostatok by klesol pod nulu. Pred uložením vyriešte nedostatok.
 
+builder-rate-source = Zdrojová mena
+builder-rate-fixed = Pevná mena
+builder-rate-missing = Pre každú prepočítanú sumu vyberte existujúci výmenný kurz.
+builder-rate-in-use = Najprv odstráňte sumy, ktoré tento kurz používajú.
+builder-rate-duplicate = Zadajte iný názov kurzu alebo vyberte existujúci kurz.
 builder-rate-selection = Výmenný kurz
-builder-rate-new = Samostatný alebo nový spoločný kurz
-builder-rate-name = Názov spoločného kurzu (nepovinný)
-builder-rate-help = Ak chcete kurz použiť aj pri iných sumách v zázname, pomenujte ho.
+builder-rate-new = Nový výmenný kurz
+builder-rate-name = Názov kurzu (nepovinný)
+builder-rate-help = Ak názov nevyplníte, kurz sa pomenuje podľa sumy. Môžete ho použiť aj neskôr.
 builder-rate-badge = Spoločný kurz { $name }
 builder-rate-owner = Od vlastníka · { $name }
-builder-rate-owner-help = Kurz a rozhodujúci dátum určuje vlastník. Pre definíciu tabuľky vyberte miestny stĺpec dátumu.
+builder-rate-owner-help = Použije sa prijatý kurz vlastníka aj s dátumom.
 builder-rate-owner-missing = Vyberte kurz dostupný u aktuálneho vlastníka.
 builder-rate-mismatch = Sumy so spoločným kurzom musia mať rovnakú cieľovú menu, stĺpec dátumu a zdroj kurzu.
-builder-rate-currency = Vyberte rovnakú menu alebo stĺpec meny ako pri ostatných sumách s týmto kurzom.
+builder-rate-currency = Vyberte platné meny. Suma a kurz musia mať rovnakú zdrojovú menu alebo stĺpec meny.
 
 fx-review-title = Kontrola prepočtov mien
 fx-review-help = Pred uložením skontrolujte kurzy a sumy. Predchádzajúce doklady ostanú dostupné.

@@ -1,80 +1,118 @@
-import type { ConversionDefinition, RowCurrencyDefinition } from "../api";
+import type { ConversionDefinition, ExchangeRateDefinition, RowCurrencyDefinition } from "../api";
+import { hasValidColumnDisplayNameBoundary } from "./columnDisplayNames.ts";
+import { LinkMode } from "./linkMode.ts";
 
-type Amount = {
+type Column = {
+  name: string;
+  field_type?: string;
+  required?: boolean;
   currency?: string;
   row_currency?: RowCurrencyDefinition | null;
   conversion?: ConversionDefinition | null;
+  exchange_rate?: ExchangeRateDefinition | null;
+};
+export type Rate = { name: string; definition: ExchangeRateDefinition };
+export type RateDraft = {
+  column: string;
+  name: string;
+  existing: string;
+  definition: ExchangeRateDefinition;
 };
 
-export type RateGroup = {
-  conversion: ConversionDefinition;
-  currency: string;
-  currencyColumn: string;
-};
-
-export function rateGroups(columns: readonly Amount[]): RateGroup[] {
-  const found = new Map<string, RateGroup>();
-  for (const { currency, row_currency, conversion } of columns) {
-    if (!conversion?.rate_group || found.has(conversion.rate_group)) continue;
-    found.set(conversion.rate_group, {
-      conversion,
-      currency: row_currency ? "" : currency || "",
-      currencyColumn: row_currency ? row_currency.column || "currency" : "",
-    });
-  }
-  return [...found.values()];
+export function rates(columns: readonly Column[]): Rate[] {
+  return columns.flatMap(({ name, exchange_rate }) => exchange_rate ? [{ name, definition: exchange_rate }] : []);
 }
 
-export function ratesByOwner(details?: { tables?: { name: string; global?: boolean; columns?: Amount[] }[] } | null) {
-  const owners = new Map<string, RateGroup[]>();
+export function ratesByOwner(details?: { tables?: { name: string; global?: boolean; columns?: Column[] }[] } | null) {
+  const owners = new Map<string, Rate[]>();
   for (const table of details?.tables ?? []) {
-    if (!table.global) owners.set(table.name, rateGroups(table.columns ?? []));
+    if (!table.global) owners.set(table.name, rates(table.columns ?? []));
   }
   return owners;
 }
 
-export function reuseRate(draft: ConversionDefinition, group: RateGroup, fromOwner: boolean): ConversionDefinition {
+export function rateDraft(target: string, date = "", owner?: Rate): RateDraft {
+  if (!date && owner) return { name: "", column: "", existing: "",
+    definition: { ...owner.definition, owner_rate_column: owner.name, date_column: "" } };
+  return { name: "", column: "", existing: "", definition: {
+    source_currency: "", source_currency_column: "", target_currency: target, date_column: date, owner_rate_column: "",
+  } };
+}
+
+export function rateDeclaration(name: string, exchange_rate: ExchangeRateDefinition) {
   return {
-    ...group.conversion,
-    column: draft.column,
-    date_column: fromOwner ? draft.date_column : group.conversion.date_column,
-    inherit_owner_rate: fromOwner || group.conversion.inherit_owner_rate,
+    name, field_type: "link(rate_evidence)", link_mode: LinkMode.Copied, exchange_rate,
+    linked_value: null, indexed: false, quantity_ledger: false, boolean_ledger: 0 as const, required: false,
+    unique: false, rounded: false, currency: "", compound: false, ledger_postings: [], row_currency: null, conversion: null,
   };
 }
 
-export function rateDefinition(draft: ConversionDefinition | null, defaultTarget: string) {
-  return draft && { ...draft, target_currency: draft.target_currency.trim() || defaultTarget, rate_group: draft.rate_group.trim() };
+export function currencyColumns(columns: readonly Column[]) {
+  return [...new Set(columns.flatMap(c => c.field_type === "currency" ? [c.name] :
+    c.row_currency ? [c.row_currency.column || "currency"] : []))];
 }
 
-export function generatedRateFields(amount: string, rate: ConversionDefinition) {
-  const converted = rate.column || `${amount} in ${rate.target_currency}`;
-  const selector = rate.rate_group || converted;
+function accepts(rate: ExchangeRateDefinition, source: string, field: string) {
+  return field ? field === rate.source_currency_column : !!source && rate.source_currency === source;
+}
+
+export function rateIssue(rate: ExchangeRateDefinition, owners: Rate[], dates: string[]) {
+  if (!/^[A-Z]{3}$/.test(rate.target_currency)
+    || (!rate.source_currency_column && !/^[A-Z]{3}$/.test(rate.source_currency))) return "builder-rate-currency";
+  if (rate.owner_rate_column) {
+    const owner = owners.find(r => r.name === rate.owner_rate_column)?.definition;
+    if (!owner) return "builder-rate-owner-missing";
+    if (owner.target_currency !== rate.target_currency || rate.date_column ||
+      (owner.source_currency && rate.source_currency && owner.source_currency !== rate.source_currency)) return "builder-rate-mismatch";
+  } else if (!dates.includes(rate.date_column)) return "builder-conversion-no-dates";
+}
+
+export function stageRate(draft: RateDraft, standalone: boolean, amount: string, source: string, field: string,
+  columns: readonly Column[], owners: Rate[], dates: string[]) {
+  const ownerName = draft.definition.owner_rate_column;
+  const autoName = ownerName && ownerName !== amount && !columns.some(c => c.name === ownerName) ? ownerName : `${amount} FX`;
+  const name = standalone ? amount : draft.existing || draft.name.trim() || autoName;
+  const existing = rates(columns).find(rate => rate.name === draft.existing);
+  const definition = existing?.definition ?? (standalone ? draft.definition : {
+    ...draft.definition, source_currency: field ? "" : source, source_currency_column: field,
+  });
+  const result = {
+    rate: existing ? null : rateDeclaration(name, definition),
+    conversion: standalone ? null : { column: draft.column.trim(), rate_column: name },
+  };
+  if (!hasValidColumnDisplayNameBoundary(name)) return { ...result, issue: "msg-the-alias-is-empty-too-long-or-contains-unsupported-cha" as const };
+  if (draft.existing && !existing) return { ...result, issue: "builder-rate-missing" as const };
+  if (!existing && ((!standalone && name === amount) || columns.some(c => c.name === name))) {
+    return { ...result, issue: "builder-rate-duplicate" as const };
+  }
+  if (!standalone && !accepts(definition, source, field)) return { ...result, issue: "builder-rate-currency" as const };
+  return { ...result, issue: rateIssue(definition, owners, dates) };
+}
+
+export function generatedRateFields(column: Column, choices: Rate[]) {
+  if (column.exchange_rate) return [
+    { source: `${column.name} rate mode`, fieldType: "exchange_rate_mode" },
+    { source: `${column.name} rate date`, fieldType: "date" },
+    { source: `${column.name} rate`, fieldType: "link(custom_rates)" },
+  ];
+  if (!column.conversion) return [];
+  const rate = choices.find(rate => rate.name === column.conversion?.rate_column);
+  if (!rate) return [];
+  const converted = column.conversion.column || `${column.name} in ${rate.definition.target_currency}`;
   return [
     { source: converted, fieldType: "money" },
     { source: `${converted} conversion`, fieldType: "link(conversions)" },
-    { source: `${selector} rate mode`, fieldType: "exchange_rate_mode" },
-    { source: `${selector} rate date`, fieldType: "date" },
-    { source: `${selector} rate`, fieldType: "link(custom_rates)" },
   ];
 }
 
-export function rateGroupIssue(
-  amount: Amount,
-  groups: RateGroup[],
-  ownerGroups: RateGroup[],
-): "builder-rate-owner-missing" | "builder-rate-mismatch" | "builder-rate-currency" | undefined {
-  const rate = amount.conversion;
-  if (!rate) return;
-  const local = groups.find((group) => group.conversion.rate_group === rate.rate_group);
-  const owner = rate.inherit_owner_rate ? ownerGroups.find((group) => group.conversion.rate_group === rate.rate_group) : null;
-  if (rate.inherit_owner_rate && !owner) return "builder-rate-owner-missing";
-  if ((local && (local.conversion.date_column !== rate.date_column ||
-      local.conversion.target_currency !== rate.target_currency ||
-      local.conversion.inherit_owner_rate !== rate.inherit_owner_rate))
-    || (owner && owner.conversion.target_currency !== rate.target_currency)) return "builder-rate-mismatch";
-  const currencyColumn = amount.row_currency ? amount.row_currency.column || "currency" : "";
-  if ((local && local.currencyColumn !== currencyColumn) ||
-      (!currencyColumn && amount.currency && [local, owner].some((group) => group?.currency && group.currency !== amount.currency))) {
-    return "builder-rate-currency";
+export function invalidRateReference(columns: readonly Column[], owners: Rate[]) {
+  const choices = rates(columns);
+  const dates = columns.filter(c => c.field_type === "date" && c.required).map(c => c.name);
+  const sources = currencyColumns(columns);
+  for (const { definition } of choices) {
+    if (definition.source_currency_column && !sources.includes(definition.source_currency_column)) return "builder-rate-currency";
+    const issue = rateIssue(definition, owners, dates);
+    if (issue) return issue;
   }
+  if (columns.some(c => c.conversion && !choices.some(rate => rate.name === c.conversion?.rate_column))) return "builder-rate-missing";
 }

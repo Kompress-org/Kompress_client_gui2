@@ -124,6 +124,7 @@ type ProfileDetails = {
       currency?: string;
       row_currency?: import("@/tables/api").RowCurrencyDefinition | null;
       conversion?: import("@/tables/api").ConversionDefinition | null;
+      exchange_rate?: import("@/tables/api").ExchangeRateDefinition | null;
       link_target?: string | null;
       linked_value?: { link_column: string; source_column: string } | null;
       child_reference?: { profile_name: string; table_name: string; link_column: string } | null;

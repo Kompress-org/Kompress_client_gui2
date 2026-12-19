@@ -1,41 +1,44 @@
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import test from "node:test";
-import { generatedRateFields, rateDefinition, rateGroupIssue, rateGroups, ratesByOwner, reuseRate } from "./rateGroups.ts";
+import { generatedRateFields, invalidRateReference, rateDeclaration, rateDraft, rates, ratesByOwner, stageRate } from "./rateGroups.ts";
+import { physicalColumnDefinition } from "./physicalDefinition.ts";
 
-const invoice = { column: "Net EUR", date_column: "Invoice date", target_currency: "EUR", rate_group: "Invoice", inherit_owner_rate: false };
-const separate = { ...invoice, column: "VAT EUR", date_column: "Day", rate_group: "" };
-const groups = rateGroups([{ conversion: invoice, currency: "CZK" }]);
+const day = { name: "Issued", field_type: "date", required: true };
+const definition = { ...rateDraft("EUR", "Issued").definition, source_currency: "CZK" };
+const invoice = rateDeclaration("Invoice", definition);
+const vat = { name: "VAT", conversion: { column: "", rate_column: "Invoice" } };
 
-test("each named rate has one selector set and individual results, independently of other dates", () => {
-  const vat = reuseRate(separate, groups[0], false);
-  assert.deepEqual(vat, { ...invoice, column: "VAT EUR" });
-  assert.deepEqual(rateGroups([{ conversion: separate }, { conversion: vat }, { conversion: invoice }]).map((g) => g.conversion.rate_group), ["Invoice"]);
-  const names = new Set([...generatedRateFields("Net", invoice), ...generatedRateFields("VAT", vat)].map((field) => field.source));
-  assert.deepEqual([...names], ["Net EUR", "Net EUR conversion", "Invoice rate mode", "Invoice rate date", "Invoice rate", "VAT EUR", "VAT EUR conversion"]);
-  assert.equal(rateDefinition({ ...invoice, rate_group: " Settlement " }, "EUR")?.rate_group, "Settlement");
-  assert.equal(rateDefinition(null, "EUR"), null);
+test("a standalone rate does not need Net or any amount", () => {
+  const draft = { ...rateDraft("EUR"), definition };
+  assert.deepEqual(stageRate(draft, true, "Invoice", "", "", [day], [], ["Issued"]),
+    { rate: invoice, conversion: null, issue: undefined });
+  assert.equal(physicalColumnDefinition(invoice).exchange_rate, definition);
+  assert.equal(invalidRateReference([day, invoice], []), undefined);
+  assert.equal(invalidRateReference([day, invoice, vat], []), undefined);
+  assert.equal(invalidRateReference([day, vat], []), "builder-rate-missing");
+  assert.deepEqual(generatedRateFields(invoice, rates([invoice])).map(c => c.source), ["Invoice rate mode", "Invoice rate date", "Invoice rate"]);
+  assert.deepEqual(generatedRateFields(vat, rates([invoice])).map(c => c.source), ["VAT in EUR", "VAT in EUR conversion"]);
 });
 
-test("inheriting a rate keeps the child's date binding and requires the actual owner group", () => {
-  const owners = ratesByOwner({ tables: [
-    { name: "orders", columns: [{ currency: "CZK", conversion: invoice }] },
-    { name: "shared", global: true, columns: [{ conversion: invoice }] },
-  ] });
-  assert.equal(owners.has("shared"), false);
-  const available = owners.get("orders")!;
-  const conversion = reuseRate(separate, available[0], true);
-  assert.deepEqual(conversion, { ...separate, rate_group: "Invoice", inherit_owner_rate: true });
-  assert.equal(rateGroupIssue({ currency: "CZK", conversion }, [], available), undefined);
-  assert.equal(rateGroupIssue({ currency: "CZK", conversion }, [], []), "builder-rate-owner-missing");
+test("Convert stages an independent rate and subsequent amounts reference it", () => {
+  const added = stageRate(rateDraft("EUR", "Issued"), false, "Net", "CZK", "", [day], [], ["Issued"]);
+  assert.equal(added.rate?.name, "Net FX");
+  assert.equal(added.conversion?.rate_column, "Net FX");
+  const existing = { ...rateDraft("EUR"), existing: "Net FX" };
+  const next = stageRate(existing, false, "VAT", "CZK", "", [day, added.rate!], [], ["Issued"]);
+  assert.equal(next.rate, null);
+  assert.equal(next.conversion?.rate_column, "Net FX");
+  assert.equal(stageRate(existing, false, "Tax", "GBP", "", [added.rate!], [], ["Issued"]).issue, "builder-rate-currency");
+  assert.equal(stageRate(existing, false, "Tax", "CZK", "", [], [], []).issue, "builder-rate-missing");
 });
 
-test("dates, target and source currencies must agree within a named rate", () => {
-  assert.equal(rateGroupIssue({ conversion: { ...invoice, date_column: "Paid" } }, groups, []), "builder-rate-mismatch");
-  assert.equal(rateGroupIssue({ conversion: { ...invoice, target_currency: "GBP" } }, groups, []), "builder-rate-mismatch");
-  assert.equal(rateGroupIssue({ currency: "GBP", conversion: invoice }, groups, []), "builder-rate-currency");
-  assert.equal(rateGroupIssue({ currency: "GBP", conversion: separate }, groups, []), undefined);
-  const row = { column: "Currency", fill: 1, source_column: "", source_link_column: "" };
-  const variable = rateGroups([{ conversion: invoice, row_currency: row }]);
-  assert.equal(rateGroupIssue({ conversion: invoice, row_currency: row }, variable, []), undefined);
-  assert.equal(rateGroupIssue({ conversion: invoice, row_currency: { ...row, column: "FX" } }, variable, []), "builder-rate-currency");
+test("an inherited line can select the owner's rate without a local date", () => {
+  const owners = ratesByOwner({ tables: [{ name: "orders", columns: [invoice] }] }).get("orders")!;
+  const draft = rateDraft("EUR", "", owners[0]);
+  const result = stageRate(draft, false, "VAT", "CZK", "", [], owners, []);
+  assert.equal(result.issue, undefined);
+  assert.equal(result.rate?.exchange_rate.owner_rate_column, "Invoice");
+  assert.equal(result.rate?.exchange_rate.date_column, "");
+  assert.equal(invalidRateReference([result.rate!], []), "builder-rate-owner-missing");
+  assert.equal(invalidRateReference([result.rate!], owners), undefined);
 });

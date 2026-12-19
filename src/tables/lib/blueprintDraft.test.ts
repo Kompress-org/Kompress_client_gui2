@@ -4,7 +4,7 @@ import { blueprintTableDependencies, blueprintTableLinks, blueprintTableStatus }
 
 const table = (name: string, columns: any[] = [], extra = {}): any => ({ name, columns, ...extra });
 const blueprint = (tables: any[]) => ({
-  format: "kompress-profile-blueprint", version: 5, source_profile: "source",
+  format: "kompress-profile-blueprint", version: 6, source_profile: "source",
   profile: { description: null, is_active: true }, modules: [], module_tables: [], reports: [], tables,
 });
 

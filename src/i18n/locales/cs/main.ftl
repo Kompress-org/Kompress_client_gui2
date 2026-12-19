@@ -6097,16 +6097,21 @@ owner-move-underlying = Uložené kopie pod ručními hodnotami
 ledger-preview-title = Změny zůstatků a přepočty
 ledger-preview-blocked = Zůstatek by klesl pod nulu. Před uložením vyřešte nedostatek.
 
+builder-rate-source = Zdrojová měna
+builder-rate-fixed = Pevná měna
+builder-rate-missing = Pro každou přepočtenou částku vyberte existující směnný kurz.
+builder-rate-in-use = Nejprve odstraňte částky, které tento kurz používají.
+builder-rate-duplicate = Zadejte jiný název kurzu nebo vyberte existující kurz.
 builder-rate-selection = Směnný kurz
-builder-rate-new = Samostatný nebo nový společný kurz
-builder-rate-name = Název společného kurzu (nepovinný)
-builder-rate-help = Pokud chcete kurz použít i pro jiné částky v záznamu, pojmenujte ho.
+builder-rate-new = Nový směnný kurz
+builder-rate-name = Název kurzu (nepovinný)
+builder-rate-help = Bez názvu se kurz pojmenuje podle částky. Můžete ho použít i později.
 builder-rate-badge = Společný kurz { $name }
 builder-rate-owner = Od vlastníka · { $name }
-builder-rate-owner-help = Kurz a rozhodné datum určuje vlastník. Pro definici tabulky vyberte místní sloupec data.
+builder-rate-owner-help = Použije se přijatý kurz vlastníka i s datem.
 builder-rate-owner-missing = Vyberte kurz dostupný u aktuálního vlastníka.
 builder-rate-mismatch = Částky se společným kurzem musí mít stejnou cílovou měnu, sloupec data a zdroj kurzu.
-builder-rate-currency = Vyberte stejnou měnu nebo sloupec měny jako u ostatních částek s tímto kurzem.
+builder-rate-currency = Vyberte platné měny. Částka a kurz musí mít stejnou zdrojovou měnu nebo sloupec měny.
 
 fx-review-title = Kontrola přepočtů měn
 fx-review-help = Před uložením zkontrolujte kurzy a částky. Předchozí doklady zůstanou dostupné.

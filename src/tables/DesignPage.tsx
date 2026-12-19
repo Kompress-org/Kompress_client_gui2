@@ -1,7 +1,7 @@
 import { peekTableMetadata } from "@/records/lib/recordPrefetch";
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/tables/lib/linkMode";
 import { MoneyConversionFields } from "@/tables/components/MoneyConversionFields";
-import { rateDefinition, rateGroupIssue, rateGroups, ratesByOwner } from "@/tables/lib/rateGroups";
+import { currencyColumns, invalidRateReference, rateDraft, rates, ratesByOwner, stageRate, type RateDraft } from "@/tables/lib/rateGroups";
 import type { ChildReferenceDefinition, ConversionDefinition, LedgerPostingDefinition, TableDeletionPlan } from "@/tables/api";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
 import { actionIn } from "@/shared/keybindings/keybindings";
@@ -73,6 +73,7 @@ type DetailColumn = {
   per_row_currency: boolean;
   row_currency?: import("@/tables/api").RowCurrencyDefinition | null;
   conversion?: ConversionDefinition | null;
+  exchange_rate?: import("@/tables/api").ExchangeRateDefinition | null;
   quantity_ledger: boolean;
   boolean_ledger: boolean;
   ledger_postings: LedgerPostingDefinition[];
@@ -233,7 +234,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [newLinkMode, setNewLinkMode] = useState<LinkMode>(LinkMode.Lookup);
   const [newLinkTarget, setNewLinkTarget] = useState("");
   const [newFromLink, setNewFromLink] = useState("");
-  const [newConversion, setNewConversion] = useState<ConversionDefinition | null>(null);
+  const [newConversion, setNewConversion] = useState<RateDraft | null>(null);
   const [newPush, setNewPush] = useState(false);
   const [newPerRow, setNewPerRow] = useState<PerRowCurrency | null>(null);
   const [newFromSource, setNewFromSource] = useState("");
@@ -353,7 +354,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     ? physicalRows.filter((row) => row.kind === "new").map((row) => row.column) : staged;
   const formRequiredDates = [...formExistingColumns, ...formPendingColumns]
     .filter((column) => column.field_type === "date" && column.required).map((column) => column.name);
-  const groups = rateGroups([...formExistingColumns, ...formPendingColumns]);
+  const rateColumns = [...formExistingColumns, ...formPendingColumns];
+  const groups = rates(rateColumns);
+  const ratesEnabled = !!modules.configuration?.effective_modules.includes(EXCHANGE_RATES_MODULE) && !isGlobalTable;
   const ownerGroups = ownerRates.get(ownerChoices.find((link) => link.name === ownerLink)?.target ?? "") ?? [];
   const existingRequiredDates = columns.filter((column) => column.field_type === "date" && column.required).map((column) => column.name);
   const existingLedgerLinks = existingProjectionLinks.filter((link) => columns.some((column) => column.name === link.name));
@@ -397,13 +400,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const newConcreteType = newGroupMembers.length ? newGroupType : newType;
   const newTypeMeta = columnTypeMeta[newConcreteType] ?? {};
   const availableFromLinks = [
-    ...existingProjectionLinks.filter((link) => formExistingColumns.some((column) => column.name === link.name)
+    ...existingProjectionLinks.filter((link) => formExistingColumns.some((column) => !column.exchange_rate && column.name === link.name)
       && (visibleTab === "physical" || !columns.some((column) => column.name === link.name && column.selected_for_removal))),
-    ...projectionLinksFromColumns(formPendingColumns),
+    ...projectionLinksFromColumns(formPendingColumns.filter(c => !c.exchange_rate)),
   ];
   const newFromLinkColumn = availableFromLinks.find((column) => column.name === newFromLink);
   const newFromSourceColumns = projectionSourceTables.find((sourceTable) => sourceTable.name === newFromLinkColumn?.target)?.columns ?? [];
-  const newAutomaticallyIndexed = isAutomaticallyIndexedFieldType(newConcreteType);
+  const newAutomaticallyIndexed = newType === "exchange_rate" || isAutomaticallyIndexedFieldType(newConcreteType);
   const newTypeRequiresCurrency = newTypeMeta.requires_currency || newTypeMeta.requiresCurrency;
   const newCanBeUnique = !isLinkedValueType(newType) && !!(newTypeMeta.allows_unique ?? newTypeMeta.allowsUnique)
     && !newQuantityLedger && !newBooleanLedger;
@@ -632,6 +635,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           per_row_currency: !!structureColumn?.currency_column || !!col.row_currency,
           row_currency: col.row_currency,
           conversion: col.conversion,
+          exchange_rate: col.exchange_rate,
           quantity_ledger: !!(col.quantity_ledger ?? col.quantityLedger ?? b.quantity_ledger),
           boolean_ledger: !!(col.boolean_ledger ?? col.booleanLedger),
           ledger_postings: col.ledger_postings ?? [],
@@ -807,9 +811,15 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError(tr("dynamic-column-name-already-exists-or-is-already-staged", { name: name }));
       return;
     }
-    const conversion = selectedType === "money" ? rateDefinition(newConversion, modules.configuration?.accounting_currency ?? "") : null;
-    const rateIssue = rateGroupIssue({ currency, row_currency: newPerRow && rowCurrencyDefinition(newPerRow), conversion }, groups, ownerGroups);
-    if (rateIssue) { setError(tr(rateIssue)); return; }
+    const standalone = selectedType === "exchange_rate";
+    const accountingCurrency = modules.configuration?.accounting_currency ?? "";
+    const draft = standalone ? newConversion ?? rateDraft(accountingCurrency, formRequiredDates[0], ownerGroups[0])
+      : selectedType === "money" ? newConversion : null;
+    if (draft && !ratesEnabled) { setError(tr("modules-type-unavailable")); return; }
+    const stagedRate = draft && stageRate(draft, standalone, name, currency || accountingCurrency,
+      newPerRow ? newPerRow.column.trim() || "currency" : "", rateColumns, ownerGroups, formRequiredDates);
+    if (stagedRate?.issue) { setError(tr(stagedRate.issue)); return; }
+    const conversion = stagedRate?.conversion ?? null;
     const added = {
         name,
         field_type: fieldType,
@@ -827,12 +837,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         pushes: !isGlobalTable && POSTABLE_TYPES.has(selectedType) && !newQuantityLedger && !newBooleanLedger && newPush, ledger_postings: [],
         row_currency: requiresCurrency && !isProjection && newPerRow ? rowCurrencyDefinition(newPerRow) : null,
     };
+    const additions = [...(stagedRate?.rate ? [stagedRate.rate] : []), ...(standalone ? [] : [added])];
     if (editingPhysicalDefinition) {
       if (!canReplaceDefinition || hasData || busy) return;
-      setPhysicalRows((current) => [...current, { kind: "new", key: crypto.randomUUID(), column: added }]);
+      setPhysicalRows((current) => [...current, ...additions.map(column => ({ kind: "new" as const, key: crypto.randomUUID(), column }))]);
       setPhysicalDirty(true);
     } else {
-      setStaged((prev) => [...prev, added]);
+      setStaged((prev) => [...prev, ...additions]);
     }
     setNewName("");
     setNewLinkMode(LinkMode.Lookup);
@@ -888,6 +899,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   function changeNewType(value: string) {
     setNewType(value);
+    setNewConversion(null); setNewPerRow(null);
     setNewGroupType("");
     if (value !== "link") setNewLinkTarget("");
     if (!isLinkedValueType(value)) {
@@ -946,6 +958,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     const effectiveNewName = newTableName.trim();
     const isRename = operation === "rename" && !!effectiveNewName && effectiveNewName !== table;
     const stagedColumns = operation === "add" ? staged : [];
+    const invalid = invalidRateReference([...columns.filter(col => !removals.includes(Number(col.column_id))), ...stagedColumns], ownerGroups);
+    if (invalid && operation !== "rename") { setError(tr(invalid)); return; }
     const noLedger = pushWithoutLedger(stagedColumns);
     if (noLedger) { setError(tr("builder-push-pick-ledger", { name: noLedger })); return; }
     if (stagedColumns.length === 0 && removals.length === 0 && !isRename) {
@@ -965,7 +979,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     try {
       const nonnegative_ledger_columns = nonnegativeLedgerColumns(stagedColumns);
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
-      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
+      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, exchange_rate: c.exchange_rate ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
         const res: any = await tablesApi.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, nonnegative_ledger_columns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
         if (res.success) {
@@ -1003,6 +1017,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   async function savePhysicalDefinition() {
     if (busy || !canManageTables || !canReplaceDefinition || hasData || !physicalDirty) return;
+    const invalid = invalidRateReference(rateColumns, ownerGroups);
+    if (invalid) { setError(tr(invalid)); return; }
     const additions = physicalRows.filter((row) => row.kind === "new");
     const noLedger = pushWithoutLedger(additions.map((row) => row.column as NewPhysicalColumn));
     if (noLedger) { setError(tr("builder-push-pick-ledger", { name: noLedger })); return; }
@@ -1760,6 +1776,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                             <SelectValue placeholder={tr("td-choose-type")} />
                           </SelectTrigger>
                           <SelectContent>
+                            {ratesEnabled && <SelectItem value="exchange_rate">{tr("builder-rate-selection")}</SelectItem>}
                             {visibleColumnTypes.map((type) => (
                               <SelectItem key={type} value={type}>{columnTypeLabel(type)}</SelectItem>
                             ))}
@@ -1902,8 +1919,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         </p>}
                       </div>
                     )}
-                    {newType === "money" && <MoneyConversionFields value={newConversion} onChange={setNewConversion}
-                      groups={groups} ownerGroups={ownerGroups} currency={modules.configuration?.accounting_currency ?? ""} dates={formRequiredDates} enabled={!!modules.configuration?.effective_modules.includes(EXCHANGE_RATES_MODULE) && !isGlobalTable} />}
+                    {(newType === "money" || newType === "exchange_rate") && <MoneyConversionFields standalone={newType === "exchange_rate"} sources={currencyColumns(rateColumns)} value={newConversion} onChange={setNewConversion}
+                      groups={groups} ownerGroups={ownerGroups} currency={modules.configuration?.accounting_currency ?? ""} dates={formRequiredDates} enabled={ratesEnabled} />}
                     {newPerRow && newTypeRequiresCurrency && (
                       <PerRowCurrencyFields value={newPerRow} onChange={setNewPerRow} links={availableFromLinks}
                         sourceColumnsOf={(target) => currencySourceTables.find((sourceTable) => sourceTable.name === target)?.columns ?? []} />
@@ -1911,7 +1928,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     <Label className="flex items-start gap-2 text-sm">
                       <Checkbox
                         checked={newRequired}
-                        disabled={!!newTypeMeta.compound}
+                        disabled={!!newTypeMeta.compound || newType === "exchange_rate"}
                         onCheckedChange={(checked) => setNewRequired(!!checked)}
                       />
                       <span>
@@ -1929,7 +1946,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         </span>
                       </Label>
                     )}
-                    {!isLinkedValueType(newType) && <LedgerRoleField disabled={newPush}
+                    {newType !== "exchange_rate" && !isLinkedValueType(newType) && <LedgerRoleField disabled={newPush}
                       allowNegative={newAllowNegative} onAllowNegativeChange={setNewAllowNegative}
                       keeps={newQuantityLedger} onKeepsChange={setNewQuantityLedger} booleanLedger={newBooleanLedger} onBooleanLedgerChange={setNewBooleanLedger}
                       canKeepBoolean={!isGlobalTable && !!(newTypeMeta.allows_boolean_ledger ?? newTypeMeta.allowsBooleanLedger)}
@@ -2374,7 +2391,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   {columns.map((col) => {
                     const flags = flagsFor(col);
                     if (col.name === ownerLink) flags.push(tr("table-owner-link"));
-                    if (col.conversion?.rate_group) flags.push(tr(col.conversion.inherit_owner_rate ? "builder-rate-owner" : "builder-rate-badge", { name: col.conversion.rate_group }));
+                    if (col.conversion) flags.push(tr("builder-rate-badge", { name: col.conversion.rate_column }));
+                    if (col.exchange_rate?.owner_rate_column) flags.push(tr("builder-rate-owner", { name: col.exchange_rate.owner_rate_column }));
                     const sourceType = col.field_type.trim().toLowerCase();
                     // The editor opens on a column that posts, or that has a linked ledger it could post into.
                     const canPost = !isGlobalTable && !col.child_reference && POSTABLE_TYPES.has(sourceType)
@@ -2402,7 +2420,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                           {col.name}
                         </span>
                         <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:flex-1">
-                          {col.child_reference ? `${col.child_reference.table_name} → ${col.child_reference.link_column}` : col.field_type}
+                          {col.child_reference ? `${col.child_reference.table_name} → ${col.child_reference.link_column}` : col.exchange_rate ? tr("builder-rate-selection") : col.field_type}
                           {col.sql_type ? tr("dynamic-sql-type", { sql_type: col.sql_type }) : ""}
                         </span>
                         <span className="flex max-w-full flex-wrap gap-1 md:max-w-[260px]">
@@ -2619,10 +2637,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       <span className="truncate text-xs text-muted-foreground">
                         {column.linked_value
                       ? `${column.linked_value.link_column} → ${column.linked_value.source_column}${column.linked_value.overridable ? ` · ${tr("column-flag-overridable")}` : ""}`
-                      : column.field_type}
+                      : column.exchange_rate ? tr("builder-rate-selection") : column.field_type}
                       </span>
-                      {column.conversion && <Badge variant="outline">{tr("builder-conversion-generated", { name: column.conversion.column || `${column.name} in ${column.conversion.target_currency}` })}</Badge>}
-                      {column.conversion?.rate_group && <Badge variant="outline">{tr(column.conversion.inherit_owner_rate ? "builder-rate-owner" : "builder-rate-badge", { name: column.conversion.rate_group })}</Badge>}
+                      {column.conversion && <Badge variant="outline">{tr("builder-conversion-generated", { name: column.conversion.column || `${column.name} in ${groups.find(r => r.name === column.conversion?.rate_column)?.definition.target_currency ?? ""}` })}</Badge>}
+                      {column.conversion && <Badge variant="outline">{tr("builder-rate-badge", { name: column.conversion.rate_column })}</Badge>}
+                    {column.exchange_rate && <Badge variant="outline">{column.exchange_rate.source_currency || column.exchange_rate.source_currency_column} → {column.exchange_rate.target_currency} · {column.exchange_rate.date_column || tr("builder-rate-owner", { name: column.exchange_rate.owner_rate_column })}</Badge>}
                       <Button
                         size="icon"
                         variant="ghost"
@@ -2709,7 +2728,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   </span>
                   <div className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">
                     {col.child_reference ? `${tr("column-flag-child-reference")} · ${col.child_reference.table_name} → ${col.child_reference.link_column}`
-                      : col.linked_value ? `${tr("builder-from-type")} · ${tr(linkedValueModeLabelKey(col.linked_value.mode))}${col.linked_value.overridable ? ` · ${tr("column-flag-overridable")}` : ""}` : `${col.field_type}${col.field_type.startsWith("link(") ? ` · ${tr(linkModeLabelKey(col.link_mode))}` : ""}`}
+                      : col.exchange_rate ? tr("builder-rate-selection") : col.linked_value ? `${tr("builder-from-type")} · ${tr(linkedValueModeLabelKey(col.linked_value.mode))}${col.linked_value.overridable ? ` · ${tr("column-flag-overridable")}` : ""}` : `${col.field_type}${col.field_type.startsWith("link(") ? ` · ${tr(linkModeLabelKey(col.link_mode))}` : ""}`}
                   </div>
                   <Input
                     value={stagedAliases[col.column_id] ?? col.name}
