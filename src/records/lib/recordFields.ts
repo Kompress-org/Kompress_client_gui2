@@ -126,6 +126,10 @@ export function buildRecordFieldDefinitions(
         || definition.generatedRole === CompanionRole.RateDate)) definition.isComputed = true;
     const amountColumn = columns.find((column: any) => column.name === definition.dataKey);
     const currencyColumn = amountColumn?.currency_column;
+    if (definition.conversion) {
+      if (currencyColumn) definition.conversionCurrency = { kind: "column", name: currencyColumn };
+      else if (amountColumn?.currency) definition.conversionCurrency = { kind: "fixed", code: amountColumn.currency };
+    }
     const currencySource = amountColumn?.currency_source_link || columns.find((column: any) => column.name === currencyColumn)?.currency_source_link;
     definition.conversionInputs = [basis, currencyColumn, currencySource, ...(definition.generatedFrom === "accounting"
       ? definitions.filter((field) => field.generatedFrom === "accounting").map((field) => field.dataKey) : [])].filter((key): key is string => !!key);

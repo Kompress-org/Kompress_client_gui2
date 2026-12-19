@@ -1,6 +1,7 @@
 import type { RowRevision } from "@/records/lib/rowRevision";
 import type { ColumnInfo, ConversionDefinition } from "@/tables/api";
 import type { ScriptOverrideState } from "./computedScripts";
+import type { MoneyCurrency } from "./interactionColumns";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { CompanionRole } from "../../modules/exchange_rates/currencyConversion";
 import { translate as uiMessage } from "../../i18n";
@@ -31,6 +32,7 @@ export type FieldDefinition = {
   generatedRole?: CompanionRole;
   conversionInputs?: string[];
   conversion?: ConversionDefinition;
+  conversionCurrency?: MoneyCurrency;
   companySource?: { linkColumn: string; options: { value: string; directory: import("./companies").CompanyDirectory }[] };
   catalogReference?: "table" | "column";
   isLink: boolean;

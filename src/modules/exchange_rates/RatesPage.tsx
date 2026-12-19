@@ -8,12 +8,14 @@ import { exchangeRatesApi } from "@/modules/exchange_rates/api";
 import { recordsApi } from "@/records/api";
 import { useAuth } from "@/auth/store";
 import { useWorkspace } from "@/workspace/store";
-import { canManage, STRUCT_TABLE } from "@/auth/authz";
+import { canManage, STRUCT_TABLE, tableCapabilities } from "@/auth/authz";
+import type { ExactRecordTarget } from "@/records/lib/openExactRecord";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { EXCHANGE_RATES_MODULE, moduleScope } from "@/modules/shared/modules";
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
 import { ConversionPreview } from "@/modules/exchange_rates/components/ConversionPreview";
 import { ConversionEvidence } from "@/modules/exchange_rates/components/ConversionEvidence";
+import { WaitingConversions } from "@/modules/exchange_rates/components/WaitingConversions";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
@@ -216,6 +218,16 @@ export default function RatesPage() {
     } catch (e: any) { if (current()) setError(translateError(e)); } finally { if (current()) setBusy(false); }
   }
 
+  async function openWaitingRecord(target: ExactRecordTarget) {
+    if (!await confirmDiscardUnsavedChanges() || currentContext.current !== context) return;
+    const access = tableCapabilities(useAuth.getState().permissions, target.profile, target.table);
+    if (!access.canRead || !access.canUpdate || !useWorkspace.getState().openExactRecord(target.profile, target.table, target.id)) {
+      setError(tr("msg-cannot-open-the-selected-record"));
+      return;
+    }
+    navigate("/record?view=form");
+  }
+
   const timerRef = useRef<number | null>(null);
   useEffect(() => {
     if (importRunning && !busy && !moduleBlocked) {
@@ -249,6 +261,8 @@ export default function RatesPage() {
       {error && (
         <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
       )}
+
+      {profile && <WaitingConversions key={context} profile={profile} permissions={auth.permissions} onOpen={openWaitingRecord} />}
 
       <Card className={healthClass === "healthy" ? "border-success-text" : "border-warning-text"}>
         <CardHeader>

@@ -1,6 +1,7 @@
 use crate::state::AppState;
 use common::money::MoneyRounding;
 use common::proto::kompress::ecb::{CurrencyCoverageStatus, ImportBatchStatus};
+use common::proto::kompress::exchange_rates::WaitingReason;
 use tauri::State;
 
 pub(super) fn conversion_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
@@ -186,6 +187,34 @@ pub async fn preview_conversion(
         .await
         .map_err(crate::commands::command_error)?;
     MoneyRounding::try_from(resp.rounding_method).map_err(crate::commands::command_error)?;
+    conversion_response_json(resp)
+}
+
+#[tauri::command]
+pub async fn list_waiting_conversions(
+    state: State<'_, AppState>,
+    profile_name: String,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let resp = client
+        .list_waiting_conversions(profile_name)
+        .await
+        .map_err(crate::commands::command_error)?;
+    for row in &resp.rows {
+        if WaitingReason::try_from(row.reason).map_err(crate::commands::command_error)?
+            == WaitingReason::Unspecified
+            || row.amount.is_none() || row.record_id <= 0
+        {
+            return Err("Invalid waiting conversion".into());
+        }
+    }
     conversion_response_json(resp)
 }
 

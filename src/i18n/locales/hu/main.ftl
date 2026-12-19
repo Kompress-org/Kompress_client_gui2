@@ -5727,3 +5727,13 @@ fx-refresh-review = Árfolyamfrissítés és módosítások ellenőrzése
 
 fx-selected-by = Kiválasztotta
 fx-open-rate-source = Az alkalmazott árfolyam megnyitása
+
+fx-wait-title = Függőben lévő átváltások
+fx-wait-empty = Nincs függőben lévő átváltás.
+fx-wait-publication = Közzétételre vár
+fx-wait-coverage = Az árfolyamelőzmények hiányosak
+fx-wait-unsupported = Nincs szolgáltató ehhez a devizapárhoz
+fx-wait-custom = Válasszon mentett egyéni árfolyamot
+fx-wait-ready = Az árfolyam ellenőrizhető
+fx-wait-owner = A tulajdonos árfolyamára vár
+fx-wait-more = További átváltások várakoznak. A rekordok feldolgozása után frissítse a listát.

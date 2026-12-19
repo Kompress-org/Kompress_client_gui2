@@ -1,4 +1,5 @@
 import type { ConversionDefinition } from "../../tables/api";
+import type { MoneyCurrency } from "../../records/lib/interactionColumns";
 
 export const CompanionRole = { Unspecified: 0, Source: 1, Extension: 2, Type: 3, Country: 4, CallingCode: 5,
   Bban: 6, BankIdentifier: 7, BranchIdentifier: 8, Converted: 9, Conversion: 10, RateMode: 11, RateDate: 12, Rate: 13 } as const;
@@ -22,6 +23,7 @@ type ConversionField = {
   generatedFrom?: string;
   generatedRole?: CompanionRole;
   conversion?: ConversionDefinition;
+  conversionCurrency?: MoneyCurrency;
   conversionInputs?: string[];
   isComputed?: boolean;
   overridableScript?: boolean;
@@ -46,11 +48,20 @@ export function recordRates<T extends ConversionField>(fields: readonly T[]) {
   });
 }
 
+export function waitingForRate(fields: readonly ConversionField[], amount: ConversionField, saved: (key: string) => string) {
+  if (!amount.conversion || !saved(amount.dataKey)) return false;
+  const source = amount.conversionCurrency;
+  const currency = source?.kind === "column" ? saved(source.name) : source?.code;
+  if (!currency || currency === amount.conversion.target_currency) return false;
+  const proof = fields.find((field) => field.generatedFrom === amount.dataKey && field.generatedRole === CompanionRole.Conversion);
+  return !!proof && !saved(proof.dataKey);
+}
+
 export function needsRateReview(fields: readonly ConversionField[], baseline: Record<string, string>, data: Record<string, unknown>) {
   const changed = (key: string) => Object.hasOwn(data, key) && data[key] !== (baseline[key] ?? "");
   return fields.some((field) => (selector(field) && changed(field.dataKey))
     || (!!field.conversion && (changed(field.dataKey) || field.conversionInputs?.some(changed)
-      || field.isComputed || field.overridableScript)));
+      || field.isComputed || field.overridableScript || waitingForRate(fields, field, (key) => baseline[key]))));
 }
 
 export function conversionInputLocked(fields: readonly ConversionField[], field: ConversionField, value: (key: string) => string): boolean {

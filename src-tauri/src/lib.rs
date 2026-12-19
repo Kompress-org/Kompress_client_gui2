@@ -339,6 +339,7 @@ pub fn run() {
             commands::rates::list_rate_sources,
             commands::rates::preview_conversion,
             commands::rates::list_evidence,
+            commands::rates::list_waiting_conversions,
             #[cfg(feature = "custom_eshop")]
             commands::eshop::eshop_get_workspace,
             #[cfg(feature = "custom_eshop")]

@@ -6028,3 +6028,13 @@ fx-refresh-review = Review rate refresh and edits
 
 fx-selected-by = Selected by
 fx-open-rate-source = Open the rate used
+
+fx-wait-title = Pending conversions
+fx-wait-empty = No conversions are waiting.
+fx-wait-publication = Waiting for publication
+fx-wait-coverage = Rate history is incomplete
+fx-wait-unsupported = No provider for this currency pair
+fx-wait-custom = Choose a saved custom rate
+fx-wait-ready = Rate available for review
+fx-wait-owner = Waiting for the owner’s rate
+fx-wait-more = More conversions are waiting. Refresh after resolving these records.

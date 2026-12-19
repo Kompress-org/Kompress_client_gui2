@@ -7,7 +7,7 @@ import { PostingTemplateDialog } from "@/modules/accounting/components/PostingTe
 import type { AccountingRecordContext, AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
 import type { JournalPreview } from "@/modules/accounting/lib/journalPreview";
 import { RecordConversionDialog } from "@/modules/exchange_rates/components/RecordConversionDialog";
-import { recordRates } from "@/modules/exchange_rates/rateFields";
+import { recordRates, waitingForRate } from "@/modules/exchange_rates/rateFields";
 import { rateModeLabel } from "@/modules/exchange_rates/currencyConversion";
 import { PriceFieldTools, SavedPricingHistory } from "@/modules/pricing/components/PriceFieldTools";
 import type { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
@@ -180,7 +180,9 @@ export function RecordInspectorPanel({
       )}
       {recordRates(form.fields).map(({ first, members, mode, rate, proofs }) => {
         const selected = form.values[form.fields.findIndex((field) => field.dataKey === mode.dataKey)];
-        const amount = proofs.find((field) => form.baselineValues[form.fields.findIndex((f) => f.dataKey === field.dataKey)])?.generatedFrom;
+        const saved = (key: string) => form.baselineValues[form.fields.findIndex((f) => f.dataKey === key)] ?? "";
+        const amount = proofs.find((field) => saved(field.dataKey))?.generatedFrom;
+        const waiting = form.id && members.some((member) => waitingForRate(form.fields, member, saved));
         return <section key={first.dataKey} className="space-y-1 rounded-md border p-3 text-sm [overflow-wrap:anywhere]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-medium">{rate.inherit_owner_rate ? tr("builder-rate-owner", { name: rate.rate_group }) : rate.rate_group || first.originalDisplayName}</h3>
@@ -188,10 +190,11 @@ export function RecordInspectorPanel({
           </div>
           {!rate.inherit_owner_rate && selected && <p>{rateModeLabel(selected)}</p>}
           <p className="text-muted-foreground">{members.map((field) => field.dataKey).join(", ")}</p>
-          {form.id && editing && !viewingSavedVersion && !rate.inherit_owner_rate && amount && (
+          {waiting && <p className="text-warning-text">{tr(rate.inherit_owner_rate ? "fx-wait-owner" : "fx-rate-waiting")}</p>}
+          {form.id && editing && !viewingSavedVersion && !rate.inherit_owner_rate && (amount || waiting) && (
             <Button type="button" size="sm" variant="outline" disabled={busy || gridDirty || !!mutationGuard || !recordAccess.canUpdate}
-              onClick={() => void onConversionSave(null, [amount])}>
-              {tr("fx-refresh-review")}
+              onClick={() => void onConversionSave(null, amount ? [amount] : undefined)}>
+              {tr(amount ? "fx-refresh-review" : "fx-review-title")}
             </Button>
           )}
         </section>;

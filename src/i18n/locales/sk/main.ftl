@@ -6050,3 +6050,13 @@ fx-refresh-review = Skontrolovať obnovu kurzu a úpravy
 
 fx-selected-by = Vybral používateľ
 fx-open-rate-source = Otvoriť použitý kurz
+
+fx-wait-title = Čakajúce prepočty
+fx-wait-empty = Žiadne prepočty nečakajú.
+fx-wait-publication = Čaká na zverejnenie kurzu
+fx-wait-coverage = História kurzov je neúplná
+fx-wait-unsupported = Pre túto dvojicu mien chýba poskytovateľ
+fx-wait-custom = Vyberte uložený vlastný kurz
+fx-wait-ready = Kurz je pripravený na kontrolu
+fx-wait-owner = Čaká na kurz vlastníka
+fx-wait-more = Čakajú ďalšie prepočty. Po spracovaní týchto záznamov obnovte zoznam.
