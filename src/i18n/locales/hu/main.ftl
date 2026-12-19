@@ -5739,3 +5739,6 @@ fx-wait-owner = A tulajdonos árfolyamára vár
 fx-wait-more = További átváltások várakoznak. A rekordok feldolgozása után frissítse a listát.
 
 fx-check-rate-date = Az árfolyam dátumának ellenőrzése
+
+fx-duplicate-current = A másolt mezők és az árfolyamok frissítése
+fx-duplicate-rate-help = A másolat megőrzi az eredeti árfolyamokat, ha a pénznem, az alapdátum és az árfolyam kiválasztása változatlan. A frissítés lekéri az aktuális árfolyamokat és újra megkísérli a függőben lévő átváltásokat.

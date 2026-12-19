@@ -72,9 +72,20 @@ export function needsRateReview(fields: readonly ConversionField[], baseline: Re
       || field.isComputed || field.overridableScript || waitingForRate(fields, field, (key) => baseline[key]))));
 }
 
-export function conversionInputLocked(fields: readonly ConversionField[], field: ConversionField, value: (key: string) => string): boolean {
+/** Only explicitly selected dates and active custom links are editable inputs. */
+export function derivedRateValue(fields: readonly ConversionField[], field: ConversionField, value: (key: string) => string): boolean {
   if (field.generatedRole === CompanionRole.Converted || field.generatedRole === CompanionRole.Conversion) return true;
   if (isRateSelector(field) && fields.some((source) => source.dataKey === field.generatedFrom && source.conversion?.inherit_owner_rate)) return true;
+  if (field.generatedRole !== CompanionRole.RateDate && field.generatedRole !== CompanionRole.Rate) return false;
+  const mode = fields.find((candidate) => candidate.generatedRole === CompanionRole.RateMode && candidate.generatedFrom === field.generatedFrom);
+  const selected = mode ? value(mode.dataKey) : "none";
+  return field.generatedRole === CompanionRole.RateDate
+    ? selected !== "date" && selected !== "date_and_rate"
+    : selected !== "rate" && selected !== "date_and_rate";
+}
+
+export function conversionInputLocked(fields: readonly ConversionField[], field: ConversionField, value: (key: string) => string): boolean {
+  if (derivedRateValue(fields, field, value)) return true;
   for (const proof of fields.filter((candidate) => candidate.generatedRole === CompanionRole.Conversion && value(candidate.dataKey))) {
     const source = fields.find((candidate) => candidate.dataKey === proof.generatedFrom);
     // Only declared money conversions participate in reviewed edits. Keep posting inputs protected.
@@ -82,12 +93,7 @@ export function conversionInputLocked(fields: readonly ConversionField[], field:
     if (field.dataKey === proof.generatedFrom || field.generatedFrom === proof.generatedFrom
       || source?.conversionInputs?.includes(field.dataKey)) return true;
   }
-  if (field.generatedRole !== CompanionRole.RateDate && field.generatedRole !== CompanionRole.Rate) return false;
-  const mode = fields.find((candidate) => candidate.generatedRole === CompanionRole.RateMode && candidate.generatedFrom === field.generatedFrom);
-  const selected = mode ? value(mode.dataKey) : "none";
-  return field.generatedRole === CompanionRole.RateDate
-    ? selected !== "date" && selected !== "date_and_rate"
-    : selected !== "rate" && selected !== "date_and_rate";
+  return false;
 }
 
 export function clearRateModeInputs(fields: readonly ConversionField[], mode: ConversionField, value: string, clear: (key: string) => void): void {

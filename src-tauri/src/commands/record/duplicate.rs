@@ -71,6 +71,7 @@ pub(super) fn changes_json(rows: Vec<wire::DuplicateSourceRow>) -> Result<Vec<Va
         "movements": movements_json(row.movements)?,
         "underlying_copies": value_changes(row.underlying_copies)?,
         "changes": value_changes(row.changes)?,
+        "conversions": crate::commands::rates::conversion_changes_json(&row.conversions)?,
     }))).collect()
 }
 
@@ -160,6 +161,14 @@ mod tests {
                     ..Default::default()
                 }],
                 underlying_copies: Vec::new(),
+                conversions: vec![wire::ConversionChange {
+                    id: i64::MAX - 1,
+                    after: Some(common::proto::kompress::exchange_rates::ConversionEvidence {
+                        official_observation_id: Some(i64::MAX - 3),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
                 changes: vec![wire::DuplicateValueChange {
                     column: "price".to_owned(),
                     before: None,
@@ -178,6 +187,7 @@ mod tests {
         assert_eq!(response["rows"][0]["changes"][0]["mode_after"], "calculated");
         assert_eq!(response["inserted_id"], i64::MAX.to_string());
         assert_eq!(response["rows"][0]["id"], (i64::MAX - 1).to_string());
+        assert_eq!(response["rows"][0]["conversions"][0]["after"]["official_observation_id"], (i64::MAX - 3).to_string());
         assert_eq!(response["omitted"][0]["count"], 2);
         assert_eq!(response["rows"][0]["movements"][0]["target_id"], (i64::MAX - 2).to_string());
         assert_eq!(response["rows"][0]["movements"][0]["value"]["Decimal"], "-12.50");

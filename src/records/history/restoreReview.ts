@@ -1,6 +1,7 @@
 import type { RecordCell, RecordFieldKind } from "../lib/recordCell.ts";
 import type { RowRevision } from "../lib/rowRevision.ts";
 import type { TimelineField } from "./timelineFields.ts";
+import type { RateChange } from "../../modules/exchange_rates/rateReview.ts";
 
 export type KeepCurrent = {
   tableId: string; rowId: string; version: string; rowRevision: RowRevision; schemaRevision: RowRevision; columnId: string;
@@ -34,13 +35,19 @@ export type RestoreItem = {
   originalOwner: string | null; currentOwner: string | null;
   recreateParentIndex: number | null;
   table: string; id: string; version: string; changes: RestoreChange[];
+  conversions: RateChange[];
   conflicts: RestoreConflict[];
   issue: "missing" | "moved" | "extra" | "restricted" | "unavailable" | "ledger" | "incompatible" | null;
 };
 
 export type RestorePreview = {
   previewToken: string; changes: RestoreChange[]; conflicts: RestoreConflict[]; items: RestoreItem[];
+  conversions: RateChange[];
 };
+
+function hasChanges(row: RestoreItem | RestorePreview) {
+  return row.changes.length > 0 || row.conversions.length > 0;
+}
 
 export type RestoreBranch = { item: RestoreItem; children: RestoreBranch[] };
 
@@ -60,7 +67,7 @@ export function restoreBranches(items: RestoreItem[]): RestoreBranch[] | null {
       const parent = nodes[index];
       if (!Number.isInteger(index) || !parent || item.originalOwner !== parent.branch.item.id
         || !parent.root.choices.includes("recreate")
-        || (parent.root.selected !== "recreate" && item.changes.length > 0)
+        || (parent.root.selected !== "recreate" && hasChanges(item))
         || item.changes.some(change => change.copyAfter?.fromRecreatedOwner && change.copyAfter.id !== item.originalOwner)
         || item.decisionKey || item.choices.length || item.selected || item.issue || item.conflicts.length) return null;
       parent.branch.children.push(branch);
@@ -95,6 +102,7 @@ export function canRestore(preview: RestorePreview | undefined, includeOwned: bo
   if (preview.items.some(item => item.issue !== null
     && (!item.selected || !item.decisionKey || !item.choices.includes(item.selected)))) return false;
   if (restoreConflicts(preview).some(conflict => !conflict.resolved)) return false;
-  return preview.changes.length > 0 || preview.items.some(item =>
-    item.changes.length > 0 || (item.selected !== null && item.selected !== "keep"));
+  if (preview.items.some(item => item.selected === "keep" && hasChanges(item))) return false;
+  return hasChanges(preview) || preview.items.some(item =>
+    hasChanges(item) || (item.selected !== null && item.selected !== "keep"));
 }

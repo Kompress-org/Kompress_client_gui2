@@ -73,6 +73,7 @@ test("review and confirmation bind the exact group refresh even without a link c
 
 test("review preserves the full unit ratio for reverse conversions", () => {
   assert.equal(rateRatio({
+    evidence_id: "0", selection_reason: "",
     original: { amount: "1.00", currency: "EUR" }, converted: { amount: "24.15", currency: "CZK" },
     foreign_units: "1", accounting_units: "24.153", source_id: "ecb", conversion_basis_date: "2026-12-12",
     rate_date: "2026-12-11", official_observation_id: "9223372036854775807", custom_rate_record_id: null,

@@ -2,9 +2,10 @@ use crate::state::AppState;
 use common::money::MoneyRounding;
 use common::proto::kompress::ecb::{CurrencyCoverageStatus, ImportBatchStatus};
 use common::proto::kompress::exchange_rates::WaitingReason;
+use common::proto::kompress::tables_data::ConversionChange;
 use tauri::State;
 
-pub(super) fn conversion_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
+fn conversion_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
     fn stringify_ids(value: &mut serde_json::Value) {
         match value {
             serde_json::Value::Object(object) => {
@@ -27,6 +28,23 @@ pub(super) fn conversion_response_json<T: serde::Serialize>(response: T) -> Resu
     let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
     stringify_ids(&mut value);
     Ok(value)
+}
+
+pub(super) fn conversion_changes_json(changes: &[ConversionChange]) -> Result<Vec<serde_json::Value>, String> {
+    changes.iter().map(|change| {
+        for evidence in change.before.iter().chain(&change.after) {
+            MoneyRounding::try_from(evidence.rounding_method).map_err(crate::commands::command_error)?;
+        }
+        Ok(serde_json::json!({
+            "table_name": change.table_name,
+            "id": change.id.to_string(),
+            "amount_column": change.amount_column,
+            "rate_group": change.rate_group,
+            "before": conversion_response_json(&change.before)?,
+            "after": conversion_response_json(&change.after)?,
+            "waiting": change.waiting,
+        }))
+    }).collect()
 }
 
 fn parse_evidence_id(

@@ -10,9 +10,9 @@ const change: RestoreChange = {
   manualBefore: null, manualAfter: null, copyBefore: copy, copyAfter: { ...copy, version: "1", underlying: { Decimal: "150" } },
 };
 const preview: RestorePreview = {
-  previewToken: "review", changes: [], conflicts: [],
+  previewToken: "review", changes: [], conflicts: [], conversions: [],
   items: [{ decisionKey: "", choices: [], selected: null, originalOwner: null, currentOwner: null,
-    table: "Items", id: "9223372036854775807", version: "2", issue: null, conflicts: [], changes: [change], recreateParentIndex: null }],
+    table: "Items", id: "9223372036854775807", version: "2", issue: null, conflicts: [], changes: [change], conversions: [], recreateParentIndex: null }],
 };
 
 test("one choice covers the entire deleted branch even with repeated IDs across tables", () => {
@@ -63,6 +63,40 @@ test("a child-only change, including a change of source at the same price, needs
   assert.equal(canRestore(preview, true), true);
   assert.equal(canRestore({ ...preview, items: [] }, true), false);
   assert.equal(canRestore({ ...preview, items: [], changes: [change] }, false), true);
+});
+
+test("rate review permits a proof-only restore on the record or a selected child", () => {
+  const rate = {
+    evidence_id: "9223372036854775807", selection_reason: "", original: { amount: "12.00", currency: "USD" },
+    converted: { amount: "10.00", currency: "EUR" }, conversion_basis_date: "2026-12-12", rate_date: "2026-12-11",
+    source_id: "ecb", accounting_units: "1", foreign_units: "1.2", official_observation_id: "9007199254740993",
+    custom_rate_record_id: null, custom_rate_version: null, custom_rate_row_revision: null,
+  };
+  const conversions = [{
+    table_name: "Items", id: preview.items[0].id, amount_column: "Net", rate_group: "Sale",
+    before: rate, after: { ...rate, evidence_id: "9223372036854775806", official_observation_id: "9007199254740992" }, waiting: false,
+  }];
+  const root = { ...preview, items: [], conversions };
+  assert.equal(canRestore(root, false), true);
+  assert.equal(canRestore({ ...root, previewToken: "" }, false), false);
+  const item = { ...preview.items[0], changes: [], conversions };
+  const child = { ...preview, items: [item] };
+  assert.equal(canRestore(child, false), false);
+  assert.equal(canRestore(child, true), true);
+  assert.equal(canRestore({ ...child, items: [{ ...item, selected: "keep" }] }, true), false);
+});
+
+test("rate review blocks a hidden conversion under a skipped recreation branch", () => {
+  const saved = preview.items[0];
+  const tree: RestorePreview = { ...preview, items: [
+    { ...saved, changes: [], decisionKey: "line", choices: ["keep", "recreate"], issue: "missing", selected: "keep" },
+    { ...saved, changes: [], table: "Taxes", originalOwner: saved.id, recreateParentIndex: 0, conversions: [{
+      table_name: "Taxes", id: saved.id, amount_column: "Tax", rate_group: "Sale", before: null, after: null, waiting: true,
+    }] },
+  ] };
+  assert.equal(restoreBranches(tree.items), null);
+  tree.items[0].selected = "recreate";
+  assert.equal(canRestore(tree, true), true);
 });
 
 test("incomplete or blocked preview cannot restore any part of the selection", () => {

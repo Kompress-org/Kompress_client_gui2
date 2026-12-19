@@ -3,6 +3,7 @@ import { RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { translate as tr, translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
+import { RateChanges } from "@/modules/exchange_rates/components/RateChanges";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { displayRecordCell } from "../lib/displayRecordCell";
 import { modeLabel } from "../components/LedgerChanges";
@@ -129,11 +130,19 @@ function OwnedItems({ nodes, reviewed, depth = 1 }: { nodes: RestoreBranch[]; re
     {nodes.map(({ item, children }) => (
       <li key={JSON.stringify([item.table, item.id])} className="space-y-1 text-sm">
         <div className="font-medium"><SavedItemName item={item} /></div>
-        {reviewed && <NewValues changes={item.changes} />}
+        {reviewed && <ReviewedValues row={item} recreated />}
         <OwnedItems nodes={children} reviewed={reviewed} depth={depth + 1} />
       </li>
     ))}
   </ul>;
+}
+
+function ReviewedValues({ row, recreated }: { row: RestoreItem | RestorePreview; recreated?: boolean }) {
+  return <>
+    {recreated ? <NewValues changes={row.changes} />
+      : (row.changes.length > 0 || !row.conversions.length) && <Changes changes={row.changes} />}
+    <RateChanges changes={row.conversions} />
+  </>;
 }
 
 function Changes({ changes }: { changes: RestoreChange[] }) {
@@ -252,7 +261,7 @@ export function RestoreVersion({ profile, point, disabled, onRestored }: {
           {preview && <div className="max-h-[50dvh] space-y-3 overflow-y-auto">
             {unresolved && <p className="text-sm font-medium">{tr("row-history-resolve-fields")}</p>}
             <Conflicts conflicts={preview.conflicts} selected={selected} busy={busy} onSelect={select} />
-            {!preview.conflicts.some(conflict => !conflict.resolved) && <Changes changes={preview.changes} />}
+            {!preview.conflicts.some(conflict => !conflict.resolved) && <ReviewedValues row={preview} />}
             {includeOwned && !preview.items.length && <p className="text-sm">{tr("row-history-no-items")}</p>}
             {branches === null && <ErrorAlert>{tr("row-history-invalid-tree")}</ErrorAlert>}
             {branches?.map(({ item, children }) => (
@@ -263,8 +272,8 @@ export function RestoreVersion({ profile, point, disabled, onRestored }: {
                   onSelect={action => setPicked(current => new Map(current).set(item.decisionKey, action))} />
                 {children.length > 0 && item.selected !== "keep" &&
                   <p className="text-xs text-muted-foreground">{tr("row-history-new-ids")}</p>}
-                {item.selected === "recreate" ? <NewValues changes={item.changes} />
-                  : (!item.issue || (item.selected && item.selected !== "keep")) && <Changes changes={item.changes} />}
+                {(!item.issue || (item.selected && item.selected !== "keep")) &&
+                  <ReviewedValues row={item} recreated={item.selected === "recreate"} />}
                 <OwnedItems nodes={children} reviewed={item.selected === "recreate"} />
               </section>
             ))}

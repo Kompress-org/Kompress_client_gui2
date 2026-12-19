@@ -1,5 +1,6 @@
 import { translate as tr } from "@/i18n";
-import { formatTemporal } from "@/shared/temporal/temporal";
+import { useSyncExternalStore } from "react";
+import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { rateRatio, type RateChange, type ReviewedConversion } from "../rateReview";
 
 function Quote({ quote, waiting }: { quote: ReviewedConversion | null; waiting?: boolean }) {
@@ -18,11 +19,14 @@ function Quote({ quote, waiting }: { quote: ReviewedConversion | null; waiting?:
           {quote.custom_rate_version && <> · {tr("dynamic-v-version", { version: quote.custom_rate_version })}</>}
           {quote.custom_rate_row_revision && <> · {tr("fx-rate-revision", { revision: quote.custom_rate_row_revision })}</>}</>
         : <>{quote.source_id} {quote.official_observation_id && <>#{quote.official_observation_id}</>}</>}
+      {quote.evidence_id !== "0" && <> · {tr("data-menu-fx-proof")} #{quote.evidence_id}</>}
     </div>
+    {quote.selection_reason && <p className="text-xs">{quote.selection_reason}</p>}
   </>;
 }
 
 export function RateChanges({ changes }: { changes: RateChange[] }) {
+  useSyncExternalStore(subscribeDateOrder, getDateOrder);
   return changes.map((change) => <section key={JSON.stringify([change.table_name, change.id, change.amount_column])} className="space-y-2 border-t pt-2">
     <h4 className="font-medium">{change.table_name} #{change.id} · {change.amount_column}{change.rate_group && <> · {change.rate_group}</>}</h4>
     <dl className="grid gap-3 sm:grid-cols-2">

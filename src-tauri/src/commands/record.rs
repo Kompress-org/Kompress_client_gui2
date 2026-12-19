@@ -703,7 +703,7 @@ fn move_preview_json(
 ) -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({
         "preview_token": preview.preview_token,
-        "conversions": super::rates::conversion_response_json(preview.conversions)?,
+        "conversions": super::rates::conversion_changes_json(&preview.conversions)?,
         "refreshed_sources": preview.refreshed_sources.into_iter().map(|source| serde_json::json!({
             "column": source.column,
             "source_id": source.source_id.to_string(),

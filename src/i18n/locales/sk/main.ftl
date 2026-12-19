@@ -6062,3 +6062,6 @@ fx-wait-owner = Čaká na kurz vlastníka
 fx-wait-more = Čakajú ďalšie prepočty. Po spracovaní týchto záznamov obnovte zoznam.
 
 fx-check-rate-date = Overiť dátum kurzu
+
+fx-duplicate-current = Obnoviť kopírované polia a výmenné kurzy
+fx-duplicate-rate-help = Kópia zachová pôvodné kurzy, ak sa nezmení mena, rozhodný dátum ani výber kurzu. Pri obnovení sa vyhľadajú aktuálne kurzy a zopakujú sa čakajúce prepočty.

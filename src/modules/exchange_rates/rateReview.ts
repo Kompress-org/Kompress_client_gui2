@@ -1,6 +1,8 @@
 import type { Money } from "../../shared/utils/money.ts";
 
 export type ReviewedConversion = {
+  evidence_id: string;
+  selection_reason: string;
   original: Money;
   converted: Money;
   conversion_basis_date: string;

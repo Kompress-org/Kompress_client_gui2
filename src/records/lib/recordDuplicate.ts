@@ -1,5 +1,7 @@
 import type { RowRevision } from "@/records/lib/rowRevision";
 import type { Money } from "../../shared/utils/money.ts";
+import { derivedRateValue } from "../../modules/exchange_rates/rateFields.ts";
+import type { RateChange } from "../../modules/exchange_rates/rateReview.ts";
 import type { ValueChange } from "./recordCell.ts";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import { acceptsScriptOverride } from "./computedScripts.ts";
@@ -40,6 +42,7 @@ export type DuplicatePreview = {
     table_name: string;
     id: string;
     movements: DuplicateMovement[];
+    conversions: RateChange[];
     underlying_copies?: ValueChange[];
     changes: ValueChange[];
   }>;
@@ -74,12 +77,16 @@ const AUTO_ID_DATA_TYPES = new Set([
   "auto_id",
 ]);
 
-export function isDuplicableField(source: FormStateShape, index: number): boolean {
+export function isDuplicableField(source: FormStateShape, index: number, inputs?: Record<string, unknown>): boolean {
   const field: FieldDefinition | undefined = source.fields[index];
   if (!field) return false;
   const key = field.dataKey.trim();
   if (!key || key.startsWith("__") || SYSTEM_DATA_KEYS.has(key.toLowerCase())) return false;
   if (AUTO_ID_DATA_TYPES.has(field.dataType.trim().toLowerCase())) return false;
+  if (derivedRateValue(source.fields, field, (key) => {
+    const submitted = inputs?.[key];
+    return typeof submitted === "string" ? submitted : source.values[source.fields.findIndex(candidate => candidate.dataKey === key)] ?? "";
+  })) return false;
   if (
     source.quantityLedgerFields.has(index)
     || source.serverOwnedFields.has(index)
@@ -114,7 +121,7 @@ export function duplicateInputs(form: FormStateShape, data: Record<string, unkno
     if (!Object.hasOwn(data, field.dataKey)) return [];
     // copiedOverrideWrites includes only deliberate replacements and resets.
     if (field.linkedValue?.overridable) return [[field.dataKey, data[field.dataKey]]];
-    if (!field.sourcedCurrency && !isDuplicableField(form, index)) return [];
+    if (!field.sourcedCurrency && !isDuplicableField(form, index, data)) return [];
     // Inherit the original typed cell on the server when the user kept the override.
     const manual = form.duplicateSource?.inheritedScriptOverrides;
     if (manual && Object.hasOwn(manual, field.dataKey) && manual[field.dataKey] === data[field.dataKey]) return [];
@@ -192,9 +199,10 @@ export function duplicateRecordForm(source: FormStateShape, includeOwned = true)
 
   const locked = source.activeFilter?.lockedValues;
   if (locked) {
+    const value = (key: string) => locked[key] ?? values[source.fields.findIndex(field => field.dataKey === key)] ?? "";
     for (const [dataKey, lockedValue] of Object.entries(locked)) {
       const idx = source.fields.findIndex((field) => field.dataKey === dataKey);
-      if (idx >= 0) {
+      if (idx >= 0 && !derivedRateValue(source.fields, source.fields[idx], value)) {
         if (values[idx] !== lockedValue) delete linkDisplayMap[idx];
         values[idx] = lockedValue;
       }

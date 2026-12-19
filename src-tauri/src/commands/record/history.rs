@@ -1,5 +1,6 @@
 use super::{AppState, State, actions::connection, parse_record_id};
 use crate::commands::command_error;
+use crate::commands::rates::conversion_changes_json;
 use common::proto::kompress::tables_data::{self as wire, tables_data_client::TablesDataClient};
 use kompress_app::transport::authenticated_request;
 use serde_json::{Value, json};
@@ -147,11 +148,16 @@ async fn restore(
     } else {
         service.restore_row_version(request).await
     }.map_err(command_error)?.into_inner();
+    restore_response(&response)
+}
+
+fn restore_response(response: &wire::RowRestoreResponse) -> Result<Value, String> {
     Ok(json!({
         "currentVersion": response.current_version.to_string(),
         "revision": response.row_revision.to_string(),
         "previewToken": response.preview_token,
         "changes": restore_changes(&response.changes)?,
+        "conversions": conversion_changes_json(&response.conversions)?,
         "conflicts": restore_conflicts(&response.conflicts)?,
         "items": response.items.iter().map(|item| {
             let issue = wire::RowRestoreIssue::try_from(item.issue).map_err(command_error)?;
@@ -168,6 +174,7 @@ async fn restore(
                 "recreateParentIndex": item.recreate_parent_index,
                 "conflicts": restore_conflicts(&item.conflicts)?,
                 "changes": restore_changes(&item.changes)?,
+                "conversions": conversion_changes_json(&item.conversions)?,
             }))
         }).collect::<Result<Vec<_>, String>>()?,
     }))
@@ -192,6 +199,28 @@ pub async fn restore_row_version(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restore_keeps_rate_only_changes_on_the_record_and_its_items() {
+        let change = wire::ConversionChange {
+            id: i64::MAX,
+            before: Some(common::proto::kompress::exchange_rates::ConversionEvidence {
+                evidence_id: i64::MAX - 1,
+                custom_rate_version: Some(i64::MAX - 2),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let value = restore_response(&wire::RowRestoreResponse {
+            conversions: vec![change.clone()],
+            items: vec![wire::RowRestoreItem { conversions: vec![change], ..Default::default() }],
+            ..Default::default()
+        }).unwrap();
+        assert_eq!(value["conversions"][0]["id"], i64::MAX.to_string());
+        assert_eq!(value["conversions"][0]["before"]["evidence_id"], (i64::MAX - 1).to_string());
+        assert_eq!(value["items"][0]["conversions"], value["conversions"]);
+        assert_eq!(value["items"][0]["conversions"][0]["before"]["custom_rate_version"], (i64::MAX - 2).to_string());
+    }
 
     #[test]
     fn restore_decisions_round_trip_without_rounding_or_reusing_removed_columns() {

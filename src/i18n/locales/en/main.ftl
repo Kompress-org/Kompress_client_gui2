@@ -6040,3 +6040,6 @@ fx-wait-owner = Waiting for the owner’s rate
 fx-wait-more = More conversions are waiting. Refresh after resolving these records.
 
 fx-check-rate-date = Check the rate date
+
+fx-duplicate-current = Refresh copied fields and exchange rates
+fx-duplicate-rate-help = The copy keeps existing rates if the currency, basis date and rate selection stay the same. Refresh looks up current rates and retries pending conversions.

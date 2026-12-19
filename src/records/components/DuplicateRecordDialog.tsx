@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { translate as tr } from "@/i18n";
 import { UnderlyingCopies, ValueChanges } from "./LedgerChanges";
+import { RateChanges } from "@/modules/exchange_rates/components/RateChanges";
 import {
   duplicateCounts, initialDuplicateOptions, movementDelta, type DuplicateMovement, type DuplicateOptions, type DuplicatePreview,
 } from "@/records/lib/recordDuplicate";
@@ -32,7 +33,8 @@ function DuplicateRecordDialog({ profile, initial, load, choose }: {
   const { preview, options } = review;
   const buffers = useWorkspace(state => state.recordBuffers);
   const draft = preview.rows.find(row => hasRecordDraft(buffers, profile, row.table_name, row.id));
-  const changed = preview.rows.filter(row => row.changes.length || row.underlying_copies?.length);
+  const changed = preview.rows.filter(row => row.changes.length || row.underlying_copies?.length || row.conversions.length);
+  const hasRates = preview.rows.some(row => row.conversions.length > 0);
   const counts = duplicateCounts(preview);
   const posting = preview.rows.filter(row => row.movements.length);
   const movementCount = posting.reduce((sum, row) => sum + row.movements.length, 0);
@@ -93,8 +95,9 @@ function DuplicateRecordDialog({ profile, initial, load, choose }: {
           <label className="flex cursor-pointer items-start gap-2 font-medium">
             <Checkbox className="mt-0.5" disabled={!!pending} checked={(pending ?? options).refresh_copied}
               onCheckedChange={checked => update({ ...options, refresh_copied: checked === true })} />
-            {tr("record-duplicate-current")}
+            {tr(hasRates ? "fx-duplicate-current" : "record-duplicate-current")}
           </label>
+          {hasRates && <p className="text-muted-foreground">{tr("fx-duplicate-rate-help")}</p>}
         </section>}
         {(changed.length > 0 || preview.can_refresh_copied) && <p className="text-muted-foreground">
           {tr("record-duplicate-original")}
@@ -104,6 +107,7 @@ function DuplicateRecordDialog({ profile, initial, load, choose }: {
             <h3 className="mb-1 font-medium [overflow-wrap:anywhere]">{row.table_name} #{row.id}</h3>
             <ValueChanges changes={row.changes} />
             <UnderlyingCopies changes={row.underlying_copies} />
+            <RateChanges changes={row.conversions} />
           </section>
         ))}
         {failure && <FeedbackAlert tone="error">

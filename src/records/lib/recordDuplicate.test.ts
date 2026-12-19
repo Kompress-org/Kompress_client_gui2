@@ -3,6 +3,7 @@ import test from "node:test";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 import { copiedOverrideWrites, markScriptOverride, pendingValueModes, resetScriptOverride } from "./computedScripts.ts";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
+import { CompanionRole as Role } from "../../modules/exchange_rates/rateFields.ts";
 import { duplicateCounts, duplicateInputs, duplicateRecordForm, duplicateRequestSource, initialDuplicateOptions, movementDelta } from "./recordDuplicate.ts";
 
 function field(partial: Partial<FieldDefinition> & { dataKey: string }): FieldDefinition {
@@ -234,13 +235,58 @@ test("unchanged instants are inherited but a newly entered local time is submitt
   assert.deepEqual(duplicateInputs(duplicate, { arrival: "" }), { arrival: "" });
 });
 
+function rateDraft(mode: string, inherited = false) {
+  const generatedFrom = "Net";
+  const conversion = { date_column: "Day", target_currency: "EUR", column: "", rate_group: "Sale", inherit_owner_rate: inherited };
+  return makeForm([
+    field({ dataKey: "Net", conversion }),
+    field({ dataKey: "Tax", conversion }),
+    field({ dataKey: "Choice", generatedFrom, generatedRole: Role.RateMode, dataType: "exchange_rate_mode" }),
+    field({ dataKey: "Publication", generatedFrom, generatedRole: Role.RateDate }),
+    field({ dataKey: "Quote", generatedFrom, generatedRole: Role.Rate, isLink: true }),
+    field({ dataKey: "EUR", generatedFrom, generatedRole: Role.Converted }),
+    field({ dataKey: "Proof", generatedFrom: "Tax", generatedRole: Role.Conversion, isLink: true }),
+  ], ["10.00", "2.00", mode, "2026-12-11", "9007199254740993", "8.00", "9223372036854775807"]);
+}
+
+test("rate review copies only active selector inputs and drops outputs from the draft and the wire", () => {
+  for (const mode of ["none", "rate", "date", "date_and_rate"]) {
+    const source = rateDraft(mode);
+    const draft = duplicateRecordForm(source);
+    const dated = mode === "date" || mode === "date_and_rate";
+    const custom = mode === "rate" || mode === "date_and_rate";
+    assert.deepEqual(draft.values, ["10.00", "2.00", mode, dated ? "2026-12-11" : "", custom ? "9007199254740993" : "", "", ""]);
+    const payload = Object.fromEntries(source.fields.map(({ dataKey }, i) => [dataKey, source.values[i]]));
+    assert.deepEqual(duplicateInputs(draft, payload), {
+      Net: "10.00", Tax: "2.00", Choice: mode,
+      ...(dated ? { Publication: "2026-12-11" } : {}), ...(custom ? { Quote: "9007199254740993" } : {}),
+    });
+  }
+});
+
+test("rate review uses the edited mode when a duplicate requests a specific date", () => {
+  const draft = duplicateRecordForm(rateDraft("none"));
+  const data = { Choice: "date", Publication: "2026-12-10" };
+  assert.deepEqual(duplicateInputs(draft, data), data);
+  assert.deepEqual(duplicateInputs(draft, { ...data, Choice: "none" }), { Choice: "none" });
+});
+
+test("rate review keeps inherited selectors and proof out of locked duplicate filters", () => {
+  const source = rateDraft("date_and_rate", true);
+  const lockedValues = { Choice: "rate", Quote: "42", Proof: "84", EUR: "8.00" };
+  source.activeFilter = { freeQuery: "", lockedValues };
+  const draft = duplicateRecordForm(source);
+  assert.deepEqual(draft.values, ["10.00", "2.00", "none", "", "", "", ""]);
+  assert.deepEqual(duplicateInputs(draft, lockedValues), {});
+});
+
 test("review counts include nested rows with repeating IDs but exclude omitted posting branches", () => {
   assert.deepEqual(initialDuplicateOptions, { include_posting_children: false, refresh_copied: false });
   const counts = duplicateCounts({ preview_token: "tree", omitted: [{ table_name: "receipts", count: 2 }], rows: [
-    { table_name: "invoices", id: "1", changes: [], movements: [] },
-    { table_name: "lines", id: "1", changes: [], movements: [] },
-    { table_name: "lines", id: "2", changes: [], movements: [] },
-    { table_name: "discounts", id: "1", changes: [], movements: [] },
+    { table_name: "invoices", id: "1", changes: [], movements: [], conversions: [] },
+    { table_name: "lines", id: "1", changes: [], movements: [], conversions: [] },
+    { table_name: "lines", id: "2", changes: [], movements: [], conversions: [] },
+    { table_name: "discounts", id: "1", changes: [], movements: [], conversions: [] },
   ] });
   assert.deepEqual(Array.from(counts), [["invoices", 1], ["lines", 2], ["discounts", 1]]);
 });
