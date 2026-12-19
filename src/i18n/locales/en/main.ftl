@@ -6007,3 +6007,14 @@ owner-move-overlap = These moves affect the same balance. Each preview shows one
 owner-move-underlying = Saved copies behind manual values
 ledger-preview-title = Balance changes and recalculations
 ledger-preview-blocked = A balance would fall below zero. Resolve the shortage before saving.
+
+builder-rate-selection = Exchange rate
+builder-rate-new = Separate or new shared rate
+builder-rate-name = Shared rate name (optional)
+builder-rate-help = Name this rate to reuse it for other amounts on the same record.
+builder-rate-badge = Shared rate { $name }
+builder-rate-owner = From owner · { $name }
+builder-rate-owner-help = The owner sets the rate. Choose a local date column whose value matches the owner's date.
+builder-rate-owner-missing = Choose a rate available on the current owner.
+builder-rate-mismatch = Amounts sharing a rate need the same target currency, date column and rate source.
+builder-rate-currency = Choose the same currency or currency column as the other amounts sharing this rate.

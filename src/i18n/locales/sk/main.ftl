@@ -6029,3 +6029,14 @@ owner-move-overlap = Tieto presuny ovplyvňujú rovnaký zostatok. Každý náh�
 owner-move-underlying = Uložené kópie pod ručnými hodnotami
 ledger-preview-title = Zmeny zostatkov a prepočty
 ledger-preview-blocked = Zostatok by klesol pod nulu. Pred uložením vyriešte nedostatok.
+
+builder-rate-selection = Výmenný kurz
+builder-rate-new = Samostatný alebo nový spoločný kurz
+builder-rate-name = Názov spoločného kurzu (nepovinný)
+builder-rate-help = Ak chcete kurz použiť aj pri iných sumách v zázname, pomenujte ho.
+builder-rate-badge = Spoločný kurz { $name }
+builder-rate-owner = Od vlastníka · { $name }
+builder-rate-owner-help = Kurz určuje vlastník. Vyberte miestny stĺpec s rovnakým dátumom ako u vlastníka.
+builder-rate-owner-missing = Vyberte kurz dostupný u aktuálneho vlastníka.
+builder-rate-mismatch = Sumy so spoločným kurzom musia mať rovnakú cieľovú menu, stĺpec dátumu a zdroj kurzu.
+builder-rate-currency = Vyberte rovnakú menu alebo stĺpec meny ako pri ostatných sumách s týmto kurzom.

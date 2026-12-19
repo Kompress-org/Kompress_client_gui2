@@ -146,7 +146,13 @@ export interface TableDeletionPlan {
 export type GeneratedColumnAlias = { generated_name: string; alias: string };
 export type LinkedValueDefinition = { link_column: string; source_column: string; mode: LinkMode; overridable?: boolean };
 export type ChildReferenceDefinition = { profile_name: string; table_name: string; link_column: string };
-export type ConversionDefinition = { column: string; target_currency: string; date_column: string };
+export type ConversionDefinition = {
+  column: string;
+  target_currency: string;
+  date_column: string;
+  rate_group: string;
+  inherit_owner_rate: boolean;
+};
 export type LedgerPostingDefinition = { link_column: string; target_column: string; date_column: string; direction?: number };
 export type RowCurrencyDefinition = { column: string; fill: number; source_link_column: string; source_column: string };
 export type AccountingDefinition = { name_column: string; tax_point_date_column: string };

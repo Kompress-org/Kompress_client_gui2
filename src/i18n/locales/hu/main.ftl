@@ -5706,3 +5706,14 @@ owner-move-overlap = Ezek az áthelyezések ugyanazt az egyenleget érintik. Az 
 owner-move-underlying = A kézi értékek mögötti mentett másolatok
 ledger-preview-title = Egyenlegváltozások és újraszámítások
 ledger-preview-blocked = Egy egyenleg nulla alá csökkenne. Mentés előtt rendezze a hiányt.
+
+builder-rate-selection = Árfolyam
+builder-rate-new = Külön vagy új közös árfolyam
+builder-rate-name = Közös árfolyam neve (nem kötelező)
+builder-rate-help = Adjon nevet az árfolyamnak, ha a rekord többi összegéhez is használni szeretné.
+builder-rate-badge = Közös árfolyam { $name }
+builder-rate-owner = Tulajdonostól · { $name }
+builder-rate-owner-help = Az árfolyamot a tulajdonos adja meg. Válasszon olyan helyi dátumoszlopot, amelynek értéke megegyezik a tulajdonos dátumával.
+builder-rate-owner-missing = Válasszon a jelenlegi tulajdonosnál elérhető árfolyamot.
+builder-rate-mismatch = A közös árfolyamhoz azonos célpénznem, dátumoszlop és árfolyamforrás szükséges.
+builder-rate-currency = Válassza ugyanazt a pénznemet vagy pénznemoszlopot, mint az azonos árfolyamú többi összegnél.

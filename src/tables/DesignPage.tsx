@@ -1,6 +1,7 @@
 import { peekTableMetadata } from "@/records/lib/recordPrefetch";
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/tables/lib/linkMode";
 import { MoneyConversionFields } from "@/tables/components/MoneyConversionFields";
+import { rateDefinition, rateGroupIssue, rateGroups, ratesByOwner } from "@/tables/lib/rateGroups";
 import type { ChildReferenceDefinition, ConversionDefinition, LedgerPostingDefinition, TableDeletionPlan } from "@/tables/api";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
 import { actionIn } from "@/shared/keybindings/keybindings";
@@ -70,6 +71,8 @@ type DetailColumn = {
   sql_type: string;
   currency: string;
   per_row_currency: boolean;
+  row_currency?: import("@/tables/api").RowCurrencyDefinition | null;
+  conversion?: ConversionDefinition | null;
   quantity_ledger: boolean;
   boolean_ledger: boolean;
   ledger_postings: LedgerPostingDefinition[];
@@ -192,6 +195,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [ownerLink, setOwnerLink] = useState<string | null>(null);
   const [stagedOwner, setStagedOwner] = useState<string | null>(null);
   const [ownerChoices, setOwnerChoices] = useState<ProjectionLink[]>([]);
+  const [ownerRates, setOwnerRates] = useState(() => ratesByOwner());
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
   const [existingProjectionLinks, setExistingProjectionLinks] = useState<ProjectionLink[]>([]);
   const [projectionSourceTables, setProjectionSourceTables] = useState<ProjectionSourceTable[]>([]);
@@ -349,6 +353,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     ? physicalRows.filter((row) => row.kind === "new").map((row) => row.column) : staged;
   const formRequiredDates = [...formExistingColumns, ...formPendingColumns]
     .filter((column) => column.field_type === "date" && column.required).map((column) => column.name);
+  const groups = rateGroups([...formExistingColumns, ...formPendingColumns]);
+  const ownerGroups = ownerRates.get(ownerChoices.find((link) => link.name === ownerLink)?.target ?? "") ?? [];
   const existingRequiredDates = columns.filter((column) => column.field_type === "date" && column.required).map((column) => column.name);
   const existingLedgerLinks = existingProjectionLinks.filter((link) => columns.some((column) => column.name === link.name));
   const presentationColumns = useMemo(() => {
@@ -507,6 +513,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setTablesWithRows(new Set());
       setProjectionSourceTables([]);
       setCurrencySourceTables([]);
+      setOwnerRates(ratesByOwner());
       setCopyAvailableTables([]);
       setCopyDependencies({});
       return;
@@ -571,6 +578,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setExistingProjectionLinks(table ? projectionLinksForTableFromCatalog(catalog, table) : []);
       setProjectionSourceTables(projectionSourceTablesFromDetails(details, targets));
       setCurrencySourceTables(currencySourceTablesFromDetails(details, targets));
+      setOwnerRates(ratesByOwner(details));
       setLedgerTargetTables(ledgerTargetTablesFromDetails(details, targets));
       setTablesWithRows(new Set<string>((details.tables ?? [])
         .filter((candidate: any) => candidate.has_data ?? candidate.hasData)
@@ -622,6 +630,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           sql_type: col.sql_type ?? col.sqlType ?? "",
           currency: structureColumn ? structureColumn.currency ?? "" : col.currency ?? "",
           per_row_currency: !!structureColumn?.currency_column || !!col.row_currency,
+          row_currency: col.row_currency,
+          conversion: col.conversion,
           quantity_ledger: !!(col.quantity_ledger ?? col.quantityLedger ?? b.quantity_ledger),
           boolean_ledger: !!(col.boolean_ledger ?? col.booleanLedger),
           ledger_postings: col.ledger_postings ?? [],
@@ -797,6 +807,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError(tr("dynamic-column-name-already-exists-or-is-already-staged", { name: name }));
       return;
     }
+    const conversion = selectedType === "money" ? rateDefinition(newConversion, modules.configuration?.accounting_currency ?? "") : null;
+    const rateIssue = rateGroupIssue({ currency, row_currency: newPerRow && rowCurrencyDefinition(newPerRow), conversion }, groups, ownerGroups);
+    if (rateIssue) { setError(tr(rateIssue)); return; }
     const added = {
         name,
         field_type: fieldType,
@@ -810,7 +823,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         unique: newIsUnique,
         rounded: !isProjection && requiresCurrency && newRounded,
         currency: isProjection ? "" : currency,
-        conversion: selectedType === "money" && newConversion ? { ...newConversion, target_currency: newConversion.target_currency || (modules.configuration?.accounting_currency ?? "") } : null,
+        conversion,
         pushes: !isGlobalTable && POSTABLE_TYPES.has(selectedType) && !newQuantityLedger && !newBooleanLedger && newPush, ledger_postings: [],
         row_currency: requiresCurrency && !isProjection && newPerRow ? rowCurrencyDefinition(newPerRow) : null,
     };
@@ -1894,7 +1907,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       </div>
                     )}
                     {newType === "money" && <MoneyConversionFields value={newConversion} onChange={setNewConversion}
-                      currency={modules.configuration?.accounting_currency ?? ""} dates={[...formExistingColumns, ...formPendingColumns].filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} enabled={!!modules.configuration?.effective_modules.includes(EXCHANGE_RATES_MODULE) && !isGlobalTable} />}
+                      groups={groups} ownerGroups={ownerGroups} currency={modules.configuration?.accounting_currency ?? ""} dates={formRequiredDates} enabled={!!modules.configuration?.effective_modules.includes(EXCHANGE_RATES_MODULE) && !isGlobalTable} />}
                     {newPerRow && newTypeRequiresCurrency && (
                       <PerRowCurrencyFields value={newPerRow} onChange={setNewPerRow} links={availableFromLinks}
                         sourceColumnsOf={(target) => currencySourceTables.find((sourceTable) => sourceTable.name === target)?.columns ?? []} />
@@ -2365,6 +2378,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   {columns.map((col) => {
                     const flags = flagsFor(col);
                     if (col.name === ownerLink) flags.push(tr("table-owner-link"));
+                    if (col.conversion?.rate_group) flags.push(tr(col.conversion.inherit_owner_rate ? "builder-rate-owner" : "builder-rate-badge", { name: col.conversion.rate_group }));
                     const sourceType = col.field_type.trim().toLowerCase();
                     // The editor opens on a column that posts, or that has a linked ledger it could post into.
                     const canPost = !isGlobalTable && !col.child_reference && POSTABLE_TYPES.has(sourceType)
@@ -2612,6 +2626,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       : column.field_type}
                       </span>
                       {column.conversion && <Badge variant="outline">{tr("builder-conversion-generated", { name: column.conversion.column || `${column.name} in ${column.conversion.target_currency}` })}</Badge>}
+                      {column.conversion?.rate_group && <Badge variant="outline">{tr(column.conversion.inherit_owner_rate ? "builder-rate-owner" : "builder-rate-badge", { name: column.conversion.rate_group })}</Badge>}
                       <Button
                         size="icon"
                         variant="ghost"

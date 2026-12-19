@@ -287,6 +287,25 @@ mod tests {
     }
 
     #[test]
+    fn named_and_inherited_rate_choices_survive_the_table_draft() {
+        let source = blueprint(json!({ "name": "lines", "columns": [
+            { "name": "Net", "field_type": "money", "currency": "CZK",
+              "conversion": { "column": "Net EUR", "target_currency": "EUR", "date_column": "Day",
+                  "rate_group": "Invoice", "inherit_owner_rate": true } },
+            { "name": "Fee", "field_type": "money", "currency": "CZK",
+              "conversion": { "column": "Fee EUR", "target_currency": "EUR", "date_column": "Day",
+                  "rate_group": "Settlement" } }
+        ] }));
+        let draft = table_draft(&source, 0, &types()).unwrap();
+        let invoice = draft.columns[0].conversion.as_ref().unwrap();
+        assert_eq!(invoice.rate_group, "Invoice");
+        assert!(invoice.inherit_owner_rate);
+        let settlement = draft.columns[1].conversion.as_ref().unwrap();
+        assert_eq!(settlement.rate_group, "Settlement");
+        assert!(!settlement.inherit_owner_rate);
+    }
+
+    #[test]
     fn advanced_creation_settings_use_the_common_request_contract() {
         let source = blueprint(json!({ "name": "orders", "columns": [
             { "name": "Amount", "field_type": "money", "row_currency": {

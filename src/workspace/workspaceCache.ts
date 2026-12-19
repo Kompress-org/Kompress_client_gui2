@@ -117,9 +117,13 @@ type CatalogTables = (WorkspaceTable | string)[];
 type ProfileDetails = {
   tables?: {
     name: string;
+    global?: boolean;
     columns?: {
       name: string;
       field_type?: string;
+      currency?: string;
+      row_currency?: import("@/tables/api").RowCurrencyDefinition | null;
+      conversion?: import("@/tables/api").ConversionDefinition | null;
       link_target?: string | null;
       linked_value?: { link_column: string; source_column: string } | null;
       child_reference?: { profile_name: string; table_name: string; link_column: string } | null;
