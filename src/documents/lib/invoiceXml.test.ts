@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { invoiceAvailability, invoiceTarget, issueReviewedInvoice } from "./invoiceXml.ts";
+
+const target = invoiceTarget("A", "9007199254740993", 7, "Peppol");
+const check = { xml: "<Invoice/>", issues: [], due_date: "", can_send: true, already_sent: false, review_sha256: "ab".repeat(32) };
+const preview = { target, check };
+
+test("reviews cannot follow the user to another profile, invoice, revision or channel", async () => {
+  for (const other of [
+    invoiceTarget("B", "9007199254740993", 7, "Peppol"),
+    invoiceTarget("A", "9007199254740992", 7, "Peppol"),
+    invoiceTarget("A", "9007199254740993", 8, "Peppol"),
+    invoiceTarget("A", "9007199254740993", 7, "Other"),
+  ]) {
+    const result = await issueReviewedInvoice(other, preview, async () => assert.fail(), async () => assert.fail());
+    assert.equal(result.kind, "stale");
+  }
+});
+
+test("missing validation, failed checks and possible duplicate delivery block issue and send", async () => {
+  for (const change of [{ review_sha256: "" }, { xml: "" }, { can_send: false }, { already_sent: true }]) {
+    const result = await issueReviewedInvoice(target, { target, check: { ...check, ...change } },
+      async () => assert.fail(), async () => assert.fail());
+    assert.equal(result.kind, "stale");
+  }
+});
+
+test("valid XML can be issued for download while sending is unavailable", () => {
+  const unavailable = { ...check, can_send: false };
+  assert.deepEqual(invoiceAvailability(unavailable, false), { canIssue: true, canSend: false, localOnly: true });
+  assert.deepEqual(invoiceAvailability({ ...unavailable, review_sha256: "" }, false),
+    { canIssue: false, canSend: false, localOnly: false });
+  assert.deepEqual(invoiceAvailability({ ...check, review_sha256: "" }, true),
+    { canIssue: false, canSend: true, localOnly: false });
+  assert.equal(invoiceAvailability({ ...check, already_sent: true }, true).canSend, false);
+});
+
+test("delivery starts only after successful issuance, with the original exact revision", async () => {
+  let issued = false;
+  await assert.rejects(issueReviewedInvoice(target, preview, async () => { throw new Error("review again"); },
+    async () => assert.fail()), /review again/);
+  const result = await issueReviewedInvoice(target, preview, async (review) => {
+    assert.deepEqual(review, { channel: "Peppol", review_sha256: check.review_sha256 });
+    issued = true;
+  }, async (request) => {
+    assert.equal(issued, true);
+    assert.equal(request.record_id, 0);
+    assert.deepEqual(request.document_revision, {
+      profile_name: "A", document_id: "9007199254740993", expected_version_number: 7,
+    });
+    return { check, delivery: null, archive_id: null };
+  });
+  assert.equal(result.kind, "submitted");
+});
+
+test("issuing without a send stays local and a failed send never repeats issuance", async () => {
+  let issues = 0;
+  const issue = async () => { issues++; };
+  const local = await issueReviewedInvoice(target, { target, check: { ...check, can_send: false } }, issue);
+  assert.equal(local.kind, "issued");
+  assert.equal(issues, 1);
+  const cause = new Error("provider unavailable");
+  const failed = await issueReviewedInvoice(target, preview, issue, async () => { throw cause; });
+  assert.deepEqual(failed, { kind: "send_error", cause });
+  assert.equal(issues, 2);
+});

@@ -4,6 +4,7 @@ use common::proto::kompress::einvoicing::{self as api, einvoicing_client::Einvoi
 use tauri::State;
 
 use crate::{commands::command_error, state::AppState};
+use super::documents::{document_json, positive_id};
 
 fn service(
     state: &State<'_, AppState>,
@@ -81,11 +82,21 @@ pub async fn einvoicing_delete_channel(
         .into_inner())
 }
 
+// Document IDs cross the webview boundary as decimal strings, including in delivery history.
+fn invoice_request<T: serde::de::DeserializeOwned>(mut payload: serde_json::Value) -> Result<T, String> {
+    if let Some(revision) = payload.get_mut("document_revision").filter(|value| !value.is_null()) {
+        let id = revision.get_mut("document_id").ok_or("Missing document ID")?;
+        *id = positive_id(id.as_str().ok_or("Expected a document ID string")?)?.into();
+    }
+    serde_json::from_value(payload).map_err(command_error)
+}
+
 #[tauri::command]
 pub async fn einvoicing_check(
     state: State<'_, AppState>,
-    payload: api::CheckDocumentRequest,
+    payload: serde_json::Value,
 ) -> Result<api::CheckDocumentResponse, String> {
+    let payload: api::CheckDocumentRequest = invoice_request(payload)?;
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
@@ -99,12 +110,13 @@ pub async fn einvoicing_check(
 #[tauri::command]
 pub async fn einvoicing_send(
     state: State<'_, AppState>,
-    payload: api::SendDocumentRequest,
-) -> Result<api::SendDocumentResponse, String> {
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let payload: api::SendDocumentRequest = invoice_request(payload)?;
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    document_json(service
         .send_document(request)
         .await
         .map_err(command_error)?
@@ -115,11 +127,11 @@ pub async fn einvoicing_send(
 pub async fn einvoicing_list_deliveries(
     state: State<'_, AppState>,
     payload: api::ListDeliveriesRequest,
-) -> Result<api::ListDeliveriesResponse, String> {
+) -> Result<serde_json::Value, String> {
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    document_json(service
         .list_deliveries(request)
         .await
         .map_err(command_error)?
@@ -214,4 +226,32 @@ pub async fn einvoicing_list_providers(
         .await
         .map_err(command_error)?
         .into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invoice_revision_survives_the_webview_round_trip() {
+        let wire = serde_json::json!({
+            "profile_name": "A", "channel": "invoices", "record_id": 0,
+            "document_revision": {
+                "profile_name": "A", "document_id": i64::MAX.to_string(), "expected_version_number": 12,
+            },
+            "resend": false, "archive": false,
+        });
+        let send = invoice_request::<api::SendDocumentRequest>(wire.clone()).unwrap();
+        let revision = send.document_revision.unwrap();
+        assert_eq!(revision.document_id, i64::MAX);
+        assert_eq!(revision.expected_version_number, 12);
+        let delivery = document_json(api::Delivery {
+            document_revision: Some(revision),
+            ..Default::default()
+        }).unwrap();
+        assert_eq!(delivery["document_revision"], wire["document_revision"]);
+        let mut bad = wire;
+        bad["document_revision"]["document_id"] = serde_json::json!(9007199254740992_i64);
+        assert!(invoice_request::<api::CheckDocumentRequest>(bad).is_err());
+    }
 }
