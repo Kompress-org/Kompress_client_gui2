@@ -28,10 +28,20 @@ export type Channel = {
 /** As `Severity` of einvoicing.proto. */
 export const Severity = { Error: 1, Warning: 2 } as const;
 export type Issue = { severity: number; path: string; message: string };
-export type Check = { xml: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean };
+export type InvoiceTarget = {
+  profile_name: string;
+  channel: string;
+  record_id: 0;
+  document_revision: { profile_name: string; document_id: string; expected_version_number: number };
+};
+export type Check = { xml: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean; review_sha256: string };
 /** As `DeliveryStatus` of einvoicing.proto. */
-export const DeliveryStatus = { Accepted: 1, Rejected: 2, Failed: 3, Unconfirmed: 4 } as const;
-export type Delivery = { id: number; channel: string; record_id: number; status: number; http_status: number; response: string; document_sha256: string; created_at: string; provider_document_id: string };
+export const DeliveryStatus = { Accepted: 1, Rejected: 2, Failed: 3, Unconfirmed: 4, Pending: 5 } as const;
+export type Delivery = {
+  id: string; channel: string; record_id: string; status: number; http_status: number; response: string;
+  document_sha256: string; created_at: string; provider_document_id: string;
+  document_revision: InvoiceTarget["document_revision"] | null;
+};
 export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: number | null };
 export type Preset = { name: string; description: string; blueprint_json: string };
 export type Provider = { name: string; protocol: number; endpoint: string; documentation_url: string; description: string; test_credentials: Record<string, string>; test_participant_id: string };
@@ -63,6 +73,9 @@ export const einvoicingApi = {
   einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
   einvoicingSend: (profile_name: string, channel: string, record_id: number, resend: boolean, archive: boolean) =>
     invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, resend, archive } }),
+  checkRevision: (target: InvoiceTarget) => invoke<Check>("einvoicing_check", { payload: target }),
+  sendRevision: (target: InvoiceTarget, archive: boolean) =>
+    invoke<Sent>("einvoicing_send", { payload: { ...target, resend: false, archive } }),
   einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
     invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
   einvoicingPresets: () => invoke<{ presets: Preset[] }>("einvoicing_list_presets", { payload: {} }).then(r => r.presets),
