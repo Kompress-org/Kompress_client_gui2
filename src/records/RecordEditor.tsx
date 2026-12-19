@@ -102,7 +102,7 @@ import { ADJACENT_PREFETCH_DELAY, AdjacentPrefetch, type AdjacentAnchor } from "
 import { LinkHydrationCache } from "@/records/lib/linkHydrationCache";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
 import { useEnabledModules, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { parseRecordCommandError } from "@/records/lib/recordCommandError";
+import { blockedRateField, parseRecordCommandError } from "@/records/lib/recordCommandError";
 import { PERIOD_OPEN } from "@/modules/accounting/lib/accounting";
 import { postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
 import { tableCapabilities } from "@/auth/authz";
@@ -2374,6 +2374,17 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
       return true;
     } catch (e: any) {
       const details = parseRecordCommandError(e);
+      if (details?.kind === "rate-dependency") {
+        const target = blockedRateField(details, table, form.fields);
+        if (target >= 0) setActive(target);
+        const script = details.args?.table_name === table
+          ? tableScriptsRef.current.find(s => s.targetColumn === details.args?.calculation_column) : undefined;
+        const explanation = script && (script.displayEquation || script.description || script.script);
+        const message = translateError(details);
+        showSaveError(explanation ? `${message}\n\n${explanation}` : message);
+        setNoticesOpen(true);
+        return;
+      }
       if (details?.kind === "rate-selection-required") setRateChoiceRequest((request) => request + 1);
       if (details?.kind === "row-stale") {
         ws.updateRecordBuffer(buffer.key, { saveError: tr("record-changed-after-load") });

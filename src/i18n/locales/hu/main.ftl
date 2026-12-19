@@ -5789,6 +5789,8 @@ builder-rate-owner-missing = Válasszon a jelenlegi tulajdonosnál elérhető á
 builder-rate-mismatch = A közös árfolyamhoz azonos célpénznem, dátumoszlop és árfolyamforrás szükséges.
 builder-rate-currency = Válasszon érvényes pénznemeket. Az összeg és az árfolyam forráspénzneme vagy pénznemoszlopa egyezzen meg.
 
+fx-blocked-calculation = Az árfolyam módosítása leállt. A(z) { $table_name } táblában a(z) { $calculation_column } értéke elavulna. Újabb próbálkozás előtt ellenőrizze, hogyan használja a(z) { $input_column } értékét.
+fx-blocked-input = Az árfolyam módosítása leállt. Újabb próbálkozás előtt ellenőrizze a(z) { $table_name } táblában a(z) { $input_column } értékét használó számításokat és könyvelési tételeket.
 fx-review-title = Átváltások ellenőrzése
 fx-review-help = Mentés előtt ellenőrizze az árfolyamokat és az összegeket. A korábbi igazolások elérhetők maradnak.
 fx-rate-waiting = Árfolyamra vár

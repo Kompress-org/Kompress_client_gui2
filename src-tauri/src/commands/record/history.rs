@@ -147,7 +147,7 @@ async fn restore(
         service.preview_row_restore(request).await
     } else {
         service.restore_row_version(request).await
-    }.map_err(command_error)?.into_inner();
+    }.map_err(|status| super::record_command_error(status.into()))?.into_inner();
     restore_response(&response)
 }
 

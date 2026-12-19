@@ -52,6 +52,19 @@ fn record_command_error(error: anyhow::Error) -> String {
         .chain()
         .find_map(|cause| cause.downcast_ref::<tonic::Status>())
     {
+        if let Some(blocker) = common::grpc_error::rate_dependency_blocker(status) {
+            let key = if blocker.calculation_column.is_empty() {
+                "fx-blocked-input"
+            } else {
+                "fx-blocked-calculation"
+            };
+            return serde_json::json!({
+                "kind": "rate-dependency",
+                "i18n_key": key,
+                "args": blocker,
+                "message": status.message(),
+            }).to_string();
+        }
         let reason = status
             .metadata()
             .get(ERROR_REASON_METADATA_KEY)
@@ -1220,6 +1233,21 @@ mod tests {
         assert_eq!(link["id"], i64::MAX.to_string());
         assert_eq!(link["saved"]["version"], "1");
         assert_eq!(link["newer"]["version"], "3");
+    }
+
+    #[test]
+    fn blocked_rate_identifies_the_calculation_without_parsing_the_message() {
+        let blocker = common::proto::kompress::tables_data::RateDependencyBlocker {
+            table_name: "Invoice".into(), input_column: "Net EUR".into(), calculation_column: "Commission".into(),
+        };
+        let status = common::grpc_error::with_rate_dependency_blocker(
+            tonic::Status::failed_precondition("localized detail"), &blocker,
+        );
+        let value: serde_json::Value = serde_json::from_str(&record_command_error(status.into())).unwrap();
+        assert_eq!(value["kind"], "rate-dependency");
+        assert_eq!(value["i18n_key"], "fx-blocked-calculation");
+        assert_eq!(value["args"]["calculation_column"], "Commission");
+        assert_eq!(value["args"]["input_column"], "Net EUR");
     }
 
     #[test]
