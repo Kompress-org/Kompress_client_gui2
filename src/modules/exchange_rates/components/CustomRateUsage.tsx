@@ -1,0 +1,127 @@
+import { useEffect, useState } from "react";
+import { ArrowUpRight, ListTree } from "lucide-react";
+import { useAuth } from "@/auth/store";
+import { translate as tr, translateError } from "@/i18n";
+import { hasRecordDraft } from "@/records/lib/rowKey";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
+import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
+import { useWorkspace } from "@/workspace/store";
+import { exchangeRatesApi } from "../api";
+import { appendUsagePage, usageCursor, usageRecords, UsageState, type CustomRateUsage } from "../customRateUsage";
+
+const stateLabels = {
+  [UsageState.Editable]: "row-editable",
+  [UsageState.Locked]: "row-locked",
+  [UsageState.Sealed]: "row-sealed",
+  [UsageState.ReadOnly]: "record-state-read-only",
+} satisfies Record<UsageState, string>;
+
+type UsageProps = { profile: string; rateId: string };
+
+export function CustomRateUsageButton({ profile, rateId, disabled, isPhone }: UsageProps & {
+  disabled: boolean; isPhone: boolean;
+}) {
+  const permissions = useAuth(state => state.permissions);
+  const [openedWith, setOpenedWith] = useState<typeof permissions>();
+  const open = !disabled && openedWith === permissions;
+  const [reload, setReload] = useState(0);
+  useEffect(() => { if (disabled) setOpenedWith(undefined); }, [disabled]);
+  return <Dialog open={open} onOpenChange={value => setOpenedWith(value ? permissions : undefined)}>
+    <DialogTrigger asChild>
+      <Button type="button" variant="outline" size={isPhone ? "icon" : "sm"} disabled={disabled}
+        title={tr("fx-usage-title")} aria-label={tr("fx-usage-title")}>
+        <ListTree />{!isPhone && tr("fx-usage-title")}
+      </Button>
+    </DialogTrigger>
+    {open && <UsageDialog key={reload} profile={profile} rateId={rateId}
+      onClose={() => setOpenedWith(undefined)} onReload={() => setReload(value => value + 1)} />}
+  </Dialog>;
+}
+
+function UsageDialog({ profile, rateId, onClose, onReload }: UsageProps & {
+  onClose: () => void; onReload: () => void;
+}) {
+  const permissions = useAuth(state => state.permissions);
+  const buffers = useWorkspace(state => state.recordBuffers);
+  const [previous, setPrevious] = useState<CustomRateUsage>();
+  const [data, setData] = useState<CustomRateUsage>();
+  const [error, setError] = useState("");
+  const loading = data === previous && !error;
+  useEffect(() => {
+    let active = true;
+    exchangeRatesApi.listCustomRateUsage(profile, rateId, usageCursor(previous))
+      .then(page => { if (active) setData(appendUsagePage(previous, page)); })
+      .catch(cause => { if (active) setError(translateError(cause)); });
+    return () => { active = false; };
+  }, [profile, rateId, previous]);
+
+  const records = data ? usageRecords(profile, data, permissions) : [];
+  function openRecord({ target }: typeof records[number]) {
+    const workspace = useWorkspace.getState();
+    if (hasRecordDraft(workspace.recordBuffers, profile, target.table, target.id)) return;
+    if (workspace.openExactRecord(profile, target.table, target.id)) onClose();
+    else setError(tr("msg-cannot-open-the-selected-record"));
+  }
+
+  return <DialogContent className="flex max-h-[85dvh] flex-col sm:max-w-3xl">
+    <DialogHeader>
+      <DialogTitle className="pr-5 [overflow-wrap:anywhere]">{tr("fx-usage-title")} · {profile} #{rateId}
+        {data && <> · {tr("dynamic-v-version", { version: data.current_rate_version })}</>}
+      </DialogTitle>
+      <DialogDescription>{tr("fx-usage-help")}</DialogDescription>
+    </DialogHeader>
+    {data && <div className="space-y-1 text-sm" aria-live="polite">
+      <p className="font-medium">{tr(data.has_more ? "fx-usage-loaded" : "fx-usage-counts", {
+        records: records.length, amounts: records.reduce((sum, row) => sum + row.amounts.length, 0),
+      })}</p>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+        {Object.values(UsageState).map(state => <span key={state}>
+          {tr(stateLabels[state])} <strong className="text-foreground">{records.filter(row => row.state === state).length}</strong>
+        </span>)}
+      </div>
+    </div>}
+    {error && <ErrorAlert>{error}</ErrorAlert>}
+    <div className="min-h-0 overflow-y-auto text-sm [overflow-wrap:anywhere]">
+      {data && !records.length && !data.has_more && <p className="text-muted-foreground">{tr("fx-usage-empty")}</p>}
+      <ul className="divide-y">
+        {records.map(row => {
+          const draft = hasRecordDraft(buffers, profile, row.table_name, row.record_id);
+          return <li key={row.key} className="grid gap-2 py-2.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 self-start">
+              <Button type="button" size="sm" variant="link" disabled={draft} onClick={() => openRecord(row)}
+                className="h-auto min-w-0 max-w-full justify-start whitespace-normal p-0 text-left has-[>svg]:px-0">
+                <span>{row.table_name} #{row.record_id}</span><ArrowUpRight />
+              </Button>
+              <Badge variant="secondary">{tr(stateLabels[row.state])}</Badge>
+              {draft && <span className="text-warning-text">{tr("record-buffer-unsaved")}</span>}
+            </div>
+            <ul className="space-y-1">
+              {row.amounts.map(amount => <li key={amount.amount_column} className="flex flex-wrap justify-between gap-x-2">
+                <span>{amount.amount_column}
+                  {amount.rate_group && <span className="text-muted-foreground"> · {amount.rate_group}</span>}
+                  {amount.inherit_owner_rate && <> · {tr("fx-usage-inherited")}</>}
+                  {!amount.inherit_owner_rate && !amount.refreshable && row.state === UsageState.Editable
+                    && <> · {tr("record-state-read-only")}</>}
+                </span>
+                <span className={amount.custom_rate_version === data?.current_rate_version ? "text-muted-foreground" : "font-medium text-warning-text"}>
+                  {tr("dynamic-v-version", { version: amount.custom_rate_version })}
+                </span>
+              </li>)}
+            </ul>
+          </li>;
+        })}
+      </ul>
+      {loading && <p role="status">{tr("common-loading")}</p>}
+    </div>
+    <DialogFooter>
+      <RefreshButton label={tr("fx-usage-reload")} loading={loading} onRefresh={onReload} />
+      {data?.has_more && !error && <Button type="button" disabled={loading} onClick={() => setPrevious(data)}>
+        {tr("gui-load-more")}
+      </Button>}
+      <Button type="button" variant="outline" onClick={onClose}>{tr("import-progress-done-close")}</Button>
+    </DialogFooter>
+  </DialogContent>;
+}

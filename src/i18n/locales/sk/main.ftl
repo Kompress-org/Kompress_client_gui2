@@ -6061,6 +6061,15 @@ fx-wait-ready = Kurz je pripravený na kontrolu
 fx-wait-owner = Čaká na kurz vlastníka
 fx-wait-more = Čakajú ďalšie prepočty. Po spracovaní týchto záznamov obnovte zoznam.
 
+fx-usage-title = Použitie kurzu
+fx-usage-help = Tieto aktuálne záznamy používajú tento vlastný kurz. Pri každej sume je uvedená prijatá verzia kurzu. Uložením kurzu sa prijaté prepočty nezmenia.
+fx-usage-loaded = Načítané záznamy { $records } · Načítané sumy { $amounts }
+fx-usage-counts = Viditeľné záznamy { $records } · Sumy { $amounts }
+fx-usage-empty = Žiadne viditeľné záznamy nepoužívajú tento kurz.
+fx-usage-inherited = Určuje vlastník
+fx-usage-reload = Obnoviť zoznam
+fx-usage-stale = Kurz alebo jeho použitie sa mohli zmeniť. Obnovte zoznam a znova ho skontrolujte.
+
 fx-check-rate-date = Overiť dátum kurzu
 
 fx-duplicate-current = Obnoviť kopírované polia a výmenné kurzy

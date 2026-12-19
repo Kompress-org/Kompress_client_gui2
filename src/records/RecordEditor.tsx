@@ -28,6 +28,9 @@ import { tablesApi } from "@/tables/api";
 import { eshopApi } from "@/modules/eshop/api";
 import { accountingApi } from "@/modules/accounting/api";
 import { exchangeRatesApi } from "@/modules/exchange_rates/api";
+import { canViewRateUsage } from "@/modules/exchange_rates/customRateUsage";
+import { CustomRateUsageButton } from "@/modules/exchange_rates/components/CustomRateUsage";
+import { EXCHANGE_RATES_MODULE } from "@/modules/shared/modules";
 import { recordFormApi, type RecordFormResponse, type RecordFormSync } from "@/records/recordForm";
 import { sameRow, type RowKey } from "@/records/lib/rowKey";
 import type { KeptEdits, RowDraft } from "@/records/buffers";
@@ -263,10 +266,11 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const syncedViewRevision = useRef(sharedViewRevision);
   const [gridDirty, setGridDirty] = useState(false);
   const gridSelectedIdRef = useRef("");
-  const [gridHasSelection, setGridHasSelection] = useState(false);
+  const [gridSelectedId, setGridSelectedId] = useState("");
+  const gridHasSelection = Boolean(gridSelectedId);
   const rememberGridSelection = useCallback((id: string) => {
     gridSelectedIdRef.current = id;
-    setGridHasSelection(Boolean(id));
+    setGridSelectedId(id);
   }, []);
   const gridHeldRowRef = useRef<RowKey | null>(null);
   const rememberGridHeldRow = useCallback((row: RowKey | null) => { gridHeldRowRef.current = row; }, []);
@@ -3214,6 +3218,12 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     canRestore={!viewingSavedVersion && !!lifecycle?.row?.dynamic && recordAccess.canUpdate}
     onRestored={id => { announceRecordWrite(); void loadRecord(id, true, { afterWrite: true }); }}
   />;
+  const rateId = viewMode === "grid" ? gridSelectedId : recordId;
+  const rateUsage = isActive && !filterEntry && !viewingSavedVersion && enabledModules.includes(EXCHANGE_RATES_MODULE)
+    && canViewRateUsage(profile, table, rateId, auth.permissions) && <CustomRateUsageButton
+      key={JSON.stringify([auth.serverId, auth.userId, ws.selectedProfile, profile, rateId, form?.rowRevision, schemaRevision])}
+      profile={profile} rateId={rateId} isPhone={isPhone} disabled={busy || buffer.saving || dirty || gridDirty || editing}
+    />;
   const documentsButton = (!viewingSavedVersion || table === "doc_runs") && enabledModules.some((id) => id === "documents_text" || id === "documents_typst") && (
     <Button
       type="button" variant="ghost" size={isPhone ? "icon" : "sm"}
@@ -3243,6 +3253,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           {isPhone ? (
             <div className="ml-auto flex shrink-0 items-center gap-1">
               {lifecycleMenu}
+              {rateUsage}
               {documentsButton}
               <Button type="button" variant="outline" size="sm" className="h-10 shrink-0" onClick={() => runCommand("view")}>
                 <FileText className="size-4" />
@@ -3255,6 +3266,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           ) : (
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
               {lifecycleMenu}
+              {rateUsage}
               {documentsButton}
               <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => runCommand("find")}>
                 <Search className="size-3.5" />
@@ -3485,7 +3497,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       viewMode={viewMode}
       tabSwitcher={tabSwitcher}
       carrySettings={carrySettings}
-      documentsButton={<>{lifecycleMenu}{timeline}{documentsButton}</>}
+      documentsButton={<>{lifecycleMenu}{timeline}{documentsButton}{rateUsage}</>}
       reportReturn={reportReturn}
       accountingContext={accountingContext}
       accountingPeriodId={accountingPeriod?.id}

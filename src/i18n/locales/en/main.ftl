@@ -6039,6 +6039,15 @@ fx-wait-ready = Rate available for review
 fx-wait-owner = Waiting for the owner’s rate
 fx-wait-more = More conversions are waiting. Refresh after resolving these records.
 
+fx-usage-title = Rate usage
+fx-usage-help = These current records use this custom rate. Each amount shows its accepted version. Saving the rate leaves accepted conversions unchanged.
+fx-usage-loaded = Records loaded { $records } · Amounts loaded { $amounts }
+fx-usage-counts = Visible records { $records } · Amounts { $amounts }
+fx-usage-empty = No visible records use this rate.
+fx-usage-inherited = Set by the owner
+fx-usage-reload = Reload list
+fx-usage-stale = The rate or its usage may have changed. Reload the list and review it again.
+
 fx-check-rate-date = Check the rate date
 
 fx-duplicate-current = Refresh copied fields and exchange rates

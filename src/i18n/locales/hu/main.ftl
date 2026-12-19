@@ -5738,6 +5738,15 @@ fx-wait-ready = Az árfolyam ellenőrizhető
 fx-wait-owner = A tulajdonos árfolyamára vár
 fx-wait-more = További átváltások várakoznak. A rekordok feldolgozása után frissítse a listát.
 
+fx-usage-title = Árfolyam használata
+fx-usage-help = Ezek az aktuális rekordok ezt az egyéni árfolyamot használják. Minden összeg mellett az elfogadott verzió látható. Az árfolyam mentése nem módosítja az elfogadott átváltásokat.
+fx-usage-loaded = Betöltött rekordok { $records } · Betöltött összegek { $amounts }
+fx-usage-counts = Látható rekordok { $records } · Összegek { $amounts }
+fx-usage-empty = Egyetlen látható rekord sem használja ezt az árfolyamot.
+fx-usage-inherited = A tulajdonos határozza meg
+fx-usage-reload = Lista újratöltése
+fx-usage-stale = Az árfolyam vagy a használata megváltozhatott. Töltse be újra a listát, és ellenőrizze ismét.
+
 fx-check-rate-date = Az árfolyam dátumának ellenőrzése
 
 fx-duplicate-current = A másolt mezők és az árfolyamok frissítése
