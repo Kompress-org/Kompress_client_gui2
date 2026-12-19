@@ -46,6 +46,7 @@ function comparison(group: CompanyGroup, row: CompanyChange) {
   const proposed = row.proposed;
   if (!proposed || !canApprove(row)) return tr("registry-unsupported");
   return <>
+    <div className="text-xs text-muted-foreground">v{row.acceptedVersion} → v{row.proposedVersion}</div>
     {row.outcome === CheckOutcome.Terminated && <p className="text-warning-text">{tr("registry-terminated")}</p>}
     <RecordValueComparison values={changedCompanyFields(row).map(field => ({
       column: label(group, field), saved: display(row.current, field), latest: display(proposed, field),
@@ -111,14 +112,15 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
     if (updates.current()) navigate("/record");
   }
 
-  async function apply(approved: CompanyChange[]) {
+  async function apply(approved: CompanyChange[], keepCurrent = false) {
     if (busy || !approved.length || !updates.current()) return;
     setError("");
     setBusy(true);
     try {
       const approvals = await Promise.all(approved.map(async row => ({
         proposal: row.proposal!,
-        expected_affected_profiles: await recordsApi.getRecordUpdateImpact(profile, table, row.rowId),
+        keep_current: keepCurrent,
+        expected_affected_profiles: keepCurrent ? [] : await recordsApi.getRecordUpdateImpact(profile, table, row.rowId),
       })));
       if (!updates.current()) return;
       const profiles = [...new Set(approvals.flatMap(a => a.expected_affected_profiles))];
@@ -137,13 +139,15 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
       // The server can publish a replacement summary before the approval response arrives.
       if (applied.length && updates.sameSession()) useWorkspace.getState().bumpRecordDataRevision();
       if (!updates.current()) return;
+      const kept = results.filter(r => r.outcome === ApplyOutcome.Kept).map(r => r.rowId);
+      if (kept.length) updates.resolve(group, kept);
       if (applied.length) {
         updates.resolve(group, applied);
         toast.success(tr("registry-applied", { count: applied.length }));
       }
       const failures: Record<string, string> = {};
       for (const result of results) {
-        if (result.outcome === ApplyOutcome.Applied) continue;
+        if (result.outcome === ApplyOutcome.Applied || result.outcome === ApplyOutcome.Kept) continue;
         failures[result.rowId] = result.outcome === ApplyOutcome.Stale ? tr("record-changed-after-load")
           : result.outcome === ApplyOutcome.NotFound ? tr("registry-missing")
           : result.outcome === ApplyOutcome.Unavailable && !result.error ? tr("companies-registry-unavailable")
@@ -161,6 +165,9 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
   return <>
     <div className="flex flex-wrap items-center gap-2">
       <h2 className="mr-auto font-medium">{profile} / {table} · {link}</h2>
+      <Button variant="outline" disabled={busy || !chosen.length} onClick={() => void apply(chosen, true)}>
+        {tr("registry-keep")}
+      </Button>
       <Button disabled={busy || !chosen.length} onClick={() => void apply(chosen)}>
         {tr("registry-accept-selected", { count: chosen.length })}
       </Button>
@@ -204,7 +211,7 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
             <h3 className="font-medium">{detail.current.name} · #{detail.rowId}</h3>
             <RecordEditor key={detail.rowId} comparison={{ profile, table, rowId: detail.rowId }} />
             <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="outline" disabled={busy} onClick={() => updates.resolve(group, [detail.rowId])}>{tr("registry-keep")}</Button>
+              <Button variant="outline" disabled={busy || !available.includes(detail)} onClick={() => void apply([detail], true)}>{tr("registry-keep")}</Button>
               <Button disabled={busy || !available.includes(detail)} onClick={() => void apply([detail])}>{tr("registry-accept")}</Button>
             </div>
           </TableCell></TableRow>}

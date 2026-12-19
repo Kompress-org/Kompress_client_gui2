@@ -16,7 +16,7 @@ import { allowedFieldValues } from "@/records/lib/fieldChoices";
 import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
 import { catalogReferenceChoices } from "@/modules/pricing/lib/catalogReferences";
-import { isCompanyTable, COMPANY_DIRECTORY_TABLE, hasCompanyDraft } from "@/records/lib/companies";
+import { isCompanyTable, COMPANY_DIRECTORY_TABLE, hasCompanyDraft, type CompanySelection } from "@/records/lib/companies";
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, formatTemporal, temporalInputType } from "@/shared/temporal/temporal";
 import { translate as tr, translateError, translateAccountingDescription } from "@/i18n";
@@ -1897,6 +1897,10 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         setPricingLinks((before) => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== dataKey)) }));
       }
       if (next.values[index] === value) continue;
+      const companyLink = field.companySource?.linkColumn;
+      if (companyLink && pendingPricingLinks[companyLink]) {
+        setPricingLinks(before => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== companyLink)) }));
+      }
       setFieldValue(next, index, value, true);
       markScriptOverride(next, index, tableScriptsRef.current);
       if (field.dataType === "exchange_rate_mode") clearRateModeInputs(next.fields, field, value, (key) => {
@@ -1921,7 +1925,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     if (pendingLinkHydrations(next).length) hydrateFormLinksAsync(next);
   }
 
-  function updateLinkField(fieldIndex: number, id: string, displayValues: string[]) {
+  function updateLinkField(fieldIndex: number, id: string, displayValues: string[], company?: CompanySelection) {
     const linkColumn = form?.fields[fieldIndex]?.dataKey;
     if (linkColumn && pendingPricingLinks[linkColumn]) {
       setPricingLinks((before) => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== linkColumn)) }));
@@ -1942,8 +1946,23 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     };
     next.companyQueries = { ...next.companyQueries };
     delete next.companyQueries[next.fields[fieldIndex].dataKey];
-    if (next.values[fieldIndex] === id) return;
+    if (!company && next.values[fieldIndex] === id) {
+      setForm(next);
+      return;
+    }
     setFieldValue(next, fieldIndex, id, true);
+    if (company && linkColumn && next.values[fieldIndex] === id) {
+      const { version, details } = company;
+      const data = Object.fromEntries(Object.entries(details).map(([key, value]) => [key, String(value)]));
+      const parts = (next.fields[fieldIndex].linkDisplayColumns ?? ["name"]).map(column => data[column] ?? "");
+      next.resolvedLinks = { ...next.resolvedLinks, [linkColumn]: {
+        id, status: 0, saved: { version, data, row_display_values: parts },
+      } };
+      next.hydratedLinkData = { ...next.hydratedLinkData, [linkColumn]: { id, data } };
+      applyLinkHydration(next, fieldIndex, parts);
+      applyLinkedSourceValues(next, linkColumn, data, true);
+      setPricingLinks({ key: pricingLinkKey, values: { ...pendingPricingLinks, [linkColumn]: { id, version } } });
+    }
     markScriptOverride(next, fieldIndex, tableScriptsRef.current);
     if (!id) applyLinkHydration(next, fieldIndex, displayValues);
     clearDependentScriptFields(next, fieldIndex, tableScriptsRef.current);
@@ -2284,7 +2303,8 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         setForm(keyed);
         let res: any;
         if (form.duplicateSource) {
-          if (pricingChoices !== null || Object.keys(pendingPricingLinks).length) {
+          if (pricingChoices !== null || Object.keys(pendingPricingLinks).some(name =>
+            !isCompanyTable(form.fields.find(field => field.dataKey === name)?.linkTargetTable))) {
             showSaveError(tr("record-duplicate-pricing"));
             return;
           }
