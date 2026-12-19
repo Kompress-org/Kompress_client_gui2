@@ -76,6 +76,7 @@ import { activeRecordFilterFromCarry, normalizeRecordFilterQuery } from "@/recor
 import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
 import { recordTabCanClose } from "@/records/lib/recordTabStatus";
 import { requestConfirm } from "@/shared/utils/confirmService";
+import { saveWithScriptReview } from "@/records/components/confirmScriptChanges";
 import { confirmDatesOutsidePeriod } from "@/records/components/confirmDatesOutsidePeriod";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
@@ -2121,7 +2122,10 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       if (!reviewed) return;
       const write = reviewed.get(form.id);
       if (!write?.guard) throw new Error(tr("owner-move-unavailable"));
-      await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, null, null, write.guard);
+      const result = await saveWithScriptReview(form, tableScripts, (reviewedValues) =>
+        recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, null, null, write.guard, reviewedValues));
+      if (result === null) return;
+      setForm((current) => current?.id === form.id ? { ...current, values: result.values } : current);
       announceRecordWrite();
       await loadRecord(form.id, false, { afterWrite: true });
     } catch (error) {
@@ -2302,11 +2306,13 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         }], expectedAffectedProfiles, pricingChoices);
         if (!reviewed) return;
         const write = reviewed.get(form.id)!;
-        const response = await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, expectedAffectedProfiles, pricingChoices, write.guard);
+        const result = await saveWithScriptReview(form, tableScripts, (reviewedValues) =>
+          recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, expectedAffectedProfiles, pricingChoices, write.guard, reviewedValues));
+        if (result === null) return;
         setForm((current) => {
           if (current?.id !== form.id) return current;
-          const next = { ...current };
-          initializeValueOverrides(next, tableScriptsRef.current, response);
+          const next = { ...current, values: result.values };
+          initializeValueOverrides(next, tableScriptsRef.current, result.response);
           return next;
         });
       } else {
@@ -2314,6 +2320,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         const keyed: FormStateShape = { ...form, createOperation };
         setForm(keyed);
         let res: any;
+        let committedValues = saveValues;
         if (form.duplicateSource) {
           if (pricingChoices !== null || Object.keys(pendingPricingLinks).some(name =>
             !isCompanyTable(form.fields.find(field => field.dataKey === name)?.linkTargetTable))) {
@@ -2329,7 +2336,12 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           });
           if (!normalizeRecordId(res.inserted_id)) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
         } else {
-          res = await recordsApi.createRecord(profile, table, overrideWriteData(data, form), pricingChoices, createOperation);
+          const writes = overrideWriteData(data, form);
+          const result = await saveWithScriptReview(form, tableScripts, (reviewedValues) =>
+            recordsApi.createRecord(profile, table, writes, pricingChoices, createOperation, reviewedValues));
+          if (result === null) return;
+          res = result.response;
+          committedValues = result.values;
         }
         const insertedId = res.inserted_id ?? res.insertedId ?? res.id ?? 0;
         if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {
@@ -2345,7 +2357,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           next.stickyValues = { ...form.stickyValues };
           next.lastRowValues = { ...form.lastRowValues };
           next.linkDisplayMap = { ...form.linkDisplayMap };
-          next.values = [...saveValues];
+          next.values = [...committedValues];
           next.baselineValues = [...form.baselineValues];
           syncBaseline(next);
           setForm(next);

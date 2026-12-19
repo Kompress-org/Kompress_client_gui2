@@ -268,10 +268,18 @@ pub(super) async fn prepare_record_for_write(
     table_name: String,
     data: serde_json::Value,
     row_id: Option<i64>,
+    reviewed_script_values: Option<HashMap<String, String>>,
 ) -> Result<common::proto::kompress::tables_data::PostTableDataRequest, String> {
     let (mut row, schema) = prepare_record_data(state, client, profile_name, table_name, data).await?;
     kompress_app::scripts::populate_script_values(client, &mut row, row_id, &schema)
         .await.map_err(crate::commands::command_error)?;
+    if let Some(reviewed) = reviewed_script_values {
+        let changes = kompress_app::scripts::script_changes(&reviewed, &row.data, &schema)
+            .map_err(crate::commands::command_error)?;
+        if !changes.is_empty() {
+            return Err(serde_json::json!({ "kind": "script-review", "changes": changes }).to_string());
+        }
+    }
     Ok(row)
 }
 
@@ -645,6 +653,7 @@ pub async fn create_record(
     data: serde_json::Value,
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
     operation: Option<SaveOperation>,
+    reviewed_script_values: Option<HashMap<String, String>>,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -654,7 +663,7 @@ pub async fn create_record(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let row = prepare_record_for_write(&state, &mut client, profile_name.clone(), table_name.clone(), data, None).await?;
+    let row = prepare_record_for_write(&state, &mut client, profile_name.clone(), table_name.clone(), data, None, reviewed_script_values).await?;
     let operation = match operation {
         Some(operation) => crate::grpc::PostOperation {
             idempotency_key: operation.id.parse().map_err(crate::commands::command_error)?,
@@ -748,6 +757,7 @@ pub async fn update_record(
     expected_affected_profiles: Option<Vec<String>>,
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
     owner_move: Option<OwnerMoveGuard>,
+    reviewed_script_values: Option<HashMap<String, String>>,
 ) -> Result<serde_json::Value, String> {
     let expected_revision = parse_record_id(&expected_revision)?;
     let preview = owner_move.as_ref().is_some_and(|guard| guard.preview_token.is_none());
@@ -772,7 +782,7 @@ pub async fn update_record(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let row = prepare_record_for_write(&state, &mut client, profile_name.clone(), table_name.clone(), data, Some(id)).await?;
+    let row = prepare_record_for_write(&state, &mut client, profile_name.clone(), table_name.clone(), data, Some(id), reviewed_script_values).await?;
     let map = row.data;
     let row = common::proto::kompress::tables_data::PutTableDataRequest {
         profile_name: profile_name.clone(),
