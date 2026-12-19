@@ -18,6 +18,9 @@ test("a shared control can show the populated member’s proof without redirecti
   assert.deepEqual(conversionGroupForField(fields, 2, values), { amountKey: "Tax", proofKey: "Tax proof", convertedKey: "Tax in EUR" });
   assert.equal(conversionGroupForField(fields, 0, values)?.proofKey, "Net proof");
   assert.equal(conversionGroupForField(fields, 5, values)?.proofKey, "Tax proof");
+  const hiddenResult = fields.slice(0, -1);
+  hiddenResult[1] = { ...hiddenResult[1], conversion: { ...conversion, column: "Local tax" } };
+  assert.deepEqual(conversionGroupForField(hiddenResult, 2, values), { amountKey: "Tax", proofKey: "Tax proof", convertedKey: "Local tax" });
 });
 
 test("proof navigation retains exact custom version and never substitutes an edit revision", () => {

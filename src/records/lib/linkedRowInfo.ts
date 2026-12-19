@@ -178,7 +178,7 @@ export function conversionGroupForField(fields: readonly FieldDefinition[], fiel
     fields.find((c) => c.generatedFrom === amountKey && c.generatedRole === role)?.dataKey;
   return {
     amountKey,
-    convertedKey: companion(CompanionRole.Converted),
+    convertedKey: companion(CompanionRole.Converted) || fields.find((c) => c.dataKey === amountKey)?.conversion?.column || undefined,
     proofKey: companion(CompanionRole.Conversion),
   };
 }
