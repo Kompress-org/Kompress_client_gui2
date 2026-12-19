@@ -7,7 +7,7 @@ import { Button } from "@/shared/ui/button";
 import { Hint } from "@/shared/ui/hint";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { blueprintContents, blueprintContentRows, blueprintValidationRules, type BlueprintContentKind, type BlueprintContentRow } from "@/tables/lib/blueprintContents";
-import { blueprintCopySuggestions, blueprintTableStatus, type BlueprintCreatedTable, type BlueprintSource } from "@/tables/lib/blueprintDraft";
+import { blueprintTableStatus, type BlueprintCreatedTable, type BlueprintSource } from "@/tables/lib/blueprintDraft";
 import type { BlueprintImportTableStatus } from "@/tables/lib/blueprintImportPlan";
 
 const LABELS: Record<string, string> = {
@@ -236,7 +236,6 @@ export function BlueprintContents({ source, target, catalog, busy, tableStatuses
   onOpenTable: (index: number) => void;
 }) {
   const rows = useMemo(() => blueprintContentRows(source.blueprint), [source.blueprint]);
-  const suggestions = blueprintCopySuggestions(source, tableStatuses);
   const categories = CATEGORIES.filter(({ key }) => rows.some((row) => row.counts[key] > 0));
   const [expanded, setExpanded] = useState<{ row: string; category: BlueprintContentKind } | null>(null);
   useEffect(() => { setExpanded(null); }, [source.blueprint]);
@@ -249,17 +248,6 @@ export function BlueprintContents({ source, target, catalog, busy, tableStatuses
         {!!source.blueprint.reports?.length && <Badge variant="secondary">{tr("blueprint-summary-reports", { count: source.blueprint.reports.length })}</Badge>}
       </div>
     </div>
-    {suggestions.length > 0 && <Disclosure className="rounded-md border p-2 text-sm">
-      <DisclosureTrigger>{tr("blueprint-copy-suggestions", { count: suggestions.length })}</DisclosureTrigger>
-      <DisclosureContent className="space-y-2 px-3 pb-2">
-        <p className="text-muted-foreground">{tr("blueprint-copy-suggestions-hint")}</p>
-        <ul className="list-disc space-y-1 pl-5">
-          {suggestions.map(({ target, link, source, enforcement }) => <li key={target} className="break-words">
-            <strong>{target}</strong> {tr(enforcement === "overridable" ? "blueprint-copy-overridable" : "blueprint-copy-strict", { link, source })}
-          </li>)}
-        </ul>
-      </DisclosureContent>
-    </Disclosure>}
     <Table>
     <TableHeader><TableRow>
       <TableHead>{tr("td-col-name")}</TableHead>

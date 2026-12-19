@@ -1,10 +1,9 @@
 //! Reads profile blueprint files and turns their tables into builder drafts.
 //! The server checks a blueprint again when it plans or imports it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use common::alias::{canonical_alias, canonical_table_name};
-use common::blueprint::{Blueprint, ColumnDeclaration, ParseError, ScriptEnforcement, TableDeclaration};
+use common::blueprint::{Blueprint, ParseError};
 use common::field_type::FieldType;
 use common::money::MoneyRounding;
 use common::proto::kompress::table_definition::{
@@ -36,128 +35,10 @@ fn parse_error(error: ParseError) -> String {
     }
 }
 
-fn load_blueprint(path: String) -> Result<Blueprint, String> {
+#[tauri::command]
+pub fn read_blueprint(path: String) -> Result<Blueprint, String> {
     let json = std::fs::read_to_string(&path).map_err(crate::commands::command_error)?;
     common::blueprint::parse(&json).map_err(parse_error)
-}
-
-/// Suggestions are review metadata. They are never part of the import payload.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BlueprintReview {
-    blueprint: Blueprint,
-    copy_suggestions: Vec<CopySuggestion>,
-}
-
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct CopySuggestion {
-    table_index: usize,
-    column: String,
-    link_column: String,
-    source_table_index: usize,
-    source_column: String,
-    enforcement: ScriptEnforcement,
-}
-
-#[tauri::command]
-pub fn read_blueprint(path: String) -> Result<BlueprintReview, String> {
-    let blueprint = load_blueprint(path)?;
-    Ok(BlueprintReview { copy_suggestions: copy_suggestions(&blueprint), blueprint })
-}
-
-// An ambiguous name must never resolve to the first or last declaration by accident.
-fn unique_indices<K: Ord>(names: impl Iterator<Item = K>) -> BTreeMap<K, Option<usize>> {
-    let mut indices = BTreeMap::new();
-    for (index, name) in names.enumerate() {
-        indices.entry(name).and_modify(|slot| *slot = None).or_insert(Some(index));
-    }
-    indices
-}
-
-fn plain_scalar(column: &ColumnDeclaration) -> bool {
-    matches!(column.field_type,
-        Some(FieldType::Text | FieldType::Boolean | FieldType::Int | FieldType::BigInt
-            | FieldType::Numeric | FieldType::Money | FieldType::Date | FieldType::Period
-            | FieldType::Time(_) | FieldType::Instant(_) | FieldType::RawDateTime(_)
-            | FieldType::Duration(_) | FieldType::EmailAddress | FieldType::Gtin8
-            | FieldType::Gtin12 | FieldType::Gtin13 | FieldType::Gtin14))
-        && column.linked_value.is_none()
-        && column.row_currency.is_none()
-        && column.conversion.is_none()
-        && column.accounting.is_none()
-        && !column.quantity_ledger
-        && column.boolean_ledger.is_none()
-        && column.ledger_postings.is_empty()
-}
-
-fn currency<'a>(table: &'a TableDeclaration, column: &'a ColumnDeclaration) -> Option<&'a str> {
-    column.currency.as_deref().or(table.default_currency.as_deref()).filter(|s| !s.is_empty())
-}
-
-fn copy_suggestions(blueprint: &Blueprint) -> Vec<CopySuggestion> {
-    let tables = unique_indices(blueprint.tables.iter().map(|t| (t.global, canonical_table_name(&t.name))));
-    let resolve_table = |global: bool, name: &str| {
-        let name = canonical_table_name(name);
-        // Fall back to global only if the local name is absent, never if it is ambiguous.
-        tables.get(&(global, name.clone())).or_else(|| tables.get(&(true, name))).copied().flatten()
-    };
-    let columns = blueprint.tables.iter().map(|table| {
-        unique_indices(table.columns.iter().map(|c| canonical_alias(&c.name)))
-    }).collect::<Vec<_>>();
-    let resolve_column = |table: usize, alias: &str| {
-        if alias.is_empty() { return None; }
-        let index = columns[table].get(alias).copied().flatten()?;
-        Some(&blueprint.tables[table].columns[index])
-    };
-    let mut suggestions = Vec::new();
-    for (table_index, table) in blueprint.tables.iter().enumerate() {
-        if !table.create || table.scripts.is_empty()
-            || resolve_table(table.global, &table.name) != Some(table_index)
-        {
-            continue;
-        }
-        let indexed = table.indexes.iter().map(|name| canonical_alias(name)).collect::<BTreeSet<_>>();
-        let scripts = unique_indices(table.scripts.iter().map(|s| canonical_alias(&s.column)));
-        suggestions.extend(table.scripts.iter().filter_map(|script| {
-            let (link_name, source_name) = common::steel::formula::direct_linked_column(&script.script)?;
-            let target = canonical_alias(&script.column);
-            scripts.get(&target).copied().flatten()?;
-            let output = resolve_column(table_index, &target)?;
-            let link = resolve_column(table_index, &canonical_alias(&link_name))?;
-            let FieldType::Link(name) = link.field_type.as_ref()? else { return None };
-            if link.link_mode != LinkMode::Copied || link.linked_value.is_some()
-                || output.unique || indexed.contains(&target) || !plain_scalar(output)
-            {
-                return None;
-            }
-
-            let source_table_index = resolve_table(table.global, name)?;
-            let source_table = &blueprint.tables[source_table_index];
-            if table_index == source_table_index || !source_table.create {
-                return None;
-            }
-            let source = resolve_column(source_table_index, &canonical_alias(&source_name))?;
-            if !plain_scalar(source) || source.field_type != output.field_type || source.rounding != output.rounding {
-                return None;
-            }
-            // A linked field inherits the source currency. Never suggest an implicit conversion.
-            if output.field_type == Some(FieldType::Money)
-                && currency(table, output)? != currency(source_table, source)?
-            {
-                return None;
-            }
-            Some(CopySuggestion {
-                table_index,
-                column: output.name.clone(),
-                link_column: link.name.clone(),
-                source_table_index,
-                source_column: source.name.clone(),
-                enforcement: script.enforcement,
-            })
-        }));
-    }
-    suggestions
 }
 
 /// A blueprint table as the create-table form fills it in.
@@ -220,7 +101,7 @@ pub async fn blueprint_table_draft(
     path: String,
     table_index: usize,
 ) -> Result<TableCreationDraft, String> {
-    let blueprint = load_blueprint(path)?;
+    let blueprint = read_blueprint(path)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -337,103 +218,6 @@ mod tests {
             "source_profile": "dev", "profile": { "description": null, "is_active": true },
             "tables": [table], "reports": [], "modules": [], "module_tables": [],
         }).to_string()).unwrap()
-    }
-
-    fn prod9_copies() -> Blueprint {
-        let mut source = blueprint(json!({
-            "name": "Vydaj", "default_currency": "EUR",
-            "columns": [
-                { "name": "Karta", "field_type": "link(Skladova_karta)", "link_mode": "Copied" },
-                { "name": "Sarza", "field_type": "text" },
-                { "name": "Cena", "field_type": "money", "currency": "EUR" }
-            ],
-            "scripts": [
-                { "column": "Sarza", "script": r#"(steel_get_column "Karta" "Sarza")"#, "enforcement": "overridable" },
-                { "column": "Cena", "script": r#"(steel_get_column "Karta" "PC")"#, "enforcement": "overridable" }
-            ]
-        }));
-        source.tables.extend(blueprint(json!({
-            "name": "Skladova_karta", "default_currency": "EUR",
-            "columns": [
-                { "name": "Sarza", "field_type": "text" },
-                { "name": "PC", "field_type": "money", "currency": "EUR" }
-            ]
-        })).tables);
-        source
-    }
-
-    #[test]
-    fn prod9_suggestions_preserve_the_original_scripts_and_enforcement() {
-        let mut source = prod9_copies();
-        let review = BlueprintReview { copy_suggestions: copy_suggestions(&source), blueprint: source.clone() };
-        let json = serde_json::to_value(review).unwrap();
-        assert_eq!(json["blueprint"], serde_json::to_value(&source).unwrap());
-        assert_eq!(json["copySuggestions"], json!([
-            { "tableIndex": 0, "column": "Sarza", "linkColumn": "Karta", "sourceTableIndex": 1,
-              "sourceColumn": "Sarza", "enforcement": "overridable" },
-            { "tableIndex": 0, "column": "Cena", "linkColumn": "Karta", "sourceTableIndex": 1,
-              "sourceColumn": "PC", "enforcement": "overridable" }
-        ]));
-
-        source.tables[0].scripts[1].script = "@karta.pc".into();
-        source.tables[0].scripts[1].enforcement = ScriptEnforcement::Strict;
-        source.tables[1].columns[1].currency = None;
-        let suggestions = copy_suggestions(&source);
-        assert_eq!(suggestions[1].enforcement, ScriptEnforcement::Strict);
-        assert_eq!(suggestions[1].source_column, "PC");
-    }
-
-    #[test]
-    fn copy_suggestions_require_one_unambiguous_cross_table_read() {
-        let mut source = prod9_copies();
-        source.tables[0].scripts.remove(0);
-        for script in ["@Sarza", "@Vydaj.Cena", "@Karta.Missing", "(money-mul @Karta.PC 2)", "@Karta.PC @Sarza"] {
-            source.tables[0].scripts[0].script = script.into();
-            assert!(copy_suggestions(&source).is_empty(), "{script}");
-        }
-        source.tables[0].scripts[0].script = "@Karta.PC".into();
-        source.tables[1].columns.push(ColumnDeclaration::new("pc", FieldType::Money));
-        assert!(copy_suggestions(&source).is_empty());
-        source.tables[1].columns.pop();
-        source.tables[0].columns[0].link_mode = LinkMode::Lookup;
-        assert!(copy_suggestions(&source).is_empty());
-        source.tables[0].columns[0].link_mode = LinkMode::Copied;
-        source.tables[0].columns[0].field_type = Some(FieldType::Link("Vydaj".into()));
-        source.tables[0].scripts[0].script = "@Karta.Cena".into();
-        assert!(copy_suggestions(&source).is_empty());
-    }
-
-    #[test]
-    fn copy_suggestions_resolve_tables_in_the_declaring_scope() {
-        let mut source = prod9_copies();
-        let mut global = source.tables[1].clone();
-        global.global = true;
-        source.tables.push(global);
-        assert_eq!(copy_suggestions(&source)[0].source_table_index, 1);
-        source.tables[0].global = true;
-        assert_eq!(copy_suggestions(&source)[0].source_table_index, 2);
-        source.tables[0].global = false;
-        source.tables.push(source.tables[1].clone());
-        assert!(copy_suggestions(&source).is_empty());
-    }
-
-    #[test]
-    fn copy_suggestions_skip_unsupported_or_mismatched_declarations() {
-        let mut source = prod9_copies();
-        source.tables[0].columns[1].field_type = Some(FieldType::Phone);
-        source.tables[1].columns[0].field_type = Some(FieldType::Phone);
-        source.tables[1].columns[1].currency = Some("USD".into());
-        assert!(copy_suggestions(&source).is_empty());
-        source.tables[1].columns[1].currency = Some("EUR".into());
-        source.tables[1].columns[1].quantity_ledger = true;
-        assert!(copy_suggestions(&source).is_empty());
-        source.tables[1].columns[1].quantity_ledger = false;
-        source.tables[0].columns[2].unique = true;
-        assert!(copy_suggestions(&source).is_empty());
-        source.tables[0].columns[2].unique = false;
-        assert_eq!(copy_suggestions(&source).len(), 1);
-        source.tables[0].indexes.push("cEnA".into());
-        assert!(copy_suggestions(&source).is_empty());
     }
 
     fn types() -> Vec<ColumnType> {
