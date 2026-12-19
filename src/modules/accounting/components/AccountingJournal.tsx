@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowDownUp, X } from "lucide-react";
 import { accountingApi } from "@/modules/accounting/api";
 import { useTranslation, translateError, translateAccountingDescription } from "@/i18n";
-import { journalSideLabel, normalizeJournalResponse, type JournalPreview } from "@/modules/accounting/lib/journalPreview";
+import { journalDifference, journalSideLabel, normalizeJournalResponse, type JournalPreview } from "@/modules/accounting/lib/journalPreview";
 import { accountContains, isBalanced, journalSources, type AccountingSourceRecord } from "@/modules/accounting/lib/accountingWorkspace";
 import type { AccountingPeriod, JournalSummary } from "@/modules/accounting/lib/accounting";
 import { amountOf } from "@/shared/utils/money";
@@ -97,10 +97,17 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
             <Button variant="ghost" size="icon" aria-label={t("financial-close-panel")} onClick={() => setSelected("")}><X aria-hidden className="size-4" /></Button>
           </div>
         </div>
-        {!isBalanced(detail.balance) && <ErrorAlert>{t("accounting-journal-difference", { amount: detail.balance, currency: detail.currency })}</ErrorAlert>}
+        {!isBalanced(detail.balance) && <ErrorAlert>
+          <p className="font-medium">{journalDifference(detail)}</p>
+          <p>{t("accounting-debit")} {detail.totalDebit} {detail.currency} · {t("accounting-credit")} {detail.totalCredit} {detail.currency}</p>
+          <p>{t("accounting-review-lines")}</p>
+        </ErrorAlert>}
         <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>{t("accounting-date")}</TableHead><TableHead>{t("accounting-account")}</TableHead><TableHead>{t("accounting-side")}</TableHead><TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("accounting-source-record")}</TableHead></TableRow></TableHeader><TableBody>
           {detail.lines.map((line) => <TableRow key={line.id} className={account && accountContains(account, line.account) ? "bg-muted" : undefined}>
-            <TableCell className="whitespace-nowrap">{formatTemporal(line.postingDate)}</TableCell><TableCell><AccountNumber value={line.account} /></TableCell><TableCell>{journalSideLabel(line.side)}</TableCell><TableCell className={uiTable.numericCell}>{line.amount} {detail.currency}</TableCell>
+            <TableCell className="whitespace-nowrap">{formatTemporal(line.postingDate)}</TableCell><TableCell><AccountNumber value={line.account} /></TableCell><TableCell>{journalSideLabel(line.side)}</TableCell><TableCell className={uiTable.numericCell}>{line.amount} {detail.currency}
+              {line.originalAmount && line.originalCurrency && line.originalCurrency !== detail.currency &&
+                <div className="text-xs text-muted-foreground">{line.originalAmount} {line.originalCurrency}</div>}
+            </TableCell>
             <TableCell>{line.sourceTableName && /^[1-9]\d*$/.test(line.sourceRecordId)
               ? <Button variant="link" className="h-auto px-0" disabled={!permitsTable(auth.permissions, profile, line.sourceTableName, "read")} onClick={() => onOpenRecords(detail.id, readableSources, { table: line.sourceTableName, id: line.sourceRecordId })}>{t("accounting-open-source", { table: line.sourceTableName, id: line.sourceRecordId })}</Button>
               : <span className={uiText.help}>{t("accounting-generated-entry")}</span>}</TableCell>
