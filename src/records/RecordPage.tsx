@@ -7,6 +7,7 @@ import type { CompanyUpdates } from "@/records/useCompanyUpdates";
 import { RecordEditor } from "@/records/RecordEditor";
 import { RecordSearch, type SearchMode, type SearchOpenKind } from "@/records/components/RecordSearch";
 import { RecordTabs } from "@/records/components/RecordTabs";
+import type { ExactRecordTarget } from "@/records/lib/openExactRecord";
 import type { ActiveRecordFilter } from "@/records/lib/recordEditorHelpers";
 import { actionIn, registerActions, useKeymapModes } from "@/shared/keybindings/keybindings";
 import { Button } from "@/shared/ui/button";
@@ -44,7 +45,7 @@ export default function RecordPage({ routeActive = true, companyUpdates }: { rou
     }, { replace: true });
   }
 
-  function handleRecordOpened(kind: SearchOpenKind) {
+  function handleRecordOpened(kind: SearchOpenKind, expected?: ExactRecordTarget) {
     // One update: each setSearchParams starts from this render's params, so a
     // second call would put `search` back.
     setSearchParams((current) => {
@@ -61,6 +62,8 @@ export default function RecordPage({ routeActive = true, companyUpdates }: { rou
       const key = workspace.activeRecordBufferKey;
       const target = workspace.recordBuffers.find((buffer) => buffer.key === key);
       if (!target || target.dirty || target.saving) return;
+      if (expected && (target.profile !== expected.profile || target.table !== expected.table
+        || (target.request?.kind === "record" ? target.request.target.id : target.id) !== expected.id)) return;
       setOpenedRecord((current) => ({ key, sequence: (current?.sequence ?? 0) + 1 }));
     });
   }
@@ -132,6 +135,7 @@ export default function RecordPage({ routeActive = true, companyUpdates }: { rou
               tabSwitcher={tabSwitcher}
               searchOpen={searchOpen}
               openedRecord={openedRecord}
+              onRecordOpened={target => handleRecordOpened("record", target)}
               narrowRequest={narrowRequest}
               onFilterChange={handleFilterChange}
               onFind={() => setSearchOpen(!searchOpen, "data")}

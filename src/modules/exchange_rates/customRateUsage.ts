@@ -1,5 +1,9 @@
-import { permissionsPermit, tableCapabilities, type Permission } from "../../auth/authz.ts";
+import { permissionsPermit, type Permission } from "../../auth/authz.ts";
 import { exactRecordTarget, normalizeRecordId } from "../../records/lib/openExactRecord.ts";
+import type { OwnerMoveGuard, OwnerMovePreview, OwnerMoveRequest } from "../../records/lib/ownerMoves.ts";
+import { hasRecordDraft } from "../../records/lib/rowKey.ts";
+import { requireRowRevision } from "../../records/lib/rowRevision.ts";
+import type { RecordBuffer } from "../../workspace/store.ts";
 
 export const UsageState = { Editable: 1, Locked: 2, Sealed: 3, ReadOnly: 4 } as const;
 export type UsageState = typeof UsageState[keyof typeof UsageState];
@@ -27,9 +31,9 @@ export type CustomRateUsage = {
 };
 
 export function canViewRateUsage(profile: string, table: string, id: string, permissions: Permission[]) {
-  return table === "custom_rates" && !!profile && profile !== "global" && normalizeRecordId(id) === id
-    && tableCapabilities(permissions, profile, table).canRead
-    && permissionsPermit(permissions, `exchange-rates:${profile}`, "read");
+  return table === "custom_rates" && !!profile.trim() && profile !== "global" && normalizeRecordId(id) === id
+    && [`data:${profile}/${table}`, `exchange-rates:${profile}`].every(object =>
+      permissionsPermit(permissions, object, "read") && !permissionsPermit(permissions, object, "deny_read"));
 }
 
 export function usageCursor(data?: CustomRateUsage) {
@@ -55,19 +59,57 @@ export function appendUsagePage(previous: CustomRateUsage | undefined, page: Cus
         || normalizeRecordId(amount.custom_rate_version) !== amount.custom_rate_version)) throw staleUsage();
     seen.add(key);
   }
-  return { ...page, rows: [...previous?.rows ?? [], ...page.rows] };
+  return { ...page, rows: [...(previous?.rows ?? []), ...page.rows] };
 }
 
 function staleUsage() {
   return Object.assign(new Error(), { i18n_key: "fx-usage-stale" });
 }
 
-export function usageRecords(profile: string, data: CustomRateUsage, permissions: Permission[]) {
+/** The server checks the family root grant. Child names need not appear in the login snapshot. */
+export function usageRecords(profile: string, data: CustomRateUsage) {
   return data.rows.flatMap(row => {
     const target = exactRecordTarget(profile, row.table_name, row.record_id);
-    const access = tableCapabilities(permissions, profile, row.table_name);
-    if (!target || !access.canRead) return [];
-    const state = row.state === UsageState.Editable && !access.canUpdate ? UsageState.ReadOnly : row.state;
-    return [{ ...row, state, target, key: usageKey(row) }];
+    if (!target) return [];
+    const refresh = row.amounts.filter(amount => row.state === UsageState.Editable && amount.refreshable
+      && !amount.inherit_owner_rate && BigInt(amount.custom_rate_version) < BigInt(data.current_rate_version));
+    return [{ ...row, row_revision: requireRowRevision(row.row_revision), target, key: usageKey(row), refresh }];
   });
+}
+
+export type UsageRecord = ReturnType<typeof usageRecords>[number];
+
+/** Shared selectors take one public amount alias. Unnamed selectors stay independent. */
+export function refreshRequest(row: UsageRecord): OwnerMoveRequest {
+  const groups = new Set<string>();
+  const refreshRateColumns: string[] = [];
+  for (const amount of row.refresh) {
+    if (amount.rate_group && groups.has(amount.rate_group)) continue;
+    groups.add(amount.rate_group);
+    refreshRateColumns.push(amount.amount_column);
+  }
+  if (!refreshRateColumns.length) throw staleUsage();
+  return { owner: null, refreshRateColumns, previewToken: null };
+}
+
+export function refreshDraft(buffers: readonly RecordBuffer[], row: UsageRecord, rateId: string, preview?: OwnerMovePreview) {
+  return [
+    { table_name: "custom_rates", id: rateId },
+    { table_name: row.table_name, id: row.record_id },
+    ...(preview?.conversions ?? []),
+    ...(preview?.ledgers ?? []),
+  ].find(target => hasRecordDraft(buffers, row.target.profile, target.table_name, target.id));
+}
+
+/** Verify all selected members against both proofs, including members sharing the requested alias. */
+export function approvedRefresh(row: UsageRecord, rateId: string, version: string, preview: OwnerMovePreview): OwnerMoveGuard | null {
+  if (!preview.preview_token || !row.refresh.length || preview.ledgers.some(ledger => ledger.blocked_columns.length)) return null;
+  for (const amount of row.refresh) {
+    const change = preview.conversions.find(item => item.table_name === row.table_name && item.id === row.record_id
+      && item.amount_column === amount.amount_column && item.rate_group === amount.rate_group);
+    if (!change || change.waiting || change.before?.custom_rate_record_id !== rateId
+      || change.before.custom_rate_version !== amount.custom_rate_version
+      || change.after?.custom_rate_record_id !== rateId || change.after.custom_rate_version !== version) return null;
+  }
+  return { ...refreshRequest(row), previewToken: preview.preview_token };
 }

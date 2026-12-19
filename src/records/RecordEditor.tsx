@@ -174,6 +174,7 @@ export type RecordEditorProps = {
   isActive: boolean;
   searchOpen: boolean;
   openedRecord: { key: string; sequence: number } | null;
+  onRecordOpened: (target: ExactRecordTarget) => void;
   narrowRequest: { key: string; filter: ActiveRecordFilter; sequence: number } | null;
   onFilterChange: (bufferKey: string, filter: ActiveRecordFilter | null) => void;
   onFind: () => void;
@@ -221,7 +222,7 @@ function RecordComparison({ profile, table, rowId }: ComparisonProps) {
   </div>;
 }
 
-function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables, onReviewCompanies, onReady, tabSwitcher }: RecordEditorProps) {
+function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOpened, narrowRequest, onFilterChange, onFind, onFindTables, onReviewCompanies, onReady, tabSwitcher }: RecordEditorProps) {
   useKeybindingSettings();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const ws = useWorkspace();
@@ -3223,6 +3224,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     && canViewRateUsage(profile, table, rateId, auth.permissions) && <CustomRateUsageButton
       key={JSON.stringify([auth.serverId, auth.userId, ws.selectedProfile, profile, rateId, form?.rowRevision, schemaRevision])}
       profile={profile} rateId={rateId} isPhone={isPhone} disabled={busy || buffer.saving || dirty || gridDirty || editing}
+      onOpened={onRecordOpened} onSaved={announceRecordWrite}
     />;
   const documentsButton = (!viewingSavedVersion || table === "doc_runs") && enabledModules.some((id) => id === "documents_text" || id === "documents_typst") && (
     <Button

@@ -50,7 +50,7 @@ its own merge request.
 - [x] Make archived History previews accountant-readable with unambiguous
   archive identity, labeled field values, isolated loading and error states,
   and optional raw JSON diagnostics.
-- [ ] Show accountants which current records use a saved custom rate before
+- [x] Show accountants which current records use a saved custom rate before
   they edit it. Use a permission-aware server lookup and distinguish editable,
   locked, and sealed records. Let accountants open or select eligible drafts,
   review the proposed conversions, and explicitly confirm a refresh. Saving

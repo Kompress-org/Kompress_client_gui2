@@ -15,7 +15,9 @@ import { requestConfirm } from "@/shared/utils/confirmService";
 
 type PreviewedMove = OwnerMove & OwnerMovePreview;
 
-function OwnerMoveReview({ table, moves }: { table: string; moves: readonly PreviewedMove[] }) {
+export function OwnerMoveReview({ table, moves }: {
+  table: string; moves: readonly (OwnerMovePreview & Pick<OwnerMove, "id" | "owner">)[];
+}) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   return <div className="max-h-[55dvh] space-y-3 overflow-y-auto">
     {moves.map(move => (

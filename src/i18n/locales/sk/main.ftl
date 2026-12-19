@@ -6070,6 +6070,18 @@ fx-usage-inherited = Určuje vlastník
 fx-usage-reload = Obnoviť zoznam
 fx-usage-stale = Kurz alebo jeho použitie sa mohli zmeniť. Obnovte zoznam a znova ho skontrolujte.
 
+fx-usage-select = Vybrať všetky načítané rozpracované záznamy so starším kurzom ({ $count })
+fx-usage-review = Skontrolovať vybrané ({ $count })
+fx-usage-confirm-help = Skontrolujte prepočty a prípadné zmeny zostatkov. Každým potvrdením uložíte jeden záznam aj so zobrazenými súvisiacimi zmenami.
+fx-usage-confirm = Obnoviť tento záznam
+fx-usage-skip = Preskočiť
+fx-usage-stop = Ukončiť kontrolu
+fx-usage-results = Výsledky obnovenia kurzu
+fx-usage-saved = Uložené záznamy { $count } z { $total } vybraných
+fx-usage-skipped = Preskočené
+
+fx-usage-save-error = Uloženie sa nepodarilo potvrdiť. Obnovte zoznam a skontrolujte tento záznam. { $message }
+
 fx-check-rate-date = Overiť dátum kurzu
 
 fx-duplicate-current = Obnoviť kopírované polia a výmenné kurzy

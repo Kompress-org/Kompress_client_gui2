@@ -5747,6 +5747,18 @@ fx-usage-inherited = A tulajdonos határozza meg
 fx-usage-reload = Lista újratöltése
 fx-usage-stale = Az árfolyam vagy a használata megváltozhatott. Töltse be újra a listát, és ellenőrizze ismét.
 
+fx-usage-select = Az összes betöltött, korábbi árfolyamot használó piszkozat kijelölése ({ $count })
+fx-usage-review = Kijelöltek ellenőrzése ({ $count })
+fx-usage-confirm-help = Ellenőrizze az átváltásokat és az esetleges egyenlegváltozásokat. Minden jóváhagyással egy rekordot és az itt látható kapcsolódó módosításokat menti.
+fx-usage-confirm = Rekord frissítése
+fx-usage-skip = Kihagyás
+fx-usage-stop = Ellenőrzés befejezése
+fx-usage-results = Az árfolyamfrissítés eredménye
+fx-usage-saved = Mentett rekordok száma { $count } a kijelölt { $total } rekordból
+fx-usage-skipped = Kihagyva
+
+fx-usage-save-error = A mentést nem sikerült megerősíteni. Töltse be újra a listát, és ellenőrizze ezt a rekordot. { $message }
+
 fx-check-rate-date = Az árfolyam dátumának ellenőrzése
 
 fx-duplicate-current = A másolt mezők és az árfolyamok frissítése

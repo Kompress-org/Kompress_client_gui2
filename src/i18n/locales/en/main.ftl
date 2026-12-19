@@ -6048,6 +6048,18 @@ fx-usage-inherited = Set by the owner
 fx-usage-reload = Reload list
 fx-usage-stale = The rate or its usage may have changed. Reload the list and review it again.
 
+fx-usage-select = Select all loaded drafts with older rates ({ $count })
+fx-usage-review = Review selected ({ $count })
+fx-usage-confirm-help = Check the conversions and any balance changes. Each confirmation saves one record and the related changes shown here.
+fx-usage-confirm = Refresh this record
+fx-usage-skip = Skip
+fx-usage-stop = Stop review
+fx-usage-results = Rate refresh results
+fx-usage-saved = Records saved { $count } of { $total } selected
+fx-usage-skipped = Skipped
+
+fx-usage-save-error = The save could not be confirmed. Reload the list to check this record. { $message }
+
 fx-check-rate-date = Check the rate date
 
 fx-duplicate-current = Refresh copied fields and exchange rates

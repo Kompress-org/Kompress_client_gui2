@@ -2,15 +2,18 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight, ListTree } from "lucide-react";
 import { useAuth } from "@/auth/store";
 import { translate as tr, translateError } from "@/i18n";
-import { hasRecordDraft } from "@/records/lib/rowKey";
+import type { ExactRecordTarget } from "@/records/lib/openExactRecord";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { Checkbox } from "@/shared/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { useWorkspace } from "@/workspace/store";
+import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { exchangeRatesApi } from "../api";
-import { appendUsagePage, usageCursor, usageRecords, UsageState, type CustomRateUsage } from "../customRateUsage";
+import { appendUsagePage, refreshDraft, usageCursor, usageRecords, UsageState, type CustomRateUsage, type UsageRecord } from "../customRateUsage";
+import { RefreshUsageReview } from "./RefreshUsageReview";
 
 const stateLabels = {
   [UsageState.Editable]: "row-editable",
@@ -19,51 +22,67 @@ const stateLabels = {
   [UsageState.ReadOnly]: "record-state-read-only",
 } satisfies Record<UsageState, string>;
 
-type UsageProps = { profile: string; rateId: string };
+type UsageProps = { profile: string; rateId: string; onOpened: (target: ExactRecordTarget) => void; onSaved: () => void };
 
-export function CustomRateUsageButton({ profile, rateId, disabled, isPhone }: UsageProps & {
+export function CustomRateUsageButton({ disabled, isPhone, ...props }: UsageProps & {
   disabled: boolean; isPhone: boolean;
 }) {
   const permissions = useAuth(state => state.permissions);
-  const [openedWith, setOpenedWith] = useState<typeof permissions>();
-  const open = !disabled && openedWith === permissions;
+  const session = useWorkspaceSession();
+  const [openedWith, setOpenedWith] = useState<{ permissions: typeof permissions; session: typeof session }>();
+  const open = !disabled && !!openedWith && openedWith.permissions === permissions && openedWith.session === session;
   const [reload, setReload] = useState(0);
   useEffect(() => { if (disabled) setOpenedWith(undefined); }, [disabled]);
-  return <Dialog open={open} onOpenChange={value => setOpenedWith(value ? permissions : undefined)}>
+  return <Dialog open={open} onOpenChange={value => setOpenedWith(value ? { permissions, session } : undefined)}>
     <DialogTrigger asChild>
       <Button type="button" variant="outline" size={isPhone ? "icon" : "sm"} disabled={disabled}
         title={tr("fx-usage-title")} aria-label={tr("fx-usage-title")}>
         <ListTree />{!isPhone && tr("fx-usage-title")}
       </Button>
     </DialogTrigger>
-    {open && <UsageDialog key={reload} profile={profile} rateId={rateId}
+    {open && <UsageDialog key={reload} {...props}
       onClose={() => setOpenedWith(undefined)} onReload={() => setReload(value => value + 1)} />}
   </Dialog>;
 }
 
-function UsageDialog({ profile, rateId, onClose, onReload }: UsageProps & {
+function UsageDialog({ profile, rateId, onClose, onReload, onOpened, onSaved }: UsageProps & {
   onClose: () => void; onReload: () => void;
 }) {
-  const permissions = useAuth(state => state.permissions);
   const buffers = useWorkspace(state => state.recordBuffers);
   const [previous, setPrevious] = useState<CustomRateUsage>();
   const [data, setData] = useState<CustomRateUsage>();
   const [error, setError] = useState("");
+  const [selected, setSelected] = useState(new Set<string>());
+  const [review, setReview] = useState<UsageRecord[]>();
   const loading = data === previous && !error;
   useEffect(() => {
     let active = true;
     exchangeRatesApi.listCustomRateUsage(profile, rateId, usageCursor(previous))
       .then(page => { if (active) setData(appendUsagePage(previous, page)); })
-      .catch(cause => { if (active) setError(translateError(cause)); });
+      .catch(cause => {
+        if (!active) return;
+        setData(undefined);
+        setError(translateError(cause));
+      });
     return () => { active = false; };
   }, [profile, rateId, previous]);
 
-  const records = data ? usageRecords(profile, data, permissions) : [];
-  function openRecord({ target }: typeof records[number]) {
+  if (review && data) return <RefreshUsageReview rows={review} rateId={rateId} version={data.current_rate_version}
+    onReload={onReload} onClose={onClose} onSaved={onSaved} />;
+
+  const records = data ? usageRecords(profile, data) : [];
+  const available = records.filter(row => row.refresh.length && !refreshDraft(buffers, row, rateId));
+  const chosen = available.filter(row => selected.has(row.key));
+  function openRecord(row: UsageRecord) {
+    const { target } = row;
     const workspace = useWorkspace.getState();
-    if (hasRecordDraft(workspace.recordBuffers, profile, target.table, target.id)) return;
-    if (workspace.openExactRecord(profile, target.table, target.id)) onClose();
-    else setError(tr("msg-cannot-open-the-selected-record"));
+    if (workspace.selectedProfile !== profile || refreshDraft(workspace.recordBuffers, row, rateId)) return;
+    if (!workspace.openExactRecord(profile, target.table, target.id)) {
+      setError(tr("msg-cannot-open-the-selected-record"));
+      return;
+    }
+    onClose();
+    onOpened(target);
   }
 
   return <DialogContent className="flex max-h-[85dvh] flex-col sm:max-w-3xl">
@@ -83,15 +102,29 @@ function UsageDialog({ profile, rateId, onClose, onReload }: UsageProps & {
         </span>)}
       </div>
     </div>}
+    {!!available.length && !error && <label className="flex items-center gap-2 text-sm">
+      <Checkbox checked={chosen.length === available.length ? true : chosen.length ? "indeterminate" : false}
+        disabled={loading} onCheckedChange={value => setSelected(new Set(value === true ? available.map(row => row.key) : []))} />
+      {tr("fx-usage-select", { count: available.length })}
+    </label>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <div className="min-h-0 overflow-y-auto text-sm [overflow-wrap:anywhere]">
       {data && !records.length && !data.has_more && <p className="text-muted-foreground">{tr("fx-usage-empty")}</p>}
       <ul className="divide-y">
         {records.map(row => {
-          const draft = hasRecordDraft(buffers, profile, row.table_name, row.record_id);
+          const draft = refreshDraft(buffers, row, rateId);
           return <li key={row.key} className="grid gap-2 py-2.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 self-start">
-              <Button type="button" size="sm" variant="link" disabled={draft} onClick={() => openRecord(row)}
+              {row.refresh.length && !error ? <Checkbox aria-label={`${row.table_name} #${row.record_id}`} className="self-center"
+                disabled={loading || !!draft} checked={!draft && selected.has(row.key)}
+                onCheckedChange={value => setSelected(keys => {
+                  const next = new Set(keys);
+                  if (value === true) next.add(row.key);
+                  else next.delete(row.key);
+                  return next;
+                })} />
+                : !!available.length && !error && <span className="size-4" />}
+              <Button type="button" size="sm" variant="link" disabled={!!draft} onClick={() => openRecord(row)}
                 className="h-auto min-w-0 max-w-full justify-start whitespace-normal p-0 text-left has-[>svg]:px-0">
                 <span>{row.table_name} #{row.record_id}</span><ArrowUpRight />
               </Button>
@@ -117,11 +150,14 @@ function UsageDialog({ profile, rateId, onClose, onReload }: UsageProps & {
       {loading && <p role="status">{tr("common-loading")}</p>}
     </div>
     <DialogFooter>
-      <RefreshButton label={tr("fx-usage-reload")} loading={loading} onRefresh={onReload} />
-      {data?.has_more && !error && <Button type="button" disabled={loading} onClick={() => setPrevious(data)}>
+      <RefreshButton className="sm:mr-auto" label={tr("fx-usage-reload")} loading={loading} onRefresh={onReload} />
+      {data?.has_more && !error && <Button type="button" variant="outline" disabled={loading} onClick={() => setPrevious(data)}>
         {tr("gui-load-more")}
       </Button>}
       <Button type="button" variant="outline" onClick={onClose}>{tr("import-progress-done-close")}</Button>
+      {!!available.length && !error && <Button type="button" disabled={loading || !chosen.length} onClick={() => setReview(chosen)}>
+        {tr("fx-usage-review", { count: chosen.length })}
+      </Button>}
     </DialogFooter>
   </DialogContent>;
 }
