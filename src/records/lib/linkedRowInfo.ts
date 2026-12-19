@@ -1,6 +1,6 @@
 import { LinkMode } from "../../tables/lib/linkMode.ts";
-import { CompanionRole } from "../../modules/exchange_rates/currencyConversion.ts";
-import { normalizeRecordId } from "./openExactRecord.ts";
+import { CompanionRole, recordRates } from "../../modules/exchange_rates/rateFields.ts";
+import { exactRecordTarget, normalizeRecordId, normalizeRecordVersion, type RecordVersion } from "./openExactRecord.ts";
 import type { ResolvedLink } from "./linkVersions.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 
@@ -35,6 +35,11 @@ export type ConversionEvidenceInfo = {
   basisDate: string;
   rateDate: string;
   sourceId: string;
+  observationId: string | null;
+  customId: string | null;
+  customVersion: RecordVersion | null;
+  customNote: string;
+  selectedBy: string;
   accountingUnits: string;
   foreignUnits: string;
   foreignCurrency: string;
@@ -145,7 +150,7 @@ export function linkedRowSnapshot(
 }
 
 /** Finds the money-conversion group for a field, if it participates in one. */
-export function conversionGroupForField(fields: readonly FieldDefinition[], fieldIndex: number): ConversionFieldGroup | null {
+export function conversionGroupForField(fields: readonly FieldDefinition[], fieldIndex: number, values?: readonly string[]): ConversionFieldGroup | null {
   const field = fields[fieldIndex];
   if (!field) return null;
   let amountKey: string | null = null;
@@ -160,6 +165,11 @@ export function conversionGroupForField(fields: readonly FieldDefinition[], fiel
     )
   ) {
     amountKey = field.generatedFrom;
+    if (values && field.generatedRole !== CompanionRole.Converted && field.generatedRole !== CompanionRole.Conversion) {
+      const shared = recordRates(fields).find((rate) => rate.controls.includes(field));
+      const proof = shared?.proofs.find((candidate) => normalizeRecordId(values[fields.indexOf(candidate)]));
+      amountKey = proof?.generatedFrom ?? amountKey;
+    }
   } else if (fields.some((c) => c.generatedFrom === field.dataKey && (c.generatedRole === CompanionRole.Converted || c.generatedRole === CompanionRole.Conversion))) {
     amountKey = field.dataKey;
   }
@@ -176,7 +186,7 @@ export function conversionGroupForField(fields: readonly FieldDefinition[], fiel
 /** Normalizes one `exchangeRatesApi.listEvidence` item for display. */
 export function normalizeConversionEvidence(item: any): ConversionEvidenceInfo | null {
   if (!item || typeof item !== "object") return null;
-  const evidenceId = String(item.evidence_id ?? item.evidenceId ?? "").trim();
+  const evidenceId = normalizeRecordId(item.evidence_id ?? item.evidenceId);
   if (!evidenceId) return null;
   return {
     evidenceId,
@@ -187,11 +197,23 @@ export function normalizeConversionEvidence(item: any): ConversionEvidenceInfo |
     basisDate: String(item.conversion_basis_date ?? item.conversionBasisDate ?? ""),
     rateDate: String(item.rate_date ?? item.rateDate ?? ""),
     sourceId: String(item.source_id ?? item.sourceId ?? ""),
+    observationId: normalizeRecordId(item.official_observation_id),
+    customId: normalizeRecordId(item.custom_rate_record_id),
+    customVersion: normalizeRecordVersion(item.custom_rate_version),
+    customNote: String(item.custom_rate_note ?? ""),
+    selectedBy: String(item.selected_by_user_id ?? ""),
     accountingUnits: String(item.accounting_units ?? item.accountingUnits ?? ""),
     foreignUnits: String(item.foreign_units ?? item.foreignUnits ?? ""),
     foreignCurrency: String(item.foreign_currency ?? item.foreignCurrency ?? ""),
     selectionReason: String(item.selection_reason ?? item.selectionReason ?? ""),
   };
+}
+
+export function conversionSourceTarget(profile: string, proof: ConversionEvidenceInfo | null) {
+  if (proof?.customId) {
+    return proof.customVersion ? exactRecordTarget(profile, "custom_rates", proof.customId, proof.customVersion) : null;
+  }
+  return proof?.observationId ? exactRecordTarget("global", "official_rates", proof.observationId) : null;
 }
 
 /** Returns the accounting period summary only when it applies to the active field. */

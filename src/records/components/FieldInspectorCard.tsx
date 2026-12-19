@@ -33,6 +33,7 @@ export type FieldInspectorCardProps = {
   newerLink?: NewerLinkInfo | null;
   conversionEvidence?: ConversionEvidenceInfo | null;
   conversionEvidenceLoading?: boolean;
+  onOpenRateSource?: () => void;
   accountingPeriod?: AccountingPeriodSummary | null;
   filterLocked?: boolean;
   carry?: EffectiveCarryRules | null;
@@ -241,7 +242,7 @@ function PinField({ menu, field }: { menu: DataMenuLayout; field: DataMenuField 
 /** Everything the record page knows about one column: where its value comes from, what it feeds, and its rules. */
 export function FieldInspectorCard({
   field, fields, valuesByKey, linkDisplayByKey, modifiedKeys, override, resolvedLink, linkedRow,
-  dataMenu, newerLink, conversionEvidence, conversionEvidenceLoading, accountingPeriod,
+  dataMenu, newerLink, conversionEvidence, conversionEvidenceLoading, onOpenRateSource, accountingPeriod,
   filterLocked, carry, facts, onJumpToField, onResetOverride,
 }: FieldInspectorCardProps) {
   const kind = classifyFieldOrigin(field);
@@ -500,6 +501,11 @@ export function FieldInspectorCard({
     ...(conversionEvidence.basisDate ? [[tr("data-menu-fx-basis-date"), formatTemporal(conversionEvidence.basisDate)] as [string, string]] : []),
     ...(conversionEvidence.rateDate ? [[tr("data-menu-fx-rate-date"), formatTemporal(conversionEvidence.rateDate)] as [string, string]] : []),
     ...(conversionEvidence.sourceId ? [[tr("data-menu-fx-source"), conversionEvidence.sourceId] as [string, string]] : []),
+    ...(conversionEvidence.observationId ? [[tr("conversion-official"), `#${conversionEvidence.observationId}`] as [string, string]] : []),
+    ...(conversionEvidence.customId ? [[tr("conversion-saved-custom"), `#${conversionEvidence.customId}`] as [string, string]] : []),
+    ...(conversionEvidence.customVersion ? [[tr("gui-saved-version"), conversionEvidence.customVersion] as [string, string]] : []),
+    ...(conversionEvidence.customNote ? [[tr("single-entry-note"), conversionEvidence.customNote] as [string, string]] : []),
+    ...(conversionEvidence.selectedBy ? [[tr("fx-selected-by"), conversionEvidence.selectedBy] as [string, string]] : []),
     ...(conversionEvidence.selectionReason ? [[tr("conversion-reason"), conversionEvidence.selectionReason] as [string, string]] : []),
     [tr("data-menu-fx-proof"), `#${conversionEvidence.evidenceId}`],
   ] : [];
@@ -556,6 +562,9 @@ export function FieldInspectorCard({
           ) : (
             <p className="text-muted-foreground">{tr("common-loading")}</p>
           )}
+          {onOpenRateSource && <Button type="button" className="h-auto p-0 text-xs" variant="link" onClick={onOpenRateSource}>
+            {tr("fx-open-rate-source")}
+          </Button>}
         </Section>
       )}
       {ledgerTargets.length > 0 && (

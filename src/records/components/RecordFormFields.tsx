@@ -654,6 +654,7 @@ export type RecordFieldDetailsProps = {
   accountingDateColumn?: string;
   conversionEvidence?: ConversionEvidenceInfo | null;
   conversionEvidenceLoading?: boolean;
+  onOpenRateSource?: () => void;
 };
 
 export function RecordFieldDetails({
@@ -681,6 +682,7 @@ export function RecordFieldDetails({
   accountingDateColumn,
   conversionEvidence,
   conversionEvidenceLoading,
+  onOpenRateSource,
 }: RecordFieldDetailsProps) {
   const activeField = fieldViews[active];
   const activeOverride = activeField && form.scriptOverrides?.[activeField.def.dataKey];
@@ -732,6 +734,7 @@ export function RecordFieldDetails({
               newerLink={activeNewerLinkColumn ? newerLinksByColumn[activeNewerLinkColumn] ?? null : null}
               conversionEvidence={conversionEvidence}
               conversionEvidenceLoading={conversionEvidenceLoading}
+              onOpenRateSource={onOpenRateSource}
               accountingPeriod={activePeriod}
               filterLocked={activeField.filterLocked}
               carry={form.carry}

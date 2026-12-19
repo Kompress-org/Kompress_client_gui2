@@ -127,7 +127,7 @@ import { useDuplicateReview } from "@/records/components/DuplicateRecordDialog";
 import { recordDisplayLabel } from "@/records/lib/recentRecords";
 import { useRecordLayout } from "@/records/lib/recordLayoutStore";
 import { useConversionProof } from "@/records/lib/useConversionProof";
-import type { AccountingPeriodSummary } from "@/records/lib/linkedRowInfo";
+import { conversionSourceTarget, type AccountingPeriodSummary } from "@/records/lib/linkedRowInfo";
 import { dataMenuLayout } from "@/records/lib/dataMenu";
 import { RecordDataMenu } from "@/records/components/RecordDataMenu";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
@@ -408,6 +408,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     form,
     active,
   });
+  const conversionSource = conversionSourceTarget(profile, conversionProof.evidence);
   useEffect(() => {
     const query = typeof window === "undefined" ? undefined : window.matchMedia?.(RECORD_PHONE_MEDIA);
     if (!query) return;
@@ -3546,6 +3547,9 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       accountingDateColumn={accountingTable?.accountingDateColumn}
       conversionEvidence={conversionProof.evidence}
       conversionEvidenceLoading={conversionProof.loading}
+      onOpenRateSource={conversionSource && !editing && !busy && !dirty && !gridDirty
+        && tableCapabilities(auth.permissions, conversionSource.profile, conversionSource.table).canRead
+        ? () => openExactRecordNow(conversionSource) : undefined}
     />
   );
 

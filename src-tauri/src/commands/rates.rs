@@ -52,17 +52,20 @@ mod conversion_tests {
 
     #[test]
     fn conversion_evidence_ids_round_trip_without_javascript_number_loss() {
-        let mut payload = serde_json::json!({ "record_id": i64::MAX.to_string(), "before_evidence_id": "9007199254740993" });
+        let mut payload = serde_json::json!({ "record_id": i64::MAX.to_string(), "evidence_id": "9007199254740993" });
         parse_evidence_id(&mut payload, "record_id", false).unwrap();
         parse_evidence_id(&mut payload, "before_evidence_id", true).unwrap();
+        parse_evidence_id(&mut payload, "evidence_id", true).unwrap();
         assert_eq!(payload["record_id"].as_i64(), Some(i64::MAX));
+        assert_eq!(payload["evidence_id"].as_i64(), Some(9007199254740993));
         let raw_evidence = r#"{"observation_id":9223372036854775807}"#;
         let response = conversion_response_json(serde_json::json!({ "evidence": [{
-      "evidence_id": i64::MAX, "row_revision": 9007199254740993_i64,
+      "evidence_id": i64::MAX, "row_revision": 9007199254740993_i64, "custom_rate_version": i64::MAX,
       "module_id": "exchange_rates", "provider_evidence_json": raw_evidence,
     }] }))
         .unwrap();
         assert_eq!(response["evidence"][0]["evidence_id"], i64::MAX.to_string());
+        assert_eq!(response["evidence"][0]["custom_rate_version"], i64::MAX.to_string());
         assert_eq!(response["evidence"][0]["row_revision"], "9007199254740993");
         assert_eq!(
             response["evidence"][0]["provider_evidence_json"],
@@ -193,6 +196,7 @@ pub async fn list_evidence(
 ) -> Result<serde_json::Value, String> {
     parse_evidence_id(&mut payload, "record_id", false)?;
     parse_evidence_id(&mut payload, "before_evidence_id", true)?;
+    parse_evidence_id(&mut payload, "evidence_id", true)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;

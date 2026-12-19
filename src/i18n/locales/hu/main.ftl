@@ -5724,3 +5724,6 @@ fx-rate-waiting = Árfolyamra vár
 fx-rate-empty = Nincs átváltás
 fx-rate-revision = { $revision }. módosítás
 fx-refresh-review = Árfolyamfrissítés és módosítások ellenőrzése
+
+fx-selected-by = Kiválasztotta
+fx-open-rate-source = Az alkalmazott árfolyam megnyitása

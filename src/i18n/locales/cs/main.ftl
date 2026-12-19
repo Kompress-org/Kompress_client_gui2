@@ -6048,3 +6048,6 @@ fx-rate-waiting = Čeká na kurz
 fx-rate-empty = Bez přepočtu
 fx-rate-revision = Revize { $revision }
 fx-refresh-review = Zkontrolovat obnovení kurzu a úpravy
+
+fx-selected-by = Vybral uživatel
+fx-open-rate-source = Otevřít použitý kurz

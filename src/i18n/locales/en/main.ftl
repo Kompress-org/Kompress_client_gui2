@@ -6025,3 +6025,6 @@ fx-rate-waiting = Waiting for a rate
 fx-rate-empty = No conversion
 fx-rate-revision = Revision { $revision }
 fx-refresh-review = Review rate refresh and edits
+
+fx-selected-by = Selected by
+fx-open-rate-source = Open the rate used
