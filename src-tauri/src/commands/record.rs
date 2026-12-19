@@ -262,18 +262,20 @@ fn attach_value_writes(
     Ok(())
 }
 
-pub(super) async fn prepare_record_for_write(
+pub(super) fn prepare_record_for_write(
     state: &AppState,
     client: &mut crate::grpc::GrpcClient,
     profile_name: String,
     table_name: String,
     data: serde_json::Value,
     row_id: Option<i64>,
-) -> Result<common::proto::kompress::tables_data::PostTableDataRequest, String> {
-    let (mut row, schema) = prepare_record_data(state, client, profile_name, table_name, data).await?;
-    kompress_app::scripts::populate_script_values(client, &mut row, row_id, &schema)
-        .await.map_err(crate::commands::command_error)?;
-    Ok(row)
+) -> impl Future<Output = Result<common::proto::kompress::tables_data::PostTableDataRequest, String>> + Send {
+    async move {
+        let (mut row, schema) = prepare_record_data(state, client, profile_name, table_name, data).await?;
+        kompress_app::scripts::populate_script_values(client, &mut row, row_id, &schema)
+            .await.map_err(crate::commands::command_error)?;
+        Ok(row)
+    }
 }
 
 /// The row against the structure its table was opened with. When that does
