@@ -291,12 +291,15 @@ pub async fn einvoicing_decide_received(
     reason: String,
     acknowledge_vat_rounding: bool,
     acknowledge_calculation_warning: bool,
+    acknowledge_payment_change: bool,
 ) -> Result<serde_json::Value, String> {
     let decision = match api::ReceivedDecision::try_from(decision) {
         Ok(value @ (api::ReceivedDecision::Approve | api::ReceivedDecision::Reject)) => value,
         _ => return Err("Invalid invoice decision".into()),
     };
-    if decision == api::ReceivedDecision::Reject && (acknowledge_vat_rounding || acknowledge_calculation_warning) {
+    if decision == api::ReceivedDecision::Reject
+        && (acknowledge_vat_rounding || acknowledge_calculation_warning || acknowledge_payment_change)
+    {
         return Err("A rejection cannot acknowledge invoice differences".into());
     }
     let payload = api::DecideReceivedDocumentRequest {
@@ -309,6 +312,7 @@ pub async fn einvoicing_decide_received(
         reason,
         acknowledge_vat_rounding,
         acknowledge_calculation_warning,
+        acknowledge_payment_change,
     };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
@@ -436,9 +440,10 @@ mod tests {
             "document_revision": {
                 "profile_name": "A", "document_id": i64::MAX.to_string(), "expected_version_number": 12,
             },
-            "resend": false, "archive": false,
+            "resend": false, "archive": false, "correction_review_sha256": "",
         });
         let send = invoice_request::<api::SendDocumentRequest>(wire.clone()).unwrap();
+        assert!(send.correction_review_sha256.is_empty());
         let revision = send.document_revision.unwrap();
         assert_eq!(revision.document_id, i64::MAX);
         assert_eq!(revision.expected_version_number, 12);

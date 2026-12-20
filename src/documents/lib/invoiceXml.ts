@@ -1,4 +1,5 @@
 import type { Check, InvoiceTarget, Sent } from "../../modules/einvoicing/api.ts";
+import { validCorrection } from "../../modules/einvoicing/correction.ts";
 import { permitsXml } from "../../modules/einvoicing/officialValidation.ts";
 
 export type InvoiceXmlReview = { channel: string; review_sha256: string };
@@ -20,11 +21,12 @@ export function currentInvoiceCheck(target: InvoiceTarget, preview: InvoicePrevi
   return preview.check;
 }
 
-export function invoiceAvailability(check: Check | null, issued: boolean) {
+export function invoiceAvailability(check: Check | null, issued: boolean, confirmed?: Check) {
   const valid = !!check?.xml && (issued || !!check.review_sha256) && permitsXml(check);
+  const reviewed = check?.correction === null || (check === confirmed && validCorrection(check.correction));
   return {
-    canIssue: !issued && valid,
-    canSend: valid && !!check?.can_send && !check.already_sent,
+    canIssue: !issued && valid && reviewed,
+    canSend: valid && reviewed && !!check?.can_send && !check.already_sent,
     localOnly: valid && !issued && !check?.can_send,
   };
 }
@@ -41,9 +43,10 @@ export async function issueReviewedInvoice(
   preview: InvoicePreview | null,
   issue: (review: InvoiceXmlReview) => Promise<void>,
   send?: (issued: InvoiceTarget) => Promise<Sent>,
+  confirmed?: Check,
 ): Promise<InvoiceResult> {
   const check = currentInvoiceCheck(target, preview);
-  const { canIssue, canSend } = invoiceAvailability(check, false);
+  const { canIssue, canSend } = invoiceAvailability(check, false, confirmed);
   if (!check || !canIssue || (send && !canSend)) return { kind: "stale" };
   await issue({ channel: target.channel, review_sha256: check.review_sha256 });
   if (!send) return { kind: "issued" };

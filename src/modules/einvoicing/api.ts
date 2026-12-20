@@ -1,3 +1,4 @@
+import type { InvoiceCorrection } from "./correction";
 import { invoke } from "@/shared/api/transport";
 import type { OfficialValidation, Severity } from "./officialValidation";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
@@ -39,6 +40,7 @@ export type InvoiceTarget = {
 };
 export type Check = {
   xml: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean; review_sha256: string;
+  correction: InvoiceCorrection | null;
   official_validation: OfficialValidation | null; issued_official_validation: OfficialValidation | null;
 };
 export type Delivery = {
@@ -72,11 +74,11 @@ export const einvoicingApi = {
   einvoicingPutChannel: (channel: Channel) => invoke<Channel>("einvoicing_put_channel", { payload: { channel } }),
   einvoicingDeleteChannel: (profile_name: string, name: string) => invoke<void>("einvoicing_delete_channel", { payload: { profile_name, name } }),
   einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
-  einvoicingSend: (profile_name: string, channel: string, record_id: number, resend: boolean, archive: boolean) =>
-    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, resend, archive } }),
+  einvoicingSend: (profile_name: string, channel: string, record_id: number, resend: boolean, archive: boolean, correction_review_sha256: string) =>
+    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, resend, archive, correction_review_sha256 } }),
   checkRevision: (target: InvoiceTarget) => invoke<Check>("einvoicing_check", { payload: target }),
   sendRevision: (target: InvoiceTarget, archive: boolean) =>
-    invoke<Sent>("einvoicing_send", { payload: { ...target, resend: false, archive } }),
+    invoke<Sent>("einvoicing_send", { payload: { ...target, resend: false, archive, correction_review_sha256: "" } }),
   einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
     invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
   archiveDelivery: (profileName: string, deliveryId: string) =>
@@ -97,9 +99,9 @@ export const einvoicingApi = {
   refreshReceived: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string) =>
     invoke<ReceivedDocument>("einvoicing_refresh_received", { target, xmlSha256, snapshotSha256 }),
   decideReceived: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string, decision: ReceivedDecision, reason: string,
-    acknowledgeVatRounding: boolean, acknowledgeCalculationWarning: boolean) =>
+    acknowledgeVatRounding: boolean, acknowledgeCalculationWarning: boolean, acknowledgePaymentChange: boolean) =>
     invoke<ReceivedDocument>("einvoicing_decide_received", { target, xmlSha256, snapshotSha256, decision, reason,
-      acknowledgeVatRounding, acknowledgeCalculationWarning }),
+      acknowledgeVatRounding, acknowledgeCalculationWarning, acknowledgePaymentChange }),
   previewReceivedJournal: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string, journal: ReceivedJournal) =>
     invoke<ReceivedJournalPreview>("einvoicing_preview_received_journal", { target, xmlSha256, snapshotSha256, journal }),
   createReceivedJournal: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string, journal: ReceivedJournal,

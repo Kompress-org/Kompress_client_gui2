@@ -10,7 +10,8 @@ import { documentTitle, type DocumentSnapshot } from "@/documents/lib/documentSn
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { currentInvoiceCheck, invoiceAvailability, invoiceTarget, issueReviewedInvoice, type InvoicePreview } from "@/documents/lib/invoiceXml";
 import { translate as tr, translateError } from "@/i18n";
-import { DeliveryStatus, Protocol, Severity, einvoicingApi, type Channel, type Sent } from "@/modules/einvoicing/api";
+import { DeliveryStatus, Protocol, Severity, einvoicingApi, type Channel, type Check, type Sent } from "@/modules/einvoicing/api";
+import { CorrectionReview } from "@/modules/einvoicing/CorrectionReview";
 import { OfficialReport } from "@/modules/einvoicing/OfficialReport";
 import { archivePending } from "@/modules/einvoicing/delivery";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -44,6 +45,7 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
   const [channels, setChannels] = useState<Channel[]>();
   const [channel, setChannel] = useState(issued?.channel ?? "");
   const [preview, setPreview] = useState<InvoicePreview | null>(null);
+  const [confirmed, setConfirmed] = useState<Check>();
   const [archive, setArchive] = useState(false);
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -53,7 +55,7 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
     [profile, document.document_id, document.version_number, channel]);
   const check = currentInvoiceCheck(target, preview);
   const needsReport = !!check?.issued_official_validation || channels?.some(item => item.name === channel && item.protocol === Protocol.SapiSk);
-  const availability = invoiceAvailability(needsReport && !check?.official_validation ? null : check, !!issued);
+  const availability = invoiceAvailability(needsReport && !check?.official_validation ? null : check, !!issued, confirmed);
   const sendable = canSend && availability.canSend && !submitted;
 
   useEffect(() => {
@@ -117,7 +119,7 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
       }, send ? async (revision) => {
         if (!active.current || !isCurrentGeneration(generation)) throw new Error(tr("documents-xml-interrupted"));
         return einvoicingApi.sendRevision(revision, canArchive && archive);
-      } : undefined);
+      } : undefined, confirmed);
       if (result.kind === "stale") {
         setError(tr("documents-review-again"));
         return;
@@ -152,7 +154,7 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
           {channels?.length === 0 ? <FeedbackAlert>{tr("documents-xml-no-channel")}</FeedbackAlert> : channels && (
             <label className="grid gap-1 text-sm">{tr("einvoicing-channel")}
               <select className="h-9 min-w-0 rounded-md border border-input bg-background px-2" value={channel} disabled={busy}
-                onChange={(event) => { setChannel(event.target.value); setPreview(null); setError(""); }}>
+                onChange={(event) => { setChannel(event.target.value); setPreview(null); setConfirmed(undefined); setError(""); }}>
                 <option value="" disabled>{tr("documents-xml-choose")}</option>
                 {channels.map((item) => <option key={item.name} value={item.name}>{item.name} · {item.mapping}</option>)}
               </select>
@@ -173,6 +175,10 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
             <OfficialReport report={check.official_validation} context="current" />}
           {issued && check.issued_official_validation &&
             <OfficialReport report={check.issued_official_validation} context="issued" />}
+          {check.correction && <CorrectionReview correction={check.correction}
+            confirmation={(!issued || (canSend && !check.already_sent && check.can_send)) ? {
+              checked: confirmed === check, disabled: busy, onChange: checked => setConfirmed(checked ? check : undefined),
+            } : undefined} />}
           <pre className="max-h-[42dvh] min-w-0 overflow-auto rounded-md border bg-muted p-3 text-xs">{check.xml}</pre>
           {!issued && <p className="text-sm">{tr("documents-finalize-warning")}</p>}
           {canArchive && sendable && <label className="flex items-center gap-2 text-sm">

@@ -33,6 +33,7 @@ const pending: ReceivedDocument = {
   xml_sha256: "a".repeat(64), xml_bytes: 1234, archive_id: null, received_at: "2026-02-02T00:00:00Z", settled: true,
   snapshot_sha256: "b".repeat(64), validation: ReceivedValidation.V4Passed,
   official_validation: { version: "3.0.22", issues: [] }, validation_refresh_required: false,
+  correction: null, correction_original_id: null, payment_change_acknowledged: false,
   has_vat_rounding: false, vat_differences: [], vat_acknowledged_by: "", vat_acknowledged_at: "",
   has_calculation_warning: false, discrepancies: [], calculation_acknowledged_by: "", calculation_acknowledged_at: "",
   refreshed_by: "", refreshed_at: "",
@@ -473,16 +474,95 @@ test("generated PDF text uses the same fields as the review and keeps untrusted 
 test("all four inbox locales cover the evidence, review and journal labels", () => {
   const keys = new Set(invoiceFields(invoice, date => date).totals.map(([key]) => key));
   for (const name of ["ReceivedInbox.tsx", "IncomingJournal.tsx", "ReceivedPreview.tsx", "VatRoundingWarning.tsx",
-    "CalculationDifferences.tsx", "EinvoicingPage.tsx", "receivedInvoice.ts", "OfficialReport.tsx", "../../documents/components/InvoiceXmlDialog.tsx"]) {
+    "CorrectionReview.tsx", "CalculationDifferences.tsx", "EinvoicingPage.tsx", "receivedInvoice.ts", "OfficialReport.tsx", "../../documents/components/InvoiceXmlDialog.tsx"]) {
     const source = readFileSync(new URL(name, import.meta.url), "utf8");
-    for (const match of source.matchAll(/"((?:inbox-|einvoicing-official-)[a-z-]+)"/g)) keys.add(match[1]);
+    for (const match of source.matchAll(/"((?:inbox-|einvoicing-official-|einvoicing-correction-)[a-z-]+)"/g)) keys.add(match[1]);
   }
   for (const language of ["en", "sk", "cs", "hu"]) {
     const messages = readFileSync(new URL(`../../i18n/locales/${language}/main.ftl`, import.meta.url), "utf8");
-    const labels = [...messages.matchAll(/^((?:inbox-|einvoicing-official-)[a-z-]+) = .+$/gm)].map(match => match[1]);
+    const labels = [...messages.matchAll(/^((?:inbox-|einvoicing-official-|einvoicing-correction-)[a-z-]+) = .+$/gm)].map(match => match[1]);
     for (const key of keys) assert.equal(labels.filter(label => label === key).length, 1, `${language}: ${key}`);
     assert.ok(messages.includes("inbox-review-evidence = "));
     assert.ok(messages.includes("inbox-checks-passed = "));
     assert.ok(messages.includes("inbox-checks-blocked = "));
   }
+});
+
+const payment = { path: "PaymentMeans/PaymentID", before: "364", after: "365", payment_sensitive: true };
+const correction = {
+  original_number: "INV-13", original_issue_date: "2026-01-02", original_xml_sha256: "d".repeat(64),
+  changes: [{ path: "Note", before: "A", after: "B", payment_sensitive: false }],
+};
+const corrected = { ...invoice, kind: ReceivedKind.Correction };
+const linked = { ...pending, validation: ReceivedValidation.V5Passed, correction, correction_original_id: "9223372036854775806" };
+
+test("384 requires the verified V5 comparison with a different original and cannot create a second journal", () => {
+  assert.ok(canApprove(linked, corrected));
+  assert.equal(nextStep(linked, invoice), null);
+  assert.equal(nextStep(pending, corrected), null);
+  assert.equal(journalSides(corrected), null);
+  for (const patch of [
+    { correction: null }, { correction_original_id: null }, { correction_original_id: linked.id },
+    { correction: { ...correction, original_issue_date: "2026-02-31" } },
+    { correction: { ...correction, changes: [] } }, { correction: { ...correction, original_number: "Other" } },
+    { correction: { ...correction, original_xml_sha256: linked.xml_sha256 } }, { official_validation: null },
+    { validation: ReceivedValidation.V4Passed }, { payment_change_acknowledged: true }, { status: ReceivedStatus.Approved },
+  ]) assert.equal(nextStep({ ...linked, ...patch }, corrected), null);
+  for (const status of [ReceivedStatus.CorrectionAccepted, ReceivedStatus.Rejected]) {
+    const decided = { ...linked, status, decided_by: "user", decided_at: "2026-03-20T14:00:00Z" };
+    assert.ok(sameReview(linked, decided));
+    assert.ok(validReview(decided, corrected));
+    assert.equal(nextStep(decided, corrected), null);
+    assert.ok(!validReview({ ...decided, journal_id: "1" }, corrected));
+  }
+  assert.ok(!sameReview(linked, { ...linked, correction_original_id: "2" }));
+  assert.ok(!sameReview(linked, { ...linked, correction: { ...correction, changes: [payment] } }));
+});
+
+test("384 payment confirmation is independent of VAT and calculation warnings and bound to the reviewed detail", () => {
+  const document = { ...supplierInvoice, kind: ReceivedKind.Correction };
+  const sensitive = { ...warned, validation: ReceivedValidation.V5Warnings, correction_original_id: "9",
+    correction: { ...correction, changes: [payment] }, discrepancies: [calculation], has_calculation_warning: true };
+  assert.equal(nextStep(sensitive, document), "decide");
+  assert.ok(!canApprove(sensitive, document, sensitive, sensitive));
+  assert.ok(!canApprove(sensitive, document, sensitive, sensitive, { ...sensitive }));
+  assert.ok(!canApprove(sensitive, document, undefined, sensitive, sensitive));
+  assert.ok(!canApprove(sensitive, document, sensitive, undefined, sensitive));
+  assert.ok(canApprove(sensitive, document, sensitive, sensitive, sensitive));
+  assert.ok(validReview({ ...sensitive, status: ReceivedStatus.Rejected }, document));
+  const accepted = { ...sensitive, status: ReceivedStatus.CorrectionAccepted, payment_change_acknowledged: true };
+  assert.ok(validReview(accepted, document));
+  assert.ok(!validReview({ ...accepted, payment_change_acknowledged: false }, document));
+  assert.ok(!sameReview(sensitive, { ...sensitive, correction: { ...correction, changes: [{ ...payment, payment_sensitive: false }] } }));
+});
+
+test("384 blocked receipts can recheck missing originals while keeping the same XML", () => {
+  const prior = { ...pending, validation: ReceivedValidation.V4Blocked, status: ReceivedStatus.Blocked,
+    review_error: "Unsupported type", validation_refresh_required: true };
+  assert.equal(nextStep(prior, null), "refresh");
+  const unmatched = { ...prior, validation: ReceivedValidation.V5Blocked, review_error: "Original missing",
+    snapshot_sha256: "e".repeat(64), refreshed_by: "user", refreshed_at: "2026-03-20T14:00:00Z" };
+  assert.ok(refreshedReview(prior, unmatched));
+  assert.ok(validReview(unmatched, corrected));
+  const view = invoiceFields(corrected, date => date);
+  assert.ok(view.totals.some(([label]) => label === "einvoicing-correction-declared"));
+  assert.ok(invoicePdfText(view, prior.xml_sha256, key => key).includes("einvoicing-correction-incomplete"));
+  assert.equal(nextStep(unmatched, corrected), "refresh");
+  assert.equal(nextStep({ ...unmatched, validation_refresh_required: false }, corrected), null);
+  assert.ok(!canApprove(unmatched, corrected));
+  const matched = { ...linked, refreshed_by: "user", refreshed_at: "2026-03-21T14:00:00Z" };
+  assert.ok(refreshedReview(unmatched, matched));
+  assert.ok(!refreshedReview(unmatched, { ...matched, xml_sha256: "f".repeat(64) }));
+  assert.ok(!refreshedReview(unmatched, { ...matched, correction_original_id: null }));
+  assert.equal(nextStep(matched, corrected), "decide");
+});
+
+test("384 PDF labels the original payable and preserves original evidence and payment warnings", () => {
+  const change = { ...payment, after: "365\ninbox-payable  | 0.00 EUR" };
+  const view = invoiceFields(corrected, date => date, key => key, { ...correction, changes: [change] });
+  const pdf = invoicePdfText(view, linked.xml_sha256, key => key).replaceAll("\n  | ", "");
+  for (const text of ["einvoicing-correction-title", "einvoicing-correction-effect", "einvoicing-correction-payment-warning",
+    "einvoicing-correction-before  | 364", "einvoicing-correction-after  | 365", "einvoicing-correction-payable  | 70.02 EUR",
+    "INV-13", "2026-01-02", correction.original_xml_sha256, linked.xml_sha256]) assert.ok(pdf.includes(text), text);
+  assert.doesNotMatch(pdf, /^inbox-payable/m);
 });
