@@ -212,8 +212,10 @@ function EinvoicingScope({ profile }: { profile: string }) {
         {check && <div className="grid gap-2 max-sm:grid-cols-1">
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
-          {check.issues.map((issue, index) => <p key={index} className={issue.severity === Severity.Error ? "text-sm text-destructive-text" : "text-sm text-warning-text"}>
-            {issue.path}: {issue.message}</p>)}
+          {check.issues.map((issue, index) => <FeedbackAlert key={index} tone={issue.severity === Severity.Error ? "error" : "warning"}>
+            <bdi className="font-mono text-xs">{issue.path}</bdi>
+            <span>{translateError(issue.message)}</span>
+          </FeedbackAlert>)}
           {check.issues.length === 0 && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
           <pre className="max-h-80 overflow-auto rounded-md border bg-muted p-2 text-xs">{check.xml}</pre>
         </div>}

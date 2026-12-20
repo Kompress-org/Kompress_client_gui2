@@ -262,6 +262,26 @@ pub async fn einvoicing_get_received(
 }
 
 #[tauri::command]
+pub async fn einvoicing_refresh_received(
+    state: State<'_, AppState>,
+    target: ReceivedTarget,
+    xml_sha256: String,
+    snapshot_sha256: String,
+) -> Result<serde_json::Value, String> {
+    let payload = api::RefreshReceivedDocumentRequest {
+        profile_name: target.profile_name,
+        channel: target.channel,
+        id: positive_id(&target.id)?,
+        xml_sha256,
+        snapshot_sha256,
+    };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    json_with_string_ids(service.refresh_received_document(request).await.map_err(command_error)?.into_inner())
+}
+
+#[tauri::command]
 pub async fn einvoicing_decide_received(
     state: State<'_, AppState>,
     target: ReceivedTarget,
@@ -270,13 +290,14 @@ pub async fn einvoicing_decide_received(
     decision: i32,
     reason: String,
     acknowledge_vat_rounding: bool,
+    acknowledge_calculation_warning: bool,
 ) -> Result<serde_json::Value, String> {
     let decision = match api::ReceivedDecision::try_from(decision) {
         Ok(value @ (api::ReceivedDecision::Approve | api::ReceivedDecision::Reject)) => value,
         _ => return Err("Invalid invoice decision".into()),
     };
-    if decision == api::ReceivedDecision::Reject && acknowledge_vat_rounding {
-        return Err("A rejection cannot acknowledge VAT rounding".into());
+    if decision == api::ReceivedDecision::Reject && (acknowledge_vat_rounding || acknowledge_calculation_warning) {
+        return Err("A rejection cannot acknowledge invoice differences".into());
     }
     let payload = api::DecideReceivedDocumentRequest {
         profile_name: target.profile_name,
@@ -287,6 +308,7 @@ pub async fn einvoicing_decide_received(
         decision: decision as i32,
         reason,
         acknowledge_vat_rounding,
+        acknowledge_calculation_warning,
     };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
@@ -311,6 +333,7 @@ fn journal_request(
     snapshot_sha256: String,
     journal: ReceivedJournal,
     acknowledge_vat_rounding: bool,
+    acknowledge_calculation_warning: bool,
 ) -> Result<api::CreateReceivedJournalRequest, String> {
     Ok(api::CreateReceivedJournalRequest {
         profile_name: target.profile_name,
@@ -326,6 +349,7 @@ fn journal_request(
         conversion_review_sha256: journal.conversion_review_sha256,
         rounding_account: journal.rounding_account,
         acknowledge_vat_rounding,
+        acknowledge_calculation_warning,
     })
 }
 
@@ -337,7 +361,7 @@ pub async fn einvoicing_preview_received_journal(
     snapshot_sha256: String,
     journal: ReceivedJournal,
 ) -> Result<api::ReceivedJournalPreview, String> {
-    let payload = journal_request(target, xml_sha256, snapshot_sha256, journal, false)?;
+    let payload = journal_request(target, xml_sha256, snapshot_sha256, journal, false, false)?;
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
@@ -352,8 +376,10 @@ pub async fn einvoicing_create_received_journal(
     snapshot_sha256: String,
     journal: ReceivedJournal,
     acknowledge_vat_rounding: bool,
+    acknowledge_calculation_warning: bool,
 ) -> Result<serde_json::Value, String> {
-    let payload = journal_request(target, xml_sha256, snapshot_sha256, journal, acknowledge_vat_rounding)?;
+    let payload = journal_request(target, xml_sha256, snapshot_sha256, journal,
+        acknowledge_vat_rounding, acknowledge_calculation_warning)?;
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
@@ -380,19 +406,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn vat_acknowledgement_is_separate_from_conversion_and_draft_input() {
-        let request = |acknowledged| {
+    fn calculation_and_vat_acknowledgements_are_separate_from_conversion_and_draft_input() {
+        let request = |vat, calculation| {
             let journal = serde_json::from_value(serde_json::json!({
                 "journal_name": "Purchase", "accounting_date": "2026-03-20", "supplier_account": "321",
                 "allocations": [], "conversion_review_sha256": "fx", "rounding_account": "",
-                "acknowledge_vat_rounding": true,
+                "acknowledge_vat_rounding": true, "acknowledge_calculation_warning": true,
             })).unwrap();
             let target = ReceivedTarget { profile_name: "test".into(), channel: "in".into(), id: i64::MAX.to_string() };
-            journal_request(target, "xml".into(), "snapshot".into(), journal, acknowledged).unwrap()
+            journal_request(target, "xml".into(), "snapshot".into(), journal, vat, calculation).unwrap()
         };
-        assert!(!request(false).acknowledge_vat_rounding);
-        let posting = request(true);
+        assert!(!request(false, false).acknowledge_vat_rounding);
+        assert!(!request(false, false).acknowledge_calculation_warning);
+        assert!(!request(true, false).acknowledge_calculation_warning);
+        assert!(!request(false, true).acknowledge_vat_rounding);
+        let posting = request(true, true);
         assert!(posting.acknowledge_vat_rounding);
+        assert!(posting.acknowledge_calculation_warning);
         assert_eq!(posting.snapshot_sha256, "snapshot");
         assert_eq!(posting.xml_sha256, "xml");
         assert_eq!(posting.conversion_review_sha256, "fx");

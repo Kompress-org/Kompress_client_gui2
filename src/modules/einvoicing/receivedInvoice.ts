@@ -6,12 +6,35 @@ export type ReceivedStatus = typeof ReceivedStatus[keyof typeof ReceivedStatus];
 export const ReceivedValidation = {
   Unspecified: 0, V1Passed: 1, V1Blocked: 2, UnsupportedVersion: 3, Damaged: 4,
   V2Passed: 5, V2Blocked: 6, V2VatRounding: 7,
+  V3Passed: 8, V3Blocked: 9, V3Warnings: 10,
 } as const;
 export type ReceivedValidation = typeof ReceivedValidation[keyof typeof ReceivedValidation];
 export const ReceivedDecision = { Approve: 1, Reject: 2 } as const;
 export type ReceivedDecision = typeof ReceivedDecision[keyof typeof ReceivedDecision];
 export const ReceivedKind = { Invoice: 1, CreditNote: 2 } as const;
 export type ReceivedKind = typeof ReceivedKind[keyof typeof ReceivedKind];
+export const Severity = { Error: 1, Warning: 2 } as const;
+export type Severity = typeof Severity[keyof typeof Severity];
+export const AdjustmentKind = { Allowance: 1, Charge: 2 } as const;
+export type AdjustmentKind = typeof AdjustmentKind[keyof typeof AdjustmentKind];
+export const InvoiceRule = {
+  Price: 1, Adjustment: 2, LineNet: 3, LineTotal: 4, AllowanceTotal: 5, ChargeTotal: 6,
+  Net: 7, VatTaxable: 8, VatTax: 9, VatTotal: 10, Gross: 11, Payable: 12,
+} as const;
+export type InvoiceRule = typeof InvoiceRule[keyof typeof InvoiceRule];
+
+export type ReceivedDiscrepancy = {
+  rule: InvoiceRule; severity: Severity; path: string; line_id: string;
+  declared: Money | null; calculated: Money | null; difference: Money | null;
+};
+export type ReceivedAddress = {
+  street: string; additional_street: string; lines: string[]; city: string;
+  postal_zone: string; subdivision: string; country: string;
+};
+export type ReceivedAdjustment = {
+  kind: AdjustmentKind; amount: Money | null; base: Money | null; percentage: string;
+  reason: string; reason_code: string; vat_category: string; vat_rate: string;
+};
 
 export type ReceivedTarget = { profile_name: string; channel: string; id: string };
 export type ReceivedVatDifference = {
@@ -24,16 +47,26 @@ export type ReceivedDocument = {
   snapshot_sha256: string; validation: ReceivedValidation;
   has_vat_rounding: boolean; vat_differences: ReceivedVatDifference[];
   vat_acknowledged_by: string; vat_acknowledged_at: string;
+  has_calculation_warning: boolean; discrepancies: ReceivedDiscrepancy[];
+  calculation_acknowledged_by: string; calculation_acknowledged_at: string;
+  refreshed_by: string; refreshed_at: string;
   archive_id: string | null; received_at: string; settled: boolean; status: ReceivedStatus;
   decided_by: string; decided_at: string; rejection_reason: string; journal_id: string | null;
   journaled_by: string; journaled_at: string; review_error: string;
 };
 export type ReceivedLine = {
   id: string; description: string; quantity: string; unit: string; net: Money | null; vat_rate: string;
+  unit_price: Money | null; base_quantity: string; vat_category: string;
+  gross_price: Money | null; price_discount: Money | null; adjustments: ReceivedAdjustment[];
 };
 export type ReceivedInvoice = {
   kind: ReceivedKind; number: string; issue_date: string; due_date: string;
   supplier: string; supplier_id: string; customer: string; customer_id: string; currency: string;
+  supplier_vat_ids: string[]; customer_vat_ids: string[];
+  supplier_address: ReceivedAddress | null; customer_address: ReceivedAddress | null;
+  payee_name: string; tax_representative: string; representative_vat_ids: string[];
+  representative_address: ReceivedAddress | null; delivery_address: ReceivedAddress | null;
+  payments: { code: string; account_id: string; account_name: string; reference: string }[]; adjustments: ReceivedAdjustment[];
   buyer_reference: string; order_reference: string; prior_invoice_numbers: string[];
   vat_breakdown: { category: string; rate: string; taxable: Money | null; tax: Money | null }[];
   allowances: Money | null; charges: Money | null;
@@ -56,6 +89,7 @@ export type ReceivedJournalConversion = {
 };
 export type ReceivedJournalPreview = {
   accounting_currency: string; conversion: ReceivedJournalConversion | null; vat_differences: ReceivedVatDifference[];
+  discrepancies: ReceivedDiscrepancy[];
 };
 
 /** Never confirm partial conversions or recalculate the server's signed difference in JavaScript. */
@@ -97,14 +131,26 @@ export function canConfirmVat(expected: ReceivedVatDifference[], preview: Receiv
   return sameVatDifferences(expected, preview) && checked === (expected.length > 0);
 }
 
+export function sameDiscrepancies(expected: ReceivedDiscrepancy[], actual: ReceivedDiscrepancy[]) {
+  return Array.isArray(expected) && Array.isArray(actual) && expected.length === actual.length && expected.every((row, i) => {
+    const other = actual[i];
+    return !!row && !!other && row.severity === other.severity && row.rule === other.rule
+      && row.line_id === other.line_id && row.path === other.path && sameAmount(row.declared, other.declared)
+      && sameAmount(row.calculated, other.calculated) && sameAmount(row.difference, other.difference);
+  });
+}
+
+export function canConfirmCalculations(expected: ReceivedDiscrepancy[], preview: ReceivedDiscrepancy[], checked: boolean) {
+  return sameDiscrepancies(expected, preview) && expected.every(row => row.severity === Severity.Warning)
+    && checked === (expected.length > 0);
+}
+
 /** List rows carry only the warning flag. A verified detail must include the exact supplier VAT groups. */
-export function validVatReview(item: ReceivedDocument, invoice: ReceivedInvoice) {
+function validVatReview(item: ReceivedDocument, invoice: ReceivedInvoice) {
   const rows = item.vat_differences;
   if (!Array.isArray(rows)) return false;
-  if (item.validation === ReceivedValidation.V1Passed || item.validation === ReceivedValidation.V2Passed) {
-    return item.has_vat_rounding === false && rows.length === 0;
-  }
-  if (item.validation !== ReceivedValidation.V2VatRounding || !item.has_vat_rounding || !rows.length) return false;
+  if (item.has_vat_rounding !== (rows.length > 0)) return false;
+  if (!rows.length) return true;
   // The snapshot records affected groups in supplier order, skipping unaffected groups.
   const seen = new Set<string>();
   let next = 0;
@@ -123,28 +169,97 @@ export function validVatReview(item: ReceivedDocument, invoice: ReceivedInvoice)
   return next === rows.length;
 }
 
+export function historicalReview(validation: ReceivedValidation) {
+  return validation === ReceivedValidation.V1Passed || validation === ReceivedValidation.V2Passed
+    || validation === ReceivedValidation.V2VatRounding;
+}
+
+export function validReview(item: ReceivedDocument, invoice: ReceivedInvoice) {
+  const rows = item.discrepancies;
+  if (!Array.isArray(rows) || !validVatReview(item, invoice)) return false;
+  if (historicalReview(item.validation)) {
+    return !rows.length && item.has_calculation_warning === false
+      && item.has_vat_rounding === (item.validation === ReceivedValidation.V2VatRounding);
+  }
+  const errors = rows.some(row => row.severity === Severity.Error);
+  if (item.has_calculation_warning !== rows.some(row => row.severity === Severity.Warning)) return false;
+  const warned = item.has_calculation_warning || item.has_vat_rounding;
+  if (item.validation !== (errors ? ReceivedValidation.V3Blocked : warned ? ReceivedValidation.V3Warnings : ReceivedValidation.V3Passed)
+    || errors !== (item.status === ReceivedStatus.Blocked)) return false;
+  const amount = (value: Money | null) => !!value && value.currency === invoice.currency && /^-?\d+(?:\.\d+)?$/.test(value.amount);
+  const adjustments = (values: ReceivedAdjustment[]) => Array.isArray(values) && values.every(value =>
+    (value.kind === AdjustmentKind.Allowance || value.kind === AdjustmentKind.Charge)
+    && amount(value.amount) && (!!value.base === !!value.percentage) && (!value.base || amount(value.base)));
+  if (!invoice.lines.length || !adjustments(invoice.adjustments)) return false;
+  const lines = new Map<string, ReceivedLine>();
+  for (const line of invoice.lines) {
+    if (!line.id || lines.has(line.id) || !line.vat_category || !line.base_quantity || !amount(line.unit_price)
+      || !amount(line.net) || !adjustments(line.adjustments) || (line.gross_price && !amount(line.gross_price))
+      || (line.price_discount && !amount(line.price_discount))) return false;
+    lines.set(line.id, line);
+  }
+  const seen = new Set<string>();
+  const nextAdjustment = new Map<string, number>();
+  for (const row of rows) {
+    if (!Object.values(InvoiceRule).includes(row.rule) || !row.path || seen.has(row.path)
+      || !amount(row.declared) || !amount(row.calculated) || !amount(row.difference)
+      || !row.difference || !/[1-9]/.test(row.difference.amount)) return false;
+    seen.add(row.path);
+    if (row.severity !== Severity.Error && (row.severity !== Severity.Warning
+      || (row.rule !== InvoiceRule.LineNet && row.rule !== InvoiceRule.Adjustment))) return false;
+    const line = lines.get(row.line_id);
+    if (row.line_id && !line) return false;
+    if (row.rule === InvoiceRule.LineNet && (!line || !sameAmount(line.net, row.declared))) return false;
+    if (row.rule === InvoiceRule.Price && (!line || !sameAmount(line.unit_price, row.declared))) return false;
+    if (row.rule === InvoiceRule.Adjustment) {
+      // The server emits differences in XML order, skipping unaffected percentages and fixed amounts.
+      const entries = line?.adjustments ?? invoice.adjustments;
+      let index = nextAdjustment.get(row.line_id) ?? 0;
+      while (index < entries.length && (!entries[index].percentage || !sameAmount(entries[index].amount, row.declared))) index++;
+      if (index === entries.length) return false;
+      nextAdjustment.set(row.line_id, index + 1);
+    }
+  }
+  return true;
+}
+
 export function sameReview(expected: ReceivedDocument, actual: ReceivedDocument | null): actual is ReceivedDocument {
   return sameOriginal(expected, actual) && !!expected.snapshot_sha256 && expected.snapshot_sha256 === actual.snapshot_sha256
     && expected.validation === actual.validation && expected.has_vat_rounding === actual.has_vat_rounding
-    && sameVatDifferences(expected.vat_differences, actual.vat_differences);
+    && sameVatDifferences(expected.vat_differences, actual.vat_differences)
+    && expected.has_calculation_warning === actual.has_calculation_warning
+    && sameDiscrepancies(expected.discrepancies, actual.discrepancies);
+}
+
+export function refreshedReview(previous: ReceivedDocument, current: ReceivedDocument) {
+  return sameOriginal(previous, current) && previous.status === ReceivedStatus.Pending && historicalReview(previous.validation)
+    && !!previous.snapshot_sha256 && !!current.snapshot_sha256 && previous.snapshot_sha256 !== current.snapshot_sha256
+    && !!current.refreshed_by && !!current.refreshed_at && current.settled && !current.journal_id && !current.decided_at
+    && ((current.status === ReceivedStatus.Pending
+      && (current.validation === ReceivedValidation.V3Passed || current.validation === ReceivedValidation.V3Warnings))
+      || (current.status === ReceivedStatus.Blocked && current.validation === ReceivedValidation.V3Blocked));
 }
 
 export function matchesSelection(selected: ReceivedDocument, detail: ReceivedDocument) {
   if (!detail.snapshot_sha256) return false;
   if (selected.snapshot_sha256) return sameReview(selected, detail);
-  return sameOriginal(selected, detail) && (!selected.settled || selected.has_vat_rounding === detail.has_vat_rounding);
+  return sameOriginal(selected, detail) && (!selected.settled || (selected.has_vat_rounding === detail.has_vat_rounding
+    && selected.has_calculation_warning === detail.has_calculation_warning));
 }
 
-export function canApprove(item: ReceivedDocument, invoice: ReceivedInvoice | null, acknowledged?: ReceivedDocument) {
-  return nextStep(item, invoice) === "decide" && (!item.has_vat_rounding || item === acknowledged);
+export function canApprove(item: ReceivedDocument, invoice: ReceivedInvoice | null,
+  vatAcknowledged?: ReceivedDocument, calculationsAcknowledged?: ReceivedDocument) {
+  return nextStep(item, invoice) === "decide" && (!item.has_vat_rounding || item === vatAcknowledged)
+    && (!item.has_calculation_warning || item === calculationsAcknowledged);
 }
 
-export function nextStep(item: ReceivedDocument, invoice: ReceivedInvoice | null): "decide" | "journal" | null {
+export function nextStep(item: ReceivedDocument, invoice: ReceivedInvoice | null): "refresh" | "decide" | "journal" | null {
   if (!item.snapshot_sha256) return null;
   if (!item.settled || !invoice || item.review_error || item.journal_id || !item.xml_sha256) return null;
-  if (!validVatReview(item, invoice)) return null;
-  if (item.status === ReceivedStatus.Pending) return "decide";
+  if (!validReview(item, invoice)) return null;
+  if (item.status === ReceivedStatus.Pending) return historicalReview(item.validation) ? "refresh" : "decide";
   if (item.has_vat_rounding && (!item.vat_acknowledged_by || !item.vat_acknowledged_at)) return null;
+  if (item.has_calculation_warning && (!item.calculation_acknowledged_by || !item.calculation_acknowledged_at)) return null;
   if (item.status === ReceivedStatus.Approved) return "journal";
   return null;
 }
@@ -153,30 +268,97 @@ export function displayMoney(value: Money | null): string {
   return value ? `${value.amount} ${value.currency}` : "…";
 }
 
+function signedAmount(value: Money | null) {
+  return (value && !value.amount.startsWith("-") ? "+" : "") + displayMoney(value);
+}
+
 export function vatComparison(differences: ReceivedVatDifference[]) {
   return {
     labels: ["inbox-category", "inbox-rate", "inbox-taxable", "inbox-vat-declared", "inbox-vat-calculated", "inbox-vat-difference"],
     rows: differences.map(row => [
       row.category, row.rate, displayMoney(row.taxable), displayMoney(row.declared), displayMoney(row.calculated),
-      (row.difference && !row.difference.amount.startsWith("-") ? "+" : "") + displayMoney(row.difference),
+      signedAmount(row.difference),
     ]),
   };
 }
 
-export function invoiceFields(invoice: ReceivedInvoice, date: (value: string) => string) {
+const ruleLabels: Record<InvoiceRule, string> = {
+  [InvoiceRule.Price]: "inbox-unit-price",
+  [InvoiceRule.Adjustment]: "inbox-adjustment",
+  [InvoiceRule.LineNet]: "inbox-line-net",
+  [InvoiceRule.LineTotal]: "inbox-line-total",
+  [InvoiceRule.AllowanceTotal]: "inbox-allowances",
+  [InvoiceRule.ChargeTotal]: "inbox-charges",
+  [InvoiceRule.Net]: "inbox-net",
+  [InvoiceRule.VatTaxable]: "inbox-taxable",
+  [InvoiceRule.VatTax]: "inbox-category-tax",
+  [InvoiceRule.VatTotal]: "inbox-tax",
+  [InvoiceRule.Gross]: "inbox-gross",
+  [InvoiceRule.Payable]: "inbox-payable",
+};
+
+export function calculationComparison(row: ReceivedDiscrepancy) {
+  return {
+    title: row.severity === Severity.Error ? "inbox-calculation-error" : "inbox-calculation-warning",
+    rule: ruleLabels[row.rule],
+    amounts: [
+      ["inbox-declared", displayMoney(row.declared)],
+      ["inbox-calculated", displayMoney(row.calculated)],
+      ["inbox-vat-difference", signedAmount(row.difference)],
+    ],
+  };
+}
+
+function address(value: ReceivedAddress | null) {
+  if (!value) return "";
+  return [value.street, value.additional_street, ...value.lines, [value.postal_zone, value.city].filter(Boolean).join(" "),
+    value.subdivision, value.country].filter(Boolean).join(", ");
+}
+
+export function invoiceFields(invoice: ReceivedInvoice, date: (value: string) => string, t: (key: string) => string = key => key) {
   const fields = [
     [invoice.kind === ReceivedKind.CreditNote ? "inbox-credit-note" : "inbox-invoice", invoice.number],
     ["qr-scan-field-issue-date", date(invoice.issue_date)], ["qr-scan-field-due-date", date(invoice.due_date)],
     ["inbox-supplier", invoice.supplier], ["inbox-supplier-id", invoice.supplier_id],
+    ...invoice.supplier_vat_ids.map(id => ["inbox-supplier-vat", id]),
+    ["inbox-supplier-address", address(invoice.supplier_address)],
     ["inbox-customer", invoice.customer], ["inbox-customer-id", invoice.customer_id],
+    ...invoice.customer_vat_ids.map(id => ["inbox-customer-vat", id]),
+    ["inbox-customer-address", address(invoice.customer_address)],
+    ["inbox-delivery-address", address(invoice.delivery_address)],
+    ["inbox-representative", invoice.tax_representative],
+    ...invoice.representative_vat_ids.map(id => ["inbox-representative-vat", id]),
+    ["inbox-representative-address", address(invoice.representative_address)],
+    ["inbox-payee", invoice.payee_name],
     ["inbox-buyer-reference", invoice.buyer_reference], ["inbox-order", invoice.order_reference],
     ...invoice.prior_invoice_numbers.map(number => ["inbox-prior", number]),
   ].filter(([, value]) => value);
   const totals = (["allowances", "charges", "net", "tax", "gross", "prepaid", "rounding", "payable"] as const)
     .filter(key => invoice[key]).map(key => [`inbox-${key}`, displayMoney(invoice[key])]);
+  const priced = invoice.lines.some(line => line.unit_price);
+  const adjustmentLabels = ["inbox-adjustment", "inbox-adjustment-reason", "inbox-adjustment-base",
+    "inbox-percentage", "inbox-category", "inbox-rate", "accounting-amount"];
+  const optional = (value: Money | null) => value ? displayMoney(value) : "";
+  const adjustment = (entry: ReceivedAdjustment) => [
+    t(entry.kind === AdjustmentKind.Allowance ? "inbox-allowance" : "inbox-charge"),
+    [entry.reason_code, entry.reason].filter(Boolean).join(" · "), optional(entry.base), entry.percentage,
+    entry.vat_category, entry.vat_rate, displayMoney(entry.amount),
+  ];
   const tables = [
-    { title: "inbox-lines", labels: ["inbox-line", "td-col-description", "inventory-quantity", "inbox-rate", "inbox-net"],
-      rows: invoice.lines.map(line => [line.id, line.description, `${line.quantity} ${line.unit}`, line.vat_rate, displayMoney(line.net)]) },
+    { title: "inbox-payments", labels: ["inbox-payment-code", "inbox-account-name", "inbox-payment-account", "inbox-payment-reference"],
+      rows: invoice.payments.map(payment => [payment.code, payment.account_name, payment.account_id, payment.reference]) },
+    { title: "inbox-lines", highlightLines: true, labels: ["inbox-line", "td-col-description", "inventory-quantity",
+      ...(priced ? ["inbox-unit-price", "inbox-price-base", "inbox-category"] : []), "inbox-rate", "inbox-net"],
+      rows: invoice.lines.map(line => [line.id, line.description, `${line.quantity} ${line.unit}`,
+        ...(priced ? [displayMoney(line.unit_price), `${line.base_quantity} ${line.unit}`, line.vat_category] : []),
+        line.vat_rate, displayMoney(line.net)]) },
+    { title: "inbox-price-discounts", labels: ["inbox-line", "inbox-price-before", "inbox-price-discount", "inbox-unit-price"],
+      rows: invoice.lines.filter(line => line.price_discount || line.gross_price).map(line => [
+        line.id, optional(line.gross_price), optional(line.price_discount), displayMoney(line.unit_price),
+      ]) },
+    { title: "inbox-line-adjustments", labels: ["inbox-line", ...adjustmentLabels],
+      rows: invoice.lines.flatMap(line => line.adjustments.map(entry => [line.id, ...adjustment(entry)])) },
+    { title: "inbox-document-adjustments", labels: adjustmentLabels, rows: invoice.adjustments.map(adjustment) },
     { title: "inbox-vat", labels: ["inbox-category", "inbox-rate", "inbox-taxable", "inbox-tax"],
       rows: invoice.vat_breakdown.map(vat => [vat.category, vat.rate, displayMoney(vat.taxable), displayMoney(vat.tax)]) },
   ].filter(table => table.rows.length);
@@ -185,7 +367,7 @@ export function invoiceFields(invoice: ReceivedInvoice, date: (value: string) =>
 
 // Each supplier value occupies a marked block in the plain text PDF. Only trusted labels start at column one.
 export function invoicePdfText(view: ReturnType<typeof invoiceFields>, digest: string, t: (key: string) => string,
-  differences: ReceivedVatDifference[] = []): string {
+  differences: ReceivedVatDifference[] = [], discrepancies: ReceivedDiscrepancy[] = []): string {
   const lines = [t("inbox-generated"), ""];
   function field(label: string, value: string) {
     let line = label + "  | ";
@@ -201,6 +383,14 @@ export function invoicePdfText(view: ReturnType<typeof invoiceFields>, digest: s
       width += size;
     }
     lines.push(line);
+  }
+  for (const row of discrepancies) {
+    const comparison = calculationComparison(row);
+    lines.push(t(comparison.title));
+    if (row.line_id) field(t("inbox-line"), row.line_id);
+    field(t(comparison.rule), row.path);
+    for (const [label, value] of comparison.amounts) field(t(label), value);
+    lines.push("");
   }
   if (differences.length) {
     const comparison = vatComparison(differences);
