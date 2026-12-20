@@ -92,6 +92,8 @@ pub struct ValueOverrideEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     overridden_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    overridden_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     live_expected: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     saved_expected: Option<String>,

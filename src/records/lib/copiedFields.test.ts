@@ -31,6 +31,16 @@ test("manual copy choices replace one another without losing other selected fiel
   assert.deepEqual(chooseCopiedField(replace, price, "keep"), selected);
 });
 
+test("a manual empty copy can be refreshed or explicitly reset", () => {
+  const cleared: CopiedField = { ...price, manual: { Empty: {} }, after: { Empty: {} } };
+  const review: CopiedPreview = { preview_token: "review", fields: [cleared], changes: [], ledgers: [] };
+  for (const action of ["refresh", "reset_override", "refresh_replace_override"] as const) {
+    const selected = chooseCopiedField([], cleared, action);
+    assert.deepEqual(selected, [{ column: price.column, action }]);
+    assert.ok(canApplyCopiedFields(review, selected));
+  }
+});
+
 test("a review requires a token, a matching selection and no blocked ledger change", () => {
   const selected = chooseCopiedField([], price, "reset_override");
   const review: CopiedPreview = { preview_token: "review", fields: [price], changes: [], ledgers: [] };
