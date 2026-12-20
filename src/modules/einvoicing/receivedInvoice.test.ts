@@ -4,6 +4,7 @@ import test from "node:test";
 import { ReceivedKind, ReceivedStatus, allocationLabels, displayMoney, initialAllocations, invoiceFields, invoicePdfText, journalSides, nextStep,
   AdjustmentKind, InvoiceRule, Severity, canApprove, canConfirmCalculations, canConfirmVat, matchesSelection,
   sameOriginal, sameReview, refreshedReview, ReceivedValidation, validReview,
+  ReceivedAccounting, ReceivedHistoryKind, canRecheck, canWithdraw, changedReview, matchesHistory, reviewTarget, validReviewReason,
   validAllocations, journalPreviewStep, vatComparison,
   type ReceivedAdjustment, type ReceivedDiscrepancy, type ReceivedDocument, type ReceivedInvoice, type ReceivedJournal } from "./receivedInvoice.ts";
 
@@ -31,6 +32,7 @@ const pending: ReceivedDocument = {
   document_type_id: "", process_id: "", sender_participant_id: invoice.supplier_id, receiver_participant_id: invoice.customer_id,
   xml_sha256: "a".repeat(64), xml_bytes: 1234, archive_id: null, received_at: "2026-02-02T00:00:00Z", settled: true,
   snapshot_sha256: "b".repeat(64), validation: ReceivedValidation.V3Passed,
+  review_revision: "1", accounting: ReceivedAccounting.Unspecified,
   has_vat_rounding: false, vat_differences: [], vat_acknowledged_by: "", vat_acknowledged_at: "",
   has_calculation_warning: false, discrepancies: [], calculation_acknowledged_by: "", calculation_acknowledged_at: "",
   refreshed_by: "", refreshed_at: "",
@@ -53,12 +55,12 @@ const warned: ReceivedDocument = {
 
 test("pending V1 and V2 require fresh price evidence but approved historical invoices still reach accounting", () => {
   const oldInvoice = { ...invoice, adjustments: [], lines: [{ ...invoice.lines[0], unit_price: null, base_quantity: "", vat_category: "" }] };
-  const refreshed = { ...pending, snapshot_sha256: "c".repeat(64), refreshed_by: "user", refreshed_at: "2026-03-20T14:00:00Z" };
+  const refreshed = { ...pending, review_revision: "2", snapshot_sha256: "c".repeat(64), refreshed_by: "user", refreshed_at: "2026-03-20T14:00:00Z" };
   for (const validation of [ReceivedValidation.V1Passed, ReceivedValidation.V2Passed]) {
     const old = { ...pending, validation };
     assert.equal(nextStep(old, oldInvoice), "refresh");
     assert.ok(!canApprove(old, oldInvoice));
-    assert.equal(nextStep({ ...old, status: ReceivedStatus.Approved }, oldInvoice), "journal");
+    assert.equal(nextStep({ ...old, status: ReceivedStatus.Approved, accounting: ReceivedAccounting.Journal }, oldInvoice), "journal");
     assert.ok(refreshedReview(old, refreshed));
     assert.ok(!sameReview(old, refreshed));
     assert.ok(!refreshedReview(old, { ...refreshed, xml_sha256: "x" }));
@@ -70,7 +72,7 @@ test("pending V1 and V2 require fresh price evidence but approved historical inv
   const oldWarning = { ...warned, validation: ReceivedValidation.V2VatRounding };
   assert.equal(nextStep(oldWarning, supplierInvoice), "refresh");
   assert.ok(!canApprove(oldWarning, supplierInvoice, oldWarning));
-  assert.equal(nextStep({ ...oldWarning, status: ReceivedStatus.Approved,
+  assert.equal(nextStep({ ...oldWarning, status: ReceivedStatus.Approved, accounting: ReceivedAccounting.Journal,
     vat_acknowledged_by: "user", vat_acknowledged_at: refreshed.refreshed_at }, supplierInvoice), "journal");
   assert.ok(!canApprove(refreshed, oldInvoice));
   assert.ok(canApprove(refreshed, invoice));
@@ -125,7 +127,8 @@ test("V3 requires separate calculation and VAT confirmations for the verified ap
   assert.ok(!canApprove(both, original, undefined, both));
   assert.ok(!canApprove(both, original, both, { ...both }));
   assert.ok(canApprove(both, original, both, both));
-  const approved = { ...both, status: ReceivedStatus.Approved, vat_acknowledged_by: "A", vat_acknowledged_at: "2026-03-20T14:00:00Z" };
+  const approved = { ...both, status: ReceivedStatus.Approved, accounting: ReceivedAccounting.Journal,
+    vat_acknowledged_by: "A", vat_acknowledged_at: "2026-03-20T14:00:00Z" };
   assert.equal(nextStep(approved, original), null);
   assert.equal(nextStep({ ...approved, calculation_acknowledged_by: "A", calculation_acknowledged_at: approved.vat_acknowledged_at }, original), "journal");
   assert.ok(!canConfirmCalculations(both.discrepancies, both.discrepancies, false));
@@ -152,6 +155,8 @@ test("V3 blocks invalid arithmetic but keeps the affected line, amounts and calc
   const blocked = { ...pending, validation: ReceivedValidation.V3Blocked, status: ReceivedStatus.Blocked, discrepancies: [row] };
   const original = { ...invoice, lines: [{ ...invoice.lines[0], unit_price: money("12.00"), base_quantity: "1" }] };
   assert.ok(validReview(blocked, original));
+  assert.ok(canRecheck(blocked, original));
+  assert.ok(!canRecheck(blocked, null));
   assert.equal(nextStep(blocked, original), null);
   assert.ok(!canApprove({ ...blocked, status: ReceivedStatus.Pending }, original));
   assert.ok(!canConfirmCalculations(blocked.discrepancies, blocked.discrepancies, true));
@@ -196,7 +201,7 @@ test("V3 VAT rounding needs explicit approval of the current verified detail, wh
     assert.ok(!matchesSelection(warned, changed));
     assert.ok(!canApprove(changed, supplierInvoice, warned));
   }
-  const approved = { ...warned, status: ReceivedStatus.Approved };
+  const approved = { ...warned, status: ReceivedStatus.Approved, accounting: ReceivedAccounting.Journal };
   assert.equal(nextStep(approved, supplierInvoice), null);
   assert.equal(nextStep({ ...approved, vat_acknowledged_by: "user", vat_acknowledged_at: "2026-03-20T14:00:00Z" }, supplierInvoice), "journal");
   assert.ok(!canApprove({ ...pending, validation: ReceivedValidation.V2Passed }, invoice));
@@ -285,7 +290,7 @@ test("the verified review must match for decisions and journals even with identi
 
 test("approval is a separate step from accounting and neither step repeats after a journal exists", () => {
   assert.equal(nextStep(pending, invoice), "decide");
-  const approved = { ...pending, status: ReceivedStatus.Approved };
+  const approved = { ...pending, status: ReceivedStatus.Approved, accounting: ReceivedAccounting.Journal };
   assert.equal(nextStep(approved, invoice), "journal");
   for (const item of [pending, approved]) {
     assert.equal(nextStep(item, null), null);
@@ -294,6 +299,92 @@ test("approval is a separate step from accounting and neither step repeats after
       assert.equal(nextStep({ ...item, ...patch }, invoice), null);
     }
   }
+});
+
+test("inbox recovery requires a newer revision even for a repeated validation result with no invoice", () => {
+  const blocked = { ...pending, status: ReceivedStatus.Blocked, validation: ReceivedValidation.V3Blocked,
+    review_revision: "9007199254740992", review_error: "Unsupported document" };
+  const again = { ...blocked, review_revision: "9007199254740993", refreshed_by: "A", refreshed_at: "2026-03-20T14:00:00Z" };
+  assert.ok(canRecheck(blocked, null));
+  assert.ok(refreshedReview(blocked, again));
+  assert.ok(!matchesSelection(blocked, again));
+  assert.ok(!matchesSelection({ ...blocked, snapshot_sha256: "" }, again));
+  assert.ok(!refreshedReview(blocked, { ...again, review_revision: blocked.review_revision }));
+  assert.ok(!refreshedReview(blocked, { ...again, review_revision: "9007199254740994" }));
+  assert.deepEqual(reviewTarget("shop", again), {
+    profile_name: "shop", channel: "A", id: pending.id, xml_sha256: pending.xml_sha256,
+    snapshot_sha256: pending.snapshot_sha256, review_revision: "9007199254740993",
+  });
+  for (const validation of [ReceivedValidation.V1Blocked, ReceivedValidation.V2Blocked, ReceivedValidation.V3Blocked]) {
+    assert.ok(canRecheck({ ...blocked, validation }, null));
+    assert.ok(refreshedReview({ ...blocked, validation }, { ...again, snapshot_sha256: "c".repeat(64),
+      status: ReceivedStatus.Pending, validation: ReceivedValidation.V3Passed, review_error: "" }));
+  }
+  for (const patch of [{ validation: ReceivedValidation.UnsupportedVersion }, { validation: ReceivedValidation.Damaged },
+    { validation: ReceivedValidation.Unspecified }, { journal_id: "1" }, { settled: false }, { status: ReceivedStatus.Pending },
+    { snapshot_sha256: "" }, { xml_sha256: "" }, { review_revision: "0" }, { review_revision: "9223372036854775808" }]) {
+    assert.ok(!canRecheck({ ...blocked, ...patch }, null));
+  }
+});
+
+test("inbox recovery withdraws only an unposted decision and renews both warning acknowledgements", () => {
+  const original = { ...supplierInvoice, lines: [{ ...supplierInvoice.lines[0], unit_price: money("1.49") }] };
+  const both = { ...warned, discrepancies: [calculation], has_calculation_warning: true };
+  const reopened = { ...both, review_revision: "3" };
+  for (const status of [ReceivedStatus.Approved, ReceivedStatus.Rejected]) {
+    const decided = { ...both, status, decided_by: "A", decided_at: "2026-03-20T14:00:00Z", review_revision: "2" };
+    assert.ok(canWithdraw(decided, original));
+    assert.ok(changedReview(decided, reopened, ReceivedStatus.Pending));
+    assert.ok(!changedReview(decided, reopened, ReceivedStatus.Approved));
+    assert.ok(!changedReview(decided, { ...reopened, review_revision: "5" }, ReceivedStatus.Pending));
+    assert.ok(!canWithdraw({ ...decided, journal_id: "12" }, original));
+    assert.ok(!canWithdraw({ ...decided, status: ReceivedStatus.Journaled }, original));
+    assert.ok(!canWithdraw({ ...decided, status: ReceivedStatus.ClosedWithoutPosting }, original));
+    assert.ok(!canWithdraw({ ...decided, validation: ReceivedValidation.Damaged }, original));
+  }
+  assert.ok(!canWithdraw(reopened, original));
+  assert.ok(!matchesSelection(both, reopened));
+  assert.ok(!canApprove(reopened, original, both, both));
+  assert.ok(!canApprove(reopened, original, reopened, both));
+  assert.ok(!canApprove(reopened, original, both, reopened));
+  assert.ok(canApprove(reopened, original, reopened, reopened));
+  assert.ok(validReviewReason("  " + "🧾".repeat(1000) + " "));
+  for (const reason of ["", "  \t ", "Why\0", "é".repeat(1001)]) assert.ok(!validReviewReason(reason));
+});
+
+test("inbox recovery uses the approved accounting outcome to distinguish zero due, zero impact and offsetting activity", () => {
+  const approved = { ...pending, status: ReceivedStatus.Approved, review_revision: "2" };
+  const zero = money("0.00");
+  const noImpact = { ...supplierInvoice, net: zero, gross: zero, tax: zero, payable: zero,
+    lines: [{ ...supplierInvoice.lines[0], net: zero, unit_price: zero }],
+    vat_breakdown: [{ ...supplierInvoice.vat_breakdown[0], taxable: zero, tax: zero }] };
+  const closable = { ...approved, accounting: ReceivedAccounting.NoImpact };
+  assert.equal(nextStep(approved, noImpact), null);
+  assert.equal(nextStep(closable, noImpact), "close");
+  assert.equal(nextStep({ ...closable, journal_id: "12" }, noImpact), null);
+  assert.equal(nextStep({ ...closable, status: ReceivedStatus.ClosedWithoutPosting }, noImpact), null);
+  assert.equal(nextStep({ ...approved, accounting: ReceivedAccounting.NeedsReview }, { ...noImpact,
+    lines: [supplierInvoice.lines[0], { ...supplierInvoice.lines[0], id: "2", quantity: "-1", net: money("-1.50") }] }), "review");
+  assert.equal(nextStep({ ...approved, accounting: ReceivedAccounting.Journal },
+    { ...supplierInvoice, payable: zero, prepaid: supplierInvoice.gross }), "journal");
+});
+
+test("inbox recovery history follows the selected snapshot and a contiguous newest-first cursor", () => {
+  const current = { ...pending, review_revision: "3" };
+  const latest = { revision: "3", status: pending.status, validation: pending.validation, kind: ReceivedHistoryKind.Withdrawn,
+    actor: "B", occurred_at: "2026-04-04T05:06:07Z", reason: "Wrong seller", snapshot_sha256: pending.snapshot_sha256,
+    review_error: "", vat_acknowledged: false, calculation_acknowledged: false, journal_id: null };
+  const first = { events: [latest, { ...latest, revision: "2", status: ReceivedStatus.Approved, kind: ReceivedHistoryKind.Approved }],
+    next_before_revision: "2" };
+  const last = { events: [{ ...latest, revision: "1", kind: ReceivedHistoryKind.Received }], next_before_revision: "0" };
+  assert.ok(matchesHistory(current, "0", first));
+  assert.ok(matchesHistory(current, "2", last));
+  assert.ok(matchesHistory({ ...current, validation: ReceivedValidation.Damaged, snapshot_sha256: "" }, "0", first));
+  assert.ok(!matchesHistory({ ...current, review_revision: "5" }, "0", first));
+  assert.ok(!matchesHistory({ ...current, snapshot_sha256: "c".repeat(64) }, "0", first));
+  assert.ok(!matchesHistory(current, "0", { ...first, next_before_revision: "0" }));
+  assert.ok(!matchesHistory(current, "0", { ...first, events: [latest, latest] }));
+  assert.ok(!matchesHistory(current, "2", first));
 });
 
 test("invoices credit the supplier and credit notes debit it even for negative gross", () => {
@@ -427,5 +518,7 @@ test("all four inbox locales cover the evidence, review and journal labels", () 
     assert.ok(messages.includes("inbox-review-evidence = "));
     assert.ok(messages.includes("inbox-checks-passed = "));
     assert.ok(messages.includes("inbox-checks-blocked = "));
+    assert.ok(messages.includes("inbox-history-withdrawn = "));
+    assert.ok(messages.includes("inbox-close-confirm = "));
   }
 });

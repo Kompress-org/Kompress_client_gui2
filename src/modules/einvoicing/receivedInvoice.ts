@@ -1,8 +1,16 @@
 import type { Money } from "../../shared/utils/money.ts";
 import type { CurrencyConversionOptions } from "../exchange_rates/currencyConversion.ts";
 
-export const ReceivedStatus = { Unspecified: 0, Pending: 1, Approved: 2, Rejected: 3, Journaled: 4, Blocked: 5 } as const;
+export const ReceivedStatus = {
+  Unspecified: 0, Pending: 1, Approved: 2, Rejected: 3, Journaled: 4, Blocked: 5, ClosedWithoutPosting: 6,
+} as const;
 export type ReceivedStatus = typeof ReceivedStatus[keyof typeof ReceivedStatus];
+export const ReceivedAccounting = { Unspecified: 0, Journal: 1, NoImpact: 2, NeedsReview: 3 } as const;
+export type ReceivedAccounting = typeof ReceivedAccounting[keyof typeof ReceivedAccounting];
+export const ReceivedHistoryKind = {
+  Unspecified: 0, Received: 1, Refreshed: 2, Rechecked: 3, Approved: 4, Rejected: 5, Withdrawn: 6, Journaled: 7, ClosedWithoutPosting: 8,
+} as const;
+export type ReceivedHistoryKind = typeof ReceivedHistoryKind[keyof typeof ReceivedHistoryKind];
 export const ReceivedValidation = {
   Unspecified: 0, V1Passed: 1, V1Blocked: 2, UnsupportedVersion: 3, Damaged: 4,
   V2Passed: 5, V2Blocked: 6, V2VatRounding: 7,
@@ -37,6 +45,13 @@ export type ReceivedAdjustment = {
 };
 
 export type ReceivedTarget = { profile_name: string; channel: string; id: string };
+export type ReceivedReview = ReceivedTarget & { xml_sha256: string; snapshot_sha256: string; review_revision: string };
+export type ReceivedHistoryEvent = {
+  revision: string; kind: ReceivedHistoryKind; status: ReceivedStatus; validation: ReceivedValidation;
+  actor: string; occurred_at: string; reason: string; snapshot_sha256: string; review_error: string;
+  vat_acknowledged: boolean; calculation_acknowledged: boolean; journal_id: string | null;
+};
+export type ReceivedHistoryPage = { events: ReceivedHistoryEvent[]; next_before_revision: string };
 export type ReceivedVatDifference = {
   category: string; rate: string; taxable: Money | null; declared: Money | null;
   calculated: Money | null; difference: Money | null;
@@ -44,7 +59,7 @@ export type ReceivedVatDifference = {
 export type ReceivedDocument = {
   id: string; channel: string; provider_document_id: string; document_id: string; document_type_id: string; process_id: string;
   sender_participant_id: string; receiver_participant_id: string; xml_sha256: string; xml_bytes: number;
-  snapshot_sha256: string; validation: ReceivedValidation;
+  snapshot_sha256: string; validation: ReceivedValidation; review_revision: string; accounting: ReceivedAccounting;
   has_vat_rounding: boolean; vat_differences: ReceivedVatDifference[];
   vat_acknowledged_by: string; vat_acknowledged_at: string;
   has_calculation_warning: boolean; discrepancies: ReceivedDiscrepancy[];
@@ -112,6 +127,33 @@ export function journalPreviewStep(currency: string, journal: ReceivedJournal, p
 export function sameOriginal(expected: ReceivedDocument, actual: ReceivedDocument | null): actual is ReceivedDocument {
   return actual !== null && expected.id === actual.id && expected.channel === actual.channel
     && !!expected.xml_sha256 && expected.xml_sha256 === actual.xml_sha256;
+}
+
+export function reviewTarget(profile_name: string, item: ReceivedDocument): ReceivedReview {
+  const { channel, id, xml_sha256, snapshot_sha256, review_revision } = item;
+  return { profile_name, channel, id, xml_sha256, snapshot_sha256, review_revision };
+}
+
+function validRevision(value: string) {
+  return typeof value === "string" && /^[1-9]\d{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
+}
+
+function nextRevision(previous: ReceivedDocument, current: ReceivedDocument) {
+  return validRevision(previous.review_revision) && validRevision(current.review_revision)
+    && BigInt(previous.review_revision) + 1n === BigInt(current.review_revision);
+}
+
+// Keep a paged timeline bound to the review being displayed, including repeated identical checks.
+export function matchesHistory(item: ReceivedDocument, before: string, page: ReceivedHistoryPage) {
+  if (!validRevision(item.review_revision) || (before !== "0" && !validRevision(before)) || !page.events.length) return false;
+  const first = page.events[0];
+  if (before === "0" && (first.status !== item.status || (item.snapshot_sha256 && first.snapshot_sha256 !== item.snapshot_sha256))) return false;
+  let expected = before === "0" ? BigInt(item.review_revision) : BigInt(before) - 1n;
+  for (const event of page.events) {
+    if (expected < 1n || event.revision !== expected.toString()) return false;
+    expected--;
+  }
+  return page.next_before_revision === (expected === 0n ? "0" : (expected + 1n).toString());
 }
 
 function sameAmount(a: Money | null, b: Money | null) {
@@ -232,19 +274,52 @@ export function sameReview(expected: ReceivedDocument, actual: ReceivedDocument 
 }
 
 export function refreshedReview(previous: ReceivedDocument, current: ReceivedDocument) {
-  return sameOriginal(previous, current) && previous.status === ReceivedStatus.Pending && historicalReview(previous.validation)
-    && !!previous.snapshot_sha256 && !!current.snapshot_sha256 && previous.snapshot_sha256 !== current.snapshot_sha256
+  const legacy = previous.status === ReceivedStatus.Pending && historicalReview(previous.validation);
+  return sameOriginal(previous, current) && nextRevision(previous, current)
+    && (legacy ? previous.snapshot_sha256 !== current.snapshot_sha256 : blockedReview(previous))
+    && !!previous.snapshot_sha256 && !!current.snapshot_sha256
     && !!current.refreshed_by && !!current.refreshed_at && current.settled && !current.journal_id && !current.decided_at
     && ((current.status === ReceivedStatus.Pending
       && (current.validation === ReceivedValidation.V3Passed || current.validation === ReceivedValidation.V3Warnings))
       || (current.status === ReceivedStatus.Blocked && current.validation === ReceivedValidation.V3Blocked));
 }
 
+export function changedReview(previous: ReceivedDocument, current: ReceivedDocument, status: ReceivedStatus) {
+  return sameReview(previous, current) && nextRevision(previous, current) && current.settled && current.status === status
+    && (status === ReceivedStatus.Journaled ? !!current.journal_id : !current.journal_id);
+}
+
 export function matchesSelection(selected: ReceivedDocument, detail: ReceivedDocument) {
-  if (!detail.snapshot_sha256) return false;
+  if (!detail.snapshot_sha256 || !validRevision(detail.review_revision)) return false;
+  if (selected.settled && (selected.review_revision !== detail.review_revision || selected.status !== detail.status)) return false;
   if (selected.snapshot_sha256) return sameReview(selected, detail);
   return sameOriginal(selected, detail) && (!selected.settled || (selected.has_vat_rounding === detail.has_vat_rounding
     && selected.has_calculation_warning === detail.has_calculation_warning));
+}
+
+function blockedReview(item: ReceivedDocument) {
+  return item.status === ReceivedStatus.Blocked && (item.validation === ReceivedValidation.V1Blocked
+    || item.validation === ReceivedValidation.V2Blocked || item.validation === ReceivedValidation.V3Blocked);
+}
+
+function editableReview(item: ReceivedDocument) {
+  return item.settled && !item.journal_id && !!item.xml_sha256 && !!item.snapshot_sha256 && validRevision(item.review_revision);
+}
+
+export function canRecheck(item: ReceivedDocument, invoice: ReceivedInvoice | null) {
+  return editableReview(item) && blockedReview(item) && !item.decided_by && !item.decided_at
+    && (invoice ? validReview(item, invoice) : !item.has_vat_rounding && !item.has_calculation_warning
+      && item.discrepancies.length === 0 && item.vat_differences.length === 0);
+}
+
+export function canWithdraw(item: ReceivedDocument, invoice: ReceivedInvoice | null) {
+  return editableReview(item) && (item.status === ReceivedStatus.Approved || item.status === ReceivedStatus.Rejected)
+    && !!item.decided_by && !!item.decided_at && !!invoice && validReview(item, invoice);
+}
+
+export function validReviewReason(reason: string) {
+  const length = Array.from(reason.trim()).length;
+  return length > 0 && length <= 1000 && !reason.includes("\0");
 }
 
 export function canApprove(item: ReceivedDocument, invoice: ReceivedInvoice | null,
@@ -253,14 +328,18 @@ export function canApprove(item: ReceivedDocument, invoice: ReceivedInvoice | nu
     && (!item.has_calculation_warning || item === calculationsAcknowledged);
 }
 
-export function nextStep(item: ReceivedDocument, invoice: ReceivedInvoice | null): "refresh" | "decide" | "journal" | null {
-  if (!item.snapshot_sha256) return null;
-  if (!item.settled || !invoice || item.review_error || item.journal_id || !item.xml_sha256) return null;
+export function nextStep(item: ReceivedDocument, invoice: ReceivedInvoice | null): "refresh" | "decide" | "journal" | "close" | "review" | null {
+  if (!editableReview(item) || !invoice || item.review_error) return null;
   if (!validReview(item, invoice)) return null;
   if (item.status === ReceivedStatus.Pending) return historicalReview(item.validation) ? "refresh" : "decide";
   if (item.has_vat_rounding && (!item.vat_acknowledged_by || !item.vat_acknowledged_at)) return null;
   if (item.has_calculation_warning && (!item.calculation_acknowledged_by || !item.calculation_acknowledged_at)) return null;
-  if (item.status === ReceivedStatus.Approved) return "journal";
+  if (item.status !== ReceivedStatus.Approved) return null;
+  switch (item.accounting) {
+    case ReceivedAccounting.Journal: return "journal";
+    case ReceivedAccounting.NoImpact: return "close";
+    case ReceivedAccounting.NeedsReview: return "review";
+  }
   return null;
 }
 

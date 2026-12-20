@@ -1,7 +1,8 @@
 import { invoke } from "@/shared/api/transport";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
 export { DeliveryStatus } from "./delivery";
-import type { ReceivedDecision, ReceivedDetail, ReceivedDocument, ReceivedJournal, ReceivedJournalPreview, ReceivedTarget } from "./receivedInvoice";
+import type { ReceivedDecision, ReceivedDetail, ReceivedDocument, ReceivedHistoryPage, ReceivedJournal, ReceivedJournalPreview,
+  ReceivedReview, ReceivedTarget } from "./receivedInvoice";
 
 export type XmlMappingSummary = { name: string; table_name: string; root_element: string };
 /** As `XmlImportOutcome` of xml.proto. */
@@ -90,16 +91,22 @@ export const einvoicingApi = {
     invoke<ReceivedPage>("einvoicing_list_received", { profileName, channel, beforeId }),
   receivedDetail: (target: ReceivedTarget) =>
     invoke<ReceivedDetail>("einvoicing_get_received", { target }),
-  refreshReceived: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string) =>
-    invoke<ReceivedDocument>("einvoicing_refresh_received", { target, xmlSha256, snapshotSha256 }),
-  decideReceived: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string, decision: ReceivedDecision, reason: string,
+  receivedHistory: (target: ReceivedTarget, beforeRevision = "0") =>
+    invoke<ReceivedHistoryPage>("einvoicing_list_received_history", { target, beforeRevision }),
+  refreshReceived: (target: ReceivedReview) =>
+    invoke<ReceivedDocument>("einvoicing_refresh_received", { target }),
+  withdrawReceived: (target: ReceivedReview, reason: string) =>
+    invoke<ReceivedDocument>("einvoicing_withdraw_received_decision", { target, reason }),
+  closeReceived: (target: ReceivedReview, reason: string, confirmNoImpact: boolean) =>
+    invoke<ReceivedDocument>("einvoicing_close_received_without_posting", { target, reason, confirmNoImpact }),
+  decideReceived: (target: ReceivedReview, decision: ReceivedDecision, reason: string,
     acknowledgeVatRounding: boolean, acknowledgeCalculationWarning: boolean) =>
-    invoke<ReceivedDocument>("einvoicing_decide_received", { target, xmlSha256, snapshotSha256, decision, reason,
+    invoke<ReceivedDocument>("einvoicing_decide_received", { target, decision, reason,
       acknowledgeVatRounding, acknowledgeCalculationWarning }),
-  previewReceivedJournal: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string, journal: ReceivedJournal) =>
-    invoke<ReceivedJournalPreview>("einvoicing_preview_received_journal", { target, xmlSha256, snapshotSha256, journal }),
-  createReceivedJournal: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string, journal: ReceivedJournal,
+  previewReceivedJournal: (target: ReceivedReview, journal: ReceivedJournal) =>
+    invoke<ReceivedJournalPreview>("einvoicing_preview_received_journal", { target, journal }),
+  createReceivedJournal: (target: ReceivedReview, journal: ReceivedJournal,
     acknowledgeVatRounding: boolean, acknowledgeCalculationWarning: boolean) =>
-    invoke<ReceivedDocument>("einvoicing_create_received_journal", { target, xmlSha256, snapshotSha256, journal,
+    invoke<ReceivedDocument>("einvoicing_create_received_journal", { target, journal,
       acknowledgeVatRounding, acknowledgeCalculationWarning }),
 };
