@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { AccountingRecordContext } from "@/modules/accounting/lib/accountingWorkspace";
 import { buffersApi, type BuffersSnapshot, type KeptEdits, type RecordBufferView, type RecordTab } from "@/records/buffers";
 import { sameRow, type RowKey } from "@/records/lib/rowKey";
+import { patchRecordBuffer, type RecordBufferUpdate } from "@/records/lib/recordBufferUpdate";
 import { showErrorDialog } from "@/shared/utils/errorDialog";
 import type { CarryFields, EffectiveCarryRules } from "@/tables/lib/carryMappings";
 import type { FormFilter } from "@/records/lib/state";
@@ -51,7 +52,7 @@ export type WorkspaceState = {
   forgetShownRow: (key: string) => void;
   openKeptRow: (key: string, row: RowKey) => void;
   dropKeptRows: () => void;
-  updateRecordBuffer: (key: string, update: Partial<Pick<RecordBuffer, "id" | "version" | "label" | "dirty" | "gridEditId" | "newRecord" | "saving" | "saveError" | "accountingContext" | "request">>) => void;
+  updateRecordBuffer: (key: string, update: RecordBufferUpdate) => void;
   closeRecordBuffer: (key: string) => void;
   clearRecordBuffers: () => void;
   resumeRecordBuffers: (serverId: string, username: string) => void;
@@ -329,9 +330,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       return request ? { request } : {};
     });
   },
-  updateRecordBuffer: (key, update) => set((state) => ({
-    recordBuffers: state.recordBuffers.map((buffer) => buffer.key === key ? { ...buffer, ...update } : buffer),
-  })),
+  updateRecordBuffer: (key, update) => set((state) => patchRecordBuffer(state, key, update)),
   closeRecordBuffer: (key) => {
     const profile = get().selectedProfile;
     set({ pendingExactRecord: null });
