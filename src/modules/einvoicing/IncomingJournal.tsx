@@ -11,11 +11,14 @@ import { formatTemporal, isCanonicalDate } from "@/shared/temporal/temporal";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { allocationLabels, displayMoney, initialAllocations, journalPreviewStep, journalSides, validAllocations,
-  type ReceivedAllocation, type ReceivedInvoice, type ReceivedJournal, type ReceivedJournalConversion, type ReceivedJournalPreview } from "./receivedInvoice";
+import { VatRoundingWarning } from "./VatRoundingWarning";
+import { allocationLabels, canConfirmVat, displayMoney, initialAllocations, journalPreviewStep, journalSides, sameVatDifferences, validAllocations,
+  type ReceivedAllocation, type ReceivedInvoice, type ReceivedJournal, type ReceivedJournalConversion, type ReceivedJournalPreview,
+  type ReceivedVatDifference } from "./receivedInvoice";
 
 type JournalProps = {
-  profile: string; invoice: ReceivedInvoice; busy: boolean; onCreate: (journal: ReceivedJournal) => void;
+  profile: string; invoice: ReceivedInvoice; busy: boolean; differences: ReceivedVatDifference[];
+  onCreate: (journal: ReceivedJournal, acknowledgeVatRounding: boolean) => void;
   onPreview: (journal: ReceivedJournal) => Promise<ReceivedJournalPreview>;
 };
 
@@ -28,7 +31,7 @@ export function IncomingJournal(props: JournalProps) {
   return <JournalForm {...props} sides={sides} onCancel={() => setOpen(false)} />;
 }
 
-function JournalForm({ profile, invoice, sides, busy, onPreview, onCreate, onCancel }: JournalProps & {
+function JournalForm({ profile, invoice, differences, sides, busy, onPreview, onCreate, onCancel }: JournalProps & {
   sides: NonNullable<ReturnType<typeof journalSides>>; onCancel: () => void;
 }) {
   const { total } = sides;
@@ -44,6 +47,7 @@ function JournalForm({ profile, invoice, sides, busy, onPreview, onCreate, onCan
   const [selection, setSelection] = useState<RateSelectionDraft>(() => ({ ...defaultRateSelection(), mode: "explicit" }));
   const [review, setReview] = useState<{
     journal: ReceivedJournal; amounts: string[]; conversion: ReceivedJournalConversion | null; balanced: boolean;
+    vatDifferences: ReceivedVatDifference[]; vatAcknowledged: boolean;
   } | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState("");
@@ -53,6 +57,7 @@ function JournalForm({ profile, invoice, sides, busy, onPreview, onCreate, onCan
   }
   async function prepareReview(rounding = "") {
     setPreparing(true);
+    setReview(null);
     setError("");
     try {
       const journal: ReceivedJournal = {
@@ -61,6 +66,7 @@ function JournalForm({ profile, invoice, sides, busy, onPreview, onCreate, onCan
         conversion_review_sha256: "", rounding_account: rounding,
       };
       const preview = await onPreview(journal);
+      if (!sameVatDifferences(differences, preview.vat_differences)) throw new Error(tr("inbox-changed"));
       const step = journalPreviewStep(total.currency, journal, preview);
       if (step === "select") {
         setTargetCurrency(preview.accounting_currency);
@@ -69,13 +75,15 @@ function JournalForm({ profile, invoice, sides, busy, onPreview, onCreate, onCan
       if (step === "invalid") throw new Error(tr("inbox-invalid-conversion"));
       const amounts = await allocationLabels(journal.allocations, accountingApi.moneySum);
       journal.conversion_review_sha256 = preview.conversion?.review_sha256 ?? "";
-      setReview({ journal, amounts, conversion: preview.conversion, balanced: step === "confirm" });
+      setReview({ journal, amounts, conversion: preview.conversion, balanced: step === "confirm",
+        vatDifferences: preview.vat_differences, vatAcknowledged: false });
     } catch (cause) { setError(translateError(cause)); }
     finally { setPreparing(false); }
   }
   if (preparing) return <p role="status">{tr("common-loading")}</p>;
   if (review) return <section className="grid gap-3 rounded-lg border p-3 text-sm">
     <h3 className="font-semibold">{review.journal.journal_name} · {formatTemporal(review.journal.accounting_date)}</h3>
+    <VatRoundingWarning differences={review.vatDifferences} />
     {review.conversion && <div className="grid gap-1">
       <p>{tr(selection.source === RateSource.SavedCustom ? "conversion-saved-custom" : "conversion-official")}
         {review.conversion.source_id && <> · <bdi>{review.conversion.source_id}</bdi></>}
@@ -108,19 +116,31 @@ function JournalForm({ profile, invoice, sides, busy, onPreview, onCreate, onCan
     {!review.balanced && <label className="grid gap-1">{tr("inbox-rounding-account")} ({targetCurrency}) · {tr(sides.allocation)}
       <AccountNumberInput profile={profile} value={roundingAccount} onChange={setRoundingAccount} />
     </label>}
+    {review.balanced && review.vatDifferences.length > 0 && <label className="flex items-start gap-2 font-medium">
+      <input type="checkbox" className="mt-1" checked={review.vatAcknowledged} disabled={busy}
+        onChange={event => setReview({ ...review, vatAcknowledged: event.target.checked })} />
+      {tr("inbox-vat-post")}
+    </label>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <div className="flex flex-wrap justify-end gap-2">
       <Button variant="outline" disabled={busy} onClick={() => {
         setReview(null); setRoundingAccount(""); setError("");
       }}>{tr("common-back")}</Button>
       {review.balanced
-        ? <Button className="h-auto whitespace-normal" disabled={busy} onClick={() => onCreate(review.journal)}>{tr("inbox-confirm")}</Button>
+        ? <Button className="h-auto whitespace-normal"
+          disabled={busy || !canConfirmVat(differences, review.vatDifferences, review.vatAcknowledged)}
+          onClick={() => {
+            if (busy || !canConfirmVat(differences, review.vatDifferences, review.vatAcknowledged)) return;
+            setReview({ ...review, vatAcknowledged: false });
+            onCreate(review.journal, review.vatAcknowledged);
+          }}>{tr("inbox-confirm")}</Button>
         : <Button disabled={busy || !roundingAccount.trim() || roundingAccount.trim() === supplier.trim()}
           onClick={() => prepareReview(roundingAccount.trim())}>{tr("inbox-review-journal")}</Button>}
     </div>
   </section>;
   return <section className="grid min-w-0 gap-3 rounded-lg border p-3 text-sm">
     <h3 className="font-semibold">{tr("inbox-prepare")}</h3>
+    <VatRoundingWarning differences={differences} />
     <p className="text-muted-foreground">{tr("inbox-allocate-help")}</p>
     <div className="grid gap-2 sm:grid-cols-2">
       <label className="grid gap-1">{tr("inbox-journal-name")} ({nameLength}/10)

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronRight, RefreshCw } from "lucide-react";
+import { ChevronRight, RefreshCw, TriangleAlert } from "lucide-react";
 import { canReadJournal, permissionsPermit, permitsTable } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { translate as tr, translateError } from "@/i18n";
@@ -16,7 +16,8 @@ import { useEnabledModules } from "@/workspace/useModuleConfiguration";
 import { einvoicingApi } from "./api";
 import { IncomingJournal } from "./IncomingJournal";
 import { ReceivedPreview } from "./ReceivedPreview";
-import { ReceivedDecision, ReceivedStatus, ReceivedValidation, nextStep, sameOriginal, sameReview,
+import { VatRoundingWarning } from "./VatRoundingWarning";
+import { ReceivedDecision, ReceivedStatus, ReceivedValidation, canApprove, matchesSelection, nextStep, sameOriginal, sameReview, validVatReview,
   type ReceivedDetail, type ReceivedDocument } from "./receivedInvoice";
 
 const statusLabels = {
@@ -30,8 +31,25 @@ const statusLabels = {
 
 function Status({ item }: { item: ReceivedDocument }) {
   const attention = item.status === ReceivedStatus.Blocked || item.status === ReceivedStatus.Rejected;
-  return <Badge variant={attention ? "outline" : item.status === ReceivedStatus.Pending ? "default" : "secondary"}
-    className={attention ? "text-warning-text" : ""}>{tr(statusLabels[item.status] ?? "inbox-blocked")}</Badge>;
+  return <>
+    {item.has_vat_rounding && <Badge variant="outline" className="gap-1 border-warning-text text-warning-text">
+      <TriangleAlert className="size-3" aria-hidden />{tr("inbox-vat-warning")}
+    </Badge>}
+    <Badge variant={attention ? "outline" : item.status === ReceivedStatus.Pending ? "default" : "secondary"}
+      className={attention ? "text-warning-text" : ""}>{tr(statusLabels[item.status] ?? "inbox-blocked")}</Badge>
+  </>;
+}
+
+function validationLabel(validation: ReceivedValidation) {
+  switch (validation) {
+    case ReceivedValidation.V1Passed: return "inbox-checks-passed";
+    case ReceivedValidation.V1Blocked: return "inbox-checks-blocked";
+    case ReceivedValidation.V2Passed: return "inbox-validation-passed";
+    case ReceivedValidation.V2Blocked: return "inbox-validation-blocked";
+    case ReceivedValidation.V2VatRounding: return "inbox-validation-rounding";
+    case ReceivedValidation.Damaged: return "server-receipt-damaged";
+    default: return "server-receipt-version";
+  }
 }
 
 export function ReceivedInbox({ profile, channel }: { profile: string; channel: string }) {
@@ -119,6 +137,7 @@ function ReviewDialog({ profile, selected, onChanged, onClose }: {
   const permissions = useAuth(state => state.permissions);
   const accounting = useEnabledModules(profile).includes(ACCOUNTING_MODULE);
   const [detail, setDetail] = useState<ReceivedDetail>();
+  const [acknowledged, setAcknowledged] = useState<ReceivedDocument>();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
@@ -129,6 +148,7 @@ function ReviewDialog({ profile, selected, onChanged, onClose }: {
     let current = true;
     setError("");
     setDetail(undefined);
+    setAcknowledged(undefined);
     setRejecting(false);
     setReason("");
     void einvoicingApi.receivedDetail(target).then(result => {
@@ -141,10 +161,12 @@ function ReviewDialog({ profile, selected, onChanged, onClose }: {
   }, [profile, selected, revision, onChanged]);
 
   const item = detail?.document;
-  const step = detail && item && nextStep(item, detail.invoice);
+  const verified = !!(detail?.invoice && item && matchesSelection(selected, item) && validVatReview(item, detail.invoice));
+  const step = verified && detail && item && nextStep(item, detail.invoice);
   async function change(send: () => Promise<ReceivedDocument>) {
-    if (busy || !item || !detail) return;
+    if (busy || !item || !detail || !verified) return;
     setBusy(true);
+    setAcknowledged(undefined);
     setError("");
     try {
       const updated = await send();
@@ -170,22 +192,35 @@ function ReviewDialog({ profile, selected, onChanged, onClose }: {
           : item.validation === ReceivedValidation.Damaged ? <ErrorAlert>{tr("server-receipt-damaged")}</ErrorAlert>
           : item.review_error && <ErrorAlert>{item.review_error}</ErrorAlert>}
         {!detail.invoice && !item.review_error && <FeedbackAlert tone="warning">{tr("inbox-blocked")}</FeedbackAlert>}
-        <ReceivedPreview id={item.id} xml={detail.xml} digest={item.xml_sha256} invoice={detail.invoice} />
+        {detail.invoice && !verified && <ErrorAlert>{tr("inbox-changed")}</ErrorAlert>}
+        {verified && <VatRoundingWarning differences={item.vat_differences} />}
+        <ReceivedPreview id={item.id} xml={detail.xml} digest={item.xml_sha256} invoice={verified ? detail.invoice : null}
+          differences={verified ? item.vat_differences : []} />
         <p className="break-all font-mono text-xs text-muted-foreground">XML SHA-256 · {item.xml_sha256}</p>
         {item.snapshot_sha256 && <details className="text-xs text-muted-foreground">
           <summary className="cursor-pointer">{tr("inbox-review-evidence")}</summary>
-          <p>{tr(item.validation === ReceivedValidation.V1Passed ? "inbox-checks-passed" : "inbox-checks-blocked")}</p>
+          <p>{tr(validationLabel(item.validation))}</p>
           <p className="break-all font-mono">SHA-256 · {item.snapshot_sha256}</p>
         </details>}
         {item.archive_id && <p className="text-sm">{tr("legal-archive-stored", { id: item.archive_id })}</p>}
         {item.decided_at && <p className="text-sm [overflow-wrap:anywhere]">{tr(item.status === ReceivedStatus.Rejected ? "inbox-rejected" : "inbox-approved")}
           {" · "}{item.decided_by} · {formatLocalDateTime(item.decided_at)}</p>}
+        {item.has_vat_rounding && (item.status === ReceivedStatus.Approved || item.status === ReceivedStatus.Journaled) &&
+          (item.vat_acknowledged_by && item.vat_acknowledged_at
+            ? <p className="text-sm [overflow-wrap:anywhere]">{tr("inbox-vat-acknowledged", {
+              actor: item.vat_acknowledged_by, date: formatLocalDateTime(item.vat_acknowledged_at),
+            })}</p>
+            : <ErrorAlert>{tr("inbox-changed")}</ErrorAlert>)}
         {item.rejection_reason && <FeedbackAlert tone="warning">{item.rejection_reason}</FeedbackAlert>}
         {item.journal_id && <div className="flex flex-wrap items-center gap-2 text-sm">
           {canReadJournal(permissions, profile)
             ? <Link className="font-semibold underline" to={accountingLocation(profile, "", "journal", "", false, item.journal_id)}>{tr("accounting-journal")} #{item.journal_id}</Link>
             : <span>{tr("accounting-journal")} #{item.journal_id}</span>}
-          {item.journaled_by} · {formatLocalDateTime(item.journaled_at)}
+          {verified && item.has_vat_rounding && item.status === ReceivedStatus.Journaled
+            ? <span className="[overflow-wrap:anywhere]">{tr("inbox-vat-posted", {
+              actor: item.journaled_by, date: formatLocalDateTime(item.journaled_at),
+            })}</span>
+            : <>{item.journaled_by} · {formatLocalDateTime(item.journaled_at)}</>}
         </div>}
         {step === "decide" && permitsTable(permissions, profile, "e_inbox", "update") &&
           <section className="grid gap-3 border-t pt-3 text-sm">
@@ -196,22 +231,31 @@ function ReviewDialog({ profile, selected, onChanged, onClose }: {
               <div className="flex flex-wrap justify-end gap-2">
                 <Button variant="outline" disabled={busy} onClick={() => setRejecting(false)}>{tr("common-cancel")}</Button>
                 <Button variant="destructive" disabled={busy || !reason.trim()} onClick={() =>
-                  change(() => einvoicingApi.decideReceived(target, item.xml_sha256, item.snapshot_sha256, ReceivedDecision.Reject, reason.trim()))}>{tr("inbox-reject")}</Button>
+                  change(() => einvoicingApi.decideReceived(target, item.xml_sha256, item.snapshot_sha256, ReceivedDecision.Reject, reason.trim(), false))}>{tr("inbox-reject")}</Button>
               </div>
             </> : <>
               <p>{tr("inbox-approval-help")}</p>
+              {item.has_vat_rounding && <label className="flex items-start gap-2 font-medium">
+                <input type="checkbox" className="mt-1" checked={acknowledged === item} disabled={busy}
+                  onChange={event => setAcknowledged(event.target.checked ? item : undefined)} />
+                {tr("inbox-vat-approve")}
+              </label>}
               <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="outline" disabled={busy} onClick={() => setRejecting(true)}>{tr("inbox-reject")}</Button>
-                <Button disabled={busy} onClick={() => change(() =>
-                  einvoicingApi.decideReceived(target, item.xml_sha256, item.snapshot_sha256, ReceivedDecision.Approve, ""))}>{tr("inbox-approve")}</Button>
+                <Button variant="outline" disabled={busy} onClick={() => { setAcknowledged(undefined); setRejecting(true); }}>{tr("inbox-reject")}</Button>
+                <Button disabled={busy || !canApprove(item, detail.invoice, acknowledged)} onClick={() => {
+                  if (canApprove(item, detail.invoice, acknowledged)) void change(() =>
+                    einvoicingApi.decideReceived(target, item.xml_sha256, item.snapshot_sha256, ReceivedDecision.Approve, "", item.has_vat_rounding && acknowledged === item));
+                }}>{tr("inbox-approve")}</Button>
               </div>
             </>}
           </section>}
         {step === "journal" && detail.invoice && accounting
           && permissionsPermit(permissions, `journal:${profile}`, "insert") &&
-          <IncomingJournal profile={profile} invoice={detail.invoice} busy={busy}
+          <IncomingJournal key={JSON.stringify([item.id, item.xml_sha256, item.snapshot_sha256])}
+            profile={profile} invoice={detail.invoice} busy={busy} differences={item.vat_differences}
             onPreview={journal => einvoicingApi.previewReceivedJournal(target, item.xml_sha256, item.snapshot_sha256, journal)}
-            onCreate={journal => change(() => einvoicingApi.createReceivedJournal(target, item.xml_sha256, item.snapshot_sha256, journal))} />}
+            onCreate={(journal, confirmed) => change(() =>
+              einvoicingApi.createReceivedJournal(target, item.xml_sha256, item.snapshot_sha256, journal, confirmed))} />}
       </>}
       {error && <><ErrorAlert>{error}</ErrorAlert>
         <Button className="justify-self-start" variant="outline" disabled={busy} onClick={() => setRevision(value => value + 1)}>{tr("gui-refresh")}</Button>
