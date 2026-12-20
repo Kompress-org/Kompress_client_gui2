@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { OfficialLayer } from "./local_validation/report.ts";
 import { ReceivedKind, ReceivedStatus, allocationLabels, displayMoney, initialAllocations, invoiceFields, invoicePdfText, journalSides, nextStep,
   AdjustmentKind, InvoiceRule, Severity, canApprove, canConfirmCalculations, canConfirmVat, matchesSelection,
   sameOriginal, sameReview, refreshedReview, ReceivedValidation, validReview,
@@ -32,7 +33,7 @@ const pending: ReceivedDocument = {
   document_type_id: "", process_id: "", sender_participant_id: invoice.supplier_id, receiver_participant_id: invoice.customer_id,
   xml_sha256: "a".repeat(64), xml_bytes: 1234, archive_id: null, received_at: "2026-02-02T00:00:00Z", settled: true,
   snapshot_sha256: "b".repeat(64), validation: ReceivedValidation.V3Passed,
-  review_revision: "1", accounting: ReceivedAccounting.Unspecified,
+  review_revision: "1", accounting: ReceivedAccounting.Unspecified, official_validation: null,
   has_vat_rounding: false, vat_differences: [], vat_acknowledged_by: "", vat_acknowledged_at: "",
   has_calculation_warning: false, discrepancies: [], calculation_acknowledged_by: "", calculation_acknowledged_at: "",
   refreshed_by: "", refreshed_at: "",
@@ -52,6 +53,22 @@ const comparison = {
 const warned: ReceivedDocument = {
   ...pending, validation: ReceivedValidation.V3Warnings, has_vat_rounding: true, vat_differences: [comparison],
 };
+
+test("local XML advice stays outside inbox review identity, decisions and accounting", () => {
+  const official_validation = { version: "3.1.0", issues: [{ layer: OfficialLayer.En16931,
+    severity: Severity.Error, rule_id: "BR-CL-23", location: "/Invoice", message: "Invalid unit code" }] };
+  const detail = { ...pending, official_validation };
+  assert.ok(matchesSelection(pending, detail) && sameReview(detail, pending));
+  assert.ok(canApprove(detail, invoice));
+  assert.ok(!canApprove({ ...warned, official_validation }, supplierInvoice));
+  const approved = { ...pending, review_revision: "2", status: ReceivedStatus.Approved,
+    accounting: ReceivedAccounting.Journal, decided_by: "user", decided_at: "2026-03-20T14:00:00Z" };
+  assert.ok(changedReview(detail, approved, ReceivedStatus.Approved));
+  assert.equal(nextStep({ ...approved, official_validation }, invoice), "journal");
+  assert.ok(canWithdraw({ ...approved, official_validation }, invoice));
+  assert.ok(canRecheck({ ...detail, status: ReceivedStatus.Blocked, validation: ReceivedValidation.V3Blocked }, null));
+  assert.ok(!sameReview(detail, { ...pending, snapshot_sha256: "c".repeat(64) }));
+});
 
 test("pending V1 and V2 require fresh price evidence but approved historical invoices still reach accounting", () => {
   const oldInvoice = { ...invoice, adjustments: [], lines: [{ ...invoice.lines[0], unit_price: null, base_quantity: "", vat_category: "" }] };
@@ -504,17 +521,24 @@ test("generated PDF text uses the same fields as the review and keeps untrusted 
   assert.ok(unwrapped.includes("A".repeat(165)));
 });
 
-test("all four inbox locales cover the evidence, review and journal labels", () => {
+test("all four inbox locales cover local XML advice, provider feedback and review controls", () => {
   const keys = new Set(invoiceFields(invoice, date => date).totals.map(([key]) => key));
   for (const name of ["ReceivedInbox.tsx", "IncomingJournal.tsx", "ReceivedPreview.tsx", "VatRoundingWarning.tsx",
-    "CalculationDifferences.tsx", "EinvoicingPage.tsx", "receivedInvoice.ts"]) {
+    "CalculationDifferences.tsx", "EinvoicingPage.tsx", "CheckFindings.tsx", "receivedInvoice.ts",
+    "local_validation/OfficialReport.tsx", "../../documents/components/InvoiceXmlDialog.tsx", "../../documents/lib/invoiceXml.ts"]) {
     const source = readFileSync(new URL(name, import.meta.url), "utf8");
-    for (const match of source.matchAll(/"(inbox-[a-z-]+)"/g)) keys.add(match[1]);
+    for (const match of source.matchAll(/"((?:inbox-|einvoicing-official-)[a-z-]+|einvoicing-provider-(?:check|omitted)|documents-xml-(?:send-result|delivery-details))"/g)) keys.add(match[1]);
   }
   for (const language of ["en", "sk", "cs", "hu"]) {
-    const messages = readFileSync(new URL(`../../i18n/locales/${language}/main.ftl`, import.meta.url), "utf8");
-    const labels = [...messages.matchAll(/^(inbox-[a-z-]+) = .+$/gm)].map(match => match[1]);
+    const messages = readFileSync(new URL(`../../i18n/locales/${language}/main.ftl`, import.meta.url), "utf8")
+      + "\n" + readFileSync(new URL(`./local_validation/locales/${language}.ftl`, import.meta.url), "utf8");
+    const labels = [...messages.matchAll(/^([a-z-]+) = .+$/gm)].map(match => match[1]);
     for (const key of keys) assert.equal(labels.filter(label => label === key).length, 1, `${language}: ${key}`);
+    assert.match(messages, /^einvoicing-provider-omitted = .*\{ \$count /m);
+    if (language === "en") {
+      assert.match(messages, /^documents-xml-delivery-details = Delivery details$/m);
+      assert.match(messages, /^documents-xml-send-result = Invoice issued · Delivery details$/m);
+    }
     assert.ok(messages.includes("inbox-review-evidence = "));
     assert.ok(messages.includes("inbox-checks-passed = "));
     assert.ok(messages.includes("inbox-checks-blocked = "));

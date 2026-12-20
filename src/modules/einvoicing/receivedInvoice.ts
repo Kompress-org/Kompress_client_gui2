@@ -1,5 +1,8 @@
 import type { Money } from "../../shared/utils/money.ts";
 import type { CurrencyConversionOptions } from "../exchange_rates/currencyConversion.ts";
+import type { OfficialValidation } from "./local_validation/report.ts";
+import { Severity } from "./validation.ts";
+export { Severity } from "./validation.ts";
 
 export const ReceivedStatus = {
   Unspecified: 0, Pending: 1, Approved: 2, Rejected: 3, Journaled: 4, Blocked: 5, ClosedWithoutPosting: 6,
@@ -21,8 +24,6 @@ export const ReceivedDecision = { Approve: 1, Reject: 2 } as const;
 export type ReceivedDecision = typeof ReceivedDecision[keyof typeof ReceivedDecision];
 export const ReceivedKind = { Invoice: 1, CreditNote: 2 } as const;
 export type ReceivedKind = typeof ReceivedKind[keyof typeof ReceivedKind];
-export const Severity = { Error: 1, Warning: 2 } as const;
-export type Severity = typeof Severity[keyof typeof Severity];
 export const AdjustmentKind = { Allowance: 1, Charge: 2 } as const;
 export type AdjustmentKind = typeof AdjustmentKind[keyof typeof AdjustmentKind];
 export const InvoiceRule = {
@@ -60,6 +61,7 @@ export type ReceivedDocument = {
   id: string; channel: string; provider_document_id: string; document_id: string; document_type_id: string; process_id: string;
   sender_participant_id: string; receiver_participant_id: string; xml_sha256: string; xml_bytes: number;
   snapshot_sha256: string; validation: ReceivedValidation; review_revision: string; accounting: ReceivedAccounting;
+  official_validation: OfficialValidation | null;
   has_vat_rounding: boolean; vat_differences: ReceivedVatDifference[];
   vat_acknowledged_by: string; vat_acknowledged_at: string;
   has_calculation_warning: boolean; discrepancies: ReceivedDiscrepancy[];

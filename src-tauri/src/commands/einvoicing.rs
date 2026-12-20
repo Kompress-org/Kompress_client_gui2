@@ -1,5 +1,7 @@
 //! Electronic invoices: formats, channels, checks, deliveries and received
 //! documents.
+pub mod local_validation;
+
 use common::proto::kompress::einvoicing::{self as api, einvoicing_client::EinvoicingClient};
 use tauri::State;
 

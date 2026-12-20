@@ -5,7 +5,10 @@ import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocol
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { canManage, STRUCT_PROFILE, type Permission } from "@/auth/authz";
+import { canManage, STRUCT_PROFILE, STRUCT_VALIDATION, type Permission } from "@/auth/authz";
+import { useConnection } from "@/connection_management/store";
+import { currentGeneration } from "@/connection_management/context";
+import { LocalValidatorSettingsPanel } from "@/modules/einvoicing/local_validation/SettingsPanel";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { ModuleSettings } from "@/modules/shared/ModuleSettings";
 import { TabsContent } from "@/shared/ui/tabs";
@@ -77,7 +80,7 @@ function linkedTargets(links: TableLink[]): string[] {
   return Array.from(new Set(links.map((link) => link.table)));
 }
 type TableStats = { scripts: number; columns: number };
-type AdminTab = "general" | "modules";
+type AdminTab = "general" | "modules" | "invoice-validation";
 type ColumnView = { name: string; dataType: string; linkedValue: { table: string; column: string; link: string } | null; nullable: boolean; primaryKey: boolean; quantityLedger: boolean; system: boolean };
 
 function TableCounts({ session, table, stats, countError }: { session: WorkspaceSession | null; table: TableView; stats?: TableStats; countError?: string }) {
@@ -125,9 +128,12 @@ function columnTypeLabel(column: ColumnView): string {
 export default function AdminPage() {
   const nav = useNavigate();
   const location = useLocation();
-  const [tab, setTab] = useState<AdminTab>(location.state?.tab === "modules" ? "modules" : "general");
+  const [tab, setTab] = useState<AdminTab>(location.state?.tab === "invoice-validation" ? "invoice-validation"
+    : location.state?.tab === "modules" ? "modules" : "general");
   const [searchParams] = useSearchParams();
   const auth = useAuth();
+  const endpoint = useConnection(state => state.endpoint);
+  const manageValidation = auth.authenticated && canManage(auth.permissions, STRUCT_VALIDATION);
   const ws = useWorkspace();
   const [createOpen, setCreateOpen] = useState(false);
   const [profileName, setProfileName] = useState("");
@@ -437,9 +443,9 @@ export default function AdminPage() {
   return (
     <div className="flex flex-col">
       <SectionSwitcher
-        value={tab}
+        value={tab === "invoice-validation" && !manageValidation ? "general" : tab}
         onSwitch={async (value) => {
-          if (tab === "modules" && !await confirmDiscardUnsavedChanges()) return;
+          if (tab !== "general" && !await confirmDiscardUnsavedChanges()) return;
           setTab(value);
         }}
         label={tr("nav-admin")}
@@ -447,10 +453,14 @@ export default function AdminPage() {
         sections={[
           { value: "general", label: tr("settings-general") },
           { value: "modules", label: tr("modules-defaults-title"), hidden: !canManage(auth.permissions, STRUCT_PROFILE) },
+          { value: "invoice-validation", label: tr("validator-title"), hidden: !manageValidation },
         ]}
       >
         {canManage(auth.permissions, STRUCT_PROFILE) && <TabsContent value="modules" className="min-h-0 overflow-y-auto">
           <ModuleSettings scope={{ kind: "defaults" }} />
+        </TabsContent>}
+        {manageValidation && <TabsContent value="invoice-validation" className="min-h-0 overflow-y-auto">
+          <LocalValidatorSettingsPanel key={JSON.stringify([endpoint, auth.serverId, auth.userId, auth.role, currentGeneration()])} />
         </TabsContent>}
         <TabsContent value="general" className="@container flex min-h-0 flex-col gap-3">
       {error && (

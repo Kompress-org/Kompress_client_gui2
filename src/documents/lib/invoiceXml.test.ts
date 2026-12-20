@@ -1,10 +1,68 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { invoiceAvailability, invoiceTarget, issueReviewedInvoice } from "./invoiceXml.ts";
+import { invoiceAvailability, invoiceDeliveryDetails, invoiceTarget, issueReviewedInvoice } from "./invoiceXml.ts";
+import { OfficialLayer } from "../../modules/einvoicing/local_validation/report.ts";
+import { Severity } from "../../modules/einvoicing/validation.ts";
 
 const target = invoiceTarget("A", "9007199254740993", 7, "Peppol");
-const check = { xml: "<Invoice/>", issues: [], due_date: "", can_send: true, already_sent: false, review_sha256: "ab".repeat(32) };
+const check = { xml: "<Invoice/>", issues: [], due_date: "", can_send: true, already_sent: false, review_sha256: "ab".repeat(32),
+  official_validation: null, issued_official_validation: null, requires_provider_validation: true, provider_findings_omitted: 0 };
 const preview = { target, check };
+
+test("provider validation hint follows the checked channel for sendable drafts and issued XML", () => {
+  for (const issued of [false, true]) {
+    const checked = issued ? { ...check, review_sha256: "" } : check;
+    assert.equal(invoiceAvailability(checked, issued).showProviderCheck, true);
+    assert.equal(invoiceAvailability(checked, issued, false).showProviderCheck, false);
+    for (const change of [{ requires_provider_validation: false }, { already_sent: true }, { can_send: false }]) {
+      assert.equal(invoiceAvailability({ ...checked, ...change }, issued).showProviderCheck, false);
+    }
+  }
+});
+
+test("delivery details label each send action and keep findings without XML or reports", () => {
+  const warning = { severity: Severity.Warning, path: "SAPI /Invoice", message: "Missing reference" };
+  const complete = { issues: [warning], provider_findings_omitted: 0 };
+  const limited = { issues: Array(100).fill(warning), provider_findings_omitted: 7 };
+  const response = { ...check, issued_official_validation: { version: "3.0.22", issues: [] } };
+  for (const issued of [false, true]) {
+    const title = issued ? "documents-xml-delivery-details" : "documents-xml-send-result";
+    assert.deepEqual(invoiceDeliveryDetails(issued, { ...response, ...complete }, null),
+      { title, error: null, findings: complete });
+    assert.deepEqual(invoiceDeliveryDetails(issued, { ...response, ...limited }, "blocked"),
+      { title, error: "blocked", findings: limited });
+    assert.equal(invoiceDeliveryDetails(issued, check, null), null);
+  }
+  assert.equal(invoiceDeliveryDetails(true, null, "pending"), null);
+  assert.deepEqual(invoiceDeliveryDetails(false, null, "pending"),
+    { title: "documents-xml-send-result", error: "pending", findings: null });
+});
+
+test("local XML advice is optional even when the previous and current reports disagree", async () => {
+  const saved = { version: "3.0.22", issues: [] };
+  const issue = { layer: OfficialLayer.Peppol, severity: Severity.Warning, rule_id: "SK-R-004",
+    location: "/Invoice/AccountingSupplierParty", message: "Missing postal code" };
+  const warning = { version: "3.1.0", issues: [issue] };
+  const fatal = { version: "3.1.0", issues: [{ ...issue, severity: Severity.Error }] };
+  assert.ok(invoiceAvailability({ ...check, official_validation: warning }, false).canIssue);
+  const issued = { ...check, issued_official_validation: saved };
+  assert.ok(invoiceAvailability({ ...issued, official_validation: warning }, true).canSend);
+  assert.ok(invoiceAvailability(issued, true).canSend);
+  for (const official_validation of [null, fatal, { ...warning, version: "" }, { ...warning, issues: [{ ...issue, rule_id: "" }] }]) {
+    assert.ok(invoiceAvailability({ ...issued, issued_official_validation: fatal, official_validation }, true).canSend);
+    const response = { check: { ...check, can_send: false,
+      issues: [{ severity: Severity.Error, path: "SAPI SK-04 /Invoice", message: "Missing VAT ID" }] },
+      delivery: null, archive_id: null };
+    const result = await issueReviewedInvoice(target, { target, check: { ...check, official_validation } },
+      async () => {}, async () => response);
+    assert.deepEqual(result, { kind: "submitted", response });
+    assert.equal(invoiceAvailability(response.check, true).canSend, false);
+  }
+  const mandatoryError = { ...check, official_validation: saved,
+    issues: [{ severity: Severity.Error, path: "/Invoice", message: "Total mismatch" }] };
+  assert.equal(invoiceAvailability(mandatoryError, false).canIssue, false);
+  assert.equal(invoiceAvailability(mandatoryError, true).canSend, false);
+});
 
 test("reviews cannot follow the user to another profile, invoice, revision or channel", async () => {
   for (const other of [
@@ -28,11 +86,11 @@ test("missing validation, failed checks and possible duplicate delivery block is
 
 test("valid XML can be issued for download while sending is unavailable", () => {
   const unavailable = { ...check, can_send: false };
-  assert.deepEqual(invoiceAvailability(unavailable, false), { canIssue: true, canSend: false, localOnly: true });
+  assert.deepEqual(invoiceAvailability(unavailable, false), { canIssue: true, canSend: false, showProviderCheck: false, localOnly: true });
   assert.deepEqual(invoiceAvailability({ ...unavailable, review_sha256: "" }, false),
-    { canIssue: false, canSend: false, localOnly: false });
+    { canIssue: false, canSend: false, showProviderCheck: false, localOnly: false });
   assert.deepEqual(invoiceAvailability({ ...check, review_sha256: "" }, true),
-    { canIssue: false, canSend: true, localOnly: false });
+    { canIssue: false, canSend: true, showProviderCheck: true, localOnly: false });
   assert.equal(invoiceAvailability({ ...check, already_sent: true }, true).canSend, false);
 });
 

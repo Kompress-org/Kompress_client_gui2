@@ -6,7 +6,7 @@ import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { einvoicingApi } from "@/modules/einvoicing/api";
 import { workspaceApi } from "@/workspace/api";
 import { useAuth } from "@/auth/store";
-import { permitsTable } from "@/auth/authz";
+import { canManage, permitsTable, STRUCT_VALIDATION } from "@/auth/authz";
 import { useConnection } from "@/connection_management/store";
 import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
@@ -14,14 +14,17 @@ import { invalidateModuleConfiguration, useModuleConfiguration } from "@/workspa
 import { moduleScope } from "@/modules/shared/modules";
 import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
-import { PageLayout } from "@/shared/layout/PageLayout";
+import { PageHeaderRow, PageLayout } from "@/shared/layout/PageLayout";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
-import { DeliveryStatus, Protocol, protocolCredentials, Severity, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
+import { DeliveryStatus, Protocol, protocolCredentials, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
+import { CheckFindings } from "./CheckFindings";
 import { ReceivedInbox } from "./ReceivedInbox";
+import { OfficialReport } from "./local_validation/OfficialReport";
+import { hasFindings, permitsXml } from "./validation";
 import { archivePending, statusLabel } from "./delivery";
 import { DeliveryRecovery } from "./DeliveryRecovery";
 
@@ -68,6 +71,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
   async function load() {
     const [presets, formats, mappings, channels, providers] = await Promise.all([einvoicingApi.einvoicingPresets(), einvoicingApi.einvoicingFormats(), einvoicingApi.xmlMappings(profile), einvoicingApi.einvoicingChannels(profile), einvoicingApi.einvoicingProviders()]);
     if (!alive.current) return;
+    setCheck(null);
     setPresets(presets); setFormats(formats); setMappings(mappings); setChannels(channels); setProviders(providers);
     setChannel(current => channels.some(item => item.name === current) ? current : channels[0]?.name ?? "");
   }
@@ -149,7 +153,12 @@ function EinvoicingScope({ profile }: { profile: string }) {
   }
 
   return <PageLayout>
-    <PageHeader title={tr("einvoicing-title")} hint="einvoicing-description" />
+    <PageHeaderRow>
+      <PageHeader title={tr("einvoicing-title")} hint="einvoicing-description" />
+      {canManage(permissions, STRUCT_VALIDATION) && <Button asChild size="sm" variant="outline">
+        <Link to="/admin" state={{ tab: "invoice-validation" }}>{tr("validator-title")}</Link>
+      </Button>}
+    </PageHeaderRow>
     {profile && <ModuleNotice state={modules} module="einvoicing" />}
     {!profile && <p>{tr("modules-choose-profile")}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
@@ -202,21 +211,22 @@ function EinvoicingScope({ profile }: { profile: string }) {
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1 text-sm">{tr("einvoicing-channel")}<select className={selectStyle} value={channel} disabled={busy} onChange={e => { setChannel(e.target.value); setCheck(null); }}>
             {channels.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>
-          <label className="grid gap-1 text-sm">{tr("einvoicing-record")}<Input inputMode="numeric" value={recordId} onChange={e => { setRecordId(e.target.value); setCheck(null); }} /></label>
+          <label className="grid gap-1 text-sm">{tr("einvoicing-record")}<Input inputMode="numeric" value={recordId} disabled={busy} onChange={e => { setRecordId(e.target.value); setCheck(null); }} /></label>
           <Button variant="outline" disabled={busy || !channel} onClick={() => run(checkDocument)}>{tr("einvoicing-check")}</Button>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={resend} onChange={e => setResend(e.target.checked)} />{tr("einvoicing-resend")}</label>
           <label className="flex items-center gap-2 text-sm" title={archiveEnabled ? "" : tr("legal-archive-disabled")}>
             <input type="checkbox" disabled={!archiveEnabled} checked={archive && archiveEnabled} onChange={e => setArchive(e.target.checked)} />{tr("einvoicing-archive")}</label>
-          <Button disabled={busy || !channel || (!!check && !check.can_send)} onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
+          <Button disabled={busy || !channel || (!!check && (!check.can_send || !permitsXml(check)))}
+            onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
         </div>
+        {(check ? check.requires_provider_validation : receives) && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
         {check && <div className="grid gap-2 max-sm:grid-cols-1">
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
-          {check.issues.map((issue, index) => <FeedbackAlert key={index} tone={issue.severity === Severity.Error ? "error" : "warning"}>
-            <bdi className="font-mono text-xs">{issue.path}</bdi>
-            <span>{translateError(issue.message)}</span>
-          </FeedbackAlert>)}
-          {check.issues.length === 0 && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
+          <CheckFindings check={check} />
+          {check.official_validation
+            ? <OfficialReport report={check.official_validation} context="current" />
+            : !hasFindings(check) && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
           <pre className="max-h-80 overflow-auto rounded-md border bg-muted p-2 text-xs">{check.xml}</pre>
         </div>}
         {mappings.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">{tr("einvoicing-export-xml")}

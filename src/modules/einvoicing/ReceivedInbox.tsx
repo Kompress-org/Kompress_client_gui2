@@ -18,6 +18,7 @@ import { IncomingJournal } from "./IncomingJournal";
 import { ReceivedPreview } from "./ReceivedPreview";
 import { VatRoundingWarning } from "./VatRoundingWarning";
 import { CalculationDifferences } from "./CalculationDifferences";
+import { OfficialReport } from "./local_validation/OfficialReport";
 import { ReceivedDecision, ReceivedHistoryKind, ReceivedStatus, ReceivedValidation, canApprove, canRecheck, canWithdraw,
   changedReview, historicalReview, matchesHistory, matchesSelection, nextStep, refreshedReview, reviewTarget, sameOriginal, validReview, validReviewReason,
   type ReceivedDetail, type ReceivedDocument, type ReceivedHistoryEvent, type ReceivedTarget } from "./receivedInvoice";
@@ -229,6 +230,7 @@ function ReviewDialog({ profile, selected, onChanged, onRefreshed, onClose }: {
           <Button className="justify-self-start" variant="outline" disabled={busy}
             onClick={() => setReload(value => value + 1)}>{tr("gui-refresh")}</Button>
         </>}
+        {matches && item.official_validation && <OfficialReport report={item.official_validation} context="received" />}
         {verified && <CalculationDifferences discrepancies={item.discrepancies} />}
         {verified && <VatRoundingWarning differences={item.vat_differences} />}
         <ReceivedPreview id={item.id} xml={detail.xml} digest={item.xml_sha256} invoice={verified ? detail.invoice : null}

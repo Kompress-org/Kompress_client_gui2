@@ -9,6 +9,10 @@ import messagesSk from "./locales/sk/messages.ftl?raw";
 import messagesCs from "./locales/cs/messages.ftl?raw";
 import messagesHu from "./locales/hu/messages.ftl?raw";
 
+import localValidationEn from "../modules/einvoicing/local_validation/locales/en.ftl?raw";
+import localValidationSk from "../modules/einvoicing/local_validation/locales/sk.ftl?raw";
+import localValidationCs from "../modules/einvoicing/local_validation/locales/cs.ftl?raw";
+import localValidationHu from "../modules/einvoicing/local_validation/locales/hu.ftl?raw";
 import salesEn from "../modules/sales/locales/en.ftl?raw";
 import salesSk from "../modules/sales/locales/sk.ftl?raw";
 import salesCs from "../modules/sales/locales/cs.ftl?raw";
@@ -29,8 +33,13 @@ import appMessagesHu from "../../../kompress-app/locales/hu/messages.ftl?raw";
 export type Language = "en" | "sk" | "cs" | "hu";
 export type TranslationArgs = Record<string, FluentVariable>;
 
-const sources: Record<Language, string> = { en: enSource + "\n" + salesEn + "\n" + serverEn + "\n" + messagesEn + "\n" + hintsEn + "\n" + appMessagesEn, sk: skSource + "\n" + salesSk + "\n" + serverSk + "\n" + messagesSk + "\n" + hintsSk + "\n" + appMessagesSk, cs: csSource + "\n" + salesCs + "\n" + serverCs + "\n" + messagesCs + "\n" + hintsCs + "\n" + appMessagesCs, hu: huSource + "\n" + salesHu + "\n" + serverHu + "\n" + messagesHu + "\n" + hintsHu + "\n" + appMessagesHu };
-const serverMessageKeys = new Map(new FluentResource(enSource + "\n" + messagesEn + "\n" + serverEn + "\n" + appMessagesEn).body.flatMap((message) =>
+const sources: Record<Language, string> = {
+  en: enSource + "\n" + localValidationEn + "\n" + salesEn + "\n" + serverEn + "\n" + messagesEn + "\n" + hintsEn + "\n" + appMessagesEn,
+  sk: skSource + "\n" + localValidationSk + "\n" + salesSk + "\n" + serverSk + "\n" + messagesSk + "\n" + hintsSk + "\n" + appMessagesSk,
+  cs: csSource + "\n" + localValidationCs + "\n" + salesCs + "\n" + serverCs + "\n" + messagesCs + "\n" + hintsCs + "\n" + appMessagesCs,
+  hu: huSource + "\n" + localValidationHu + "\n" + salesHu + "\n" + serverHu + "\n" + messagesHu + "\n" + hintsHu + "\n" + appMessagesHu,
+};
+const serverMessageKeys = new Map(new FluentResource(enSource + "\n" + localValidationEn + "\n" + messagesEn + "\n" + serverEn + "\n" + appMessagesEn).body.flatMap((message) =>
   typeof message.value === "string" ? [[message.value, message.id] as const] : []));
 const serverMessagePatterns = new FluentResource(serverEn + "\n" + messagesEn + "\n" + appMessagesEn).body.flatMap((message) => {
   if (!Array.isArray(message.value)) return [];

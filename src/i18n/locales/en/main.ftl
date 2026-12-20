@@ -4952,7 +4952,12 @@ einvoicing-archive = Keep in legal archive
 einvoicing-send = Send
 einvoicing-due = Send by { $date }
 einvoicing-already-sent = Check the delivery history before sending again. Uncertain submissions require provider confirmation.
-einvoicing-no-issues = No issues found.
+einvoicing-no-issues = The built-in checks found no issues.
+einvoicing-provider-check = When you select Send, your digital postman validates the XML before delivery.
+einvoicing-provider-omitted = { $count ->
+    [one] This list omits { $count } finding from your digital postman.
+   *[other] This list omits { $count } findings from your digital postman.
+}
 einvoicing-export-xml = XML export uses the current record data. For the issued copy, open Documents → Invoice XML.
 einvoicing-deliveries = Deliveries
 einvoicing-no-deliveries = Nothing sent yet.
@@ -5452,6 +5457,8 @@ documents-xml-no-channel = Set up a channel in E-invoicing to issue an invoice w
 documents-xml-local-only = XML is available for download only right now. To send from Kompress, configure the endpoint before issuing. You can update credentials later.
 documents-xml-choose = Select a channel
 documents-xml-issue = Issue with XML
+documents-xml-send-result = Invoice issued · Delivery details
+documents-xml-delivery-details = Delivery details
 documents-xml-issue-send = Issue and send
 documents-xml-duplicate = A delivery already exists or is awaiting confirmation. Check its status in E-invoicing.
 documents-xml-issued-unsent = The invoice was issued. Delivery is unconfirmed. Check its status before sending again.
