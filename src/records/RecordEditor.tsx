@@ -12,14 +12,13 @@ import { ModeChanges } from "@/records/components/LedgerChanges";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/shared/keybindings/keybindings";
 import { useFieldModes, type FieldModesScreen } from "@/records/lib/fieldModes";
-import { allowedFieldValues } from "@/records/lib/fieldChoices";
+import { createFieldPresenter } from "@/records/lib/fieldPresentation";
 import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
-import { catalogReferenceChoices } from "@/modules/pricing/lib/catalogReferences";
 import { isCompanyTable, COMPANY_DIRECTORY_TABLE, hasCompanyDraft, type CompanySelection } from "@/records/lib/companies";
 import { PageLayout } from "@/shared/layout/PageLayout";
-import { getDateOrder, subscribeDateOrder, formatFieldValue, formatTemporal, temporalInputType } from "@/shared/temporal/temporal";
-import { translate as tr, translateError, translateAccountingDescription } from "@/i18n";
+import { getDateOrder, subscribeDateOrder, formatTemporal, temporalInputType } from "@/shared/temporal/temporal";
+import { translate as tr, translateError, translateAccountingDescription, useTranslation } from "@/i18n";
 import { lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -41,7 +40,7 @@ import { Files, FileText, Plus, Search } from "lucide-react";
 import "@/records/styles/mobile-record.css";
 import { toast } from "sonner";
 
-import { diagnosticsFor, semanticKindFor, dataFactsFor, rustChecksVersion, storeDateHint, subscribeRustChecks } from "@/records/lib/semantics";
+import { diagnosticsFor, semanticKindFor, rustChecksVersion, storeDateHint, subscribeRustChecks } from "@/records/lib/semantics";
 import { ensureRustChecks } from "@/records/lib/fieldChecks";
 import { hiddenPhoneExtension } from "@/records/lib/phoneExtension";
 import {
@@ -67,7 +66,7 @@ import { useComputedScripts } from "@/records/lib/useComputedScripts";
 import { SCRIPT_RECOMPUTE_DELAY } from "@/records/lib/computedScripts";
 import { carryFieldsFor, carrySourceValues } from "@/tables/lib/carryMappings";
 import { rememberCarryForm } from "@/tables/lib/carryForm";
-import { validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/records/lib/validation";
+import { validateFormBeforeSave, type FieldValidation } from "@/records/lib/validation";
 import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, type ExactRecordTarget, type RecordVersion } from "@/records/lib/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave } from "@/records/lib/conflict";
 import { adjacentEditableField, firstEditableField } from "@/records/lib/keyboard";
@@ -83,7 +82,7 @@ import { hasInteractionRules, type TableInteractionRule } from "@/interactions/t
 import type { MoneyCurrency } from "@/records/lib/interactionColumns";
 import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
-import { conversionInputLocked, clearRateModeInputs, rateModeLabel, rateModeValues } from "@/modules/exchange_rates/currencyConversion";
+import { conversionInputLocked, clearRateModeInputs } from "@/modules/exchange_rates/currencyConversion";
 import type { CurrencySource } from "@/records/lib/moneyLayout";
 import { recordMutationGuard } from "@/records/lib/recordArchivePolicy";
 import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordLookupsSuspended, recordResolvedLinks, type HydratedLinkResult } from "@/records/lib/linkVersions";
@@ -1274,65 +1273,32 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     return !!form && hiddenPhoneExtension(form.fields, form.values, index, index, semanticKindFor);
   }
 
+  const { language } = useTranslation();
+  const pricingTables = pricingCatalog.tables.length ? pricingCatalog.tables : undefined;
+  const accountingDateColumn = accountingTable?.accountingDateColumn;
+  const presentField = useMemo(() => createFieldPresenter({
+    fieldValidations, timezone: auth.timezone, phoneCountry: auth.phoneCountry,
+    accountingPeriod, accountingDateColumn, pricingTables, currencyCodes,
+  }), [fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingDateColumn,
+    pricingTables, currencyCodes, language, dateOrder, rustCheckRevision]);
+
   const fieldViews: FieldView[] = useMemo(() => {
     if (!form) return [];
     const computedSet = new Set(tableScripts.filter((s) => s.clientEvaluable && isStrictScript(s)).map((s) => s.targetColumn));
     return form.fields.map((def, idx) => {
       const value = def.fixedCurrency ?? form.values[idx] ?? "";
-      // Validation-driven diagnostic takes precedence over semantic diagnostics
-      const validation = fieldValidations[idx];
-      let diagnostic = "";
-      let diagnosticLevel: "error" | "warning" | "" = "";
-      if (validation) {
-        const err = validateFieldValue({ dataKey: def.dataKey, dataType: def.dataType }, value, validation);
-        if (err) {
-          diagnostic = err;
-          diagnosticLevel = "error";
-        } else {
-          const warn = getValidationWarning({ dataKey: def.dataKey, dataType: def.dataType }, value, validation);
-          if (warn) {
-            diagnostic = warn;
-            diagnosticLevel = "warning";
-          }
-        }
-      }
-      if (accountingPeriod && def.dataKey === accountingTable?.accountingDateColumn && postingDateIssue(value, accountingPeriod)) {
-        diagnostic = tr("accounting-posting-date-required", { start: formatTemporal(accountingPeriod.period_start), end: formatTemporal(accountingPeriod.period_end) });
-        diagnosticLevel = "error";
-      }
-      const kind = semanticKindFor(def.dataType);
-      const diags = !diagnostic ? diagnosticsFor(kind, value) : [];
-      const primary = diags[0];
-      if (!diagnostic && primary) {
-        diagnostic = primary.message;
-        diagnosticLevel = primary.level as any;
-      }
-      const semanticFacts = dataFactsFor(kind, value, { timezone: auth.timezone, phoneCountry: auth.phoneCountry });
-      const facts = diagnostic ? semanticFacts.filter(([label]) => label === tr("ui-corrected-value")) : semanticFacts;
+      // Overrides, baselines and locks can change even when this field's text stays the same.
       const modified = !def.fixedCurrency && (!!form.companyQueries?.[def.dataKey]
         || overrideModeChanged(form.valueOverrides?.[def.dataKey])
         || !isDerivedFieldValue(form, idx) && value !== (form.baselineValues[idx] ?? ""));
-      const isBoolean = def.dataType.toLowerCase().includes("bool");
-      return {
-        index: idx,
-        def,
-        value,
-        displayValue: def.dataType === "exchange_rate_mode" && value ? rateModeLabel(value) : def.catalogReference && value
-          ? catalogReferenceChoices(pricingCatalog.tables, def.catalogReference).find((choice) => choice.value === value)?.label ?? tr("pricing-selection-unavailable")
-          : formatFieldValue(value, def.dataType) || "—",
-        diagnostic,
-        diagnosticLevel,
-        facts,
+      return presentField(def, idx, value, form.linkDisplayMap[idx], {
         modified,
-        isBoolean,
-        linkDisplay: form.linkDisplayMap[idx] === undefined ? undefined : form.linkDisplayMap[idx].split(" · ").map((part, index) => formatFieldValue(part, def.linkDisplayTypes?.[index] ?? "text")).join(" · "),
         filterLocked: isFilterLockedField(form, idx) || isSuspendedLookupLink(form, idx)
           || conversionInputLocked(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? ""),
         isComputedScript: computedSet.has(def.dataKey),
-        choices: def.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validation) ?? (def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
-      };
+      });
     });
-  }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder, pricingCatalog.tables, currencyCodes, rustCheckRevision]);
+  }, [form, tableScripts, presentField]);
 
   // A row's currency follows the source its link field points at.
   const currencySourceKey = form ? currencySources.map((source) => form.values[form.fields.findIndex((field) => field.dataKey === source.link)] ?? "").join("\u0000") : "";
@@ -1855,7 +1821,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     return () => window.removeEventListener("keydown", handler);
     // The state dependencies refresh the handler with the current save/load closures.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing, fieldEditing, busy, dirty, active, fieldViews, isActive]);
+  }, [editing, fieldEditing, busy, dirty, active, fieldViews, isActive, viewingSavedVersion, recordAccess.canUpdate, recordAccess.canInsert]);
 
   // A `[date_words]` today word in a date field: Rust turns it into today when the user's timezone is known, otherwise says why not.
   function fillTodayWord(dataKey: string, text: string) {
