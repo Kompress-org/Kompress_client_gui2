@@ -6,6 +6,7 @@ import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { einvoicingApi } from "@/modules/einvoicing/api";
 import { workspaceApi } from "@/workspace/api";
 import { useAuth } from "@/auth/store";
+import { permitsTable } from "@/auth/authz";
 import { useConnection } from "@/connection_management/store";
 import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
@@ -21,6 +22,8 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { DeliveryStatus, Protocol, protocolCredentials, Severity, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
 import { ReceivedInbox } from "./ReceivedInbox";
+import { archivePending, statusLabel } from "./delivery";
+import { DeliveryRecovery } from "./DeliveryRecovery";
 
 const selectStyle = "h-9 rounded-md border border-input bg-background px-2 max-sm:w-full max-sm:min-w-0";
 const emptyChannel = (profile_name: string): Channel =>
@@ -43,7 +46,9 @@ function parseHeaders(text: string): Record<string, string> {
 function EinvoicingScope({ profile }: { profile: string }) {
   useTranslation();
   const modules = useModuleConfiguration(moduleScope(profile)); const blocked = moduleUnavailable(modules, "einvoicing");
-  const archiveEnabled = !!modules.configuration?.effective_modules.includes("legal_archive");
+  const permissions = useAuth(state => state.permissions);
+  const archiveEnabled = !!modules.configuration?.effective_modules.includes("legal_archive")
+    && permitsTable(permissions, profile, "legal_archive", "insert");
   const [presets, setPresets] = useState<Preset[]>([]); const [formats, setFormats] = useState<Format[]>([]);
   const [mappings, setMappings] = useState<XmlMappingSummary[]>([]); const [channels, setChannels] = useState<Channel[]>([]);
   const [draft, setDraft] = useState<Channel | null>(null); const [headers, setHeaders] = useState("");
@@ -71,7 +76,8 @@ function EinvoicingScope({ profile }: { profile: string }) {
     let current = true;
     setDeliveries([]);
     if (profile && !blocked && channel) void einvoicingApi.einvoicingDeliveries(profile, channel)
-      .then(value => { if (current) setDeliveries(value); }).catch(() => {});
+      .then(value => { if (current) setDeliveries(value); })
+      .catch(cause => { if (current) setError(translateError(cause)); });
     return () => { current = false; };
   }, [profile, blocked, channel]);
   const selected = channels.find(item => item.name === channel);
@@ -115,18 +121,26 @@ function EinvoicingScope({ profile }: { profile: string }) {
     return id;
   };
   async function checkDocument() { setCheck(await einvoicingApi.einvoicingCheck(profile, channel, record())); }
+  async function reloadDeliveries() {
+    setDeliveries(await einvoicingApi.einvoicingDeliveries(profile, channel));
+  }
   async function sendDocument() {
     const sent = await einvoicingApi.einvoicingSend(profile, channel, record(), resend, archive);
     if (sent.check) setCheck(sent.check);
-    setDeliveries(await einvoicingApi.einvoicingDeliveries(profile, channel));
     const delivery = sent.delivery;
+    if (delivery?.status === DeliveryStatus.Accepted) {
+      setMessage(sent.archive_id ? tr("einvoicing-sent-archived", { id: sent.archive_id }) : tr("einvoicing-sent"));
+      if (archivePending(delivery)) toast.warning(tr("delivery-archive-pending"), { duration: Infinity });
+      else if (!sent.archive_id) toast.warning(tr("legal-archive-not-archived"), { description: tr("legal-archive-not-archived-hint") });
+    }
+    await reloadDeliveries();
     // Not sent: either the check found errors, or the record was already sent
     // and the check's already-sent warning says how to send it again.
-    if (!delivery) { if (!sent.check?.can_send) setError(tr("einvoicing-blocked")); return; }
-    if (delivery.status === DeliveryStatus.Unconfirmed) { setError(tr("einvoicing-unconfirmed-sent", { status: String(delivery.http_status), response: delivery.response })); return; }
-    if (delivery.status !== DeliveryStatus.Accepted) { setError(tr("einvoicing-not-accepted", { status: String(delivery.http_status), response: delivery.response })); return; }
-    setMessage(sent.archive_id ? tr("einvoicing-sent-archived", { id: String(sent.archive_id) }) : tr("einvoicing-sent"));
-    if (!sent.archive_id) toast.warning(tr("legal-archive-not-archived"), { description: tr("legal-archive-not-archived-hint") });
+    if (!delivery) { setError(tr(sent.check?.already_sent ? "documents-xml-duplicate" : "einvoicing-blocked")); return; }
+    if (delivery.status !== DeliveryStatus.Accepted) {
+      setError(tr(delivery.status === DeliveryStatus.Rejected ? "einvoicing-not-accepted" : "einvoicing-unconfirmed-sent",
+        { status: String(delivery.http_status), response: delivery.response }));
+    }
   }
   async function exportXml(mapping: string) {
     const xml = await einvoicingApi.xmlExport(profile, mapping, record());
@@ -208,7 +222,10 @@ function EinvoicingScope({ profile }: { profile: string }) {
       </section>
 
       {channel && <section className="grid gap-2 max-sm:grid-cols-1">
-        <h2 className="text-lg font-semibold">{tr("einvoicing-deliveries")}</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">{tr("einvoicing-deliveries")}</h2>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => run(reloadDeliveries)}>{tr("common-refresh")}</Button>
+        </div>
         {deliveries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-deliveries")}</p>}
         {deliveries.map(delivery => <div key={delivery.id} className="flex flex-wrap gap-3 rounded-md border p-2 text-sm">
           <span>{formatLocalDateTime(delivery.created_at)}</span><span>#{delivery.record_id}</span>
@@ -216,9 +233,11 @@ function EinvoicingScope({ profile }: { profile: string }) {
             profile: delivery.document_revision.profile_name, document: delivery.document_revision.document_id,
             revision: String(delivery.document_revision.expected_version_number),
           })}`}>{tr("documents-invoice-xml")} #{delivery.document_revision.document_id}</Link>}
-          <span className={delivery.status === DeliveryStatus.Accepted ? "" : "text-destructive-text"}>{tr(delivery.status === DeliveryStatus.Accepted ? "einvoicing-accepted" : delivery.status === DeliveryStatus.Rejected ? "einvoicing-rejected" : delivery.status === DeliveryStatus.Pending ? "einvoicing-pending" : delivery.status === DeliveryStatus.Unconfirmed ? "einvoicing-unconfirmed" : "einvoicing-failed")} {delivery.http_status || ""}</span>
+          <span className={delivery.status === DeliveryStatus.Accepted ? "" : "text-destructive-text"}>{tr(statusLabel(delivery.status))} {delivery.http_status || ""}</span>
           {delivery.provider_document_id && <span>{delivery.provider_document_id}</span>}
           <span className="truncate text-muted-foreground max-sm:basis-full">{delivery.response}</span>
+          <DeliveryRecovery profile={profile} delivery={delivery} archiveEnabled={archiveEnabled} busy={busy}
+            run={work => run(async () => { await work(); setCheck(null); await reloadDeliveries(); })} />
         </div>)}
       </section>}
 

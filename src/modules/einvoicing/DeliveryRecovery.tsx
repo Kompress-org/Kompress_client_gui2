@@ -1,0 +1,58 @@
+import { useState } from "react";
+import { translate as tr } from "@/i18n";
+import { formatLocalDateTime } from "@/shared/temporal/temporal";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Textarea } from "@/shared/ui/textarea";
+import { einvoicingApi, Protocol, type Delivery } from "./api";
+import { archivePending, DeliveryResolution, DeliveryStatus, mayReconcile, statusLabel } from "./delivery";
+
+export function DeliveryRecovery({ profile, delivery, archiveEnabled, busy, run }: {
+  profile: string; delivery: Delivery; archiveEnabled: boolean; busy: boolean;
+  run: (work: () => Promise<unknown>) => Promise<void>;
+}) {
+  const [resolution, setResolution] = useState<DeliveryResolution>();
+  const [providerId, setProviderId] = useState(delivery.provider_document_id);
+  const [evidence, setEvidence] = useState("");
+  const decision = delivery.reconciliation;
+  const needsId = delivery.protocol === Protocol.SapiSk && resolution === DeliveryResolution.Accepted;
+  const canSave = !busy && resolution && evidence.trim() && (!needsId || providerId.trim());
+
+  return <>
+    {delivery.retried && <span>{tr("delivery-retried")}</span>}
+    {delivery.archive_id && <span>{tr("delivery-archived", { id: delivery.archive_id })}</span>}
+    {archivePending(delivery) && <span className="text-warning-text">{tr("delivery-archive-pending")}</span>}
+    {archiveEnabled && delivery.status === DeliveryStatus.Accepted && !delivery.archive_id &&
+      <Button size="sm" variant="outline" disabled={busy}
+        onClick={() => run(() => einvoicingApi.archiveDelivery(profile, delivery.id))}>{tr("delivery-archive")}</Button>}
+    {decision && <p className="basis-full break-words">
+      {tr("delivery-resolved", { previous: tr(statusLabel(decision.previous_status)), actor: decision.decided_by,
+        date: formatLocalDateTime(decision.decided_at) })} {decision.evidence}
+    </p>}
+    {mayReconcile(delivery) && <details className="min-w-0 basis-full">
+      <summary className="cursor-pointer font-medium">{tr("delivery-reconcile")}</summary>
+      <div className="mt-2 grid gap-2">
+        <p>{tr("delivery-reconcile-help")}</p>
+        <p className="break-all font-mono text-xs">{delivery.submission_origin} · {delivery.submission_key}<br />SHA-256 {delivery.document_sha256}</p>
+        <fieldset className="flex flex-wrap gap-3" disabled={busy}>
+          {[DeliveryResolution.Accepted, DeliveryResolution.NotAccepted].map(value =>
+            <label key={value} className="flex items-center gap-1">
+              <input type="radio" name={`resolution-${delivery.id}`} checked={resolution === value} onChange={() => setResolution(value)} />
+              {tr(value === DeliveryResolution.Accepted ? "delivery-confirm-accepted" : "delivery-confirm-not-accepted")}
+            </label>)}
+        </fieldset>
+        <label>{tr("delivery-provider-id")}{needsId && " *"}
+          <Input value={providerId} readOnly={!!delivery.provider_document_id} disabled={busy}
+            maxLength={512} onChange={event => setProviderId(event.target.value)} />
+        </label>
+        <label>{tr("delivery-evidence")} *
+          <Textarea rows={2} maxLength={2000} disabled={busy} value={evidence} onChange={event => setEvidence(event.target.value)} />
+        </label>
+        <Button className="justify-self-start" size="sm" disabled={!canSave}
+          onClick={() => resolution && run(() => einvoicingApi.reconcileDelivery(profile, delivery, resolution, evidence.trim(), providerId.trim()))}>
+          {tr("delivery-confirm")}
+        </Button>
+      </div>
+    </details>}
+  </>;
+}
