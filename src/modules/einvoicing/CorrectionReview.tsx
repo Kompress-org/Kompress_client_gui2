@@ -1,7 +1,7 @@
 import { translate as tr } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { formatTemporal } from "@/shared/temporal/temporal";
-import { paymentChanged, validCorrection, type InvoiceCorrection } from "./correction";
+import { paymentChanged, paymentComparison, validCorrection, type InvoiceCorrection } from "./correction";
 
 export function CorrectionReview({ correction, originalId, confirmation }: {
   correction: InvoiceCorrection;
@@ -39,5 +39,30 @@ export function CorrectionReview({ correction, originalId, confirmation }: {
         onChange={event => confirmation.onChange(event.target.checked)} />
       {tr(sensitive ? "einvoicing-correction-confirm-payment" : "einvoicing-correction-confirm")}
     </label>}
+  </section>;
+}
+
+export function ActivePaymentReview({ id, active, replacement }: {
+  id: string; active: InvoiceCorrection; replacement: InvoiceCorrection | null;
+}) {
+  return <section className="grid min-w-0 gap-2 rounded-lg border border-warning-text p-3 text-sm [overflow-wrap:anywhere]">
+    <h3 className="font-semibold">{tr("einvoicing-correction-active")} #{id}</h3>
+    <p>{tr("einvoicing-correction-source")}</p>
+    <ul className="max-h-64 divide-y overflow-auto">
+      {paymentComparison(active, replacement).map(row => <li key={row.path} className="py-2">
+        <p className="font-mono text-xs"><bdi>{row.path}</bdi></p>
+        <dl className="grid gap-2 sm:grid-cols-2">
+          <div>
+            <dt className="text-xs text-muted-foreground">{tr("einvoicing-correction-current")}</dt>
+            <dd className="whitespace-pre-wrap font-medium"><bdi>{row.current || tr("einvoicing-correction-empty")}</bdi></dd>
+          </div>
+          {replacement && <div>
+            <dt className="text-xs text-warning-text">{tr(row.restored
+              ? "einvoicing-correction-restored" : "einvoicing-correction-proposed")}</dt>
+            <dd className="whitespace-pre-wrap font-medium"><bdi>{row.proposed || tr("einvoicing-correction-empty")}</bdi></dd>
+          </div>}
+        </dl>
+      </li>)}
+    </ul>
   </section>;
 }

@@ -64,11 +64,11 @@ function PdfPreview({ id, text }: { id: string; text: string }) {
   </div>;
 }
 
-export function ReceivedPreview({ id, xml, digest, invoice, correction, differences, discrepancies }: {
+export function ReceivedPreview({ id, xml, digest, invoice, correction, activePaymentId, differences, discrepancies }: {
   id: string; xml: string; digest: string; invoice: ReceivedInvoice | null; differences: ReceivedVatDifference[];
-  discrepancies: ReceivedDiscrepancy[]; correction: InvoiceCorrection | null;
+  discrepancies: ReceivedDiscrepancy[]; correction: InvoiceCorrection | null; activePaymentId: string | null;
 }) {
-  const view = invoice && invoiceFields(invoice, formatTemporal, tr, correction);
+  const view = invoice && invoiceFields(invoice, formatTemporal, tr, correction, activePaymentId);
   const affected = new Map<string, Severity>();
   for (const row of discrepancies) {
     if (row.line_id && affected.get(row.line_id) !== Severity.Error) affected.set(row.line_id, row.severity);

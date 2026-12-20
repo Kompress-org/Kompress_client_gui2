@@ -1,6 +1,6 @@
 import type { Check, InvoiceTarget, Sent } from "../../modules/einvoicing/api.ts";
 import { validCorrection } from "../../modules/einvoicing/correction.ts";
-import { permitsXml } from "../../modules/einvoicing/officialValidation.ts";
+import { hasFindings, permitsXml } from "../../modules/einvoicing/validation.ts";
 
 export type InvoiceXmlReview = { channel: string; review_sha256: string };
 export type InvoicePreview = { target: InvoiceTarget; check: Check };
@@ -21,14 +21,24 @@ export function currentInvoiceCheck(target: InvoiceTarget, preview: InvoicePrevi
   return preview.check;
 }
 
-export function invoiceAvailability(check: Check | null, issued: boolean, confirmed?: Check) {
+export function invoiceAvailability(check: Check | null, issued: boolean, maySend = true, confirmed?: Check) {
   const valid = !!check?.xml && (issued || !!check.review_sha256) && permitsXml(check);
   const reviewed = check?.correction === null || (check === confirmed && validCorrection(check.correction));
+  const sendable = maySend && valid && !!check?.can_send && !check.already_sent;
   return {
     canIssue: !issued && valid && reviewed,
-    canSend: valid && reviewed && !!check?.can_send && !check.already_sent,
+    canSend: sendable && reviewed,
+    showProviderCheck: sendable && check.requires_provider_validation,
     localOnly: valid && !issued && !check?.can_send,
   };
+}
+
+export function invoiceDeliveryDetails(issued: boolean, check: Check | null, error: string | null) {
+  // A later Check only runs locally and cannot reproduce the provider's findings.
+  const findings = check && hasFindings(check)
+    ? { issues: check.issues, provider_findings_omitted: check.provider_findings_omitted } : null;
+  if (!findings && (issued || error === null)) return null;
+  return { title: issued ? "documents-xml-delivery-details" : "documents-xml-send-result", error, findings };
 }
 
 export type InvoiceResult =
@@ -46,7 +56,7 @@ export async function issueReviewedInvoice(
   confirmed?: Check,
 ): Promise<InvoiceResult> {
   const check = currentInvoiceCheck(target, preview);
-  const { canIssue, canSend } = invoiceAvailability(check, false, confirmed);
+  const { canIssue, canSend } = invoiceAvailability(check, false, true, confirmed);
   if (!check || !canIssue || (send && !canSend)) return { kind: "stale" };
   await issue({ channel: target.channel, review_sha256: check.review_sha256 });
   if (!send) return { kind: "issued" };

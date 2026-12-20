@@ -35,6 +35,22 @@ export function paymentChanged(correction: InvoiceCorrection | null) {
   return !!correction?.changes.some(change => change.payment_sensitive);
 }
 
+// Both comparisons start at the same 380. A field absent from the replacement returns to its original value.
+export function paymentComparison(active: InvoiceCorrection, replacement: InvoiceCorrection | null) {
+  const payments = (value: InvoiceCorrection) => new Map(value.changes.filter(row => row.payment_sensitive)
+    .map(row => [row.path, row] as const));
+  const current = payments(active);
+  const proposed = replacement && payments(replacement);
+  const rows = [...current.values()].map(row => ({
+    path: row.path, current: row.after, proposed: proposed?.get(row.path)?.after ?? row.before,
+    restored: !!proposed && !proposed.has(row.path),
+  }));
+  for (const row of proposed?.values() ?? []) {
+    if (!current.has(row.path)) rows.push({ path: row.path, current: row.before, proposed: row.after, restored: false });
+  }
+  return rows;
+}
+
 // An empty token is reserved for ordinary records. Rechecking invalidates confirmation even for the same record.
 export function standaloneReviewToken(check: Check, confirmed?: Check): string | null {
   if (check.correction === null) return check.review_sha256 === "" ? "" : null;

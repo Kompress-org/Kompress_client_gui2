@@ -6,7 +6,7 @@ import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { einvoicingApi } from "@/modules/einvoicing/api";
 import { workspaceApi } from "@/workspace/api";
 import { useAuth } from "@/auth/store";
-import { permitsTable } from "@/auth/authz";
+import { canManage, permitsTable, STRUCT_VALIDATION } from "@/auth/authz";
 import { useConnection } from "@/connection_management/store";
 import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
@@ -14,18 +14,19 @@ import { invalidateModuleConfiguration, useModuleConfiguration } from "@/workspa
 import { moduleScope } from "@/modules/shared/modules";
 import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
-import { PageLayout } from "@/shared/layout/PageLayout";
+import { PageHeaderRow, PageLayout } from "@/shared/layout/PageLayout";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
-import { DeliveryStatus, Protocol, protocolCredentials, Severity, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
+import { DeliveryStatus, Protocol, protocolCredentials, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
+import { CheckFindings } from "./CheckFindings";
 import { ReceivedInbox } from "./ReceivedInbox";
 import { CorrectionReview } from "./CorrectionReview";
 import { standaloneReviewToken } from "./correction";
-import { OfficialReport } from "./OfficialReport";
-import { permitsXml } from "./officialValidation";
+import { OfficialReport } from "./local_validation/OfficialReport";
+import { hasFindings, permitsXml } from "./validation";
 import { archivePending, statusLabel } from "./delivery";
 import { DeliveryRecovery } from "./DeliveryRecovery";
 
@@ -89,7 +90,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
   }, [profile, blocked, channel]);
   const selected = channels.find(item => item.name === channel);
   const receives = selected?.protocol === Protocol.SapiSk;
-  const canSend = (result: Check) => result.can_send && permitsXml(result) && (!receives || !!result.official_validation);
+  const canSend = (result: Check) => result.can_send && permitsXml(result);
 
   // A preset is a profile blueprint: tables, XML mapping, format and channel.
   async function applyPreset(preset: Preset) {
@@ -167,7 +168,12 @@ function EinvoicingScope({ profile }: { profile: string }) {
   }
 
   return <PageLayout>
-    <PageHeader title={tr("einvoicing-title")} hint="einvoicing-description" />
+    <PageHeaderRow>
+      <PageHeader title={tr("einvoicing-title")} hint="einvoicing-description" />
+      {canManage(permissions, STRUCT_VALIDATION) && <Button asChild size="sm" variant="outline">
+        <Link to="/admin" state={{ tab: "invoice-validation" }}>{tr("validator-title")}</Link>
+      </Button>}
+    </PageHeaderRow>
     {profile && <ModuleNotice state={modules} module="einvoicing" />}
     {!profile && <p>{tr("modules-choose-profile")}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
@@ -232,16 +238,14 @@ function EinvoicingScope({ profile }: { profile: string }) {
           <Button disabled={busy || !channel || (!!check && (!canSend(check) || standaloneReviewToken(check, confirmed) === null))}
             onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
         </div>
+        {(check ? check.requires_provider_validation : receives) && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
         {check && <div className="grid gap-2 max-sm:grid-cols-1">
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
-          {check.issues.map((issue, index) => <FeedbackAlert key={index} tone={issue.severity === Severity.Error ? "error" : "warning"}>
-            <bdi className="font-mono text-xs">{issue.path}</bdi>
-            <span>{translateError(issue.message)}</span>
-          </FeedbackAlert>)}
-          {check.official_validation || (receives && !check.issues.length)
+          <CheckFindings check={check} />
+          {check.official_validation
             ? <OfficialReport report={check.official_validation} context="current" />
-            : !check.issues.length && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
+            : !hasFindings(check) && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
           {check.correction && <CorrectionReview correction={check.correction} confirmation={canSend(check) ? {
             checked: confirmed === check, disabled: busy, onChange: checked => setConfirmed(checked ? check : undefined),
           } : undefined} />}
