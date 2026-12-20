@@ -8,7 +8,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { canManage, STRUCT_PROFILE, STRUCT_VALIDATION, type Permission } from "@/auth/authz";
 import { useConnection } from "@/connection_management/store";
 import { currentGeneration } from "@/connection_management/context";
-import { LocalValidatorSettingsPanel } from "@/modules/einvoicing/LocalValidatorSettingsPanel";
+import { LocalValidatorSettingsPanel } from "@/modules/einvoicing/local_validation/SettingsPanel";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { ModuleSettings } from "@/modules/shared/ModuleSettings";
 import { TabsContent } from "@/shared/ui/tabs";

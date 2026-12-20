@@ -22,8 +22,8 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { DeliveryStatus, Protocol, protocolCredentials, Severity, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
 import { ReceivedInbox } from "./ReceivedInbox";
-import { OfficialReport } from "./OfficialReport";
-import { permitsXml } from "./officialValidation";
+import { OfficialReport } from "./local_validation/OfficialReport";
+import { permitsXml } from "./validation";
 import { archivePending, statusLabel } from "./delivery";
 import { DeliveryRecovery } from "./DeliveryRecovery";
 

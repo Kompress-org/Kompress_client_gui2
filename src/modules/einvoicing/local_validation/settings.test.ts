@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { isReadCommand } from "../../connection_management/recovery.ts";
+import { isReadCommand } from "../../../connection_management/recovery.ts";
 import {
   LocalValidatorStatus as Status, canSaveSelection, orderedValidators, selectionChanged, testValidators, validatorOrder, validatorStatusMessage,
   validSelection, validValidatorSettings, type LocalValidatorSettings, type TestLocalValidatorResponse,
-} from "./localValidators.ts";
+} from "./settings.ts";
 
 const settings: LocalValidatorSettings = {
   enabled: false,
@@ -101,12 +101,12 @@ test("local validator recovery may retry discovery only", () => {
 });
 
 test("local validator controls and all typed results are localized with matching parameters", () => {
-  const panel = readFileSync(new URL("./LocalValidatorSettingsPanel.tsx", import.meta.url), "utf8");
+  const panel = readFileSync(new URL("./SettingsPanel.tsx", import.meta.url), "utf8");
   const controls = [...panel.matchAll(/"(validator-[a-z-]+)"/g)].map(match => match[1]);
   const keys = new Set(["validator-title", ...controls, ...Object.values(validatorStatusMessage)]);
   const english = new Map<string, string[]>();
   for (const language of ["en", "sk", "cs", "hu"]) {
-    const source = readFileSync(new URL(`../../i18n/locales/${language}/main.ftl`, import.meta.url), "utf8");
+    const source = readFileSync(new URL(`./locales/${language}.ftl`, import.meta.url), "utf8");
     const messages = new Map([...source.matchAll(/^(validator-[a-z-]+) = (.+)$/gm)].map(([, key, value]) => [key, value]));
     for (const key of keys) {
       const value = messages.get(key);

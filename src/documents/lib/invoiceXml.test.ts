@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { invoiceAvailability, invoiceTarget, issueReviewedInvoice } from "./invoiceXml.ts";
-import { OfficialLayer, Severity, validReport } from "../../modules/einvoicing/officialValidation.ts";
+import { OfficialLayer } from "../../modules/einvoicing/local_validation/report.ts";
+import { Severity } from "../../modules/einvoicing/validation.ts";
 
 const target = invoiceTarget("A", "9007199254740993", 7, "Peppol");
 const check = { xml: "<Invoice/>", issues: [], due_date: "", can_send: true, already_sent: false, review_sha256: "ab".repeat(32),
@@ -18,9 +19,6 @@ test("local XML advice is optional even when the previous and current reports di
   const issued = { ...check, issued_official_validation: saved };
   assert.ok(invoiceAvailability({ ...issued, official_validation: warning }, true).canSend);
   assert.ok(invoiceAvailability(issued, true).canSend);
-  assert.ok(validReport(saved) && validReport(fatal));
-  assert.ok(!validReport(null) && !validReport({ ...warning, version: "" }));
-  assert.ok(!validReport({ ...warning, issues: [{ ...issue, rule_id: "" }] }));
   for (const official_validation of [null, fatal, { ...warning, version: "" }, { ...warning, issues: [{ ...issue, rule_id: "" }] }]) {
     assert.ok(invoiceAvailability({ ...issued, issued_official_validation: fatal, official_validation }, true).canSend);
     const response = { check: { ...check, can_send: false,

@@ -1,5 +1,7 @@
 //! Electronic invoices: formats, channels, checks, deliveries and received
 //! documents.
+pub mod local_validation;
+
 use common::proto::kompress::einvoicing::{self as api, einvoicing_client::EinvoicingClient};
 use tauri::State;
 
@@ -21,51 +23,6 @@ fn service(
         .max_decoding_message_size(110 * 1024 * 1024)
         .max_encoding_message_size(110 * 1024 * 1024);
     Ok((service, client.auth_token.clone()))
-}
-
-#[tauri::command]
-pub async fn einvoicing_get_local_validator_settings(
-    state: State<'_, AppState>,
-    payload: api::GetLocalValidatorSettingsRequest,
-) -> Result<api::LocalValidatorSettings, String> {
-    let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
-        .map_err(command_error)?;
-    Ok(service
-        .get_local_validator_settings(request)
-        .await
-        .map_err(command_error)?
-        .into_inner())
-}
-
-#[tauri::command]
-pub async fn einvoicing_set_local_validator_settings(
-    state: State<'_, AppState>,
-    payload: api::SetLocalValidatorSettingsRequest,
-) -> Result<api::LocalValidatorSettings, String> {
-    let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
-        .map_err(command_error)?;
-    Ok(service
-        .set_local_validator_settings(request)
-        .await
-        .map_err(command_error)?
-        .into_inner())
-}
-
-#[tauri::command]
-pub async fn einvoicing_test_local_validator(
-    state: State<'_, AppState>,
-    payload: api::TestLocalValidatorRequest,
-) -> Result<api::TestLocalValidatorResponse, String> {
-    let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
-        .map_err(command_error)?;
-    Ok(service
-        .test_local_validator(request)
-        .await
-        .map_err(command_error)?
-        .into_inner())
 }
 
 #[tauri::command]

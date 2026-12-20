@@ -11,12 +11,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Switch } from "@/shared/ui/switch";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
-import { einvoicingApi } from "./api";
+import { localValidationApi } from "./api";
 import {
   LocalValidatorStatus, canSaveSelection, orderedValidators, selectionChanged, testValidators,
   validatorOrder, validatorStatusMessage, validValidatorSettings,
   type LocalValidatorDraft, type LocalValidatorSettings,
-} from "./localValidators";
+} from "./settings";
 
 function TestStatus({ status, testing }: { status: LocalValidatorStatus; testing: boolean }) {
   const working = status === LocalValidatorStatus.Passed;
@@ -82,7 +82,7 @@ export function LocalValidatorSettingsPanel() {
   }, []);
 
   const load = useCallback(() => run("loading", async current => {
-    const next = await einvoicingApi.localValidatorSettings();
+    const next = await localValidationApi.getSettings();
     if (!current()) return;
     if (!validValidatorSettings(next)) {
       setStale(true);
@@ -108,7 +108,7 @@ export function LocalValidatorSettingsPanel() {
   function save() {
     if (!settings || !draft || !canSave || stale || busy) return;
     void run("saving", async current => {
-      const next = await einvoicingApi.saveLocalValidatorSettings({
+      const next = await localValidationApi.saveSettings({
         enabled: draft.enabled, ordered_ids: draft.ordered_ids, expected_revision: settings.revision,
       });
       if (!current()) return;
@@ -129,7 +129,7 @@ export function LocalValidatorSettingsPanel() {
     if (!settings || stale || busy) return;
     void run("testing", async current => {
       setResults(previous => new Map([...previous].filter(([id]) => !ids.includes(id))));
-      const outcome = await testValidators(ids, settings.rules_version, einvoicingApi.testLocalValidator, current,
+      const outcome = await testValidators(ids, settings.rules_version, localValidationApi.testValidator, current,
         setTesting, result => setResults(previous => new Map(previous).set(result.id, result.status)));
       if (current() && outcome === "stale") setStale(true);
     });

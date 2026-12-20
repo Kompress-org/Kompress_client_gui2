@@ -1,5 +1,5 @@
 import type { Check, InvoiceTarget, Sent } from "../../modules/einvoicing/api.ts";
-import { permitsXml } from "../../modules/einvoicing/officialValidation.ts";
+import { permitsXml } from "../../modules/einvoicing/validation.ts";
 
 export type InvoiceXmlReview = { channel: string; review_sha256: string };
 export type InvoicePreview = { target: InvoiceTarget; check: Check };

@@ -1,6 +1,6 @@
 import { invoke } from "@/shared/api/transport";
-import type { LocalValidatorSettings, SetLocalValidatorSettingsRequest, TestLocalValidatorResponse } from "./localValidators";
-import type { OfficialValidation, Severity } from "./officialValidation";
+import type { OfficialValidation } from "./local_validation/report";
+import type { Severity } from "./validation";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
 export { DeliveryStatus } from "./delivery";
 import type { ReceivedDecision, ReceivedDetail, ReceivedDocument, ReceivedHistoryPage, ReceivedJournal, ReceivedJournalPreview,
@@ -31,7 +31,7 @@ export type Channel = {
   profile_name: string; name: string; format: string; mapping: string; endpoint: string; headers: Record<string, string>;
   protocol: number; credentials: Record<string, string>; participant_id: string; inbound_mapping: string;
 };
-export { Severity } from "./officialValidation";
+export { Severity } from "./validation";
 export type Issue = { severity: Severity; path: string; message: string };
 export type InvoiceTarget = {
   profile_name: string;
@@ -60,12 +60,6 @@ export type ReceivedPage = { documents: ReceivedDocument[]; next_before_id: stri
 export type Received = { documents: ReceivedDocument[]; failures: { provider_document_id: string; error: string }[] };
 
 export const einvoicingApi = {
-  localValidatorSettings: () =>
-    invoke<LocalValidatorSettings>("einvoicing_get_local_validator_settings", { payload: {} }),
-  saveLocalValidatorSettings: (payload: SetLocalValidatorSettingsRequest) =>
-    invoke<LocalValidatorSettings>("einvoicing_set_local_validator_settings", { payload }),
-  testLocalValidator: (id: string) =>
-    invoke<TestLocalValidatorResponse>("einvoicing_test_local_validator", { payload: { id } }),
   xmlMappings: (profile_name: string) => invoke<{ mappings: XmlMappingSummary[] }>("xml_list_mappings", { payload: { profile_name } }).then(r => r.mappings),
   xmlExport: (profile_name: string, mapping_name: string, record_id: number) => invoke<{ xml: string }>("xml_export", { payload: { profile_name, mapping_name, record_id } }).then(r => r.xml),
   xmlImport: (profile_name: string, mapping_name: string, xml: string) => invoke<XmlImported>("xml_import", { payload: { profile_name, mapping_name, xml } }),

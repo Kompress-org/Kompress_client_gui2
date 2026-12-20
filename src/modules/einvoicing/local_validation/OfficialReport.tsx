@@ -1,6 +1,7 @@
 import { translate as tr } from "@/i18n";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
-import { maxOfficialIssues, OfficialLayer, Severity, validReport, type OfficialValidation } from "./officialValidation";
+import { Severity } from "../validation";
+import { maxOfficialIssues, OfficialLayer, validReport, type OfficialValidation } from "./report";
 
 const layers = {
   [OfficialLayer.Xsd]: "UBL 2.1 XSD",

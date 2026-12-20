@@ -11,7 +11,7 @@ import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { currentInvoiceCheck, invoiceAvailability, invoiceTarget, issueReviewedInvoice, type InvoicePreview } from "@/documents/lib/invoiceXml";
 import { translate as tr, translateError } from "@/i18n";
 import { DeliveryStatus, Protocol, Severity, einvoicingApi, type Channel, type Issue, type Sent } from "@/modules/einvoicing/api";
-import { OfficialReport } from "@/modules/einvoicing/OfficialReport";
+import { OfficialReport } from "@/modules/einvoicing/local_validation/OfficialReport";
 import { archivePending } from "@/modules/einvoicing/delivery";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { formatTemporal } from "@/shared/temporal/temporal";

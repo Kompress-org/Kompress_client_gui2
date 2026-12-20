@@ -1,7 +1,8 @@
 import type { Money } from "../../shared/utils/money.ts";
 import type { CurrencyConversionOptions } from "../exchange_rates/currencyConversion.ts";
-import { Severity, type OfficialValidation } from "./officialValidation.ts";
-export { Severity } from "./officialValidation.ts";
+import type { OfficialValidation } from "./local_validation/report.ts";
+import { Severity } from "./validation.ts";
+export { Severity } from "./validation.ts";
 
 export const ReceivedStatus = {
   Unspecified: 0, Pending: 1, Approved: 2, Rejected: 3, Journaled: 4, Blocked: 5, ClosedWithoutPosting: 6,

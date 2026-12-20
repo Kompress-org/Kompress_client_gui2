@@ -18,7 +18,7 @@ import { IncomingJournal } from "./IncomingJournal";
 import { ReceivedPreview } from "./ReceivedPreview";
 import { VatRoundingWarning } from "./VatRoundingWarning";
 import { CalculationDifferences } from "./CalculationDifferences";
-import { OfficialReport } from "./OfficialReport";
+import { OfficialReport } from "./local_validation/OfficialReport";
 import { ReceivedDecision, ReceivedHistoryKind, ReceivedStatus, ReceivedValidation, canApprove, canRecheck, canWithdraw,
   changedReview, historicalReview, matchesHistory, matchesSelection, nextStep, refreshedReview, reviewTarget, sameOriginal, validReview, validReviewReason,
   type ReceivedDetail, type ReceivedDocument, type ReceivedHistoryEvent, type ReceivedTarget } from "./receivedInvoice";
