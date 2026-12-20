@@ -91,10 +91,10 @@ export const einvoicingApi = {
     invoke<ReceivedPage>("einvoicing_list_received", { profileName, channel, beforeId }),
   receivedDetail: (target: ReceivedTarget) =>
     invoke<ReceivedDetail>("einvoicing_get_received", { target }),
-  decideReceived: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string, decision: ReceivedDecision, reason: string) =>
-    invoke<ReceivedDocument>("einvoicing_decide_received", { target, xmlSha256, snapshotSha256, decision, reason }),
+  decideReceived: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string, decision: ReceivedDecision, reason: string, acknowledgeVatRounding: boolean) =>
+    invoke<ReceivedDocument>("einvoicing_decide_received", { target, xmlSha256, snapshotSha256, decision, reason, acknowledgeVatRounding }),
   previewReceivedJournal: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string, journal: ReceivedJournal) =>
     invoke<ReceivedJournalPreview>("einvoicing_preview_received_journal", { target, xmlSha256, snapshotSha256, journal }),
-  createReceivedJournal: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string, journal: ReceivedJournal) =>
-    invoke<ReceivedDocument>("einvoicing_create_received_journal", { target, xmlSha256, snapshotSha256, journal }),
+  createReceivedJournal: (target: ReceivedTarget, xmlSha256: string, snapshotSha256: string, journal: ReceivedJournal, acknowledgeVatRounding: boolean) =>
+    invoke<ReceivedDocument>("einvoicing_create_received_journal", { target, xmlSha256, snapshotSha256, journal, acknowledgeVatRounding }),
 };

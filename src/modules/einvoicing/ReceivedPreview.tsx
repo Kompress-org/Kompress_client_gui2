@@ -9,7 +9,7 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
-import { invoiceFields, invoicePdfText, type ReceivedInvoice } from "./receivedInvoice";
+import { invoiceFields, invoicePdfText, type ReceivedInvoice, type ReceivedVatDifference } from "./receivedInvoice";
 
 function Download({ id, data }: { id: string; data: string | Uint8Array }) {
   const [error, setError] = useState("");
@@ -63,8 +63,8 @@ function PdfPreview({ id, text }: { id: string; text: string }) {
   </div>;
 }
 
-export function ReceivedPreview({ id, xml, digest, invoice }: {
-  id: string; xml: string; digest: string; invoice: ReceivedInvoice | null;
+export function ReceivedPreview({ id, xml, digest, invoice, differences }: {
+  id: string; xml: string; digest: string; invoice: ReceivedInvoice | null; differences: ReceivedVatDifference[];
 }) {
   const view = invoice && invoiceFields(invoice, formatTemporal);
   const [tab, setTab] = useState(view ? "fields" : "xml");
@@ -95,7 +95,7 @@ export function ReceivedPreview({ id, xml, digest, invoice }: {
         </div>)}
       </dl>
     </TabsContent>}
-    {view && tab === "pdf" && <TabsContent value="pdf"><PdfPreview id={id} text={invoicePdfText(view, digest, tr)} /></TabsContent>}
+    {view && tab === "pdf" && <TabsContent value="pdf"><PdfPreview id={id} text={invoicePdfText(view, digest, tr, differences)} /></TabsContent>}
     <TabsContent value="xml" className="grid min-w-0 gap-2">
       <Download id={id} data={xml} />
       <pre className="max-h-[45dvh] overflow-auto rounded-md border bg-muted p-3 text-xs">{xml}</pre>
