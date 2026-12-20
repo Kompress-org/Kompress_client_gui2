@@ -290,7 +290,7 @@ pub async fn bank_create_source_record(
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
-    let row = super::record::prepare_record_for_write(&state, &mut client, profile_name.clone(), table_name.clone(), data, None).await?;
+    let row = super::record::prepare_record_for_write(&state, &mut client, profile_name.clone(), table_name.clone(), data, None, None).await?;
     let operation = kompress_app::transport::PostOperation {
         idempotency_key: operation_id.parse().map_err(command_error)?,
         created_at: operation_created_at.parse().map_err(command_error)?,

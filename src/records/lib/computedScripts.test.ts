@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
-import { applyCopiedValue, applyScriptPreview, effectiveLinkValues, invalidManualCopy, hasManualValue, initializeValueOverrides, keepCleanAfterPreview, markManualValue, resetValueOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, pendingValueModes, valueOverridesFromResponse, scriptPreviewInput, overrideWriteData } from "./computedScripts.ts";
+import { applyCopiedValue, applyScriptPreview, effectiveLinkValues, hasManualValue, initializeValueOverrides, keepCleanAfterPreview, markManualValue, resetValueOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, pendingValueModes, valueOverridesFromResponse, scriptPreviewInput, overrideWriteData } from "./computedScripts.ts";
 
 import { loadSource } from "../../shared/test/loadSource.ts";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
@@ -272,7 +272,7 @@ test("pinning and resetting the same amount are distinct writes even when a form
   resetValueOverride(pinned, 1);
   recomputeUnsavedChanges(pinned);
   assert.equal(pinned.hasUnsavedChanges, true);
-  assert.deepEqual(overrideWriteData({}, pinned), { total: { mode: "reset" } });
+  assert.deepEqual(overrideWriteData({}, pinned), { total: { mode: "automatic" } });
 });
 
 test("reset immediately restores the expected value from a stored warning", () => {
@@ -431,7 +431,10 @@ test("override sources must be explicit and known on both record and row respons
     assert.throws(() => valueOverridesFromResponse({ row: { value_overrides: [{ ...warning, source: source as number }] } }), /Invalid override source/);
   }
   assert.equal(valueOverridesFromResponse({ value_overrides: [{ ...warning, source: 1 }] }).total.overriddenAt, warning.overridden_at);
-  assert.equal(valueOverridesFromResponse({ row: { value_overrides: [{ ...warning, source: 2 }] } }).total.overriddenAt, undefined);
+  const actor = "3b871929-607f-43e3-bf55-13f319f51249";
+  const copied = valueOverridesFromResponse({ row: { value_overrides: [{ ...warning, source: 2, overridden_by: actor }] } });
+  assert.equal(copied.total.overriddenAt, warning.overridden_at);
+  assert.equal(copied.total.overriddenBy, actor);
 });
 
 test("explicit carry and locked assignments on new rows choose a mode without pinning hydration", () => {
@@ -463,7 +466,7 @@ test("a stored copied override survives changes to the underlying copy without r
   assert.deepEqual(overrideWriteData({}, state), { total: { mode: "manual", value: "6" } });
   resetValueOverride(state, 1);
   assert.equal(state.values[1], "3");
-  assert.deepEqual(overrideWriteData({}, state), { total: { mode: "reset" } });
+  assert.deepEqual(overrideWriteData({}, state), { total: { mode: "automatic" } });
 });
 
 test("switching products preserves a manual value and reselecting the original restores its own saved copy", () => {
@@ -493,7 +496,7 @@ test("resetting a manual copy equal to the saved value still removes the overrid
   resetValueOverride(state, 1);
   recomputeUnsavedChanges(state);
   assert.equal(state.hasUnsavedChanges, true);
-  assert.deepEqual(overrideWriteData({}, state), { total: { mode: "reset" } });
+  assert.deepEqual(overrideWriteData({}, state), { total: { mode: "automatic" } });
 });
 
 test("a copied price can be kept manually without changing a digit on existing and autofilled rows", () => {
@@ -522,7 +525,7 @@ test("a copied price can be kept manually without changing a digit on existing a
   }
 });
 
-test("an empty manual copy remains invalid until the user resets or provides a value", () => {
+test("a manual clear stays empty across copied source changes until reset", () => {
   for (const manual of [true, false]) {
     const state = copiedForm();
     state.baselineValues = [...state.values];
@@ -530,16 +533,49 @@ test("an empty manual copy remains invalid until the user resets or provides a v
       ? [{ column: "total", expected_value: "2", actual_value: "2", overridden_at: "", source: 2 }] : [] });
     state.values[1] = "";
     markManualValue(state, 1);
-    assert.equal(invalidManualCopy(state), 1);
+    assert.deepEqual(overrideWriteData({}, state), { total: { mode: "manual", value: "" } });
+    assert.ok(applyCopiedValue(state, 1, "7"));
+    assert.equal(state.values[1], "");
     assert.equal(scriptPreviewInput(state, [{ ...scripts[0], targetColumn: "amount" }], "editor")?.rowData.total, "");
     assert.equal(hasManualValue(state.valueOverrides?.total), true);
     resetValueOverride(state, 1);
-    assert.equal(invalidManualCopy(state), -1);
-    assert.equal(state.values[1], "2");
+    assert.equal(state.values[1], "7");
     assert.deepEqual(pendingValueModes(state.fields, state.valueOverrides!), manual ? [
       { column: "total", before: "manual", after: "copied" },
     ] : []);
-    assert.deepEqual(overrideWriteData({}, state), { total: { mode: manual ? "reset" : "automatic" } });
+    assert.deepEqual(overrideWriteData({}, state), { total: { mode: "automatic" } });
+  }
+});
+
+test("a stored manual blank remains blank on link changes and resets to the new source", () => {
+  const state = copiedForm();
+  state.values[1] = "";
+  state.baselineValues = [...state.values];
+  initializeValueOverrides(state, [], { value_overrides: [
+    { column: "total", expected_value: "2", actual_value: "", overridden_at: "2026-12-01T10:00:00Z", source: 2 },
+  ] });
+  setFieldValue(state, 2, "8", true);
+  applyLinkedSourceValues(state, "customer", { total: "9" });
+  assert.equal(state.values[1], "");
+  assert.deepEqual(overrideWriteData({}, state), {});
+  resetValueOverride(state, 1);
+  assert.equal(state.values[1], "9");
+  assert.deepEqual(overrideWriteData({}, state), { total: { mode: "automatic" } });
+});
+
+test("stale review preserves a manual blank even when the automatic value is also blank", () => {
+  const { reviewStaleSave, applyStaleSaveReview } = loadSource("records/lib/conflict") as typeof import("./conflict.ts");
+  for (const state of [copiedForm(), overridableForm()]) {
+    const field = state.fields[1];
+    const review = reviewStaleSave({
+      fields: [field], baselineValues: ["2"], mineValues: [""], serverValues: [""], latestServerRevision: "4",
+      mineOverrides: { total: { intent: "manual", baseline: "automatic", actual: "" } },
+      serverOverrides: { total: { intent: "omitted", baseline: "automatic", expected: "" } },
+    });
+    assert.equal(review.fields[0].classification, "divergent");
+    const mine = applyStaleSaveReview(review, { total: "mine" });
+    assert.ok(mine.ok && mine.hasUnsavedChanges);
+    assert.deepEqual(overrideWriteData({}, { ...mine, fields: [field], id: state.id }), { total: { mode: "manual", value: "" } });
   }
 });
 
