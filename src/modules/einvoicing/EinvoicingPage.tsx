@@ -6,7 +6,7 @@ import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { einvoicingApi } from "@/modules/einvoicing/api";
 import { workspaceApi } from "@/workspace/api";
 import { useAuth } from "@/auth/store";
-import { permitsTable } from "@/auth/authz";
+import { canManage, permitsTable, STRUCT_VALIDATION } from "@/auth/authz";
 import { useConnection } from "@/connection_management/store";
 import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
@@ -14,7 +14,7 @@ import { invalidateModuleConfiguration, useModuleConfiguration } from "@/workspa
 import { moduleScope } from "@/modules/shared/modules";
 import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
-import { PageLayout } from "@/shared/layout/PageLayout";
+import { PageHeaderRow, PageLayout } from "@/shared/layout/PageLayout";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
@@ -152,7 +152,12 @@ function EinvoicingScope({ profile }: { profile: string }) {
   }
 
   return <PageLayout>
-    <PageHeader title={tr("einvoicing-title")} hint="einvoicing-description" />
+    <PageHeaderRow>
+      <PageHeader title={tr("einvoicing-title")} hint="einvoicing-description" />
+      {canManage(permissions, STRUCT_VALIDATION) && <Button asChild size="sm" variant="outline">
+        <Link to="/admin" state={{ tab: "invoice-validation" }}>{tr("validator-title")}</Link>
+      </Button>}
+    </PageHeaderRow>
     {profile && <ModuleNotice state={modules} module="einvoicing" />}
     {!profile && <p>{tr("modules-choose-profile")}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
