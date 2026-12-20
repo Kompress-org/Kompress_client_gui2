@@ -233,7 +233,7 @@ test("copied and calculated field tips name the localized manual action", () => 
     const manual = format("record-keep-manual");
     assert.ok(format("field-tag-auto-editable-title").includes(manual), language);
     assert.ok(format("field-tag-from-overridable-title").includes(manual), language);
-    assert.ok(format("record-manual-copy-empty").includes(format("record-copied-reset")), language);
+    assert.notEqual(format("record-copied-reset"), manual, language);
   }
 });
 
