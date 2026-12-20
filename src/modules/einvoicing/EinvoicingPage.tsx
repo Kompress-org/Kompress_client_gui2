@@ -210,9 +210,10 @@ function EinvoicingScope({ profile }: { profile: string }) {
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={resend} onChange={e => setResend(e.target.checked)} />{tr("einvoicing-resend")}</label>
           <label className="flex items-center gap-2 text-sm" title={archiveEnabled ? "" : tr("legal-archive-disabled")}>
             <input type="checkbox" disabled={!archiveEnabled} checked={archive && archiveEnabled} onChange={e => setArchive(e.target.checked)} />{tr("einvoicing-archive")}</label>
-          <Button disabled={busy || !channel || (!!check && (!check.can_send || !permitsXml(check) || (receives && !check.official_validation)))}
+          <Button disabled={busy || !channel || (!!check && (!check.can_send || !permitsXml(check)))}
             onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
         </div>
+        {receives && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
         {check && <div className="grid gap-2 max-sm:grid-cols-1">
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
@@ -220,7 +221,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
             <bdi className="font-mono text-xs">{issue.path}</bdi>
             <span>{translateError(issue.message)}</span>
           </FeedbackAlert>)}
-          {check.official_validation || (receives && !check.issues.length)
+          {check.official_validation
             ? <OfficialReport report={check.official_validation} context="current" />
             : !check.issues.length && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
           <pre className="max-h-80 overflow-auto rounded-md border bg-muted p-2 text-xs">{check.xml}</pre>

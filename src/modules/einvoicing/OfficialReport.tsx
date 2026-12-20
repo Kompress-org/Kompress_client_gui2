@@ -1,5 +1,5 @@
 import { translate as tr } from "@/i18n";
-import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { maxOfficialIssues, OfficialLayer, Severity, validReport, type OfficialValidation } from "./officialValidation";
 
 const layers = {
@@ -17,11 +17,13 @@ const titles = {
 export function OfficialReport({ report, context }: {
   report: OfficialValidation | null; context: keyof typeof titles;
 }) {
-  if (!validReport(report)) return <ErrorAlert>{tr("einvoicing-official-invalid")}</ErrorAlert>;
+  if (!report) return null;
+  if (!validReport(report)) return <FeedbackAlert tone="warning">{tr("einvoicing-official-invalid")}</FeedbackAlert>;
   return <section className="grid min-w-0 gap-2 text-sm">
     <h3 className="font-semibold">{tr(titles[context], { version: report.version })}</h3>
     {!report.issues.length ? <p className="text-muted-foreground">{tr("einvoicing-official-clear")}</p> :
       <div className="grid max-h-[32dvh] gap-2 overflow-y-auto" tabIndex={0}>
+        <p className="text-muted-foreground">{tr("einvoicing-official-advice")}</p>
         {report.issues.map((issue, index) => {
           const error = issue.severity === Severity.Error;
           return <FeedbackAlert key={index} tone={error ? "error" : "warning"}>

@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { invoiceAvailability, invoiceTarget, issueReviewedInvoice } from "./invoiceXml.ts";
-import { OfficialLayer, Severity } from "../../modules/einvoicing/officialValidation.ts";
+import { OfficialLayer, Severity, validReport } from "../../modules/einvoicing/officialValidation.ts";
 
 const target = invoiceTarget("A", "9007199254740993", 7, "Peppol");
 const check = { xml: "<Invoice/>", issues: [], due_date: "", can_send: true, already_sent: false, review_sha256: "ab".repeat(32),
   official_validation: null, issued_official_validation: null };
 const preview = { target, check };
 
-test("official validation errors and incomplete reports prevent issuance and delivery even with an older clean report", async () => {
+test("local XML advice is optional even when the previous and current reports disagree", async () => {
   const saved = { version: "3.0.22", issues: [] };
   const issue = { layer: OfficialLayer.Peppol, severity: Severity.Warning, rule_id: "SK-R-004",
     location: "/Invoice/AccountingSupplierParty", message: "Missing postal code" };
@@ -17,13 +17,24 @@ test("official validation errors and incomplete reports prevent issuance and del
   assert.ok(invoiceAvailability({ ...check, official_validation: warning }, false).canIssue);
   const issued = { ...check, issued_official_validation: saved };
   assert.ok(invoiceAvailability({ ...issued, official_validation: warning }, true).canSend);
-  assert.ok(!invoiceAvailability(issued, true).canSend);
-  for (const official_validation of [fatal, { ...warning, version: "" }, { ...warning, issues: [{ ...issue, rule_id: "" }] }]) {
-    assert.ok(!invoiceAvailability({ ...issued, official_validation }, true).canSend);
+  assert.ok(invoiceAvailability(issued, true).canSend);
+  assert.ok(validReport(saved) && validReport(fatal));
+  assert.ok(!validReport(null) && !validReport({ ...warning, version: "" }));
+  assert.ok(!validReport({ ...warning, issues: [{ ...issue, rule_id: "" }] }));
+  for (const official_validation of [null, fatal, { ...warning, version: "" }, { ...warning, issues: [{ ...issue, rule_id: "" }] }]) {
+    assert.ok(invoiceAvailability({ ...issued, issued_official_validation: fatal, official_validation }, true).canSend);
+    const response = { check: { ...check, can_send: false,
+      issues: [{ severity: Severity.Error, path: "SAPI SK-04 /Invoice", message: "Missing VAT ID" }] },
+      delivery: null, archive_id: null };
     const result = await issueReviewedInvoice(target, { target, check: { ...check, official_validation } },
-      async () => assert.fail(), async () => assert.fail());
-    assert.equal(result.kind, "stale");
+      async () => {}, async () => response);
+    assert.deepEqual(result, { kind: "submitted", response });
+    assert.equal(invoiceAvailability(response.check, true).canSend, false);
   }
+  const mandatoryError = { ...check, official_validation: saved,
+    issues: [{ severity: Severity.Error, path: "/Invoice", message: "Total mismatch" }] };
+  assert.equal(invoiceAvailability(mandatoryError, false).canIssue, false);
+  assert.equal(invoiceAvailability(mandatoryError, true).canSend, false);
 });
 
 test("reviews cannot follow the user to another profile, invoice, revision or channel", async () => {

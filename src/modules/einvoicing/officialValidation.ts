@@ -19,22 +19,7 @@ export function validReport(report: OfficialValidation | null): report is Offici
       && typeof issue.message === "string" && !!issue.message.trim());
 }
 
-export function sameReport(expected: OfficialValidation | null, actual: OfficialValidation | null) {
-  if (expected === null) return actual === null;
-  return validReport(expected) && validReport(actual) && expected.version === actual.version
-    && expected.issues.length === actual.issues.length && expected.issues.every((issue, index) => {
-      const other = actual.issues[index];
-      return issue.layer === other.layer && issue.severity === other.severity && issue.rule_id === other.rule_id
-        && issue.location === other.location && issue.message === other.message;
-    });
-}
-
-/** The report saved at issue cannot replace today's check for delivery. */
+/** Only mandatory checks can prevent issue. The server validates delivery with the provider on Send. */
 export function permitsXml(check: Check) {
-  const { official_validation: current, issued_official_validation: saved } = check;
-  const passed = (report: OfficialValidation | null) =>
-    validReport(report) && report.issues.every(issue => issue.severity === Severity.Warning);
-  return check.issues.every(issue => issue.severity === Severity.Warning)
-    && (saved === null || passed(saved))
-    && ((current === null && saved === null) || passed(current));
+  return check.issues.every(issue => issue.severity === Severity.Warning);
 }
