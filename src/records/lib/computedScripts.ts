@@ -6,7 +6,7 @@ import type { ValueOverride } from "../api";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
 
 export type ValueIntent = "omitted" | "automatic" | "manual" | "reset";
-export type ValueWrite = { mode: "manual"; value: unknown } | { mode: "automatic" | "reset" };
+export type ValueWrite = { mode: "manual"; value: unknown } | { mode: "automatic" };
 
 export type ValueOverrideEntry = {
   intent: ValueIntent;
@@ -14,6 +14,7 @@ export type ValueOverrideEntry = {
   expected?: string;
   actual?: string;
   overriddenAt?: string;
+  overriddenBy?: string;
   liveExpected?: string;
   /** Original value under a stored override, even while previewing another source. */
   savedExpected?: string;
@@ -44,7 +45,8 @@ export function valueOverridesFromResponse(response: { value_overrides?: ValueOv
     entries[warning.column] = {
       intent: "omitted", baseline: "manual", expected: warning.expected_value,
       savedExpected: warning.expected_value, actual: warning.actual_value,
-      ...(warning.source === OverrideSource.Script ? { overriddenAt: warning.overridden_at } : {}),
+      ...(warning.overridden_at ? { overriddenAt: warning.overridden_at } : {}),
+      ...(warning.overridden_by ? { overriddenBy: warning.overridden_by } : {}),
     };
   }
   return entries;
@@ -74,11 +76,6 @@ export function effectiveLinkValues(form: OverrideFields): Record<string, string
     field.isLink && acceptsOverride(field) ? [[field.dataKey, form.values[index]]] : []));
 }
 
-export function invalidManualCopy(form: OverrideFields): number {
-  return form.fields.findIndex((field, index) => field.linkedValue?.overridable
-    && form.valueOverrides?.[field.dataKey]?.intent === "manual" && !form.values[index]?.trim());
-}
-
 /** Omission keeps the stored mode. The server may recalculate automatic values when inputs change. */
 export function overrideWriteData(
   data: Record<string, unknown>, form: OverrideFields & Pick<FormStateShape, "id" | "duplicateSource">,
@@ -97,7 +94,7 @@ export function overrideWriteData(
         break;
       case "automatic":
       case "reset":
-        writes[column] = { mode: intent } satisfies ValueWrite;
+        writes[column] = { mode: "automatic" } satisfies ValueWrite;
         break;
     }
   });
@@ -111,7 +108,7 @@ export function markManualValue(form: OverrideFields, index: number): void {
   form.valueOverrides = { ...form.valueOverrides, [field.dataKey]: {
     ...previous, baseline: previous?.baseline ?? "automatic", intent: "manual",
     expected: previous?.liveExpected ?? previous?.expected ?? "", actual: form.values[index],
-    overriddenAt: undefined,
+    overriddenAt: undefined, overriddenBy: undefined,
   } };
 }
 
@@ -131,7 +128,7 @@ export function resetValueOverride(form: OverrideFields, index: number): void {
   const entry = form.valueOverrides?.[column];
   if (!entry || !hasManualValue(entry)) return;
   form.valueOverrides = { ...form.valueOverrides, [column]: {
-    ...entry, intent: entry.baseline === "manual" ? "reset" : "automatic", actual: undefined, overriddenAt: undefined,
+    ...entry, intent: entry.baseline === "manual" ? "reset" : "automatic", actual: undefined, overriddenAt: undefined, overriddenBy: undefined,
   } };
   form.values[index] = entry.liveExpected ?? entry.expected ?? "";
 }
