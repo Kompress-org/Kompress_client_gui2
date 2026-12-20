@@ -41,11 +41,12 @@ import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
 import { fetchTableMetadata } from "@/records/lib/recordPrefetch";
 import { clearDependentScriptFields, type FormTableScript } from "@/records/lib/scripts";
-import { applyScriptUpdates, ComputedScriptRunner, acceptsOverride, effectiveLinkValues, invalidManualCopy, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, type ValueOverrideState } from "@/records/lib/computedScripts";
+import { applyScriptUpdates, ComputedScriptRunner, acceptsOverride, effectiveLinkValues, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, type ValueOverrideState } from "@/records/lib/computedScripts";
 import { ModeChanges } from "../LedgerChanges";
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
 import { ensureRustChecks } from "@/records/lib/fieldChecks";
+import { saveWithScriptReview } from "@/records/components/confirmScriptChanges";
 import { confirmDatesOutsidePeriod, type DateToSave } from "@/records/components/confirmDatesOutsidePeriod";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
@@ -784,9 +785,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     void followCurrencySource(row, fieldKey);
     const validation = validations[fieldIndex];
     const showCellError = () => {
-      const validationError = invalidManualCopy(snapshot) === fieldIndex
-        ? tr("record-manual-copy-empty", { column: fields[fieldIndex].originalDisplayName })
-        : fieldError(fields[fieldIndex], row[fieldKey], validation);
+      const validationError = fieldError(fields[fieldIndex], row[fieldKey], validation);
       setCellErrors((previous) => {
         const next = new Map(previous);
         const key = `${row.__key}:${fieldKey}`;
@@ -921,11 +920,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         continue;
       }
       const values = fields.map((field) => row[field.dataKey] ?? "");
-      const invalidCopy = invalidManualCopy(scriptForm(row));
-      if (invalidCopy >= 0) {
-        failed.set(row.__key, tr("record-manual-copy-empty", { column: fields[invalidCopy].originalDisplayName }));
-        continue;
-      }
       try {
         await ensureRustChecks(fields.map((field, index) => ({ dataType: field.dataType, value: values[index] })), auth.phoneCountry);
       } catch (error) {
@@ -1075,15 +1069,24 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       return false;
     }
 
+    let cancelled = false;
     for (const { row, payload } of ready) {
       try {
         const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
         if (createOperation) createOperations.current.set(row.__key, createOperation);
-        const response: any = createOperation
-          ? await recordsApi.createRecord(profile, table, writes(row, payload), null, createOperation)
-          : await recordsApi.updateRecord(profile, table, row.__id, reviewed.get(row.__id)!.data, row.__rowRevision, null, null, reviewed.get(row.__id)!.guard);
+        const write = reviewed.get(row.__id);
+        const data = createOperation ? writes(row, payload) : write!.data;
+        const result = await saveWithScriptReview(scriptForm(row), tableScripts, (reviewedValues) => createOperation
+          ? recordsApi.createRecord(profile, table, data, null, createOperation, reviewedValues)
+          : recordsApi.updateRecord(profile, table, row.__id, data, row.__rowRevision, null, null, write!.guard, reviewedValues),
+          rowName(row));
+        if (result === null) {
+          cancelled = true;
+          break;
+        }
+        const response: any = result.response;
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
-        let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
+        let committed: GridRow = { ...row, ...result.reviewed, __id: id, __key: id, __new: "false" };
         const initOverrides = (source: any) => {
           const snapshot = { fields, values: fields.map((field) => committed[field.dataKey] ?? ""), valueOverrides: {} };
           initializeValueOverrides(snapshot, tableScripts, source);
@@ -1125,14 +1128,15 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       bumpRecordDataRevision();
       lastSeenDataRevisionRef.current = useWorkspace.getState().recordDataRevision;
     }
-    setDirtyKeys(new Set(failed.keys()));
+    setDirtyKeys(new Set(pending.filter((row) => !saved.has(row.__key)).map((row) => row.__key)));
     setRowErrors(failed);
-    const saveError = failed.size > 0 ? tr("record-grid-save-errors", { count: failed.size }) : "";
+    const saveError = cancelled ? tr("record-calculation-cancelled")
+      : failed.size > 0 ? tr("record-grid-save-errors", { count: failed.size }) : "";
     setError(saveError);
     setSaving(false);
     onSaveStateChange(false, saveError);
     if (rateChoiceNeeded) setRateChoiceRequest((request) => request + 1);
-    return failed.size === 0;
+    return !cancelled && failed.size === 0;
   }
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);
@@ -1652,8 +1656,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
               && !focusedField.isComputed && !validations[focusedFieldIndex]?.locked && !isKept(selectedRow)
               && !conversionInputLocked(fields, focusedField, key => selectedRow[key] ?? "")
               && (selectedRow.__new === "true" ? canInsert : canUpdate)
-              && (dirtyKeys.size === 0 || dirtyKeys.has(selectedRow.__key))
-              && (hasManualValue(focusedOverride) || selectedRow[focusedField.dataKey]?.trim()) && (
+              && (dirtyKeys.size === 0 || dirtyKeys.has(selectedRow.__key)) && (
               <Button type="button" variant="outline" size="sm" disabled={saving || loading}
                 onClick={() => applyGridEdit({ ...selectedRow }, focusedFieldIndex, selectedRow[focusedField.dataKey], hasManualValue(focusedOverride))}>
                 {hasManualValue(focusedOverride)
