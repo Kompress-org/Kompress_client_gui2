@@ -579,16 +579,18 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharedViewRevision, sharedView, isPhone, viewMode, gridDirty, userDirty, viewingSavedVersion]);
 
+  const hasForm = form !== null;
   const currentRecordLabel = useMemo(() => deriveRecordLabel(form), [form]);
+  const bufferLabel = recordId && currentRecordLabel ? currentRecordLabel : undefined;
   useEffect(() => {
-    if (!form) return;
+    if (!hasForm) return;
     ws.updateRecordBuffer(buffer.key, {
       id: recordId || undefined,
       version: viewingSavedVersion ? savedVersion ?? undefined : undefined,
-      label: recordId && currentRecordLabel ? currentRecordLabel : undefined,
+      label: bufferLabel,
       newRecord: !recordId,
     });
-  }, [savedVersion, buffer.key, form, recordId, currentRecordLabel, viewingSavedVersion, ws.updateRecordBuffer]);
+  }, [savedVersion, buffer.key, hasForm, recordId, bufferLabel, viewingSavedVersion, ws.updateRecordBuffer]);
 
   // The grid's selected row is the record the form opens on.
   function openGridRecord(id: string) {
