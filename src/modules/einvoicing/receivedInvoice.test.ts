@@ -2,16 +2,26 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { ReceivedKind, ReceivedStatus, allocationLabels, displayMoney, initialAllocations, invoiceFields, invoicePdfText, journalSides, nextStep,
-  canApprove, canConfirmVat, matchesSelection, sameOriginal, sameReview, ReceivedValidation,
+  AdjustmentKind, InvoiceRule, Severity, canApprove, canConfirmCalculations, canConfirmVat, matchesSelection,
+  sameOriginal, sameReview, refreshedReview, ReceivedValidation, validReview,
   validAllocations, journalPreviewStep, vatComparison,
-  type ReceivedDocument, type ReceivedInvoice, type ReceivedJournal } from "./receivedInvoice.ts";
+  type ReceivedAdjustment, type ReceivedDiscrepancy, type ReceivedDocument, type ReceivedInvoice, type ReceivedJournal } from "./receivedInvoice.ts";
 
 const money = (amount: string) => ({ amount, currency: "EUR" });
+const allowance: ReceivedAdjustment = {
+  kind: AdjustmentKind.Allowance, amount: money("1.00"), base: money("100.00"), percentage: "1",
+  reason_code: "95", reason: "Volume", vat_category: "S", vat_rate: "20",
+};
+const charge = { ...allowance, kind: AdjustmentKind.Charge, base: null, percentage: "", reason_code: "", reason: "Packing" };
 const invoice: ReceivedInvoice = {
   kind: ReceivedKind.Invoice, number: "INV-14", issue_date: "2026-02-01", due_date: "2026-03-01",
   supplier: "Makers", supplier_id: "0245:11", customer: "Buyer", customer_id: "0245:22", currency: "EUR",
   buyer_reference: "U10", order_reference: "PO-4", prior_invoice_numbers: ["INV-13"],
-  lines: [{ id: "1", description: "Bottles", quantity: "10", unit: "EA", net: money("100.00"), vat_rate: "20" }],
+  lines: [{ id: "1", description: "Bottles", quantity: "10", unit: "EA", net: money("100.00"), vat_rate: "20",
+    unit_price: money("20.00"), base_quantity: "2", vat_category: "S", gross_price: null, price_discount: null, adjustments: [] }],
+  supplier_vat_ids: [], customer_vat_ids: [], supplier_address: null, customer_address: null, delivery_address: null,
+  payee_name: "", tax_representative: "", representative_vat_ids: [], representative_address: null,
+  payments: [], adjustments: [allowance, charge],
   vat_breakdown: [{ category: "S", rate: "20", taxable: money("100.00"), tax: money("20.00") }],
   net: money("100.00"), tax: money("20.00"), gross: money("120.00"), prepaid: money("50.00"),
   rounding: money("0.02"), payable: money("70.02"), allowances: money("1.00"), charges: money("1.00"),
@@ -20,26 +30,158 @@ const pending: ReceivedDocument = {
   id: "9223372036854775807", channel: "A", provider_document_id: "p1", document_id: invoice.number,
   document_type_id: "", process_id: "", sender_participant_id: invoice.supplier_id, receiver_participant_id: invoice.customer_id,
   xml_sha256: "a".repeat(64), xml_bytes: 1234, archive_id: null, received_at: "2026-02-02T00:00:00Z", settled: true,
-  snapshot_sha256: "b".repeat(64), validation: ReceivedValidation.V1Passed,
+  snapshot_sha256: "b".repeat(64), validation: ReceivedValidation.V3Passed,
   has_vat_rounding: false, vat_differences: [], vat_acknowledged_by: "", vat_acknowledged_at: "",
+  has_calculation_warning: false, discrepancies: [], calculation_acknowledged_by: "", calculation_acknowledged_at: "",
+  refreshed_by: "", refreshed_at: "",
   status: ReceivedStatus.Pending, decided_by: "", decided_at: "", rejection_reason: "", journal_id: null,
   journaled_by: "", journaled_at: "", review_error: "",
 };
 
 const supplierInvoice: ReceivedInvoice = {
   ...invoice, net: money("1.50"), tax: money("0.34"), gross: money("1.84"), payable: money("1.84"),
-  prepaid: null, rounding: null, charges: null, allowances: null,
-  lines: [{ ...invoice.lines[0], quantity: "1", net: money("1.50"), vat_rate: "23" }],
+  prepaid: null, rounding: null, charges: null, allowances: null, adjustments: [],
+  lines: [{ ...invoice.lines[0], quantity: "1", net: money("1.50"), vat_rate: "23", unit_price: money("1.50"), base_quantity: "1" }],
   vat_breakdown: [{ category: "S", rate: "23", taxable: money("1.50"), tax: money("0.34") }],
 };
 const comparison = {
   category: "S", rate: "23", taxable: money("1.50"), declared: money("0.34"), calculated: money("0.35"), difference: money("-0.01"),
 };
 const warned: ReceivedDocument = {
-  ...pending, validation: ReceivedValidation.V2VatRounding, has_vat_rounding: true, vat_differences: [comparison],
+  ...pending, validation: ReceivedValidation.V3Warnings, has_vat_rounding: true, vat_differences: [comparison],
 };
 
-test("VAT rounding needs explicit approval of the current verified detail, while rejection stays available", () => {
+test("pending V1 and V2 require fresh price evidence but approved historical invoices still reach accounting", () => {
+  const oldInvoice = { ...invoice, adjustments: [], lines: [{ ...invoice.lines[0], unit_price: null, base_quantity: "", vat_category: "" }] };
+  const refreshed = { ...pending, snapshot_sha256: "c".repeat(64), refreshed_by: "user", refreshed_at: "2026-03-20T14:00:00Z" };
+  for (const validation of [ReceivedValidation.V1Passed, ReceivedValidation.V2Passed]) {
+    const old = { ...pending, validation };
+    assert.equal(nextStep(old, oldInvoice), "refresh");
+    assert.ok(!canApprove(old, oldInvoice));
+    assert.equal(nextStep({ ...old, status: ReceivedStatus.Approved }, oldInvoice), "journal");
+    assert.ok(refreshedReview(old, refreshed));
+    assert.ok(!sameReview(old, refreshed));
+    assert.ok(!refreshedReview(old, { ...refreshed, xml_sha256: "x" }));
+    assert.ok(!refreshedReview(old, { ...refreshed, snapshot_sha256: old.snapshot_sha256 }));
+    assert.ok(!refreshedReview(old, { ...refreshed, status: ReceivedStatus.Approved }));
+    assert.ok(refreshedReview(old, { ...refreshed, status: ReceivedStatus.Blocked, validation: ReceivedValidation.V3Blocked }));
+    assert.ok(!invoicePdfText(invoiceFields(oldInvoice, date => date), old.xml_sha256, key => key).includes("inbox-unit-price"));
+  }
+  const oldWarning = { ...warned, validation: ReceivedValidation.V2VatRounding };
+  assert.equal(nextStep(oldWarning, supplierInvoice), "refresh");
+  assert.ok(!canApprove(oldWarning, supplierInvoice, oldWarning));
+  assert.equal(nextStep({ ...oldWarning, status: ReceivedStatus.Approved,
+    vat_acknowledged_by: "user", vat_acknowledged_at: refreshed.refreshed_at }, supplierInvoice), "journal");
+  assert.ok(!canApprove(refreshed, oldInvoice));
+  assert.ok(canApprove(refreshed, invoice));
+});
+
+test("V3 review and PDF keep unit price precision, both adjustment levels, separate parties and multiple payment instructions", () => {
+  const address = { street: "Main 1", additional_street: "Floor 2", lines: ["Gate B", "Office 10"], city: "Bratislava",
+    postal_zone: "81101", subdivision: "BA", country: "SK" };
+  const rich: ReceivedInvoice = {
+    ...invoice,
+    supplier_address: address, supplier_vat_ids: ["SK111"], customer_address: { ...address, street: "Side 2" }, customer_vat_ids: ["SK222"],
+    payee_name: "Factor", tax_representative: "Representative", representative_vat_ids: ["SK333"],
+    representative_address: { ...address, street: "Tax 3" }, delivery_address: { ...address, street: "Delivery 4" },
+    payments: [
+      { code: "58", account_name: "Factor bank", account_id: "SK1212345", reference: "Order 44" },
+      { code: "30", account_name: "Other", account_id: "00112", reference: "Order 88" },
+    ],
+    lines: [{ ...invoice.lines[0], unit_price: money("20.0001"), gross_price: money("21.0001"), price_discount: money("1.00"),
+      adjustments: [allowance, charge] }],
+  };
+  assert.ok(canApprove(pending, rich));
+  const view = invoiceFields(rich, date => date);
+  const pdf = invoicePdfText(view, pending.xml_sha256, key => key).replaceAll("\n  | ", "");
+  for (const text of [
+    "inbox-unit-price  | 20.0001 EUR", "inbox-price-base  | 2 EA", "inbox-price-before  | 21.0001 EUR",
+    "inbox-price-discount  | 1.00 EUR", "inbox-adjustment-base  | 100.00 EUR", "inbox-percentage  | 1",
+    "inbox-line-adjustments", "inbox-document-adjustments", "95 · Volume", "Packing",
+    "inbox-payee  | Factor", "inbox-representative  | Representative", "inbox-representative-vat  | SK333",
+    "inbox-supplier-vat  | SK111", "inbox-customer-vat  | SK222",
+    "Main 1, Floor 2, Gate B, Office 10, 81101 Bratislava, BA, SK", "inbox-customer-address  | Side 2",
+    "inbox-delivery-address  | Delivery 4", "inbox-representative-address  | Tax 3",
+    "inbox-account-name  | Factor bank", "inbox-payment-account  | SK1212345", "inbox-payment-reference  | Order 44",
+    "inbox-payment-account  | 00112", "inbox-payment-reference  | Order 88",
+  ]) assert.ok(pdf.includes(text), text);
+  assert.equal(pdf.match(/inbox-adjustment  \| inbox-allowance/g)?.length, 2);
+  assert.equal(pdf.match(/inbox-adjustment  \| inbox-charge/g)?.length, 2);
+});
+
+const calculation: ReceivedDiscrepancy = {
+  rule: InvoiceRule.LineNet, severity: Severity.Warning, path: "cac:InvoiceLine[1]/cbc:LineExtensionAmount",
+  line_id: "1", declared: money("1.50"), calculated: money("1.49"), difference: money("0.01"),
+};
+
+test("V3 requires separate calculation and VAT confirmations for the verified approval and journal preview", () => {
+  const original = { ...supplierInvoice, lines: [{ ...supplierInvoice.lines[0], unit_price: money("1.49") }] };
+  const both = { ...warned, discrepancies: [calculation], has_calculation_warning: true };
+  const list = { ...both, validation: ReceivedValidation.Unspecified, discrepancies: [], vat_differences: [], snapshot_sha256: "" };
+  assert.ok(matchesSelection(list, both));
+  assert.ok(!matchesSelection({ ...list, has_calculation_warning: false }, both));
+  assert.equal(nextStep(both, original), "decide");
+  assert.ok(!canApprove(both, original, both));
+  assert.ok(!canApprove(both, original, undefined, both));
+  assert.ok(!canApprove(both, original, both, { ...both }));
+  assert.ok(canApprove(both, original, both, both));
+  const approved = { ...both, status: ReceivedStatus.Approved, vat_acknowledged_by: "A", vat_acknowledged_at: "2026-03-20T14:00:00Z" };
+  assert.equal(nextStep(approved, original), null);
+  assert.equal(nextStep({ ...approved, calculation_acknowledged_by: "A", calculation_acknowledged_at: approved.vat_acknowledged_at }, original), "journal");
+  assert.ok(!canConfirmCalculations(both.discrepancies, both.discrepancies, false));
+  assert.ok(canConfirmCalculations(both.discrepancies, structuredClone(both.discrepancies), true));
+  assert.ok(!canConfirmCalculations([], [], true));
+  for (const discrepancies of [
+    [], [calculation, calculation], [{ ...calculation, declared: null }], [{ ...calculation, line_id: "2" }],
+    [{ ...calculation, severity: Severity.Error }], [{ ...calculation, rule: InvoiceRule.Net }],
+    [{ ...calculation, difference: money("0.00") }], [{ ...calculation, calculated: { amount: "1.49", currency: "USD" } }],
+  ]) {
+    assert.ok(!canConfirmCalculations(both.discrepancies, discrepancies, true));
+    assert.ok(!sameReview(both, { ...both, discrepancies }));
+    assert.equal(nextStep({ ...both, discrepancies }, original), null);
+  }
+  const pdf = invoicePdfText(invoiceFields(original, date => date), both.xml_sha256, key => key, both.vat_differences, both.discrepancies);
+  assert.ok(pdf.includes("inbox-calculation-warning"));
+  assert.ok(pdf.includes("inbox-vat-warning"));
+  assert.ok(pdf.includes("inbox-vat-difference  | +0.01 EUR"));
+  assert.equal(journalSides(original)?.total.amount, "1.84");
+});
+
+test("V3 blocks invalid arithmetic but keeps the affected line, amounts and calculation visible in the PDF", () => {
+  const row = { ...calculation, severity: Severity.Error, declared: money("100.00"), calculated: money("120.00"), difference: money("-20.00") };
+  const blocked = { ...pending, validation: ReceivedValidation.V3Blocked, status: ReceivedStatus.Blocked, discrepancies: [row] };
+  const original = { ...invoice, lines: [{ ...invoice.lines[0], unit_price: money("12.00"), base_quantity: "1" }] };
+  assert.ok(validReview(blocked, original));
+  assert.equal(nextStep(blocked, original), null);
+  assert.ok(!canApprove({ ...blocked, status: ReceivedStatus.Pending }, original));
+  assert.ok(!canConfirmCalculations(blocked.discrepancies, blocked.discrepancies, true));
+  const pdf = invoicePdfText(invoiceFields(original, date => date), blocked.xml_sha256, key => key, [], blocked.discrepancies);
+  assert.ok(pdf.includes("inbox-calculation-error"));
+  assert.ok(pdf.includes("inbox-line  | 1"));
+  assert.ok(pdf.includes("inbox-declared  | 100.00 EUR"));
+  assert.ok(pdf.includes("inbox-calculated  | 120.00 EUR"));
+  assert.ok(pdf.includes("inbox-vat-difference  | -20.00 EUR"));
+  assert.ok(pdf.includes("inbox-line-net  | cac:InvoiceLine[1]/cbc:LineExtensionAmount"));
+});
+
+test("V3 percentage warnings identify the declared charge or discount on the invoice or line", () => {
+  const discrepancy = { ...calculation, rule: InvoiceRule.Adjustment, line_id: "", path: "cac:AllowanceCharge[1]/cbc:Amount",
+    declared: money("1.00"), calculated: money("0.99") };
+  const item = { ...pending, validation: ReceivedValidation.V3Warnings, has_calculation_warning: true, discrepancies: [discrepancy] };
+  assert.ok(!canApprove(item, invoice));
+  assert.ok(canApprove(item, invoice, undefined, item));
+  const line = { ...item, discrepancies: [{ ...discrepancy, line_id: "1", path: "cac:InvoiceLine[1]/" + discrepancy.path }] };
+  assert.equal(nextStep(line, invoice), null);
+  assert.equal(nextStep(line, { ...invoice, lines: [{ ...invoice.lines[0], adjustments: [allowance] }] }), "decide");
+  const second = { ...line.discrepancies[0], path: "cac:InvoiceLine[1]/cac:AllowanceCharge[2]/cbc:Amount" };
+  const multiple = { ...line, discrepancies: [...line.discrepancies, second] };
+  const withEntries = (adjustments: ReceivedAdjustment[]) => ({ ...invoice, lines: [{ ...invoice.lines[0], adjustments }] });
+  assert.equal(nextStep(multiple, withEntries([allowance, charge])), null);
+  assert.equal(nextStep(multiple, withEntries([allowance, { ...allowance, amount: money("1.20") }])), null);
+  assert.equal(nextStep(multiple, withEntries([allowance, { ...allowance }])), "decide");
+});
+
+test("V3 VAT rounding needs explicit approval of the current verified detail, while rejection stays available", () => {
   const summary = { ...warned, snapshot_sha256: "", validation: ReceivedValidation.Unspecified, vat_differences: [] };
   assert.ok(matchesSelection(summary, warned));
   assert.ok(!matchesSelection(summary, { ...warned, snapshot_sha256: "" }));
@@ -57,7 +199,7 @@ test("VAT rounding needs explicit approval of the current verified detail, while
   const approved = { ...warned, status: ReceivedStatus.Approved };
   assert.equal(nextStep(approved, supplierInvoice), null);
   assert.equal(nextStep({ ...approved, vat_acknowledged_by: "user", vat_acknowledged_at: "2026-03-20T14:00:00Z" }, supplierInvoice), "journal");
-  assert.ok(canApprove({ ...pending, validation: ReceivedValidation.V2Passed }, invoice));
+  assert.ok(!canApprove({ ...pending, validation: ReceivedValidation.V2Passed }, invoice));
   assert.equal(nextStep({ ...pending, validation: ReceivedValidation.V2Blocked }, invoice), null);
 });
 
@@ -211,9 +353,9 @@ test("foreign journals need an explicit quote, all allocations and a reviewed ro
     ],
     conversion_options: null, conversion_review_sha256: "", rounding_account: "",
   };
-  const domestic = { accounting_currency: "USD", conversion: null, vat_differences: [] };
+  const domestic = { accounting_currency: "USD", conversion: null, vat_differences: [], discrepancies: [] };
   assert.equal(journalPreviewStep("USD", journal, domestic), "confirm");
-  assert.equal(journalPreviewStep("USD", journal, { accounting_currency: "EUR", conversion: null, vat_differences: [] }), "select");
+  assert.equal(journalPreviewStep("USD", journal, { ...domestic, accounting_currency: "EUR" }), "select");
   journal.conversion_options = { module_id: "exchange_rates", options_json: "{}" };
   assert.equal(journalPreviewStep("USD", journal, domestic), "invalid");
   const conversion = {
@@ -222,7 +364,7 @@ test("foreign journals need an explicit quote, all allocations and a reviewed ro
     difference: money("-0.01"), rounding_account: "", review_sha256: "",
   };
   const step = (patch: Partial<typeof conversion>) => journalPreviewStep("USD", journal, {
-    accounting_currency: "EUR", conversion: { ...conversion, ...patch }, vat_differences: [],
+    accounting_currency: "EUR", conversion: { ...conversion, ...patch }, vat_differences: [], discrepancies: [],
   });
   assert.equal(step({}), "imbalance");
   assert.equal(step({ allocation_amounts: [money("0.61")] }), "invalid");
@@ -273,7 +415,8 @@ test("generated PDF text uses the same fields as the review and keeps untrusted 
 
 test("all four inbox locales cover the evidence, review and journal labels", () => {
   const keys = new Set(invoiceFields(invoice, date => date).totals.map(([key]) => key));
-  for (const name of ["ReceivedInbox.tsx", "IncomingJournal.tsx", "ReceivedPreview.tsx", "VatRoundingWarning.tsx", "EinvoicingPage.tsx", "receivedInvoice.ts"]) {
+  for (const name of ["ReceivedInbox.tsx", "IncomingJournal.tsx", "ReceivedPreview.tsx", "VatRoundingWarning.tsx",
+    "CalculationDifferences.tsx", "EinvoicingPage.tsx", "receivedInvoice.ts"]) {
     const source = readFileSync(new URL(name, import.meta.url), "utf8");
     for (const match of source.matchAll(/"(inbox-[a-z-]+)"/g)) keys.add(match[1]);
   }

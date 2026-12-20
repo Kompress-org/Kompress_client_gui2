@@ -160,7 +160,8 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
           {check.already_sent && <FeedbackAlert tone="warning">{tr("documents-xml-duplicate")}</FeedbackAlert>}
           {availability.localOnly && <FeedbackAlert tone="warning">{tr("documents-xml-local-only")}</FeedbackAlert>}
           {check.issues.map((issue, index) => <FeedbackAlert key={index} tone={issue.severity === Severity.Error ? "error" : "warning"}>
-            {issue.path} {issue.message}
+            <bdi className="font-mono text-xs">{issue.path}</bdi>
+            <span>{translateError(issue.message)}</span>
           </FeedbackAlert>)}
           <pre className="max-h-[42dvh] min-w-0 overflow-auto rounded-md border bg-muted p-3 text-xs">{check.xml}</pre>
           {!issued && <p className="text-sm">{tr("documents-finalize-warning")}</p>}
