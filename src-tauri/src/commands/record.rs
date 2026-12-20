@@ -261,7 +261,7 @@ fn attach_value_writes(
     Ok(writes)
 }
 
-pub(super) async fn prepare_record_for_write(
+pub(super) fn prepare_record_for_write(
     state: &AppState,
     client: &mut crate::grpc::GrpcClient,
     profile_name: String,
@@ -269,18 +269,20 @@ pub(super) async fn prepare_record_for_write(
     data: serde_json::Value,
     row_id: Option<i64>,
     reviewed_script_values: Option<HashMap<String, String>>,
-) -> Result<common::proto::kompress::tables_data::PostTableDataRequest, String> {
-    let (mut row, schema) = prepare_record_data(state, client, profile_name, table_name, data).await?;
-    kompress_app::scripts::populate_script_values(client, &mut row, row_id, &schema)
-        .await.map_err(crate::commands::command_error)?;
-    if let Some(reviewed) = reviewed_script_values {
-        let changes = kompress_app::scripts::script_changes(&reviewed, &row.data, &schema)
-            .map_err(crate::commands::command_error)?;
-        if !changes.is_empty() {
-            return Err(serde_json::json!({ "kind": "script-review", "changes": changes }).to_string());
+) -> impl Future<Output = Result<common::proto::kompress::tables_data::PostTableDataRequest, String>> + Send {
+    async move {
+        let (mut row, schema) = prepare_record_data(state, client, profile_name, table_name, data).await?;
+        kompress_app::scripts::populate_script_values(client, &mut row, row_id, &schema)
+            .await.map_err(crate::commands::command_error)?;
+        if let Some(reviewed) = reviewed_script_values {
+            let changes = kompress_app::scripts::script_changes(&reviewed, &row.data, &schema)
+                .map_err(crate::commands::command_error)?;
+            if !changes.is_empty() {
+                return Err(serde_json::json!({ "kind": "script-review", "changes": changes }).to_string());
+            }
         }
+        Ok(row)
     }
-    Ok(row)
 }
 
 async fn prepare_record_data(
