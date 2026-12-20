@@ -4751,6 +4751,7 @@ einvoicing-correction-before = Eredeti érték
 einvoicing-correction-after = Javított érték
 einvoicing-correction-empty = (üres)
 einvoicing-correction-payment = Módosultak a fizetési adatok
+einvoicing-correction-provider-id = Pénzforgalmi szolgáltató azonosítója (BIC vagy elszámolási kód)
 einvoicing-correction-payment-warning = Független forrásból ellenőrizze a módosított fizetési adatokat. A Kompress nem módosítja automatikusan a mentett bankszámlákat.
 einvoicing-correction-confirm = Összevetettem a módosításokat az eredeti számlával.
 einvoicing-correction-confirm-payment = Átnéztem a módosításokat, és független forrásból ellenőriztem az új fizetési adatokat.

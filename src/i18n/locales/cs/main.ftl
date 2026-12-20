@@ -5075,6 +5075,7 @@ einvoicing-correction-before = Původní hodnota
 einvoicing-correction-after = Opravená hodnota
 einvoicing-correction-empty = (prázdné)
 einvoicing-correction-payment = Změna platebních údajů
+einvoicing-correction-provider-id = Identifikátor poskytovatele platebních služeb (BIC nebo clearingový kód)
 einvoicing-correction-payment-warning = Ověřte změněné platební údaje nezávislým způsobem. Kompress uložené bankovní účty automaticky nezmění.
 einvoicing-correction-confirm = Porovnal jsem změny s původní fakturou.
 einvoicing-correction-confirm-payment = Zkontroloval jsem změny a nezávisle jsem ověřil nové platební údaje.

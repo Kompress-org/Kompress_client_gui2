@@ -1,6 +1,6 @@
 import type { Money } from "../../shared/utils/money.ts";
 import type { CurrencyConversionOptions } from "../exchange_rates/currencyConversion.ts";
-import { paymentChanged, sameCorrection, validCorrection, type InvoiceCorrection } from "./correction.ts";
+import { correctionFieldLabel, paymentChanged, sameCorrection, validCorrection, type InvoiceCorrection } from "./correction.ts";
 import type { OfficialValidation } from "./local_validation/report.ts";
 import { Severity } from "./validation.ts";
 export { Severity } from "./validation.ts";
@@ -551,6 +551,8 @@ export function invoicePdfText(view: ReturnType<typeof invoiceFields>, digest: s
       if (paymentChanged(correction)) field(t("einvoicing-correction-payment"), t("einvoicing-correction-payment-warning"));
       for (const change of correction.changes) {
         lines.push("");
+        const label = correctionFieldLabel(change.path);
+        if (label) lines.push(t(label));
         field(t(change.payment_sensitive ? "einvoicing-correction-payment" : "einvoicing-correction-field"), change.path);
         field(t("einvoicing-correction-before"), change.before || t("einvoicing-correction-empty"));
         field(t("einvoicing-correction-after"), change.after || t("einvoicing-correction-empty"));

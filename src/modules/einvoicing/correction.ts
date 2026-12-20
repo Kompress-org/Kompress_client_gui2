@@ -31,6 +31,12 @@ export function sameCorrection(expected: InvoiceCorrection | null, actual: Invoi
     });
 }
 
+// Display only. The server marks payment-sensitive changes independently of their XML paths.
+export function correctionFieldLabel(path: string) {
+  return /^Invoice\/cac:PaymentMeans(?:\[\d+\])?\/cac:PayeeFinancialAccount\/cac:FinancialInstitutionBranch\/cbc:ID$/.test(path)
+    ? "einvoicing-correction-provider-id" : null;
+}
+
 export function paymentChanged(correction: InvoiceCorrection | null) {
   return !!correction?.changes.some(change => change.payment_sensitive);
 }

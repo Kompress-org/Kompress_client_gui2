@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { paymentComparison } from "./correction.ts";
+import { correctionFieldLabel, paymentComparison } from "./correction.ts";
 import { OfficialLayer } from "./local_validation/report.ts";
 import { ReceivedKind, ReceivedStatus, allocationLabels, displayMoney, initialAllocations, invoiceFields, invoicePdfText, journalSides, nextStep,
   AdjustmentKind, InvoiceRule, Severity, canApprove, canConfirmCalculations, canConfirmVat, matchesSelection,
@@ -528,7 +528,7 @@ test("generated PDF text uses the same fields as the review and keeps untrusted 
 test("all four inbox locales cover local XML advice, provider feedback and review controls", () => {
   const keys = new Set(invoiceFields(invoice, date => date).totals.map(([key]) => key));
   for (const name of ["ReceivedInbox.tsx", "IncomingJournal.tsx", "ReceivedPreview.tsx", "VatRoundingWarning.tsx",
-    "CalculationDifferences.tsx", "CorrectionReview.tsx", "EinvoicingPage.tsx", "CheckFindings.tsx", "receivedInvoice.ts",
+    "CalculationDifferences.tsx", "CorrectionReview.tsx", "correction.ts", "EinvoicingPage.tsx", "CheckFindings.tsx", "receivedInvoice.ts",
     "local_validation/OfficialReport.tsx", "../../documents/components/InvoiceXmlDialog.tsx", "../../documents/lib/invoiceXml.ts"]) {
     const source = readFileSync(new URL(name, import.meta.url), "utf8");
     for (const match of source.matchAll(/"((?:inbox-|einvoicing-official-|einvoicing-correction-)[a-z-]+|einvoicing-provider-(?:check|omitted)|documents-xml-(?:send-result|delivery-details))"/g)) keys.add(match[1]);
@@ -538,6 +538,7 @@ test("all four inbox locales cover local XML advice, provider feedback and revie
       + "\n" + readFileSync(new URL(`./local_validation/locales/${language}.ftl`, import.meta.url), "utf8");
     const labels = [...messages.matchAll(/^([a-z-]+) = .+$/gm)].map(match => match[1]);
     for (const key of keys) assert.equal(labels.filter(label => label === key).length, 1, `${language}: ${key}`);
+    assert.match(messages, /^einvoicing-correction-provider-id = .*BIC/m);
     for (const key of ["replace", "replaced", "superseded"]) {
       const label = messages.split("\n").find(line => line.startsWith("einvoicing-correction-" + key + " = "));
       assert.ok(label?.includes("{ $id }"));
@@ -637,6 +638,55 @@ test("384 PDF labels the original payable and preserves original evidence and pa
     "einvoicing-correction-before  | 364", "einvoicing-correction-after  | 365", "einvoicing-correction-payable  | 70.02 EUR",
     "INV-13", "2026-01-02", correction.original_xml_sha256, linked.xml_sha256]) assert.ok(pdf.includes(text), text);
   assert.doesNotMatch(pdf, /^inbox-payable/m);
+});
+
+const providerPath = "Invoice/cac:PaymentMeans/cac:PayeeFinancialAccount/cac:FinancialInstitutionBranch/cbc:ID";
+const secondProviderPath = providerPath.replace("PaymentMeans", "PaymentMeans[2]");
+
+for (const [action, path, before, after] of [
+  ["addition", providerPath, "", "TATRSKBX"],
+  ["replacement", secondProviderPath, "TATRSKBX", "0200"],
+  ["removal", providerPath, "0200", ""],
+]) {
+  test("BT-86 " + action + " requires payment acknowledgement and appears in the correction PDF", () => {
+    const change = { path, before, after, payment_sensitive: true };
+    const receipt = { ...linked, correction: { ...correction, changes: [change] } };
+    assert.ok(!canApprove(receipt, corrected));
+    assert.ok(canApprove(receipt, corrected, undefined, undefined, receipt));
+    const view = invoiceFields(corrected, date => date, key => key, receipt.correction);
+    const pdf = invoicePdfText(view, linked.xml_sha256, key => key).replaceAll("\n  | ", "");
+    for (const text of ["einvoicing-correction-provider-id", "einvoicing-correction-payment-warning", path,
+      "einvoicing-correction-before  | " + (before || "einvoicing-correction-empty"),
+      "einvoicing-correction-after  | " + (after || "einvoicing-correction-empty")]) assert.ok(pdf.includes(text), text);
+  });
+}
+
+test("BT-86 labels stay separate from the server's acknowledgement flag", () => {
+  const accountPath = providerPath.replace("cac:FinancialInstitutionBranch/", "");
+  assert.equal(correctionFieldLabel(accountPath), null);
+  assert.equal(correctionFieldLabel(providerPath), "einvoicing-correction-provider-id");
+  const displayOnly = { ...payment, path: providerPath, payment_sensitive: false };
+  assert.ok(canApprove({ ...linked, correction: { ...correction, changes: [displayOnly] } }, corrected));
+  assert.ok(!canApprove({ ...linked, correction: { ...correction, changes: [{ ...payment, path: accountPath }] } }, corrected));
+});
+
+test("BT-86 supersession shows the current identifier and restores omitted changes by payment means", () => {
+  const active = { ...correction, changes: [
+    { ...payment, path: providerPath, before: "TATRSKBX", after: "0200" },
+    { ...payment, path: secondProviderPath, before: "", after: "TATRSKBX" },
+  ] };
+  const proposal = { ...linked, active_payment_correction_id: "44", active_payment_correction: active,
+    correction: { ...correction, changes: [{ ...active.changes[0], after: "" }] } };
+  const rows = paymentComparison(active, proposal.correction);
+  assert.deepEqual(rows, [
+    { path: providerPath, current: "0200", proposed: "", restored: false },
+    { path: secondProviderPath, current: "TATRSKBX", proposed: "", restored: true },
+  ]);
+  assert.ok(rows.every(row => correctionFieldLabel(row.path) === "einvoicing-correction-provider-id"));
+  assert.ok(!canApprove(proposal, corrected, undefined, undefined, proposal));
+  assert.ok(canApprove(proposal, corrected, undefined, undefined, proposal, proposal));
+  assert.deepEqual(paymentComparison(active, { ...correction, changes: [payment] })[0],
+    { path: providerPath, current: "0200", proposed: "TATRSKBX", restored: true });
 });
 
 test("384 payment replacement needs fresh confirmation of the active receipt and shows fields reverting to the original", () => {

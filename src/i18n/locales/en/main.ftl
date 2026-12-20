@@ -5055,6 +5055,7 @@ einvoicing-correction-before = Original value
 einvoicing-correction-after = Corrected value
 einvoicing-correction-empty = (empty)
 einvoicing-correction-payment = Payment details changed
+einvoicing-correction-provider-id = Payment provider identifier (BIC or clearing code)
 einvoicing-correction-payment-warning = Verify the changed payment details independently. Kompress will not update saved bank accounts automatically.
 einvoicing-correction-confirm = I reviewed the changes against the original invoice.
 einvoicing-correction-confirm-payment = I reviewed the changes and verified the new payment details independently.

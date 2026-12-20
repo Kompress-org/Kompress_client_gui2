@@ -1,7 +1,15 @@
 import { translate as tr } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { formatTemporal } from "@/shared/temporal/temporal";
-import { paymentChanged, paymentComparison, validCorrection, type InvoiceCorrection } from "./correction";
+import { correctionFieldLabel, paymentChanged, paymentComparison, validCorrection, type InvoiceCorrection } from "./correction";
+
+function CorrectionField({ path }: { path: string }) {
+  const label = correctionFieldLabel(path);
+  return <>
+    {label && <p className="font-semibold">{tr(label)}</p>}
+    <p className="font-mono text-xs"><bdi>{path}</bdi></p>
+  </>;
+}
 
 export function CorrectionReview({ correction, originalId, confirmation }: {
   correction: InvoiceCorrection;
@@ -24,7 +32,7 @@ export function CorrectionReview({ correction, originalId, confirmation }: {
     <ul className="max-h-64 divide-y overflow-auto rounded-md border">
       {correction.changes.map((change, i) => <li key={i} className={change.payment_sensitive ? "bg-warning-surface p-2" : "p-2"}>
         {change.payment_sensitive && <p className="font-semibold text-warning-text">{tr("einvoicing-correction-payment")}</p>}
-        <p className="font-mono text-xs"><bdi>{change.path}</bdi></p>
+        <CorrectionField path={change.path} />
         <dl className="mt-1 grid gap-2 sm:grid-cols-2">
           {[[tr("einvoicing-correction-before"), change.before], [tr("einvoicing-correction-after"), change.after]].map(([label, value]) =>
             <div key={label} className="min-w-0">
@@ -50,7 +58,7 @@ export function ActivePaymentReview({ id, active, replacement }: {
     <p>{tr("einvoicing-correction-source")}</p>
     <ul className="max-h-64 divide-y overflow-auto">
       {paymentComparison(active, replacement).map(row => <li key={row.path} className="py-2">
-        <p className="font-mono text-xs"><bdi>{row.path}</bdi></p>
+        <CorrectionField path={row.path} />
         <dl className="grid gap-2 sm:grid-cols-2">
           <div>
             <dt className="text-xs text-muted-foreground">{tr("einvoicing-correction-current")}</dt>
