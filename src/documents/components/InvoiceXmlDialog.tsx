@@ -8,9 +8,10 @@ import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/reco
 import { documentsApi } from "@/documents/api";
 import { documentTitle, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
-import { currentInvoiceCheck, invoiceAvailability, invoiceTarget, issueReviewedInvoice, type InvoicePreview } from "@/documents/lib/invoiceXml";
+import { currentInvoiceCheck, invoiceAvailability, invoiceDeliveryDetails, invoiceTarget, issueReviewedInvoice, type InvoicePreview } from "@/documents/lib/invoiceXml";
 import { translate as tr, translateError } from "@/i18n";
-import { DeliveryStatus, Protocol, Severity, einvoicingApi, type Channel, type Issue, type Sent } from "@/modules/einvoicing/api";
+import { DeliveryStatus, einvoicingApi, type Channel, type Check, type Sent } from "@/modules/einvoicing/api";
+import { CheckFindings } from "@/modules/einvoicing/CheckFindings";
 import { OfficialReport } from "@/modules/einvoicing/local_validation/OfficialReport";
 import { archivePending } from "@/modules/einvoicing/delivery";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -30,13 +31,6 @@ function deliveryMessage({ check, delivery, archive_id }: Sent) {
     { status: String(delivery.http_status), response: delivery.response });
 }
 
-function Findings({ issues }: { issues: Issue[] }) {
-  return issues.map((issue, index) => <FeedbackAlert key={index} tone={issue.severity === Severity.Error ? "error" : "warning"}>
-    <bdi className="font-mono text-xs">{issue.path}</bdi>
-    <bdi>{translateError(issue.message)}</bdi>
-  </FeedbackAlert>);
-}
-
 export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive, setBusy, onClose, onChanged }: {
   profile: string;
   document: DocumentSnapshot;
@@ -54,14 +48,13 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
   const [archive, setArchive] = useState(false);
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
-  const [sendResult, setSendResult] = useState<{ error: string | null; issues: Issue[] }>();
+  const [sendResult, setSendResult] = useState<ReturnType<typeof invoiceDeliveryDetails>>(null);
   const active = useRef(true);
   const [generation] = useState(currentGeneration);
   const target = useMemo(() => invoiceTarget(profile, document.document_id, document.version_number, channel),
     [profile, document.document_id, document.version_number, channel]);
   const check = currentInvoiceCheck(target, preview);
-  const availability = invoiceAvailability(check, !!issued);
-  const sendable = canSend && availability.canSend && !submitted;
+  const availability = invoiceAvailability(check, !!issued, canSend && !submitted);
 
   useEffect(() => {
     active.current = true;
@@ -100,8 +93,16 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
     }
   }
 
+  function finishSend(result: Check | null, message: string | null) {
+    const details = invoiceDeliveryDetails(!!issued, result, message);
+    if (details) setSendResult(details);
+    else if (message !== null) setError(message);
+    else if (issued) onClose();
+    else if (active.current) onChanged();
+  }
+
   async function submit(send: boolean) {
-    if (busy || sendResult || (send ? !sendable : !availability.canIssue)) return;
+    if (busy || sendResult || (send ? !availability.canSend : !availability.canIssue)) return;
     if (!isCurrentGeneration(generation)) {
       setError(tr("documents-xml-interrupted"));
       return;
@@ -113,10 +114,7 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
         // A timeout may mean the provider received it. Always check again before another attempt.
         setSubmitted(true);
         const result = await einvoicingApi.sendRevision(target, canArchive && archive);
-        const message = deliveryMessage(result);
-        if (result.check?.issues.length) setSendResult({ error: message, issues: result.check.issues });
-        else if (message !== null) setError(message);
-        else onClose();
+        finishSend(result.check, deliveryMessage(result));
         return;
       }
       const result = await issueReviewedInvoice(target, preview, async (review) => {
@@ -129,20 +127,9 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
         setError(tr("documents-review-again"));
         return;
       }
-      if (result.kind === "send_error") {
-        setSendResult({ error: translateError(result.cause), issues: [] });
-        return;
-      }
-      if (result.kind === "submitted") {
-        const message = deliveryMessage(result.response);
-        const issues = result.response.check?.issues ?? [];
-        // A later Check only runs locally and cannot reproduce the provider's findings.
-        if (message !== null || issues.length) {
-          setSendResult({ error: message, issues });
-          return;
-        }
-      }
-      if (active.current) onChanged();
+      if (result.kind === "send_error") finishSend(null, translateError(result.cause));
+      else if (result.kind === "submitted") finishSend(result.response.check, deliveryMessage(result.response));
+      else if (active.current) onChanged();
     } catch (cause) {
       if (!issued && grpcErrorCode(cause) === ConnectionErrorCode.Aborted) {
         toast.warning(tr("documents-review-again"));
@@ -162,11 +149,11 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
     return <Dialog open onOpenChange={open => { if (!open) close(); }}>
       <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-3xl" aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>{tr("documents-xml-send-result")} · {documentTitle(document)}</DialogTitle>
+          <DialogTitle>{tr(sendResult.title)} · {documentTitle(document)}</DialogTitle>
         </DialogHeader>
         {sendResult.error !== null ? <ErrorAlert>{sendResult.error}</ErrorAlert> : <FeedbackAlert tone="success">{tr("einvoicing-sent")}</FeedbackAlert>}
-        {sendResult.issues.length > 0 && <div className="grid max-h-[50dvh] gap-2 overflow-y-auto" tabIndex={0}>
-          <Findings issues={sendResult.issues} />
+        {sendResult.findings && <div className="grid max-h-[50dvh] gap-2 overflow-y-auto" tabIndex={0}>
+          <CheckFindings check={sendResult.findings} />
         </div>}
         <DialogFooter><Button disabled={busy} onClick={close}>{tr("import-progress-done-close")}</Button></DialogFooter>
       </DialogContent>
@@ -200,15 +187,15 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("documents-xml-duplicate")}</FeedbackAlert>}
           {availability.localOnly && <FeedbackAlert tone="warning">{tr("documents-xml-local-only")}</FeedbackAlert>}
-          <Findings issues={check.issues} />
+          <CheckFindings check={check} />
           <OfficialReport report={check.official_validation} context="current" />
           {issued && check.issued_official_validation &&
             <OfficialReport report={check.issued_official_validation} context="issued" />}
           <pre className="max-h-[42dvh] min-w-0 overflow-auto rounded-md border bg-muted p-3 text-xs">{check.xml}</pre>
           {!issued && <p className="text-sm">{tr("documents-finalize-warning")}</p>}
-          {sendable && channels?.some(item => item.name === channel && item.protocol === Protocol.SapiSk) &&
+          {availability.showProviderCheck &&
             <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
-          {canArchive && sendable && <label className="flex items-center gap-2 text-sm">
+          {canArchive && availability.canSend && <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={archive} disabled={busy} onChange={(event) => setArchive(event.target.checked)} />
             {tr("documents-xml-archive")}
           </label>}
@@ -218,7 +205,7 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
             </Button> : <Button variant="outline" disabled={busy || !availability.canIssue} onClick={() => void submit(false)}>
               {tr("documents-xml-issue")}
             </Button>}
-            {canSend && <Button disabled={busy || !sendable} onClick={() => void submit(true)}>
+            {canSend && <Button disabled={busy || !availability.canSend} onClick={() => void submit(true)}>
               <Send />{issued ? tr("einvoicing-send") : tr("documents-xml-issue-send")}
             </Button>}
           </DialogFooter>

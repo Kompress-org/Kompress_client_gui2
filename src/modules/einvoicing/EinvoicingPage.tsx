@@ -20,10 +20,11 @@ import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
-import { DeliveryStatus, Protocol, protocolCredentials, Severity, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
+import { DeliveryStatus, Protocol, protocolCredentials, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
+import { CheckFindings } from "./CheckFindings";
 import { ReceivedInbox } from "./ReceivedInbox";
 import { OfficialReport } from "./local_validation/OfficialReport";
-import { permitsXml } from "./validation";
+import { hasFindings, permitsXml } from "./validation";
 import { archivePending, statusLabel } from "./delivery";
 import { DeliveryRecovery } from "./DeliveryRecovery";
 
@@ -218,17 +219,14 @@ function EinvoicingScope({ profile }: { profile: string }) {
           <Button disabled={busy || !channel || (!!check && (!check.can_send || !permitsXml(check)))}
             onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
         </div>
-        {receives && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
+        {(check ? check.requires_provider_validation : receives) && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
         {check && <div className="grid gap-2 max-sm:grid-cols-1">
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
-          {check.issues.map((issue, index) => <FeedbackAlert key={index} tone={issue.severity === Severity.Error ? "error" : "warning"}>
-            <bdi className="font-mono text-xs">{issue.path}</bdi>
-            <span>{translateError(issue.message)}</span>
-          </FeedbackAlert>)}
+          <CheckFindings check={check} />
           {check.official_validation
             ? <OfficialReport report={check.official_validation} context="current" />
-            : !check.issues.length && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
+            : !hasFindings(check) && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
           <pre className="max-h-80 overflow-auto rounded-md border bg-muted p-2 text-xs">{check.xml}</pre>
         </div>}
         {mappings.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">{tr("einvoicing-export-xml")}

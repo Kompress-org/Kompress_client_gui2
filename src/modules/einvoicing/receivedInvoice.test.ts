@@ -524,16 +524,21 @@ test("generated PDF text uses the same fields as the review and keeps untrusted 
 test("all four inbox locales cover local XML advice, provider feedback and review controls", () => {
   const keys = new Set(invoiceFields(invoice, date => date).totals.map(([key]) => key));
   for (const name of ["ReceivedInbox.tsx", "IncomingJournal.tsx", "ReceivedPreview.tsx", "VatRoundingWarning.tsx",
-    "CalculationDifferences.tsx", "EinvoicingPage.tsx", "receivedInvoice.ts",
-    "local_validation/OfficialReport.tsx", "../../documents/components/InvoiceXmlDialog.tsx"]) {
+    "CalculationDifferences.tsx", "EinvoicingPage.tsx", "CheckFindings.tsx", "receivedInvoice.ts",
+    "local_validation/OfficialReport.tsx", "../../documents/components/InvoiceXmlDialog.tsx", "../../documents/lib/invoiceXml.ts"]) {
     const source = readFileSync(new URL(name, import.meta.url), "utf8");
-    for (const match of source.matchAll(/"((?:inbox-|einvoicing-official-)[a-z-]+|einvoicing-provider-check|documents-xml-send-result)"/g)) keys.add(match[1]);
+    for (const match of source.matchAll(/"((?:inbox-|einvoicing-official-)[a-z-]+|einvoicing-provider-(?:check|omitted)|documents-xml-(?:send-result|delivery-details))"/g)) keys.add(match[1]);
   }
   for (const language of ["en", "sk", "cs", "hu"]) {
     const messages = readFileSync(new URL(`../../i18n/locales/${language}/main.ftl`, import.meta.url), "utf8")
       + "\n" + readFileSync(new URL(`./local_validation/locales/${language}.ftl`, import.meta.url), "utf8");
     const labels = [...messages.matchAll(/^([a-z-]+) = .+$/gm)].map(match => match[1]);
     for (const key of keys) assert.equal(labels.filter(label => label === key).length, 1, `${language}: ${key}`);
+    assert.match(messages, /^einvoicing-provider-omitted = .*\{ \$count /m);
+    if (language === "en") {
+      assert.match(messages, /^documents-xml-delivery-details = Delivery details$/m);
+      assert.match(messages, /^documents-xml-send-result = Invoice issued · Delivery details$/m);
+    }
     assert.ok(messages.includes("inbox-review-evidence = "));
     assert.ok(messages.includes("inbox-checks-passed = "));
     assert.ok(messages.includes("inbox-checks-blocked = "));

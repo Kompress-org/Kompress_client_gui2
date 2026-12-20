@@ -42,6 +42,7 @@ export type InvoiceTarget = {
 export type Check = {
   xml: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean; review_sha256: string;
   official_validation: OfficialValidation | null; issued_official_validation: OfficialValidation | null;
+  requires_provider_validation: boolean; provider_findings_omitted: number;
 };
 export type Delivery = {
   id: string; channel: string; record_id: string; status: DeliveryStatus; http_status: number; response: string;

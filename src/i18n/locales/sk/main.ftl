@@ -4972,6 +4972,11 @@ einvoicing-due = Odoslať do { $date }
 einvoicing-already-sent = Pred opätovným odoslaním skontrolujte históriu doručení. Neistý výsledok vyžaduje potvrdenie poskytovateľa.
 einvoicing-no-issues = Vstavané kontroly nezistili žiadne nedostatky.
 einvoicing-provider-check = Po výbere možnosti Odoslať váš digitálny poštár pred doručením skontroluje XML.
+einvoicing-provider-omitted = { $count ->
+    [one] V zozname sa nezobrazuje { $count } ďalšie zistenie digitálneho poštára.
+    [few] V zozname sa nezobrazujú { $count } ďalšie zistenia digitálneho poštára.
+   *[other] V zozname sa nezobrazuje { $count } ďalších zistení digitálneho poštára.
+}
 einvoicing-export-xml = XML sa exportuje z aktuálnych údajov záznamu. Vystavenú verziu nájdete v časti Dokumenty → XML faktúry.
 einvoicing-deliveries = Doručenia
 einvoicing-no-deliveries = Zatiaľ nič neodoslané.
@@ -5472,6 +5477,7 @@ documents-xml-local-only = XML je teraz možné len stiahnuť. Ak chcete odosiel
 documents-xml-choose = Vyberte kanál
 documents-xml-issue = Vystaviť s XML
 documents-xml-send-result = Faktúra bola vystavená · Výsledok odoslania
+documents-xml-delivery-details = Výsledok odoslania
 documents-xml-issue-send = Vystaviť a odoslať
 documents-xml-duplicate = Zásielka už existuje alebo čaká na potvrdenie. Skontrolujte jej stav v elektronickej fakturácii.
 documents-xml-issued-unsent = Faktúra bola vystavená. Doručenie nie je potvrdené. Pred ďalším odoslaním skontrolujte stav doručenia.
