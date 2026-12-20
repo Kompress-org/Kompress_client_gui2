@@ -18,7 +18,8 @@ import { IncomingJournal } from "./IncomingJournal";
 import { ReceivedPreview } from "./ReceivedPreview";
 import { VatRoundingWarning } from "./VatRoundingWarning";
 import { CalculationDifferences } from "./CalculationDifferences";
-import { ReceivedDecision, ReceivedStatus, ReceivedValidation, canApprove, matchesSelection, nextStep, refreshedReview, sameOriginal, sameReview, validReview,
+import { OfficialReport } from "./OfficialReport";
+import { ReceivedDecision, ReceivedStatus, ReceivedValidation, canApprove, hasOfficialReview, matchesSelection, nextStep, refreshedReview, sameOriginal, sameReview, validReview,
   type ReceivedDetail, type ReceivedDocument } from "./receivedInvoice";
 
 const statusLabels = {
@@ -54,6 +55,9 @@ function validationLabel(validation: ReceivedValidation) {
     case ReceivedValidation.V3Passed: return "inbox-prices-passed";
     case ReceivedValidation.V3Blocked: return "inbox-prices-blocked";
     case ReceivedValidation.V3Warnings: return "inbox-prices-warnings";
+    case ReceivedValidation.V4Passed: return "inbox-official-passed";
+    case ReceivedValidation.V4Blocked: return "inbox-official-blocked";
+    case ReceivedValidation.V4Warnings: return "inbox-official-warnings";
     case ReceivedValidation.Damaged: return "server-receipt-damaged";
     default: return "server-receipt-version";
   }
@@ -172,8 +176,9 @@ function ReviewDialog({ profile, selected, onChanged, onRefreshed, onClose }: {
   }, [profile, selected, revision, onChanged]);
 
   const item = detail?.document;
-  const verified = !!(detail?.invoice && item && matchesSelection(selected, item) && validReview(item, detail.invoice));
-  const step = verified && detail && item && nextStep(item, detail.invoice);
+  const matched = !!detail && !!item && matchesSelection(selected, item);
+  const verified = !!(detail?.invoice && matched && validReview(item, detail.invoice));
+  const step = matched && nextStep(item, detail.invoice);
   async function refreshReview() {
     if (busy || !item || step !== "refresh") return;
     setBusy(true);
@@ -217,7 +222,8 @@ function ReviewDialog({ profile, selected, onChanged, onRefreshed, onClose }: {
           : item.validation === ReceivedValidation.Damaged ? <ErrorAlert>{tr("server-receipt-damaged")}</ErrorAlert>
           : item.review_error && <ErrorAlert>{translateError(item.review_error)}</ErrorAlert>}
         {!detail.invoice && !item.review_error && <FeedbackAlert tone="warning">{tr("inbox-blocked")}</FeedbackAlert>}
-        {detail.invoice && !verified && <ErrorAlert>{tr("inbox-changed")}</ErrorAlert>}
+        {(detail.invoice ? !verified : item.snapshot_sha256 && !matched) && <ErrorAlert>{tr("inbox-changed")}</ErrorAlert>}
+        {matched && hasOfficialReview(item.validation) && <OfficialReport report={item.official_validation} context="received" />}
         {verified && <CalculationDifferences discrepancies={item.discrepancies} />}
         {verified && <VatRoundingWarning differences={item.vat_differences} />}
         <ReceivedPreview id={item.id} xml={detail.xml} digest={item.xml_sha256} invoice={verified ? detail.invoice : null}
@@ -264,7 +270,7 @@ function ReviewDialog({ profile, selected, onChanged, onRefreshed, onClose }: {
         {step === "refresh" && <FeedbackAlert tone="warning">{tr("inbox-refresh-help")}</FeedbackAlert>}
         {(step === "decide" || step === "refresh") && permitsTable(permissions, profile, "e_inbox", "update") &&
           <section className="grid gap-3 border-t pt-3 text-sm">
-            {rejecting ? <>
+            {item.status === ReceivedStatus.Pending && rejecting ? <>
               <label className="grid gap-1">{tr("inbox-reason")}
                 <Textarea autoFocus disabled={busy} value={reason} onChange={event => setReason(event.target.value)} />
               </label>
@@ -286,9 +292,9 @@ function ReviewDialog({ profile, selected, onChanged, onRefreshed, onClose }: {
                 {tr("inbox-calculation-approve")}
               </label>}
               <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="outline" disabled={busy} onClick={() => {
+                {item.status === ReceivedStatus.Pending && <Button variant="outline" disabled={busy} onClick={() => {
                   setAcknowledged(undefined); setCalculationAcknowledged(undefined); setRejecting(true);
-                }}>{tr("inbox-reject")}</Button>
+                }}>{tr("inbox-reject")}</Button>}
                 {step === "refresh"
                   ? <Button disabled={busy} onClick={refreshReview}><RefreshCw />{tr("inbox-refresh-review")}</Button>
                   : <Button disabled={busy || !canApprove(item, detail.invoice, acknowledged, calculationAcknowledged)} onClick={() => {

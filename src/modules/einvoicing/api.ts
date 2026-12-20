@@ -1,4 +1,5 @@
 import { invoke } from "@/shared/api/transport";
+import type { OfficialValidation, Severity } from "./officialValidation";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
 export { DeliveryStatus } from "./delivery";
 import type { ReceivedDecision, ReceivedDetail, ReceivedDocument, ReceivedJournal, ReceivedJournalPreview, ReceivedTarget } from "./receivedInvoice";
@@ -28,15 +29,18 @@ export type Channel = {
   profile_name: string; name: string; format: string; mapping: string; endpoint: string; headers: Record<string, string>;
   protocol: number; credentials: Record<string, string>; participant_id: string; inbound_mapping: string;
 };
-export { Severity } from "./receivedInvoice";
-export type Issue = { severity: number; path: string; message: string };
+export { Severity } from "./officialValidation";
+export type Issue = { severity: Severity; path: string; message: string };
 export type InvoiceTarget = {
   profile_name: string;
   channel: string;
   record_id: 0;
   document_revision: { profile_name: string; document_id: string; expected_version_number: number };
 };
-export type Check = { xml: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean; review_sha256: string };
+export type Check = {
+  xml: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean; review_sha256: string;
+  official_validation: OfficialValidation | null; issued_official_validation: OfficialValidation | null;
+};
 export type Delivery = {
   id: string; channel: string; record_id: string; status: DeliveryStatus; http_status: number; response: string;
   document_sha256: string; created_at: string; provider_document_id: string;

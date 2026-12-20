@@ -1,4 +1,5 @@
 import type { Check, InvoiceTarget, Sent } from "../../modules/einvoicing/api.ts";
+import { permitsXml } from "../../modules/einvoicing/officialValidation.ts";
 
 export type InvoiceXmlReview = { channel: string; review_sha256: string };
 export type InvoicePreview = { target: InvoiceTarget; check: Check };
@@ -20,7 +21,7 @@ export function currentInvoiceCheck(target: InvoiceTarget, preview: InvoicePrevi
 }
 
 export function invoiceAvailability(check: Check | null, issued: boolean) {
-  const valid = !!check?.xml && (issued || !!check.review_sha256);
+  const valid = !!check?.xml && (issued || !!check.review_sha256) && permitsXml(check);
   return {
     canIssue: !issued && valid,
     canSend: valid && !!check?.can_send && !check.already_sent,

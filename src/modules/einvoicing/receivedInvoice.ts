@@ -1,5 +1,7 @@
 import type { Money } from "../../shared/utils/money.ts";
 import type { CurrencyConversionOptions } from "../exchange_rates/currencyConversion.ts";
+import { sameReport, Severity, validReport, type OfficialValidation } from "./officialValidation.ts";
+export { Severity } from "./officialValidation.ts";
 
 export const ReceivedStatus = { Unspecified: 0, Pending: 1, Approved: 2, Rejected: 3, Journaled: 4, Blocked: 5 } as const;
 export type ReceivedStatus = typeof ReceivedStatus[keyof typeof ReceivedStatus];
@@ -7,14 +9,13 @@ export const ReceivedValidation = {
   Unspecified: 0, V1Passed: 1, V1Blocked: 2, UnsupportedVersion: 3, Damaged: 4,
   V2Passed: 5, V2Blocked: 6, V2VatRounding: 7,
   V3Passed: 8, V3Blocked: 9, V3Warnings: 10,
+  V4Passed: 11, V4Blocked: 12, V4Warnings: 13,
 } as const;
 export type ReceivedValidation = typeof ReceivedValidation[keyof typeof ReceivedValidation];
 export const ReceivedDecision = { Approve: 1, Reject: 2 } as const;
 export type ReceivedDecision = typeof ReceivedDecision[keyof typeof ReceivedDecision];
 export const ReceivedKind = { Invoice: 1, CreditNote: 2 } as const;
 export type ReceivedKind = typeof ReceivedKind[keyof typeof ReceivedKind];
-export const Severity = { Error: 1, Warning: 2 } as const;
-export type Severity = typeof Severity[keyof typeof Severity];
 export const AdjustmentKind = { Allowance: 1, Charge: 2 } as const;
 export type AdjustmentKind = typeof AdjustmentKind[keyof typeof AdjustmentKind];
 export const InvoiceRule = {
@@ -45,6 +46,7 @@ export type ReceivedDocument = {
   id: string; channel: string; provider_document_id: string; document_id: string; document_type_id: string; process_id: string;
   sender_participant_id: string; receiver_participant_id: string; xml_sha256: string; xml_bytes: number;
   snapshot_sha256: string; validation: ReceivedValidation;
+  official_validation: OfficialValidation | null; validation_refresh_required: boolean;
   has_vat_rounding: boolean; vat_differences: ReceivedVatDifference[];
   vat_acknowledged_by: string; vat_acknowledged_at: string;
   has_calculation_warning: boolean; discrepancies: ReceivedDiscrepancy[];
@@ -169,23 +171,36 @@ function validVatReview(item: ReceivedDocument, invoice: ReceivedInvoice) {
   return next === rows.length;
 }
 
-export function historicalReview(validation: ReceivedValidation) {
+function prePriceReview(validation: ReceivedValidation) {
   return validation === ReceivedValidation.V1Passed || validation === ReceivedValidation.V2Passed
     || validation === ReceivedValidation.V2VatRounding;
 }
 
+export function hasOfficialReview(validation: ReceivedValidation) {
+  return validation === ReceivedValidation.V4Passed || validation === ReceivedValidation.V4Warnings
+    || validation === ReceivedValidation.V4Blocked;
+}
+
+function validReportForReview(item: ReceivedDocument) {
+  return hasOfficialReview(item.validation) ? validReport(item.official_validation) : item.official_validation === null;
+}
+
 export function validReview(item: ReceivedDocument, invoice: ReceivedInvoice) {
   const rows = item.discrepancies;
-  if (!Array.isArray(rows) || !validVatReview(item, invoice)) return false;
-  if (historicalReview(item.validation)) {
+  if (!Array.isArray(rows) || !validVatReview(item, invoice) || !validReportForReview(item)) return false;
+  if (prePriceReview(item.validation)) {
     return !rows.length && item.has_calculation_warning === false
       && item.has_vat_rounding === (item.validation === ReceivedValidation.V2VatRounding);
   }
-  const errors = rows.some(row => row.severity === Severity.Error);
+  const report = item.official_validation;
+  const errors = rows.some(row => row.severity === Severity.Error)
+    || !!report?.issues.some(issue => issue.severity === Severity.Error);
   if (item.has_calculation_warning !== rows.some(row => row.severity === Severity.Warning)) return false;
-  const warned = item.has_calculation_warning || item.has_vat_rounding;
-  if (item.validation !== (errors ? ReceivedValidation.V3Blocked : warned ? ReceivedValidation.V3Warnings : ReceivedValidation.V3Passed)
-    || errors !== (item.status === ReceivedStatus.Blocked)) return false;
+  const warned = item.has_calculation_warning || item.has_vat_rounding || !!report?.issues.length;
+  const expected = report
+    ? errors ? ReceivedValidation.V4Blocked : warned ? ReceivedValidation.V4Warnings : ReceivedValidation.V4Passed
+    : errors ? ReceivedValidation.V3Blocked : warned ? ReceivedValidation.V3Warnings : ReceivedValidation.V3Passed;
+  if (item.validation !== expected || errors !== (item.status === ReceivedStatus.Blocked)) return false;
   const amount = (value: Money | null) => !!value && value.currency === invoice.currency && /^-?\d+(?:\.\d+)?$/.test(value.amount);
   const adjustments = (values: ReceivedAdjustment[]) => Array.isArray(values) && values.every(value =>
     (value.kind === AdjustmentKind.Allowance || value.kind === AdjustmentKind.Charge)
@@ -226,18 +241,22 @@ export function validReview(item: ReceivedDocument, invoice: ReceivedInvoice) {
 export function sameReview(expected: ReceivedDocument, actual: ReceivedDocument | null): actual is ReceivedDocument {
   return sameOriginal(expected, actual) && !!expected.snapshot_sha256 && expected.snapshot_sha256 === actual.snapshot_sha256
     && expected.validation === actual.validation && expected.has_vat_rounding === actual.has_vat_rounding
+    && sameReport(expected.official_validation, actual.official_validation)
     && sameVatDifferences(expected.vat_differences, actual.vat_differences)
     && expected.has_calculation_warning === actual.has_calculation_warning
     && sameDiscrepancies(expected.discrepancies, actual.discrepancies);
 }
 
 export function refreshedReview(previous: ReceivedDocument, current: ReceivedDocument) {
-  return sameOriginal(previous, current) && previous.status === ReceivedStatus.Pending && historicalReview(previous.validation)
+  return sameOriginal(previous, current) && previous.validation_refresh_required
+    && (previous.status === ReceivedStatus.Pending || previous.status === ReceivedStatus.Blocked)
+    && !current.validation_refresh_required && validReport(current.official_validation)
     && !!previous.snapshot_sha256 && !!current.snapshot_sha256 && previous.snapshot_sha256 !== current.snapshot_sha256
     && !!current.refreshed_by && !!current.refreshed_at && current.settled && !current.journal_id && !current.decided_at
-    && ((current.status === ReceivedStatus.Pending
-      && (current.validation === ReceivedValidation.V3Passed || current.validation === ReceivedValidation.V3Warnings))
-      || (current.status === ReceivedStatus.Blocked && current.validation === ReceivedValidation.V3Blocked));
+    && ((current.status === ReceivedStatus.Pending && !current.review_error
+      && !current.official_validation.issues.some(issue => issue.severity === Severity.Error)
+      && (current.validation === ReceivedValidation.V4Passed || current.validation === ReceivedValidation.V4Warnings))
+      || (current.status === ReceivedStatus.Blocked && !!current.review_error && current.validation === ReceivedValidation.V4Blocked));
 }
 
 export function matchesSelection(selected: ReceivedDocument, detail: ReceivedDocument) {
@@ -254,10 +273,20 @@ export function canApprove(item: ReceivedDocument, invoice: ReceivedInvoice | nu
 }
 
 export function nextStep(item: ReceivedDocument, invoice: ReceivedInvoice | null): "refresh" | "decide" | "journal" | null {
-  if (!item.snapshot_sha256) return null;
-  if (!item.settled || !invoice || item.review_error || item.journal_id || !item.xml_sha256) return null;
-  if (!validReview(item, invoice)) return null;
-  if (item.status === ReceivedStatus.Pending) return historicalReview(item.validation) ? "refresh" : "decide";
+  if (!item.snapshot_sha256 || !item.settled || item.journal_id || !item.xml_sha256) return null;
+  if (item.status === ReceivedStatus.Blocked) {
+    // A previous parser may have kept only the original XML and its validation error.
+    const blocked = item.validation === ReceivedValidation.V1Blocked || item.validation === ReceivedValidation.V2Blocked
+      || item.validation === ReceivedValidation.V3Blocked || item.validation === ReceivedValidation.V4Blocked;
+    return blocked && item.validation_refresh_required && item.review_error && !item.decided_at
+      && (invoice ? validReview(item, invoice) : validReportForReview(item)) ? "refresh" : null;
+  }
+  if (!invoice || item.review_error || !validReview(item, invoice)) return null;
+  if (item.status === ReceivedStatus.Pending && !item.decided_at) {
+    if (item.validation_refresh_required) return "refresh";
+    return hasOfficialReview(item.validation) && item.validation_refresh_required === false ? "decide" : null;
+  }
+  if (item.validation_refresh_required) return null;
   if (item.has_vat_rounding && (!item.vat_acknowledged_by || !item.vat_acknowledged_at)) return null;
   if (item.has_calculation_warning && (!item.calculation_acknowledged_by || !item.calculation_acknowledged_at)) return null;
   if (item.status === ReceivedStatus.Approved) return "journal";

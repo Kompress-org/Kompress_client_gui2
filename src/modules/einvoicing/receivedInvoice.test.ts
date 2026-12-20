@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { OfficialLayer, type OfficialValidation } from "./officialValidation.ts";
 import { ReceivedKind, ReceivedStatus, allocationLabels, displayMoney, initialAllocations, invoiceFields, invoicePdfText, journalSides, nextStep,
   AdjustmentKind, InvoiceRule, Severity, canApprove, canConfirmCalculations, canConfirmVat, matchesSelection,
   sameOriginal, sameReview, refreshedReview, ReceivedValidation, validReview,
@@ -30,7 +31,8 @@ const pending: ReceivedDocument = {
   id: "9223372036854775807", channel: "A", provider_document_id: "p1", document_id: invoice.number,
   document_type_id: "", process_id: "", sender_participant_id: invoice.supplier_id, receiver_participant_id: invoice.customer_id,
   xml_sha256: "a".repeat(64), xml_bytes: 1234, archive_id: null, received_at: "2026-02-02T00:00:00Z", settled: true,
-  snapshot_sha256: "b".repeat(64), validation: ReceivedValidation.V3Passed,
+  snapshot_sha256: "b".repeat(64), validation: ReceivedValidation.V4Passed,
+  official_validation: { version: "3.0.22", issues: [] }, validation_refresh_required: false,
   has_vat_rounding: false, vat_differences: [], vat_acknowledged_by: "", vat_acknowledged_at: "",
   has_calculation_warning: false, discrepancies: [], calculation_acknowledged_by: "", calculation_acknowledged_at: "",
   refreshed_by: "", refreshed_at: "",
@@ -48,35 +50,90 @@ const comparison = {
   category: "S", rate: "23", taxable: money("1.50"), declared: money("0.34"), calculated: money("0.35"), difference: money("-0.01"),
 };
 const warned: ReceivedDocument = {
-  ...pending, validation: ReceivedValidation.V3Warnings, has_vat_rounding: true, vat_differences: [comparison],
+  ...pending, validation: ReceivedValidation.V4Warnings, has_vat_rounding: true, vat_differences: [comparison],
 };
 
-test("pending V1 and V2 require fresh price evidence but approved historical invoices still reach accounting", () => {
+test("pending V1 and V2 need a current report but approved historical invoices still reach accounting", () => {
   const oldInvoice = { ...invoice, adjustments: [], lines: [{ ...invoice.lines[0], unit_price: null, base_quantity: "", vat_category: "" }] };
   const refreshed = { ...pending, snapshot_sha256: "c".repeat(64), refreshed_by: "user", refreshed_at: "2026-03-20T14:00:00Z" };
   for (const validation of [ReceivedValidation.V1Passed, ReceivedValidation.V2Passed]) {
-    const old = { ...pending, validation };
+    const old = { ...pending, validation, official_validation: null, validation_refresh_required: true };
     assert.equal(nextStep(old, oldInvoice), "refresh");
     assert.ok(!canApprove(old, oldInvoice));
-    assert.equal(nextStep({ ...old, status: ReceivedStatus.Approved }, oldInvoice), "journal");
+    assert.equal(nextStep({ ...old, status: ReceivedStatus.Approved, validation_refresh_required: false }, oldInvoice), "journal");
     assert.ok(refreshedReview(old, refreshed));
     assert.ok(!sameReview(old, refreshed));
     assert.ok(!refreshedReview(old, { ...refreshed, xml_sha256: "x" }));
     assert.ok(!refreshedReview(old, { ...refreshed, snapshot_sha256: old.snapshot_sha256 }));
     assert.ok(!refreshedReview(old, { ...refreshed, status: ReceivedStatus.Approved }));
-    assert.ok(refreshedReview(old, { ...refreshed, status: ReceivedStatus.Blocked, validation: ReceivedValidation.V3Blocked }));
+    assert.ok(refreshedReview(old, { ...refreshed, status: ReceivedStatus.Blocked, validation: ReceivedValidation.V4Blocked,
+      review_error: "Invalid amount" }));
     assert.ok(!invoicePdfText(invoiceFields(oldInvoice, date => date), old.xml_sha256, key => key).includes("inbox-unit-price"));
   }
-  const oldWarning = { ...warned, validation: ReceivedValidation.V2VatRounding };
+  const oldWarning = { ...warned, validation: ReceivedValidation.V2VatRounding, official_validation: null, validation_refresh_required: true };
   assert.equal(nextStep(oldWarning, supplierInvoice), "refresh");
   assert.ok(!canApprove(oldWarning, supplierInvoice, oldWarning));
-  assert.equal(nextStep({ ...oldWarning, status: ReceivedStatus.Approved,
+  assert.equal(nextStep({ ...oldWarning, status: ReceivedStatus.Approved, validation_refresh_required: false,
     vat_acknowledged_by: "user", vat_acknowledged_at: refreshed.refreshed_at }, supplierInvoice), "journal");
   assert.ok(!canApprove(refreshed, oldInvoice));
   assert.ok(canApprove(refreshed, invoice));
 });
 
-test("V3 review and PDF keep unit price precision, both adjustment levels, separate parties and multiple payment instructions", () => {
+test("V4 warning-only reports need no monetary acknowledgement and cannot be substituted", () => {
+  const warning = { layer: OfficialLayer.Peppol, severity: Severity.Warning, rule_id: "SK-R-004",
+    location: "/Invoice/AccountingSupplierParty", message: "Missing postal code" };
+  const report: OfficialValidation = { version: "3.1.0", issues: [warning] };
+  const item = { ...pending, validation: ReceivedValidation.V4Warnings, official_validation: report };
+  assert.ok(canApprove(item, invoice));
+  assert.ok(sameReview(item, structuredClone(item)));
+  assert.ok(!sameReview(item, { ...item, official_validation: { ...report, version: "3.0.22" } }));
+  assert.ok(!sameReview(item, { ...item, official_validation: { ...report, issues: [{ ...warning, location: "/other" }] } }));
+  const fatal = { ...report, issues: [{ ...warning, severity: Severity.Error }] };
+  for (const official_validation of [null, fatal, { ...report, version: "" }, { ...report, issues: [] },
+    { ...report, issues: [{ ...warning, message: "" }] }, { ...report, issues: Array(101).fill(warning) }]) {
+    assert.equal(nextStep({ ...item, official_validation }, invoice), null);
+    assert.equal(nextStep({ ...item, official_validation, status: ReceivedStatus.Approved }, invoice), null);
+  }
+  const blocked = { ...item, official_validation: fatal, review_error: "Blocked", status: ReceivedStatus.Blocked,
+    validation: ReceivedValidation.V4Blocked };
+  assert.ok(validReview(blocked, invoice));
+  assert.equal(nextStep(blocked, invoice), null);
+  assert.ok(!canApprove(blocked, invoice));
+  assert.ok(!canApprove({ ...pending, official_validation: report }, invoice));
+  assert.ok(!canApprove({ ...warned, official_validation: report }, supplierInvoice));
+});
+
+test("V4 review requires refreshing older reports before approval, including blocked receipts without a projection", () => {
+  const stale = { ...pending, validation_refresh_required: true };
+  const legacy = { ...stale, validation: ReceivedValidation.V3Passed, official_validation: null };
+  const fresh = { ...pending, official_validation: { version: "3.1.0", issues: [] },
+    snapshot_sha256: "c".repeat(64), refreshed_by: "user", refreshed_at: "2027-03-20T14:00:00Z" };
+  for (const previous of [legacy, stale]) {
+    assert.equal(nextStep(previous, invoice), "refresh");
+    assert.ok(!canApprove(previous, invoice));
+    assert.ok(refreshedReview(previous, fresh));
+    assert.ok(!refreshedReview(previous, { ...fresh, validation_refresh_required: true }));
+    assert.ok(!refreshedReview(previous, { ...fresh, official_validation: null }));
+    assert.equal(nextStep({ ...previous, status: ReceivedStatus.Approved, validation_refresh_required: false }, invoice), "journal");
+  }
+  assert.ok(!canApprove({ ...legacy, validation_refresh_required: false }, invoice));
+  const legacyWarnings = { ...warned, validation: ReceivedValidation.V3Warnings, official_validation: null,
+    status: ReceivedStatus.Approved, vat_acknowledged_by: "user", vat_acknowledged_at: fresh.refreshed_at };
+  assert.equal(nextStep(legacyWarnings, supplierInvoice), "journal");
+  for (const validation of [ReceivedValidation.V1Blocked, ReceivedValidation.V2Blocked,
+    ReceivedValidation.V3Blocked, ReceivedValidation.V4Blocked]) {
+    const blocked = { ...(validation === ReceivedValidation.V4Blocked ? stale : legacy), validation,
+      status: ReceivedStatus.Blocked, review_error: "Unreadable invoice" };
+    assert.equal(nextStep(blocked, null), "refresh");
+    assert.ok(refreshedReview(blocked, fresh));
+    assert.equal(nextStep({ ...blocked, validation_refresh_required: false }, null), null);
+    assert.equal(nextStep({ ...blocked, validation: ReceivedValidation.Damaged }, null), null);
+    assert.equal(nextStep({ ...blocked, snapshot_sha256: "" }, null), null);
+    assert.equal(nextStep({ ...blocked, status: ReceivedStatus.Pending }, null), null);
+  }
+});
+
+test("V4 review and PDF keep unit price precision, both adjustment levels, separate parties and multiple payment instructions", () => {
   const address = { street: "Main 1", additional_street: "Floor 2", lines: ["Gate B", "Office 10"], city: "Bratislava",
     postal_zone: "81101", subdivision: "BA", country: "SK" };
   const rich: ReceivedInvoice = {
@@ -114,7 +171,7 @@ const calculation: ReceivedDiscrepancy = {
   line_id: "1", declared: money("1.50"), calculated: money("1.49"), difference: money("0.01"),
 };
 
-test("V3 requires separate calculation and VAT confirmations for the verified approval and journal preview", () => {
+test("V4 requires separate calculation and VAT confirmations for the verified approval and journal preview", () => {
   const original = { ...supplierInvoice, lines: [{ ...supplierInvoice.lines[0], unit_price: money("1.49") }] };
   const both = { ...warned, discrepancies: [calculation], has_calculation_warning: true };
   const list = { ...both, validation: ReceivedValidation.Unspecified, discrepancies: [], vat_differences: [], snapshot_sha256: "" };
@@ -147,9 +204,9 @@ test("V3 requires separate calculation and VAT confirmations for the verified ap
   assert.equal(journalSides(original)?.total.amount, "1.84");
 });
 
-test("V3 blocks invalid arithmetic but keeps the affected line, amounts and calculation visible in the PDF", () => {
+test("V4 blocks invalid arithmetic but keeps the affected line, amounts and calculation visible in the PDF", () => {
   const row = { ...calculation, severity: Severity.Error, declared: money("100.00"), calculated: money("120.00"), difference: money("-20.00") };
-  const blocked = { ...pending, validation: ReceivedValidation.V3Blocked, status: ReceivedStatus.Blocked, discrepancies: [row] };
+  const blocked = { ...pending, validation: ReceivedValidation.V4Blocked, status: ReceivedStatus.Blocked, discrepancies: [row] };
   const original = { ...invoice, lines: [{ ...invoice.lines[0], unit_price: money("12.00"), base_quantity: "1" }] };
   assert.ok(validReview(blocked, original));
   assert.equal(nextStep(blocked, original), null);
@@ -164,10 +221,10 @@ test("V3 blocks invalid arithmetic but keeps the affected line, amounts and calc
   assert.ok(pdf.includes("inbox-line-net  | cac:InvoiceLine[1]/cbc:LineExtensionAmount"));
 });
 
-test("V3 percentage warnings identify the declared charge or discount on the invoice or line", () => {
+test("V4 percentage warnings identify the declared charge or discount on the invoice or line", () => {
   const discrepancy = { ...calculation, rule: InvoiceRule.Adjustment, line_id: "", path: "cac:AllowanceCharge[1]/cbc:Amount",
     declared: money("1.00"), calculated: money("0.99") };
-  const item = { ...pending, validation: ReceivedValidation.V3Warnings, has_calculation_warning: true, discrepancies: [discrepancy] };
+  const item = { ...pending, validation: ReceivedValidation.V4Warnings, has_calculation_warning: true, discrepancies: [discrepancy] };
   assert.ok(!canApprove(item, invoice));
   assert.ok(canApprove(item, invoice, undefined, item));
   const line = { ...item, discrepancies: [{ ...discrepancy, line_id: "1", path: "cac:InvoiceLine[1]/" + discrepancy.path }] };
@@ -181,7 +238,7 @@ test("V3 percentage warnings identify the declared charge or discount on the inv
   assert.equal(nextStep(multiple, withEntries([allowance, { ...allowance }])), "decide");
 });
 
-test("V3 VAT rounding needs explicit approval of the current verified detail, while rejection stays available", () => {
+test("V4 VAT rounding needs explicit approval of the current verified detail, while rejection stays available", () => {
   const summary = { ...warned, snapshot_sha256: "", validation: ReceivedValidation.Unspecified, vat_differences: [] };
   assert.ok(matchesSelection(summary, warned));
   assert.ok(!matchesSelection(summary, { ...warned, snapshot_sha256: "" }));
@@ -416,13 +473,13 @@ test("generated PDF text uses the same fields as the review and keeps untrusted 
 test("all four inbox locales cover the evidence, review and journal labels", () => {
   const keys = new Set(invoiceFields(invoice, date => date).totals.map(([key]) => key));
   for (const name of ["ReceivedInbox.tsx", "IncomingJournal.tsx", "ReceivedPreview.tsx", "VatRoundingWarning.tsx",
-    "CalculationDifferences.tsx", "EinvoicingPage.tsx", "receivedInvoice.ts"]) {
+    "CalculationDifferences.tsx", "EinvoicingPage.tsx", "receivedInvoice.ts", "OfficialReport.tsx", "../../documents/components/InvoiceXmlDialog.tsx"]) {
     const source = readFileSync(new URL(name, import.meta.url), "utf8");
-    for (const match of source.matchAll(/"(inbox-[a-z-]+)"/g)) keys.add(match[1]);
+    for (const match of source.matchAll(/"((?:inbox-|einvoicing-official-)[a-z-]+)"/g)) keys.add(match[1]);
   }
   for (const language of ["en", "sk", "cs", "hu"]) {
     const messages = readFileSync(new URL(`../../i18n/locales/${language}/main.ftl`, import.meta.url), "utf8");
-    const labels = [...messages.matchAll(/^(inbox-[a-z-]+) = .+$/gm)].map(match => match[1]);
+    const labels = [...messages.matchAll(/^((?:inbox-|einvoicing-official-)[a-z-]+) = .+$/gm)].map(match => match[1]);
     for (const key of keys) assert.equal(labels.filter(label => label === key).length, 1, `${language}: ${key}`);
     assert.ok(messages.includes("inbox-review-evidence = "));
     assert.ok(messages.includes("inbox-checks-passed = "));

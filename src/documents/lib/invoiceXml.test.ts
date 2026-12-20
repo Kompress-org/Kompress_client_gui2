@@ -1,10 +1,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { invoiceAvailability, invoiceTarget, issueReviewedInvoice } from "./invoiceXml.ts";
+import { OfficialLayer, Severity } from "../../modules/einvoicing/officialValidation.ts";
 
 const target = invoiceTarget("A", "9007199254740993", 7, "Peppol");
-const check = { xml: "<Invoice/>", issues: [], due_date: "", can_send: true, already_sent: false, review_sha256: "ab".repeat(32) };
+const check = { xml: "<Invoice/>", issues: [], due_date: "", can_send: true, already_sent: false, review_sha256: "ab".repeat(32),
+  official_validation: null, issued_official_validation: null };
 const preview = { target, check };
+
+test("official validation errors and incomplete reports prevent issuance and delivery even with an older clean report", async () => {
+  const saved = { version: "3.0.22", issues: [] };
+  const issue = { layer: OfficialLayer.Peppol, severity: Severity.Warning, rule_id: "SK-R-004",
+    location: "/Invoice/AccountingSupplierParty", message: "Missing postal code" };
+  const warning = { version: "3.1.0", issues: [issue] };
+  const fatal = { version: "3.1.0", issues: [{ ...issue, severity: Severity.Error }] };
+  assert.ok(invoiceAvailability({ ...check, official_validation: warning }, false).canIssue);
+  const issued = { ...check, issued_official_validation: saved };
+  assert.ok(invoiceAvailability({ ...issued, official_validation: warning }, true).canSend);
+  assert.ok(!invoiceAvailability(issued, true).canSend);
+  for (const official_validation of [fatal, { ...warning, version: "" }, { ...warning, issues: [{ ...issue, rule_id: "" }] }]) {
+    assert.ok(!invoiceAvailability({ ...issued, official_validation }, true).canSend);
+    const result = await issueReviewedInvoice(target, { target, check: { ...check, official_validation } },
+      async () => assert.fail(), async () => assert.fail());
+    assert.equal(result.kind, "stale");
+  }
+});
 
 test("reviews cannot follow the user to another profile, invoice, revision or channel", async () => {
   for (const other of [

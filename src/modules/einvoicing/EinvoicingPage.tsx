@@ -22,6 +22,8 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { DeliveryStatus, Protocol, protocolCredentials, Severity, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
 import { ReceivedInbox } from "./ReceivedInbox";
+import { OfficialReport } from "./OfficialReport";
+import { permitsXml } from "./officialValidation";
 import { archivePending, statusLabel } from "./delivery";
 import { DeliveryRecovery } from "./DeliveryRecovery";
 
@@ -68,6 +70,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
   async function load() {
     const [presets, formats, mappings, channels, providers] = await Promise.all([einvoicingApi.einvoicingPresets(), einvoicingApi.einvoicingFormats(), einvoicingApi.xmlMappings(profile), einvoicingApi.einvoicingChannels(profile), einvoicingApi.einvoicingProviders()]);
     if (!alive.current) return;
+    setCheck(null);
     setPresets(presets); setFormats(formats); setMappings(mappings); setChannels(channels); setProviders(providers);
     setChannel(current => channels.some(item => item.name === current) ? current : channels[0]?.name ?? "");
   }
@@ -202,12 +205,13 @@ function EinvoicingScope({ profile }: { profile: string }) {
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1 text-sm">{tr("einvoicing-channel")}<select className={selectStyle} value={channel} disabled={busy} onChange={e => { setChannel(e.target.value); setCheck(null); }}>
             {channels.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>
-          <label className="grid gap-1 text-sm">{tr("einvoicing-record")}<Input inputMode="numeric" value={recordId} onChange={e => { setRecordId(e.target.value); setCheck(null); }} /></label>
+          <label className="grid gap-1 text-sm">{tr("einvoicing-record")}<Input inputMode="numeric" value={recordId} disabled={busy} onChange={e => { setRecordId(e.target.value); setCheck(null); }} /></label>
           <Button variant="outline" disabled={busy || !channel} onClick={() => run(checkDocument)}>{tr("einvoicing-check")}</Button>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={resend} onChange={e => setResend(e.target.checked)} />{tr("einvoicing-resend")}</label>
           <label className="flex items-center gap-2 text-sm" title={archiveEnabled ? "" : tr("legal-archive-disabled")}>
             <input type="checkbox" disabled={!archiveEnabled} checked={archive && archiveEnabled} onChange={e => setArchive(e.target.checked)} />{tr("einvoicing-archive")}</label>
-          <Button disabled={busy || !channel || (!!check && !check.can_send)} onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
+          <Button disabled={busy || !channel || (!!check && (!check.can_send || !permitsXml(check) || (receives && !check.official_validation)))}
+            onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
         </div>
         {check && <div className="grid gap-2 max-sm:grid-cols-1">
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
@@ -216,7 +220,9 @@ function EinvoicingScope({ profile }: { profile: string }) {
             <bdi className="font-mono text-xs">{issue.path}</bdi>
             <span>{translateError(issue.message)}</span>
           </FeedbackAlert>)}
-          {check.issues.length === 0 && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
+          {check.official_validation || (receives && !check.issues.length)
+            ? <OfficialReport report={check.official_validation} context="current" />
+            : !check.issues.length && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
           <pre className="max-h-80 overflow-auto rounded-md border bg-muted p-2 text-xs">{check.xml}</pre>
         </div>}
         {mappings.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">{tr("einvoicing-export-xml")}

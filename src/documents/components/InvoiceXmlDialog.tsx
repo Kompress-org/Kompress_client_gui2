@@ -10,7 +10,8 @@ import { documentTitle, type DocumentSnapshot } from "@/documents/lib/documentSn
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { currentInvoiceCheck, invoiceAvailability, invoiceTarget, issueReviewedInvoice, type InvoicePreview } from "@/documents/lib/invoiceXml";
 import { translate as tr, translateError } from "@/i18n";
-import { DeliveryStatus, Severity, einvoicingApi, type Channel, type Sent } from "@/modules/einvoicing/api";
+import { DeliveryStatus, Protocol, Severity, einvoicingApi, type Channel, type Sent } from "@/modules/einvoicing/api";
+import { OfficialReport } from "@/modules/einvoicing/OfficialReport";
 import { archivePending } from "@/modules/einvoicing/delivery";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { formatTemporal } from "@/shared/temporal/temporal";
@@ -51,7 +52,8 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
   const target = useMemo(() => invoiceTarget(profile, document.document_id, document.version_number, channel),
     [profile, document.document_id, document.version_number, channel]);
   const check = currentInvoiceCheck(target, preview);
-  const availability = invoiceAvailability(check, !!issued);
+  const needsReport = !!check?.issued_official_validation || channels?.some(item => item.name === channel && item.protocol === Protocol.SapiSk);
+  const availability = invoiceAvailability(needsReport && !check?.official_validation ? null : check, !!issued);
   const sendable = canSend && availability.canSend && !submitted;
 
   useEffect(() => {
@@ -103,7 +105,9 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
       if (issued) {
         // A timeout may mean the provider received it. Always check again before another attempt.
         setSubmitted(true);
-        const message = deliveryMessage(await einvoicingApi.sendRevision(target, canArchive && archive));
+        const result = await einvoicingApi.sendRevision(target, canArchive && archive);
+        if (result.check) setPreview({ target, check: result.check });
+        const message = deliveryMessage(result);
         if (message) setError(message);
         else onClose();
         return;
@@ -120,7 +124,9 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
       }
       const message = result.kind === "send_error" ? translateError(result.cause)
         : result.kind === "submitted" ? deliveryMessage(result.response) : "";
-      if (message) toast.warning(tr("documents-xml-issued-unsent"), { description: message, duration: Infinity });
+      if (result.kind === "submitted" && !result.response.delivery && result.response.check?.can_send === false) {
+        toast.warning(tr("einvoicing-official-reopen"), { duration: Infinity });
+      } else if (message) toast.warning(tr("documents-xml-issued-unsent"), { description: message, duration: Infinity });
       if (active.current) onChanged();
     } catch (cause) {
       if (!issued && grpcErrorCode(cause) === ConnectionErrorCode.Aborted) {
@@ -134,7 +140,7 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
-      <DialogContent className="sm:max-w-3xl" aria-describedby={undefined} showCloseButton={!busy}>
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-3xl" aria-describedby={undefined} showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle>{tr("documents-invoice-xml")} · {documentTitle(document)} · v{document.document_version}</DialogTitle>
         </DialogHeader>
@@ -163,6 +169,10 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
             <bdi className="font-mono text-xs">{issue.path}</bdi>
             <span>{translateError(issue.message)}</span>
           </FeedbackAlert>)}
+          {(check.official_validation || (needsReport && !check.issues.length)) &&
+            <OfficialReport report={check.official_validation} context="current" />}
+          {issued && check.issued_official_validation &&
+            <OfficialReport report={check.issued_official_validation} context="issued" />}
           <pre className="max-h-[42dvh] min-w-0 overflow-auto rounded-md border bg-muted p-3 text-xs">{check.xml}</pre>
           {!issued && <p className="text-sm">{tr("documents-finalize-warning")}</p>}
           {canArchive && sendable && <label className="flex items-center gap-2 text-sm">
