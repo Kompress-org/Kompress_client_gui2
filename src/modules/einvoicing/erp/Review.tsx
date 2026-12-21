@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { isCanonicalDate } from "@/shared/temporal/temporal";
-import { problemLabel } from "./labels";
-import { prepareDraft, type Prepared } from "./sources";
+import { placeLabel, problemText, titles } from "./labels";
+import { calculateInvoice } from "./api";
+import { InvoiceProblem, type Calculated, type FieldPlace } from "./wire";
 import { translate as tr, translateError } from "@/i18n";
 import { Input } from "@/shared/ui/input";
 import { Button } from "@/shared/ui/button";
-import { dateFields, inputs, InvoiceProblem, type Invoice, type Row } from "./draft";
+import { dateFields, inputs, type Invoice, type Row } from "./draft";
 import { groupCaption, type Section } from "./standard/invoice";
-import { FieldLabel, selectClass, titles } from "./MappingEditor";
+import { FieldLabel, selectClass } from "./MappingEditor";
 
 function Fields({ group, row, change }: {
   group: Section; row: Row; change: (row: Row) => void;
@@ -27,8 +28,9 @@ function Fields({ group, row, change }: {
   </div>;
 }
 
-export function Review({ invoice, canSave, update, save }: {
-  invoice: Invoice; canSave: boolean; update: (next: Invoice | null) => void; save: (draft: Prepared) => void;
+export function Review({ record, invoice, missing, existing, update, save }: {
+  record: string; invoice: Invoice; missing: FieldPlace[]; existing: string[];
+  update: (next: Invoice | null) => void; save: (repeat: boolean) => void;
 }) {
   // Keep the same details element across edits and when a prior row is removed.
   const [keys] = useState(() => {
@@ -44,28 +46,33 @@ export function Review({ invoice, canSave, update, save }: {
     }
     return { id, edit };
   });
-  const [preview, setPreview] = useState<{ input: Invoice; draft?: Prepared; problem?: string }>();
+  const [preview, setPreview] = useState<{ input: Invoice; draft?: Calculated; problem?: string }>();
+  const [repeat, setRepeat] = useState(false);
+  // Name everything the record left empty at once, until the first edit.
+  const [loaded] = useState(invoice);
   useEffect(() => {
     let current = true;
-    void prepareDraft(invoice).then(draft => {
+    void calculateInvoice(invoice).then(draft => {
       if (current) setPreview({ input: invoice, draft });
     }).catch(e => {
-      const problem = e instanceof InvoiceProblem ? tr(e.message, { field: problemLabel(e.field) }) : translateError(e);
+      const problem = e instanceof InvoiceProblem ? problemText(e.problem) : translateError(e);
       if (current) setPreview({ input: invoice, problem });
     });
     return () => { current = false; };
   }, [invoice]);
   const current = preview?.input === invoice;
   const draft = current ? preview?.draft : undefined;
-  const problem = current ? preview?.problem : undefined;
+  const problem = invoice === loaded && missing.length
+    ? tr("erp-missing", { field: missing.map(placeLabel).join(", ") })
+    : current ? preview?.problem : undefined;
   const summary = preview?.draft;
   const currency = invoice.header["Currency code"];
-  const changes = invoice.lineAdjustments ?? invoice.lines.map(() => []);
+  const changes = invoice.lineAdjustments;
   const setChanges = (i: number, rows: Row[]) =>
     update({ ...invoice, lineAdjustments: changes.map((current, index) => index === i ? rows : current) });
   const exempt = [...invoice.lines, ...invoice.adjustments].some(row => row["VAT category"]?.trim() === "E");
   return <div className="grid gap-3 text-sm">
-    <p>{tr("erp-review", { count: invoice.lines.length, id: invoice.header["Source record"] })}</p>
+    <p>{tr("erp-review", { count: invoice.lines.length, id: record })}</p>
     {(["header", "seller", "buyer"] as const).map(group => <details className="rounded border p-3" open={group === "header"} key={group}>
       <summary className="cursor-pointer font-medium">{tr(titles[group])} {invoice[group].Name ?? ""}{group !== "header" && " · " + groupCaption(group)}</summary>
       <Fields group={group} row={invoice[group]} change={row => update({ ...invoice, [group]: row })} />
@@ -73,7 +80,7 @@ export function Review({ invoice, canSave, update, save }: {
     {(["payments", "references", "lines", "adjustments"] as const).map(group => invoice[group].map((row, i) => {
       return <details className="rounded border p-3" key={keys.id(row)} open={group !== "lines"}>
         <summary className="cursor-pointer">{group === "lines"
-          ? <>{i + 1}. {row.Item} · {row.Quantity} {row.Unit} × {row["Unit price"]} {currency} · {row["VAT category"]} {row["VAT rate"] && row["VAT rate"] + "%"} {draft && <strong>{draft.lines[i]["Line amount"]} {currency}</strong>}</>
+          ? <>{i + 1}. {row.Item} · {row.Quantity} {row.Unit} × {row["Unit price"]} {currency} · {row["VAT category"]} {row["VAT rate"] && row["VAT rate"] + "%"} {draft && <strong>{draft.line_amounts[i].amount} {draft.line_amounts[i].currency}</strong>}</>
           : group === "adjustments" ? tr(row.Charge === "true" ? "erp-charge" : "erp-discount")
           : tr(titles[group]) + " " + (i + 1)} · {groupCaption(group)}</summary>
         <Fields group={group} row={row}
@@ -100,18 +107,22 @@ export function Review({ invoice, canSave, update, save }: {
       ...invoice.adjustments, { Charge: "false", "VAT category": invoice.lines[0]?.["VAT category"] ?? "", "VAT rate": invoice.lines[0]?.["VAT rate"] ?? "" },
     ] })}>{tr("erp-adjust")}</Button>
     {exempt && <label className="grid gap-1">{tr("erp-exemption")}{" *"}
-      <Input value={invoice.exemptionReason ?? ""} onChange={event => update({ ...invoice, exemptionReason: event.target.value })} />
+      <Input value={invoice.exemptionReason} onChange={event => update({ ...invoice, exemptionReason: event.target.value })} />
     </label>}
     {problem && <p role="status" className="text-warning-text">{problem}</p>}
     {summary && <div aria-busy={!current} className="rounded bg-muted p-3 tabular-nums aria-busy:opacity-50">
       <p>{groupCaption("vat")}</p>
-      {summary.vat.map(row => <p key={row["VAT category"] + row["VAT rate"]}>
-        {row["VAT category"]} {row["VAT rate"] && row["VAT rate"] + "%"} {row["Exemption reason"]} · {row["Taxable amount"]} {summary.header["Currency code"]} + {row["Tax amount"]} {summary.header["Currency code"]}
+      {summary.vat.map(row => <p key={row.vat_category + row.vat_rate}>
+        {row.vat_category} {row.vat_rate && row.vat_rate + "%"} {row.exemption_reason} · {row.taxable_amount.amount} {row.taxable_amount.currency} + {row.tax_amount.amount} {row.tax_amount.currency}
       </p>)}
-      <strong>{tr("erp-payable")} {summary.header["Payable amount"]} {summary.header["Currency code"]}</strong>
+      <strong>{tr("erp-payable")} {summary.payable_amount.amount} {summary.payable_amount.currency}</strong>
     </div>}
+    {existing.length > 0 && <label className="flex items-start gap-2 text-warning-text">
+      <input type="checkbox" className="mt-1" checked={repeat} onChange={event => setRepeat(event.target.checked)} />
+      {tr("erp-repeat", { count: existing.length })}
+    </label>}
     <div className="flex gap-2">
-      <Button disabled={!draft || !canSave} onClick={() => { if (draft && canSave) save(draft); }}>{tr("erp-create")}</Button>
+      <Button disabled={!draft || (existing.length > 0 && !repeat)} onClick={() => save(repeat)}>{tr("erp-create")}</Button>
       <Button variant="outline" onClick={() => update(null)}>{tr("common-cancel")}</Button>
     </div>
   </div>;

@@ -1,8 +1,8 @@
 //! Electronic invoices: formats, channels, checks, deliveries and received
 //! documents.
-pub mod erp;
 pub mod local_validation;
 pub mod postman;
+pub mod source;
 
 use common::proto::kompress::einvoicing::{self as api, einvoicing_client::EinvoicingClient};
 use tauri::State;

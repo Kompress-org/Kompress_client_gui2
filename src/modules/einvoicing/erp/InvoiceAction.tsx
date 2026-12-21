@@ -4,10 +4,10 @@ import { translate as tr } from "@/i18n";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { workspaceTableName } from "@/workspace/workspaceCache";
 import { useAuth } from "@/auth/store";
-import { canImportInvoice } from "./permissions";
+import { canCreateInvoice } from "./permissions";
 import { useWorkspace } from "@/workspace/store";
-import { mappingTable } from "./setup";
-import { savedMappings } from "./sources";
+import { invoiceTable } from "./setup";
+import { invoiceSourcesApi } from "./api";
 
 export function InvoiceAction({ profile, table, record, disabled, open }: {
   profile: string; table: string; record: string; disabled: boolean; open: (path: string) => void;
@@ -15,14 +15,14 @@ export function InvoiceAction({ profile, table, record, disabled, open }: {
   const session = useWorkspaceSession();
   const tree = useWorkspaceResource(session?.profileTree);
   const revision = useWorkspace(s => s.recordDataRevision);
-  const permitted = useAuth(s => canImportInvoice(s.permissions, profile));
+  const permitted = useAuth(s => canCreateInvoice(s.permissions, profile));
   const local = tree?.profiles?.find(p => p.name === profile)?.tables?.filter(t => !t.global).map(workspaceTableName);
-  const installed = permitted && local?.includes(mappingTable) && local.includes(table);
+  const installed = permitted && local?.includes(invoiceTable) && local.includes(table);
   const [mapped, setMapped] = useState(false);
   useEffect(() => {
     let current = true;
     setMapped(false);
-    if (installed) void savedMappings(profile).then(({ mappings }) => {
+    if (installed) void invoiceSourcesApi.list(profile).then(mappings => {
       if (current) setMapped(mappings.has(table));
     }).catch(() => {});
     return () => { current = false; };

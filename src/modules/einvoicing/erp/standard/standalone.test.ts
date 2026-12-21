@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { calculate, type Invoice, type Row } from "../draft.ts";
+import type { Row } from "../draft.ts";
 import { invoiceBlueprint } from "../setup.ts";
 
-function input(category = "S"): Invoice {
+function input(category: string) {
   const taxed = category !== "O";
   return {
     header: { Number: "VF-2026-1", "Buyer reference": "PO-8", "Currency code": "EUR",
@@ -16,41 +16,11 @@ function input(category = "S"): Invoice {
       Street: "Dlhá 2", City: "Košice", "Postal code": "04001", Country: "SK" },
     lines: [{ Item: "Stolička", Quantity: "2", Unit: "H87", "Unit price": "10.00",
       "VAT category": category, "VAT rate": category === "S" ? "23" : taxed ? "0" : "" }],
-    payments: [], references: [], adjustments: [],
   };
 }
 
-test("line and price allowances are independent, with an explicit price basis", () => {
-  const draft = input();
-  Object.assign(draft.lines[0], { "Gross price": "12.00", "Price discount": "2.00", "Base quantity": "2" });
-  draft.lineAdjustments = [[{ Charge: "false", Amount: "1.00", "Reason code": "95", "Base amount": "10.00", Percentage: "10" },
-    { Charge: "true", Amount: "0.50", Reason: "Balenie" }]];
-  assert.equal(calculate(draft).totals["Line total"], 950n);
-  assert.equal(calculate(draft).totals["Payable amount"], 1169n);
-  draft.lineAdjustments[0][0].Percentage = "20";
-  assert.throws(() => calculate(draft), /erp-invalid/);
-  draft.lineAdjustments[0][0].Percentage = "10";
-  draft.lines[0]["Gross price"] = "11.00";
-  assert.throws(() => calculate(draft), /erp-invalid/);
-});
-
-test("exemption, reverse charge and outside-scope tax treatments are distinct", () => {
-  const exempt = input("E");
-  assert.throws(() => calculate(exempt), /erp-missing/);
-  exempt.exemptionReason = "Dodanie je oslobodené od dane";
-  assert.equal(calculate(exempt).vat[0].cents, 0n);
-  const reverse = input("AE");
-  assert.deepEqual(calculate(reverse).vat.map(v => v.code), ["VATEX-EU-AE"]);
-  delete reverse.buyer["Registration ID"];
-  assert.throws(() => calculate(reverse), /erp-missing/);
-  const outside = input("O");
-  assert.equal(calculate(outside).vat[0].rate, "");
-  outside.lines.push(input("Z").lines[0]);
-  assert.throws(() => calculate(outside), /erp-invalid/);
-});
-
 // Model an independent writer supplying rows, including declared totals.
-// Expected values are deliberately independent of the desktop calculator.
+// Expected values are deliberately independent of the server's calculation.
 function records(category: string, net: string, tax: string, gross: string, reason = "", code = "") {
   const { header, seller, buyer, lines } = input(category);
   const totals: Row = { ...header, "Type code": "380", "Line total": net, "Tax exclusive total": net,
@@ -69,8 +39,6 @@ test("standalone profile includes the complete invoice layout without any ERP so
   const preset = process.env.KOMPRESS_SK_PRESET ?? new URL("../../../../../../server/src/modules/einvoicing/presets/sk_efaktura_peppol_bis3.json", import.meta.url);
   const blueprint = JSON.parse(await invoiceBlueprint(readFileSync(preset, "utf8"), { kind: "text" }));
   assert.equal(blueprint.tables.length, 8);
-  assert.equal(blueprint.tables.some((t: { name: string }) => t.name === "einvoice_sources"), false);
-  assert.equal(JSON.stringify(blueprint).includes("Source record"), false);
   const [template] = blueprint.profile.documents_text.templates;
   assert.ok(template.source_code.includes("{{#lines}}"));
   assert.ok(template.source_code.includes("{{#adjustments}}"));

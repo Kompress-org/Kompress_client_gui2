@@ -3,7 +3,6 @@ import { codeLists, syntax } from "./standard/peppol.ts";
 
 // Extend the server's Slovak preset and bind the same invoice rows to XML
 // and the chosen document renderer in a single profile blueprint import.
-export const mappingTable = "einvoice_sources";
 export const invoiceTable = "einvoices";
 export const presetName = "sk-efaktura-peppol-bis3";
 
@@ -277,19 +276,5 @@ export async function invoiceBlueprint(json: string, layout: Layout) {
   const module = "documents_" + layout.kind;
   blueprint.modules.push(module);
   blueprint.profile[module] = await documents(layout);
-  return JSON.stringify(blueprint);
-}
-
-export async function erpBlueprint(json: string, layout: Layout) {
-  const blueprint: Blueprint = JSON.parse(await invoiceBlueprint(json, layout));
-  const root = blueprint.tables.find(t => t.name === invoiceTable)!;
-  const lines = blueprint.tables.find(t => t.name === "einvoice_lines")!;
-  for (const table of [root, lines]) {
-    table.columns.push({ name: "Source table", field_type: "text" }, { name: "Source record", field_type: "text" });
-  }
-  blueprint.tables.push({ name: mappingTable, columns: [
-    { name: "Source", field_type: "text", required: true, unique: true },
-    { name: "Mapping", field_type: "text", required: true },
-  ], row_display_columns: ["Source"] });
   return JSON.stringify(blueprint);
 }

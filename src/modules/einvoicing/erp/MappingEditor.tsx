@@ -1,12 +1,11 @@
 import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { fieldLabel } from "./labels";
+import { fieldLabel, titles } from "./labels";
 import { fieldSpec, groupCaption, type Section } from "./standard/invoice";
 import { dateFields, groups, groupNames, orderMapping, required, validCurrency, validTranslations, type Binding, type Columns, type Group, type Mapping } from "./draft";
 
 export const selectClass = "h-9 min-w-0 rounded-md border border-input bg-background px-2 text-sm";
-export const titles: Record<Group, string> = { header: "erp-header", seller: "erp-seller", buyer: "erp-buyer", references: "erp-references", payments: "erp-payments", lines: "erp-lines" };
 
 function choices(columns: Columns) {
   const result: { label: string; binding: Binding }[] = [];
