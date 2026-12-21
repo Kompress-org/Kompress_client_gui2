@@ -5,7 +5,7 @@ import { conversionGroupForField, conversionSourceTarget, normalizeConversionEvi
 import type { FieldDefinition } from "./state.ts";
 
 test("a shared control can show the populated member’s proof without redirecting the other amounts", () => {
-  const conversion = { column: "", rate_column: "Sale" };
+  const conversion = { column: "", rate_column: "Sale", ledger_postings: [] };
   const fields: FieldDefinition[] = [
     { dataKey: "Net", conversion },
     { dataKey: "Tax", conversion },

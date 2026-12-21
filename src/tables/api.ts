@@ -149,6 +149,7 @@ export type ChildReferenceDefinition = { profile_name: string; table_name: strin
 export type ConversionDefinition = {
   column: string;
   rate_column: string;
+  ledger_postings: LedgerPostingDefinition[];
 };
 export type ExchangeRateDefinition = {
   source_currency: string;

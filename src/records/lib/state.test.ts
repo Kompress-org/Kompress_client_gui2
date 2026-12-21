@@ -91,7 +91,7 @@ test("structure roles preserve aliased conversion relationships and logical mode
     { name: "Choice", field_type: "exchange_rate_mode", data_type: "TEXT",
       generated_from: "Invoice", generated_role: CompanionRole.RateMode },
   ], { tables: [{ name: "orders", columns: [{ name: "Amount", field_type: "money",
-    conversion: { column: "", rate_column: "Invoice" } }, { name: "Invoice", exchange_rate: {
+    conversion: { column: "", rate_column: "Invoice", ledger_postings: [] } }, { name: "Invoice", exchange_rate: {
       date_column: "Day", target_currency: "EUR", source_currency_column: "Currency", source_currency: "", owner_rate_column: "",
     } }] }] }, "orders");
   const choice = fields.find((field) => field.dataKey === "Choice")!;

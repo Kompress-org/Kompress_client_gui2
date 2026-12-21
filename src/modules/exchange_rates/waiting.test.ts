@@ -23,7 +23,7 @@ test("target currency money stays complete without an exchange rate or proof", (
   const selection = { dataKey: "Sale", exchangeRate: {
     source_currency: "", source_currency_column: "Currency", date_column: "Day", target_currency: "EUR", owner_rate_column: "",
   } };
-  const amount = { dataKey: "Net", conversion: { column: "Net EUR", rate_column: "Sale" } };
+  const amount = { dataKey: "Net", conversion: { column: "Net EUR", rate_column: "Sale", ledger_postings: [] } };
   const fields = [selection, amount,
     { generatedFrom: "Net", generatedRole: CompanionRole.Converted, dataKey: "Net EUR" },
     { generatedFrom: "Net", generatedRole: CompanionRole.Conversion, dataKey: "Proof" }];
@@ -36,7 +36,7 @@ test("target currency money stays complete without an exchange rate or proof", (
 test("saving a waiting foreign amount requests review even when the user has not edited it", () => {
   const amount = {
     dataKey: "Net", conversionCurrency: { kind: "column", name: "Currency" } as const,
-    conversion: { column: "Net", rate_column: "Sale" },
+    conversion: { column: "Net", rate_column: "Sale", ledger_postings: [] },
   };
   const selection = { dataKey: "Sale", exchangeRate: {
     source_currency: "", source_currency_column: "Currency", date_column: "Day", target_currency: "EUR", owner_rate_column: "",

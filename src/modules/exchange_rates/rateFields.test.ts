@@ -5,7 +5,7 @@ import { rateRatio } from "./rateReview.ts";
 import type { FieldDefinition } from "../../records/lib/state";
 import { planRecordChanges, changeGuard } from "../../records/lib/recordChanges.ts";
 
-const invoice = { column: "", rate_column: "Invoice" };
+const invoice = { column: "", rate_column: "Invoice", ledger_postings: [] };
 const exchangeRate = { source_currency_column: "Currency", source_currency: "", date_column: "Day", target_currency: "EUR", owner_rate_column: "" };
 const choice = { dataKey: "Treatment", generatedFrom: "Invoice", generatedRole: Role.RateMode };
 const fields = [

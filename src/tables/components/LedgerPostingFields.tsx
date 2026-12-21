@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { translate as tr } from "@/i18n";
-import type { LedgerPostingDefinition } from "@/tables/api";
+import type { ConversionDefinition, LedgerPostingDefinition } from "@/tables/api";
+import type { Rate } from "@/tables/lib/rateGroups";
 import type { LedgerTarget, LedgerTargetTable, ProjectionLink } from "@/tables/lib/linkProjections";
 import { X } from "lucide-react";
 import { Button } from "@/shared/ui/button";
@@ -142,7 +143,8 @@ export function LedgerPushToggle({ checked, onChange, options, sourceType, dates
 /** The ledgers a staged column pushes into: one select per ledger plus an
  * empty one for the next. Choosing a ledger whose table is not linked yet
  * adds that link. Takes a line of its own inside a wrapping flex row. */
-export function LedgerPushTargets({ column, onChange, links, targetTables, onAddLink, dates, disabled }: {
+export function LedgerPushTargets({ column, converted, onChange, links, targetTables, onAddLink, dates, disabled }: {
+  converted?: string;
   column: { field_type?: string; currency?: string; ledger_postings?: LedgerPostingDefinition[] };
   onChange: (value: LedgerPostingDefinition[]) => void;
   links: ProjectionLink[];
@@ -160,7 +162,9 @@ export function LedgerPushTargets({ column, onChange, links, targetTables, onAdd
   const isQuantity = QUANTITY_TYPES.has(sourceType);
   const offered = (posting: LedgerPostingDefinition) => options.some((option) => option.key === postingKey(posting))
     && (needsDate ? dates.includes(posting.date_column) : !posting.date_column);
-  const postings = value.filter(offered);
+  // A blueprint can reach the form before its target tables. Keep its explicit
+  // conversion postings visible until the user removes or replaces them.
+  const postings = converted ? value : value.filter(offered);
 
   // Drop choices no longer offered (a link or date column was removed).
   useEffect(() => { if (postings.length !== value.length) onChange(postings); }, [postings, value, onChange]);
@@ -183,10 +187,14 @@ export function LedgerPushTargets({ column, onChange, links, targetTables, onAdd
   };
   const add = (key: string) => { const next = posting(key); if (next) onChange([...postings, next]); };
   const reason = pushBlocked(sourceType, dates);
+  if (converted && !options.length && !postings.length) return null;
   return <div className="order-last basis-full space-y-2 pl-2">
-    <p className="text-sm text-muted-foreground">{tr("builder-push")}</p>
+    <p className="text-sm text-muted-foreground">{converted && <strong>{converted} · </strong>}{tr("builder-push")}</p>
     {reason && <p className="text-sm text-destructive-text">{reason}</p>}
     {postings.map((current, index) => <div key={postingKey(current)} className="flex flex-wrap items-center gap-2">
+      {converted && !offered(current) && <span className="text-destructive-text">
+        {current.link_column} → {current.target_column}
+      </span>}
       <LedgerPicker value={postingKey(current)} disabled={disabled}
         onPick={(key) => replace(index, posting(key, current.date_column, current.direction ?? 0))}
         options={options.filter((option) => option.key === postingKey(current) || unused.includes(option))} />
@@ -210,6 +218,24 @@ export function LedgerPushTargets({ column, onChange, links, targetTables, onAdd
     </div>)}
     {unused.length > 0 && <LedgerPicker value="" options={unused} disabled={disabled} onPick={add} />}
   </div>;
+}
+
+export function ConvertedLedgerTargets({ conversion, rates, name, onChange, ...props }: {
+  conversion: ConversionDefinition;
+  rates: Rate[];
+  name: string;
+  links: ProjectionLink[];
+  targetTables: LedgerTargetTable[];
+  onAddLink: (table: string) => string;
+  disabled: boolean;
+  onChange: (value: ConversionDefinition) => void;
+}) {
+  const currency = rates.find(rate => rate.name === conversion.rate_column)?.definition.target_currency;
+  if (!currency) return null;
+  const converted = conversion.column || `${name} in ${currency}`;
+  return <LedgerPushTargets {...props} converted={converted} dates={[]}
+    column={{ field_type: "money", currency, ledger_postings: conversion.ledger_postings }}
+    onChange={ledger_postings => onChange({ ...conversion, ledger_postings })} />;
 }
 
 /** Picks one ledger; the list filters as the user types. */

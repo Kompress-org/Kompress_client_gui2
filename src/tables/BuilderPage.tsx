@@ -1,7 +1,7 @@
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/tables/lib/linkMode";
 import { MoneyConversionFields } from "@/tables/components/MoneyConversionFields";
 import { generatedRateFields, currencyColumns, invalidRateReference, rateDraft, rates, ratesByOwner, stageRate, type RateDraft } from "@/tables/lib/rateGroups";
-import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
+import { ConvertedLedgerTargets, LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
@@ -1088,6 +1088,9 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     {(col.pushes || !!col.ledger_postings?.length) && <LedgerPushTargets column={col} links={stagedLinkColumns} targetTables={ledgerTargetTables}
                       onAddLink={addLinkColumn} dates={requiredDates} disabled={busy}
                       onChange={(postings) => setColumns((prev) => prev.map((entry, position) => position === idx ? { ...entry, ledger_postings: postings } : entry))} />}
+                    {col.conversion && <ConvertedLedgerTargets conversion={col.conversion} name={col.name} rates={groups}
+                      links={stagedLinkColumns} targetTables={ledgerTargetTables} onAddLink={addLinkColumn} disabled={busy}
+                      onChange={conversion => setColumns(prev => prev.map((entry, position) => position === idx ? { ...entry, conversion } : entry))} />}
                     {col.row_currency && <Badge variant="outline">{tr("column-flag-currency-per-row")}</Badge>}
                     {col.currency && (
                       <Badge variant="outline">

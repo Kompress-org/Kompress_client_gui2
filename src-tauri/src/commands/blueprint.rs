@@ -312,7 +312,8 @@ mod tests {
             { "name": "Amount", "field_type": "money", "row_currency": {
                 "column": "Currency", "fill": { "kind": "locked_to_source", "source": {
                     "link_column": "Customer", "source_column": "Currency" } } },
-              "conversion": { "column": "Converted", "rate_column": "Settlement" },
+              "conversion": { "column": "Converted", "rate_column": "Settlement",
+                  "ledger_postings": [{ "link_column": "Customer", "target_column": "Balance USD" }] },
               "ledger_postings": [{ "link_column": "Customer", "target_column": "Balance", "date_column": "Date" }] },
             { "name": "Paid", "field_type": "boolean", "boolean_ledger": "all" },
             { "name": "Settlement", "field_type": "exchange_rate",
@@ -322,6 +323,7 @@ mod tests {
         let definition = source.tables[0].columns[0].to_definition();
         assert_eq!(draft.columns[0].row_currency, definition.row_currency);
         assert_eq!(draft.columns[0].conversion, definition.conversion);
+        assert_eq!(draft.columns[0].conversion.as_ref().unwrap().ledger_postings[0].target_column, "Balance USD");
         assert_eq!(draft.columns[0].ledger_postings, definition.ledger_postings);
         assert_eq!(draft.columns[1].boolean_ledger, 2);
     }

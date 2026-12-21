@@ -78,7 +78,7 @@ export function stageRate(draft: RateDraft, standalone: boolean, amount: string,
   });
   const result = {
     rate: existing ? null : rateDeclaration(name, definition),
-    conversion: standalone ? null : { column: draft.column.trim(), rate_column: name },
+    conversion: standalone ? null : { column: draft.column.trim(), rate_column: name, ledger_postings: [] },
   };
   if (!hasValidColumnDisplayNameBoundary(name)) return { ...result, issue: "msg-the-alias-is-empty-too-long-or-contains-unsupported-cha" as const };
   if (draft.existing && !existing) return { ...result, issue: "builder-rate-missing" as const };

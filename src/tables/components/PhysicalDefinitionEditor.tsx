@@ -1,6 +1,6 @@
 import { linkModeLabelKey } from "@/tables/lib/linkMode";
 import type { LedgerTargetTable, ProjectionLink } from "@/tables/lib/linkProjections";
-import { LedgerPushTargets } from "@/tables/components/LedgerPostingFields";
+import { ConvertedLedgerTargets, LedgerPushTargets } from "@/tables/components/LedgerPostingFields";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Plus, Save } from "lucide-react";
 import { translate as tr } from "@/i18n";
@@ -12,6 +12,7 @@ import type { PhysicalEntry } from "@/tables/lib/physicalDefinition";
 import { uiText } from "@/shared/utils/uiText";
 
 type Props = {
+  rates: import("@/tables/lib/rateGroups").Rate[];
   ledgerLinks: ProjectionLink[];
   ledgerTargetTables: LedgerTargetTable[];
   ledgerDates: string[];
@@ -28,7 +29,7 @@ type Props = {
   onSave: () => void;
 };
 
-export function PhysicalDefinitionEditor({ ledgerLinks, ledgerTargetTables, ledgerDates, onAddLink, rows, original, disabled, dirty, draggedKey, dropTarget, onDrag, onChange, onReset, onSave }: Props) {
+export function PhysicalDefinitionEditor({ rates, ledgerLinks, ledgerTargetTables, ledgerDates, onAddLink, rows, original, disabled, dirty, draggedKey, dropTarget, onDrag, onChange, onReset, onSave }: Props) {
   const removed = original.filter((entry) => !rows.some((row) => row.key === entry.key));
   function move(index: number, delta: number) {
     const next = [...rows];
@@ -65,6 +66,9 @@ export function PhysicalDefinitionEditor({ ledgerLinks, ledgerTargetTables, ledg
             {row.kind === "new" && (row.column.pushes || !!row.column.ledger_postings?.length) && <LedgerPushTargets column={row.column}
               links={ledgerLinks} targetTables={ledgerTargetTables} onAddLink={onAddLink} dates={ledgerDates} disabled={disabled}
               onChange={(postings) => onChange(rows.map((entry) => entry.key === row.key && entry.kind === "new" ? { ...entry, column: { ...entry.column, ledger_postings: postings } } : entry))} />}
+            {row.kind === "new" && row.column.conversion && <ConvertedLedgerTargets conversion={row.column.conversion} name={row.column.name} rates={rates}
+              links={ledgerLinks} targetTables={ledgerTargetTables} onAddLink={onAddLink} disabled={disabled}
+              onChange={conversion => onChange(rows.map(entry => entry.key === row.key && entry.kind === "new" ? { ...entry, column: { ...entry.column, conversion } } : entry))} />}
             <Button size="icon" variant="ghost" disabled={disabled || index === 0}
               aria-label={tr("physical-move-up", { name: row.column.name })} onClick={() => move(index, -1)}>
               <ArrowUp />

@@ -3,7 +3,7 @@ import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey
 import { MoneyConversionFields } from "@/tables/components/MoneyConversionFields";
 import { currencyColumns, invalidRateReference, rateDraft, rates, ratesByOwner, stageRate, type RateDraft } from "@/tables/lib/rateGroups";
 import type { ChildReferenceDefinition, ConversionDefinition, LedgerPostingDefinition, TableDeletionPlan } from "@/tables/api";
-import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
+import { ConvertedLedgerTargets, LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
 import { actionIn } from "@/shared/keybindings/keybindings";
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
@@ -2602,7 +2602,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           {table && (canReplaceDefinition || canAddColumns) && <fieldset disabled={busy || !canManageTables} className="min-w-0 space-y-4">
             {addColumnEditor}
             {editingPhysicalDefinition ? (
-              <PhysicalDefinitionEditor rows={physicalRows} original={physicalOriginal}
+              <PhysicalDefinitionEditor rates={groups} rows={physicalRows} original={physicalOriginal}
                 ledgerLinks={availableFromLinks} ledgerTargetTables={ledgerTargetTables} ledgerDates={formRequiredDates} onAddLink={addLinkColumn}
                 disabled={busy || !canManageTables} dirty={physicalDirty}
                 draggedKey={draggedColumn} dropTarget={columnDropTarget}
@@ -2669,6 +2669,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       {(column.pushes || !!column.ledger_postings?.length) && <LedgerPushTargets column={column} links={availableFromLinks} targetTables={ledgerTargetTables}
                         onAddLink={addLinkColumn} dates={formRequiredDates} disabled={busy}
                         onChange={(postings) => setStaged((current) => current.map((entry, position) => position === index ? { ...entry, ledger_postings: postings } : entry))} />}
+                      {column.conversion && <ConvertedLedgerTargets conversion={column.conversion} name={column.name} rates={groups}
+                        links={availableFromLinks} targetTables={ledgerTargetTables} onAddLink={addLinkColumn} disabled={busy}
+                        onChange={conversion => setStaged(current => current.map((entry, position) => position === index ? { ...entry, conversion } : entry))} />}
                     </div>
                   ))}
                   {staged.length === 0 && (

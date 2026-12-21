@@ -6,7 +6,7 @@ import { physicalColumnDefinition } from "./physicalDefinition.ts";
 const day = { name: "Issued", field_type: "date", required: true };
 const definition = { ...rateDraft("EUR", "Issued").definition, source_currency: "CZK" };
 const invoice = rateDeclaration("Invoice", definition);
-const vat = { name: "VAT", conversion: { column: "", rate_column: "Invoice" } };
+const vat = { name: "VAT", conversion: { column: "", rate_column: "Invoice", ledger_postings: [] } };
 
 test("a standalone rate does not need Net or any amount", () => {
   const draft = { ...rateDraft("EUR"), definition };
@@ -58,4 +58,17 @@ test("the exchange rate type is independent of links and inherited lines have no
   assert.equal(Object.hasOwn(parent, "link_mode"), false);
   const child = rateDeclaration("Line rate", { ...definition, owner_rate_column: "Invoice", date_column: "" });
   assert.deepEqual(generatedRateFields(child, rates([invoice])), []);
+});
+
+test("converted money posts through a different declaration than original money", () => {
+  const conversion = stageRate({ ...rateDraft("EUR"), existing: "Invoice" }, false, "Net", "CZK", "", [day, invoice], [], ["Issued"]).conversion!;
+  assert.deepEqual(conversion.ledger_postings, []);
+  const destination = { link_column: "Vendor", target_column: "Due EUR", date_column: "" };
+  const definition = physicalColumnDefinition({
+    ...invoice, name: "Net", field_type: "money", exchange_rate: null, currency: "CZK",
+    ledger_postings: [{ ...destination, target_column: "Due CZK" }],
+    conversion: { ...conversion, ledger_postings: [destination] },
+  });
+  assert.equal(definition.ledger_postings?.[0].target_column, "Due CZK");
+  assert.deepEqual(definition.conversion?.ledger_postings, [destination]);
 });

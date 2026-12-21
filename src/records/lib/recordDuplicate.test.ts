@@ -236,7 +236,7 @@ test("unchanged instants are inherited but a newly entered local time is submitt
 
 function rateDraft(mode: string, inherited = false) {
   const generatedFrom = "Sale";
-  const conversion = { column: "", rate_column: "Sale" };
+  const conversion = { column: "", rate_column: "Sale", ledger_postings: [] };
   return makeForm([
     field({ dataKey: "Net", conversion }),
     field({ dataKey: "Tax", conversion }),
