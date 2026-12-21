@@ -22,7 +22,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { Label } from "@/shared/ui/label";
 import { Hint } from "@/shared/ui/hint";
 import { hasInvoiceRenderFunction } from "@/documents/lib/invoiceHydration";
-import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
+import { invoiceTemplatesFromResponse, unboundFields, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
 import { TextTemplateTestData } from "@/documents/components/TextTemplateTestData";
 import { TextTemplateEditor } from "@/documents/components/TextTemplateEditor";
 import { TextTemplateTables } from "@/documents/components/TextTemplateTables";
@@ -255,10 +255,8 @@ export function DocumentTemplatesSection({ mode: pageMode }: { mode: DocumentTem
       let versionId = templateMapping.templateVersionId;
       if (templateMapping.candidate) {
         if (updating) {
-          const existingFields = await documentsApi.parseInvoiceTemplateContract(updating.sourceCode, updating.format);
-          if (JSON.stringify([...existingFields].sort()) !== JSON.stringify([...templateMapping.fieldPaths].sort())) {
-            throw new Error(tr("invoice-template-fields-changed"));
-          }
+          const unbound = unboundFields(templateMapping.fieldPaths, updating);
+          if (unbound.length) throw new Error(tr("invoice-template-fields-unbound", { fields: unbound.join(", ") }));
         }
         const candidate = await preflightInvoiceTemplate();
         if (candidate.signature !== reviewedTemplateSignature) throw new Error(tr("invoice-template-review-required"));
