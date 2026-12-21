@@ -1,3 +1,4 @@
+import { committedTables } from "@/records/lib/recordRefresh";
 import { invoke } from "@/shared/api/transport";
 
 export type ImportDateFormat = "yyyy-mm-dd" | "dd-mm-yyyy" | "yy-mm-dd" | "dd-mm-yy";
@@ -43,6 +44,7 @@ export type ImportScriptInput = { table: string; column: string; value: string; 
 export type ImportProblem = { title: string; column: string | null; received: string | null; database: string | null; help: string | null; databaseRow: ImportRowReference | null; databaseSource: string | null; script: string; scriptInputs: ImportScriptInput[] };
 export type ImportProgress = {
   id: string;
+  affected: { profile: string; tables: string[] } | null;
   tableName: string;
   totalRows: number;
   stagedRows: number;
@@ -57,6 +59,13 @@ export type ImportProgress = {
   failedData: Array<{ column: string; value: string }>;
 };
 
+function applyImport<T extends ImportProgress | null>(progress: T): T {
+  if (progress?.status === "succeeded" && progress.affected) {
+    committedTables(progress.affected.profile, progress.affected.tables);
+  }
+  return progress;
+}
+
 export const dataTransferApi = {
   readImportCsv: (path: string) => invoke<string>("read_import_csv", { path }),
   inspectImportCsv: (profileName: string, tableName: string, csvData: string) =>
@@ -65,8 +74,8 @@ export const dataTransferApi = {
     invoke<ImportPreview>("preview_import_csv", { profileName, tableName, csvData, dateFormat, mappings, rowOrder }),
   startImportCsv: (profileName: string, tableName: string, csvData: string, dateFormat: ImportDateFormat, mappings: ImportMapping[], rowOrder: ImportRowOrder) =>
     invoke<ImportProgress>("start_import_csv", { profileName, tableName, csvData, dateFormat, mappings, rowOrder }),
-  getImportProgress: (id: string) => invoke<ImportProgress>("get_import_progress", { id }),
-  getCurrentImportProgress: () => invoke<ImportProgress | null>("get_current_import_progress"),
+  getImportProgress: (id: string) => invoke<ImportProgress>("get_import_progress", { id }).then(applyImport),
+  getCurrentImportProgress: () => invoke<ImportProgress | null>("get_current_import_progress").then(applyImport),
   dismissImport: (id: string) => invoke<void>("dismiss_import", { id }),
   previewExport: (profileName: string, tableName: string, includeSystem?: boolean) =>
     invoke<any>("preview_export", { profileName, tableName, includeSystem }),

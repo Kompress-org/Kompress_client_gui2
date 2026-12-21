@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  addRecordChange, affectsRecord, gridCanRefresh, recordRefreshDecision, type PendingRows, type RecordRefreshState,
+  addRecordChange, affectsRecord, committedRecords, committedTables, onCommittedRecords, gridCanRefresh, recordRefreshDecision, type PendingRows, type RecordRefreshState,
 } from "./recordRefresh.ts";
 
 test("row, table and reconnect events keep separate scopes and exact record IDs", () => {
@@ -51,4 +51,27 @@ test("the grid reloads only with no edited, saving or loading rows", () => {
   assert.equal(gridCanRefresh({ ...quiet, editingCells: 1 }), false);
   assert.equal(gridCanRefresh({ ...quiet, saving: true }), false);
   assert.equal(gridCanRefresh({ ...quiet, loading: true }), false);
+});
+
+test("committed edits and imports invalidate dependent rows even when their revision stays pinned", () => {
+  const events: PendingRows = new Map();
+  const off = onCommittedRecords((profile, changes) => {
+    assert.equal(profile, "Books");
+    for (const change of changes) addRecordChange(events, change);
+  });
+  const result = {
+    success: false,
+    affected_records: [{ table_name: "Invoice", id: "9223372036854775807", row_revision: "3" as const, field_states: {}, changes: [] }],
+  };
+  committedRecords("Books", result);
+  assert.equal(events.size, 0);
+  committedRecords("Books", { ...result, success: true });
+  assert.equal(affectsRecord(events, "Invoice", "9223372036854775807"), true);
+  assert.equal(recordRefreshDecision({ ...idle, unsaved: true }), "childCounts");
+  assert.equal(recordRefreshDecision(idle), "reload");
+  committedTables("Books", ["Bank", "Invoice"]);
+  assert.equal(affectsRecord(events, "Invoice", "2"), true);
+  off();
+  committedTables("Books", ["Stock"]);
+  assert.equal(events.has("Stock"), false);
 });

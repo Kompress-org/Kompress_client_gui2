@@ -1,3 +1,4 @@
+import { stateLabel, visibleIssue } from "@/records/lib/calculationStates";
 import { listAction } from "@/shared/keybindings/keybindings";
 import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
 import { prefetchTableOpen } from "@/records/lib/recordPrefetch";
@@ -58,6 +59,11 @@ function hitContent(hit: SearchHit): Record<string, string> {
   } catch {
     return {};
   }
+}
+
+function hitIssue(hit: SearchHit, column: string) {
+  const issue = visibleIssue(hit.field_states, column, false);
+  return issue && stateLabel(issue, tr);
 }
 
 function hitDisplayValues(hit: SearchHit): string[] {
@@ -197,7 +203,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   // Columns in the table's order, like the form; before the schema arrives, the hit's own keys.
   const schemaColumns = selectedResult ? recordFormatting.columns(selectedResult.table_name) : [];
   const previewColumns = schemaColumns.length
-    ? schemaColumns.filter((column) => column in selectedContent)
+    ? schemaColumns.filter((column) => column in selectedContent || selectedResult && hitIssue(selectedResult.raw, column))
     : Object.keys(selectedContent).sort();
 
   useEffect(() => {
@@ -504,8 +510,8 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     const shown = new Set(recordFormatting.displayColumns(result.raw, table));
     const schema = recordFormatting.columns(table);
     const extra = (schema.length ? schema.filter((column) => column in content) : Object.keys(content).sort())
-      .filter((column) => column !== "id" && !shown.has(column) && content[column])
-      .map((column) => recordFormatting.field(table, column, content[column]))
+      .filter((column) => column !== "id" && !shown.has(column) && (content[column] || hitIssue(result.raw, column)))
+      .map((column) => hitIssue(result.raw, column) ?? recordFormatting.field(table, column, content[column]))
       .filter(Boolean)
       .slice(0, PHONE_SNIPPET_FIELDS);
     return { title: parts[0] ?? fallback, detail: [...parts.slice(1), ...extra].join(" · ") };
@@ -514,7 +520,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   // A table's newest row on phones: its first filled column as a title, the next few under it.
   function phoneSampleRow(hit: SearchHit) {
     const content = hitContent(hit);
-    const values = sampleColumns.map((column) => formatFieldValue(content[column.name] ?? "", column.fieldType)).filter(Boolean);
+    const values = sampleColumns.map((column) => hitIssue(hit, column.name) ?? formatFieldValue(content[column.name] ?? "", column.fieldType)).filter(Boolean);
     return { title: values[0] ?? `#${String(hit.id)}`, detail: values.slice(1, 4).join(" · ") };
   }
 
@@ -644,7 +650,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                           return (
                             <tr key={`${String(hit.id)}:${index}`} className="cursor-pointer border-t hover:bg-accent hover:text-accent-foreground" onClick={() => openSampleRow(selectedTable, hit)}>
                               {sampleColumns.map((column) => {
-                                const value = formatFieldValue(content[column.name] ?? "", column.fieldType);
+                                const value = hitIssue(hit, column.name) ?? formatFieldValue(content[column.name] ?? "", column.fieldType);
                                 return <td key={column.name} className="max-w-[16rem] truncate whitespace-nowrap py-0.5 pr-4" title={value}>{value}</td>;
                               })}
                             </tr>
@@ -856,7 +862,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
                 {previewColumns.map((column) => (
                   <div key={column} className="contents">
                     <dt className="text-muted-foreground">{column}</dt>
-                    <dd className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{recordFormatting.field(selectedResult.table_name, column, selectedContent[column])}</dd>
+                    <dd className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{hitIssue(selectedResult.raw, column) ?? recordFormatting.field(selectedResult.table_name, column, selectedContent[column])}</dd>
                   </div>
                 ))}
               </dl>

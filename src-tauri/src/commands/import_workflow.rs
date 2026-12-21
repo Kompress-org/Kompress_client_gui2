@@ -34,8 +34,14 @@ struct ImportJob {
     outcome: Option<ImportOutcome>,
 }
 
+#[derive(Clone, Serialize)]
+struct ImportedTables {
+    profile: String,
+    tables: std::collections::BTreeSet<String>,
+}
+
 enum ImportOutcome {
-    Succeeded,
+    Succeeded(ImportedTables),
     Failed {
         problem: ImportProblem,
         csv_row: Option<usize>,
@@ -101,6 +107,7 @@ struct FailedImportValue {
 #[serde(rename_all = "camelCase")]
 pub struct ImportProgress {
     id: String,
+    affected: Option<ImportedTables>,
     table_name: String,
     total_rows: usize,
     staged_rows: usize,
@@ -181,12 +188,13 @@ impl ImportJobs {
         }
     }
 
-    fn succeed(&self, id: &str, inserted_rows: usize) {
+    fn succeed(&self, id: &str, inserted_rows: usize, mut affected: ImportedTables) {
         if let Ok(mut jobs) = self.inner.lock() {
             if let Some(job) = jobs.get_mut(id) {
                 job.staged_rows = job.total_rows;
                 job.inserted_rows = inserted_rows;
-                job.outcome = Some(ImportOutcome::Succeeded);
+                affected.tables.insert(job.table_name.clone());
+                job.outcome = Some(ImportOutcome::Succeeded(affected));
                 job.finished = Some(Instant::now());
             }
         }
@@ -250,7 +258,7 @@ fn progress_snapshot(id: &str, job: &ImportJob) -> ImportProgress {
         .map(|rate| (job.total_rows.saturating_sub(job.staged_rows) as u64).div_ceil(rate));
     let (status, problem, csv_row, failed_data) = match &job.outcome {
         None => ("running", None, None, Vec::new()),
-        Some(ImportOutcome::Succeeded) => ("succeeded", None, None, Vec::new()),
+        Some(ImportOutcome::Succeeded(_)) => ("succeeded", None, None, Vec::new()),
         Some(ImportOutcome::Failed {
             problem,
             csv_row,
@@ -264,6 +272,10 @@ fn progress_snapshot(id: &str, job: &ImportJob) -> ImportProgress {
     };
     ImportProgress {
         id: id.to_string(),
+        affected: match &job.outcome {
+            Some(ImportOutcome::Succeeded(affected)) => Some(affected.clone()),
+            _ => None,
+        },
         table_name: job.table_name.clone(),
         total_rows: job.total_rows,
         staged_rows: job.staged_rows,
@@ -1313,7 +1325,7 @@ async fn run_import_job(
     csv_rows: Vec<usize>,
     rows: Vec<TableDataImportRow>,
 ) {
-    let import_id = match client.begin_table_data_import(profile_name).await {
+    let import_id = match client.begin_table_data_import(profile_name.clone()).await {
         Ok(response) => response.import_id,
         Err(error) => return jobs.fail(&job_id, import_error_problem(&error), None, Vec::new()),
     };
@@ -1348,6 +1360,10 @@ async fn run_import_job(
         Ok(response) if response.success => jobs.succeed(
             &job_id,
             usize::try_from(response.inserted_rows).unwrap_or(staged),
+            ImportedTables {
+                profile: profile_name,
+                tables: response.affected_records.into_iter().map(|record| record.table_name).collect(),
+            },
         ),
         Ok(_) => jobs.fail(
             &job_id,
@@ -1484,7 +1500,7 @@ mod tests {
             inserted_rows: 10,
             started: finished - Duration::from_secs(5),
             finished: Some(finished),
-            outcome: Some(ImportOutcome::Succeeded),
+            outcome: Some(ImportOutcome::Succeeded(ImportedTables { profile: "books".into(), tables: Default::default() })),
         };
         let progress = progress_snapshot("completed", &job);
         assert_eq!(progress.status, "succeeded");
@@ -1496,13 +1512,15 @@ mod tests {
     fn latest_import_result_remains_available_until_the_next_import() {
         let jobs = ImportJobs::default();
         let id = jobs.start("items".into(), 3).unwrap();
-        jobs.succeed(&id, 3);
+        jobs.succeed(&id, 3, ImportedTables { profile: "books".into(), tables: ["Invoices".into()].into() });
         jobs.inner.lock().unwrap().get_mut(&id).unwrap().finished =
             Some(Instant::now() - FINISHED_JOB_RETENTION - Duration::from_secs(1));
         let current = jobs.current().unwrap();
         assert_eq!(current.id, id);
         assert_eq!(current.status, "succeeded");
         assert_eq!(current.inserted_rows, 3);
+        let affected = current.affected.unwrap();
+        assert_eq!(affected.tables, ["Invoices".to_owned(), "items".to_owned()].into());
         let next = jobs.start("other".into(), 1).unwrap();
         assert_eq!(jobs.current().unwrap().id, next);
         assert!(jobs.snapshot(&id).is_none());
@@ -1514,7 +1532,7 @@ mod tests {
         let running = jobs.start("items".into(), 3).unwrap();
         jobs.dismiss(&running);
         assert_eq!(jobs.current().unwrap().id, running);
-        jobs.succeed(&running, 3);
+        jobs.succeed(&running, 3, ImportedTables { profile: "books".into(), tables: Default::default() });
         jobs.dismiss(&running);
         assert!(jobs.current().is_none());
     }

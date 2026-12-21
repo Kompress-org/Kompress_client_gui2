@@ -96,7 +96,8 @@ import { AccountingRecordTools } from "@/modules/accounting/components/Accountin
 import type { LedgerLine } from "@/modules/accounting/components/LedgerLines";
 import { RefreshIcon } from "@/shared/layout/RefreshButton";
 import { saveOperation } from "@/records/lib/saveOperation";
-import { recordRefreshDecision } from "@/records/lib/recordRefresh";
+import { affectsRecord, recordRefreshDecision } from "@/records/lib/recordRefresh";
+import { onRecordChanges } from "@/records/useRecordSync";
 import { ADJACENT_PREFETCH_DELAY, AdjacentPrefetch, type AdjacentAnchor } from "@/records/lib/adjacentPrefetch";
 import { LinkHydrationCache } from "@/records/lib/linkHydrationCache";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
@@ -1171,6 +1172,14 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy, form, buffer.kept, viewingSavedVersion, viewMode]);
+
+  useEffect(() => onRecordChanges((target, changes) => {
+    const current = formRef.current;
+    if (!current?.id || !changes || !dirty || buffer.saving || viewingSavedVersion
+      || (profile !== target && profile !== "global") || !affectsRecord(changes, table, current.id)) return false;
+    setStatusHint(tr("record-draft-affected"));
+    return true;
+  }), [profile, table, dirty, buffer.saving, viewingSavedVersion]);
 
   // Rows saved in any buffer show here without Refresh. Edits are never replaced:
   // a row with edits refreshes only its counts, and a busy form waits until idle.

@@ -10,7 +10,7 @@ import { syncDataMenu, type RemoteMenu } from "./lib/dataMenuSync";
 import { useRecordLayout } from "./lib/recordLayoutStore";
 import { dataMenuKey } from "./lib/recordViewPreference";
 import { invalidateRecordNavigation } from "./lib/recordPrefetch";
-import { addRecordChange, type PendingRows, type RecordInvalidation, type RowChanges } from "./lib/recordRefresh";
+import { addRecordChange, onCommittedRecords, type PendingRows, type RecordInvalidation, type RowChanges } from "./lib/recordRefresh";
 
 type Change = { kind: "resync" } | RecordInvalidation | { kind: "dataMenu"; table: string };
 type Subscriber = (profile: string, rows: RowChanges) => boolean;
@@ -93,6 +93,12 @@ export function useRecordSync() {
       if (affected) ws.bumpRecordDataRevision();
     }
 
+    const stopLocalWrites = onCommittedRecords((target, changes) => {
+      if (!current() || (target !== profile && target !== "global")) return;
+      for (const event of changes) addRecordChange(rows, event);
+      flushTimer ??= setTimeout(flush, 0);
+    });
+
     let id: number | undefined;
     let timer: ReturnType<typeof setTimeout>;
     let delay = 1000;
@@ -136,6 +142,7 @@ export function useRecordSync() {
       clearTimeout(timer);
       clearTimeout(flushTimer);
       if (id !== undefined) void stop(id);
+      stopLocalWrites();
       unsubscribeBuffers();
       unsubscribeLayout();
       for (const menu of menus.values()) menu.close();

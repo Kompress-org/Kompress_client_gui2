@@ -1,3 +1,4 @@
+import type { AffectedRecord } from "./calculationStates.ts";
 import type { RecordId } from "./openExactRecord.ts";
 
 export type RecordInvalidation = { kind: "row"; table: string; id: RecordId } | { kind: "table"; table: string };
@@ -13,6 +14,29 @@ export function addRecordChange(rows: PendingRows, event: RecordInvalidation) {
   const ids = rows.get(event.table);
   if (!ids) rows.set(event.table, new Set([event.id]));
   else if (ids !== "all") ids.add(event.id);
+}
+
+// A live total can change without advancing its row revision. Always invalidate
+// the returned identities, including same-revision rows, after a successful write.
+type Listener = (profile: string, changes: readonly RecordInvalidation[]) => void;
+const localWrites = new Set<Listener>();
+
+export function onCommittedRecords(listener: Listener) {
+  localWrites.add(listener);
+  return () => { localWrites.delete(listener); };
+}
+
+export function committedRecords<T extends { success: boolean; affected_records: AffectedRecord[] }>(profile: string, response: T): T {
+  if (response.success && response.affected_records.length) {
+    const rows = response.affected_records.map(({ table_name, id }) => ({ kind: "row" as const, table: table_name, id }));
+    for (const listener of localWrites) listener(profile, rows);
+  }
+  return response;
+}
+
+export function committedTables(profile: string, tables: string[]) {
+  const events = tables.map(table => ({ kind: "table" as const, table }));
+  for (const listener of localWrites) listener(profile, events);
 }
 
 export function affectsRecord(rows: RowChanges, table: string, id: RecordId): boolean {

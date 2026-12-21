@@ -1,3 +1,5 @@
+import type { AffectedRecord, FieldStates } from "./lib/calculationStates";
+import { committedRecords } from "./lib/recordRefresh";
 import { requireRowRevision, type RowRevision } from "@/records/lib/rowRevision";
 import { invoke, wireRecordId, type RecordId } from "@/shared/api/transport";
 import type { PricingChoice } from "@/modules/pricing/lib/pricing";
@@ -9,6 +11,7 @@ import type { ValueChange } from "./lib/recordCell";
 import type { SaveOperation } from "@/records/lib/saveOperation";
 
 type RecordUpdate = {
+  affected_records: AffectedRecord[];
   success: boolean; message: string; updated_id: string; row_revision: RowRevision; value_overrides: ValueOverride[];
 };
 
@@ -28,7 +31,7 @@ export type SearchField = (
   | { kind: "child"; table: string; column: string; value: string }
 ) & { display?: string };
 
-export type SearchHit = { id: string; position?: number | string | null; [key: string]: unknown };
+export type SearchHit = { id: string; field_states: FieldStates; position?: number | string | null; [key: string]: unknown };
 export type SearchResponse = { hits: SearchHit[]; total_hits?: number; totalHits?: number };
 export type SearchTableResponse = { hits: SearchHit[]; total_count: number };
 export type ReindexResponse = { row_count: number; affected_tables: number };
@@ -83,15 +86,18 @@ export const recordsApi = {
     preview_token: string; operation: SaveOperation;
   }) => invoke<{ inserted_id: string }>("record_duplicate", { profileName, tableName, source, data, options, approval }),
   createRecord: (profileName: string, tableName: string, data: Record<string, any>, pricingChoices: PricingChoice[] | null = null, operation: SaveOperation | null = null) =>
-    invoke<any>("create_record", { profileName, tableName, data, pricingChoices, operation }),
+    invoke<any>("create_record", { profileName, tableName, data, pricingChoices, operation })
+      .then(response => committedRecords(profileName, response)),
   previewRecordChange: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, expectedAffectedProfiles: string[] | null, pricingChoices: PricingChoice[] | null, changeReview: RecordChangeRequest) =>
     invoke<RecordChangePreview>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), expectedAffectedProfiles, pricingChoices, changeReview }),
   updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null, changeReview: RecordChangeGuard | null = null) =>
-    invoke<RecordUpdate>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), expectedAffectedProfiles, pricingChoices, changeReview }),
+    invoke<RecordUpdate>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), expectedAffectedProfiles, pricingChoices, changeReview })
+      .then(response => committedRecords(profileName, response)),
   getRecordUpdateImpact: (profileName: string, tableName: string, id: RecordId) =>
     invoke<string[]>("get_record_update_impact", { profileName, tableName, id: wireRecordId(id) }),
   deleteRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: RowRevision) =>
-    invoke<any>("delete_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision: requireRowRevision(expectedRevision) }),
+    invoke<any>("delete_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision: requireRowRevision(expectedRevision) })
+      .then(response => committedRecords(profileName, response)),
   getRecordVersion: (profileName: string, tableName: string, id: RecordId, version: string) =>
     invoke<any>("get_record_version", { profileName, tableName, id: wireRecordId(id), version }),
 

@@ -6206,6 +6206,7 @@ row-history-action-delete = Delete this item after review
 row-history-confirm-delete = Restore and delete selected items
 row-history-item-ledger = This would change a ledger movement. Correct the transaction separately.
 record-saved-reload = Saved. Reload to see the calculated values. { $message }
+record-draft-affected = Related values changed. Your draft is intact. Review the current values before saving.
 record-review-title = Review record changes
 record-review-help = Check the affected records, calculated values and balances before saving.
 calculation-waiting = Waiting
