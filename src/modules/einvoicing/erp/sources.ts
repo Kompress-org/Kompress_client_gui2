@@ -60,7 +60,7 @@ export async function loadInvoice(profile: string, mapping: Mapping, id: string,
   return populate(mapping, order, rows, root, detail);
 }
 
-export type Prepared = Invoice & { vat: Row[] };
+export type Prepared = Omit<Invoice, "lineAdjustments" | "exemptionReason"> & { vat: Row[]; line_adjustments: Row[][] };
 
 export async function prepareDraft(input: Invoice): Promise<Prepared> {
   const { header, seller, buyer, lines, adjustments, payments, references, vat, totals, euroVat } = calculate(input);
@@ -86,7 +86,11 @@ export async function prepareDraft(input: Invoice): Promise<Prepared> {
     seller, buyer, adjustments, payments, references,
     header: { ...header, ...Object.fromEntries(Object.entries(totals).map(([field, value]) => [field, text(value)])) },
     lines: lines.map(({ row, cents }) => ({ ...row, "Line amount": text(cents) })),
-    vat: vat.map(v => ({ "VAT category": v.category, "VAT rate": v.rate, "Taxable amount": text(v.base), "Tax amount": text(v.cents) })),
+    line_adjustments: lines.map(({ changes }) => changes.map(row => ({ ...row, "Currency code": currency }))),
+    vat: vat.map(v => ({
+      "VAT category": v.category, "VAT rate": v.rate, "Taxable amount": text(v.base), "Tax amount": text(v.cents),
+      "Exemption reason": v.reason ?? "", "Exemption reason code": v.code ?? "",
+    })),
   };
 }
 

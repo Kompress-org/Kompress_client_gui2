@@ -51,6 +51,9 @@ def code_lists(archive):
         ("ISO4217_2015", ["03", "04"]),
         ("ISO3166-1_Alpha2", ["14"]),
         ("UNCL4461", ["16"]),
+        ("UNCL5189", ["19"]),
+        ("UNCL7161", ["20"]),
+        ("VATEX", ["22"]),
         ("UNECERec20-11e", ["23"]),
     ]:
         source = read(archive, f"structure/codelist/{filename}.xml")
@@ -60,7 +63,7 @@ def code_lists(archive):
             test = cen.find(f'.//assert[@id="BR-CL-{rule}"]').get("test")
             allowed = re.search(r"contains\(\s*' ([^']+) '", test)[1].split()
             values.intersection_update(allowed)
-        if name in ("ISO4217", "ISO3166"):
+        if name in ("ISO4217", "ISO3166", "UNCL5189", "UNCL7161"):
             test = bis.find(f'.//let[@name="{name}"]').get("value")
             values.intersection_update(test.split("'")[1].split())
         if not values:

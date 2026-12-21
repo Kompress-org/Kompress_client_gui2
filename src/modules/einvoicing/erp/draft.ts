@@ -1,4 +1,4 @@
-import { adjustment, fieldSpec, groups, type Section } from "./standard/invoice.ts";
+import { adjustment, fieldSpec, groups, lineAdjustment, type Section } from "./standard/invoice.ts";
 import { codeLists } from "./standard/peppol.ts";
 export { groups };
 
@@ -26,7 +26,10 @@ export type Mapping = {
   payments: Fields;
   lines: Fields;
 };
-export type Invoice = { header: Row; seller: Row; buyer: Row; references: Row[]; payments: Row[]; lines: Row[]; adjustments: Row[] };
+export type Invoice = {
+  header: Row; seller: Row; buyer: Row; references: Row[]; payments: Row[]; lines: Row[]; adjustments: Row[];
+  lineAdjustments?: Row[][]; exemptionReason?: string;
+};
 export type Column = {
   name: string; link_target?: string; currency?: string; currency_column?: string;
   cell_kind: number;
@@ -34,7 +37,7 @@ export type Column = {
 export type Columns = { direct: Column[]; linked: Record<string, Column[]> };
 export type Group = keyof typeof groups;
 export const groupNames = Object.keys(groups) as Group[];
-const inputs = { ...groups, adjustments: adjustment };
+export const inputs = { ...groups, adjustments: adjustment, line_adjustments: lineAdjustment };
 export const required = Object.fromEntries((Object.keys(inputs) as Section[]).map(section =>
   [section, inputs[section].filter(field => fieldSpec(section, field).required)]
 )) as Record<Section, string[]>;
@@ -118,7 +121,7 @@ function readFields(group: Group, mapping: Mapping, source: Source, columns: Col
     if (column.cell_kind === CellKind.Money || column.currency || column.currency_column) {
       const unit = column.currency_column ? row[column.currency_column] : column.currency;
       const expected = field === "VAT total in EUR" ? "EUR" : currency;
-      if (!["Unit price", "Paid amount", "Rounding", "VAT total in EUR"].includes(field)
+      if (!["Unit price", "Gross price", "Price discount", "Paid amount", "Rounding", "VAT total in EUR"].includes(field)
         || !unit || unit !== expected || b.translations?.length) {
         throw new InvoiceProblem("erp-currency", path);
       }
@@ -181,6 +184,42 @@ function hundredths(value: string, field: string) {
   return amount.units * (negative ? -100n : 100n) / amount.scale;
 }
 
+function adjustmentAmount(row: Row, section: "adjustments" | "line_adjustments", label: string) {
+  check(row, section, label);
+  if (!["true", "false"].includes(row.Charge)) throw new InvoiceProblem("erp-invalid", "ChargeIndicator");
+  if (!row.Reason && !row["Reason code"]) throw new InvoiceProblem("erp-missing", label + " · Reason");
+  const codes = row.Charge === "true" ? codeLists.UNCL7161 : codeLists.UNCL5189;
+  if (row["Reason code"] && !codes.has(row["Reason code"])) throw new InvoiceProblem("erp-invalid", label + " · Reason code");
+  const cents = hundredths(row.Amount, label + " · Amount");
+  if (row.Percentage || row["Base amount"]) {
+    if (!row.Percentage || !row["Base amount"]) throw new InvoiceProblem("erp-missing", label + " · R041/R042");
+    const percent = decimal(row.Percentage, label + " · Percentage");
+    const base = hundredths(row["Base amount"], label + " · Base amount");
+    if (round(base * percent.units, 100n * percent.scale) !== cents) throw new InvoiceProblem("erp-invalid", label + " · R040");
+  }
+  return cents;
+}
+
+function lineProduct(line: Row, label: string) {
+  const qty = decimal(line.Quantity, label + " · Quantity");
+  const price = decimal(line["Unit price"], label + " · Unit price");
+  const base = decimal(line["Base quantity"] || "1", label + " · Base quantity");
+  if (!qty.units || !base.units) throw new InvoiceProblem("erp-invalid", label + " · Quantity");
+  if (line["Price discount"] || line["Gross price"]) {
+    const discount = decimal(line["Price discount"], label + " · BT-147");
+    if (line["Gross price"]) {
+      const gross = decimal(line["Gross price"], label + " · BT-148");
+      if (gross.units * price.scale * discount.scale !==
+        (price.units * discount.scale + discount.units * price.scale) * gross.scale) {
+        throw new InvoiceProblem("erp-invalid", label + " · R046");
+      }
+    }
+  }
+  // BT-146 already includes the price discount. Round the product before
+  // applying the independent BG-27 and BG-28 amounts.
+  return round(qty.units * price.units * base.scale * 100n, qty.scale * price.scale * base.units);
+}
+
 export function calculate(input: Invoice) {
   const clean = (row: Row): Row => Object.fromEntries(Object.entries(row).map(([field, value]) => [field, value.trim()]));
   const header = clean(input.header);
@@ -220,13 +259,19 @@ export function calculate(input: Invoice) {
     }
   });
   if (!input.lines.length) throw new InvoiceProblem("erp-no-lines", "");
+  if (input.lineAdjustments && input.lineAdjustments.length !== input.lines.length) throw new InvoiceProblem("erp-stale", "BG-27");
   const groups = new Map<string, { category: string; rate: string; base: bigint }>();
   function add(row: Row, cents: bigint, label: string) {
     const category = row["VAT category"];
-    const percent = decimal(row["VAT rate"], label + " · VAT rate");
-    const rate = row["VAT rate"].replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "").replace(/^0+(?=\d)/, "");
-    if (category === "S" ? !percent.units : category !== "Z" || percent.units !== 0n) {
-      throw new InvoiceProblem("erp-vat", label);
+    const raw = row["VAT rate"] ?? "";
+    const rate = raw.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "").replace(/^0+(?=\d)/, "");
+    if (category === "O") {
+      if (raw) throw new InvoiceProblem("erp-vat", label);
+    } else {
+      const percent = decimal(raw, label + " · VAT rate");
+      if (category === "S" ? !percent.units : !["Z", "E", "AE"].includes(category) || percent.units !== 0n) {
+        throw new InvoiceProblem("erp-vat", label);
+      }
     }
     const key = category + "/" + rate;
     const group = groups.get(key) ?? { category, rate, base: 0n };
@@ -238,29 +283,50 @@ export function calculate(input: Invoice) {
     const line = clean(raw);
     const label = "#" + (i + 1);
     check(line, "lines", label);
-    const qty = decimal(line.Quantity, label + " · Quantity");
-    const price = decimal(line["Unit price"], label + " · Unit price");
-    if (!qty.units) throw new InvoiceProblem("erp-invalid", label + " · Quantity");
-    const cents = round(qty.units * price.units * 100n, qty.scale * price.scale);
+    let cents = lineProduct(line, label);
+    const changes = (input.lineAdjustments?.[i] ?? []).map(clean);
+    for (const change of changes) {
+      const amount = adjustmentAmount(change, "line_adjustments", label);
+      cents += change.Charge === "true" ? amount : -amount;
+    }
+    if (cents < 0n) throw new InvoiceProblem("erp-invalid", label + " · BT-131");
     add(line, cents, label);
     sum += cents;
-    return { row: { ...line, "Line ID": String(i + 1) }, cents };
+    return { row: { ...line, "Line ID": String(i + 1) }, cents, changes };
   });
   for (const row of adjustments) {
-    check(row, "adjustments", "Zľavy a poplatky");
-    if (!["true", "false"].includes(row.Charge)) throw new InvoiceProblem("erp-invalid", "ChargeIndicator");
-    const cents = hundredths(row.Amount, "Amount");
+    const cents = adjustmentAmount(row, "adjustments", "BG-20 / BG-21");
     if (row.Charge === "true") charges += cents;
     else allowances += cents;
-    add(row, row.Charge === "true" ? cents : -cents, row.Reason);
+    add(row, row.Charge === "true" ? cents : -cents, row.Reason || row["Reason code"]);
   }
+  const categories = new Set(Array.from(groups.values(), group => group.category));
+  if (categories.has("O") && (categories.size !== 1 || seller["VAT ID"] || buyer["VAT ID"])) {
+    throw new InvoiceProblem("erp-invalid", "BR-O-02 / BR-O-11");
+  }
+  if ((categories.has("S") || categories.has("Z")) && !seller["VAT ID"]) throw new InvoiceProblem("erp-missing", "BT-31");
+  if (!seller["VAT ID"] && !seller["Registration ID"]) throw new InvoiceProblem("erp-missing", "BR-CO-26 · IČO");
+  if (categories.has("AE") && !buyer["VAT ID"] && !buyer["Registration ID"]) {
+    throw new InvoiceProblem("erp-missing", "BR-AE-02 · IČ DPH / IČO");
+  }
+  seller["Tax registration"] = !seller["VAT ID"] && !categories.has("O") ? seller["Tax ID"] : "";
   let tax = 0n;
-  const vat = Array.from(groups.values(), ({ category, rate, base }) => {
+  const vat = Array.from(groups.values(), ({ category, rate, base }): {
+    category: string; rate: string; base: bigint; cents: bigint; reason?: string; code?: string;
+  } => {
     if (base < 0n) throw new InvoiceProblem("erp-invalid", "VAT " + rate + "%");
-    const percent = decimal(rate, "VAT rate");
+    const percent = decimal(rate || "0", "VAT rate");
     const cents = round(base * percent.units, 100n * percent.scale);
     tax += cents;
-    return { category, rate, base, cents };
+    const part = { category, rate, base, cents };
+    if (category === "AE") return { ...part, reason: "prenesenie daňovej povinnosti", code: "VATEX-EU-AE" };
+    if (category === "O") return { ...part, reason: "Nie je predmetom DPH", code: "VATEX-EU-O" };
+    if (category === "E") {
+      const reason = input.exemptionReason?.trim();
+      if (!reason) throw new InvoiceProblem("erp-missing", "BT-120");
+      return { ...part, reason, code: "" };
+    }
+    return part;
   });
   const net = sum + charges - allowances;
   const paid = hundredths(header["Paid amount"] || "0", "Paid amount");

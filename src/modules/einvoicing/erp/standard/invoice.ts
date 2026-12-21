@@ -25,16 +25,23 @@ export const terms: Record<Section, Record<string, string>> = {
   },
   lines: {
     Item: "BT-153", Description: "BT-154", "Seller item ID": "BT-155", Quantity: "BT-129",
-    Unit: "BT-130", "Unit price": "BT-146", "VAT category": "BT-151", "VAT rate": "BT-152",
+    Unit: "BT-130", "Unit price": "BT-146", "Base quantity": "BT-149", "Gross price": "BT-148",
+    "Price discount": "BT-147", "VAT category": "BT-151", "VAT rate": "BT-152",
   },
   adjustments: {
     Charge: "cac:AllowanceCharge/cbc:ChargeIndicator", Reason: "BT-97,BT-104", Amount: "BT-92,BT-99",
+    "Reason code": "BT-98,BT-105", "Base amount": "BT-93,BT-100", Percentage: "BT-94,BT-101",
     "VAT category": "BT-95,BT-102", "VAT rate": "BT-96,BT-103",
+  },
+  line_adjustments: {
+    Charge: "cac:InvoiceLine/cac:AllowanceCharge/cbc:ChargeIndicator", Reason: "BT-139,BT-144",
+    Amount: "BT-136,BT-141", "Reason code": "BT-140,BT-145", "Base amount": "BT-137,BT-142",
+    Percentage: "BT-138,BT-143",
   },
 };
 
 export const collections = {
-  references: "BG-3", payments: "BG-16", lines: "BG-25", adjustments: "BG-20,BG-21", vat: "BG-23",
+  references: "BG-3", payments: "BG-16", lines: "BG-25", adjustments: "BG-20,BG-21", line_adjustments: "BG-27,BG-28", vat: "BG-23",
 };
 export type Section = "header" | "seller" | "buyer" | Exclude<keyof typeof collections, "vat">;
 export const groups = {
@@ -42,6 +49,7 @@ export const groups = {
   references: Object.keys(terms.references), payments: Object.keys(terms.payments), lines: Object.keys(terms.lines),
 };
 export const adjustment = Object.keys(terms.adjustments);
+export const lineAdjustment = Object.keys(terms.line_adjustments);
 
 export const paths = Object.keys(syntax);
 const bindings = new Map<string, string[]>();
@@ -111,9 +119,7 @@ function resolveField(section: Section, field: string) {
     path: path.replace("cac:TaxTotal/", "cac:TaxTotal[2]/"), count, codes, required: false,
     caption: "TaxTotal[2] 0..1 → " + caption, sk,
   };
-  // The supported S and Z categories require VAT rates and seller tax
-  // identification (BR-S/Z-02, 05 to 07). No tax representative is mapped.
-  if ((section === "seller" && id === "BT-31") || field === "VAT rate"
-    || (section === "adjustments" && field === "Reason")) required = true;
+  // VAT identification, rates and adjustment reasons depend on the
+  // categories and reason codes chosen on this particular invoice.
   return { path, count, codes, required, caption, sk };
 }

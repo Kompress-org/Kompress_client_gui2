@@ -1,56 +1,47 @@
-# Create a Slovak eFaktúra from an order
+# Slovak eFaktúra
 
-## One-time setup
+Enable E-invoicing and XML in the existing profile. Under **E-invoicing → Slovak eFaktúra**, choose **Set up invoice tables only**. This creates eight tables, the Peppol UBL mapping, validation rules, a disabled sending channel and a basic editable invoice in the selected document module. Select Typst first for a Typst template. Otherwise setup uses Text. This is a new installation. A conflicting preset must be resolved separately.
 
-1. Enable E-invoicing and XML in the existing profile. Select Typst first if the profile should use Typst. The setup uses Text when no document module is selected.
-2. Open **E-invoicing → Set up ERP invoicing**. This applies the Slovak preset with document bindings in a single blueprint import. Use it on a profile without the standalone Slovak preset. The blueprint planner rejects conflicting tables. This setup does not migrate existing invoice data.
-3. Choose the order table and its line table. Choose the column on each line that links to its order. Save one mapping per source table. Administrators can use **Suggest Zakazka and Tovar mappings** to start with the Rok 2017 columns.
-4. Set seller details, payment instructions, currency, unit and VAT category where appropriate. Each field can read a column, follow one link, take a fixed value or be entered during review. Set the currency before loading lines. If a translation list is configured, every nonempty source value needs a match. For example, map `ks` to `H87` for individual pieces.
-5. Connect and test the digital postman separately. The new channel starts disabled. A draft can be saved without a provider.
+**Set up with ERP mappings** adds an optional source configuration table and source keys. Both installation choices use the same invoice fields and XML. The standalone choice has no dependency on orders, source columns or saved mappings.
 
-For Rok 2017, confirm that `JPC` is the net price per invoiced unit. The suggestion reads the buyer name from `Odberatel → Nazov`. Verify the buyer's DIČ before sending. Supply a buyer or purchase order reference. The internal order number may differ from the buyer's reference.
+## Invoice structure
 
-## How to read the mapping
-
-The mapping shows each Peppol business term (BT), its XML cardinality and the Slovak legal requirement. Counts apply within the parent. A star means the current workflow needs a value for that row. For example, payment instructions (BG-16) occur `0..n` times, with one payment means code (BT-81) in each instruction. The setup omits an empty payment group. A transfer with code 30 or 58 needs BT-84. Direct debits 49 and 59 need BT-89.
-
-| Table | Rows per invoice | Contents |
+| Table | Rows | Contents |
 | --- | --- | --- |
-| `einvoices` | 1..1 | Header, seller and buyer links, dates, currency, terms and totals |
+| `einvoices` | 1..1 | Number, dates, currency, parties, payment terms and totals |
 | `einvoice_parties` | 1..1 per role | Seller (BG-4) and buyer (BG-7) snapshots |
-| `einvoice_references` | 0..n | Preceding invoices (BG-3) |
+| `einvoice_lines` | 1..n | Line quantities, prices, optional price discount, VAT and line amount (BG-25) |
+| `einvoice_line_adjustments` | 0..n per line | Line allowances (BG-27) and charges (BG-28), linked by Line |
+| `einvoice_adjustments` | 0..n | Document allowances (BG-20) and charges (BG-21), linked by Invoice |
+| `einvoice_vat` | 1..n | Breakdown by VAT category and rate (BG-23, BR-CO-18) |
 | `einvoice_payments` | 0..n | Payment instructions (BG-16) |
-| `einvoice_lines` | 1..n | Invoice lines (BG-25) |
-| `einvoice_adjustments` | 0..n | Document allowances (BG-20) and charges (BG-21) |
-| `einvoice_vat` | 1..n | VAT breakdowns (BG-23), required by BR-CO-18 |
+| `einvoice_references` | 0..n | Preceding invoices (BG-3) |
 
-The names and physical tables are Kompress implementation choices. The source mapping can populate one payment instruction and one preceding invoice from the order. Add further rows during review. The same saved fields feed both the selected document renderer and UBL.
+The table names and links are Kompress choices. The standards specify business terms, their XML representation and rules. Counts apply within the parent. For example, an invoice can omit payment instructions, but each payment instruction needs its own means code. Transfer codes 30 and 58 require an account. Direct debit codes 49 and 59 require a mandate reference.
 
-Both Slovak parties need a street, city, postcode and country. Map the ten digits of DIČ to Tax ID. The XML endpoint uses scheme `0245`. Provide IČO when assigned (scheme `0158`), IČ DPH when assigned and the seller’s legal form and registration details where applicable. This profile requires the seller’s IČ DPH for S and Z. It cannot determine registration status from a missing value.
+## Writing the tables directly
 
-Use the actual issue date. Enter BT-7 if the VAT point date is known and differs from the issue date. When delivery differs from issue, the review asks for confirmation of the VAT point date. A confirmed date equal to issue is omitted. Delivery (BT-72) remains independent.
+Use a unique invoice number. Supply two party snapshots with addresses and ten-digit DIČ endpoints under scheme 0245. Use scheme 0158 for IČO when assigned. Keep IČ DPH (BT-31 or BT-48) distinct from seller tax registration (BT-32). Provide the required legal details when applicable. Supply a buyer or order reference. Use the actual issue date and supply the VAT point date when known and different. Delivery is a separate field.
 
-For a positive balance, enter a due date or payment terms. The balance equals tax-inclusive total less paid amount plus signed rounding. Supply the separate EUR VAT amount for non-EUR invoices using the applicable conversion rate. This becomes BT-111 in the second TaxTotal and stays out of the invoice-currency sums.
+Each line has its own ID within the invoice. The Line link on an adjustment targets the line record. The optional unique Line key lets imports resolve it before database IDs exist. Supply the invoice currency on each line adjustment. The net price already includes any price discount. Multiply it by the quantity divided by the price base quantity, round the product, then subtract line allowances and add line charges. Document adjustments apply once after summing lines. Each adjustment needs a reason or an applicable code. Provide percentage and base together or omit both.
 
-## Daily use
+| VAT | Rate | Breakdown |
+| --- | --- | --- |
+| S | Positive | Standard rated, no exemption reason |
+| Z | Zero | Zero rated, no exemption reason |
+| E | Zero | Supply an applicable exemption reason or code. The draft editor asks for text. |
+| AE | Zero | Reverse charge. Include “prenesenie daňovej povinnosti” and buyer identification. The draft uses VATEX-EU-AE. |
+| O | Omitted | Outside scope of VAT. Use alone without VAT IDs and provide a reason or VATEX-EU-O. |
 
-Open a saved order and choose **Create eFaktúra**. Alternatively, select the source and enter its record ID in E-invoicing. Review the copied lines and parties, fill missing values, and adjust quantities or add a discount or charge. Verify the line count against the order, especially immediately after editing lines. The list comes from the current search index. Reload after any source change.
+A direct writer supplies declared amounts and VAT breakdown rows. The outgoing review recalculates totals and checks the rendered XML independently of the desktop. It blocks inconsistent values before issuance or sending. It does not update stored rows. A positive balance requires a due date or terms. The balance equals tax-inclusive total less prepaid amount plus signed rounding. Omit optional amounts with no value. Explicit zero is preserved. For non-EUR invoices supply a separate VAT total in EUR using the applicable conversion.
 
-**Save invoice draft** writes the header, two party snapshots, the selected lines, adjustments and VAT breakdown in one transaction. Follow **Documents** to check and issue the revision with XML. Keep all bound fields when editing the layout. The existing document workflow validates the issued XML before dispatch through the configured provider.
-
-This workflow covers ordinary domestic type 380 invoices with positive quantities, nonnegative net unit prices, VAT categories S and Z, and fixed document discounts or charges. It accepts a paid amount and payable rounding. The native money converter supports currencies with at most two decimal places. Other VAT regimes, tax representatives, line allowances, attachments and credit notes are outside this workflow. An invoice number is mapped or entered and must be unique in the invoice table. Multiple invoices can reference one order. The workflow does not track the remaining quantity available to invoice.
-
-## Access and storage
-
-The profile stores mapping rows in `einvoice_sources`. Grant users read access and restrict writes to administrators. Mappings are profile data, so exporting table definitions alone does not export the mappings.
-
-Draft creation uses ordinary read access to source records and linked fields, plus read and import access to the invoice tables. The existing import API allows one staging session per user and profile. Avoid simultaneous imports for that user and profile across devices. The desktop refuses a draft save while its local import job is running.
+Open **Documents** to edit the visual layout and review the XML. Keep all bound fields in the template. Configure and test the sending channel separately. The scope is ordinary domestic type 380 invoices between Slovak parties. Credit notes, corrections, cross-border supplies, attachments and tax representatives are outside this preset. The desktop calculator uses currencies with at most two decimal places. It cannot infer whether a party is VAT registered or which legal basis applies.
 
 ## Source data
 
 The [Financial Administration workbook v1.13](https://web.archive.org/web/20261202040706id_/https://www.financnasprava.sk/_img/pfsedit/Dokumenty_PFS/Podnikatelia/Dan_z_pridanej_hodnoty/efaktura/2026/2026.10.29_Peppol_Bis3_v1_13.xlsx) has 226 data rows in the visible validation sheet. Column M gives the term ID, P the workbook count and R the Slovak legal obligation. Q is marked for exclusion. The importer retains missing P values on BT-5 through BT-7, the single `0` on BT-25 and repeated identifiers. The published [Peppol invoice binding](https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/tree/) determines XML nesting, ordering and per-parent counts. For instance, each preceding invoice needs an ID, and BT-23 is supplied by the preset even though the workbook lists no extra Slovak obligation.
 
-The source files in `standard` cover the full reference material for counts and obligations. The fields selected in `standard/invoice.ts` define the supported inputs. Conditions such as BR-CO-25 are implemented in `draft.ts`. Validation of the issued payload still needs the applicable XSD and Schematron rules and the provider.
+The source files in `standard` cover the full reference material for counts and obligations. The fields selected in `standard/invoice.ts` define the supported inputs. The desktop checks draft input in `draft.ts`. The server validates outgoing values again in `incoming_invoice.rs` and `incoming_invoice/outgoing.rs`. Validation of the issued payload still needs the applicable XSD and Schematron rules and the provider.
 
 To refresh the generated data, use the [OpenPeppol 3.0.22 source archive](https://github.com/OpenPEPPOL/peppol-bis-invoice-3/archive/refs/tags/3.0.22.zip) and the [original Slovak workbook](https://www.financnasprava.sk/_img/pfsedit/Dokumenty_PFS/Podnikatelia/Dan_z_pridanej_hodnoty/efaktura/2026/2026.10.29_Peppol_Bis3_v1_13.xlsx). Run from this directory. The importer checks the release revision and workbook checksum. Review both pins and the rule changes when updating the sources.
 
@@ -60,12 +51,10 @@ python3 standard/import_standard.py 3.0.22.zip 2026.10.29_Peppol_Bis3_v1_13.xlsx
 
 ## Verification
 
-Run the focused Node tests from the desktop repository in a complete Kompress checkout.
+The standalone test in `standard/standalone.test.ts` exports the generated blueprint and independent sample rows. The Kompress repository includes the complete procedure, source links and expected results in `peppol-validator/tests/standalone_invoices.md`. This includes the server XML writer, outgoing review, UBL schema and both pinned releases of the official rules.
+
+For separate submodule worktrees, set `KOMPRESS_SK_PRESET` to the server's Slovak preset JSON. To verify both document bindings from the desktop repository, run the focused tests below.
 
 ```sh
-node --experimental-strip-types --test src/modules/einvoicing/erp/erp.test.ts src/modules/einvoicing/erp/profile.test.ts
+node --experimental-strip-types --test --test-name-pattern='binds every XML source|the Slovak workbook is distinct' src/modules/einvoicing/erp/erp.test.ts
 ```
-
-For separate submodule worktrees, set `KOMPRESS_ROOT` to the parent repository and `KOMPRESS_SK_PRESET` to the server's Slovak preset JSON. The profile test uses the exported column names and protobuf cell kinds with synthetic order data. The native test is `commands::einvoicing::erp::tests::exact_invoice_hundredths_keep_their_currency`.
-
-For a desktop smoke test, use synthetic sandbox participants and an order with two chairs at 10.00 EUR per unit, VAT category S and rate 23%. Confirm 20.00 EUR net, 4.60 EUR VAT and 24.60 EUR payable in the draft, document preview and XML. Retry the same invoice number and check that no extra party or line rows remain. Verify that changing the order leaves the saved draft unchanged. Confirm the sandbox provider before any delivery test.

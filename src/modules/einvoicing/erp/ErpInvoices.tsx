@@ -14,7 +14,7 @@ import { workspaceTableName } from "@/workspace/workspaceCache";
 import { useWorkspace } from "@/workspace/store";
 import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import type { Preset } from "../api";
-import { erpBlueprint, invoiceTable, mappingTable, presetName, type Layout } from "./setup";
+import { erpBlueprint, invoiceBlueprint, invoiceTable, mappingTable, presetName, type Layout } from "./setup";
 import { blankMapping, InvoiceProblem, type Columns, type Invoice, type Mapping } from "./draft";
 import { commitDraft, loadInvoice, savedMappings, saveMapping, sourceColumns, type SavedMapping } from "./sources";
 import { MappingEditor, selectClass } from "./MappingEditor";
@@ -37,9 +37,9 @@ export function ErpInvoices({ profile, presets, install, busy }: {
   if (tables.includes(mappingTable)) return <Workspace key={params.toString()} profile={profile} admin={admin}
     tables={tables.filter(t => t !== invoiceTable && !t.startsWith("einvoice_"))}
     initialSource={source ?? ""} initialRecord={source ? params.get("record") ?? "" : ""} />;
-  if (!admin || !preset) return null;
+  if (!admin || !preset || tables.includes(invoiceTable)) return null;
   const typst = modules.includes("documents_typst");
-  async function apply(preset: Preset) {
+  async function apply(preset: Preset, mapped: boolean) {
     setWaiting(true);
     setError("");
     try {
@@ -49,8 +49,8 @@ export function ErpInvoices({ profile, presets, install, busy }: {
         if (!status.available) throw new Error(tr("invoice-typst-unavailable", { error: status.error }));
         layout = { kind: "typst", version: status.version.replace(/^typst\s+/i, "").trim() };
       }
-      const blueprint_json = await erpBlueprint(preset.blueprint_json, layout);
-      if (session?.isCurrent() && useWorkspace.getState().selectedProfile === profile) await install({ ...preset, name: "ERP eFaktúra", blueprint_json });
+      const blueprint_json = await (mapped ? erpBlueprint : invoiceBlueprint)(preset.blueprint_json, layout);
+      if (session?.isCurrent() && useWorkspace.getState().selectedProfile === profile) await install({ ...preset, name: mapped ? "ERP eFaktúra" : "eFaktúra SK", blueprint_json });
     } catch (e) { setError(translateError(e)); }
     finally { setWaiting(false); }
   }
@@ -58,7 +58,10 @@ export function ErpInvoices({ profile, presets, install, busy }: {
     <h2 className="text-lg font-semibold">{tr("erp-title")}</h2>
     <p className="text-sm">{tr("erp-setup", { layout: typst ? "Typst" : "Text" })}</p>
     {error && <ErrorAlert>{error}</ErrorAlert>}
-    <Button className="justify-self-start" disabled={busy || waiting} onClick={() => void apply(preset)}>{tr("erp-install")}</Button>
+    <div className="flex flex-wrap gap-2">
+      <Button disabled={busy || waiting} onClick={() => void apply(preset, false)}>{tr("erp-standalone")}</Button>
+      <Button variant="outline" disabled={busy || waiting} onClick={() => void apply(preset, true)}>{tr("erp-install")}</Button>
+    </div>
   </section>;
 }
 

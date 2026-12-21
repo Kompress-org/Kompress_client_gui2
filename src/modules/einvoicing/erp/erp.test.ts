@@ -119,7 +119,7 @@ test("the Slovak workbook is distinct from the UBL syntax and preserves ambiguou
   assert.equal(fieldSpec("payments", "Payment means").required, true);
   assert.equal(fieldSpec("payments", "IBAN").required, false);
   assert.equal(fieldSpec("buyer", "VAT ID").required, false);
-  assert.equal(fieldSpec("seller", "VAT ID").required, true);
+  assert.equal(fieldSpec("seller", "VAT ID").required, false);
   assert.equal(fieldSpec("buyer", "Street").count, "0..1");
   assert.equal(fieldSpec("buyer", "Street").sk?.obligation, "required");
   assert.equal(fieldSpec("buyer", "Street").required, true);
@@ -228,6 +228,8 @@ for (const layout of [{ kind: "text" }, { kind: "typst", version: "0.14.0" }] as
     assert.equal(nodes.size, xml.nodes.length);
     const expectedOrder = paths.filter(p => nodes.has(p));
     const second = "cac:TaxTotal[2]/cbc:TaxAmount";
+    const registration = pathFor("BT-32").replace("PartyTaxScheme/", "PartyTaxScheme[2]/");
+    expectedOrder.splice(expectedOrder.indexOf(pathFor("BT-27")), 0, registration, registration.replace("cbc:CompanyID", "cac:TaxScheme/cbc:ID"));
     expectedOrder.splice(expectedOrder.indexOf(pathFor("BT-106")), 0, second, second + "/@currencyID");
     assert.deepEqual([...nodes.keys()], expectedOrder);
     assert.equal(nodes.get(second)?.column, "VAT total in EUR");
@@ -239,7 +241,7 @@ for (const layout of [{ kind: "text" }, { kind: "typst", version: "0.14.0" }] as
     }
     for (const id of ["BT-30", "BT-47"]) assert.equal(nodes.get(pathFor(id) + "/@schemeID")?.value, "0158");
     for (const [path, node] of nodes) {
-      if (path.endsWith("cac:TaxScheme/cbc:ID")) assert.equal(node.value, "VAT");
+      if (path.endsWith("cac:TaxScheme/cbc:ID")) assert.equal(node.value, path.includes("PartyTaxScheme[2]") ? "TAX" : "VAT");
       if (path.endsWith("@currencyID")) assert.equal(node.column, path.startsWith(second) ? "VAT currency" : "Currency code");
     }
     // Every required child of every included element must have a source.
@@ -269,16 +271,15 @@ for (const layout of [{ kind: "text" }, { kind: "typst", version: "0.14.0" }] as
     assert.equal(template.source_sha256, createHash("sha256").update(template.source_code).digest("hex"));
     const templatePaths = new Set(docs.invoice_bindings.map((b: { field_path: string }) => b.field_path));
     assert.equal(templatePaths.size, docs.invoice_bindings.length);
-    let prefix = "", table = invoiceTable;
+    const repeats: { path: string; table: string }[] = [];
     for (const node of blueprint.profile.xml_mappings[0].nodes) {
       if (node.repeat_table) {
-        prefix = node.path + "/";
-        table = node.repeat_table;
-        const child = blueprint.tables.find((t: { name: string }) => t.name === table);
+        repeats.unshift({ path: node.path + "/", table: node.repeat_table });
+        const child = blueprint.tables.find((t: { name: string }) => t.name === node.repeat_table);
         assert.equal(child.lifecycle_policy.owner_link_column, node.column);
         assert.equal(child.root_table, invoiceTable);
       } else if (node.column) {
-        const scope = node.path.startsWith(prefix) && node.via_column !== "Invoice" ? table : invoiceTable;
+        const scope = node.via_column === "Invoice" ? invoiceTable : repeats.find(r => node.path.startsWith(r.path))?.table ?? invoiceTable;
         const link = node.via_column === "Invoice" ? undefined : node.via_column;
         const matches = docs.invoice_bindings.filter((b: { table: string; column: string; source_column: string | null }) =>
           b.table === scope && b.column === (link ?? node.column) && b.source_column === (link ? node.column : null));
@@ -287,12 +288,12 @@ for (const layout of [{ kind: "text" }, { kind: "typst", version: "0.14.0" }] as
     }
     const source = template.source_code;
     if (layout.kind === "text") {
-      let scope = "";
+      const scope: string[] = [];
       const fields = new Set<string>();
       for (const [, tag] of source.matchAll(/\{\{([^}]+)\}\}/g)) {
-        if (tag.startsWith("#")) scope = tag.slice(1) + "[].";
-        else if (tag.startsWith("/")) scope = "";
-        else fields.add(scope + tag);
+        if (tag.startsWith("#")) scope.push(tag.slice(1) + "[].");
+        else if (tag.startsWith("/")) scope.pop();
+        else fields.add(scope.join("") + tag);
       }
       assert.deepEqual(fields, templatePaths);
     } else {

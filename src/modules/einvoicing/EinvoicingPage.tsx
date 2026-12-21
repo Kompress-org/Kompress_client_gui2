@@ -29,6 +29,7 @@ import { hasFindings, permitsXml } from "./validation";
 import { archivePending, statusLabel } from "./delivery";
 import { DeliveryRecovery } from "./DeliveryRecovery";
 import { ErpInvoices } from "./erp/ErpInvoices";
+import { presetName } from "./erp/setup";
 import { ChannelSettings } from "./postman/ChannelSettings";
 import { DeliveryTrackingPanel, submissionMessage } from "./postman/DeliveryTracking";
 import { isPostman } from "./postman/model";
@@ -47,6 +48,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
   const archiveEnabled = !!modules.configuration?.effective_modules.includes("legal_archive")
     && permitsTable(permissions, profile, "legal_archive", "insert");
   const [presets, setPresets] = useState<Preset[]>([]); const [formats, setFormats] = useState<Format[]>([]);
+  const otherPresets = presets.filter(preset => preset.name !== presetName);
   const [mappings, setMappings] = useState<XmlMappingSummary[]>([]); const [channels, setChannels] = useState<Channel[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [tracked, setTracked] = useState<string>();
@@ -153,13 +155,13 @@ function EinvoicingScope({ profile }: { profile: string }) {
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
     {profile && !blocked && <div className="grid gap-6 max-sm:grid-cols-1">
       <ErpInvoices profile={profile} presets={presets} install={applyPreset} busy={busy} />
-      <section className="grid gap-2 max-sm:grid-cols-1">
+      {otherPresets.length > 0 && <section className="grid gap-2 max-sm:grid-cols-1">
         <h2 className="text-lg font-semibold">{tr("einvoicing-presets")}</h2>
-        {presets.map(preset => <div key={preset.name} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
+        {otherPresets.map(preset => <div key={preset.name} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
           <div className="min-w-0 flex-1"><p className="font-medium">{preset.name}</p><p className="text-sm text-muted-foreground">{preset.description}</p></div>
           <Button size="sm" disabled={busy} onClick={() => run(() => applyPreset(preset))}>{tr("einvoicing-preset-apply")}</Button>
         </div>)}
-      </section>
+      </section>}
 
       <ChannelSettings profile={profile} channels={channels} providers={providers} formats={formats}
         mappings={mappings} busy={busy} run={run} reload={load} />

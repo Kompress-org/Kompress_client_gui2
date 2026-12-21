@@ -48,6 +48,7 @@ pub struct InvoiceDraft {
     buyer: Row,
     header: Row,
     lines: Vec<Row>,
+    line_adjustments: Vec<Vec<Row>>,
     references: Vec<Row>,
     payments: Vec<Row>,
     adjustments: Vec<Row>,
@@ -137,6 +138,9 @@ pub async fn einvoicing_create_draft(
         .filter(|s| !s.trim().is_empty())
         .ok_or("Missing invoice number")?
         .clone();
+    if draft.line_adjustments.len() != draft.lines.len() {
+        return Err("Each set of adjustments must belong to one invoice line".into());
+    }
     if draft.lines.is_empty() || draft.vat.is_empty() {
         return Err("Missing invoice lines or VAT breakdown".into());
     }
@@ -171,8 +175,18 @@ pub async fn einvoicing_create_draft(
             &[("Buyer", "Snapshot key"), ("Seller", "Snapshot key")],
         )
         .await?;
+        let mut lines = draft.lines;
+        let mut adjustments = Vec::new();
+        for (index, (line, changes)) in lines.iter_mut().zip(draft.line_adjustments).enumerate() {
+            let key = format!("{session}/line/{index}");
+            line.insert("Line key".into(), key.clone());
+            for mut change in changes {
+                change.insert("Line".into(), key.clone());
+                adjustments.push(change);
+            }
+        }
         for (table, mut rows) in [
-            ("einvoice_lines", draft.lines),
+            ("einvoice_lines", lines),
             ("einvoice_references", draft.references),
             ("einvoice_payments", draft.payments),
             ("einvoice_adjustments", draft.adjustments),
@@ -191,6 +205,15 @@ pub async fn einvoicing_create_draft(
             )
             .await?;
         }
+        stage(
+            &mut client,
+            &profile,
+            &session,
+            "einvoice_line_adjustments",
+            adjustments,
+            &[("Line", "Line key")],
+        )
+        .await?;
         let result = client.commit_table_data_import(session.clone()).await?;
         anyhow::ensure!(result.success, "Invoice import did not commit");
         Ok(())
