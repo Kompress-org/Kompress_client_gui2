@@ -105,14 +105,26 @@ function acceptsVersion(input: unknown) {
   return !!value && typeof value === "object" && "version" in value && value.version != null;
 }
 
+function changedLinks(fields: readonly FieldDefinition[], { data, baseline, effectiveLinks }: MoveInput) {
+  return fields.filter(field => field.isLink && !field.linkedValue && Object.hasOwn(data, field.dataKey)
+    && (linkId(data[field.dataKey], effectiveLinks?.[field.dataKey]) !== linkId(baseline[field.dataKey]) || acceptsVersion(data[field.dataKey])));
+}
+
+/** Only offer a separate, ordinary save when the refresh was the sole reason for review. */
+export function canSaveWithoutRefresh(fields: readonly FieldDefinition[], input: MoveInput): boolean {
+  return !!input.id && !!input.refreshRateColumns?.length
+    && input.refreshRateColumns.every(key => normalizeRecordId(input.baseline[key]))
+    && !needsRateReview(fields, input.baseline, input.data) && !changedLinks(fields, input).length;
+}
+
 export async function planOwnerMoves(
   table: string, fields: readonly FieldDefinition[], inputs: readonly MoveInput[], reader: MoveReader,
 ): Promise<OwnerMove[]> {
   const moves: OwnerMove[] = [];
-  for (const { id, revision, baseline, data, effectiveLinks, refreshRateColumns } of inputs) {
+  for (const input of inputs) {
+    const { id, revision, baseline, data, effectiveLinks, refreshRateColumns } = input;
     // Most edits need no extra reads. New rows never move an existing child.
-    const changed = fields.filter(field => field.isLink && !field.linkedValue && Object.hasOwn(data, field.dataKey)
-      && (linkId(data[field.dataKey], effectiveLinks?.[field.dataKey]) !== linkId(baseline[field.dataKey]) || acceptsVersion(data[field.dataKey])));
+    const changed = changedLinks(fields, input);
     const reviewRates = !!refreshRateColumns?.length || needsRateReview(fields, baseline, data);
     if (!id || (!changed.length && !reviewRates)) continue;
     const status = await reader.status(table, id);

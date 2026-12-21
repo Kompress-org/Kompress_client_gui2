@@ -6094,8 +6094,12 @@ builder-rate-owner-missing = Choose a rate available on the current owner.
 builder-rate-mismatch = Amounts sharing a rate need the same target currency, date column and rate source.
 builder-rate-currency = Choose valid currencies. The amount and its rate must use the same source currency or currency column.
 
-fx-blocked-calculation = The rate change was stopped. It would leave { $calculation_column } in { $table_name } out of date. Review how it uses { $input_column } before retrying.
-fx-blocked-input = The rate change was stopped. Check the calculations and postings that use { $input_column } in { $table_name } before retrying.
+fx-blocked-calculation = This change would leave { $calculation_column } in { $table_name } out of date. It depends on { $input_column }.
+fx-blocked-input = This change would leave a calculation or posting in { $table_name } out of date. It depends on { $input_column }.
+fx-blocked-keep-rate = The refresh was cancelled. The saved rate is unchanged. To change it, ask the table designer to adjust the calculation or posting.
+fx-blocked-edit = Your draft is still open. Undo the affected edit. If you need this change, ask the table designer to adjust the calculation or posting.
+fx-back-to-draft = Back to draft
+fx-save-without-refresh = Save edits without refresh
 fx-review-title = Review currency conversions
 fx-review-help = Check the rates and amounts before saving. Previous proofs stay available.
 fx-rate-waiting = Waiting for a rate

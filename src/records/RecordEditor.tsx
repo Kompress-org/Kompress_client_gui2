@@ -1,5 +1,6 @@
 import { readRowRevision, requireRowRevision, type RowRevision } from "@/records/lib/rowRevision";
 import { reviewOwnerMoves } from "@/records/components/OwnerMoveReview";
+import { canSaveWithoutRefresh } from "@/records/lib/ownerMoves";
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
 import { LinkMode } from "@/tables/lib/linkMode";
@@ -78,7 +79,7 @@ import { isMultilineField } from "@/records/lib/mobileInput";
 import { activeRecordFilterFromCarry, normalizeRecordFilterQuery } from "@/records/lib/recordFilter";
 import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
 import { recordTabCanClose } from "@/records/lib/recordTabStatus";
-import { requestConfirm } from "@/shared/utils/confirmService";
+import { requestConfirm, requestInteractionDialog } from "@/shared/utils/confirmService";
 import { confirmDatesOutsidePeriod } from "@/records/components/confirmDatesOutsidePeriod";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
@@ -2293,6 +2294,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
     setError("");
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     let confirmProfiles: string[] | null = null;
+    let refreshOnly = false;
     try {
       const data: Record<string, unknown> = {};
       form.fields.forEach((f, idx) => {
@@ -2308,11 +2310,13 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
       let savedRecordId = form.id;
       const pricingChoices = pricing.choicesForSave();
       if (form.id) {
-        const reviewed = await reviewOwnerMoves(profile, table, form.fields, [{
+        const input = {
           id: form.id, revision: form.rowRevision, data: overrideWriteData(data, form), effectiveLinks: effectiveLinkValues(form),
           refreshRateColumns,
           baseline: Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])),
-        }], expectedAffectedProfiles, pricingChoices);
+        };
+        refreshOnly = canSaveWithoutRefresh(form.fields, input);
+        const reviewed = await reviewOwnerMoves(profile, table, form.fields, [input], expectedAffectedProfiles, pricingChoices);
         if (!reviewed) return;
         const write = reviewed.get(form.id)!;
         const response = await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, expectedAffectedProfiles, pricingChoices, write.guard);
@@ -2381,8 +2385,20 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
           ? tableScriptsRef.current.find(s => s.targetColumn === details.args?.calculation_column) : undefined;
         const explanation = script && (script.displayEquation || script.description || script.script);
         const message = translateError(details);
-        showSaveError(explanation ? `${message}\n\n${explanation}` : message);
-        setNoticesOpen(true);
+        const offerOrdinarySave = refreshOnly && form.hasUnsavedChanges;
+        const guidance = tr(refreshOnly ? "fx-blocked-keep-rate" : "fx-blocked-edit");
+        const body = [guidance, explanation].filter(Boolean).join("\n\n");
+        showSaveError(`${message}\n\n${body}`);
+        const choice = await requestInteractionDialog({
+          tone: "warning", title: tr("record-buffer-save-failed"), description: message, body,
+          buttons: [
+            { id: "draft", label: tr("fx-back-to-draft"), variant: "outline" },
+            ...(offerOrdinarySave ? [{ id: "save", label: tr("fx-save-without-refresh") }] : []),
+          ],
+        });
+        // Start a fresh save. No preview token or profile confirmation survives a rejected refresh.
+        if (choice === "save" && offerOrdinarySave && formRef.current === form && session?.isCurrent()
+          && useWorkspace.getState().activeRecordBufferKey === buffer.key) return await saveForm(form, null);
         return;
       }
       if (details?.kind === "rate-selection-required") setRateChoiceRequest((request) => request + 1);

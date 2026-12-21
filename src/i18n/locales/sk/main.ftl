@@ -6116,8 +6116,12 @@ builder-rate-owner-missing = Vyberte kurz dostupný u aktuálneho vlastníka.
 builder-rate-mismatch = Sumy so spoločným kurzom musia mať rovnakú cieľovú menu, stĺpec dátumu a zdroj kurzu.
 builder-rate-currency = Vyberte platné meny. Suma a kurz musia mať rovnakú zdrojovú menu alebo stĺpec meny.
 
-fx-blocked-calculation = Zmena kurzu sa zastavila. Výpočet { $calculation_column } v tabuľke { $table_name } by bol neaktuálny. Pred ďalším pokusom skontrolujte, ako používa hodnotu { $input_column }.
-fx-blocked-input = Zmena kurzu sa zastavila. Pred ďalším pokusom skontrolujte výpočty a zápisy, ktoré používajú hodnotu { $input_column } v tabuľke { $table_name }.
+fx-blocked-calculation = Po tejto zmene by bol výpočet { $calculation_column } v tabuľke { $table_name } neaktuálny. Závisí od hodnoty { $input_column }.
+fx-blocked-input = Po tejto zmene by bol výpočet alebo účtovný zápis v tabuľke { $table_name } neaktuálny. Závisí od hodnoty { $input_column }.
+fx-blocked-keep-rate = Aktualizácia sa zrušila. Uložený kurz zostal nezmenený. Ak chcete zmeniť kurz, požiadajte tvorcu tabuľky o úpravu výpočtu alebo účtovného zápisu.
+fx-blocked-edit = Koncept zostal otvorený. Vráťte príslušnú úpravu. Ak túto zmenu potrebujete, požiadajte tvorcu tabuľky o úpravu výpočtu alebo účtovného zápisu.
+fx-back-to-draft = Späť na koncept
+fx-save-without-refresh = Uložiť úpravy bez aktualizácie kurzu
 fx-review-title = Kontrola prepočtov mien
 fx-review-help = Pred uložením skontrolujte kurzy a sumy. Predchádzajúce doklady ostanú dostupné.
 fx-rate-waiting = Čaká na kurz
