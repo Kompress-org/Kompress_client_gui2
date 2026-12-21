@@ -102,7 +102,7 @@ const TYPE_DISPLAY_ORDER = [
   "int", "bigint", "numeric", "temporal", "duration", "period", "phone",
   "iban", "email_address", "credit_card", "gtin", "link", "from",
 ];
-const PROFILE_ONLY_TYPES = ["account", "accounting"];
+const PROFILE_ONLY_TYPES = ["account", "accounting", "exchange_rate"];
 const ACCOUNTING_TYPES = ["account", "accounting", "account_group", "account_balance_side", "account_statement_class", "account_currency", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss", "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period", "accounting_payment_method"];
 const NEW_COPY_PROFILE = "__create_new_profile__";
 
@@ -392,21 +392,22 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     || (!!newTableName.trim() && newTableName.trim() !== table),
   [columns, newTableName, staged, table]);
   const visibleColumnTypes = useMemo(() => columnTypes.filter((type) => {
+    if (type === "exchange_rate") return ratesEnabled;
     const members = columnTypeGroups[type] ?? [];
     const allowed = (member: string) => (!isGlobalTable || !PROFILE_ONLY_TYPES.includes(member)) && moduleAllowsFieldType(modules.configuration, member);
     return members.length ? members.some(allowed) : allowed(type);
-  }), [columnTypeGroups, columnTypes, isGlobalTable, modules.configuration]);
+  }), [columnTypeGroups, columnTypes, isGlobalTable, modules.configuration, ratesEnabled]);
   const newGroupMembers = useMemo(() => (columnTypeGroups[newType] ?? []).filter((member) => (!isGlobalTable || !PROFILE_ONLY_TYPES.includes(member)) && moduleAllowsFieldType(modules.configuration, member)), [columnTypeGroups, isGlobalTable, newType, modules.configuration]);
   const newConcreteType = newGroupMembers.length ? newGroupType : newType;
   const newTypeMeta = columnTypeMeta[newConcreteType] ?? {};
   const availableFromLinks = [
-    ...existingProjectionLinks.filter((link) => formExistingColumns.some((column) => !column.exchange_rate && column.name === link.name)
+    ...existingProjectionLinks.filter((link) => formExistingColumns.some((column) => column.name === link.name)
       && (visibleTab === "physical" || !columns.some((column) => column.name === link.name && column.selected_for_removal))),
-    ...projectionLinksFromColumns(formPendingColumns.filter(c => !c.exchange_rate)),
+    ...projectionLinksFromColumns(formPendingColumns),
   ];
   const newFromLinkColumn = availableFromLinks.find((column) => column.name === newFromLink);
   const newFromSourceColumns = projectionSourceTables.find((sourceTable) => sourceTable.name === newFromLinkColumn?.target)?.columns ?? [];
-  const newAutomaticallyIndexed = newType === "exchange_rate" || isAutomaticallyIndexedFieldType(newConcreteType);
+  const newAutomaticallyIndexed = isAutomaticallyIndexedFieldType(newConcreteType);
   const newTypeRequiresCurrency = newTypeMeta.requires_currency || newTypeMeta.requiresCurrency;
   const newCanBeUnique = !isLinkedValueType(newType) && !!(newTypeMeta.allows_unique ?? newTypeMeta.allowsUnique)
     && !newQuantityLedger && !newBooleanLedger;
@@ -892,6 +893,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   function columnTypeLabel(type: string): string {
+    if (type === "exchange_rate") return tr("builder-rate-selection");
     if (type === "link") return tr("td-fk-link");
     if (isLinkedValueType(type)) return tr("builder-from-type");
     return type;
@@ -1776,7 +1778,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                             <SelectValue placeholder={tr("td-choose-type")} />
                           </SelectTrigger>
                           <SelectContent>
-                            {ratesEnabled && <SelectItem value="exchange_rate">{tr("builder-rate-selection")}</SelectItem>}
+
                             {visibleColumnTypes.map((type) => (
                               <SelectItem key={type} value={type}>{columnTypeLabel(type)}</SelectItem>
                             ))}
@@ -1960,7 +1962,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         {tr("design-advanced-column-options")}
                       </DisclosureTrigger><DisclosureContent>
                       <div className="mt-3 flex flex-wrap gap-4 border-t pt-3">
-                        {newAutomaticallyIndexed ? (
+                        {newType === "exchange_rate" ? null : newAutomaticallyIndexed ? (
                           <Badge variant="secondary" className="font-normal text-muted-foreground">
                             {tr("td-indexed-automatically-tag")}
                           </Badge>

@@ -52,7 +52,7 @@ export function blueprintDocuments(blueprint: any) {
 export function blueprintTableLinks(table: any, tables: Array<{ name: string; global?: boolean }> = []): Array<{ column: string; target_table: string; target_global: boolean }> {
   return table.columns.flatMap((column: any) => {
     const target = /^link\((.+)\)$/i.exec(column.field_type ?? "")?.[1];
-    if (!target || column.exchange_rate) return [];
+    if (!target) return [];
     const name = target.replace(/^global\./i, "");
     const candidates = tables.filter((candidate) => candidate.name.toLowerCase() === name.toLowerCase());
     const global = /^global\./i.test(target) || !!table.global

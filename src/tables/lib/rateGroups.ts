@@ -1,6 +1,5 @@
 import type { ConversionDefinition, ExchangeRateDefinition, RowCurrencyDefinition } from "../api";
 import { hasValidColumnDisplayNameBoundary } from "./columnDisplayNames.ts";
-import { LinkMode } from "./linkMode.ts";
 
 type Column = {
   name: string;
@@ -42,7 +41,7 @@ export function rateDraft(target: string, date = "", owner?: Rate): RateDraft {
 
 export function rateDeclaration(name: string, exchange_rate: ExchangeRateDefinition) {
   return {
-    name, field_type: "link(rate_evidence)", link_mode: LinkMode.Copied, exchange_rate,
+    name, field_type: "exchange_rate", exchange_rate,
     linked_value: null, indexed: false, quantity_ledger: false, boolean_ledger: 0 as const, required: false,
     unique: false, rounded: false, currency: "", compound: false, ledger_postings: [], row_currency: null, conversion: null,
   };
@@ -91,6 +90,7 @@ export function stageRate(draft: RateDraft, standalone: boolean, amount: string,
 }
 
 export function generatedRateFields(column: Column, choices: Rate[]) {
+  if (column.exchange_rate?.owner_rate_column) return [];
   if (column.exchange_rate) return [
     { source: `${column.name} rate mode`, fieldType: "exchange_rate_mode" },
     { source: `${column.name} rate date`, fieldType: "date" },

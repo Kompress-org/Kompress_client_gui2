@@ -225,6 +225,7 @@ mod tests {
     fn types() -> Vec<ColumnType> {
         vec![
             ColumnType { name: "money".into(), declarable: true, ..Default::default() },
+            ColumnType { name: "exchange_rate".into(), declarable: true, ..Default::default() },
             ColumnType { name: "boolean".into(), declarable: true, ..Default::default() },
             ColumnType { name: "accounting".into(), declarable: true, compound: true, ..Default::default() },
             ColumnType { name: "link".into(), declarable: true,
@@ -292,12 +293,14 @@ mod tests {
         let source = blueprint(json!({ "name": "lines", "columns": [
             { "name": "Net", "field_type": "money", "currency": "CZK",
               "conversion": { "column": "Net EUR", "rate_column": "Line quote" } },
-            { "name": "Line quote", "field_type": "link(rate_evidence)", "link_mode": "Copied",
+            { "name": "Line quote", "field_type": "exchange_rate",
               "exchange_rate": { "source_currency": "CZK", "target_currency": "EUR",
                   "owner_rate_column": "Invoice" } }
         ] }));
         let draft = table_draft(&source, 0, &types()).unwrap();
         assert_eq!(draft.columns[0].conversion.as_ref().unwrap().rate_column, "Line quote");
+        assert_eq!(draft.columns[1].field_type, "exchange_rate");
+        assert_eq!(draft.columns[1].link_mode, None);
         let rate = draft.columns[1].exchange_rate.as_ref().unwrap();
         assert_eq!(rate.owner_rate_column, "Invoice");
         assert!(rate.date_column.is_empty());
@@ -312,7 +315,7 @@ mod tests {
               "conversion": { "column": "Converted", "rate_column": "Settlement" },
               "ledger_postings": [{ "link_column": "Customer", "target_column": "Balance", "date_column": "Date" }] },
             { "name": "Paid", "field_type": "boolean", "boolean_ledger": "all" },
-            { "name": "Settlement", "field_type": "link(rate_evidence)", "link_mode": "Copied",
+            { "name": "Settlement", "field_type": "exchange_rate",
               "exchange_rate": { "source_currency_column": "Currency", "target_currency": "USD", "date_column": "Date" } },
         ] }));
         let draft = table_draft(&source, 0, &types()).unwrap();

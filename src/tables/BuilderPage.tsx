@@ -61,7 +61,7 @@ const TYPE_DISPLAY_ORDER = [
   "from",
 ];
 
-const PROFILE_ONLY_TYPES = ["account", "accounting"];
+const PROFILE_ONLY_TYPES = ["account", "accounting", "exchange_rate"];
 const ACCOUNTING_TYPES = ["account", "accounting", "account_group", "account_balance_side", "account_statement_class", "account_currency", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss", "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period", "accounting_payment_method"];
 
 function isAutomaticallyIndexedFieldType(fieldType: unknown) {
@@ -499,6 +499,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const rowDisplayCandidates = rowDisplayNamesFor(columns);
   const generatedAliasRows = columns.flatMap(aliasableGeneratedColumnsFor).filter((candidate, index, all) => all.findIndex((other) => other.source === candidate.source) === index);
   const visibleTypes = types.filter((type) => {
+    if (type === "exchange_rate") return ratesEnabled && !global;
     const members = typeGroups[type] ?? [];
     const allowed = (member: string) => (!global || !PROFILE_ONLY_TYPES.includes(member)) && moduleAllowsFieldType(modules.configuration, member);
     return members.length ? members.some(allowed) : allowed(type);
@@ -506,7 +507,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const pendingGroupMembers = (typeGroups[pendingType] ?? []).filter((member) => (!global || !PROFILE_ONLY_TYPES.includes(member)) && moduleAllowsFieldType(modules.configuration, member));
   const pendingConcreteType = pendingGroupMembers.length ? pendingGroupType : pendingType;
   const pendingMeta = typeMeta[pendingConcreteType] ?? {};
-  const stagedLinkColumns = projectionLinksFromColumns(columns.filter(c => !c.exchange_rate));
+  const stagedLinkColumns = projectionLinksFromColumns(columns);
   const ownerChoices = ownerLinks(columns, ownerTargets);
   const ownerGroups = ownerRates.get(ownerChoices.find((link) => link.name === ownerLink)?.target ?? "") ?? [];
   const resolvedColumnType = (column: any): string => {
@@ -532,7 +533,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     currency: pendingCurrency.trim().toUpperCase(), links: stagedLinkColumns, targetTables: ledgerTargetTables });
   const pendingFromLinkColumn = stagedLinkColumns.find((column) => column.name === pendingFromLink);
   const pendingFromSourceColumns = projectionSourceTables.find((sourceTable) => sourceTable.name === pendingFromLinkColumn?.target)?.columns ?? [];
-  const pendingAutomaticallyIndexed = pendingType === "exchange_rate" || isAutomaticallyIndexedFieldType(pendingConcreteType);
+  const pendingAutomaticallyIndexed = isAutomaticallyIndexedFieldType(pendingConcreteType);
   const pendingCanBeUnique = !isLinkedValueType(pendingType) && !!(pendingMeta.allows_unique ?? pendingMeta.allowsUnique)
     && !pendingQuantityLedger && !pendingBooleanLedger;
   const pendingIsUnique = pendingCanBeUnique && pendingUnique;
@@ -758,10 +759,10 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   <SelectValue placeholder={tr("td-choose-type")} />
                 </SelectTrigger>
                 <SelectContent>
-                  {ratesEnabled && !global && <SelectItem value="exchange_rate">{tr("builder-rate-selection")}</SelectItem>}
+
                   {visibleTypes.map((t) => (
                     <SelectItem key={t} value={t}>
-                      {t === "link" ? tr("td-fk-link") : isLinkedValueType(t) ? tr("builder-from-type") : t}
+                      {t === "exchange_rate" ? tr("builder-rate-selection") : t === "link" ? tr("td-fk-link") : isLinkedValueType(t) ? tr("builder-from-type") : t}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -959,7 +960,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
           )}
           <div className="flex flex-wrap gap-4 border-t pt-4 sm:items-end">
             <div className="flex flex-1 flex-wrap gap-x-5 gap-y-2">
-              {pendingAutomaticallyIndexed
+              {pendingType === "exchange_rate" ? null : pendingAutomaticallyIndexed
                 ? (
                 <div className="flex min-h-8 items-center">
                   <Badge variant="secondary" className="font-normal text-muted-foreground">
@@ -1037,7 +1038,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             <p className={uiText.help}>{tr("gui-add-at-least-one-column")}</p>
           ) : columns.map((col, idx) => {
             const automaticallyIndexed = isAutomaticallyIndexedFieldType(col.field_type) || col.unique;
-            const indexable = !col.compound && !automaticallyIndexed && !col.linked_value;
+            const indexable = !col.compound && !automaticallyIndexed && !col.linked_value && !col.exchange_rate;
             const generatedColumns = generatedColumnsFor(col);
             return (
               <div key={idx} className="overflow-hidden rounded-md border bg-muted">

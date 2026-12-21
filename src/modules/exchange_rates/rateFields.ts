@@ -87,7 +87,6 @@ export function needsRateReview(fields: readonly ConversionField[], baseline: Re
 /** Only explicitly selected dates and active custom links are editable inputs. */
 export function derivedRateValue(fields: readonly ConversionField[], field: ConversionField, value: (key: string) => string): boolean {
   if (field.exchangeRate || field.generatedRole === CompanionRole.Converted || field.generatedRole === CompanionRole.Conversion) return true;
-  if (isRateSelector(field) && fields.some((source) => source.dataKey === field.generatedFrom && source.exchangeRate?.owner_rate_column)) return true;
   if (field.generatedRole !== CompanionRole.RateDate && field.generatedRole !== CompanionRole.Rate) return false;
   const mode = fields.find((candidate) => candidate.generatedRole === CompanionRole.RateMode && candidate.generatedFrom === field.generatedFrom);
   const selected = mode ? value(mode.dataKey) : "none";

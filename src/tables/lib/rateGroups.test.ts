@@ -51,3 +51,11 @@ test("a standalone inherited rate asks for a local currency source", () => {
   draft.definition.source_currency = "CZK";
   assert.equal(stageRate(draft, true, "Line rate", "", "", [], [owner], []).issue, undefined);
 });
+
+test("the exchange rate type is independent of links and inherited lines have no selectors", () => {
+  const parent = physicalColumnDefinition(invoice);
+  assert.equal(parent.field_type, "exchange_rate");
+  assert.equal(Object.hasOwn(parent, "link_mode"), false);
+  const child = rateDeclaration("Line rate", { ...definition, owner_rate_column: "Invoice", date_column: "" });
+  assert.deepEqual(generatedRateFields(child, rates([invoice])), []);
+});

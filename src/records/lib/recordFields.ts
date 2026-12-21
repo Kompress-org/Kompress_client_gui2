@@ -1,6 +1,6 @@
 import { isOverridableScript, isStrictScript } from "./scripts";
 import type { LinkMode } from "../../tables/lib/linkMode.ts";
-import { CompanionRole, parseCompanionRole } from "../../modules/exchange_rates/rateFields.ts";
+import { parseCompanionRole } from "../../modules/exchange_rates/rateFields.ts";
 import { parseCompanyDirectory } from "./companies.ts";
 import type { FieldDefinition } from "./state";
 import type { FormTableScript } from "./scripts";
@@ -38,8 +38,8 @@ export function buildRecordFieldDefinitions(
     });
   }
 
-  const computedTargets = new Set(scripts.filter((script) => script.clientEvaluable && isStrictScript(script)).map((script) => script.targetColumn));
-  const overridableTargets = new Set(scripts.filter((script) => script.clientEvaluable && isOverridableScript(script)).map((script) => script.targetColumn));
+  const computedTargets = new Set(scripts.filter((script) => isStrictScript(script)).map((script) => script.targetColumn));
+  const overridableTargets = new Set(scripts.filter((script) => isOverridableScript(script)).map((script) => script.targetColumn));
   const definitions: FieldDefinition[] = [];
 
   for (const column of columns) {
@@ -73,7 +73,7 @@ export function buildRecordFieldDefinitions(
     // server resolves its text to account_id, so treating it as one would leak
     // the internal ID and make the form depend on search access to ledger_accounts.
     const isAccountNumber = column.account_number === true;
-    const linkTargetTable: string | undefined = tableDetailColumn?.exchange_rate ? undefined : column.link_target ?? undefined;
+    const linkTargetTable: string | undefined = column.link_target ?? undefined;
     const isLink = !!linkTargetTable;
     const linkTargetDetail = linkTargetTable
       ? (profileDetails?.tables ?? []).find((table: any) => table.name === linkTargetTable)
@@ -86,7 +86,7 @@ export function buildRecordFieldDefinitions(
     // the value is server-owned. Only the explicit read_only signal and
     // computed scripts make a record field non-editable.
     const linkedValue = projections.get(column.name);
-    const isComputed = !!tableDetailColumn?.exchange_rate || !!(column.read_only ?? column.readOnly ?? behavior?.read_only ?? behavior?.readOnly) || (!!linkedValue && !linkedValue.overridable) || isComputedScript;
+    const isComputed = logicalType === "exchange_rate" || !!(column.read_only ?? column.readOnly ?? behavior?.read_only ?? behavior?.readOnly) || (!!linkedValue && !linkedValue.overridable) || isComputedScript;
     definitions.push({
       ...(logicalType === "company_source" && generatedFrom ? { companySource: {
         linkColumn: generatedFrom,
@@ -101,7 +101,7 @@ export function buildRecordFieldDefinitions(
       ...(logicalType ? { fieldType: logicalType } : {}),
       generatedFrom,
       generatedRole: parseCompanionRole(column.generated_role ?? 0),
-      dataType: logicalType.toLowerCase().startsWith("account_revaluation_") || ["account_currency", "exchange_rate_mode"].includes(logicalType.toLowerCase()) ? logicalType.toLowerCase() : column.data_type ?? logicalType ?? "text",
+      dataType: logicalType.toLowerCase().startsWith("account_revaluation_") || ["account_currency", "exchange_rate", "exchange_rate_mode"].includes(logicalType.toLowerCase()) ? logicalType.toLowerCase() : column.data_type ?? logicalType ?? "text",
       ...(["pricing_table_ref", "sales_table_ref", "bank_reconciliation_table_ref", "eshop_table_ref"].includes(logicalType.toLowerCase()) ? { catalogReference: "table" as const }
         : ["pricing_column_ref", "sales_column_ref", "bank_reconciliation_column_ref", "eshop_column_ref"].includes(logicalType.toLowerCase()) ? { catalogReference: "column" as const } : {}),
       isLink,
@@ -123,9 +123,6 @@ export function buildRecordFieldDefinitions(
     if (declaration?.exchange_rate) definition.exchangeRate = declaration.exchange_rate;
     const basis = rate?.owner_rate_column ? tableDetail.owner_link_column : rate?.date_column;
     if (declaration?.conversion && definition.generatedFrom !== "accounting") definition.conversion = declaration.conversion;
-    if (definition.generatedFrom && detailColumns.get(definition.generatedFrom)?.exchange_rate?.owner_rate_column
-      && (definition.generatedRole === CompanionRole.RateMode || definition.generatedRole === CompanionRole.Rate
-        || definition.generatedRole === CompanionRole.RateDate)) definition.isComputed = true;
     const amountColumn = columns.find((column: any) => column.name === definition.dataKey);
     const currencyColumn = rate?.source_currency_column || amountColumn?.currency_column;
     if (definition.conversion) {

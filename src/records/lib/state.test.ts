@@ -87,7 +87,7 @@ test("structure roles preserve aliased conversion relationships and logical mode
     { name: "Day", field_type: "date", data_type: "DATE" },
     { name: "Evidence", field_type: "link(conversions)", link_target: "conversions", data_type: "BIGINT",
       generated_from: "Amount", generated_role: CompanionRole.Conversion, read_only: true },
-    { name: "Invoice", field_type: "link(rate_evidence)", link_target: "rate_evidence", data_type: "BIGINT" },
+    { name: "Invoice", field_type: "exchange_rate", data_type: "BIGINT" },
     { name: "Choice", field_type: "exchange_rate_mode", data_type: "TEXT",
       generated_from: "Invoice", generated_role: CompanionRole.RateMode },
   ], { tables: [{ name: "orders", columns: [{ name: "Amount", field_type: "money",

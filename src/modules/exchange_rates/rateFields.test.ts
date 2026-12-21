@@ -36,13 +36,11 @@ test("the actual aliased selector owns the group even if another member is liste
   assert.deepEqual(cleared, ["Publication", "Stored"]);
 });
 
-test("drafts with proof can change amounts, posting inputs and inherited selectors stay protected", () => {
+test("drafts with proof can change amounts, posting inputs stay protected", () => {
   assert.equal(conversionInputLocked(fields, fields[0], read), false);
   assert.equal(conversionInputLocked(fields, fields[5], read), true);
   assert.equal(conversionInputLocked(fields, fields[4], read), true);
   assert.equal(conversionInputLocked(fields, fields[4], (key) => key === "Treatment" ? "rate" : read(key)), false);
-  const inherited = fields.map((field) => field.exchangeRate ? { ...field, exchangeRate: { ...exchangeRate, owner_rate_column: "Invoice", date_column: "" } } : field);
-  assert.equal(conversionInputLocked(inherited, choice, read), true);
   const accounting = [{ dataKey: "Debit", generatedFrom: "accounting", conversionInputs: ["Day"] },
     { dataKey: "Proof", generatedFrom: "Debit", generatedRole: Role.Conversion },
     { dataKey: "Posting rate", generatedFrom: "Debit", generatedRole: Role.RateMode }];
