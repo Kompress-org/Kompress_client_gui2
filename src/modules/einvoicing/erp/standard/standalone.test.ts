@@ -91,24 +91,24 @@ test("standalone profile includes the complete invoice layout without any ERP so
   Object.assign(foreign.einvoices[0], { "Currency code": "USD", "VAT currency": "EUR", "VAT total in EUR": "4.20" });
   foreign.einvoice_lines[0].Invoice["Currency code"] = "USD";
   foreign.einvoice_vat[0].Invoice["Currency code"] = "USD";
-  const cases = [regular, discounted, reverse, exempt, outside, zero, prepared, foreign].map(data => ({ valid: true, data }));
-  const invalid = (original: typeof regular, change: (data: typeof regular) => void) => {
+  const cases: { valid: boolean; data: typeof regular; expected?: string }[] = [regular, discounted, reverse, exempt, outside, zero, prepared, foreign].map(data => ({ valid: true, data }));
+  const invalid = (original: typeof regular, expected: string, change: (data: typeof regular) => void) => {
     const data = structuredClone(original);
     change(data);
-    cases.push({ valid: false, data });
+    cases.push({ valid: false, data, expected });
   };
-  invalid(regular, data => Object.assign(data.einvoices[0], { "Due date": "" }));
-  invalid(regular, data => data.einvoice_payments.push({ "Payment means": "58" }));
-  invalid(regular, data => data.einvoice_payments.push({ "Payment means": "59" }));
-  invalid(regular, data => Object.assign(data.einvoices[0], { "Payable amount": "24.61" }));
-  invalid(exempt, data => data.einvoice_vat[0]["Exemption reason"] = "");
-  invalid(reverse, data => data.einvoices[0].Buyer["Registration ID"] = "");
-  invalid(discounted, data => data.einvoice_line_adjustments[0].Amount = "1.50");
-  invalid(discounted, data => data.einvoice_line_adjustments[0]["Reason code"] = "");
-  invalid(discounted, data => data.einvoice_line_adjustments[1]["Reason code"] = "95");
-  invalid(exempt, data => data.einvoice_vat[0]["Exemption reason code"] = "VATEX-EU-IC");
-  invalid(reverse, data => data.einvoice_vat[0]["Exemption reason"] = "");
-  invalid(regular, data => data.einvoices[0].Seller["VAT ID"] = "SK12");
+  invalid(regular, "BR-CO-25", data => Object.assign(data.einvoices[0], { "Due date": "" }));
+  invalid(regular, "BR-61", data => data.einvoice_payments.push({ "Payment means": "58" }));
+  invalid(regular, "R061", data => data.einvoice_payments.push({ "Payment means": "59" }));
+  invalid(regular, "cac:LegalMonetaryTotal/cbc:PayableAmount", data => Object.assign(data.einvoices[0], { "Payable amount": "24.61" }));
+  invalid(exempt, "BR-E-10", data => data.einvoice_vat[0]["Exemption reason"] = "");
+  invalid(reverse, "BR-AE-02", data => data.einvoices[0].Buyer["Registration ID"] = "");
+  invalid(discounted, "cac:InvoiceLine[1]/cac:AllowanceCharge[1]/cbc:Amount", data => data.einvoice_line_adjustments[0].Amount = "1.50");
+  invalid(discounted, "BR-42", data => data.einvoice_line_adjustments[0]["Reason code"] = "");
+  invalid(discounted, "BR-CL-20", data => data.einvoice_line_adjustments[1]["Reason code"] = "95");
+  invalid(exempt, "VATEX code does not match", data => data.einvoice_vat[0]["Exemption reason code"] = "VATEX-EU-IC");
+  invalid(reverse, "Slovak reverse charge wording", data => data.einvoice_vat[0]["Exemption reason"] = "");
+  invalid(regular, "Invalid Slovak IČ DPH", data => data.einvoices[0].Seller["VAT ID"] = "SK12");
   if (process.env.KOMPRESS_INVOICE_CASES) {
     mkdirSync(process.env.KOMPRESS_INVOICE_CASES, { recursive: true });
     writeFileSync(join(process.env.KOMPRESS_INVOICE_CASES, "cases.json"), JSON.stringify({ blueprint, cases }));

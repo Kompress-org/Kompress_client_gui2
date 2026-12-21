@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { blankMapping, calculate, orderMapping, parseMapping, populate, type Columns, type Invoice, type Source } from "./draft.ts";
-import { erpBlueprint, invoiceTable } from "./setup.ts";
+import { adjustmentMoney, blankMapping, calculate, orderMapping, parseMapping, populate, type Columns, type Invoice, type Source } from "./draft.ts";
+import { erpBlueprint, invoiceBlueprint, invoiceTable } from "./setup.ts";
+import { canImportInvoice } from "./permissions.ts";
 import { fieldSpec, groupCaption, pathFor, paths, slovak } from "./standard/invoice.ts";
 import { syntax } from "./standard/peppol.ts";
 import { slovakRows } from "./standard/slovak.ts";
@@ -151,7 +152,9 @@ test("Slovak party addresses, routing, VAT identity and date of supply are check
   draft.header["Tax point date"] = "2026-11-29";
   assert.equal(calculate(draft).header["Tax point date"], "2026-11-29");
   draft.header["Tax point date"] = draft.header["Issue date"];
-  assert.equal(calculate(draft).header["Tax point date"], "");
+  const confirmed = calculate(draft).header;
+  assert.equal(confirmed["Tax point date"], draft.header["Issue date"]);
+  assert.deepEqual(calculate({ ...draft, header: confirmed }).header, confirmed);
 });
 
 test("BR-CO-16 and BR-CO-25 apply to the balance after payments and rounding", () => {
@@ -214,7 +217,17 @@ test("use the published code lists and keep VAT in the accounting currency separ
 for (const layout of [{ kind: "text" }, { kind: "typst", version: "0.14.0" }] as const) {
   test(layout.kind + " binds every XML source of the actual Slovak preset exactly once", async () => {
     const file = process.env.KOMPRESS_SK_PRESET ?? new URL("../../../../../server/src/modules/einvoicing/presets/sk_efaktura_peppol_bis3.json", import.meta.url);
-    const blueprint = JSON.parse(await erpBlueprint(readFileSync(file, "utf8"), layout));
+    const original = readFileSync(file, "utf8");
+    const blueprint = JSON.parse(await erpBlueprint(original, layout));
+    const stock = JSON.parse(original).profile.einvoicing.formats[0];
+    const domestic = blueprint.profile.einvoicing.formats[0];
+    assert.notEqual(domestic.name, stock.name);
+    assert.equal(blueprint.profile.einvoicing.channels[0].format, domestic.name);
+    assert.deepEqual(JSON.parse(await invoiceBlueprint(original, { kind: "text" })).profile.einvoicing.formats[0], domestic);
+    assert.equal(new Set(domestic.rules.map((r: { path: string }) => r.path)).size, domestic.rules.length);
+    for (const rule of stock.rules.filter((r: { message?: string }) => r.message)) {
+      assert.equal(domestic.rules.find((r: { path: string }) => r.path === rule.path)?.message, rule.message);
+    }
     assert.equal(blueprint.profile.einvoicing.channels[0].disabled, true);
     const xml = blueprint.profile.xml_mappings[0];
     assert.equal(xml.root, "Invoice");
@@ -288,6 +301,7 @@ for (const layout of [{ kind: "text" }, { kind: "typst", version: "0.14.0" }] as
     }
     const source = template.source_code;
     if (layout.kind === "text") {
+      assert.ok(source.includes("{{#adjustments}}Zľavy a poplatky na položke"));
       const scope: string[] = [];
       const fields = new Set<string>();
       for (const [, tag] of source.matchAll(/\{\{([^}]+)\}\}/g)) {
@@ -301,3 +315,71 @@ for (const layout of [{ kind: "text" }, { kind: "typst", version: "0.14.0" }] as
     }
   });
 }
+
+test("invoice review rejects noncanonical dates and decimal overflow before import", () => {
+  for (const field of ["Issue date", "Delivery date", "Due date", "Tax point date", "Original issue date"]) {
+    for (const value of ["15.12.2026", "2026-02-29", "2026-12-15T10:00:00", "2026-12-15T10:00:00Z"]) {
+      const draft = example();
+      if (field === "Original issue date") draft.references.push({ "Original invoice number": "ABC", [field]: value });
+      else draft.header[field] = value;
+      assert.throws(() => calculate(draft), /erp-invalid/);
+    }
+  }
+  const draft = example();
+  draft.lines[0]["Unit price"] = "79228162514264337593543950336";
+  assert.throws(() => calculate(draft), /erp-invalid/);
+  draft.lines[0]["Unit price"] = "12345678901234567890123456789.900001";
+  assert.throws(() => calculate(draft), /erp-invalid/);
+  assert.deepEqual(adjustmentMoney({ Amount: "1.5", "Base amount": "15" }), { amount: 150n, base: 1500n });
+});
+
+test("mapped currency and translations must be usable and unique after trimming", () => {
+  const mapping = orderMapping();
+  const read = () => parseMapping(JSON.stringify(mapping));
+  delete mapping.header["Currency code"];
+  assert.throws(read, /erp-invalid/);
+  mapping.header["Currency code"] = { kind: "manual" };
+  assert.throws(read, /erp-invalid/);
+  mapping.header["Currency code"] = { kind: "constant", value: "" };
+  assert.throws(read, /erp-invalid/);
+  mapping.header["Currency code"] = { kind: "column", column: "Currency" };
+  for (const rows of [[[" ", "EUR"]], [["eur", ""]], [["eur", "ZZZ"]], [["eur", "EUR"], [" eur ", "EUR"]]]) {
+    mapping.header["Currency code"].translations = rows as [string, string][];
+    assert.throws(read, /erp-invalid/);
+  }
+  mapping.header["Currency code"].translations = [[" eur ", " EUR "]];
+  assert.deepEqual(read().header["Currency code"], { kind: "column", column: "Currency", translations: [["eur", "EUR"]] });
+});
+
+test("empty optional links and money are distinct from unavailable records and unlabelled amounts", () => {
+  const mapping = { ...blankMapping(), source: "order", detail: "items", owner: "parent" };
+  mapping.header.Note = { kind: "column", link: "contact", column: "memo" };
+  mapping.header["Paid amount"] = { kind: "column", column: "paid" };
+  const columns = { direct: [{ name: "contact", cell_kind: 1, link_target: "people" },
+    { name: "paid", cell_kind: 5, currency_column: "currency" }], linked: { contact: [{ name: "memo", cell_kind: 1 }] } };
+  const order: Source = { data: { id: "1", contact: "", paid: "", currency: "" } };
+  const load = () => populate(mapping, order, [{ data: { id: "2", parent: "1" } }], columns, columns);
+  assert.equal(load().header.Note, "");
+  assert.equal(load().header["Paid amount"], "");
+  order.data.paid = "0.00";
+  assert.throws(load, /erp-currency/);
+  order.data.currency = "EUR";
+  order.data.contact = "17";
+  assert.throws(load, /erp-unreadable/);
+  order.resolved_links = { contact: { status: 4 } };
+  assert.throws(load, /erp-unreadable/);
+});
+
+test("draft access follows the originating profile and the tables used by the draft", () => {
+  const grants = ["einvoices", "einvoice_parties", "einvoice_lines", "einvoice_vat"]
+    .map(table => ({ object: "data:A/" + table, action: "import" }));
+  grants.push({ object: "data:A/*", action: "read" });
+  const draft = example();
+  assert.equal(canImportInvoice(grants, "A", draft), true);
+  assert.equal(canImportInvoice(grants, "B", draft), false);
+  assert.equal(canImportInvoice(grants.slice(1), "A"), false);
+  draft.lineAdjustments = [[{ Amount: "1.50" }]];
+  assert.equal(canImportInvoice(grants, "A", draft), false);
+  grants.push({ object: "data:A/einvoice_line_adjustments", action: "import" });
+  assert.equal(canImportInvoice(grants, "A", draft), true);
+});
