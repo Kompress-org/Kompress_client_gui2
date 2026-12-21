@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { invoiceTemplatesFromResponse } from "./invoiceTemplates.ts";
+import { invoiceTemplatesFromResponse, unboundFields } from "./invoiceTemplates.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
   assert.deepEqual(invoiceTemplatesFromResponse({ templates: [
@@ -10,7 +10,17 @@ test("normalizes template catalogues across protobuf JSON naming", () => {
     ] },
     { template_name: "", input_table_name: "broken" },
   ] }), [
-    { format: "text", templateVersionId: "42", templateName: "invoice", inputTableName: "invoices", version: 3, sourceCode: "three", compilerVersion: "", sourceSha256: "abc", createdAt: "now", pdfLayout: null },
-    { format: "typst", templateVersionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", compilerVersion: "0.13", sourceSha256: "", createdAt: "", pdfLayout: null },
+    { format: "text", templateVersionId: "42", templateName: "invoice", inputTableName: "invoices", version: 3, sourceCode: "three", compilerVersion: "", sourceSha256: "abc", createdAt: "now", pdfLayout: null, boundFields: ["customer.name"] },
+    { format: "typst", templateVersionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", compilerVersion: "0.13", sourceSha256: "", createdAt: "", pdfLayout: null, boundFields: [] },
   ]);
+});
+
+test("a design may hide bound fields and show them again, but not add unbound ones", () => {
+  const [template] = invoiceTemplatesFromResponse({ templates: [
+    { id: "1", template_name: "invoice", input_table_name: "invoices", source_code: "{{number}}",
+      field_bindings: ["number", "buyer.name", "lines[].item"].map((field_path) => ({ field_path })) },
+  ] });
+  assert.deepEqual(unboundFields(["number"], template), []);
+  assert.deepEqual(unboundFields(["lines[].item", "buyer.name", "number"], template), []);
+  assert.deepEqual(unboundFields(["number", "buyer.phone", "total"], template), ["buyer.phone", "total"]);
 });
