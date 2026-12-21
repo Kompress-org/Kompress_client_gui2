@@ -20,7 +20,7 @@ export const ReceivedValidation = {
   Unspecified: 0, V1Passed: 1, V1Blocked: 2, UnsupportedVersion: 3, Damaged: 4,
   V2Passed: 5, V2Blocked: 6, V2VatRounding: 7,
   V3Passed: 8, V3Blocked: 9, V3Warnings: 10,
-  V5Passed: 14, V5Blocked: 15, V5Warnings: 16,
+  V4Passed: 11, V4Blocked: 12, V4Warnings: 13,
 } as const;
 export type ReceivedValidation = typeof ReceivedValidation[keyof typeof ReceivedValidation];
 export const ReceivedDecision = { Approve: 1, Reject: 2 } as const;
@@ -229,8 +229,8 @@ export function historicalReview(validation: ReceivedValidation) {
 }
 
 export function isCorrectionReview(validation: ReceivedValidation) {
-  return validation === ReceivedValidation.V5Passed || validation === ReceivedValidation.V5Warnings
-    || validation === ReceivedValidation.V5Blocked;
+  return validation === ReceivedValidation.V4Passed || validation === ReceivedValidation.V4Warnings
+    || validation === ReceivedValidation.V4Blocked;
 }
 
 function validPaymentContext(item: ReceivedDocument) {
@@ -256,7 +256,7 @@ function validCorrectionReview(item: ReceivedDocument) {
   if (item.journal_id || (!accepted && status !== ReceivedStatus.Pending && status !== ReceivedStatus.Rejected
     && status !== ReceivedStatus.Blocked)) return false;
   if (correction === null) {
-    return item.validation === ReceivedValidation.V5Blocked && status === ReceivedStatus.Blocked && !!item.review_error
+    return item.validation === ReceivedValidation.V4Blocked && status === ReceivedStatus.Blocked && !!item.review_error
       && originalId === null && !item.payment_change_acknowledged;
   }
   return validCorrection(correction) && originalId !== null && validRevision(originalId)
@@ -281,7 +281,7 @@ export function validReview(item: ReceivedDocument, invoice: ReceivedInvoice) {
   if (item.has_calculation_warning !== rows.some(row => row.severity === Severity.Warning)) return false;
   const warned = item.has_calculation_warning || item.has_vat_rounding;
   const [passed, warnings, blocked] = correction
-    ? [ReceivedValidation.V5Passed, ReceivedValidation.V5Warnings, ReceivedValidation.V5Blocked]
+    ? [ReceivedValidation.V4Passed, ReceivedValidation.V4Warnings, ReceivedValidation.V4Blocked]
     : [ReceivedValidation.V3Passed, ReceivedValidation.V3Warnings, ReceivedValidation.V3Blocked];
   if (item.validation !== (errors ? blocked : warned ? warnings : passed) || errors !== (item.status === ReceivedStatus.Blocked)) return false;
   const amount = (value: Money | null) => !!value && value.currency === invoice.currency && /^-?\d+(?:\.\d+)?$/.test(value.amount);
@@ -339,9 +339,9 @@ export function refreshedReview(previous: ReceivedDocument, current: ReceivedDoc
     && validCorrectionReview(current)
     && ((current.status === ReceivedStatus.Pending
       && (current.validation === ReceivedValidation.V3Passed || current.validation === ReceivedValidation.V3Warnings
-        || current.validation === ReceivedValidation.V5Passed || current.validation === ReceivedValidation.V5Warnings))
+        || current.validation === ReceivedValidation.V4Passed || current.validation === ReceivedValidation.V4Warnings))
       || (current.status === ReceivedStatus.Blocked
-        && (current.validation === ReceivedValidation.V3Blocked || current.validation === ReceivedValidation.V5Blocked)));
+        && (current.validation === ReceivedValidation.V3Blocked || current.validation === ReceivedValidation.V4Blocked)));
 }
 
 export function changedReview(previous: ReceivedDocument, current: ReceivedDocument, status: ReceivedStatus) {
@@ -363,7 +363,7 @@ export function matchesSelection(selected: ReceivedDocument, detail: ReceivedDoc
 function blockedReview(item: ReceivedDocument) {
   return item.status === ReceivedStatus.Blocked && (item.validation === ReceivedValidation.V1Blocked
     || item.validation === ReceivedValidation.V2Blocked || item.validation === ReceivedValidation.V3Blocked
-    || item.validation === ReceivedValidation.V5Blocked);
+    || item.validation === ReceivedValidation.V4Blocked);
 }
 
 function editableReview(item: ReceivedDocument) {

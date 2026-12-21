@@ -539,6 +539,7 @@ test("all four inbox locales cover local XML advice, provider feedback and revie
     const labels = [...messages.matchAll(/^([a-z-]+) = .+$/gm)].map(match => match[1]);
     for (const key of keys) assert.equal(labels.filter(label => label === key).length, 1, `${language}: ${key}`);
     assert.match(messages, /^einvoicing-correction-provider-id = .*BIC/m);
+    assert.equal([...messages.matchAll(/^einvoicing-correction-(?:passed|blocked|warnings) = .*\b4\b/gm)].length, 3, language);
     for (const key of ["replace", "replaced", "superseded"]) {
       const label = messages.split("\n").find(line => line.startsWith("einvoicing-correction-" + key + " = "));
       assert.ok(label?.includes("{ $id }"));
@@ -562,9 +563,10 @@ const correction = {
   changes: [{ path: "Note", before: "A", after: "B", payment_sensitive: false }],
 };
 const corrected = { ...invoice, kind: ReceivedKind.Correction };
-const linked = { ...pending, validation: ReceivedValidation.V5Passed, correction, correction_original_id: "9223372036854775806" };
+const linked = { ...pending, validation: ReceivedValidation.V4Passed, correction, correction_original_id: "9223372036854775806" };
 
-test("384 requires the verified V5 comparison with a different original and cannot create a second journal", () => {
+test("384 requires the verified V4 comparison with a different original and cannot create a second journal", () => {
+  assert.deepEqual([ReceivedValidation.V4Passed, ReceivedValidation.V4Blocked, ReceivedValidation.V4Warnings], [11, 12, 13]);
   assert.ok(canApprove(linked, corrected));
   const advice = { version: "3.1.0", issues: [{ layer: OfficialLayer.En16931,
     severity: Severity.Error, rule_id: "BR-CL-23", location: "/Invoice", message: "Invalid unit code" }] };
@@ -593,7 +595,7 @@ test("384 requires the verified V5 comparison with a different original and cann
 
 test("384 payment confirmation is independent of VAT and calculation warnings and bound to the reviewed detail", () => {
   const document = { ...supplierInvoice, kind: ReceivedKind.Correction };
-  const sensitive = { ...warned, validation: ReceivedValidation.V5Warnings, correction_original_id: "9",
+  const sensitive = { ...warned, validation: ReceivedValidation.V4Warnings, correction_original_id: "9",
     correction: { ...correction, changes: [payment] }, discrepancies: [calculation], has_calculation_warning: true };
   assert.equal(nextStep(sensitive, document), "decide");
   assert.ok(!canApprove(sensitive, document, sensitive, sensitive));
@@ -613,7 +615,7 @@ test("384 blocked receipts can recheck missing originals while keeping the same 
   const prior = { ...pending, validation: ReceivedValidation.V3Blocked, status: ReceivedStatus.Blocked,
     review_error: "Unsupported type" };
   assert.ok(canRecheck(prior, null));
-  const unmatched = { ...prior, review_revision: "2", validation: ReceivedValidation.V5Blocked, review_error: "Original missing",
+  const unmatched = { ...prior, review_revision: "2", validation: ReceivedValidation.V4Blocked, review_error: "Original missing",
     snapshot_sha256: "e".repeat(64), refreshed_by: "user", refreshed_at: "2026-03-20T14:00:00Z" };
   assert.ok(refreshedReview(prior, unmatched));
   assert.ok(validReview(unmatched, corrected));

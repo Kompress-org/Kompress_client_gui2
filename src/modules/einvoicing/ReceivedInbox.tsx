@@ -60,9 +60,9 @@ function validationLabel(validation: ReceivedValidation) {
     case ReceivedValidation.V3Passed: return "inbox-prices-passed";
     case ReceivedValidation.V3Blocked: return "inbox-prices-blocked";
     case ReceivedValidation.V3Warnings: return "inbox-prices-warnings";
-    case ReceivedValidation.V5Passed: return "einvoicing-correction-passed";
-    case ReceivedValidation.V5Blocked: return "einvoicing-correction-blocked";
-    case ReceivedValidation.V5Warnings: return "einvoicing-correction-warnings";
+    case ReceivedValidation.V4Passed: return "einvoicing-correction-passed";
+    case ReceivedValidation.V4Blocked: return "einvoicing-correction-blocked";
+    case ReceivedValidation.V4Warnings: return "einvoicing-correction-warnings";
     case ReceivedValidation.Damaged: return "server-receipt-damaged";
     default: return "server-receipt-version";
   }
