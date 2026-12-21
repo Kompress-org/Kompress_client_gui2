@@ -18,9 +18,11 @@ import { IncomingJournal } from "./IncomingJournal";
 import { ReceivedPreview } from "./ReceivedPreview";
 import { VatRoundingWarning } from "./VatRoundingWarning";
 import { CalculationDifferences } from "./CalculationDifferences";
+import { ActivePaymentReview, CorrectionReview } from "./CorrectionReview";
+import { activePaymentNotice, paymentChanged } from "./correction";
 import { OfficialReport } from "./local_validation/OfficialReport";
 import { ReceivedDecision, ReceivedHistoryKind, ReceivedStatus, ReceivedValidation, canApprove, canRecheck, canWithdraw,
-  changedReview, historicalReview, matchesHistory, matchesSelection, nextStep, refreshedReview, reviewTarget, sameOriginal, validReview, validReviewReason,
+  changedReview, isCorrectionReview, matchesHistory, matchesSelection, nextStep, recheckedReview, reviewTarget, sameOriginal, validReview, validReviewReason,
   type ReceivedDetail, type ReceivedDocument, type ReceivedHistoryEvent, type ReceivedTarget } from "./receivedInvoice";
 
 const statusLabels = {
@@ -31,6 +33,7 @@ const statusLabels = {
   [ReceivedStatus.Journaled]: "inbox-journaled",
   [ReceivedStatus.Blocked]: "inbox-approval-blocked",
   [ReceivedStatus.ClosedWithoutPosting]: "inbox-closed",
+  [ReceivedStatus.CorrectionAccepted]: "einvoicing-correction-accepted",
 };
 
 function Status({ item }: { item: ReceivedDocument }) {
@@ -49,16 +52,15 @@ function Status({ item }: { item: ReceivedDocument }) {
 
 function validationLabel(validation: ReceivedValidation) {
   switch (validation) {
-    case ReceivedValidation.V1Passed: return "inbox-checks-passed";
-    case ReceivedValidation.V1Blocked: return "inbox-checks-blocked";
-    case ReceivedValidation.V2Passed: return "inbox-validation-passed";
-    case ReceivedValidation.V2Blocked: return "inbox-validation-blocked";
-    case ReceivedValidation.V2VatRounding: return "inbox-validation-rounding";
-    case ReceivedValidation.V3Passed: return "inbox-prices-passed";
-    case ReceivedValidation.V3Blocked: return "inbox-prices-blocked";
-    case ReceivedValidation.V3Warnings: return "inbox-prices-warnings";
+    case ReceivedValidation.Passed: return "inbox-checks-passed";
+    case ReceivedValidation.Blocked: return "inbox-checks-blocked";
+    case ReceivedValidation.Warnings: return "inbox-checks-warnings";
+    case ReceivedValidation.CorrectionPassed: return "einvoicing-correction-passed";
+    case ReceivedValidation.CorrectionBlocked: return "einvoicing-correction-blocked";
+    case ReceivedValidation.CorrectionWarnings: return "einvoicing-correction-warnings";
+    case ReceivedValidation.UnsupportedFormat: return "server-receipt-format";
     case ReceivedValidation.Damaged: return "server-receipt-damaged";
-    default: return "server-receipt-version";
+    default: return "inbox-blocked";
   }
 }
 
@@ -138,13 +140,13 @@ export function ReceivedInbox({ profile, channel }: { profile: string; channel: 
     {older !== "0" && <Button size="sm" variant="outline" className="justify-self-start" disabled={busy}
       onClick={() => refresh(older)}>{tr("gui-load-more")}</Button>}
     {opened && <ReviewDialog key={JSON.stringify([profile, opened.channel, opened.id, opened.review_revision])} profile={profile} selected={opened}
-      onChanged={changed} onRefreshed={setOpened} onClose={() => setOpened(undefined)} />}
+      onChanged={changed} onSelected={setOpened} onClose={() => setOpened(undefined)} />}
   </section>;
 }
 
-function ReviewDialog({ profile, selected, onChanged, onRefreshed, onClose }: {
+function ReviewDialog({ profile, selected, onChanged, onSelected, onClose }: {
   profile: string; selected: ReceivedDocument; onChanged: (item: ReceivedDocument) => void; onClose: () => void;
-  onRefreshed: (item: ReceivedDocument) => void;
+  onSelected: (item: ReceivedDocument) => void;
 }) {
   const permissions = useAuth(state => state.permissions);
   const canEdit = permitsTable(permissions, profile, "e_inbox", "update");
@@ -153,6 +155,8 @@ function ReviewDialog({ profile, selected, onChanged, onRefreshed, onClose }: {
   const [detail, setDetail] = useState<ReceivedDetail>();
   const [acknowledged, setAcknowledged] = useState<ReceivedDocument>();
   const [calculationAcknowledged, setCalculationAcknowledged] = useState<ReceivedDocument>();
+  const [paymentAcknowledged, setPaymentAcknowledged] = useState<ReceivedDocument>();
+  const [replacementAcknowledged, setReplacementAcknowledged] = useState<ReceivedDocument>();
   const [action, setAction] = useState<"reject" | "withdraw" | "close">();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -168,19 +172,21 @@ function ReviewDialog({ profile, selected, onChanged, onRefreshed, onClose }: {
     setDetail(undefined);
     setAcknowledged(undefined);
     setCalculationAcknowledged(undefined);
+    setPaymentAcknowledged(undefined);
+    setReplacementAcknowledged(undefined);
     setAction(undefined);
     void einvoicingApi.receivedDetail(target).then(result => {
       if (!current) return;
       if (!sameOriginal(selected, result.document)) throw new Error(tr("inbox-changed"));
       onChanged(result.document);
       if (selected.review_revision !== result.document.review_revision) {
-        onRefreshed(result.document);
+        onSelected(result.document);
         return;
       }
       setDetail(result);
     }).catch(cause => { if (current) setError(translateError(cause)); });
     return () => { active.current = false; current = false; };
-  }, [profile, selected, reload, onChanged, onRefreshed]);
+  }, [profile, selected, reload, onChanged, onSelected]);
 
   const item = detail?.document;
   const matches = !stale && !!item && matchesSelection(selected, item);
@@ -190,22 +196,29 @@ function ReviewDialog({ profile, selected, onChanged, onRefreshed, onClose }: {
   const withdraw = verified && canEdit && detail && item && canWithdraw(item, detail.invoice);
   const review = item && reviewTarget(profile, item);
   const approved = item && (item.status === ReceivedStatus.Approved || item.status === ReceivedStatus.Journaled
-    || item.status === ReceivedStatus.ClosedWithoutPosting);
-  async function change(expected: ReceivedStatus | "refresh", send: () => Promise<ReceivedDocument>) {
-    if (busy || !item || !matches || (!verified && !recheck)) return;
+    || item.status === ReceivedStatus.ClosedWithoutPosting || item.status === ReceivedStatus.CorrectionAccepted);
+  const paymentChange = step === "decide" && !!item && paymentChanged(item.correction);
+  const activePayment = verified && item?.active_payment_correction_id
+    ? activePaymentNotice(item.id, item.active_payment_correction_id) : null;
+  const allowApproval = !!item && !!detail && canApprove(item, detail.invoice, acknowledged,
+    calculationAcknowledged, paymentAcknowledged, replacementAcknowledged);
+  async function change(expected: ReceivedStatus | "recheck", send: () => Promise<ReceivedDocument>) {
+    if (busy || !item || !matches || (expected === "recheck" ? !recheck : !verified)) return;
     setBusy(true);
     setAcknowledged(undefined);
     setCalculationAcknowledged(undefined);
+    setPaymentAcknowledged(undefined);
+    setReplacementAcknowledged(undefined);
     setError("");
     try {
       const updated = await send();
       if (!active.current) return;
-      if (!(expected === "refresh" ? refreshedReview(item, updated) : changedReview(item, updated, expected))) {
+      if (!(expected === "recheck" ? recheckedReview(item, updated) : changedReview(item, updated, expected))) {
         setStale(true);
         return;
       }
       onChanged(updated);
-      onRefreshed(updated);
+      onSelected(updated);
     } catch (cause) { setError(translateError(cause)); }
     finally { setBusy(false); }
   }
@@ -215,14 +228,14 @@ function ReviewDialog({ profile, selected, onChanged, onRefreshed, onClose }: {
       <DialogHeader>
         <DialogTitle className="mr-7 [overflow-wrap:anywhere]"><bdi>{detail?.invoice?.number || selected.document_id || selected.provider_document_id}</bdi></DialogTitle>
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          {item && <Status item={item} />} {selected.channel} · {formatLocalDateTime(selected.received_at)}
+          {item && <Status item={item} />} {tr("einvoicing-correction-receipt")} #{selected.id} · {selected.channel} · {formatLocalDateTime(selected.received_at)}
         </div>
       </DialogHeader>
       {!detail && !error && <p role="status">{tr("common-loading")}</p>}
       {detail && item && review && <>
         {!item.settled && <FeedbackAlert tone="warning">{tr("einvoicing-unsettled")}</FeedbackAlert>}
-        {item.validation === ReceivedValidation.UnsupportedVersion ? <ErrorAlert>{tr("server-receipt-version")}</ErrorAlert>
-          : item.validation === ReceivedValidation.Damaged ? <ErrorAlert>{tr("server-receipt-damaged")}</ErrorAlert>
+        {item.validation === ReceivedValidation.UnsupportedFormat || item.validation === ReceivedValidation.Damaged
+          ? <ErrorAlert>{tr(validationLabel(item.validation))}</ErrorAlert>
           : item.review_error && <ErrorAlert>{translateError(item.review_error)}</ErrorAlert>}
         {!detail.invoice && !item.review_error && <FeedbackAlert tone="warning">{tr("inbox-blocked")}</FeedbackAlert>}
         {(stale || (detail.invoice && !verified) || (item.snapshot_sha256 && !matches)) && <>
@@ -231,22 +244,37 @@ function ReviewDialog({ profile, selected, onChanged, onRefreshed, onClose }: {
             onClick={() => setReload(value => value + 1)}>{tr("gui-refresh")}</Button>
         </>}
         {matches && item.official_validation && <OfficialReport report={item.official_validation} context="received" />}
+        {verified && item.payment_change_acknowledged && item.active_payment_correction_id && item.active_payment_correction_id !== item.id &&
+          <FeedbackAlert tone="warning">{tr("einvoicing-correction-superseded", { id: item.active_payment_correction_id })}</FeedbackAlert>}
+        {verified && item.correction && <CorrectionReview correction={item.correction} originalId={item.correction_original_id} />}
+        {verified && item.has_accepted_correction && item.status === ReceivedStatus.Approved &&
+          <p className="text-sm">{tr("einvoicing-correction-withdrawal")}</p>}
+        {activePayment && item.active_payment_correction &&
+          <ActivePaymentReview notice={activePayment} active={item.active_payment_correction}
+            replacement={paymentChange ? item.correction : null} />}
         {verified && <CalculationDifferences discrepancies={item.discrepancies} />}
         {verified && <VatRoundingWarning differences={item.vat_differences} />}
         <ReceivedPreview id={item.id} xml={detail.xml} digest={item.xml_sha256} invoice={verified ? detail.invoice : null}
+          correction={verified ? item.correction : null}
+          activePayment={activePayment}
           discrepancies={verified ? item.discrepancies : []}
           differences={verified ? item.vat_differences : []} />
         <p className="break-all font-mono text-xs text-muted-foreground">XML SHA-256 · {item.xml_sha256}</p>
         {item.snapshot_sha256 && <details className="text-xs text-muted-foreground">
           <summary className="cursor-pointer">{tr("inbox-review-evidence")}</summary>
           <p>{tr(validationLabel(item.validation))}</p>
-          {item.refreshed_at && <p>{tr("inbox-refreshed", { actor: item.refreshed_by, date: formatLocalDateTime(item.refreshed_at) })}</p>}
+          {item.rechecked_at && <p>{tr("inbox-rechecked", { actor: item.rechecked_by, date: formatLocalDateTime(item.rechecked_at) })}</p>}
           <p className="break-all font-mono">SHA-256 · {item.snapshot_sha256}</p>
         </details>}
         {item.settled && <ReviewHistory target={target} item={item} onStale={() => setStale(true)} />}
         {item.archive_id && <p className="text-sm">{tr("legal-archive-stored", { id: item.archive_id })}</p>}
-        {item.decided_at && <p className="text-sm [overflow-wrap:anywhere]">{tr(item.status === ReceivedStatus.Rejected ? "inbox-rejected" : "inbox-approved")}
+        {item.decided_at && <p className="text-sm [overflow-wrap:anywhere]">{tr(item.status === ReceivedStatus.CorrectionAccepted
+          ? "einvoicing-correction-accepted" : item.status === ReceivedStatus.Rejected ? "inbox-rejected" : "inbox-approved")}
           {" · "}{item.decided_by} · {formatLocalDateTime(item.decided_at)}</p>}
+        {verified && item.payment_change_acknowledged && <p className="text-sm">{tr("einvoicing-correction-verified")}</p>}
+        {verified && item.replaces_payment_correction_id && <p className="text-sm">
+          {tr("einvoicing-correction-replaced", { id: item.replaces_payment_correction_id })}
+        </p>}
         {item.has_vat_rounding && approved &&
           (item.vat_acknowledged_by && item.vat_acknowledged_at
             ? <p className="text-sm [overflow-wrap:anywhere]">{tr("inbox-vat-acknowledged", {
@@ -276,51 +304,57 @@ function ReviewDialog({ profile, selected, onChanged, onRefreshed, onClose }: {
             : <>{item.journaled_by} · {formatLocalDateTime(item.journaled_at)}</>}
         </div>}
         {recheck && <section className="grid gap-2 border-t pt-3 text-sm">
-          {item.refreshed_at && <p role="status">{tr("inbox-refreshed", {
-            actor: item.refreshed_by, date: formatLocalDateTime(item.refreshed_at),
+          {item.rechecked_at && <p role="status">{tr("inbox-rechecked", {
+            actor: item.rechecked_by, date: formatLocalDateTime(item.rechecked_at),
           })}</p>}
-          <p>{tr("inbox-recheck-help")}</p>
+          <p>{tr(isCorrectionReview(item.validation) && !item.correction ? "einvoicing-correction-recheck" : "inbox-recheck-help")}</p>
           <Button className="justify-self-start" variant="outline" disabled={busy}
-            onClick={() => change("refresh", () => einvoicingApi.refreshReceived(review))}>
+            onClick={() => change("recheck", () => einvoicingApi.recheckReceived(review))}>
             <RefreshCw />{tr("inbox-recheck")}
           </Button>
         </section>}
-        {step === "refresh" && <FeedbackAlert tone="warning">{tr("inbox-refresh-help")}</FeedbackAlert>}
-        {(step === "decide" || step === "refresh") && canEdit &&
+        {step === "decide" && canEdit &&
           <section className="grid gap-3 border-t pt-3 text-sm">
             {action === "reject" ? <ReasonForm action="reject" busy={busy} onCancel={() => setAction(undefined)}
               onConfirm={reason => change(ReceivedStatus.Rejected, () =>
-                einvoicingApi.decideReceived(review, ReceivedDecision.Reject, reason, false, false))} /> : <>
-              {step === "decide" && <p>{tr("inbox-approval-help")}</p>}
-              {step === "decide" && item.has_vat_rounding && <label className="flex items-start gap-2 font-medium">
+                einvoicingApi.decideReceived(review, ReceivedDecision.Reject, reason, false, false, false, null))} /> : <>
+              {!item.correction && <p>{tr("inbox-approval-help")}</p>}
+              {paymentChange && <label className="flex items-start gap-2 font-medium text-warning-text">
+                <input type="checkbox" className="mt-1" checked={paymentAcknowledged === item} disabled={busy}
+                  onChange={event => setPaymentAcknowledged(event.target.checked ? item : undefined)} />
+                {tr("einvoicing-correction-verify-payment")}
+              </label>}
+              {paymentChange && item.active_payment_correction_id && <label className="flex items-start gap-2 font-medium text-warning-text">
+                <input type="checkbox" className="mt-1" checked={replacementAcknowledged === item} disabled={busy}
+                  onChange={event => setReplacementAcknowledged(event.target.checked ? item : undefined)} />
+                {tr("einvoicing-correction-replace", { id: item.active_payment_correction_id })}
+              </label>}
+              {item.has_vat_rounding && <label className="flex items-start gap-2 font-medium">
                 <input type="checkbox" className="mt-1" checked={acknowledged === item} disabled={busy}
                   onChange={event => setAcknowledged(event.target.checked ? item : undefined)} />
                 {tr("inbox-vat-approve")}
               </label>}
-              {step === "decide" && item.has_calculation_warning && <label className="flex items-start gap-2 font-medium">
+              {item.has_calculation_warning && <label className="flex items-start gap-2 font-medium">
                 <input type="checkbox" className="mt-1" checked={calculationAcknowledged === item} disabled={busy}
                   onChange={event => setCalculationAcknowledged(event.target.checked ? item : undefined)} />
                 {tr("inbox-calculation-approve")}
               </label>}
               <div className="flex flex-wrap justify-end gap-2">
                 <Button variant="outline" disabled={busy} onClick={() => {
-                  setAcknowledged(undefined); setCalculationAcknowledged(undefined); setAction("reject");
+                  setAcknowledged(undefined); setCalculationAcknowledged(undefined);
+                  setPaymentAcknowledged(undefined); setReplacementAcknowledged(undefined); setAction("reject");
                 }}>{tr("inbox-reject")}</Button>
-                {step === "refresh"
-                  ? <Button disabled={busy} onClick={() => change("refresh", () => einvoicingApi.refreshReceived(review))}>
-                    <RefreshCw />{tr("inbox-refresh-review")}
-                  </Button>
-                  : <Button disabled={busy || !canApprove(item, detail.invoice, acknowledged, calculationAcknowledged)} onClick={() => {
-                    if (canApprove(item, detail.invoice, acknowledged, calculationAcknowledged)) void change(ReceivedStatus.Approved, () =>
-                      einvoicingApi.decideReceived(review, ReceivedDecision.Approve, "",
-                        item.has_vat_rounding && acknowledged === item, item.has_calculation_warning && calculationAcknowledged === item));
-                  }}>{tr("inbox-approve")}</Button>}
+                <Button disabled={busy || !allowApproval} onClick={() => {
+                  if (allowApproval) void change(item.correction ? ReceivedStatus.CorrectionAccepted : ReceivedStatus.Approved, () =>
+                    einvoicingApi.decideReceived(review, ReceivedDecision.Approve, "",
+                      item.has_vat_rounding && acknowledged === item, item.has_calculation_warning && calculationAcknowledged === item,
+                      paymentChange && paymentAcknowledged === item,
+                      paymentChange && replacementAcknowledged === item ? item.active_payment_correction_id : null));
+                }}>{tr(item.correction ? "einvoicing-correction-accept" : "inbox-approve")}</Button>
               </div>
             </>}
           </section>}
-        {step === "review" && <FeedbackAlert tone="warning">
-          {tr(historicalReview(item.validation) ? "inbox-legacy-accounting" : "inbox-accounting-review")}
-        </FeedbackAlert>}
+        {step === "review" && <FeedbackAlert tone="warning">{tr("inbox-accounting-review")}</FeedbackAlert>}
         {step === "close" && <p className="text-sm">{tr("inbox-close-help")}</p>}
         {withdraw || (step === "close" && canPost) ? <section className="grid gap-3 border-t pt-3 text-sm">
           {action === "withdraw" && withdraw ? <ReasonForm action="withdraw" busy={busy} onCancel={() => setAction(undefined)}
@@ -384,13 +418,13 @@ function ReasonForm({ action, busy, onCancel, onConfirm }: {
 const historyLabels = {
   [ReceivedHistoryKind.Unspecified]: "inbox-blocked",
   [ReceivedHistoryKind.Received]: "inbox-history-received",
-  [ReceivedHistoryKind.Refreshed]: "inbox-history-refreshed",
   [ReceivedHistoryKind.Rechecked]: "inbox-history-rechecked",
   [ReceivedHistoryKind.Approved]: "inbox-approved",
   [ReceivedHistoryKind.Rejected]: "inbox-rejected",
   [ReceivedHistoryKind.Withdrawn]: "inbox-history-withdrawn",
   [ReceivedHistoryKind.Journaled]: "inbox-journaled",
   [ReceivedHistoryKind.ClosedWithoutPosting]: "inbox-closed",
+  [ReceivedHistoryKind.CorrectionAccepted]: "einvoicing-correction-accepted",
 };
 
 function ReviewHistory({ target, item, onStale }: {
@@ -440,6 +474,8 @@ function ReviewHistory({ target, item, onStale }: {
           {event.review_error && <p className="text-warning-text">{translateError(event.review_error)}</p>}
           {event.vat_acknowledged && <p>{tr("inbox-history-vat")}</p>}
           {event.calculation_acknowledged && <p>{tr("inbox-history-calculations")}</p>}
+          {event.payment_change_acknowledged && <p>{tr("einvoicing-correction-verified")}</p>}
+          {event.replaces_payment_correction_id && <p>{tr("einvoicing-correction-replaced", { id: event.replaces_payment_correction_id })}</p>}
           {event.journal_id && <p>{tr("accounting-journal")} #{event.journal_id}</p>}
           <details className="text-xs text-muted-foreground">
             <summary className="cursor-pointer">{tr("inbox-review-evidence")}</summary>

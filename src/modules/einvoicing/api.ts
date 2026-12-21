@@ -1,3 +1,4 @@
+import type { InvoiceCorrection } from "./correction";
 import { invoke } from "@/shared/api/transport";
 import type { OfficialValidation } from "./local_validation/report";
 import type { Severity } from "./validation";
@@ -29,7 +30,7 @@ export const Protocol = { HttpPost: 1, SapiSk: 2 } as const;
 export const protocolCredentials: Record<number, string[]> = { [Protocol.HttpPost]: [], [Protocol.SapiSk]: ["client_id", "client_secret"] };
 export type Channel = {
   profile_name: string; name: string; format: string; mapping: string; endpoint: string; headers: Record<string, string>;
-  protocol: number; credentials: Record<string, string>; participant_id: string; inbound_mapping: string;
+  protocol: number; credentials: Record<string, string>; participant_id: string;
 };
 export { Severity } from "./validation";
 export type Issue = { severity: Severity; path: string; message: string };
@@ -41,6 +42,7 @@ export type InvoiceTarget = {
 };
 export type Check = {
   xml: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean; review_sha256: string;
+  correction: InvoiceCorrection | null;
   official_validation: OfficialValidation | null; issued_official_validation: OfficialValidation | null;
   requires_provider_validation: boolean; provider_findings_omitted: number;
 };
@@ -75,11 +77,11 @@ export const einvoicingApi = {
   einvoicingPutChannel: (channel: Channel) => invoke<Channel>("einvoicing_put_channel", { payload: { channel } }),
   einvoicingDeleteChannel: (profile_name: string, name: string) => invoke<void>("einvoicing_delete_channel", { payload: { profile_name, name } }),
   einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
-  einvoicingSend: (profile_name: string, channel: string, record_id: number, resend: boolean, archive: boolean) =>
-    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, resend, archive } }),
+  einvoicingSend: (profile_name: string, channel: string, record_id: number, resend: boolean, archive: boolean, correction_review_sha256: string) =>
+    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, resend, archive, correction_review_sha256 } }),
   checkRevision: (target: InvoiceTarget) => invoke<Check>("einvoicing_check", { payload: target }),
   sendRevision: (target: InvoiceTarget, archive: boolean) =>
-    invoke<Sent>("einvoicing_send", { payload: { ...target, resend: false, archive } }),
+    invoke<Sent>("einvoicing_send", { payload: { ...target, resend: false, archive, correction_review_sha256: "" } }),
   einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
     invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
   archiveDelivery: (profileName: string, deliveryId: string) =>
@@ -99,16 +101,17 @@ export const einvoicingApi = {
     invoke<ReceivedDetail>("einvoicing_get_received", { target }),
   receivedHistory: (target: ReceivedTarget, beforeRevision = "0") =>
     invoke<ReceivedHistoryPage>("einvoicing_list_received_history", { target, beforeRevision }),
-  refreshReceived: (target: ReceivedReview) =>
-    invoke<ReceivedDocument>("einvoicing_refresh_received", { target }),
+  recheckReceived: (target: ReceivedReview) =>
+    invoke<ReceivedDocument>("einvoicing_recheck_received", { target }),
   withdrawReceived: (target: ReceivedReview, reason: string) =>
     invoke<ReceivedDocument>("einvoicing_withdraw_received_decision", { target, reason }),
   closeReceived: (target: ReceivedReview, reason: string, confirmNoImpact: boolean) =>
     invoke<ReceivedDocument>("einvoicing_close_received_without_posting", { target, reason, confirmNoImpact }),
   decideReceived: (target: ReceivedReview, decision: ReceivedDecision, reason: string,
-    acknowledgeVatRounding: boolean, acknowledgeCalculationWarning: boolean) =>
+    acknowledgeVatRounding: boolean, acknowledgeCalculationWarning: boolean,
+    acknowledgePaymentChange: boolean, replacesPaymentCorrectionId: string | null) =>
     invoke<ReceivedDocument>("einvoicing_decide_received", { target, decision, reason,
-      acknowledgeVatRounding, acknowledgeCalculationWarning }),
+      acknowledgeVatRounding, acknowledgeCalculationWarning, acknowledgePaymentChange, replacesPaymentCorrectionId }),
   previewReceivedJournal: (target: ReceivedReview, journal: ReceivedJournal) =>
     invoke<ReceivedJournalPreview>("einvoicing_preview_received_journal", { target, journal }),
   createReceivedJournal: (target: ReceivedReview, journal: ReceivedJournal,

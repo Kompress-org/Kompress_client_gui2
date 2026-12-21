@@ -298,11 +298,11 @@ pub struct ReceivedReview {
 }
 
 #[tauri::command]
-pub async fn einvoicing_refresh_received(
+pub async fn einvoicing_recheck_received(
     state: State<'_, AppState>,
     target: ReceivedReview,
 ) -> Result<serde_json::Value, String> {
-    let payload = api::RefreshReceivedDocumentRequest {
+    let payload = api::RecheckReceivedDocumentRequest {
         profile_name: target.profile_name,
         channel: target.channel,
         id: positive_id(&target.id)?,
@@ -313,7 +313,7 @@ pub async fn einvoicing_refresh_received(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    inbox_json(service.refresh_received_document(request).await.map_err(command_error)?.into_inner())
+    inbox_json(service.recheck_received_document(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]
@@ -368,13 +368,20 @@ pub async fn einvoicing_decide_received(
     reason: String,
     acknowledge_vat_rounding: bool,
     acknowledge_calculation_warning: bool,
+    acknowledge_payment_change: bool,
+    replaces_payment_correction_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let decision = match api::ReceivedDecision::try_from(decision) {
         Ok(value @ (api::ReceivedDecision::Approve | api::ReceivedDecision::Reject)) => value,
         _ => return Err("Invalid invoice decision".into()),
     };
-    if decision == api::ReceivedDecision::Reject && (acknowledge_vat_rounding || acknowledge_calculation_warning) {
+    if decision == api::ReceivedDecision::Reject
+        && (acknowledge_vat_rounding || acknowledge_calculation_warning || acknowledge_payment_change)
+    {
         return Err("A rejection cannot acknowledge invoice differences".into());
+    }
+    if replaces_payment_correction_id.is_some() && !acknowledge_payment_change {
+        return Err("Confirm the payment changes before replacing the current instructions".into());
     }
     let payload = api::DecideReceivedDocumentRequest {
         profile_name: target.profile_name,
@@ -387,6 +394,8 @@ pub async fn einvoicing_decide_received(
         reason,
         acknowledge_vat_rounding,
         acknowledge_calculation_warning,
+        acknowledge_payment_change,
+        replaces_payment_correction_id: replaces_payment_correction_id.as_deref().map(positive_id).transpose()?,
     };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
@@ -484,17 +493,23 @@ mod tests {
             events: vec![api::ReceivedHistoryEvent {
                 revision: i64::MAX,
                 journal_id: Some(i64::MAX - 1),
+                replaces_payment_correction_id: Some(i64::MAX - 2),
                 ..Default::default()
             }],
             next_before_revision: i64::MAX,
         }).unwrap();
         assert_eq!(response["events"][0]["revision"], i64::MAX.to_string());
         assert_eq!(response["events"][0]["journal_id"], (i64::MAX - 1).to_string());
+        assert_eq!(response["events"][0]["replaces_payment_correction_id"], (i64::MAX - 2).to_string());
         assert_eq!(response["next_before_revision"], i64::MAX.to_string());
         let document = inbox_json(api::ReceivedDocument {
             review_revision: i64::MAX,
+            active_payment_correction_id: Some(i64::MAX),
+            correction_original_id: Some(i64::MAX - 1),
             ..Default::default()
         }).unwrap();
+        assert_eq!(document["active_payment_correction_id"], i64::MAX.to_string());
+        assert_eq!(document["correction_original_id"], (i64::MAX - 1).to_string());
         assert_eq!(document["review_revision"], i64::MAX.to_string());
     }
 
@@ -534,9 +549,10 @@ mod tests {
             "document_revision": {
                 "profile_name": "A", "document_id": i64::MAX.to_string(), "expected_version_number": 12,
             },
-            "resend": false, "archive": false,
+            "resend": false, "archive": false, "correction_review_sha256": "",
         });
         let send = invoice_request::<api::SendDocumentRequest>(wire.clone()).unwrap();
+        assert!(send.correction_review_sha256.is_empty());
         let revision = send.document_revision.unwrap();
         assert_eq!(revision.document_id, i64::MAX);
         assert_eq!(revision.expected_version_number, 12);

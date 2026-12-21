@@ -1,4 +1,5 @@
 import type { Check, InvoiceTarget, Sent } from "../../modules/einvoicing/api.ts";
+import { validCorrection } from "../../modules/einvoicing/correction.ts";
 import { hasFindings, permitsXml } from "../../modules/einvoicing/validation.ts";
 
 export type InvoiceXmlReview = { channel: string; review_sha256: string };
@@ -20,14 +21,18 @@ export function currentInvoiceCheck(target: InvoiceTarget, preview: InvoicePrevi
   return preview.check;
 }
 
-export function invoiceAvailability(check: Check | null, issued: boolean, maySend = true) {
+export function invoiceAvailability(check: Check | null, issued: boolean, maySend = true, confirmed?: Check) {
   const valid = !!check?.xml && (issued || !!check.review_sha256) && permitsXml(check);
-  const canSend = maySend && valid && !!check?.can_send && !check.already_sent;
+  const issuable = !issued && valid;
+  const sendable = maySend && valid && !!check?.can_send && !check.already_sent;
+  const canConfirm = (issuable || sendable) && validCorrection(check.correction);
+  const reviewed = check?.correction === null || (canConfirm && check === confirmed);
   return {
-    canIssue: !issued && valid,
-    canSend,
-    showProviderCheck: canSend && check.requires_provider_validation,
-    localOnly: valid && !issued && !check?.can_send,
+    canConfirm,
+    canIssue: issuable && reviewed,
+    canSend: sendable && reviewed,
+    showProviderCheck: sendable && check.requires_provider_validation,
+    localOnly: issuable && !check.can_send,
   };
 }
 
@@ -51,9 +56,10 @@ export async function issueReviewedInvoice(
   preview: InvoicePreview | null,
   issue: (review: InvoiceXmlReview) => Promise<void>,
   send?: (issued: InvoiceTarget) => Promise<Sent>,
+  confirmed?: Check,
 ): Promise<InvoiceResult> {
   const check = currentInvoiceCheck(target, preview);
-  const { canIssue, canSend } = invoiceAvailability(check, false);
+  const { canIssue, canSend } = invoiceAvailability(check, false, true, confirmed);
   if (!check || !canIssue || (send && !canSend)) return { kind: "stale" };
   await issue({ channel: target.channel, review_sha256: check.review_sha256 });
   if (!send) return { kind: "issued" };

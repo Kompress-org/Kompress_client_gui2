@@ -1,28 +1,30 @@
 import type { Money } from "../../shared/utils/money.ts";
 import type { CurrencyConversionOptions } from "../exchange_rates/currencyConversion.ts";
+import { correctionFieldLabel, paymentChanged, sameCorrection, validCorrection, type ActivePaymentNotice, type InvoiceCorrection } from "./correction.ts";
 import type { OfficialValidation } from "./local_validation/report.ts";
 import { Severity } from "./validation.ts";
 export { Severity } from "./validation.ts";
 
 export const ReceivedStatus = {
-  Unspecified: 0, Pending: 1, Approved: 2, Rejected: 3, Journaled: 4, Blocked: 5, ClosedWithoutPosting: 6,
+  Unspecified: 0, Pending: 1, Approved: 2, Rejected: 3, Journaled: 4, Blocked: 5, ClosedWithoutPosting: 6, CorrectionAccepted: 7,
 } as const;
 export type ReceivedStatus = typeof ReceivedStatus[keyof typeof ReceivedStatus];
 export const ReceivedAccounting = { Unspecified: 0, Journal: 1, NoImpact: 2, NeedsReview: 3 } as const;
 export type ReceivedAccounting = typeof ReceivedAccounting[keyof typeof ReceivedAccounting];
 export const ReceivedHistoryKind = {
-  Unspecified: 0, Received: 1, Refreshed: 2, Rechecked: 3, Approved: 4, Rejected: 5, Withdrawn: 6, Journaled: 7, ClosedWithoutPosting: 8,
+  Unspecified: 0, Received: 1, Rechecked: 2, Approved: 3, Rejected: 4, Withdrawn: 5, Journaled: 6, ClosedWithoutPosting: 7,
+  CorrectionAccepted: 8,
 } as const;
 export type ReceivedHistoryKind = typeof ReceivedHistoryKind[keyof typeof ReceivedHistoryKind];
 export const ReceivedValidation = {
-  Unspecified: 0, V1Passed: 1, V1Blocked: 2, UnsupportedVersion: 3, Damaged: 4,
-  V2Passed: 5, V2Blocked: 6, V2VatRounding: 7,
-  V3Passed: 8, V3Blocked: 9, V3Warnings: 10,
+  Unspecified: 0, Passed: 1, Blocked: 2, Warnings: 3,
+  CorrectionPassed: 4, CorrectionBlocked: 5, CorrectionWarnings: 6,
+  UnsupportedFormat: 7, Damaged: 8,
 } as const;
 export type ReceivedValidation = typeof ReceivedValidation[keyof typeof ReceivedValidation];
 export const ReceivedDecision = { Approve: 1, Reject: 2 } as const;
 export type ReceivedDecision = typeof ReceivedDecision[keyof typeof ReceivedDecision];
-export const ReceivedKind = { Invoice: 1, CreditNote: 2 } as const;
+export const ReceivedKind = { Invoice: 1, CreditNote: 2, Correction: 3 } as const;
 export type ReceivedKind = typeof ReceivedKind[keyof typeof ReceivedKind];
 export const AdjustmentKind = { Allowance: 1, Charge: 2 } as const;
 export type AdjustmentKind = typeof AdjustmentKind[keyof typeof AdjustmentKind];
@@ -51,6 +53,7 @@ export type ReceivedHistoryEvent = {
   revision: string; kind: ReceivedHistoryKind; status: ReceivedStatus; validation: ReceivedValidation;
   actor: string; occurred_at: string; reason: string; snapshot_sha256: string; review_error: string;
   vat_acknowledged: boolean; calculation_acknowledged: boolean; journal_id: string | null;
+  payment_change_acknowledged: boolean; replaces_payment_correction_id: string | null;
 };
 export type ReceivedHistoryPage = { events: ReceivedHistoryEvent[]; next_before_revision: string };
 export type ReceivedVatDifference = {
@@ -62,11 +65,14 @@ export type ReceivedDocument = {
   sender_participant_id: string; receiver_participant_id: string; xml_sha256: string; xml_bytes: number;
   snapshot_sha256: string; validation: ReceivedValidation; review_revision: string; accounting: ReceivedAccounting;
   official_validation: OfficialValidation | null;
+  correction: InvoiceCorrection | null; correction_original_id: string | null; payment_change_acknowledged: boolean;
+  replaces_payment_correction_id: string | null; has_accepted_correction: boolean;
+  active_payment_correction_id: string | null; active_payment_correction: InvoiceCorrection | null;
   has_vat_rounding: boolean; vat_differences: ReceivedVatDifference[];
   vat_acknowledged_by: string; vat_acknowledged_at: string;
   has_calculation_warning: boolean; discrepancies: ReceivedDiscrepancy[];
   calculation_acknowledged_by: string; calculation_acknowledged_at: string;
-  refreshed_by: string; refreshed_at: string;
+  rechecked_by: string; rechecked_at: string;
   archive_id: string | null; received_at: string; settled: boolean; status: ReceivedStatus;
   decided_by: string; decided_at: string; rejection_reason: string; journal_id: string | null;
   journaled_by: string; journaled_at: string; review_error: string;
@@ -149,7 +155,11 @@ function nextRevision(previous: ReceivedDocument, current: ReceivedDocument) {
 export function matchesHistory(item: ReceivedDocument, before: string, page: ReceivedHistoryPage) {
   if (!validRevision(item.review_revision) || (before !== "0" && !validRevision(before)) || !page.events.length) return false;
   const first = page.events[0];
-  if (before === "0" && (first.status !== item.status || (item.snapshot_sha256 && first.snapshot_sha256 !== item.snapshot_sha256))) return false;
+  if (before === "0" && (first.status !== item.status || (item.snapshot_sha256
+    && (first.snapshot_sha256 !== item.snapshot_sha256 || first.validation !== item.validation)))) return false;
+  if (before === "0" && item.status === ReceivedStatus.CorrectionAccepted && item.snapshot_sha256
+    && (first.kind !== ReceivedHistoryKind.CorrectionAccepted || first.payment_change_acknowledged !== item.payment_change_acknowledged
+      || first.replaces_payment_correction_id !== item.replaces_payment_correction_id)) return false;
   let expected = before === "0" ? BigInt(item.review_revision) : BigInt(before) - 1n;
   for (const event of page.events) {
     if (expected < 1n || event.revision !== expected.toString()) return false;
@@ -213,23 +223,60 @@ function validVatReview(item: ReceivedDocument, invoice: ReceivedInvoice) {
   return next === rows.length;
 }
 
-export function historicalReview(validation: ReceivedValidation) {
-  return validation === ReceivedValidation.V1Passed || validation === ReceivedValidation.V2Passed
-    || validation === ReceivedValidation.V2VatRounding;
+export function isCorrectionReview(validation: ReceivedValidation) {
+  return validation === ReceivedValidation.CorrectionPassed || validation === ReceivedValidation.CorrectionWarnings
+    || validation === ReceivedValidation.CorrectionBlocked;
+}
+
+function validPaymentContext(item: ReceivedDocument) {
+  const { active_payment_correction: active, active_payment_correction_id: id, correction } = item;
+  if (id === null) return active === null && !item.payment_change_acknowledged;
+  if (!validRevision(id) || !validCorrection(active) || !active.changes.every(row => row.payment_sensitive)) return false;
+  if (!correction) return item.has_accepted_correction && id !== item.id && active.original_xml_sha256 === item.xml_sha256;
+  if (id === item.correction_original_id || id === item.replaces_payment_correction_id
+    || active.original_xml_sha256 !== correction.original_xml_sha256 || active.original_number !== correction.original_number
+    || active.original_issue_date !== correction.original_issue_date) return false;
+  return id !== item.id || (item.payment_change_acknowledged
+    && sameCorrection({ ...correction, changes: correction.changes.filter(row => row.payment_sensitive) }, active));
+}
+
+function validCorrectionReview(item: ReceivedDocument) {
+  const { correction, correction_original_id: originalId, status, replaces_payment_correction_id: prior } = item;
+  const accepted = status === ReceivedStatus.CorrectionAccepted;
+  if (!validPaymentContext(item)) return false;
+  if (prior !== null && (!item.payment_change_acknowledged || !validRevision(prior) || prior === item.id || prior === originalId)) return false;
+  if (!isCorrectionReview(item.validation)) {
+    return !accepted && correction === null && originalId === null && !item.payment_change_acknowledged;
+  }
+  if (item.journal_id || (!accepted && status !== ReceivedStatus.Pending && status !== ReceivedStatus.Rejected
+    && status !== ReceivedStatus.Blocked)) return false;
+  if (correction === null) {
+    return item.validation === ReceivedValidation.CorrectionBlocked && status === ReceivedStatus.Blocked && !!item.review_error
+      && originalId === null && !item.payment_change_acknowledged;
+  }
+  return validCorrection(correction) && originalId !== null && validRevision(originalId)
+    && originalId !== item.id && correction.original_xml_sha256 !== item.xml_sha256
+    && item.payment_change_acknowledged === (accepted && paymentChanged(correction));
 }
 
 export function validReview(item: ReceivedDocument, invoice: ReceivedInvoice) {
   const rows = item.discrepancies;
-  if (!Array.isArray(rows) || !validVatReview(item, invoice)) return false;
-  if (historicalReview(item.validation)) {
-    return !rows.length && item.has_calculation_warning === false
-      && item.has_vat_rounding === (item.validation === ReceivedValidation.V2VatRounding);
-  }
-  const errors = rows.some(row => row.severity === Severity.Error);
+  if (item.status === ReceivedStatus.Unspecified || !Object.values(ReceivedStatus).includes(item.status)
+    || !Array.isArray(rows) || !validVatReview(item, invoice)) return false;
+  const correction = isCorrectionReview(item.validation);
+  if (!validCorrectionReview(item) || !Object.values(ReceivedKind).includes(invoice.kind)
+    || correction !== (invoice.kind === ReceivedKind.Correction)) return false;
+  if (item.correction && (invoice.prior_invoice_numbers.length !== 1
+    || invoice.prior_invoice_numbers[0] !== item.correction.original_number
+    || invoice.number === item.correction.original_number || invoice.issue_date < item.correction.original_issue_date)) return false;
+  const errors = (correction && !item.correction) || rows.some(row => row.severity === Severity.Error);
   if (item.has_calculation_warning !== rows.some(row => row.severity === Severity.Warning)) return false;
   const warned = item.has_calculation_warning || item.has_vat_rounding;
-  if (item.validation !== (errors ? ReceivedValidation.V3Blocked : warned ? ReceivedValidation.V3Warnings : ReceivedValidation.V3Passed)
-    || errors !== (item.status === ReceivedStatus.Blocked)) return false;
+  const [passed, warnings, blocked] = correction
+    ? [ReceivedValidation.CorrectionPassed, ReceivedValidation.CorrectionWarnings, ReceivedValidation.CorrectionBlocked]
+    : [ReceivedValidation.Passed, ReceivedValidation.Warnings, ReceivedValidation.Blocked];
+  if (item.validation !== (errors ? blocked : warned ? warnings : passed)
+    || errors !== (item.status === ReceivedStatus.Blocked) || errors !== !!item.review_error) return false;
   const amount = (value: Money | null) => !!value && value.currency === invoice.currency && /^-?\d+(?:\.\d+)?$/.test(value.amount);
   const adjustments = (values: ReceivedAdjustment[]) => Array.isArray(values) && values.every(value =>
     (value.kind === AdjustmentKind.Allowance || value.kind === AdjustmentKind.Charge)
@@ -270,24 +317,27 @@ export function validReview(item: ReceivedDocument, invoice: ReceivedInvoice) {
 export function sameReview(expected: ReceivedDocument, actual: ReceivedDocument | null): actual is ReceivedDocument {
   return sameOriginal(expected, actual) && !!expected.snapshot_sha256 && expected.snapshot_sha256 === actual.snapshot_sha256
     && expected.validation === actual.validation && expected.has_vat_rounding === actual.has_vat_rounding
+    && expected.correction_original_id === actual.correction_original_id && sameCorrection(expected.correction, actual.correction)
     && sameVatDifferences(expected.vat_differences, actual.vat_differences)
     && expected.has_calculation_warning === actual.has_calculation_warning
     && sameDiscrepancies(expected.discrepancies, actual.discrepancies);
 }
 
-export function refreshedReview(previous: ReceivedDocument, current: ReceivedDocument) {
-  const legacy = previous.status === ReceivedStatus.Pending && historicalReview(previous.validation);
-  return sameOriginal(previous, current) && nextRevision(previous, current)
-    && (legacy ? previous.snapshot_sha256 !== current.snapshot_sha256 : blockedReview(previous))
-    && !!previous.snapshot_sha256 && !!current.snapshot_sha256
-    && !!current.refreshed_by && !!current.refreshed_at && current.settled && !current.journal_id && !current.decided_at
-    && ((current.status === ReceivedStatus.Pending
-      && (current.validation === ReceivedValidation.V3Passed || current.validation === ReceivedValidation.V3Warnings))
-      || (current.status === ReceivedStatus.Blocked && current.validation === ReceivedValidation.V3Blocked));
+export function recheckedReview(previous: ReceivedDocument, current: ReceivedDocument) {
+  return blockedReview(previous) && editableReview(previous) && editableReview(current)
+    && sameOriginal(previous, current) && nextRevision(previous, current)
+    && !!current.rechecked_by && !!current.rechecked_at && !current.decided_by && !current.decided_at
+    && validCorrectionReview(current)
+    && (blockedReview(current) || (current.status === ReceivedStatus.Pending && !current.review_error
+      && (current.validation === ReceivedValidation.Passed || current.validation === ReceivedValidation.Warnings
+        || current.validation === ReceivedValidation.CorrectionPassed || current.validation === ReceivedValidation.CorrectionWarnings)));
 }
 
 export function changedReview(previous: ReceivedDocument, current: ReceivedDocument, status: ReceivedStatus) {
   return sameReview(previous, current) && nextRevision(previous, current) && current.settled && current.status === status
+    && validCorrectionReview(current)
+    && (status !== ReceivedStatus.CorrectionAccepted || !paymentChanged(previous.correction)
+      || current.replaces_payment_correction_id === previous.active_payment_correction_id)
     && (status === ReceivedStatus.Journaled ? !!current.journal_id : !current.journal_id);
 }
 
@@ -300,8 +350,8 @@ export function matchesSelection(selected: ReceivedDocument, detail: ReceivedDoc
 }
 
 function blockedReview(item: ReceivedDocument) {
-  return item.status === ReceivedStatus.Blocked && (item.validation === ReceivedValidation.V1Blocked
-    || item.validation === ReceivedValidation.V2Blocked || item.validation === ReceivedValidation.V3Blocked);
+  return item.status === ReceivedStatus.Blocked && !!item.review_error && (item.validation === ReceivedValidation.Blocked
+    || item.validation === ReceivedValidation.CorrectionBlocked);
 }
 
 function editableReview(item: ReceivedDocument) {
@@ -310,12 +360,13 @@ function editableReview(item: ReceivedDocument) {
 
 export function canRecheck(item: ReceivedDocument, invoice: ReceivedInvoice | null) {
   return editableReview(item) && blockedReview(item) && !item.decided_by && !item.decided_at
-    && (invoice ? validReview(item, invoice) : !item.has_vat_rounding && !item.has_calculation_warning
-      && item.discrepancies.length === 0 && item.vat_differences.length === 0);
+    && (invoice ? validReview(item, invoice) : !item.correction && validCorrectionReview(item)
+      && !item.has_vat_rounding && !item.has_calculation_warning && item.discrepancies.length === 0 && item.vat_differences.length === 0);
 }
 
 export function canWithdraw(item: ReceivedDocument, invoice: ReceivedInvoice | null) {
-  return editableReview(item) && (item.status === ReceivedStatus.Approved || item.status === ReceivedStatus.Rejected)
+  return editableReview(item) && !item.has_accepted_correction
+    && (item.status === ReceivedStatus.Approved || item.status === ReceivedStatus.Rejected)
     && !!item.decided_by && !!item.decided_at && !!invoice && validReview(item, invoice);
 }
 
@@ -325,15 +376,17 @@ export function validReviewReason(reason: string) {
 }
 
 export function canApprove(item: ReceivedDocument, invoice: ReceivedInvoice | null,
-  vatAcknowledged?: ReceivedDocument, calculationsAcknowledged?: ReceivedDocument) {
+  vatAcknowledged?: ReceivedDocument, calculationsAcknowledged?: ReceivedDocument,
+  paymentAcknowledged?: ReceivedDocument, replacementAcknowledged?: ReceivedDocument) {
   return nextStep(item, invoice) === "decide" && (!item.has_vat_rounding || item === vatAcknowledged)
-    && (!item.has_calculation_warning || item === calculationsAcknowledged);
+    && (!item.has_calculation_warning || item === calculationsAcknowledged)
+    && (!paymentChanged(item.correction) || (item === paymentAcknowledged
+      && (!item.active_payment_correction_id || item === replacementAcknowledged)));
 }
 
-export function nextStep(item: ReceivedDocument, invoice: ReceivedInvoice | null): "refresh" | "decide" | "journal" | "close" | "review" | null {
-  if (!editableReview(item) || !invoice || item.review_error) return null;
-  if (!validReview(item, invoice)) return null;
-  if (item.status === ReceivedStatus.Pending) return historicalReview(item.validation) ? "refresh" : "decide";
+export function nextStep(item: ReceivedDocument, invoice: ReceivedInvoice | null): "decide" | "journal" | "close" | "review" | null {
+  if (!editableReview(item) || !invoice || !validReview(item, invoice)) return null;
+  if (item.status === ReceivedStatus.Pending) return "decide";
   if (item.has_vat_rounding && (!item.vat_acknowledged_by || !item.vat_acknowledged_at)) return null;
   if (item.has_calculation_warning && (!item.calculation_acknowledged_by || !item.calculation_acknowledged_at)) return null;
   if (item.status !== ReceivedStatus.Approved) return null;
@@ -396,9 +449,11 @@ function address(value: ReceivedAddress | null) {
     value.subdivision, value.country].filter(Boolean).join(", ");
 }
 
-export function invoiceFields(invoice: ReceivedInvoice, date: (value: string) => string, t: (key: string) => string = key => key) {
+export function invoiceFields(invoice: ReceivedInvoice, date: (value: string) => string,
+  t: (key: string) => string = key => key, correction: InvoiceCorrection | null = null, activePayment: ActivePaymentNotice | null = null) {
+  const isCorrection = invoice.kind === ReceivedKind.Correction;
   const fields = [
-    [invoice.kind === ReceivedKind.CreditNote ? "inbox-credit-note" : "inbox-invoice", invoice.number],
+    [isCorrection ? "einvoicing-correction-title" : invoice.kind === ReceivedKind.CreditNote ? "inbox-credit-note" : "inbox-invoice", invoice.number],
     ["qr-scan-field-issue-date", date(invoice.issue_date)], ["qr-scan-field-due-date", date(invoice.due_date)],
     ["inbox-supplier", invoice.supplier], ["inbox-supplier-id", invoice.supplier_id],
     ...invoice.supplier_vat_ids.map(id => ["inbox-supplier-vat", id]),
@@ -414,9 +469,11 @@ export function invoiceFields(invoice: ReceivedInvoice, date: (value: string) =>
     ["inbox-buyer-reference", invoice.buyer_reference], ["inbox-order", invoice.order_reference],
     ...invoice.prior_invoice_numbers.map(number => ["inbox-prior", number]),
   ].filter(([, value]) => value);
+  const payableLabel = correction ? "einvoicing-correction-payable" : "einvoicing-correction-declared";
   const totals = (["allowances", "charges", "net", "tax", "gross", "prepaid", "rounding", "payable"] as const)
-    .filter(key => invoice[key]).map(key => [`inbox-${key}`, displayMoney(invoice[key])]);
-  const priced = invoice.lines.some(line => line.unit_price);
+    .filter(key => invoice[key]).map(key => [
+      isCorrection && key === "payable" ? payableLabel : `inbox-${key}`, displayMoney(invoice[key]),
+    ]);
   const adjustmentLabels = ["inbox-adjustment", "inbox-adjustment-reason", "inbox-adjustment-base",
     "inbox-percentage", "inbox-category", "inbox-rate", "accounting-amount"];
   const optional = (value: Money | null) => value ? displayMoney(value) : "";
@@ -429,9 +486,9 @@ export function invoiceFields(invoice: ReceivedInvoice, date: (value: string) =>
     { title: "inbox-payments", labels: ["inbox-payment-code", "inbox-account-name", "inbox-payment-account", "inbox-payment-reference"],
       rows: invoice.payments.map(payment => [payment.code, payment.account_name, payment.account_id, payment.reference]) },
     { title: "inbox-lines", highlightLines: true, labels: ["inbox-line", "td-col-description", "inventory-quantity",
-      ...(priced ? ["inbox-unit-price", "inbox-price-base", "inbox-category"] : []), "inbox-rate", "inbox-net"],
+      "inbox-unit-price", "inbox-price-base", "inbox-category", "inbox-rate", "inbox-net"],
       rows: invoice.lines.map(line => [line.id, line.description, `${line.quantity} ${line.unit}`,
-        ...(priced ? [displayMoney(line.unit_price), `${line.base_quantity} ${line.unit}`, line.vat_category] : []),
+        displayMoney(line.unit_price), `${line.base_quantity} ${line.unit}`, line.vat_category,
         line.vat_rate, displayMoney(line.net)]) },
     { title: "inbox-price-discounts", labels: ["inbox-line", "inbox-price-before", "inbox-price-discount", "inbox-unit-price"],
       rows: invoice.lines.filter(line => line.price_discount || line.gross_price).map(line => [
@@ -443,7 +500,7 @@ export function invoiceFields(invoice: ReceivedInvoice, date: (value: string) =>
     { title: "inbox-vat", labels: ["inbox-category", "inbox-rate", "inbox-taxable", "inbox-tax"],
       rows: invoice.vat_breakdown.map(vat => [vat.category, vat.rate, displayMoney(vat.taxable), displayMoney(vat.tax)]) },
   ].filter(table => table.rows.length);
-  return { fields, totals, tables };
+  return { fields, totals, tables, isCorrection, correction, activePayment, originalDate: correction ? date(correction.original_issue_date) : "" };
 }
 
 // Each supplier value occupies a marked block in the plain text PDF. Only trusted labels start at column one.
@@ -464,6 +521,30 @@ export function invoicePdfText(view: ReturnType<typeof invoiceFields>, digest: s
       width += size;
     }
     lines.push(line);
+  }
+  if (view.activePayment) {
+    field(t("einvoicing-correction-active"), "#" + view.activePayment.id);
+    field(t("einvoicing-correction-receipt"), t(view.activePayment.message));
+    lines.push("");
+  }
+  if (view.isCorrection) {
+    const correction = view.correction;
+    field(t("einvoicing-correction-title"), t(correction ? "einvoicing-correction-effect" : "einvoicing-correction-incomplete"));
+    if (correction) {
+      field(t("inbox-prior"), correction.original_number);
+      field(t("qr-scan-field-issue-date"), view.originalDate);
+      field("XML SHA-256", correction.original_xml_sha256);
+      if (paymentChanged(correction)) field(t("einvoicing-correction-payment"), t("einvoicing-correction-payment-warning"));
+      for (const change of correction.changes) {
+        lines.push("");
+        const label = correctionFieldLabel(change.path);
+        if (label) lines.push(t(label));
+        field(t(change.payment_sensitive ? "einvoicing-correction-payment" : "einvoicing-correction-field"), change.path);
+        field(t("einvoicing-correction-before"), change.before || t("einvoicing-correction-empty"));
+        field(t("einvoicing-correction-after"), change.after || t("einvoicing-correction-empty"));
+      }
+    }
+    lines.push("");
   }
   for (const row of discrepancies) {
     const comparison = calculationComparison(row);

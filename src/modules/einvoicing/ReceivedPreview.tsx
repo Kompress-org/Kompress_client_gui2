@@ -9,6 +9,7 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
+import type { ActivePaymentNotice, InvoiceCorrection } from "./correction";
 import { Severity, invoiceFields, invoicePdfText, type ReceivedDiscrepancy, type ReceivedInvoice, type ReceivedVatDifference } from "./receivedInvoice";
 
 function Download({ id, data }: { id: string; data: string | Uint8Array }) {
@@ -63,11 +64,11 @@ function PdfPreview({ id, text }: { id: string; text: string }) {
   </div>;
 }
 
-export function ReceivedPreview({ id, xml, digest, invoice, differences, discrepancies }: {
+export function ReceivedPreview({ id, xml, digest, invoice, correction, activePayment, differences, discrepancies }: {
   id: string; xml: string; digest: string; invoice: ReceivedInvoice | null; differences: ReceivedVatDifference[];
-  discrepancies: ReceivedDiscrepancy[];
+  discrepancies: ReceivedDiscrepancy[]; correction: InvoiceCorrection | null; activePayment: ActivePaymentNotice | null;
 }) {
-  const view = invoice && invoiceFields(invoice, formatTemporal, tr);
+  const view = invoice && invoiceFields(invoice, formatTemporal, tr, correction, activePayment);
   const affected = new Map<string, Severity>();
   for (const row of discrepancies) {
     if (row.line_id && affected.get(row.line_id) !== Severity.Error) affected.set(row.line_id, row.severity);

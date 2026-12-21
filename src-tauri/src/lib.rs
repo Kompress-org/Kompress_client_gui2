@@ -432,7 +432,7 @@ pub fn run() {
             commands::einvoicing::einvoicing_list_received,
             commands::einvoicing::einvoicing_get_received,
             commands::einvoicing::einvoicing_list_received_history,
-            commands::einvoicing::einvoicing_refresh_received,
+            commands::einvoicing::einvoicing_recheck_received,
             commands::einvoicing::einvoicing_decide_received,
             commands::einvoicing::einvoicing_withdraw_received_decision,
             commands::einvoicing::einvoicing_close_received_without_posting,

@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { invoiceAvailability, invoiceDeliveryDetails, invoiceTarget, issueReviewedInvoice } from "./invoiceXml.ts";
+import { standaloneReviewToken } from "../../modules/einvoicing/correction.ts";
 import { OfficialLayer } from "../../modules/einvoicing/local_validation/report.ts";
 import { Severity } from "../../modules/einvoicing/validation.ts";
 
 const target = invoiceTarget("A", "9007199254740993", 7, "Peppol");
 const check = { xml: "<Invoice/>", issues: [], due_date: "", can_send: true, already_sent: false, review_sha256: "ab".repeat(32),
-  official_validation: null, issued_official_validation: null, requires_provider_validation: true, provider_findings_omitted: 0 };
+  official_validation: null, issued_official_validation: null, requires_provider_validation: true, provider_findings_omitted: 0,
+  correction: null };
 const preview = { target, check };
 
 test("provider validation hint follows the checked channel for sendable drafts and issued XML", () => {
@@ -86,11 +88,12 @@ test("missing validation, failed checks and possible duplicate delivery block is
 
 test("valid XML can be issued for download while sending is unavailable", () => {
   const unavailable = { ...check, can_send: false };
-  assert.deepEqual(invoiceAvailability(unavailable, false), { canIssue: true, canSend: false, showProviderCheck: false, localOnly: true });
+  assert.deepEqual(invoiceAvailability(unavailable, false),
+    { canConfirm: false, canIssue: true, canSend: false, showProviderCheck: false, localOnly: true });
   assert.deepEqual(invoiceAvailability({ ...unavailable, review_sha256: "" }, false),
-    { canIssue: false, canSend: false, showProviderCheck: false, localOnly: false });
+    { canConfirm: false, canIssue: false, canSend: false, showProviderCheck: false, localOnly: false });
   assert.deepEqual(invoiceAvailability({ ...check, review_sha256: "" }, true),
-    { canIssue: false, canSend: true, showProviderCheck: true, localOnly: false });
+    { canConfirm: false, canIssue: false, canSend: true, showProviderCheck: true, localOnly: false });
   assert.equal(invoiceAvailability({ ...check, already_sent: true }, true).canSend, false);
 });
 
@@ -122,4 +125,48 @@ test("issuing without a send stays local and a failed send never repeats issuanc
   const failed = await issueReviewedInvoice(target, preview, issue, async () => { throw cause; });
   assert.deepEqual(failed, { kind: "send_error", cause });
   assert.equal(issues, 2);
+});
+
+test("384 send and issuance require confirmation of the current comparison", async () => {
+  const correction = {
+    original_number: "INV-13", original_issue_date: "2026-01-02", original_xml_sha256: "d".repeat(64),
+    changes: [{ path: "PaymentMeans/PaymentID", before: "364", after: "365", payment_sensitive: true }],
+  };
+  const current = { ...check, correction };
+  const reviewed = { target, check: current };
+  assert.equal(standaloneReviewToken({ ...check, review_sha256: "" }), "");
+  assert.equal(standaloneReviewToken(current), null);
+  assert.equal(standaloneReviewToken(current, { ...current }), null);
+  assert.equal(standaloneReviewToken(current, current), check.review_sha256);
+  const missing = { ...current, review_sha256: "" };
+  assert.equal(standaloneReviewToken(missing, missing), null);
+  const empty = { ...current, correction: { ...correction, changes: [] } };
+  assert.equal(standaloneReviewToken(empty, empty), null);
+  assert.equal(invoiceAvailability(empty, false, true, empty).canIssue, false);
+  const blocked = { ...current, issues: [{ severity: Severity.Error, path: "/Invoice", message: "Invalid data" }] };
+  for (const draft of [empty, missing, blocked, { ...current, xml: "" }]) {
+    assert.equal(invoiceAvailability(draft, false).canConfirm, false);
+  }
+  const local = { ...current, can_send: false,
+    issues: [{ severity: Severity.Warning, path: "Channel", message: "Provider required" }] };
+  assert.equal(invoiceAvailability(local, false, false).canConfirm, true);
+  assert.equal(invoiceAvailability(local, false, false, local).canIssue, true);
+  assert.equal(invoiceAvailability(local, true).canConfirm, false);
+  assert.equal(invoiceAvailability(blocked, true).canConfirm, false);
+  assert.equal(invoiceAvailability({ ...current, already_sent: true }, true).canConfirm, false);
+  assert.equal(invoiceAvailability(missing, true, false).canConfirm, false);
+  assert.equal(invoiceAvailability(missing, true).canConfirm, true);
+  assert.equal(invoiceAvailability(current, false).canConfirm, true);
+  assert.equal(invoiceAvailability(current, false, true, current).canConfirm, true);
+  assert.equal(invoiceAvailability(current, false).canIssue, false);
+  assert.equal(invoiceAvailability(current, false).showProviderCheck, true);
+  assert.equal(invoiceAvailability(current, false, false, current).canSend, false);
+  assert.equal(invoiceAvailability(current, false, true, current).canSend, true);
+  assert.equal(invoiceAvailability(missing, true).canSend, false);
+  assert.equal(invoiceAvailability(missing, true, true, missing).canSend, true);
+  assert.equal((await issueReviewedInvoice(target, reviewed, async () => assert.fail())).kind, "stale");
+  const result = await issueReviewedInvoice(target, reviewed, async review => {
+    assert.equal(review.review_sha256, check.review_sha256);
+  }, undefined, current);
+  assert.equal(result.kind, "issued");
 });
