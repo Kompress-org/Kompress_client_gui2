@@ -102,10 +102,16 @@ export function discovering(channel: Channel) {
   return channel.protocol === Protocol.Ipostar && channel.disabled && !channel.participant_id.trim();
 }
 
+/** Match the server's eq_ignore_ascii_case without changing the saved route spelling. */
+export function sameParticipant(a: string, b: string) {
+  const lower = (id: string) => id.replace(/[A-Z]/g, letter => letter.toLowerCase());
+  return lower(a) === lower(b);
+}
+
 export function canReuseSecrets(saved: Channel, draft: Channel, discoveredId?: string) {
   return saved.profile_name === draft.profile_name && saved.name === draft.name && saved.protocol === draft.protocol
-    && saved.endpoint === draft.endpoint && (draft.protocol !== Protocol.Ipostar || saved.participant_id === draft.participant_id
-      || (discovering(saved) && draft.participant_id === discoveredId));
+    && saved.endpoint === draft.endpoint && (draft.protocol !== Protocol.Ipostar || sameParticipant(saved.participant_id, draft.participant_id)
+      || (discovering(saved) && !!discoveredId && sameParticipant(draft.participant_id, discoveredId)));
 }
 
 export function selectProvider(draft: Channel, provider?: Provider): Channel {
