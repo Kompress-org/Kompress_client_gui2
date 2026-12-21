@@ -63,9 +63,17 @@ export async function loadInvoice(profile: string, mapping: Mapping, id: string,
 export type Prepared = Invoice & { vat: Row[] };
 
 export async function prepareDraft(input: Invoice): Promise<Prepared> {
-  const { header, seller, buyer, lines, adjustments, vat, totals } = calculate(input);
+  const { header, seller, buyer, lines, adjustments, payments, references, vat, totals, euroVat } = calculate(input);
   const currency = header["Currency code"];
   const values = [...Object.values(totals), ...lines.map(l => l.cents), ...vat.flatMap(v => [v.base, v.cents])];
+  if (euroVat !== undefined) {
+    const euros = await invoke<Record<string, Money>>("einvoicing_draft_amounts", {
+      currency: "EUR", hundredths: [String(euroVat)],
+    });
+    const money = euros[String(euroVat)];
+    if (money?.currency !== "EUR") throw new InvoiceProblem("erp-currency", "BT-111");
+    header["VAT total in EUR"] = money.amount;
+  }
   const amounts = await invoke<Record<string, Money>>("einvoicing_draft_amounts", {
     currency, hundredths: [...new Set(values.map(String))],
   });
@@ -75,7 +83,7 @@ export async function prepareDraft(input: Invoice): Promise<Prepared> {
     return money.amount;
   };
   return {
-    seller, buyer, adjustments,
+    seller, buyer, adjustments, payments, references,
     header: { ...header, ...Object.fromEntries(Object.entries(totals).map(([field, value]) => [field, text(value)])) },
     lines: lines.map(({ row, cents }) => ({ ...row, "Line amount": text(cents) })),
     vat: vat.map(v => ({ "VAT category": v.category, "VAT rate": v.rate, "Taxable amount": text(v.base), "Tax amount": text(v.cents) })),

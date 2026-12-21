@@ -27,7 +27,8 @@ pub fn einvoicing_draft_amounts(
     hundredths
         .into_iter()
         .map(|digits| {
-            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            let magnitude = digits.strip_prefix('-').unwrap_or(&digits);
+            if magnitude.is_empty() || !magnitude.bytes().all(|b| b.is_ascii_digit()) {
                 return Err("Invalid invoice amount".into());
             }
             let mut amount = parse_decimal_exact(&digits)?;
@@ -47,6 +48,8 @@ pub struct InvoiceDraft {
     buyer: Row,
     header: Row,
     lines: Vec<Row>,
+    references: Vec<Row>,
+    payments: Vec<Row>,
     adjustments: Vec<Row>,
     vat: Vec<Row>,
 }
@@ -170,6 +173,8 @@ pub async fn einvoicing_create_draft(
         .await?;
         for (table, mut rows) in [
             ("einvoice_lines", draft.lines),
+            ("einvoice_references", draft.references),
+            ("einvoice_payments", draft.payments),
             ("einvoice_adjustments", draft.adjustments),
             ("einvoice_vat", draft.vat),
         ] {
@@ -214,10 +219,12 @@ mod tests {
     #[test]
     fn exact_invoice_hundredths_keep_their_currency() {
         let values =
-            einvoicing_draft_amounts("EUR".into(), vec!["2460".into(), "1".into()]).unwrap();
+            einvoicing_draft_amounts("EUR".into(), vec!["2460".into(), "1".into(), "-1".into()]).unwrap();
         assert_eq!(values["2460"].amount, "24.60");
         assert_eq!(values["1"].amount, "0.01");
         assert_eq!(values["1"].currency, "EUR");
+        assert_eq!(values["-1"].amount, "-0.01");
+        assert!(einvoicing_draft_amounts("EUR".into(), vec!["-".into()]).is_err());
         assert!(einvoicing_draft_amounts("EUR".into(), vec!["1.2".into()]).is_err());
     }
 }

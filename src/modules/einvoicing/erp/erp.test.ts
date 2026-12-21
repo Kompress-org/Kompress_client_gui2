@@ -4,13 +4,20 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { blankMapping, calculate, orderMapping, parseMapping, populate, type Columns, type Invoice, type Source } from "./draft.ts";
 import { erpBlueprint, invoiceTable } from "./setup.ts";
+import { fieldSpec, groupCaption, pathFor, paths, slovak } from "./standard/invoice.ts";
+import { syntax } from "./standard/peppol.ts";
+import { slovakRows } from "./standard/slovak.ts";
 
-const seller = { Name: "A", Country: "SK", "Electronic address": "1234567890", "Electronic address scheme": "0245" };
+const seller = {
+  Name: "A", Country: "SK", "Tax ID": "1234567890", "VAT ID": "SK1234567890",
+  Street: "Hlavná 1", City: "Košice", "Postal code": "04001",
+};
 const line = { Item: "Stolička", Quantity: "2", Unit: "H87", "Unit price": "10", "VAT category": "S", "VAT rate": "23.00" };
 function example(): Invoice {
   return {
-    seller, buyer: { ...seller, Name: "B" }, adjustments: [], lines: [{ ...line }],
-    header: { Number: "VF1", "Payment means": "10", "Buyer reference": "ABC", "Issue date": "2026-12-01", "Due date": "2026-12-15", "Currency code": "EUR" },
+    seller: { ...seller }, buyer: { ...seller, Name: "B", "Tax ID": "9876543210", "VAT ID": "" },
+    references: [], payments: [], adjustments: [], lines: [{ ...line }],
+    header: { Number: "VF1", "Buyer reference": "ABC", "Issue date": "2026-12-01", "Due date": "2026-12-15", "Currency code": "EUR" },
   };
 }
 
@@ -18,6 +25,8 @@ test("the preset chairs example yields the expected totals and leaves the order 
   const draft = example();
   const result = calculate(draft);
   assert.equal(result.totals["Payable amount"], 2460n);
+  assert.deepEqual(result.payments, []);
+  assert.equal(result.header["Type code"], "380");
   assert.equal(result.totals["Line total"], 2000n);
   assert.deepEqual(result.vat, [{ category: "S", rate: "23", base: 2000n, cents: 460n }]);
   assert.equal(draft.lines[0]["Line amount"], undefined);
@@ -31,6 +40,8 @@ test("multiply before rounding, group VAT by rate, and apply discounts and charg
     { Charge: "true", Reason: "Delivery", Amount: "2", "VAT category": "S", "VAT rate": "5.0" });
   const result = calculate(draft);
   assert.equal(result.lines[1].cents, 101n);
+  assert.equal(result.totals.Allowances, 101n);
+  assert.equal(result.totals.Charges, 200n);
   assert.deepEqual(result.vat.map(v => v.base), [2000n, 2200n, 2000n]);
   assert.equal(result.totals["Payable amount"], 6770n);
 });
@@ -40,6 +51,7 @@ test("reject missing references, invalid amounts and discounts exceeding their V
   draft.header["Buyer reference"] = "";
   assert.throws(() => calculate(draft), /erp-reference/);
   draft.header["Order reference"] = "PO23";
+  assert.equal(calculate(draft).header["Order reference"], "PO23");
   for (const price of ["", "1e2", "-2", "1,23"]) {
     assert.throws(() => calculate({ ...draft, lines: [{ ...line, "Unit price": price }] }));
   }
@@ -54,6 +66,7 @@ test("copy saved linked values, dotted aliases, code translations and exact reco
   mapping.owner = "C.Zakazky";
   mapping.header.Number = { kind: "column", column: "C.Faktury" };
   mapping.buyer.Name = { kind: "column", link: "Odberatel", column: "Firma" };
+  mapping.payments["Payment means"] = { kind: "constant", value: "10" };
   mapping.lines.Unit = { kind: "column", column: "MJ", translations: [["ks", "H87"]] };
   mapping.lines["Unit price"] = { kind: "column", column: "JPC" };
   const id = "9223372036854775807";
@@ -65,6 +78,8 @@ test("copy saved linked values, dotted aliases, code translations and exact reco
   const read = () => populate(parseMapping(JSON.stringify(mapping)), order, [child], columns, columns);
   const draft = read();
   assert.equal(draft.header.Number, "VF2");
+  assert.equal(draft.payments[0]["Payment means"], "10");
+  assert.deepEqual(draft.references, []);
   assert.equal(draft.buyer.Name, "ABC");
   assert.equal(draft.lines[0].Unit, "H87");
   assert.equal(draft.header["Source record"], id);
@@ -85,8 +100,115 @@ test("order defaults use the actual buyer name and never infer supply or issue d
   assert.equal(mapping.header["Issue date"], undefined);
   assert.equal(mapping.header["Delivery date"], undefined);
   const draft = example();
-  draft.header["Payment means"] = "30";
+  assert.deepEqual(mapping.buyer["Tax ID"], { kind: "column", link: "Odberatel", column: "DIC" });
+  assert.equal(mapping.buyer["Electronic address"], undefined);
+  draft.payments.push({ "Payment means": "30" });
   assert.throws(() => calculate(draft), /erp-missing/);
+});
+
+test("the Slovak workbook is distinct from the UBL syntax and preserves ambiguous source rows", () => {
+  assert.equal(slovakRows.length, 226);
+  assert.equal(paths.length, 277);
+  assert.equal(slovak("BT-5").count, null);
+  assert.equal(fieldSpec("header", "Currency code").count, "1..1");
+  assert.throws(() => slovak("BT-125"), /ambiguous/);
+  assert.equal(slovak("BT-25").count, "0");
+  assert.equal(fieldSpec("references", "Original invoice number").required, true);
+  assert.equal(fieldSpec("header", "Payment terms").required, false);
+  assert.equal(fieldSpec("header", "Order reference").required, false);
+  assert.equal(fieldSpec("payments", "Payment means").required, true);
+  assert.equal(fieldSpec("payments", "IBAN").required, false);
+  assert.equal(fieldSpec("buyer", "VAT ID").required, false);
+  assert.equal(fieldSpec("seller", "VAT ID").required, true);
+  assert.equal(fieldSpec("buyer", "Street").count, "0..1");
+  assert.equal(fieldSpec("buyer", "Street").sk?.obligation, "required");
+  assert.equal(fieldSpec("buyer", "Street").required, true);
+  assert.equal(groupCaption("payments"), "BG-16 0..n");
+  assert.equal(groupCaption("vat"), "BG-23 1..n");
+  assert.equal(groupCaption("lines"), "BG-25 1..n");
+  assert.equal(syntax["cac:TaxTotal"][0], "1..2");
+});
+
+test("Slovak party addresses, routing, VAT identity and date of supply are checked independently", () => {
+  for (const role of ["seller", "buyer"] as const) {
+    for (const field of ["Name", "Street", "City", "Postal code", "Tax ID", "Country"]) {
+      const draft = example();
+      draft[role][field] = "";
+      assert.throws(() => calculate(draft), /erp-missing/);
+    }
+    for (const [field, value] of [["Tax ID", "0245:1234567890"], ["VAT ID", "1234567890"], ["Registration ID", "SK123"]]) {
+      const draft = example();
+      draft[role][field] = value;
+      assert.throws(() => calculate(draft), /erp-invalid/);
+    }
+  }
+  const draft = example();
+  draft.seller["VAT ID"] = "";
+  assert.throws(() => calculate(draft), /erp-missing/);
+  draft.seller["VAT ID"] = "SK1122334455";
+  draft.header["Delivery date"] = "2026-11-30";
+  assert.throws(() => calculate(draft), /erp-tax-date/);
+  draft.header["Tax point date"] = "2026-11-29";
+  assert.equal(calculate(draft).header["Tax point date"], "2026-11-29");
+  draft.header["Tax point date"] = draft.header["Issue date"];
+  assert.equal(calculate(draft).header["Tax point date"], "");
+});
+
+test("BR-CO-16 and BR-CO-25 apply to the balance after payments and rounding", () => {
+  const draft = example();
+  delete draft.header["Due date"];
+  assert.throws(() => calculate(draft), /erp-due/);
+  draft.header["Payment terms"] = "Pay within 30 days";
+  draft.header["Paid amount"] = "4.50";
+  draft.header.Rounding = "-0.01";
+  assert.equal(calculate(draft).totals["Payable amount"], 2009n);
+  delete draft.header["Payment terms"];
+  draft.header["Paid amount"] = "24.59";
+  assert.equal(calculate(draft).totals["Payable amount"], 0n);
+  draft.header.Rounding = "-0.001";
+  assert.throws(() => calculate(draft), /erp-invalid/);
+});
+
+test("optional collections require complete entries and BR-61 applies to each transfer", () => {
+  const draft = example();
+  draft.references.push({ "Original invoice number": "VF0" }, { "Original issue date": "2026-09-10" });
+  assert.throws(() => calculate(draft), /erp-missing/);
+  draft.references[1]["Original invoice number"] = "VF2";
+  draft.payments.push({ "Payment means": "10" }, { "Payment means": "58" });
+  assert.throws(() => calculate(draft), /erp-missing/);
+  draft.payments[1].IBAN = "SK3112000000198742637541";
+  assert.equal(calculate(draft).payments.length, 2);
+  assert.equal(calculate(draft).references.length, 2);
+  draft.payments[1] = { "Payment means": "59" };
+  assert.throws(() => calculate(draft), /erp-missing/);
+  draft.payments[1]["Mandate reference"] = "MDT1";
+  assert.equal(calculate(draft).payments.length, 2);
+  draft.payments[1]["Payment means"] = "999999";
+  assert.throws(() => calculate(draft), /erp-invalid/);
+});
+
+test("use the published code lists and keep VAT in the accounting currency separate", () => {
+  const draft = example();
+  draft.lines[0].Unit = "XBX";
+  assert.equal(calculate(draft).lines[0].row.Unit, "XBX");
+  draft.lines[0].Unit = "ks";
+  assert.throws(() => calculate(draft), /erp-invalid/);
+  draft.lines[0].Unit = "H87";
+  draft.header["Currency code"] = "QQQ";
+  assert.throws(() => calculate(draft), /erp-invalid/);
+  draft.header["Currency code"] = "USD";
+  assert.throws(() => calculate(draft), /erp-eur/);
+  draft.header["VAT total in EUR"] = "4.20";
+  assert.equal(calculate(draft).euroVat, 420n);
+  assert.equal(calculate(draft).header["VAT currency"], "EUR");
+  assert.equal(calculate(draft).totals["Tax total"], 460n);
+  draft.header["Currency code"] = "EUR";
+  assert.throws(() => calculate(draft), /erp-eur/);
+  delete draft.header["VAT total in EUR"];
+  draft.buyer.Country = "CZ";
+  assert.throws(() => calculate(draft), /erp-domestic/);
+  draft.buyer.Country = "ZZ";
+  assert.throws(() => calculate(draft), /erp-invalid/);
 });
 
 for (const layout of [{ kind: "text" }, { kind: "typst", version: "0.14.0" }] as const) {
@@ -94,11 +216,59 @@ for (const layout of [{ kind: "text" }, { kind: "typst", version: "0.14.0" }] as
     const file = process.env.KOMPRESS_SK_PRESET ?? new URL("../../../../../server/src/modules/einvoicing/presets/sk_efaktura_peppol_bis3.json", import.meta.url);
     const blueprint = JSON.parse(await erpBlueprint(readFileSync(file, "utf8"), layout));
     assert.equal(blueprint.profile.einvoicing.channels[0].disabled, true);
+    const xml = blueprint.profile.xml_mappings[0];
+    assert.equal(xml.root, "Invoice");
+    assert.deepEqual(xml.namespaces, [
+      { prefix: "", uri: "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" },
+      { prefix: "cac", uri: "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" },
+      { prefix: "cbc", uri: "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" },
+    ]);
+    const nodes = new Map<string, { column?: string; value?: string; repeat_table?: string }>(
+      xml.nodes.map((n: { path: string }) => [n.path, n]));
+    assert.equal(nodes.size, xml.nodes.length);
+    const expectedOrder = paths.filter(p => nodes.has(p));
+    const second = "cac:TaxTotal[2]/cbc:TaxAmount";
+    expectedOrder.splice(expectedOrder.indexOf(pathFor("BT-106")), 0, second, second + "/@currencyID");
+    assert.deepEqual([...nodes.keys()], expectedOrder);
+    assert.equal(nodes.get(second)?.column, "VAT total in EUR");
+    assert.equal(nodes.get("cbc:CustomizationID")?.value, "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0");
+    assert.equal(nodes.get("cbc:ProfileID")?.value, "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0");
+    for (const id of ["BT-34", "BT-49"]) {
+      assert.equal(nodes.get(pathFor(id))?.column, "Tax ID");
+      assert.deepEqual(nodes.get(pathFor(id) + "/@schemeID"), { path: pathFor(id) + "/@schemeID", value: "0245" });
+    }
+    for (const id of ["BT-30", "BT-47"]) assert.equal(nodes.get(pathFor(id) + "/@schemeID")?.value, "0158");
+    for (const [path, node] of nodes) {
+      if (path.endsWith("cac:TaxScheme/cbc:ID")) assert.equal(node.value, "VAT");
+      if (path.endsWith("@currencyID")) assert.equal(node.column, path.startsWith(second) ? "VAT currency" : "Currency code");
+    }
+    // Every required child of every included element must have a source.
+    const mapped = (path: string) => !path || nodes.has(path) || [...nodes.keys()].some(p => p.startsWith(path + "/"));
+    for (const path of paths) {
+      const parent = path.split("/").slice(0, -1).join("/");
+      if (syntax[path][0].startsWith("1") && mapped(parent)) assert.ok(mapped(path), path);
+    }
+    assert.equal(nodes.get(pathFor("BT-81"))?.value, undefined);
+    assert.equal(nodes.get(pathFor("BT-130"))?.value, undefined);
+    assert.equal(nodes.get(pathFor("BG-16"))?.repeat_table, "einvoice_payments");
+    assert.equal(nodes.get(pathFor("BG-3"))?.repeat_table, "einvoice_references");
+    const findTable = (name: string) => blueprint.tables.find((t: { name: string }) => t.name === name);
+    const column = (name: string, field: string) => findTable(name).columns.find((c: { name: string }) => c.name === field);
+    assert.equal(column("einvoice_parties", "Street").required, true);
+    assert.ok(!column("einvoice_parties", "VAT ID").required);
+    assert.equal(column("einvoices", "Payment means"), undefined);
+    assert.equal(column("einvoice_payments", "Payment means").required, true);
+    assert.ok(!column("einvoice_payments", "IBAN").required);
+    const rules = blueprint.profile.einvoicing.formats[0].rules;
+    const required = (id: string) => rules.some((r: { path: string; required: boolean }) => r.path === pathFor(id) && r.required);
+    for (const id of ["BT-35", "BT-37", "BT-38", "BT-50", "BT-52", "BT-53", "BT-31"]) assert.ok(required(id), id);
+    for (const id of ["BT-9", "BG-16", "BG-17", "BG-3"]) assert.ok(!required(id), id);
+    for (const id of ["BT-20", "BT-81", "BT-84", "BT-25"]) assert.ok(required(id), id);
     const docs = blueprint.profile["documents_" + layout.kind];
     const [template] = docs.templates;
     assert.equal(template.source_sha256, createHash("sha256").update(template.source_code).digest("hex"));
-    const paths = new Set(docs.invoice_bindings.map((b: { field_path: string }) => b.field_path));
-    assert.equal(paths.size, docs.invoice_bindings.length);
+    const templatePaths = new Set(docs.invoice_bindings.map((b: { field_path: string }) => b.field_path));
+    assert.equal(templatePaths.size, docs.invoice_bindings.length);
     let prefix = "", table = invoiceTable;
     for (const node of blueprint.profile.xml_mappings[0].nodes) {
       if (node.repeat_table) {
@@ -124,9 +294,9 @@ for (const layout of [{ kind: "text" }, { kind: "typst", version: "0.14.0" }] as
         else if (tag.startsWith("/")) scope = "";
         else fields.add(scope + tag);
       }
-      assert.deepEqual(fields, paths);
+      assert.deepEqual(fields, templatePaths);
     } else {
-      for (const path of paths) assert.ok(source.includes(JSON.stringify(path)));
+      for (const path of templatePaths) assert.ok(source.includes(JSON.stringify(path)));
     }
   });
 }

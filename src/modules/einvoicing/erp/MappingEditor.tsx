@@ -1,10 +1,11 @@
 import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import { fieldSpec, groupCaption, type Section } from "./standard/invoice";
 import { dateFields, groups, groupNames, orderMapping, required, type Binding, type Columns, type Group, type Mapping } from "./draft";
 
 export const selectClass = "h-9 min-w-0 rounded-md border border-input bg-background px-2 text-sm";
-export const titles: Record<Group, string> = { header: "erp-header", seller: "erp-seller", buyer: "erp-buyer", lines: "erp-lines" };
+export const titles: Record<Group, string> = { header: "erp-header", seller: "erp-seller", buyer: "erp-buyer", references: "erp-references", payments: "erp-payments", lines: "erp-lines" };
 
 function choices(columns: Columns) {
   const result: { label: string; binding: Binding }[] = [];
@@ -21,14 +22,25 @@ function choices(columns: Columns) {
   return result;
 }
 
-function Field({ field, binding, options, change, mandatory }: {
-  field: string; binding?: Binding; options: ReturnType<typeof choices>; change: (next: Binding) => void; mandatory: boolean;
+const obligations = { required: "erp-sk-required", conditional: "erp-sk-conditional", optional: "erp-sk-optional" };
+
+export function FieldLabel({ group, field }: { group: Section; field: string }) {
+  const { caption, path, required, sk } = fieldSpec(group, field);
+  const label = field === "Tax ID" ? "DIČ (0245)" : field === "Registration ID" ? "IČO (0158)" : field === "VAT ID" ? "IČ DPH" : field;
+  return <span title={path + (sk ? " · SK v1.13 P" + sk.row + " = " + (sk.count ?? "∅") + " · R" + sk.row : "")}>
+    {label}{required && " *"}
+    <span className="block text-xs text-muted-foreground">{caption}{sk && " · " + tr(obligations[sk.obligation])}</span>
+  </span>;
+}
+
+function Field({ field, binding, options, change, group }: {
+  field: string; binding?: Binding; options: ReturnType<typeof choices>; change: (next: Binding) => void; group: Group;
 }) {
   const selected = binding?.kind === "column" ? options.findIndex(({ binding: b }) =>
     b.kind === "column" && b.column === binding.column && b.link === binding.link) : -1;
-  const code = ["Unit", "VAT category", "Payment means", "Country"].includes(field);
+  const code = fieldSpec(group, field).codes;
   return <div className="grid gap-2 sm:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)] items-center">
-    <span>{field}{mandatory && " *"}</span>
+    <FieldLabel group={group} field={field} />
     <select aria-label={field} className={selectClass} value={binding?.kind === "column" ? selected : binding?.kind ?? "manual"}
       onChange={event => {
         const value = event.target.value;
@@ -92,10 +104,12 @@ export function MappingEditor({ mapping, tables, root, detail, change, save }: {
     {groupNames.map(group => {
       const options = group === "lines" ? lines : inputs;
       return options && <details key={group} className="rounded border p-2">
-        <summary className="cursor-pointer font-medium">{tr(titles[group])} · {groups[group].filter(field =>
+        <summary className="cursor-pointer font-medium">{tr(titles[group])}
+          {group !== "header" && " · " + groupCaption(group)}
+          {" · "}{groups[group].filter(field =>
           mapping[group][field] && mapping[group][field].kind !== "manual").length}/{groups[group].length}</summary>
         <div className="mt-2 grid gap-2">
-          {groups[group].map(field => <Field key={field} field={field} binding={mapping[group][field]} mandatory={required[group].includes(field)}
+          {groups[group].map(field => <Field key={field} field={field} binding={mapping[group][field]} group={group}
             options={options} change={binding => change({ ...mapping, [group]: { ...mapping[group], [field]: binding } })} />)}
         </div>
       </details>;

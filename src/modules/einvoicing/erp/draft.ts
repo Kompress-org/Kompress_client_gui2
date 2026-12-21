@@ -1,4 +1,6 @@
-import { adjustment, header, item, party } from "./setup.ts";
+import { adjustment, fieldSpec, groups, type Section } from "./standard/invoice.ts";
+import { codeLists } from "./standard/peppol.ts";
+export { groups };
 
 const CellKind = { Money: 6 } as const;
 const LinkStatus = { Current: 0, Superseded: 1 } as const;
@@ -20,30 +22,29 @@ export type Mapping = {
   header: Fields;
   seller: Fields;
   buyer: Fields;
+  references: Fields;
+  payments: Fields;
   lines: Fields;
 };
-export type Invoice = { header: Row; seller: Row; buyer: Row; lines: Row[]; adjustments: Row[] };
+export type Invoice = { header: Row; seller: Row; buyer: Row; references: Row[]; payments: Row[]; lines: Row[]; adjustments: Row[] };
 export type Column = {
   name: string; link_target?: string; currency?: string; currency_column?: string;
   cell_kind: number;
 };
 export type Columns = { direct: Column[]; linked: Record<string, Column[]> };
-export const groups = { header, seller: party, buyer: party, lines: item };
 export type Group = keyof typeof groups;
 export const groupNames = Object.keys(groups) as Group[];
-export const required: Record<Group, string[]> = {
-  header: ["Number", "Issue date", "Due date", "Currency code", "Payment means"],
-  buyer: ["Name", "Country", "Electronic address", "Electronic address scheme"],
-  seller: ["Name", "Country", "Electronic address", "Electronic address scheme"],
-  lines: item,
-};
-export const dateFields = new Set(["Issue date", "Due date", "Delivery date"]);
+const inputs = { ...groups, adjustments: adjustment };
+export const required = Object.fromEntries((Object.keys(inputs) as Section[]).map(section =>
+  [section, inputs[section].filter(field => fieldSpec(section, field).required)]
+)) as Record<Section, string[]>;
+export const dateFields = new Set(["Issue date", "Due date", "Tax point date", "Delivery date", "Original issue date"]);
 
 function fixed(value: string): Binding { return { kind: "constant", value }; }
 export function blankMapping(): Mapping {
-  const localParty = () => ({ Country: fixed("SK"), "Electronic address scheme": fixed("0245") });
+  const localParty = () => ({ Country: fixed("SK") });
   return { source: "", detail: "", owner: "", seller: localParty(), buyer: localParty(),
-    header: { "Currency code": fixed("EUR") }, lines: {} };
+    header: { "Currency code": fixed("EUR") }, references: {}, payments: {}, lines: {} };
 }
 
 // Only suggest fields already present in the Rok 2017 order profile.
@@ -56,7 +57,7 @@ export function orderMapping(): Mapping {
   m.header.Number = { kind: "column", column: "C.Faktury" };
   for (const [field, column] of Object.entries({
     Name: "Nazov", "Registration ID": "ICO", "Tax ID": "DIC", "VAT ID": "IC DPH",
-    Street: "Ulica", City: "Mesto", "Postal code": "PSC", Country: "Stat", "Electronic address": "DIC",
+    Street: "Ulica", City: "Mesto", "Postal code": "PSC", Country: "Stat",
   })) m.buyer[field] = { kind: "column", link: "Odberatel", column };
   for (const [field, column] of Object.entries({
     Item: "Tovar", Quantity: "PocetMJ", "Unit price": "JPC", "VAT rate": "DPH %",
@@ -98,8 +99,8 @@ export function parseMapping(json: string): Mapping {
   return m;
 }
 
-function readFields(group: Group, mapping: Mapping, source: Source, columns: Columns, currency?: string): Row {
-  return Object.fromEntries(groups[group].map(field => {
+function readFields(group: Group, mapping: Mapping, source: Source, columns: Columns, currency?: string, fields = groups[group]): Row {
+  return Object.fromEntries(fields.map(field => {
     const b = mapping[group][field];
     if (!b || b.kind === "manual") return [field, ""];
     if (b.kind === "constant") return [field, b.value.trim()];
@@ -115,7 +116,9 @@ function readFields(group: Group, mapping: Mapping, source: Source, columns: Col
     // CellKind.Money. Only copy a price when its original currency is known.
     if (column.cell_kind === CellKind.Money) {
       const unit = column.currency || (column.currency_column && row[column.currency_column]);
-      if (field !== "Unit price" || !unit || unit !== currency || b.translations?.length) {
+      const expected = field === "VAT total in EUR" ? "EUR" : currency;
+      if (!["Unit price", "Paid amount", "Rounding", "VAT total in EUR"].includes(field)
+        || !unit || unit !== expected || b.translations?.length) {
         throw new InvoiceProblem("erp-currency", path);
       }
     }
@@ -129,7 +132,8 @@ function readFields(group: Group, mapping: Mapping, source: Source, columns: Col
 export function populate(mapping: Mapping, order: Source, children: Source[], root: Columns, detail: Columns): Invoice {
   if (!children.length) throw new InvoiceProblem("erp-no-lines", mapping.detail);
   const seen = new Set<string>();
-  const header = readFields("header", mapping, order, root);
+  const currency = readFields("header", mapping, order, root, undefined, ["Currency code"])["Currency code"];
+  const header = readFields("header", mapping, order, root, currency);
   if (!header["Currency code"]) throw new InvoiceProblem("erp-currency", "Currency code");
   const lines = children.map(child => {
     const id = child.data.id;
@@ -139,10 +143,14 @@ export function populate(mapping: Mapping, order: Source, children: Source[], ro
     seen.add(id);
     return { ...readFields("lines", mapping, child, detail, header["Currency code"]), "Source table": mapping.detail, "Source record": id };
   });
+  function optional(group: "payments" | "references") {
+    const row = readFields(group, mapping, order, root);
+    return Object.values(row).some(Boolean) ? [row] : [];
+  }
   return {
     header: { ...header, "Type code": "380", "Source table": mapping.source, "Source record": order.data.id },
     seller: readFields("seller", mapping, order, root), buyer: readFields("buyer", mapping, order, root),
-    lines, adjustments: [],
+    lines, adjustments: [], payments: optional("payments"), references: optional("references"),
   };
 }
 
@@ -154,22 +162,62 @@ function decimal(value: string, field: string) {
   return { units: BigInt(whole + fraction), scale: 10n ** BigInt(fraction.length) };
 }
 function round(n: bigint, d: bigint) { return (2n * n + d) / (2n * d); }
-function check(row: Row, fields: string[], label: string) {
-  const missing = fields.find(f => !row[f]?.trim());
+function check(row: Row, section: Section, label: string) {
+  const missing = required[section].find(f => !row[f]?.trim());
   if (missing) throw new InvoiceProblem("erp-missing", label + " · " + missing);
+  for (const field of inputs[section]) {
+    const { codes } = fieldSpec(section, field);
+    if (row[field] && codes && codeLists[codes] && !codeLists[codes].has(row[field])) {
+      throw new InvoiceProblem("erp-invalid", label + " · " + field + " (" + codes + ")");
+    }
+  }
 }
+
+function hundredths(value: string, field: string) {
+  const negative = field === "Rounding" && value.startsWith("-");
+  const amount = decimal(negative ? value.slice(1) : value, field);
+  if (amount.scale > 100n) throw new InvoiceProblem("erp-invalid", field);
+  return amount.units * (negative ? -100n : 100n) / amount.scale;
+}
+
 export function calculate(input: Invoice) {
   const clean = (row: Row): Row => Object.fromEntries(Object.entries(row).map(([field, value]) => [field, value.trim()]));
   const header = clean(input.header);
   const seller = clean(input.seller);
   const buyer = clean(input.buyer);
   const adjustments = input.adjustments.map(clean);
-  check(header, required.header, "Faktúra");
-  if (["30", "58"].includes(header["Payment means"])) check(header, ["IBAN"], "Faktúra");
-  check(seller, required.seller, "Dodávateľ");
-  check(buyer, required.buyer, "Odberateľ");
-  if (!header["Order reference"]?.trim() && !header["Buyer reference"]?.trim()) throw new InvoiceProblem("erp-reference", "");
-  if (!/^[A-Z]{3}$/.test(header["Currency code"])) throw new InvoiceProblem("erp-invalid", "Currency code");
+  const payments = input.payments.map(clean);
+  const references = input.references.map(clean);
+  check(header, "header", "Faktúra");
+  const foreign = header["Currency code"] !== "EUR";
+  if (foreign !== Boolean(header["VAT total in EUR"])) throw new InvoiceProblem("erp-eur", "BT-6, BT-111");
+  header["VAT currency"] = foreign ? "EUR" : "";
+  const euroVat = foreign ? hundredths(header["VAT total in EUR"], "BT-111") : undefined;
+  if (header["Type code"] && header["Type code"] !== "380") throw new InvoiceProblem("erp-invalid", "BT-3");
+  header["Type code"] = "380";
+  if (!header["Order reference"] && !header["Buyer reference"]) throw new InvoiceProblem("erp-reference", "");
+  if (header["Delivery date"] && header["Delivery date"] !== header["Issue date"] && !header["Tax point date"]) {
+    throw new InvoiceProblem("erp-tax-date", "BT-7");
+  }
+  if (header["Tax point date"] === header["Issue date"]) header["Tax point date"] = "";
+  for (const [party, section, label] of [[seller, "seller", "Dodávateľ"], [buyer, "buyer", "Odberateľ"]] as const) {
+    check(party, section, label);
+    if (party.Country !== "SK") throw new InvoiceProblem("erp-domestic", label);
+    if (!/^\d{10}$/.test(party["Tax ID"])) throw new InvoiceProblem("erp-invalid", label + " · DIČ (0245)");
+    if (party["Registration ID"] && !/^\d{8}$/.test(party["Registration ID"])) throw new InvoiceProblem("erp-invalid", label + " · IČO (0158)");
+    if (party["VAT ID"] && !/^SK\d{10}$/.test(party["VAT ID"])) throw new InvoiceProblem("erp-invalid", label + " · IČ DPH");
+  }
+  references.forEach((row, i) => check(row, "references", "BG-3 #" + (i + 1)));
+  payments.forEach((row, i) => {
+    const label = "BG-16 #" + (i + 1);
+    check(row, "payments", label);
+    if (["49", "59"].includes(row["Payment means"]) && !row["Mandate reference"]) {
+      throw new InvoiceProblem("erp-missing", label + " · BT-89 (R061)");
+    }
+    if ((["30", "58"].includes(row["Payment means"]) || row["Payment provider ID"]) && !row.IBAN) {
+      throw new InvoiceProblem("erp-missing", label + " · IBAN (BT-84)");
+    }
+  });
   if (!input.lines.length) throw new InvoiceProblem("erp-no-lines", "");
   const groups = new Map<string, { category: string; rate: string; base: bigint }>();
   function add(row: Row, cents: bigint, label: string) {
@@ -188,7 +236,7 @@ export function calculate(input: Invoice) {
   const lines = input.lines.map((raw, i) => {
     const line = clean(raw);
     const label = "#" + (i + 1);
-    check(line, item, label);
+    check(line, "lines", label);
     const qty = decimal(line.Quantity, label + " · Quantity");
     const price = decimal(line["Unit price"], label + " · Unit price");
     if (!qty.units) throw new InvoiceProblem("erp-invalid", label + " · Quantity");
@@ -198,10 +246,9 @@ export function calculate(input: Invoice) {
     return { row: { ...line, "Line ID": String(i + 1) }, cents };
   });
   for (const row of adjustments) {
-    check(row, adjustment, "Zľavy a poplatky");
-    const value = decimal(row.Amount, "Amount");
-    if (value.scale > 100n || !["true", "false"].includes(row.Charge)) throw new InvoiceProblem("erp-invalid", "Amount");
-    const cents = value.units * 100n / value.scale;
+    check(row, "adjustments", "Zľavy a poplatky");
+    if (!["true", "false"].includes(row.Charge)) throw new InvoiceProblem("erp-invalid", "ChargeIndicator");
+    const cents = hundredths(row.Amount, "Amount");
     if (row.Charge === "true") charges += cents;
     else allowances += cents;
     add(row, row.Charge === "true" ? cents : -cents, row.Reason);
@@ -215,8 +262,15 @@ export function calculate(input: Invoice) {
     return { category, rate, base, cents };
   });
   const net = sum + charges - allowances;
-  return { seller, buyer, header, lines, adjustments, vat, totals: {
+  const paid = hundredths(header["Paid amount"] || "0", "Paid amount");
+  const rounding = hundredths(header.Rounding || "0", "Rounding");
+  const payable = net + tax - paid + rounding;
+  if (payable > 0n && !header["Due date"] && !header["Payment terms"]) throw new InvoiceProblem("erp-due", "BR-CO-25");
+  const totals: Record<string, bigint> = {
     "Line total": sum, Allowances: allowances, Charges: charges, "Tax exclusive total": net,
-    "Tax total": tax, "Tax inclusive total": net + tax, "Payable amount": net + tax,
-  } };
+    "Tax total": tax, "Tax inclusive total": net + tax, "Payable amount": payable,
+  };
+  if (header["Paid amount"]) totals["Paid amount"] = paid;
+  if (header.Rounding) totals.Rounding = rounding;
+  return { seller, buyer, header, lines, adjustments, payments, references, vat, euroVat, totals };
 }
