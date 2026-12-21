@@ -6125,7 +6125,7 @@ fx-save-without-refresh = Uložiť úpravy bez aktualizácie kurzu
 fx-review-title = Kontrola prepočtov mien
 fx-review-help = Pred uložením skontrolujte kurzy a sumy. Predchádzajúce doklady ostanú dostupné.
 fx-rate-waiting = Čaká na kurz
-fx-rate-empty = Bez prepočtu
+fx-rate-empty = Kurz sa nepoužil
 fx-rate-revision = Revízia { $revision }
 fx-refresh-review = Skontrolovať obnovu kurzu a úpravy
 

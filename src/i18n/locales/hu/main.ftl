@@ -5802,7 +5802,7 @@ fx-save-without-refresh = Mentés az árfolyam frissítése nélkül
 fx-review-title = Átváltások ellenőrzése
 fx-review-help = Mentés előtt ellenőrizze az árfolyamokat és az összegeket. A korábbi igazolások elérhetők maradnak.
 fx-rate-waiting = Árfolyamra vár
-fx-rate-empty = Nincs átváltás
+fx-rate-empty = Árfolyam használata nélkül
 fx-rate-revision = { $revision }. módosítás
 fx-refresh-review = Árfolyamfrissítés és módosítások ellenőrzése
 

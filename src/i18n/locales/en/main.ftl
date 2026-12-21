@@ -6103,7 +6103,7 @@ fx-save-without-refresh = Save edits without refresh
 fx-review-title = Review currency conversions
 fx-review-help = Check the rates and amounts before saving. Previous proofs stay available.
 fx-rate-waiting = Waiting for a rate
-fx-rate-empty = No conversion
+fx-rate-empty = No exchange rate used
 fx-rate-revision = Revision { $revision }
 fx-refresh-review = Review rate refresh and edits
 

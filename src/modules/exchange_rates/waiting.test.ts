@@ -19,6 +19,20 @@ test("the pending list keeps amounts together per record and requires both read 
   assert.deepEqual(records[0].amounts, [sale, rows[2]]);
 });
 
+test("target currency money stays complete without an exchange rate or proof", () => {
+  const selection = { dataKey: "Sale", exchangeRate: {
+    source_currency: "", source_currency_column: "Currency", date_column: "Day", target_currency: "EUR", owner_rate_column: "",
+  } };
+  const amount = { dataKey: "Net", conversion: { column: "Net EUR", rate_column: "Sale" } };
+  const fields = [selection, amount,
+    { generatedFrom: "Net", generatedRole: CompanionRole.Converted, dataKey: "Net EUR" },
+    { generatedFrom: "Net", generatedRole: CompanionRole.Conversion, dataKey: "Proof" }];
+  const saved: Record<string, string> = { Sale: "", Net: "25.00", "Net EUR": "25.00", Currency: "EUR", Proof: "" };
+  for (const field of [selection, amount]) assert.equal(waitingForRate(fields, field, key => saved[key]), false);
+  assert.equal(needsRateReview(fields, saved, { Note: "Keep me" }), false);
+  assert.equal(needsRateReview(fields, saved, { Net: "26.00" }), true);
+});
+
 test("saving a waiting foreign amount requests review even when the user has not edited it", () => {
   const amount = {
     dataKey: "Net", conversionCurrency: { kind: "column", name: "Currency" } as const,
