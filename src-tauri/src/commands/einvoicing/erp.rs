@@ -17,6 +17,16 @@ use tauri::State;
 
 type Row = HashMap<String, String>;
 
+fn problem(key: &str) -> String {
+    serde_json::json!({ "i18n_key": key }).to_string()
+}
+
+fn column_problem(table: &str, name: &str) -> anyhow::Error {
+    anyhow::anyhow!(serde_json::json!({
+        "i18n_key": "erp-invalid", "args": { "field": format!("{table}.{name}") }
+    }).to_string())
+}
+
 /// Peppol line and VAT calculations return integer hundredths. Keep their
 /// decimal spelling at the same native boundary as the rest of the desktop.
 #[tauri::command]
@@ -29,13 +39,13 @@ pub fn einvoicing_draft_amounts(
         .map(|digits| {
             let magnitude = digits.strip_prefix('-').unwrap_or(&digits);
             if magnitude.is_empty() || !magnitude.bytes().all(|b| b.is_ascii_digit()) {
-                return Err("Invalid invoice amount".into());
+                return Err(problem("erp-invalid-amount"));
             }
-            let mut amount = parse_decimal_exact(&digits)?;
-            amount.set_scale(2).map_err(|error| error.to_string())?;
-            let money = money_from_decimal(amount, &currency)?;
+            let mut amount = parse_decimal_exact(&digits).map_err(|_| problem("erp-invalid-amount"))?;
+            amount.set_scale(2).map_err(|_| problem("erp-invalid-amount"))?;
+            let money = money_from_decimal(amount, &currency).map_err(|_| problem("erp-invalid-amount"))?;
             if !can_pad_to_currency(&money) || money.currency().exponent > 2 {
-                return Err("Invoice amount cannot be represented at Peppol precision".into());
+                return Err(problem("erp-money-precision"));
             }
             Ok((digits, money_to_proto(&money)))
         })
@@ -85,12 +95,12 @@ async fn stage(
                 .columns
                 .iter()
                 .find(|c| c.name == name)
-                .ok_or_else(|| anyhow::anyhow!("Unknown invoice column {table}.{name}"))?;
-            let kind = CellKind::try_from(column.cell_kind)?;
-            let field = FieldType::parse(&column.field_type)?;
+                .ok_or_else(|| column_problem(table, &name))?;
+            let kind = CellKind::try_from(column.cell_kind).map_err(|_| column_problem(table, &name))?;
+            let field = FieldType::parse(&column.field_type).map_err(|_| column_problem(table, &name))?;
             let value =
                 convert_import_value(&raw, kind, &field, &column.currency, ImportedLinks::Labels)
-                    .map_err(|detail| anyhow::anyhow!("{table}.{name}: {detail}"))?;
+                    .map_err(|_| column_problem(table, &name))?;
             data.insert(name, value.into());
         }
         let link_matches = links
@@ -122,12 +132,7 @@ pub async fn einvoicing_create_draft(
     profile: String,
     draft: InvoiceDraft,
 ) -> Result<Option<String>, String> {
-    if state.imports.has_running() {
-        return Err(
-            "An import is already running. Wait for it to finish before starting another one."
-                .into(),
-        );
-    }
+    let _reservation = state.imports.reserve().ok_or_else(|| problem("erp-import-busy"))?;
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .ok_or("not connected")?
@@ -136,13 +141,13 @@ pub async fn einvoicing_create_draft(
         .header
         .get("Number")
         .filter(|s| !s.trim().is_empty())
-        .ok_or("Missing invoice number")?
+        .ok_or_else(|| problem("erp-missing-number"))?
         .clone();
     if draft.line_adjustments.len() != draft.lines.len() {
-        return Err("Each set of adjustments must belong to one invoice line".into());
+        return Err(problem("erp-adjustment-owner"));
     }
     if draft.lines.is_empty() || draft.vat.is_empty() {
-        return Err("Missing invoice lines or VAT breakdown".into());
+        return Err(problem("erp-lines-vat"));
     }
     let session = client
         .begin_table_data_import(profile.clone())
@@ -215,7 +220,7 @@ pub async fn einvoicing_create_draft(
         )
         .await?;
         let result = client.commit_table_data_import(session.clone()).await?;
-        anyhow::ensure!(result.success, "Invoice import did not commit");
+        anyhow::ensure!(result.success, problem("erp-import-failed"));
         Ok(())
     }
     .await;

@@ -1,3 +1,4 @@
+import { isCanonicalDate } from "../../../shared/temporal/temporalCalendar.ts";
 import { adjustment, fieldSpec, groups, lineAdjustment, type Section } from "./standard/invoice.ts";
 import { codeLists } from "./standard/peppol.ts";
 export { groups };
@@ -76,6 +77,23 @@ export class InvoiceProblem extends Error {
   field: string;
 }
 
+export function validTranslations(pairs: [string, string][] | undefined, codes?: string) {
+  if (pairs === undefined) return true;
+  if (!Array.isArray(pairs)) return false;
+  const seen = new Set<string>();
+  for (const pair of pairs) {
+    if (!Array.isArray(pair) || pair.length !== 2 || pair.some(s => typeof s !== "string" || !s.trim())) return false;
+    const [from, to] = pair.map(s => s.trim());
+    if (seen.has(from) || (codes && codeLists[codes] && !codeLists[codes].has(to))) return false;
+    seen.add(from);
+  }
+  return true;
+}
+
+export function validCurrency(binding?: Binding) {
+  return binding?.kind === "column" || (binding?.kind === "constant" && codeLists.ISO4217.has(binding.value.trim()));
+}
+
 export function parseMapping(json: string): Mapping {
   const m = JSON.parse(json) as Mapping;
   const invalid = new InvoiceProblem("erp-invalid", "Mapping");
@@ -91,14 +109,14 @@ export function parseMapping(json: string): Mapping {
           break;
         case "column":
           if (!b.column || typeof b.column !== "string" || (b.link !== undefined && typeof b.link !== "string")) throw invalid;
-          if (b.translations !== undefined && (!Array.isArray(b.translations)
-            || b.translations.some(pair => !Array.isArray(pair) || pair.length !== 2 || pair.some(s => typeof s !== "string" || !s.trim()))
-            || new Set(b.translations.map(([from]) => from)).size !== b.translations.length)) throw invalid;
+          if (!validTranslations(b.translations, fieldSpec(group, field).codes)) throw invalid;
+          if (b.translations) b.translations = b.translations.map(([from, to]) => [from.trim(), to.trim()]);
           break;
         default: throw invalid;
       }
     }
   }
+  if (!validCurrency(m.header["Currency code"])) throw invalid;
   return m;
 }
 
@@ -111,11 +129,17 @@ function readFields(group: Group, mapping: Mapping, source: Source, columns: Col
     const row = b.link ? target?.saved?.data : source.data;
     const column = (b.link ? columns.linked[b.link] : columns.direct)?.find(c => c.name === b.column);
     const path = [b.link, b.column].filter(Boolean).join(" → ");
+    // A genuinely empty optional link has no snapshot. A set but
+    // inaccessible, deleted or missing link must still fail closed.
+    if (b.link && !target && source.data[b.link]?.trim() === ""
+      && (!required[group].includes(field) || group === "payments" || group === "references")
+      && columns.direct.some(c => c.name === b.link && c.link_target) && column && !column.link_target) return [field, ""];
     if (!row || !column || column.link_target || !Object.hasOwn(row, b.column)
       || (target && target.status !== LinkStatus.Current && target.status !== LinkStatus.Superseded)) {
       throw new InvoiceProblem("erp-unreadable", path);
     }
     const value = row[b.column].trim();
+    if (!value && !required[group].includes(field)) return [field, ""];
     // A projected amount can have currency metadata even when the API
     // provides no writable cell kind. Its row currency takes precedence.
     if (column.cell_kind === CellKind.Money || column.currency || column.currency_column) {
@@ -127,9 +151,9 @@ function readFields(group: Group, mapping: Mapping, source: Source, columns: Col
       }
     }
     if (!b.translations?.length || !value) return [field, value];
-    const match = b.translations.find(([from]) => from === value);
+    const match = b.translations.find(([from]) => from.trim() === value);
     if (!match) throw new InvoiceProblem("erp-untranslated", path + " = " + value);
-    return [field, match[1]];
+    return [field, match[1].trim()];
   }));
 }
 
@@ -163,13 +187,18 @@ export function populate(mapping: Mapping, order: Source, children: Source[], ro
 function decimal(value: string, field: string) {
   if (!/^\d{1,29}(?:\.\d{1,28})?$/.test(value)) throw new InvoiceProblem("erp-invalid", field);
   const [whole, fraction = ""] = value.split(".");
-  return { units: BigInt(whole + fraction), scale: 10n ** BigInt(fraction.length) };
+  const units = BigInt(whole + fraction);
+  if (units > (1n << 96n) - 1n) throw new InvoiceProblem("erp-invalid", field);
+  return { units, scale: 10n ** BigInt(fraction.length) };
 }
 function round(n: bigint, d: bigint) { return (2n * n + d) / (2n * d); }
 function check(row: Row, section: Section, label: string) {
   const missing = required[section].find(f => !row[f]?.trim());
   if (missing) throw new InvoiceProblem("erp-missing", label + " · " + missing);
   for (const field of inputs[section]) {
+    if (row[field] && dateFields.has(field) && !isCanonicalDate(row[field])) {
+      throw new InvoiceProblem("erp-invalid", label + " · " + field);
+    }
     const { codes } = fieldSpec(section, field);
     if (row[field] && codes && codeLists[codes] && !codeLists[codes].has(row[field])) {
       throw new InvoiceProblem("erp-invalid", label + " · " + field + " (" + codes + ")");
@@ -184,17 +213,23 @@ function hundredths(value: string, field: string) {
   return amount.units * (negative ? -100n : 100n) / amount.scale;
 }
 
+export function adjustmentMoney(row: Row) {
+  return {
+    amount: hundredths(row.Amount, "Amount"),
+    base: row["Base amount"] ? hundredths(row["Base amount"], "Base amount") : undefined,
+  };
+}
+
 function adjustmentAmount(row: Row, section: "adjustments" | "line_adjustments", label: string) {
   check(row, section, label);
   if (!["true", "false"].includes(row.Charge)) throw new InvoiceProblem("erp-invalid", "ChargeIndicator");
   if (!row.Reason && !row["Reason code"]) throw new InvoiceProblem("erp-missing", label + " · Reason");
   const codes = row.Charge === "true" ? codeLists.UNCL7161 : codeLists.UNCL5189;
   if (row["Reason code"] && !codes.has(row["Reason code"])) throw new InvoiceProblem("erp-invalid", label + " · Reason code");
-  const cents = hundredths(row.Amount, label + " · Amount");
+  const { amount: cents, base } = adjustmentMoney(row);
   if (row.Percentage || row["Base amount"]) {
-    if (!row.Percentage || !row["Base amount"]) throw new InvoiceProblem("erp-missing", label + " · R041/R042");
+    if (!row.Percentage || base === undefined) throw new InvoiceProblem("erp-missing", label + " · R041/R042");
     const percent = decimal(row.Percentage, label + " · Percentage");
-    const base = hundredths(row["Base amount"], label + " · Base amount");
     if (round(base * percent.units, 100n * percent.scale) !== cents) throw new InvoiceProblem("erp-invalid", label + " · R040");
   }
   return cents;
@@ -228,7 +263,7 @@ export function calculate(input: Invoice) {
   const adjustments = input.adjustments.map(clean);
   const payments = input.payments.map(clean);
   const references = input.references.map(clean);
-  check(header, "header", "Faktúra");
+  check(header, "header", "header");
   const foreign = header["Currency code"] !== "EUR";
   if (foreign !== Boolean(header["VAT total in EUR"])) throw new InvoiceProblem("erp-eur", "BT-6, BT-111");
   header["VAT currency"] = foreign ? "EUR" : "";
@@ -239,13 +274,12 @@ export function calculate(input: Invoice) {
   if (header["Delivery date"] && header["Delivery date"] !== header["Issue date"] && !header["Tax point date"]) {
     throw new InvoiceProblem("erp-tax-date", "BT-7");
   }
-  if (header["Tax point date"] === header["Issue date"]) header["Tax point date"] = "";
-  for (const [party, section, label] of [[seller, "seller", "Dodávateľ"], [buyer, "buyer", "Odberateľ"]] as const) {
+  for (const [party, section, label] of [[seller, "seller", "seller"], [buyer, "buyer", "buyer"]] as const) {
     check(party, section, label);
     if (party.Country !== "SK") throw new InvoiceProblem("erp-domestic", label);
-    if (!/^\d{10}$/.test(party["Tax ID"])) throw new InvoiceProblem("erp-invalid", label + " · DIČ (0245)");
-    if (party["Registration ID"] && !/^\d{8}$/.test(party["Registration ID"])) throw new InvoiceProblem("erp-invalid", label + " · IČO (0158)");
-    if (party["VAT ID"] && !/^SK\d{10}$/.test(party["VAT ID"])) throw new InvoiceProblem("erp-invalid", label + " · IČ DPH");
+    if (!/^\d{10}$/.test(party["Tax ID"])) throw new InvoiceProblem("erp-invalid", label + " · Tax ID");
+    if (party["Registration ID"] && !/^\d{8}$/.test(party["Registration ID"])) throw new InvoiceProblem("erp-invalid", label + " · Registration ID");
+    if (party["VAT ID"] && !/^SK\d{10}$/.test(party["VAT ID"])) throw new InvoiceProblem("erp-invalid", label + " · VAT ID");
   }
   references.forEach((row, i) => check(row, "references", "BG-3 #" + (i + 1)));
   payments.forEach((row, i) => {
@@ -305,9 +339,9 @@ export function calculate(input: Invoice) {
     throw new InvoiceProblem("erp-invalid", "BR-O-02 / BR-O-11");
   }
   if ((categories.has("S") || categories.has("Z")) && !seller["VAT ID"]) throw new InvoiceProblem("erp-missing", "BT-31");
-  if (!seller["VAT ID"] && !seller["Registration ID"]) throw new InvoiceProblem("erp-missing", "BR-CO-26 · IČO");
+  if (!seller["VAT ID"] && !seller["Registration ID"]) throw new InvoiceProblem("erp-missing", "BR-CO-26 · Registration ID");
   if (categories.has("AE") && !buyer["VAT ID"] && !buyer["Registration ID"]) {
-    throw new InvoiceProblem("erp-missing", "BR-AE-02 · IČ DPH / IČO");
+    throw new InvoiceProblem("erp-missing", "BR-AE-02 · VAT ID · Registration ID");
   }
   seller["Tax registration"] = !seller["VAT ID"] && !categories.has("O") ? seller["Tax ID"] : "";
   let tax = 0n;

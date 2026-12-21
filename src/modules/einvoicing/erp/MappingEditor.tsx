@@ -1,8 +1,9 @@
 import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import { fieldLabel } from "./labels";
 import { fieldSpec, groupCaption, type Section } from "./standard/invoice";
-import { dateFields, groups, groupNames, orderMapping, required, type Binding, type Columns, type Group, type Mapping } from "./draft";
+import { dateFields, groups, groupNames, orderMapping, required, validCurrency, validTranslations, type Binding, type Columns, type Group, type Mapping } from "./draft";
 
 export const selectClass = "h-9 min-w-0 rounded-md border border-input bg-background px-2 text-sm";
 export const titles: Record<Group, string> = { header: "erp-header", seller: "erp-seller", buyer: "erp-buyer", references: "erp-references", payments: "erp-payments", lines: "erp-lines" };
@@ -26,7 +27,7 @@ const obligations = { required: "erp-sk-required", conditional: "erp-sk-conditio
 
 export function FieldLabel({ group, field }: { group: Section; field: string }) {
   const { caption, path, required, sk } = fieldSpec(group, field);
-  const label = field === "Tax ID" ? "DIČ (0245)" : field === "Registration ID" ? "IČO (0158)" : field === "VAT ID" ? "IČ DPH" : field;
+  const label = fieldLabel(field);
   return <span title={path + (sk ? " · SK v1.13 P" + sk.row + " = " + (sk.count ?? "∅") + " · R" + sk.row : "")}>
     {label}{required && " *"}
     <span className="block text-xs text-muted-foreground">{caption}{sk && " · " + tr(obligations[sk.obligation])}</span>
@@ -41,17 +42,17 @@ function Field({ field, binding, options, change, group }: {
   const code = fieldSpec(group, field).codes;
   return <div className="grid gap-2 sm:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)] items-center">
     <FieldLabel group={group} field={field} />
-    <select aria-label={field} className={selectClass} value={binding?.kind === "column" ? selected : binding?.kind ?? "manual"}
+    <select aria-label={fieldLabel(field)} className={selectClass} value={binding?.kind === "column" ? selected : binding?.kind ?? "manual"}
       onChange={event => {
         const value = event.target.value;
         change(value === "manual" ? { kind: "manual" } : value === "constant" ? { kind: "constant", value: "" } : options[Number(value)].binding);
       }}>
-      {field !== "Currency code" && <option value="manual">{tr("erp-manual")}</option>}
+      <option value="manual" disabled={field === "Currency code"}>{field === "Currency code" ? tr("erp-select-currency") : tr("erp-manual")}</option>
       <option value="constant">{tr("erp-fixed")}</option>
       {binding?.kind === "column" && selected < 0 && <option disabled value="-1">{tr("erp-unreadable", { field: binding.column })}</option>}
       {options.map((option, i) => <option value={i} key={i}>{option.label}</option>)}
     </select>
-    {binding?.kind === "constant" && <Input aria-label={field} type={dateFields.has(field) ? "date" : "text"} value={binding.value}
+    {binding?.kind === "constant" && <Input aria-label={fieldLabel(field)} type={dateFields.has(field) ? "date" : "text"} value={binding.value}
       onChange={event => change({ kind: "constant", value: event.target.value })} />}
     {binding?.kind === "column" && code && <div className="grid gap-1">
       {binding.translations?.map(([from, to], i) => {
@@ -77,9 +78,10 @@ export function MappingEditor({ mapping, tables, root, detail, change, save }: {
 }) {
   const inputs = root && choices(root);
   const lines = detail && choices(detail);
-  const invalid = groupNames.some(group => Object.entries(mapping[group]).some(([field, value]) => {
+  const invalid = !validCurrency(mapping.header["Currency code"]) || groupNames.some(group => Object.entries(mapping[group]).some(([field, value]) => {
     if (value.kind === "constant") return !value.value.trim() && required[group].includes(field);
     if (value.kind !== "column") return false;
+    if (!validTranslations(value.translations, fieldSpec(group, field).codes)) return true;
     const options = group === "lines" ? lines : inputs;
     return !options?.some(({ binding: b }) => b.kind === "column" && b.column === value.column && b.link === value.link);
   }));

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
@@ -37,7 +37,10 @@ import { isPostman } from "./postman/model";
 const selectStyle = "h-9 rounded-md border border-input bg-background px-2 max-sm:w-full max-sm:min-w-0";
 
 export default function EinvoicingPage() {
-  const profile = useWorkspace(s => s.selectedProfile); const auth = useAuth(); const connection = useConnection();
+  const [params] = useSearchParams();
+  const selected = useWorkspace(s => s.selectedProfile);
+  const profile = params.get("profile") || selected;
+  const auth = useAuth(); const connection = useConnection();
   return <EinvoicingScope key={JSON.stringify([profile, auth.serverId, auth.userId, auth.role, connection.endpoint])} profile={profile} />;
 }
 
@@ -60,12 +63,29 @@ function EinvoicingScope({ profile }: { profile: string }) {
   const [archive, setArchive] = useState(false); const [resend, setResend] = useState(false);
   const [error, setError] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
   const alive = useRef(true);
+  const busyRef = useRef(false);
+  const reloadPending = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-  async function run(work: () => Promise<unknown>) {
-    setBusy(true); setError(""); setMessage("");
+  async function run(work: () => Promise<unknown>, refresh = false) {
+    if (busyRef.current || !alive.current) {
+      if (refresh) reloadPending.current = true;
+      return;
+    }
+    busyRef.current = true;
+    setBusy(true);
+    if (!refresh) { setError(""); setMessage(""); }
     try { await work(); } catch (cause) { if (alive.current) setError(translateError(cause)); }
-    finally { if (alive.current) setBusy(false); }
+    finally {
+      busyRef.current = false;
+      if (alive.current) {
+        setBusy(false);
+        if (reloadPending.current) {
+          reloadPending.current = false;
+          void run(load, true);
+        }
+      }
+    }
   }
   async function load(preferredChannel?: string, current?: () => boolean) {
     const [presets, formats, mappings, channels, providers] = await Promise.all([einvoicingApi.einvoicingPresets(), einvoicingApi.einvoicingFormats(), einvoicingApi.xmlMappings(profile), einvoicingApi.einvoicingChannels(profile), einvoicingApi.einvoicingProviders()]);
@@ -78,7 +98,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
     setChannel(current => channels.find(item => item.name === (preferredChannel ?? current))?.name ?? channels[0]?.name ?? "");
     return channels.find(item => item.name === preferredChannel);
   }
-  useEffect(() => { if (profile && !blocked) void run(load); }, [profile, blocked, modules.revision]);
+  useEffect(() => { if (profile && !blocked) void run(load, true); }, [profile, blocked, modules.revision]);
   useEffect(() => {
     let current = true;
     setDeliveries([]);
@@ -94,10 +114,17 @@ function EinvoicingScope({ profile }: { profile: string }) {
   // A preset is a profile blueprint: tables, XML mapping, format and channel.
   async function applyPreset(preset: Preset) {
     const plan = await workspaceApi.planProfileBlueprintImport({ target_profile_name: profile, blueprint_json: preset.blueprint_json });
-    if (!plan?.can_import) throw new Error(tr("einvoicing-preset-blocked", { actions: JSON.stringify(plan?.actions ?? []) }));
+    if (!alive.current) return;
+    if (!plan?.can_import) {
+      const conflicts = plan?.actions.filter(item => item.action === "conflict")
+        .map(item => [item.resource, item.detail].filter(Boolean).join(" · "));
+      throw new Error(tr("einvoicing-preset-blocked", { actions: conflicts?.join("\n") || preset.name }));
+    }
     await workspaceApi.importProfileBlueprint({ target_profile_name: profile, blueprint_json: preset.blueprint_json, expected_plan_sha256: plan.plan_sha256 });
+    if (!alive.current) return;
     invalidateModuleConfiguration();
-    await load(); setMessage(tr("einvoicing-preset-applied", { name: preset.name }));
+    await load();
+    if (alive.current) setMessage(tr("einvoicing-preset-applied", { name: preset.name }));
   }
   const record = () => {
     const id = Number(recordId.trim());
@@ -154,7 +181,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
     {profile && !blocked && <div className="grid gap-6 max-sm:grid-cols-1">
-      <ErpInvoices profile={profile} presets={presets} install={applyPreset} busy={busy} />
+      <ErpInvoices profile={profile} presets={presets} install={applyPreset} run={run} busy={busy} />
       {otherPresets.length > 0 && <section className="grid gap-2 max-sm:grid-cols-1">
         <h2 className="text-lg font-semibold">{tr("einvoicing-presets")}</h2>
         {otherPresets.map(preset => <div key={preset.name} className="flex flex-wrap items-center gap-3 rounded-md border p-3">

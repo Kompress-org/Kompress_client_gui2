@@ -3502,7 +3502,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       tabSwitcher={tabSwitcher}
       carrySettings={carrySettings}
       documentsButton={<>{lifecycleMenu}{timeline}
-        {!viewingSavedVersion && recordId && enabledModules.includes("einvoicing") &&
+        {isActive && !filterEntry && !viewingSavedVersion && recordId && enabledModules.includes("einvoicing") &&
           <InvoiceAction profile={profile} table={table} record={recordId} disabled={busy || dirty || editing}
             open={path => void leaveRecord(path)} />}
         {documentsButton}</>}

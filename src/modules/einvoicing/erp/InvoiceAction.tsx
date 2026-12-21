@@ -3,6 +3,9 @@ import { Button } from "@/shared/ui/button";
 import { translate as tr } from "@/i18n";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { workspaceTableName } from "@/workspace/workspaceCache";
+import { useAuth } from "@/auth/store";
+import { canImportInvoice } from "./permissions";
+import { useWorkspace } from "@/workspace/store";
 import { mappingTable } from "./setup";
 import { savedMappings } from "./sources";
 
@@ -11,17 +14,20 @@ export function InvoiceAction({ profile, table, record, disabled, open }: {
 }) {
   const session = useWorkspaceSession();
   const tree = useWorkspaceResource(session?.profileTree);
-  const installed = tree?.profiles?.find(p => p.name === profile)?.tables?.some(t => workspaceTableName(t) === mappingTable);
+  const revision = useWorkspace(s => s.recordDataRevision);
+  const permitted = useAuth(s => canImportInvoice(s.permissions, profile));
+  const local = tree?.profiles?.find(p => p.name === profile)?.tables?.filter(t => !t.global).map(workspaceTableName);
+  const installed = permitted && local?.includes(mappingTable) && local.includes(table);
   const [mapped, setMapped] = useState(false);
   useEffect(() => {
     let current = true;
     setMapped(false);
-    if (installed) void savedMappings(profile).then(all => {
-      if (current) setMapped(all.has(table));
+    if (installed) void savedMappings(profile).then(({ mappings }) => {
+      if (current) setMapped(mappings.has(table));
     }).catch(() => {});
     return () => { current = false; };
-  }, [profile, table, installed, session]);
-  if (!mapped) return null;
+  }, [profile, table, installed, session, revision]);
+  if (!installed || !mapped) return null;
   return <Button type="button" size="sm" variant="outline" className="h-7" disabled={disabled}
     onClick={() => open("/einvoicing?" + new URLSearchParams({ profile, source: table, record }))}>
     {tr("erp-action")}

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::{
     Arc, Mutex,
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 use std::time::{Duration, Instant};
 use tauri::State;
@@ -22,6 +22,15 @@ const FINISHED_JOB_RETENTION: Duration = Duration::from_secs(5 * 60);
 pub struct ImportJobs {
     inner: Arc<Mutex<HashMap<String, ImportJob>>>,
     sequence: Arc<AtomicU64>,
+    reserved: Arc<AtomicBool>,
+}
+
+pub(crate) struct ImportReservation(Arc<AtomicBool>);
+
+impl Drop for ImportReservation {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
 }
 
 struct ImportJob {
@@ -123,10 +132,20 @@ struct ImportValidationError {
 }
 
 impl ImportJobs {
+    // The same mutex protects CSV job creation and draft reservation.
+    // Only the reservation token lives across asynchronous staging calls.
+    pub(crate) fn reserve(&self) -> Option<ImportReservation> {
+        let jobs = self.inner.lock().ok()?;
+        if jobs.values().any(|job| job.outcome.is_none()) || self.reserved.swap(true, Ordering::AcqRel) {
+            return None;
+        }
+        Some(ImportReservation(self.reserved.clone()))
+    }
+
     pub fn has_running(&self) -> bool {
         self.inner
             .lock()
-            .map(|jobs| jobs.values().any(|job| job.outcome.is_none()))
+            .map(|jobs| self.reserved.load(Ordering::Acquire) || jobs.values().any(|job| job.outcome.is_none()))
             .unwrap_or(true)
     }
 
@@ -149,7 +168,7 @@ impl ImportJobs {
             .lock()
             .map_err(|_| "Import progress state is unavailable".to_string())?;
         Self::purge_finished(&mut jobs);
-        if jobs.values().any(|job| job.outcome.is_none()) {
+        if self.reserved.load(Ordering::Acquire) || jobs.values().any(|job| job.outcome.is_none()) {
             return Err(
                 "An import is already running. Wait for it to finish before starting another one."
                     .into(),
@@ -1490,6 +1509,22 @@ mod tests {
         assert_eq!(progress.status, "succeeded");
         assert_eq!(progress.elapsed_seconds, 5);
         assert_eq!(progress.rows_per_second, Some(2));
+    }
+
+    #[test]
+    fn invoice_reservation_excludes_competing_imports_until_drop() {
+        let jobs = ImportJobs::default();
+        let other = jobs.clone();
+        let reservation = jobs.reserve().unwrap();
+        assert!(other.has_running());
+        assert!(other.reserve().is_none());
+        assert!(other.start("items".into(), 1).is_err());
+        drop(reservation);
+        let id = other.start("items".into(), 1).unwrap();
+        assert!(jobs.reserve().is_none());
+        other.succeed(&id, 1);
+        assert!(jobs.reserve().is_some());
+        assert!(!other.has_running());
     }
 
     #[test]
