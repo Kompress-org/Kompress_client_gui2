@@ -19,7 +19,7 @@ import { ReceivedPreview } from "./ReceivedPreview";
 import { VatRoundingWarning } from "./VatRoundingWarning";
 import { CalculationDifferences } from "./CalculationDifferences";
 import { ActivePaymentReview, CorrectionReview } from "./CorrectionReview";
-import { paymentChanged } from "./correction";
+import { activePaymentNotice, paymentChanged } from "./correction";
 import { OfficialReport } from "./local_validation/OfficialReport";
 import { ReceivedDecision, ReceivedHistoryKind, ReceivedStatus, ReceivedValidation, canApprove, canRecheck, canWithdraw,
   changedReview, historicalReview, isCorrectionReview, matchesHistory, matchesSelection, nextStep, refreshedReview, reviewTarget, sameOriginal, validReview, validReviewReason,
@@ -202,6 +202,8 @@ function ReviewDialog({ profile, selected, onChanged, onRefreshed, onClose }: {
   const approved = item && (item.status === ReceivedStatus.Approved || item.status === ReceivedStatus.Journaled
     || item.status === ReceivedStatus.ClosedWithoutPosting || item.status === ReceivedStatus.CorrectionAccepted);
   const paymentChange = step === "decide" && !!item && paymentChanged(item.correction);
+  const activePayment = verified && item?.active_payment_correction_id
+    ? activePaymentNotice(item.id, item.active_payment_correction_id) : null;
   const allowApproval = !!item && !!detail && canApprove(item, detail.invoice, acknowledged,
     calculationAcknowledged, paymentAcknowledged, replacementAcknowledged);
   async function change(expected: ReceivedStatus | "refresh", send: () => Promise<ReceivedDocument>) {
@@ -251,14 +253,14 @@ function ReviewDialog({ profile, selected, onChanged, onRefreshed, onClose }: {
         {verified && item.correction && <CorrectionReview correction={item.correction} originalId={item.correction_original_id} />}
         {verified && item.has_accepted_correction && item.status === ReceivedStatus.Approved &&
           <p className="text-sm">{tr("einvoicing-correction-withdrawal")}</p>}
-        {verified && item.active_payment_correction_id && item.active_payment_correction &&
-          <ActivePaymentReview id={item.active_payment_correction_id} active={item.active_payment_correction}
+        {activePayment && item.active_payment_correction &&
+          <ActivePaymentReview notice={activePayment} active={item.active_payment_correction}
             replacement={paymentChange ? item.correction : null} />}
         {verified && <CalculationDifferences discrepancies={item.discrepancies} />}
         {verified && <VatRoundingWarning differences={item.vat_differences} />}
         <ReceivedPreview id={item.id} xml={detail.xml} digest={item.xml_sha256} invoice={verified ? detail.invoice : null}
           correction={verified ? item.correction : null}
-          activePaymentId={verified ? item.active_payment_correction_id : null}
+          activePayment={activePayment}
           discrepancies={verified ? item.discrepancies : []}
           differences={verified ? item.vat_differences : []} />
         <p className="break-all font-mono text-xs text-muted-foreground">XML SHA-256 · {item.xml_sha256}</p>

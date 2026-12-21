@@ -5071,6 +5071,7 @@ einvoicing-correction-recheck = Recheck the original XML once the approved invoi
 einvoicing-correction-create = How to correct a Slovak invoice (384)
 einvoicing-correction-guide = In the Slovak Peppol preset, create a separate record with a new number. Set “Type code” to 384. Fill in “Original invoice number” and “Original issue date” from the issued or accepted 380 invoice. Keep the same parties, lines and amounts. Check the changes before sending.
 einvoicing-correction-active = Active payment correction
+einvoicing-correction-active-here = This correction contains the current payment instructions.
 einvoicing-correction-source = The XML and preview show the supplier’s original submission. Check the active correction before paying.
 einvoicing-correction-superseded = These payment details have been superseded. Use the instructions from receipt #{ $id }.
 einvoicing-correction-current = Current value

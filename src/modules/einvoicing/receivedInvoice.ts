@@ -1,6 +1,6 @@
 import type { Money } from "../../shared/utils/money.ts";
 import type { CurrencyConversionOptions } from "../exchange_rates/currencyConversion.ts";
-import { correctionFieldLabel, paymentChanged, sameCorrection, validCorrection, type InvoiceCorrection } from "./correction.ts";
+import { correctionFieldLabel, paymentChanged, sameCorrection, validCorrection, type ActivePaymentNotice, type InvoiceCorrection } from "./correction.ts";
 import type { OfficialValidation } from "./local_validation/report.ts";
 import { Severity } from "./validation.ts";
 export { Severity } from "./validation.ts";
@@ -463,7 +463,7 @@ function address(value: ReceivedAddress | null) {
 }
 
 export function invoiceFields(invoice: ReceivedInvoice, date: (value: string) => string,
-  t: (key: string) => string = key => key, correction: InvoiceCorrection | null = null, activePaymentId: string | null = null) {
+  t: (key: string) => string = key => key, correction: InvoiceCorrection | null = null, activePayment: ActivePaymentNotice | null = null) {
   const isCorrection = invoice.kind === ReceivedKind.Correction;
   const fields = [
     [isCorrection ? "einvoicing-correction-title" : invoice.kind === ReceivedKind.CreditNote ? "inbox-credit-note" : "inbox-invoice", invoice.number],
@@ -514,7 +514,7 @@ export function invoiceFields(invoice: ReceivedInvoice, date: (value: string) =>
     { title: "inbox-vat", labels: ["inbox-category", "inbox-rate", "inbox-taxable", "inbox-tax"],
       rows: invoice.vat_breakdown.map(vat => [vat.category, vat.rate, displayMoney(vat.taxable), displayMoney(vat.tax)]) },
   ].filter(table => table.rows.length);
-  return { fields, totals, tables, isCorrection, correction, activePaymentId, originalDate: correction ? date(correction.original_issue_date) : "" };
+  return { fields, totals, tables, isCorrection, correction, activePayment, originalDate: correction ? date(correction.original_issue_date) : "" };
 }
 
 // Each supplier value occupies a marked block in the plain text PDF. Only trusted labels start at column one.
@@ -536,9 +536,9 @@ export function invoicePdfText(view: ReturnType<typeof invoiceFields>, digest: s
     }
     lines.push(line);
   }
-  if (view.activePaymentId) {
-    field(t("einvoicing-correction-active"), "#" + view.activePaymentId);
-    field(t("einvoicing-correction-receipt"), t("einvoicing-correction-source"));
+  if (view.activePayment) {
+    field(t("einvoicing-correction-active"), "#" + view.activePayment.id);
+    field(t("einvoicing-correction-receipt"), t(view.activePayment.message));
     lines.push("");
   }
   if (view.isCorrection) {

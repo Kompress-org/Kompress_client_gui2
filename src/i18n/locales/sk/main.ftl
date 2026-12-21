@@ -5090,6 +5090,7 @@ einvoicing-correction-recheck = Keď bude schválená faktúra dostupná, znova 
 einvoicing-correction-create = Ako opraviť slovenskú faktúru (384)
 einvoicing-correction-guide = V slovenskej predvoľbe Peppol vytvorte samostatný záznam s novým číslom. Nastavte „Type code“ na 384. Do polí „Original invoice number“ a „Original issue date“ zadajte číslo a dátum vystavenia pôvodnej vystavenej alebo prijatej faktúry typu 380. Zachovajte rovnaké strany, položky a sumy. Pred odoslaním skontrolujte zmeny.
 einvoicing-correction-active = Platná oprava platobných údajov
+einvoicing-correction-active-here = Táto oprava obsahuje aktuálne platobné údaje.
 einvoicing-correction-source = XML a náhľad zobrazujú pôvodné údaje zaslané dodávateľom. Pred platbou skontrolujte platnú opravu.
 einvoicing-correction-superseded = Tieto platobné údaje už neplatia. Použite pokyny z dokladu č. { $id }.
 einvoicing-correction-current = Aktuálna hodnota

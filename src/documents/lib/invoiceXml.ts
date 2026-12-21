@@ -23,13 +23,16 @@ export function currentInvoiceCheck(target: InvoiceTarget, preview: InvoicePrevi
 
 export function invoiceAvailability(check: Check | null, issued: boolean, maySend = true, confirmed?: Check) {
   const valid = !!check?.xml && (issued || !!check.review_sha256) && permitsXml(check);
-  const reviewed = check?.correction === null || (check === confirmed && validCorrection(check.correction));
+  const issuable = !issued && valid;
   const sendable = maySend && valid && !!check?.can_send && !check.already_sent;
+  const canConfirm = (issuable || sendable) && validCorrection(check.correction);
+  const reviewed = check?.correction === null || (canConfirm && check === confirmed);
   return {
-    canIssue: !issued && valid && reviewed,
+    canConfirm,
+    canIssue: issuable && reviewed,
     canSend: sendable && reviewed,
     showProviderCheck: sendable && check.requires_provider_validation,
-    localOnly: valid && !issued && !check?.can_send,
+    localOnly: issuable && !check.can_send,
   };
 }
 

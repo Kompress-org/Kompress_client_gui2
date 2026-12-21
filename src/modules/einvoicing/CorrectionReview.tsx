@@ -1,7 +1,7 @@
 import { translate as tr } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { formatTemporal } from "@/shared/temporal/temporal";
-import { correctionFieldLabel, paymentChanged, paymentComparison, validCorrection, type InvoiceCorrection } from "./correction";
+import { correctionFieldLabel, paymentChanged, paymentComparison, validCorrection, type ActivePaymentNotice, type InvoiceCorrection } from "./correction";
 
 function CorrectionField({ path }: { path: string }) {
   const label = correctionFieldLabel(path);
@@ -50,12 +50,12 @@ export function CorrectionReview({ correction, originalId, confirmation }: {
   </section>;
 }
 
-export function ActivePaymentReview({ id, active, replacement }: {
-  id: string; active: InvoiceCorrection; replacement: InvoiceCorrection | null;
+export function ActivePaymentReview({ notice, active, replacement }: {
+  notice: ActivePaymentNotice; active: InvoiceCorrection; replacement: InvoiceCorrection | null;
 }) {
   return <section className="grid min-w-0 gap-2 rounded-lg border border-warning-text p-3 text-sm [overflow-wrap:anywhere]">
-    <h3 className="font-semibold">{tr("einvoicing-correction-active")} #{id}</h3>
-    <p>{tr("einvoicing-correction-source")}</p>
+    <h3 className="font-semibold">{tr("einvoicing-correction-active")} #{notice.id}</h3>
+    <p>{tr(notice.message)}</p>
     <ul className="max-h-64 divide-y overflow-auto">
       {paymentComparison(active, replacement).map(row => <li key={row.path} className="py-2">
         <CorrectionField path={row.path} />

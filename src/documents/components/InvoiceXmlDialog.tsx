@@ -194,7 +194,7 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
           {issued && check.issued_official_validation &&
             <OfficialReport report={check.issued_official_validation} context="issued" />}
           {check.correction && <CorrectionReview correction={check.correction}
-            confirmation={(!issued || (canSend && !submitted && !check.already_sent && check.can_send)) ? {
+            confirmation={availability.canConfirm ? {
               checked: confirmed === check, disabled: busy, onChange: checked => setConfirmed(checked ? check : undefined),
             } : undefined} />}
           <pre className="max-h-[42dvh] min-w-0 overflow-auto rounded-md border bg-muted p-3 text-xs">{check.xml}</pre>

@@ -88,11 +88,12 @@ test("missing validation, failed checks and possible duplicate delivery block is
 
 test("valid XML can be issued for download while sending is unavailable", () => {
   const unavailable = { ...check, can_send: false };
-  assert.deepEqual(invoiceAvailability(unavailable, false), { canIssue: true, canSend: false, showProviderCheck: false, localOnly: true });
+  assert.deepEqual(invoiceAvailability(unavailable, false),
+    { canConfirm: false, canIssue: true, canSend: false, showProviderCheck: false, localOnly: true });
   assert.deepEqual(invoiceAvailability({ ...unavailable, review_sha256: "" }, false),
-    { canIssue: false, canSend: false, showProviderCheck: false, localOnly: false });
+    { canConfirm: false, canIssue: false, canSend: false, showProviderCheck: false, localOnly: false });
   assert.deepEqual(invoiceAvailability({ ...check, review_sha256: "" }, true),
-    { canIssue: false, canSend: true, showProviderCheck: true, localOnly: false });
+    { canConfirm: false, canIssue: false, canSend: true, showProviderCheck: true, localOnly: false });
   assert.equal(invoiceAvailability({ ...check, already_sent: true }, true).canSend, false);
 });
 
@@ -142,6 +143,21 @@ test("384 send and issuance require confirmation of the current comparison", asy
   const empty = { ...current, correction: { ...correction, changes: [] } };
   assert.equal(standaloneReviewToken(empty, empty), null);
   assert.equal(invoiceAvailability(empty, false, true, empty).canIssue, false);
+  const blocked = { ...current, issues: [{ severity: Severity.Error, path: "/Invoice", message: "Invalid data" }] };
+  for (const draft of [empty, missing, blocked, { ...current, xml: "" }]) {
+    assert.equal(invoiceAvailability(draft, false).canConfirm, false);
+  }
+  const local = { ...current, can_send: false,
+    issues: [{ severity: Severity.Warning, path: "Channel", message: "Provider required" }] };
+  assert.equal(invoiceAvailability(local, false, false).canConfirm, true);
+  assert.equal(invoiceAvailability(local, false, false, local).canIssue, true);
+  assert.equal(invoiceAvailability(local, true).canConfirm, false);
+  assert.equal(invoiceAvailability(blocked, true).canConfirm, false);
+  assert.equal(invoiceAvailability({ ...current, already_sent: true }, true).canConfirm, false);
+  assert.equal(invoiceAvailability(missing, true, false).canConfirm, false);
+  assert.equal(invoiceAvailability(missing, true).canConfirm, true);
+  assert.equal(invoiceAvailability(current, false).canConfirm, true);
+  assert.equal(invoiceAvailability(current, false, true, current).canConfirm, true);
   assert.equal(invoiceAvailability(current, false).canIssue, false);
   assert.equal(invoiceAvailability(current, false).showProviderCheck, true);
   assert.equal(invoiceAvailability(current, false, false, current).canSend, false);

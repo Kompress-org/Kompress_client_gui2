@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { correctionFieldLabel, paymentComparison } from "./correction.ts";
+import { activePaymentNotice, correctionFieldLabel, paymentComparison } from "./correction.ts";
 import { OfficialLayer } from "./local_validation/report.ts";
 import { ReceivedKind, ReceivedStatus, allocationLabels, displayMoney, initialAllocations, invoiceFields, invoicePdfText, journalSides, nextStep,
   AdjustmentKind, InvoiceRule, Severity, canApprove, canConfirmCalculations, canConfirmVat, matchesSelection,
@@ -719,8 +719,18 @@ test("384 payment replacement needs fresh confirmation of the active receipt and
   assert.ok(validReview(superseded, corrected));
   assert.ok(sameReview(accepted, superseded));
   assert.equal(nextStep(superseded, corrected), null);
-  const view = invoiceFields(corrected, date => date, key => key, accepted.correction, superseded.active_payment_correction_id);
-  assert.match(invoicePdfText(view, linked.xml_sha256, key => key), /einvoicing-correction-active  \| #23/);
+  const notice = activePaymentNotice(superseded.id, superseded.active_payment_correction_id);
+  const view = invoiceFields(corrected, date => date, key => key, accepted.correction, notice);
+  const supersededPdf = invoicePdfText(view, linked.xml_sha256, key => key);
+  assert.match(supersededPdf, /einvoicing-correction-active  \| #23/);
+  assert.match(supersededPdf, /einvoicing-correction-source/);
+  const current = activePaymentNotice(accepted.id, accepted.active_payment_correction_id);
+  assert.equal(current.message, "einvoicing-correction-active-here");
+  const currentView = invoiceFields(corrected, date => date, key => key, accepted.correction, current);
+  const currentPdf = invoicePdfText(currentView, linked.xml_sha256, key => key);
+  assert.match(currentPdf, /einvoicing-correction-active-here/);
+  assert.doesNotMatch(currentPdf, /einvoicing-correction-source/);
+  assert.equal(activePaymentNotice(linked.correction_original_id, accepted.id).message, "einvoicing-correction-source");
 });
 
 test("384 acceptance protects the original approval while keeping its accounting route", () => {

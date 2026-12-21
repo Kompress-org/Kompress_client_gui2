@@ -41,6 +41,12 @@ export function paymentChanged(correction: InvoiceCorrection | null) {
   return !!correction?.changes.some(change => change.payment_sensitive);
 }
 
+export type ActivePaymentNotice = { id: string; message: string };
+
+export function activePaymentNotice(receiptId: string, activeId: string): ActivePaymentNotice {
+  return { id: activeId, message: receiptId === activeId ? "einvoicing-correction-active-here" : "einvoicing-correction-source" };
+}
+
 // Both comparisons start at the same 380. A field absent from the replacement returns to its original value.
 export function paymentComparison(active: InvoiceCorrection, replacement: InvoiceCorrection | null) {
   const payments = (value: InvoiceCorrection) => new Map(value.changes.filter(row => row.payment_sensitive)

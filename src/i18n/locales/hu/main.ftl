@@ -4767,6 +4767,7 @@ einvoicing-correction-recheck = Ha a jóváhagyott számla elérhető, ellenőri
 einvoicing-correction-create = Szlovák számla helyesbítése (384)
 einvoicing-correction-guide = A szlovák Peppol sablonban hozzon létre külön rekordot új számlaszámmal. A „Type code” értéke legyen 384. Az „Original invoice number” és az „Original issue date” mezőkbe írja be a kiállított vagy elfogadott 380-as számla számát és keltét. A felek, a tételek és az összegek maradjanak változatlanok. Küldés előtt ellenőrizze a módosításokat.
 einvoicing-correction-active = Érvényes fizetési helyesbítés
+einvoicing-correction-active-here = Ez a helyesbítés tartalmazza a jelenleg érvényes fizetési adatokat.
 einvoicing-correction-source = Az XML és az előnézet a szállító által eredetileg beküldött adatokat mutatja. Fizetés előtt ellenőrizze az érvényes helyesbítést.
 einvoicing-correction-superseded = Ezek a fizetési adatok már nem érvényesek. A(z) { $id }. számú bizonylat fizetési utasításait kövesse.
 einvoicing-correction-current = Jelenlegi érték
