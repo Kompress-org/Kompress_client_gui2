@@ -1,6 +1,6 @@
 import type { CompanySource } from "./companies.ts";
 import type { ResolvedLink } from "./linkVersions.ts";
-import type { OwnerMovePreview } from "./ownerMoves.ts";
+import type { RecordChangePreview } from "./recordChanges.ts";
 
 export const CheckOutcome = { Changed: 1, Terminated: 2, NotFound: 3, Unavailable: 4 } as const;
 export const ApplyOutcome = { Applied: 1, Stale: 2, NotFound: 3, Unavailable: 4, Rejected: 5, Kept: 6 } as const;
@@ -29,14 +29,14 @@ export function canApprove(row: CompanyChange) {
     && (row.outcome === CheckOutcome.Changed || row.outcome === CheckOutcome.Terminated));
 }
 
-type CompanyImpact = OwnerMovePreview & { id: string; owner: null };
+type CompanyImpact = RecordChangePreview & { id: string; owner: null };
 
 /** Finish all confirmations before the first write. Each token belongs to one exact proposal. */
 export async function prepareCompanyApprovals(rows: readonly CompanyChange[], keepCurrent: boolean, review: {
   current: () => boolean;
   profiles: (rowId: string) => Promise<string[]>;
   confirmProfiles: (profiles: string[]) => Promise<boolean>;
-  preview: (proposal: string, profiles: string[]) => Promise<OwnerMovePreview>;
+  preview: (proposal: string, profiles: string[]) => Promise<RecordChangePreview>;
   confirmImpacts: (previews: CompanyImpact[]) => Promise<boolean>;
 }): Promise<CompanyApproval[] | null> {
   if (!review.current() || !rows.length || !rows.every(canApprove)) return null;

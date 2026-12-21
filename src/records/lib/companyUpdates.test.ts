@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { canApprove, CheckOutcome, collectCompanyChanges, prepareCompanyApprovals, type CompanyChange } from "./companyUpdates.ts";
 import { CompanySource } from "./companies.ts";
-import { moveReviewStatus, type OwnerMovePreview } from "./ownerMoves.ts";
+import { changeReviewStatus, type RecordChangePreview } from "./recordChanges.ts";
 
 const saved = {
   version: "9007199254740992", data: { name: "Original", tax_id: "" }, row_display_values: ["Original"],
@@ -59,15 +59,15 @@ test("whole company review permits a later version that returned to the saved va
 });
 
 const affected = { ...change, requiresImpactReview: true };
-const impact = (token: string): OwnerMovePreview => ({
-  preview_token: token, changes: [], underlying_copies: [], ledgers: [], refreshed_sources: [], conversions: [],
+const impact = (token: string): RecordChangePreview => ({
+  affected_records: [], preview_token: token, changes: [], underlying_copies: [], ledgers: [], refreshed_sources: [], conversions: [],
 });
 const review: Parameters<typeof prepareCompanyApprovals>[2] = {
   current: () => true,
   profiles: async () => [],
   confirmProfiles: async () => true,
   preview: async proposal => impact("confirmed " + proposal),
-  confirmImpacts: async previews => !moveReviewStatus(previews).blocked,
+  confirmImpacts: async previews => !changeReviewStatus(previews).blocked,
 };
 
 test("company impact review binds each selected row to its own preview and profiles", async () => {

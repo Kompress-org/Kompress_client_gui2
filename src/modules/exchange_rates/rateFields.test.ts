@@ -3,7 +3,7 @@ import test from "node:test";
 import { CompanionRole as Role, clearRateModeInputs, conversionInputLocked, needsRateReview, recordRates } from "./rateFields.ts";
 import { rateRatio } from "./rateReview.ts";
 import type { FieldDefinition } from "../../records/lib/state";
-import { planOwnerMoves, moveGuard } from "../../records/lib/ownerMoves.ts";
+import { planRecordChanges, changeGuard } from "../../records/lib/recordChanges.ts";
 
 const invoice = { column: "", rate_column: "Invoice" };
 const exchangeRate = { source_currency_column: "Currency", source_currency: "", date_column: "Day", target_currency: "EUR", owner_rate_column: "" };
@@ -74,7 +74,7 @@ test("review and confirmation bind the exact group refresh even without a link c
   const formFields: FieldDefinition[] = fields.map((field) => ({
     ...field, dataType: "text", originalDisplayName: field.dataKey, displayName: field.dataKey, isLink: false, isComputed: false,
   }));
-  const [move] = await planOwnerMoves("Orders", formFields, [{
+  const [move] = await planRecordChanges("Orders", formFields, [{
     id: "3", revision: "9007199254740993", data: {}, baseline: saved, refreshRateColumns: ["Invoice"],
   }], {
     status: async () => ({
@@ -84,8 +84,8 @@ test("review and confirmation bind the exact group refresh even without a link c
     read: async () => assert.fail("no owner move"),
     blocked: () => new Error("locked"),
   });
-  assert.deepEqual(moveGuard(move), { owner: null, previewToken: null, refreshRateColumns: ["Invoice"] });
-  assert.deepEqual(moveGuard(move, "verified"), { owner: null, previewToken: "verified", refreshRateColumns: ["Invoice"] });
+  assert.deepEqual(changeGuard(move), { owner: null, previewToken: null, refreshRateColumns: ["Invoice"] });
+  assert.deepEqual(changeGuard(move, "verified"), { owner: null, previewToken: "verified", refreshRateColumns: ["Invoice"] });
 });
 
 test("review preserves the full unit ratio for reverse conversions", () => {

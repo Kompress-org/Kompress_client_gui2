@@ -1,5 +1,5 @@
 import { readRowRevision, requireRowRevision, type RowRevision } from "@/records/lib/rowRevision";
-import { reviewOwnerMoves } from "@/records/components/OwnerMoveReview";
+import { reviewRecordChanges } from "@/records/components/RecordChangeReview";
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
 import { LinkMode } from "@/tables/lib/linkMode";
@@ -2088,7 +2088,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
     setError("");
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
-      const reviewed = await reviewOwnerMoves(profile, table, form.fields, [{
+      const reviewed = await reviewRecordChanges(profile, table, form.fields, [{
         id: form.id, revision: form.rowRevision, baseline: { [linkColumn]: id },
         data: manualLink ? { [linkColumn]: { mode: "manual", value: { id, version } } } : acceptLinkVersionData(linkColumn, id, version),
       }]);
@@ -2274,7 +2274,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
           refreshRateColumns,
           baseline: Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])),
         };
-        const reviewed = await reviewOwnerMoves(profile, table, form.fields, [input], expectedAffectedProfiles, pricingChoices);
+        const reviewed = await reviewRecordChanges(profile, table, form.fields, [input], expectedAffectedProfiles, pricingChoices);
         if (!reviewed) return;
         const write = reviewed.get(form.id)!;
         const result = await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, expectedAffectedProfiles, pricingChoices, write.guard);

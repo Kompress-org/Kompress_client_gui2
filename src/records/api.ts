@@ -4,7 +4,7 @@ import type { PricingChoice } from "@/modules/pricing/lib/pricing";
 import type { CompanyDirectory, CompanySearch, CompanySelection, CompanySuggestion } from "@/records/lib/companies";
 import type { CompanyApproval, CompanyResult, CompanyTarget, CompanyUpdatePage } from "@/records/lib/companyUpdates";
 import type { DuplicateOptions, DuplicatePreview, DuplicateRequestSource } from "@/records/lib/recordDuplicate";
-import type { OwnerMoveGuard, OwnerMovePreview, OwnerMoveRequest } from "./lib/ownerMoves";
+import type { RecordChangeGuard, RecordChangePreview, RecordChangeRequest } from "./lib/recordChanges";
 import type { ValueChange } from "./lib/recordCell";
 import type { SaveOperation } from "@/records/lib/saveOperation";
 
@@ -84,10 +84,10 @@ export const recordsApi = {
   }) => invoke<{ inserted_id: string }>("record_duplicate", { profileName, tableName, source, data, options, approval }),
   createRecord: (profileName: string, tableName: string, data: Record<string, any>, pricingChoices: PricingChoice[] | null = null, operation: SaveOperation | null = null) =>
     invoke<any>("create_record", { profileName, tableName, data, pricingChoices, operation }),
-  previewOwnerMove: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, expectedAffectedProfiles: string[] | null, pricingChoices: PricingChoice[] | null, ownerMove: OwnerMoveRequest) =>
-    invoke<OwnerMovePreview>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), expectedAffectedProfiles, pricingChoices, ownerMove }),
-  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null, ownerMove: OwnerMoveGuard | null = null) =>
-    invoke<RecordUpdate>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), expectedAffectedProfiles, pricingChoices, ownerMove }),
+  previewRecordChange: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, expectedAffectedProfiles: string[] | null, pricingChoices: PricingChoice[] | null, changeReview: RecordChangeRequest) =>
+    invoke<RecordChangePreview>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), expectedAffectedProfiles, pricingChoices, changeReview }),
+  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null, changeReview: RecordChangeGuard | null = null) =>
+    invoke<RecordUpdate>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), expectedAffectedProfiles, pricingChoices, changeReview }),
   getRecordUpdateImpact: (profileName: string, tableName: string, id: RecordId) =>
     invoke<string[]>("get_record_update_impact", { profileName, tableName, id: wireRecordId(id) }),
   deleteRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: RowRevision) =>
@@ -115,7 +115,7 @@ export const recordsApi = {
   listCompanyUpdates: (target: CompanyTarget, afterRowId: string) =>
     invoke<CompanyUpdatePage>("list_company_updates", { target, afterRowId }),
   previewCompanyUpdate: (target: CompanyTarget, proposal: string, expectedAffectedProfiles: string[]) =>
-    invoke<OwnerMovePreview>("preview_company_update", { target, proposal, expectedAffectedProfiles }),
+    invoke<RecordChangePreview>("preview_company_update", { target, proposal, expectedAffectedProfiles }),
   applyCompanyUpdates: (target: CompanyTarget, approvals: CompanyApproval[]) =>
     invoke<CompanyResult[]>("apply_company_updates", { target, approvals }),
   selectCompany: (profileName: string, company: CompanySuggestion) =>

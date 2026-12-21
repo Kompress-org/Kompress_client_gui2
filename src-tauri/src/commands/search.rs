@@ -574,7 +574,7 @@ pub async fn preview_company_update(
         expected_affected_profiles,
     }).map_err(command_error)?;
     let preview = client.preview_company_update(request).await.map_err(command_error)?.into_inner();
-    super::record::move_preview_json(preview)
+    super::record::change_preview_json(preview)
 }
 
 #[derive(serde::Deserialize)]

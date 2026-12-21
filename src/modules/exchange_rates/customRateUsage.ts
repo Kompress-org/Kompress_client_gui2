@@ -1,6 +1,6 @@
 import { permissionsPermit, type Permission } from "../../auth/authz.ts";
 import { exactRecordTarget, normalizeRecordId } from "../../records/lib/openExactRecord.ts";
-import type { OwnerMoveGuard, OwnerMovePreview, OwnerMoveRequest } from "../../records/lib/ownerMoves.ts";
+import type { RecordChangeGuard, RecordChangePreview, RecordChangeRequest } from "../../records/lib/recordChanges.ts";
 import { hasRecordDraft } from "../../records/lib/rowKey.ts";
 import { requireRowRevision } from "../../records/lib/rowRevision.ts";
 import type { RecordBuffer } from "../../workspace/store.ts";
@@ -80,23 +80,24 @@ export function usageRecords(profile: string, data: CustomRateUsage) {
 export type UsageRecord = ReturnType<typeof usageRecords>[number];
 
 /** Each rate refreshes once, even when several amounts have accepted it. */
-export function refreshRequest(row: UsageRecord): OwnerMoveRequest {
+export function refreshRequest(row: UsageRecord): RecordChangeRequest {
   const refreshRateColumns = [...new Set(row.refresh.map(item => item.rate_column))];
   if (!refreshRateColumns.length) throw staleUsage();
   return { owner: null, refreshRateColumns, previewToken: null };
 }
 
-export function refreshDraft(buffers: readonly RecordBuffer[], row: UsageRecord, rateId: string, preview?: OwnerMovePreview) {
+export function refreshDraft(buffers: readonly RecordBuffer[], row: UsageRecord, rateId: string, preview?: RecordChangePreview) {
   return [
     { table_name: "custom_rates", id: rateId },
     { table_name: row.table_name, id: row.record_id },
     ...(preview?.conversions ?? []),
     ...(preview?.ledgers ?? []),
+    ...(preview?.affected_records ?? []),
   ].find(target => hasRecordDraft(buffers, row.target.profile, target.table_name, target.id));
 }
 
 /** Verify all selected members against both proofs, including members sharing the requested alias. */
-export function approvedRefresh(row: UsageRecord, rateId: string, version: string, preview: OwnerMovePreview): OwnerMoveGuard | null {
+export function approvedRefresh(row: UsageRecord, rateId: string, version: string, preview: RecordChangePreview): RecordChangeGuard | null {
   if (!preview.preview_token || !row.refresh.length || preview.ledgers.some(ledger => ledger.blocked_columns.length)) return null;
   for (const amount of row.refresh) {
     const change = preview.conversions.find(item => item.table_name === row.table_name && item.id === row.record_id

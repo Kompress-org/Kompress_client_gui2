@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { OwnerMovePreview } from "../../records/lib/ownerMoves.ts";
+import type { RecordChangePreview } from "../../records/lib/recordChanges.ts";
 import type { RecordBuffer } from "../../workspace/store.ts";
 import type { ReviewedConversion } from "./rateReview.ts";
 import {
@@ -89,8 +89,8 @@ function quote(customVersion: string): ReviewedConversion {
   };
 }
 
-const preview: OwnerMovePreview = {
-  preview_token: "proof", refreshed_sources: [], changes: [], underlying_copies: [],
+const preview: RecordChangePreview = {
+  affected_records: [], preview_token: "proof", refreshed_sources: [], changes: [], underlying_copies: [],
   ledgers: [{ table_name: "Accounts", id: "5", blocked_columns: [], changes: [] }],
   conversions: invoice.amounts.map(amount => ({
     table_name: invoice.table_name, id: invoice.record_id, amount_column: amount.amount_column,
@@ -100,7 +100,7 @@ const preview: OwnerMovePreview = {
 
 test("confirmation requires the reviewed token, all matching before and after proofs, and unblocked balances", () => {
   const [row] = usageRecords(profile, page);
-  const confirm = (changes: Partial<OwnerMovePreview>) => approvedRefresh(row, rateId, version, { ...preview, ...changes });
+  const confirm = (changes: Partial<RecordChangePreview>) => approvedRefresh(row, rateId, version, { ...preview, ...changes });
   assert.deepEqual(confirm({}), { owner: null, refreshRateColumns: ["Sale"], previewToken: "proof" });
   assert.equal(confirm({ preview_token: "" }), null);
   assert.equal(confirm({ ledgers: [{ ...preview.ledgers[0], blocked_columns: ["Balance"] }] }), null);

@@ -1,3 +1,4 @@
+import type { AffectedRecord } from "./calculationStates.ts";
 import type { ValueWrite } from "./computedScripts.ts";
 import type { RowRevision } from "@/records/lib/rowRevision";
 import { isCompanyTable } from "./companies.ts";
@@ -8,7 +9,7 @@ import type { FieldDefinition } from "./state.ts";
 import { needsRateReview } from "../../modules/exchange_rates/rateFields.ts";
 import type { RateChange } from "../../modules/exchange_rates/rateReview.ts";
 
-export type MoveInput = {
+export type ChangeInput = {
   id: string;
   revision: RowRevision;
   baseline: Record<string, string>;
@@ -29,13 +30,14 @@ type RecordData = {
   resolved_links?: Record<string, Link>;
 };
 
-export type MoveReader = {
+export type ChangeReader = {
   status: (table: string, id: string) => Promise<RecordStatus>;
   read: (table: string, id: string) => Promise<RecordData>;
   blocked: (table: string, id: string, status: RecordStatus) => Error;
 };
 
-export type OwnerMovePreview = {
+export type RecordChangePreview = {
+  affected_records: AffectedRecord[];
   conversions: RateChange[];
   preview_token: string; changes: ValueChange[]; underlying_copies: ValueChange[]; ledgers: LedgerTargetChange[];
   refreshed_sources: {
@@ -44,12 +46,15 @@ export type OwnerMovePreview = {
   }[];
 };
 
-export function moveReviewStatus(previews: readonly OwnerMovePreview[]) {
+export function changeReviewStatus(previews: readonly RecordChangePreview[]) {
   const targets = new Set<string>();
   let overlap = false;
   for (const preview of previews) {
-    for (const target of preview.ledgers) {
+    const seen = new Set<string>();
+    for (const target of [...preview.ledgers, ...preview.affected_records]) {
       const key = JSON.stringify([target.table_name, target.id]);
+      if (seen.has(key)) continue;
+      seen.add(key);
       if (targets.has(key)) overlap = true;
       targets.add(key);
     }
@@ -59,10 +64,10 @@ export function moveReviewStatus(previews: readonly OwnerMovePreview[]) {
   return { overlap, blocked };
 }
 
-export type OwnerMoveGuard = { owner: { id: string; revision: string } | null; previewToken: string; refreshRateColumns?: string[] };
-export type OwnerMoveRequest = Omit<OwnerMoveGuard, "previewToken"> & { previewToken: null };
+export type RecordChangeGuard = { owner: { id: string; revision: string } | null; previewToken: string; refreshRateColumns?: string[] };
+export type RecordChangeRequest = Omit<RecordChangeGuard, "previewToken"> & { previewToken: null };
 
-export type OwnerMove = {
+export type RecordChange = {
   id: string;
   reviewRates: boolean;
   refreshRateColumns?: string[];
@@ -105,21 +110,22 @@ function acceptsVersion(input: unknown) {
   return !!value && typeof value === "object" && "version" in value && value.version != null;
 }
 
-function changedLinks(fields: readonly FieldDefinition[], { data, baseline, effectiveLinks }: MoveInput) {
+function changedLinks(fields: readonly FieldDefinition[], { data, baseline, effectiveLinks }: ChangeInput) {
   return fields.filter(field => field.isLink && !field.linkedValue && Object.hasOwn(data, field.dataKey)
     && (linkId(data[field.dataKey], effectiveLinks?.[field.dataKey]) !== linkId(baseline[field.dataKey]) || acceptsVersion(data[field.dataKey])));
 }
 
-export async function planOwnerMoves(
-  table: string, fields: readonly FieldDefinition[], inputs: readonly MoveInput[], reader: MoveReader,
-): Promise<OwnerMove[]> {
-  const moves: OwnerMove[] = [];
+export async function planRecordChanges(
+  table: string, fields: readonly FieldDefinition[], inputs: readonly ChangeInput[], reader: ChangeReader,
+): Promise<RecordChange[]> {
+  const moves: RecordChange[] = [];
   for (const input of inputs) {
     const { id, revision, baseline, data, effectiveLinks, refreshRateColumns } = input;
-    // Most edits need no extra reads. New rows never move an existing child.
+    // An ordinary edit can change formulas and balances without moving any link.
+    const calculations = fields.some(field => field.columnInfo?.script || field.columnInfo?.ledger_targets?.length);
     const changed = changedLinks(fields, input);
     const reviewRates = !!refreshRateColumns?.length || needsRateReview(fields, baseline, data);
-    if (!id || (!changed.length && !reviewRates)) continue;
+    if (!id || (!changed.length && !reviewRates && !calculations)) continue;
     const status = await reader.status(table, id);
     const owner = changed.find(field => field.dataKey === status.ownerColumn
       && linkId(data[field.dataKey], effectiveLinks?.[field.dataKey]) !== linkId(baseline[field.dataKey]));
@@ -132,7 +138,7 @@ export async function planOwnerMoves(
         references.set(field.dataKey, field.linkTargetTable ?? field.displayName);
       }
     }
-    if (!owner && !references.size && !reviewRates) continue;
+    if (!owner && !references.size && !reviewRates && !calculations) continue;
     if (restricted(status)) throw reader.blocked(table, id, status);
     if (status.revision !== normalizeRecordId(revision)) unavailable();
     if (!owner) {
@@ -161,16 +167,16 @@ export async function planOwnerMoves(
   return moves;
 }
 
-export function moveGuard(move: OwnerMove): OwnerMoveRequest;
-export function moveGuard(move: OwnerMove, previewToken: string): OwnerMoveGuard;
-export function moveGuard(move: OwnerMove, previewToken: string | null = null): OwnerMoveRequest | OwnerMoveGuard {
+export function changeGuard(move: RecordChange): RecordChangeRequest;
+export function changeGuard(move: RecordChange, previewToken: string): RecordChangeGuard;
+export function changeGuard(move: RecordChange, previewToken: string | null = null): RecordChangeRequest | RecordChangeGuard {
   const owner = move.owner && { id: move.owner.newId, revision: move.owner.newRevision };
   const refresh = move.refreshRateColumns?.length ? { refreshRateColumns: move.refreshRateColumns } : {};
   return previewToken === null ? { owner, previewToken: null, ...refresh } : { owner, previewToken, ...refresh };
 }
 
-export function reviewedMoveData(
-  data: Record<string, unknown>, moves: readonly OwnerMove[], id: string,
+export function reviewedChangeData(
+  data: Record<string, unknown>, moves: readonly RecordChange[], id: string,
 ): Record<string, unknown> {
   const move = moves.find(candidate => candidate.id === id)?.owner;
   // The guard carries the reviewed destination. Server-derived selections have no payload.

@@ -104,6 +104,32 @@ fn json_with_string_field<T: serde::Serialize>(
     Ok(value)
 }
 
+fn stringify_field_sources(states: &mut serde_json::Value) {
+    if let Some(fields) = states.as_object_mut() {
+        for state in fields.values_mut() {
+            if let Some(id) = state.get("source_id").and_then(serde_json::Value::as_i64) {
+                state["source_id"] = id.to_string().into();
+            }
+        }
+    }
+}
+
+pub(super) fn affected_records_json(
+    records: Vec<common::proto::kompress::tables_data::AffectedRecord>,
+) -> Result<Vec<serde_json::Value>, String> {
+    records.into_iter().map(|record| {
+        let mut states = serde_json::to_value(record.field_states).map_err(crate::commands::command_error)?;
+        stringify_field_sources(&mut states);
+        Ok(serde_json::json!({
+            "table_name": record.table_name,
+            "id": record.id.to_string(),
+            "row_revision": record.row_revision.to_string(),
+            "field_states": states,
+            "changes": duplicate::value_changes(record.changes)?,
+        }))
+    }).collect()
+}
+
 fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
     let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
     let row = if value.get("row").is_some() {
@@ -111,6 +137,13 @@ fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::
     } else {
         &mut value
     };
+    if let Some(states) = row.get_mut("field_states") {
+        stringify_field_sources(states);
+    }
+    if let Some(records) = row.get_mut("affected_records") {
+        let affected = serde_json::from_value(records.take()).map_err(crate::commands::command_error)?;
+        *records = serde_json::Value::Array(affected_records_json(affected)?);
+    }
     for key in ["row_revision", "row_version"] {
         if let Some(number) = row.get(key).and_then(serde_json::Value::as_i64) {
             row[key] = number.to_string().into();
@@ -682,7 +715,7 @@ pub async fn create_record(
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct OwnerMoveGuard {
+pub struct RecordChangeGuard {
     owner: Option<OwnerDestination>,
     preview_token: Option<String>,
     #[serde(default)]
@@ -695,11 +728,12 @@ struct OwnerDestination {
     revision: String,
 }
 
-pub(super) fn move_preview_json(
-    preview: common::proto::kompress::tables_data::OwnerMovePreview,
+pub(super) fn change_preview_json(
+    preview: common::proto::kompress::tables_data::RecordChangePreview,
 ) -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({
         "preview_token": preview.preview_token,
+        "affected_records": affected_records_json(preview.affected_records)?,
         "conversions": super::rates::conversion_changes_json(&preview.conversions)?,
         "refreshed_sources": preview.refreshed_sources.into_iter().map(|source| serde_json::json!({
             "column": source.column,
@@ -725,12 +759,12 @@ pub async fn update_record(
     expected_revision: String,
     expected_affected_profiles: Option<Vec<String>>,
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
-    owner_move: Option<OwnerMoveGuard>,
+    change_review: Option<RecordChangeGuard>,
 ) -> Result<serde_json::Value, String> {
     let expected_revision = parse_record_id(&expected_revision)?;
-    let preview = owner_move.as_ref().is_some_and(|guard| guard.preview_token.is_none());
-    let owner_move = owner_move.map(|guard| -> Result<_, String> {
-        Ok(common::proto::kompress::tables_data::OwnerMoveReview {
+    let preview = change_review.as_ref().is_some_and(|guard| guard.preview_token.is_none());
+    let change_review = change_review.map(|guard| -> Result<_, String> {
+        Ok(common::proto::kompress::tables_data::RecordChangeReview {
             owner: guard.owner.map(|owner| -> Result<_, String> {
                 Ok(common::proto::kompress::tables_data::OwnerDestination {
                     id: parse_record_id(&owner.id)?,
@@ -767,7 +801,7 @@ pub async fn update_record(
         let request = kompress_app::transport::authenticated_request(
             client.auth_token.as_deref(),
             common::proto::kompress::pricing::PutPricedRecordRequest {
-                owner_move,
+                change_review,
                 row: Some(row),
                 choices: super::pricing::choices(choices)?,
                 confirmed: expected_affected_profiles.is_some(),
@@ -776,9 +810,9 @@ pub async fn update_record(
         )
         .map_err(crate::commands::command_error)?;
         if preview {
-            let response = pricing.preview_priced_owner_move(request).await
+            let response = pricing.preview_priced_record_change(request).await
                 .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?;
-            return move_preview_json(response.into_inner());
+            return change_preview_json(response.into_inner());
         }
         pricing
             .put_priced_record(request)
@@ -790,20 +824,20 @@ pub async fn update_record(
             common::proto::kompress::tables_data::tables_data_client::TablesDataClient::new(
                 client.channel.clone(),
             );
-        if expected_affected_profiles.is_some() || owner_move.is_some() {
+        if expected_affected_profiles.is_some() || change_review.is_some() {
             let request = kompress_app::transport::authenticated_request(
                 client.auth_token.as_deref(),
                 common::proto::kompress::tables_data::PutTableDataConfirmedRequest {
                     update: Some(row),
-                    owner_move,
+                    change_review,
                     expected_affected_profiles: expected_affected_profiles.unwrap_or_default(),
                 },
             )
             .map_err(crate::commands::command_error)?;
             if preview {
-                let response = tables.preview_owner_move(request).await
+                let response = tables.preview_record_change(request).await
                     .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?;
-                return move_preview_json(response.into_inner());
+                return change_preview_json(response.into_inner());
             }
             tables
                 .put_table_data_confirmed(request)
@@ -1092,6 +1126,30 @@ mod tests {
     }
 
     #[test]
+    fn affected_rows_keep_revisions_and_waiting_sources_exact() {
+        use common::proto::kompress::tables_data::{AffectedRecord, FieldState, RecordChangePreview, ValueState};
+        let row = AffectedRecord {
+            id: i64::MAX, row_revision: i64::MAX - 1,
+            field_states: [("Due".into(), FieldState {
+                state: ValueState::Waiting.into(), source_id: i64::MAX - 2,
+                ..Default::default()
+            })].into_iter().collect(),
+            ..Default::default()
+        };
+        let preview = super::change_preview_json(RecordChangePreview {
+            affected_records: vec![row.clone()], ..Default::default()
+        }).unwrap();
+        let response = super::record_response_json(common::proto::kompress::tables_data::PutTableDataResponse {
+            affected_records: vec![row], ..Default::default()
+        }).unwrap();
+        assert_eq!(preview["affected_records"], response["affected_records"]);
+        let record = &preview["affected_records"][0];
+        assert_eq!(record["id"], i64::MAX.to_string());
+        assert_eq!(record["row_revision"], (i64::MAX - 1).to_string());
+        assert_eq!(record["field_states"]["Due"]["source_id"], (i64::MAX - 2).to_string());
+    }
+
+    #[test]
     fn link_selections_are_separate_from_scalar_record_fields() {
         let mut data = serde_json::json!({
           "primary.link": { "id": "9223372036854775807", "version": "3" }, "note": "unchanged"
@@ -1115,7 +1173,7 @@ mod tests {
 
     #[test]
     fn conversion_review_preserves_owned_ids_and_exact_observations() {
-        let value = super::move_preview_json(common::proto::kompress::tables_data::OwnerMovePreview {
+        let value = super::change_preview_json(common::proto::kompress::tables_data::RecordChangePreview {
             conversions: vec![common::proto::kompress::tables_data::ConversionChange {
                 id: i64::MAX,
                 rate_column: "Invoice".into(),

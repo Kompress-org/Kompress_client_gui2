@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { recordsApi } from "@/records/api";
-import { OwnerMoveReview } from "@/records/components/OwnerMoveReview";
-import type { OwnerMovePreview } from "@/records/lib/ownerMoves";
+import { RecordChangeReview } from "@/records/components/RecordChangeReview";
+import type { RecordChangePreview } from "@/records/lib/recordChanges";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -53,7 +53,7 @@ function ReviewRecord({ row, position, count, rateId, version, onSaved, onFinish
   const session = useWorkspaceSession();
   const buffers = useWorkspace(state => state.recordBuffers);
   const profile = row.target.profile;
-  const [preview, setPreview] = useState<OwnerMovePreview>();
+  const [preview, setPreview] = useState<RecordChangePreview>();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const running = useRef(false);
@@ -73,7 +73,7 @@ function ReviewRecord({ row, position, count, rateId, version, onSaved, onFinish
         setError(tr("fx-usage-stale"));
         return;
       }
-      recordsApi.previewOwnerMove(profile, row.table_name, row.record_id, {}, row.row_revision, null, null, refreshRequest(row))
+      recordsApi.previewRecordChange(profile, row.table_name, row.record_id, {}, row.row_revision, null, null, refreshRequest(row))
         .then(result => { if (active) setPreview(result); })
         .catch(cause => { if (active) setError(translateError(cause)); });
     });
@@ -114,7 +114,7 @@ function ReviewRecord({ row, position, count, rateId, version, onSaved, onFinish
     </DialogHeader>
     {problem && (!blocked || !!error || draft) && <ErrorAlert>{problem}</ErrorAlert>}
     {preview
-      ? <OwnerMoveReview table={row.table_name} moves={[{ ...preview, id: row.record_id, owner: null }]} />
+      ? <RecordChangeReview table={row.table_name} moves={[{ ...preview, id: row.record_id, owner: null }]} />
       : <p role="status" className="text-sm [overflow-wrap:anywhere]">
           {row.table_name} #{row.record_id}{!problem && <> · {tr("common-loading")}</>}
         </p>}

@@ -6,7 +6,7 @@ import { recordsApi } from "@/records/api";
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import { RecordEditor } from "@/records/RecordEditor";
 import { RecordValueComparison } from "@/records/components/RecordModals";
-import { confirmMovePreviews } from "@/records/components/OwnerMoveReview";
+import { confirmChangePreviews } from "@/records/components/RecordChangeReview";
 import { CompanyAttribution } from "@/records/components/CompanyInput";
 import { CompanySource, CompanyStatus } from "@/records/lib/companies";
 import {
@@ -136,7 +136,7 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
           confirmLabel: tr("registry-accept"), cancelLabel: tr("common-cancel"), tone: "warning",
         }),
         preview: (proposal, profiles) => recordsApi.previewCompanyUpdate(target, proposal, profiles),
-        confirmImpacts: previews => confirmMovePreviews(table, previews),
+        confirmImpacts: previews => confirmChangePreviews(table, previews),
       });
       if (!approvals || !updates.current()) return;
       if (approved.some(row => hasRecordDraft(useWorkspace.getState().recordBuffers, profile, table, row.rowId))) {

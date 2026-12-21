@@ -1,5 +1,5 @@
 import { readRowRevision, type RowRevision } from "@/records/lib/rowRevision";
-import { reviewOwnerMoves, type ReviewedWrite } from "@/records/components/OwnerMoveReview";
+import { reviewRecordChanges, type ReviewedWrite } from "@/records/components/RecordChangeReview";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/shared/temporal/temporal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -1046,7 +1046,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     let reviewed: Map<string, ReviewedWrite> | null;
     const writes = (row: GridRow, payload: Record<string, string>) => overrideWriteData(payload, scriptForm(row));
     try {
-      reviewed = await reviewOwnerMoves(profile, table, fields, ready.flatMap(({ row, payload }) =>
+      reviewed = await reviewRecordChanges(profile, table, fields, ready.flatMap(({ row, payload }) =>
         row.__new === "true" ? [] : [{
           id: row.__id, revision: row.__rowRevision, data: writes(row, payload), effectiveLinks: effectiveLinkValues(scriptForm(row)),
           baseline: baselineRef.current.get(row.__key) ?? {},

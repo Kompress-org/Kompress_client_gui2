@@ -1,0 +1,31 @@
+import type { RowRevision } from "./rowRevision.ts";
+import type { ValueChange } from "./recordCell.ts";
+
+// Matches kompress.tables_data.ValueState. The reason is display text only.
+export const ValueState = { Ready: 0, Empty: 1, Waiting: 2, Invalid: 3 } as const;
+export type FieldState = {
+  state: typeof ValueState[keyof typeof ValueState];
+  reason: string;
+  source_table: string;
+  source_id: string;
+  source_column: string;
+};
+export type FieldStates = Record<string, FieldState>;
+export type AffectedRecord = {
+  table_name: string;
+  id: string;
+  row_revision: RowRevision;
+  field_states: FieldStates;
+  changes: ValueChange[];
+};
+
+export function unresolved(state: FieldState | undefined) {
+  return !!state && state.state !== ValueState.Ready && state.state !== ValueState.Empty;
+}
+
+export function stateLabel(state: FieldState, tr: (key: string) => string) {
+  const title = tr(state.state === ValueState.Waiting ? "calculation-waiting" : "calculation-invalid");
+  const source = [state.source_table, state.source_id && state.source_id !== "0" && `#${state.source_id}`, state.source_column]
+    .filter(Boolean).join(" ");
+  return [title, state.reason, source].filter(Boolean).join(" · ");
+}
