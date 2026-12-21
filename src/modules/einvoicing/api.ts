@@ -54,6 +54,18 @@ export type Preset = { name: string; description: string; blueprint_json: string
 export type ReceivedPage = { documents: ReceivedDocument[]; next_before_id: string };
 export type Received = { documents: ReceivedDocument[]; failures: { provider_document_id: string; error: string }[]; has_more: boolean };
 
+type DeliveryListener = (profile: string, channel: string) => void;
+const deliveryListeners = new Set<DeliveryListener>();
+
+export function onDeliveryChange(listener: DeliveryListener) {
+  deliveryListeners.add(listener);
+  return () => { deliveryListeners.delete(listener); };
+}
+
+function deliveryChanged(profile: string, channel: string) {
+  for (const listener of deliveryListeners) listener(profile, channel);
+}
+
 export const einvoicingApi = {
   xmlMappings: (profile_name: string) => invoke<{ mappings: XmlMappingSummary[] }>("xml_list_mappings", { payload: { profile_name } }).then(r => r.mappings),
   xmlExport: (profile_name: string, mapping_name: string, record_id: number) => invoke<{ xml: string }>("xml_export", { payload: { profile_name, mapping_name, record_id } }).then(r => r.xml),
@@ -73,11 +85,15 @@ export const einvoicingApi = {
     invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, resend, archive, correction_review_sha256 } }),
   checkRevision: (target: InvoiceTarget) => invoke<Check>("einvoicing_check", { payload: target }),
   sendRevision: (target: InvoiceTarget, archive: boolean) =>
-    invoke<Sent>("einvoicing_send", { payload: { ...target, resend: false, archive, correction_review_sha256: "" } }),
+    invoke<Sent>("einvoicing_send", { payload: { ...target, resend: false, archive, correction_review_sha256: "" } })
+      .finally(() => deliveryChanged(target.profile_name, target.channel)),
   einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
     invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
   syncDelivery: (profileName: string, deliveryId: string) =>
-    invoke<Delivery>("einvoicing_sync_delivery", { profileName, deliveryId }),
+    invoke<Delivery>("einvoicing_sync_delivery", { profileName, deliveryId }).then(delivery => {
+      deliveryChanged(profileName, delivery.channel);
+      return delivery;
+    }),
   deliveryEvidence: (profileName: string, deliveryId: string) =>
     invoke<DeliveryEvidence>("einvoicing_get_delivery_evidence", { profileName, deliveryId }),
   archiveDelivery: (profileName: string, deliveryId: string) =>
@@ -86,7 +102,7 @@ export const einvoicingApi = {
     invoke<Delivery>("einvoicing_reconcile_delivery", { payload: {
       profile_name, delivery_id: delivery.id, document_sha256: delivery.document_sha256,
       expected_status: delivery.status, resolution, evidence, provider_document_id,
-    } }),
+    } }).finally(() => deliveryChanged(profile_name, delivery.channel)),
   einvoicingPresets: () => invoke<{ presets: Preset[] }>("einvoicing_list_presets", { payload: {} }).then(r => r.presets),
   einvoicingProviders: () => invoke<{ providers: Provider[] }>("einvoicing_list_providers", { payload: {} }).then(r => r.providers),
   einvoicingTestChannel: (profile_name: string, channel: string) => invoke<ChannelTest>("einvoicing_test_channel", { payload: { profile_name, channel } }),

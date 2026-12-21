@@ -7,6 +7,7 @@ import { einvoicingApi } from "@/modules/einvoicing/api";
 import { workspaceApi } from "@/workspace/api";
 import { useAuth } from "@/auth/store";
 import { canManage, permitsTable, STRUCT_VALIDATION } from "@/auth/authz";
+import { currentGeneration, isCurrentGeneration } from "@/connection_management/context";
 import { useConnection } from "@/connection_management/store";
 import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
@@ -19,6 +20,8 @@ import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import { requestConfirm } from "@/shared/utils/confirmService";
+import { submissionSummary, withSendLock } from "./manualSend";
 import { DeliveryStatus, Protocol, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
 import { CheckFindings } from "./CheckFindings";
 import { ReceivedInbox } from "./ReceivedInbox";
@@ -57,6 +60,8 @@ function EinvoicingScope({ profile }: { profile: string }) {
   const [archive, setArchive] = useState(false); const [resend, setResend] = useState(false);
   const [error, setError] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
   const alive = useRef(true);
+  const sendLock = useRef(false);
+  const [submitted, setSubmitted] = useState(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   async function run(work: () => Promise<unknown>) {
@@ -64,13 +69,17 @@ function EinvoicingScope({ profile }: { profile: string }) {
     try { await work(); } catch (cause) { if (alive.current) setError(translateError(cause)); }
     finally { if (alive.current) setBusy(false); }
   }
+  function clearReview() {
+    setCheck(null);
+    setConfirmed(undefined);
+    setSubmitted(false);
+    setResend(false);
+  }
   async function load(preferredChannel?: string, current?: () => boolean) {
     const [presets, formats, mappings, channels, providers] = await Promise.all([einvoicingApi.einvoicingPresets(), einvoicingApi.einvoicingFormats(), einvoicingApi.xmlMappings(profile), einvoicingApi.einvoicingChannels(profile), einvoicingApi.einvoicingProviders()]);
     if (!alive.current || (current && !current())) return;
-    setCheck(null);
-    setConfirmed(undefined);
+    clearReview();
     setPresets(presets); setFormats(formats); setMappings(mappings); setChannels(channels); setProviders(providers);
-    setResend(false);
     setTracked(undefined);
     setChannel(current => channels.find(item => item.name === (preferredChannel ?? current))?.name ?? channels[0]?.name ?? "");
     return channels.find(item => item.name === preferredChannel);
@@ -102,8 +111,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
     return id;
   };
   async function checkDocument() {
-    setConfirmed(undefined);
-    setCheck(null);
+    clearReview();
     const result = await einvoicingApi.einvoicingCheck(profile, channel, record());
     setCheck(result);
     return result;
@@ -112,11 +120,45 @@ function EinvoicingScope({ profile }: { profile: string }) {
     setDeliveries(await einvoicingApi.einvoicingDeliveries(profile, channel));
   }
   async function sendDocument() {
+    if (busy || submitted || !selected) return;
+    const generation = currentGeneration();
     const reviewed = check ?? await checkDocument();
     const token = standaloneReviewToken(reviewed, confirmed);
-    if (!alive.current || !canSend(reviewed) || token === null) return;
+    if (!alive.current || !canSend(reviewed) || token === null || (reviewed.already_sent && !resend)) return;
+    const summary = submissionSummary(reviewed.xml, selected.protocol === Protocol.HttpPost ? selected.endpoint : undefined);
+    if (!summary.recipient) throw new Error(tr("documents-xml-missing-recipient"));
+    const approved = await requestConfirm({
+      title: tr("documents-xml-confirm"),
+      children: <div className="grid gap-1 break-words text-sm">
+        <p>{tr("documents-invoice-xml")} · <bdi>{summary.number || "#" + recordId.trim()}</bdi></p>
+        <p>{tr("documents-xml-recipient")} · <bdi>{summary.recipient}</bdi></p>
+        <p>{tr("einvoicing-channel")} · <bdi>{channel}</bdi></p>
+        {resend && <p className="text-warning-text">{tr("einvoicing-already-sent")}</p>}
+      </div>,
+      confirmLabel: tr(resend ? "einvoicing-resend" : "einvoicing-send"),
+    });
+    if (!approved || !alive.current) return;
+    if (!isCurrentGeneration(generation)) throw new Error(tr("documents-xml-interrupted"));
+    // Ordinary standalone records are live. Corrections already carry a server-verified review token.
+    if (!token) {
+      const current = await einvoicingApi.einvoicingCheck(profile, channel, record());
+      if (!alive.current || !isCurrentGeneration(generation)) return;
+      if (!canSend(current) || current.xml !== reviewed.xml || current.already_sent !== resend
+        || current.requires_provider_validation !== reviewed.requires_provider_validation || current.correction) {
+        clearReview();
+        setCheck(current);
+        throw new Error(tr("documents-xml-interrupted"));
+      }
+    }
     setConfirmed(undefined);
-    const sent = await einvoicingApi.einvoicingSend(profile, channel, record(), resend, archive, token);
+    setSubmitted(true);
+    setResend(false);
+    const sent = await einvoicingApi.einvoicingSend(profile, channel, record(), resend, archiveEnabled && archive, token)
+      .catch(async cause => {
+        if (alive.current) await reloadDeliveries().catch(() => {});
+        throw new Error(translateError(cause) + " " + tr("documents-xml-verify"));
+      });
+    if (!alive.current) return;
     if (sent.check) setCheck(sent.check);
     const delivery = sent.delivery;
     if (delivery?.status === DeliveryStatus.Accepted) {
@@ -169,15 +211,16 @@ function EinvoicingScope({ profile }: { profile: string }) {
           <p className="mt-1">{tr("einvoicing-correction-guide")}</p>
         </details>
         <div className="flex flex-wrap items-end gap-3">
-          <label className="grid gap-1 text-sm">{tr("einvoicing-channel")}<select className={selectStyle} value={channel} disabled={busy} onChange={e => { setChannel(e.target.value); setTracked(undefined); setResend(false); setCheck(null); setConfirmed(undefined); }}>
+          <label className="grid gap-1 text-sm">{tr("einvoicing-channel")}<select className={selectStyle} value={channel} disabled={busy} onChange={e => { setChannel(e.target.value); setTracked(undefined); clearReview(); }}>
             {channels.map(item => <option key={item.name} value={item.name}>{item.name}{item.disabled && " · " + tr("postman-disabled")}</option>)}</select></label>
-          <label className="grid gap-1 text-sm">{tr("einvoicing-record")}<Input inputMode="numeric" value={recordId} disabled={busy} onChange={e => { setRecordId(e.target.value); setResend(false); setCheck(null); setConfirmed(undefined); }} /></label>
+          <label className="grid gap-1 text-sm">{tr("einvoicing-record")}<Input inputMode="numeric" value={recordId} disabled={busy} onChange={e => { setRecordId(e.target.value); clearReview(); }} /></label>
           <Button variant="outline" disabled={busy || !channel} onClick={() => run(async () => { await checkDocument(); })}>{tr("einvoicing-check")}</Button>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy || selected?.disabled} checked={resend} onChange={e => setResend(e.target.checked)} />{tr("einvoicing-resend")}</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy || submitted || !check?.already_sent || !canSend(check)} checked={resend} onChange={e => setResend(e.target.checked)} />{tr("einvoicing-resend")}</label>
           <label className="flex items-center gap-2 text-sm" title={archiveEnabled ? "" : tr("legal-archive-disabled")}>
-            <input type="checkbox" disabled={!archiveEnabled} checked={archive && archiveEnabled} onChange={e => setArchive(e.target.checked)} />{tr("einvoicing-archive")}</label>
-          <Button disabled={busy || !channel || selected?.disabled || (!!check && (!canSend(check) || standaloneReviewToken(check, confirmed) === null))}
-            onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
+            <input type="checkbox" disabled={busy || !archiveEnabled} checked={archive && archiveEnabled} onChange={e => setArchive(e.target.checked)} />{tr("einvoicing-archive")}</label>
+          <Button disabled={busy || submitted || !channel || selected?.disabled || (!!check && (!canSend(check)
+            || (check.already_sent && !resend) || standaloneReviewToken(check, confirmed) === null))}
+            onClick={() => void withSendLock(sendLock, () => run(sendDocument))}>{tr(resend ? "einvoicing-resend" : "einvoicing-send")}</Button>
         </div>
         {selected?.disabled && <FeedbackAlert>{tr("postman-disable-help")}</FeedbackAlert>}
         {!selected?.disabled && (check ? check.requires_provider_validation : receives) && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
@@ -217,7 +260,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
             toggle={() => setTracked(tracked === delivery.id ? undefined : delivery.id)}
             onSync={updateTracking} />}
           <DeliveryRecovery profile={profile} delivery={delivery} archiveEnabled={archiveEnabled} busy={busy} disabled={selected?.disabled !== false}
-            run={work => run(async () => { await work(); setCheck(null); setConfirmed(undefined); await reloadDeliveries(); })} />
+            run={work => run(async () => { await work(); clearReview(); await reloadDeliveries(); })} />
         </div>)}
       </section>}
 

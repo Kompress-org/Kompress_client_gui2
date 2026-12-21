@@ -9,8 +9,10 @@ import { DocumentDetail } from "@/documents/components/DocumentDetail";
 import { DocumentTemplatesSection, type DocumentTemplatesMode } from "@/documents/components/DocumentTemplatesSection";
 import { RecordDocumentDialog } from "@/documents/components/RecordDocumentDialog";
 import { documentSourceKey, openedListEntry, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
+import { createInvoiceHistory, invoiceChannel } from "@/documents/lib/invoiceDelivery";
 import type { DocumentView } from "@/documents/lib/recordDocuments";
 import { translate as tr, translateError } from "@/i18n";
+import { einvoicingApi, onDeliveryChange } from "@/modules/einvoicing/api";
 import { moduleScope } from "@/modules/shared/modules";
 import { recordsApi } from "@/records/api";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
@@ -24,7 +26,7 @@ import { Button } from "@/shared/ui/button";
 import { TabsContent } from "@/shared/ui/tabs";
 import { cn } from "@/shared/utils/utils";
 import { useWorkspace } from "@/workspace/store";
-import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
+import { useModuleConfiguration, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 
 function Templates() {
   const profile = useWorkspace((ws) => ws.selectedProfile);
@@ -54,6 +56,11 @@ function useDocumentList(profile: string, table: string, refresh: number) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const formatting = useRecordFormatting(profile);
+  const session = useWorkspaceSession();
+  const invoices = useMemo(() => createInvoiceHistory(profile, einvoicingApi.einvoicingDeliveries), [profile, table, refresh, session]);
+  useEffect(() => onDeliveryChange((changedProfile, channel) => {
+    if (profile === changedProfile) void invoices.load(channel, true);
+  }), [profile, invoices]);
   const openedWhileLoading = useRef<Map<string, DocumentSnapshot> | null>(null);
   const onOpened = useCallback((document: DocumentSnapshot) => {
     if (openedWhileLoading.current) {
@@ -83,6 +90,9 @@ function useDocumentList(profile: string, table: string, refresh: number) {
         return refreshed ? openedListEntry(doc, refreshed) : doc;
       });
       setDocs(documents);
+      for (const channel of new Set(documents.map(invoiceChannel))) {
+        if (channel) void invoices.load(channel);
+      }
       setBusy(false);
       const sources = new Map(documents.flatMap((doc) => {
         const source = doc.source_records[0];
@@ -107,7 +117,7 @@ function useDocumentList(profile: string, table: string, refresh: number) {
       if (!cancelled) { openedWhileLoading.current = null; setBusy(false); setError(translateError(cause)); }
     });
     return () => { cancelled = true; openedWhileLoading.current = null; };
-  }, [profile, table, refresh]);
+  }, [profile, table, refresh, invoices]);
 
   function name(doc: DocumentSnapshot) {
     const source = doc.source_records[0];
@@ -116,7 +126,7 @@ function useDocumentList(profile: string, table: string, refresh: number) {
     const label = row && formatting.labelParts(row, source.table_name).filter(Boolean).join(" · ");
     return label ? (table ? label : `${source.table_name} · ${label}`) : `${source.table_name} · #${source.record_id}`;
   }
-  return { docs, name, busy, error, onOpened };
+  return { docs, name, busy, error, onOpened, invoices };
 }
 
 export default function DocumentsPage() {
@@ -205,14 +215,14 @@ export default function DocumentsPage() {
           {!profile ? <p className="text-sm text-muted-foreground">{tr("msg-choose-a-profile")}</p> : (
             <div className={cn("grid min-w-0 items-start gap-3", selected && "@[51rem]/workspace:grid-cols-[17rem_minmax(0,1fr)]")}>
               <div className={cn("min-w-0", selected && "hidden @[51rem]/workspace:block")}>
-                <DocumentBrowser {...list} disabled={locked} selected={selected} onOpen={(id) => select(id)} />
+                <DocumentBrowser key={scope} {...list} disabled={locked} selected={selected} onOpen={(id) => select(id)} />
               </div>
               {selected && <DocumentDetail
                 key={JSON.stringify([profile, selected, revision, refresh])}
                 profile={profile} id={selected} revision={revision} name={list.name} listActions={listActions}
                 onSelect={(version) => select(selected, version)}
                 onBack={() => select()}
-                onOpened={list.onOpened}
+                invoices={list.invoices} onOpened={list.onOpened}
                 onChanged={(view) => { select(selected, view); setRefresh((n) => n + 1); }}
                 onLock={setLocked}
               />}
