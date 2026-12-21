@@ -4,19 +4,21 @@ import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
-import { einvoicingApi, Protocol, type Delivery } from "./api";
+import { einvoicingApi, type Delivery } from "./api";
+import { isPostman, Protocol } from "./postman/model";
 import { archivePending, DeliveryResolution, DeliveryStatus, mayReconcile, statusLabel } from "./delivery";
 
-export function DeliveryRecovery({ profile, delivery, archiveEnabled, busy, run }: {
-  profile: string; delivery: Delivery; archiveEnabled: boolean; busy: boolean;
+export function DeliveryRecovery({ profile, delivery, archiveEnabled, busy, disabled, run }: {
+  profile: string; delivery: Delivery; archiveEnabled: boolean; busy: boolean; disabled: boolean;
   run: (work: () => Promise<unknown>) => Promise<void>;
 }) {
   const [resolution, setResolution] = useState<DeliveryResolution>();
   const [providerId, setProviderId] = useState(delivery.provider_document_id);
   const [evidence, setEvidence] = useState("");
   const decision = delivery.reconciliation;
-  const needsId = delivery.protocol === Protocol.SapiSk && resolution === DeliveryResolution.Accepted;
-  const canSave = !busy && resolution && evidence.trim() && (!needsId || providerId.trim());
+  const needsId = isPostman(delivery.protocol) && resolution === DeliveryResolution.Accepted;
+  const blocked = disabled && delivery.protocol === Protocol.Ipostar;
+  const canSave = !busy && resolution && evidence.trim() && (!needsId || (!blocked && providerId.trim()));
 
   return <>
     {delivery.retried && <span>{tr("delivery-retried")}</span>}
@@ -33,11 +35,13 @@ export function DeliveryRecovery({ profile, delivery, archiveEnabled, busy, run 
       <summary className="cursor-pointer font-medium">{tr("delivery-reconcile")}</summary>
       <div className="mt-2 grid gap-2">
         <p>{tr("delivery-reconcile-help")}</p>
+        {blocked && <p className="text-warning-text">{tr("postman-verify")}</p>}
         <p className="break-all font-mono text-xs">{delivery.submission_origin} · {delivery.submission_key}<br />SHA-256 {delivery.document_sha256}</p>
         <fieldset className="flex flex-wrap gap-3" disabled={busy}>
           {[DeliveryResolution.Accepted, DeliveryResolution.NotAccepted].map(value =>
             <label key={value} className="flex items-center gap-1">
-              <input type="radio" name={`resolution-${delivery.id}`} checked={resolution === value} onChange={() => setResolution(value)} />
+              <input type="radio" name={`resolution-${delivery.id}`} checked={resolution === value}
+                disabled={blocked && value === DeliveryResolution.Accepted} onChange={() => setResolution(value)} />
               {tr(value === DeliveryResolution.Accepted ? "delivery-confirm-accepted" : "delivery-confirm-not-accepted")}
             </label>)}
         </fieldset>

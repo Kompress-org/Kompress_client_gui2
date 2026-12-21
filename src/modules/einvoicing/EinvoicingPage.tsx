@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -19,8 +19,7 @@ import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { Textarea } from "@/shared/ui/textarea";
-import { DeliveryStatus, Protocol, protocolCredentials, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
+import { DeliveryStatus, Protocol, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
 import { CheckFindings } from "./CheckFindings";
 import { ReceivedInbox } from "./ReceivedInbox";
 import { CorrectionReview } from "./CorrectionReview";
@@ -29,23 +28,15 @@ import { OfficialReport } from "./local_validation/OfficialReport";
 import { hasFindings, permitsXml } from "./validation";
 import { archivePending, statusLabel } from "./delivery";
 import { DeliveryRecovery } from "./DeliveryRecovery";
+import { ChannelSettings } from "./postman/ChannelSettings";
+import { DeliveryTrackingPanel, submissionMessage } from "./postman/DeliveryTracking";
+import { isPostman } from "./postman/model";
 
 const selectStyle = "h-9 rounded-md border border-input bg-background px-2 max-sm:w-full max-sm:min-w-0";
-const emptyChannel = (profile_name: string): Channel =>
-  ({ profile_name, name: "", format: "", mapping: "", endpoint: "", headers: {}, protocol: Protocol.SapiSk, credentials: {}, participant_id: "" });
-const protocols = [[Protocol.SapiSk, "einvoicing-protocol-sapi-sk"], [Protocol.HttpPost, "einvoicing-protocol-http-post"]] as const;
 
 export default function EinvoicingPage() {
   const profile = useWorkspace(s => s.selectedProfile); const auth = useAuth(); const connection = useConnection();
   return <EinvoicingScope key={JSON.stringify([profile, auth.serverId, auth.userId, auth.role, connection.endpoint])} profile={profile} />;
-}
-
-/** Header lines are `Name: value`; an empty value keeps the stored secret. */
-function parseHeaders(text: string): Record<string, string> {
-  return Object.fromEntries(text.split("\n").map(line => line.trim()).filter(Boolean).map(line => {
-    const at = line.indexOf(":");
-    return at < 0 ? [line, ""] : [line.slice(0, at).trim(), line.slice(at + 1).trim()];
-  }));
 }
 
 function EinvoicingScope({ profile }: { profile: string }) {
@@ -56,10 +47,12 @@ function EinvoicingScope({ profile }: { profile: string }) {
     && permitsTable(permissions, profile, "legal_archive", "insert");
   const [presets, setPresets] = useState<Preset[]>([]); const [formats, setFormats] = useState<Format[]>([]);
   const [mappings, setMappings] = useState<XmlMappingSummary[]>([]); const [channels, setChannels] = useState<Channel[]>([]);
-  const [draft, setDraft] = useState<Channel | null>(null); const [headers, setHeaders] = useState("");
-  const [providers, setProviders] = useState<Provider[]>([]); const [secrets, setSecrets] = useState<Record<string, string>>({});
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [tracked, setTracked] = useState<string>();
   const [channel, setChannel] = useState(""); const [recordId, setRecordId] = useState("");
   const [check, setCheck] = useState<Check | null>(null); const [deliveries, setDeliveries] = useState<Delivery[]>([]);
+  const updateTracking = useCallback((next: Delivery) => setDeliveries(items => items.map(item =>
+    item.id === next.id && item.channel === next.channel ? { ...item, tracking: next.tracking } : item)), []);
   const [confirmed, setConfirmed] = useState<Check>();
   const [archive, setArchive] = useState(false); const [resend, setResend] = useState(false);
   const [error, setError] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
@@ -71,13 +64,15 @@ function EinvoicingScope({ profile }: { profile: string }) {
     try { await work(); } catch (cause) { if (alive.current) setError(translateError(cause)); }
     finally { if (alive.current) setBusy(false); }
   }
-  async function load() {
+  async function load(preferredChannel?: string) {
     const [presets, formats, mappings, channels, providers] = await Promise.all([einvoicingApi.einvoicingPresets(), einvoicingApi.einvoicingFormats(), einvoicingApi.xmlMappings(profile), einvoicingApi.einvoicingChannels(profile), einvoicingApi.einvoicingProviders()]);
     if (!alive.current) return;
     setCheck(null);
     setConfirmed(undefined);
     setPresets(presets); setFormats(formats); setMappings(mappings); setChannels(channels); setProviders(providers);
-    setChannel(current => channels.some(item => item.name === current) ? current : channels[0]?.name ?? "");
+    setResend(false);
+    setTracked(undefined);
+    setChannel(current => channels.find(item => item.name === (preferredChannel ?? current))?.name ?? channels[0]?.name ?? "");
   }
   useEffect(() => { if (profile && !blocked) void run(load); }, [profile, blocked, modules.revision]);
   useEffect(() => {
@@ -89,8 +84,8 @@ function EinvoicingScope({ profile }: { profile: string }) {
     return () => { current = false; };
   }, [profile, blocked, channel]);
   const selected = channels.find(item => item.name === channel);
-  const receives = selected?.protocol === Protocol.SapiSk;
-  const canSend = (result: Check) => result.can_send && permitsXml(result);
+  const receives = !!selected && isPostman(selected.protocol);
+  const canSend = (result: Check) => selected?.disabled === false && result.can_send && permitsXml(result);
 
   // A preset is a profile blueprint: tables, XML mapping, format and channel.
   async function applyPreset(preset: Preset) {
@@ -99,30 +94,6 @@ function EinvoicingScope({ profile }: { profile: string }) {
     await workspaceApi.importProfileBlueprint({ target_profile_name: profile, blueprint_json: preset.blueprint_json, expected_plan_sha256: plan.plan_sha256 });
     invalidateModuleConfiguration();
     await load(); setMessage(tr("einvoicing-preset-applied", { name: preset.name }));
-  }
-  function editChannel(item: Channel) {
-    setDraft(item); setSecrets({}); setHeaders(Object.keys(item.headers).map(name => `${name}: `).join("\n"));
-  }
-  // A known access point fills the protocol and URL; its test service also
-  // fills the public test credentials.
-  function pickProvider(name: string) {
-    const provider = providers.find(item => item.name === name);
-    if (!draft || !provider) return;
-    setDraft({ ...draft, protocol: provider.protocol, endpoint: provider.endpoint, participant_id: provider.test_participant_id || draft.participant_id });
-    if (Object.keys(provider.test_credentials).length) setSecrets(provider.test_credentials);
-  }
-  async function saveChannel() {
-    if (!draft) return;
-    const credentials = Object.fromEntries((protocolCredentials[draft.protocol] ?? []).map(name => [name, secrets[name] ?? ""]));
-    await einvoicingApi.einvoicingPutChannel({ ...draft, profile_name: profile, headers: parseHeaders(headers), credentials });
-    setDraft(null); await load();
-  }
-  async function testChannel(name: string) {
-    const test = await einvoicingApi.einvoicingTestChannel(profile, name);
-    setMessage(tr(test.inbox_readable ? "einvoicing-test-inbox" : "einvoicing-test-ok", { seconds: String(test.token_seconds) }));
-  }
-  async function deleteChannel(name: string) {
-    await einvoicingApi.einvoicingDeleteChannel(profile, name); await load();
   }
   const record = () => {
     const id = Number(recordId.trim());
@@ -148,7 +119,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
     if (sent.check) setCheck(sent.check);
     const delivery = sent.delivery;
     if (delivery?.status === DeliveryStatus.Accepted) {
-      setMessage(sent.archive_id ? tr("einvoicing-sent-archived", { id: sent.archive_id }) : tr("einvoicing-sent"));
+      setMessage(submissionMessage(delivery, sent.archive_id));
       if (archivePending(delivery)) toast.warning(tr("delivery-archive-pending"), { duration: Infinity });
       else if (!sent.archive_id) toast.warning(tr("legal-archive-not-archived"), { description: tr("legal-archive-not-archived-hint") });
     }
@@ -187,39 +158,8 @@ function EinvoicingScope({ profile }: { profile: string }) {
         </div>)}
       </section>
 
-      <section className="grid gap-2 max-sm:grid-cols-1">
-        <div className="flex items-center gap-3 max-sm:flex-wrap"><h2 className="text-lg font-semibold">{tr("einvoicing-channels")}</h2>
-          <Button size="sm" variant="outline" onClick={() => editChannel(emptyChannel(profile))}>{tr("einvoicing-channel-add")}</Button></div>
-        {channels.map(item => <div key={item.name} className="flex flex-wrap items-center gap-3 rounded-md border p-3 text-sm">
-          <span className="font-medium">{item.name}</span><span>{item.format}</span><span>{item.mapping}</span><span className="truncate text-muted-foreground max-sm:basis-full">{item.endpoint}</span>
-          {item.protocol === Protocol.SapiSk && <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={() => run(() => testChannel(item.name))}>{tr("einvoicing-test")}</Button>}
-          <Button size="sm" variant="outline" className={item.protocol === Protocol.SapiSk ? "" : "ml-auto"} onClick={() => editChannel(item)}>{tr("einvoicing-channel-edit")}</Button>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => deleteChannel(item.name))}>{tr("einvoicing-channel-delete")}</Button>
-        </div>)}
-        {draft && <div className="grid gap-2 rounded-md border p-3 max-sm:grid-cols-1 sm:grid-cols-2">
-          <label className="grid gap-1 text-sm">{tr("einvoicing-channel-name")}<Input value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></label>
-          <label className="grid gap-1 text-sm">{tr("einvoicing-provider")}<select className={selectStyle} value={providers.find(item => item.endpoint === draft.endpoint)?.name ?? ""} onChange={e => pickProvider(e.target.value)}>
-            <option value="">{tr("einvoicing-provider-custom")}</option>{providers.map(provider => <option key={provider.name} value={provider.name}>{provider.name}</option>)}</select>
-            {(() => { const provider = providers.find(item => item.endpoint === draft.endpoint); return provider && <span className="text-xs text-muted-foreground">{provider.description} <a className="underline" href={provider.documentation_url} target="_blank" rel="noreferrer">{tr("einvoicing-provider-docs")}</a></span>; })()}</label>
-          <label className="grid gap-1 text-sm">{tr("einvoicing-protocol")}<select className={selectStyle} value={draft.protocol} onChange={e => setDraft({ ...draft, protocol: Number(e.target.value) })}>
-            {protocols.map(([value, label]) => <option key={value} value={value}>{tr(label)}</option>)}</select></label>
-          <label className="grid gap-1 text-sm">{tr("einvoicing-endpoint")}<Input value={draft.endpoint} onChange={e => setDraft({ ...draft, endpoint: e.target.value })} /></label>
-          {(protocolCredentials[draft.protocol] ?? []).map(name => <label key={name} className="grid gap-1 text-sm">{name}
-            <Input type={name.includes("secret") ? "password" : "text"} autoComplete="off" placeholder={name in draft.credentials ? tr("einvoicing-credential-keep") : ""}
-              value={secrets[name] ?? ""} onChange={e => setSecrets({ ...secrets, [name]: e.target.value })} /></label>)}
-          {draft.protocol === Protocol.SapiSk && <>
-            <label className="grid gap-1 text-sm">{tr("einvoicing-participant")}<Input value={draft.participant_id} onChange={e => setDraft({ ...draft, participant_id: e.target.value })} /></label>
-            <p className="self-center text-sm text-muted-foreground">{tr("inbox-retention")}</p>
-          </>}
-          <label className="grid gap-1 text-sm">{tr("einvoicing-format")}<select className={selectStyle} value={draft.format} onChange={e => setDraft({ ...draft, format: e.target.value })}>
-            <option value="">—</option>{formats.map(format => <option key={format.name} value={format.name}>{format.name}</option>)}</select></label>
-          <label className="grid gap-1 text-sm">{tr("einvoicing-mapping")}<select className={selectStyle} value={draft.mapping} onChange={e => setDraft({ ...draft, mapping: e.target.value })}>
-            <option value="">—</option>{mappings.map(mapping => <option key={mapping.name} value={mapping.name}>{mapping.name}</option>)}</select></label>
-          <label className="grid gap-1 text-sm sm:col-span-2">{tr("einvoicing-headers")}<Textarea rows={3} value={headers} onChange={e => setHeaders(e.target.value)} /></label>
-          <div className="flex gap-2 sm:col-span-2"><Button disabled={busy} onClick={() => run(saveChannel)}>{tr("einvoicing-channel-save")}</Button>
-            <Button variant="outline" onClick={() => setDraft(null)}>{tr("einvoicing-channel-cancel")}</Button></div>
-        </div>}
-      </section>
+      <ChannelSettings profile={profile} channels={channels} providers={providers} formats={formats}
+        mappings={mappings} busy={busy} run={run} reload={load} />
 
       <section className="grid gap-2 max-sm:grid-cols-1">
         <h2 className="text-lg font-semibold">{tr("einvoicing-send-heading")}</h2>
@@ -228,17 +168,18 @@ function EinvoicingScope({ profile }: { profile: string }) {
           <p className="mt-1">{tr("einvoicing-correction-guide")}</p>
         </details>
         <div className="flex flex-wrap items-end gap-3">
-          <label className="grid gap-1 text-sm">{tr("einvoicing-channel")}<select className={selectStyle} value={channel} disabled={busy} onChange={e => { setChannel(e.target.value); setCheck(null); setConfirmed(undefined); }}>
-            {channels.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>
-          <label className="grid gap-1 text-sm">{tr("einvoicing-record")}<Input inputMode="numeric" value={recordId} disabled={busy} onChange={e => { setRecordId(e.target.value); setCheck(null); setConfirmed(undefined); }} /></label>
+          <label className="grid gap-1 text-sm">{tr("einvoicing-channel")}<select className={selectStyle} value={channel} disabled={busy} onChange={e => { setChannel(e.target.value); setTracked(undefined); setResend(false); setCheck(null); setConfirmed(undefined); }}>
+            {channels.map(item => <option key={item.name} value={item.name}>{item.name}{item.disabled && " · " + tr("postman-disabled")}</option>)}</select></label>
+          <label className="grid gap-1 text-sm">{tr("einvoicing-record")}<Input inputMode="numeric" value={recordId} disabled={busy} onChange={e => { setRecordId(e.target.value); setResend(false); setCheck(null); setConfirmed(undefined); }} /></label>
           <Button variant="outline" disabled={busy || !channel} onClick={() => run(async () => { await checkDocument(); })}>{tr("einvoicing-check")}</Button>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={resend} onChange={e => setResend(e.target.checked)} />{tr("einvoicing-resend")}</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy || selected?.disabled} checked={resend} onChange={e => setResend(e.target.checked)} />{tr("einvoicing-resend")}</label>
           <label className="flex items-center gap-2 text-sm" title={archiveEnabled ? "" : tr("legal-archive-disabled")}>
             <input type="checkbox" disabled={!archiveEnabled} checked={archive && archiveEnabled} onChange={e => setArchive(e.target.checked)} />{tr("einvoicing-archive")}</label>
-          <Button disabled={busy || !channel || (!!check && (!canSend(check) || standaloneReviewToken(check, confirmed) === null))}
+          <Button disabled={busy || !channel || selected?.disabled || (!!check && (!canSend(check) || standaloneReviewToken(check, confirmed) === null))}
             onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
         </div>
-        {(check ? check.requires_provider_validation : receives) && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
+        {selected?.disabled && <FeedbackAlert>{tr("postman-disable-help")}</FeedbackAlert>}
+        {!selected?.disabled && (check ? check.requires_provider_validation : receives) && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
         {check && <div className="grid gap-2 max-sm:grid-cols-1">
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
@@ -270,12 +211,16 @@ function EinvoicingScope({ profile }: { profile: string }) {
           <span className={delivery.status === DeliveryStatus.Accepted ? "" : "text-destructive-text"}>{tr(statusLabel(delivery.status))} {delivery.http_status || ""}</span>
           {delivery.provider_document_id && <span>{delivery.provider_document_id}</span>}
           <span className="truncate text-muted-foreground max-sm:basis-full">{delivery.response}</span>
-          <DeliveryRecovery profile={profile} delivery={delivery} archiveEnabled={archiveEnabled} busy={busy}
+          {selected && delivery.protocol === Protocol.Ipostar && <DeliveryTrackingPanel
+            channel={selected} delivery={delivery} busy={busy} open={tracked === delivery.id}
+            toggle={() => setTracked(tracked === delivery.id ? undefined : delivery.id)}
+            onSync={updateTracking} />}
+          <DeliveryRecovery profile={profile} delivery={delivery} archiveEnabled={archiveEnabled} busy={busy} disabled={selected?.disabled !== false}
             run={work => run(async () => { await work(); setCheck(null); setConfirmed(undefined); await reloadDeliveries(); })} />
         </div>)}
       </section>}
 
-      {channel && receives && <ReceivedInbox key={channel} profile={profile} channel={channel} />}
+      {selected && receives && <ReceivedInbox key={channel} profile={profile} channel={channel} disabled={selected.disabled} />}
     </div>}
   </PageLayout>;
 }

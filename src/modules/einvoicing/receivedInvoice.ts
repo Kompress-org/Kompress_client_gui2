@@ -2,6 +2,7 @@ import type { Money } from "../../shared/utils/money.ts";
 import type { CurrencyConversionOptions } from "../exchange_rates/currencyConversion.ts";
 import { correctionFieldLabel, paymentChanged, sameCorrection, validCorrection, type ActivePaymentNotice, type InvoiceCorrection } from "./correction.ts";
 import type { OfficialValidation } from "./local_validation/report.ts";
+import type { ProviderApproval } from "./postman/model.ts";
 import { Severity } from "./validation.ts";
 export { Severity } from "./validation.ts";
 
@@ -61,6 +62,7 @@ export type ReceivedVatDifference = {
   calculated: Money | null; difference: Money | null;
 };
 export type ReceivedDocument = {
+  provider_approval: ProviderApproval; provider_updated_at: string;
   id: string; channel: string; provider_document_id: string; document_id: string; document_type_id: string; process_id: string;
   sender_participant_id: string; receiver_participant_id: string; xml_sha256: string; xml_bytes: number;
   snapshot_sha256: string; validation: ReceivedValidation; review_revision: string; accounting: ReceivedAccounting;
@@ -96,7 +98,7 @@ export type ReceivedInvoice = {
   net: Money | null; tax: Money | null; gross: Money | null; payable: Money | null;
   prepaid: Money | null; rounding: Money | null; lines: ReceivedLine[];
 };
-export type ReceivedDetail = { document: ReceivedDocument | null; xml: string; invoice: ReceivedInvoice | null };
+export type ReceivedDetail = { document: ReceivedDocument | null; xml: string; invoice: ReceivedInvoice | null; evidence_json: string };
 export type ReceivedAllocation = { account: string; amount: Money; description: string };
 export type ReceivedJournal = {
   journal_name: string; accounting_date: string; supplier_account: string; allocations: ReceivedAllocation[];
