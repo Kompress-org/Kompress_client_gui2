@@ -1,3 +1,4 @@
+import { readFieldStates, visibleIssue, type StateResponse } from "./calculationStates.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
 import type { RecordValueMode } from "./recordCell.ts";
@@ -144,7 +145,11 @@ export function applyCopiedValue(form: OverrideFields, index: number, copied: st
   return hasManualValue(entry);
 }
 
-export function initializeValueOverrides(form: OverrideFields, scripts: readonly FormTableScript[], response: Parameters<typeof valueOverridesFromResponse>[0]): void {
+export function initializeValueOverrides(
+  form: OverrideFields & Partial<Pick<FormStateShape, "tableName" | "id" | "fieldStates">>,
+  scripts: readonly FormTableScript[], response: Parameters<typeof valueOverridesFromResponse>[0] & StateResponse,
+): void {
+  form.fieldStates = readFieldStates(response, form.tableName, form.id);
   const entries = valueOverridesFromResponse(response);
   for (const script of scripts) {
     if (script.enforcement !== ScriptEnforcement.Overridable || Object.hasOwn(entries, script.targetColumn)) continue;
@@ -158,11 +163,14 @@ export function initializeValueOverrides(form: OverrideFields, scripts: readonly
     }
   });
   form.valueOverrides = entries;
+  form.fields.forEach(({ dataKey }, index) => {
+    if (visibleIssue(form.fieldStates, dataKey, hasManualValue(entries[dataKey]))) form.values[index] = "";
+  });
 }
 
 export const SCRIPT_RECOMPUTE_DELAY = 150;
 
-type ScriptForm = Pick<FormStateShape, "profileName" | "tableName" | "id" | "rowRevision" | "fields" | "values" | "valueOverrides">;
+type ScriptForm = Pick<FormStateShape, "profileName" | "tableName" | "id" | "rowRevision" | "fields" | "values" | "valueOverrides" | "fieldStates">;
 
 export type ScriptPreviewInput = {
   key: string;
@@ -178,6 +186,10 @@ export type ScriptPreviewInput = {
 export function scriptPreviewInput(form: ScriptForm, scripts: readonly FormTableScript[], scope: string): ScriptPreviewInput | null {
   const active = scripts.filter((script) => script.clientEvaluable);
   if (active.length === 0) return null;
+  // Empty projection text cannot tell a preview whether a value was missing or
+  // still pending. Leave pending results to the server's ordered evaluation.
+  if (Object.keys(form.fieldStates ?? {}).some(column =>
+    visibleIssue(form.fieldStates, column, hasManualValue(form.valueOverrides?.[column])))) return null;
   const targets = active.map((script) => script.targetColumn);
   const targetSet = new Set(targets);
   const rowData = Object.fromEntries(form.fields.flatMap((field, index) =>

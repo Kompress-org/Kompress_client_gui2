@@ -524,7 +524,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
   const openCopies = copiedKey ? () => setCopiedRecord(copiedKey) : undefined;
   const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
     form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]),
-    !!form && isActive && viewMode !== "grid" && !busy && !viewingSavedVersion,
+    !!form && (!form.id || form.hasUnsavedChanges) && isActive && viewMode !== "grid" && !busy && !viewingSavedVersion,
     fieldEditing === null ? 0 : SCRIPT_RECOMPUTE_DELAY, setForm,
   );
 
@@ -2145,7 +2145,9 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
     const validationError = validateFormBeforeSave(
       form.fields.map((f) => ({ dataKey: f.dataKey, dataType: f.dataType })),
       saveValues,
-      fieldValidationsRef.current.map((validation, index) => (form.fields[index]?.linkedValue && !form.fields[index]?.linkedValue?.overridable)
+      fieldValidationsRef.current.map((validation, index) => form.serverOwnedFields.has(index)
+        || (acceptsOverride(form.fields[index]) && !hasManualValue(form.valueOverrides?.[form.fields[index].dataKey]))
+        || (form.fields[index]?.linkedValue && !form.fields[index]?.linkedValue?.overridable)
         || tableScriptsRef.current.some((script) => isStrictScript(script) && script.targetColumn === form.fields[index]?.dataKey) ? null : validation),
     );
     if (validationError) {
@@ -2280,7 +2282,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
         const result = await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, expectedAffectedProfiles, pricingChoices, write.guard);
         setForm((current) => {
           if (current?.id !== form.id) return current;
-          const next = { ...current };
+          const next = { ...current, values: [...current.values] };
           initializeValueOverrides(next, tableScriptsRef.current, result);
           return next;
         });
@@ -2313,7 +2315,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
           if (!insertedRecordId) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
           savedRecordId = insertedRecordId;
           const next: FormStateShape = { ...form, id: insertedRecordId, rowRevision: readRowRevision(res.row_revision ?? res.rowRevision), createOperation: undefined, duplicateSource: undefined };
-          initializeValueOverrides(next, tableScriptsRef.current, res);
           next.quantityLedgerFields = new Set(form.quantityLedgerFields);
           next.serverOwnedFields = new Set(form.serverOwnedFields);
           next.referenceDisplayFields = new Set(form.referenceDisplayFields);
@@ -2322,6 +2323,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
           next.lastRowValues = { ...form.lastRowValues };
           next.linkDisplayMap = { ...form.linkDisplayMap };
           next.values = [...saveValues];
+          initializeValueOverrides(next, tableScriptsRef.current, res);
           next.baselineValues = [...form.baselineValues];
           syncBaseline(next);
           setForm(next);

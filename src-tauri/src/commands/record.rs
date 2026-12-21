@@ -104,7 +104,7 @@ fn json_with_string_field<T: serde::Serialize>(
     Ok(value)
 }
 
-fn stringify_field_sources(states: &mut serde_json::Value) {
+pub(super) fn stringify_field_sources(states: &mut serde_json::Value) {
     if let Some(fields) = states.as_object_mut() {
         for state in fields.values_mut() {
             if let Some(id) = state.get("source_id").and_then(serde_json::Value::as_i64) {

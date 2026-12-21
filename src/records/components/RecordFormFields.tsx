@@ -1,3 +1,4 @@
+import { ValueState, stateLabel, visibleIssue } from "@/records/lib/calculationStates";
 import { useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { CircleAlert, ExternalLink, SquareFunction, TriangleAlert } from "lucide-react";
@@ -176,6 +177,7 @@ export function RecordFormFields({
         >
           {fieldViews.map((f) => {
             const override = form.valueOverrides?.[f.def.dataKey];
+            const issue = visibleIssue(form.fieldStates, f.def.dataKey, hasManualValue(override));
             const isFieldActive = f.index === active;
             const selected = selection !== null && f.index >= firstSelectedField && f.index <= lastSelectedField;
             const fieldReadOnly = viewingSavedVersion || f.def.isComputed || f.filterLocked || !!f.def.childReference
@@ -193,7 +195,7 @@ export function RecordFormFields({
                 f.index === lastSelectedField ? lastSelectedCursor : Infinity,
               )
               : null;
-            const shownDiagnostic = visitedFields.has(f.index) ? f.diagnostic : "";
+            const shownDiagnostic = !issue && visitedFields.has(f.index) ? f.diagnostic : "";
             const fieldTag = fieldTagInfo(f.def, { overridden: hasManualValue(override), stale: staleLinkColumns.has(f.def.dataKey) });
             const showCalculation = !isPhone && !f.def.isLink && !f.def.childReference && fieldTag?.kind === "script-strict";
             const validation = fieldValidations[f.index];
@@ -346,7 +348,11 @@ export function RecordFormFields({
                 </div>
 
                 <div className="record-field-value">
-                  {fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.def.catalogReference ? (
+                  {issue && (fieldEditing !== f.index || !editing || fieldReadOnly) ? (
+                    <span role="status" className={issue.state === ValueState.Waiting ? "text-warning-text" : "text-destructive-text"}>
+                      {stateLabel(issue, tr)}
+                    </span>
+                  ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.def.catalogReference ? (
                     <div data-record-field-editor>
                       <CatalogReferenceInput
                         value={f.value}

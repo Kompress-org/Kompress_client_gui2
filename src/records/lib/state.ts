@@ -74,6 +74,7 @@ export type PendingLinkHydration = {
 
 export type FormStateShape = {
   valueOverrides?: ValueOverrideState;
+  fieldStates?: import("./calculationStates.ts").FieldStates;
   id: string;
   rowRevision: RowRevision;
   profileName: string;
@@ -350,6 +351,7 @@ export function resetToEmpty(state: FormStateShape): void {
   state.rowRevision = "0";
   state.lookupsSuspended = false;
   state.valueOverrides = undefined;
+  state.fieldStates = undefined;
   state.values = state.fields.map((field, i) => {
     if (field.dataType === "exchange_rate_mode") return "none";
     if (state.quantityLedgerFields.has(i)) return "0";

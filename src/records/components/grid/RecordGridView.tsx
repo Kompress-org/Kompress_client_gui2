@@ -1,3 +1,4 @@
+import { readFieldStates, stateLabel, visibleIssue, type FieldStates } from "@/records/lib/calculationStates";
 import { readRowRevision, type RowRevision } from "@/records/lib/rowRevision";
 import { reviewRecordChanges, type ReviewedWrite } from "@/records/components/RecordChangeReview";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
@@ -238,12 +239,24 @@ function rowFromHit(hit: any, fields: readonly FieldDefinition[]): GridRow {
     __rowRevision: readRowRevision(data.row_revision ?? data.rowRevision ?? hit?.row_revision ?? hit?.rowRevision ?? "0"),
     __new: "false",
   };
+  const states = readFieldStates(hit);
+  row.__fieldStates = JSON.stringify(states);
   for (const field of fields) {
-    row[field.dataKey] = data[field.dataKey] == null ? "" : String(data[field.dataKey]);
+    row[field.dataKey] = visibleIssue(states, field.dataKey, false) || data[field.dataKey] == null ? "" : String(data[field.dataKey]);
     const label = field.isLink ? linkDisplayValue(linkedRows[field.dataKey]?.row_display_values ?? []) : "";
     if (label) row[linkLabelKey(field.dataKey)] = label;
   }
   return row;
+}
+
+function gridStates(row: GridRow): FieldStates {
+  return row.__fieldStates ? JSON.parse(row.__fieldStates) : {};
+}
+
+function gridIssue(row: GridRow | undefined, column: string) {
+  if (!row?.__fieldStates || row.__fieldStates === "{}") return undefined;
+  const issue = visibleIssue(gridStates(row), column, hasManualValue(gridValueOverrides(row)[column]));
+  return issue && stateLabel(issue, tr);
 }
 
 function gridValueOverrides(row: GridRow): ValueOverrideState {
@@ -412,7 +425,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     profileName: profile, tableName: table, id: row.__new === "true" ? "" : row.__id,
     rowRevision: row.__rowRevision, fields,
     values: fields.map((field) => row[field.dataKey] ?? ""),
-    valueOverrides: gridValueOverrides(row),
+    valueOverrides: gridValueOverrides(row), fieldStates: gridStates(row),
   });
 
   useEffect(() => {
@@ -711,13 +724,18 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         cellDataType: field.isAccountNumber || temporalInputType(type) ? false : undefined,
         filterValueGetter: temporalInputType(type) ? (params) => formatFieldValue(String(params.data?.[field.dataKey] ?? ""), type) : undefined,
         cellEditorParams: references ? { values: ["", ...references.map((choice) => choice.value)] } : choices ? { values: choices } : type.includes("bool") ? { values: ["", "true", "false"] } : temporalInputType(type) ? { useFormatter: true } : undefined,
-        valueFormatter: type === "exchange_rate_mode" ? (params) => params.value ? rateModeLabel(String(params.value)) : "" : references ? (params) => params.value ? references.find((choice) => choice.value === String(params.value))?.label ?? tr("pricing-selection-unavailable") : ""
-          : field.isLink ? (params) => {
+        valueFormatter: (params) => {
+          const issue = gridIssue(params.data, field.dataKey);
+          if (issue) return issue;
+          if (type === "exchange_rate_mode") return params.value ? rateModeLabel(String(params.value)) : "";
+          if (references) return params.value ? references.find(choice => choice.value === String(params.value))?.label ?? tr("pricing-selection-unavailable") : "";
+          if (field.isLink) {
             // The label belongs to the id the row was loaded with; an edited link shows its id until saved.
             const baseline = params.data ? baselineRef.current.get(params.data.__key) : undefined;
             return (baseline?.[field.dataKey] === params.value && baseline?.[linkLabelKey(field.dataKey)]) || String(params.value ?? "");
           }
-          : (params) => formatFieldValue(String(params.value ?? ""), type),
+          return formatFieldValue(String(params.value ?? ""), type);
+        },
         ...(field.isAccountNumber ? { cellRenderer: (params: { value: unknown }) => <AccountNumber value={String(params.value ?? "")} /> } : {}),
         valueParser: temporalInputType(type) ? (params) => parseTemporal(String(params.newValue ?? "")) : undefined,
         cellClassRules: {
@@ -733,7 +751,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         tooltipValueGetter: (params) => {
           if (!params.data) return "";
           const override = gridValueOverrides(params.data)[field.dataKey];
-          return cellErrors.get(`${params.data.__key}:${field.dataKey}`)
+          return gridIssue(params.data, field.dataKey) ?? cellErrors.get(`${params.data.__key}:${field.dataKey}`)
             ?? (hasManualValue(override) ? tr("record-script-override-detail", { expected: override!.expected!, actual: override!.actual ?? params.data[field.dataKey] }) : undefined)
             ?? (isKept(params.data) ? tr("msg-unsaved-changes-save-or-discard-first") : undefined)
             ?? (validationIndex >= 0 && validations[validationIndex]?.locked ? tr("record-grid-locked") : "");
@@ -926,8 +944,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         failed.set(row.__key, translateError(error));
         continue;
       }
-      const validationError = validateFormBeforeSave(fields, values, validations.map((validation, index) => fields[index]?.isComputed ? null : validation))
-        ?? fields.map((field, index) => field.isComputed ? null : fieldError(field, values[index], validations[index])).find(Boolean)
+      const overrides = gridValueOverrides(row);
+      const automatic = (field: FieldDefinition) => field.isComputed || (acceptsOverride(field) && !hasManualValue(overrides[field.dataKey]));
+      const validationError = validateFormBeforeSave(fields, values, validations.map((validation, index) => automatic(fields[index]) ? null : validation))
+        ?? fields.map((field, index) => automatic(field) ? null : fieldError(field, values[index], validations[index])).find(Boolean)
         ?? null;
       if (validationError) {
         failed.set(row.__key, validationError);
@@ -1069,6 +1089,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       return false;
     }
 
+    const reloadWarnings: string[] = [];
     for (const { row, payload } of ready) {
       try {
         const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
@@ -1084,12 +1105,17 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           const snapshot = { fields, values: fields.map((field) => committed[field.dataKey] ?? ""), valueOverrides: {} };
           initializeValueOverrides(snapshot, tableScripts, source);
           committed.__valueOverrides = JSON.stringify(snapshot.valueOverrides);
+          const states = readFieldStates(source, table, id);
+          committed.__fieldStates = JSON.stringify(states);
+          for (const key of Object.keys(states)) {
+            if (visibleIssue(states, key, false)) committed[key] = "";
+          }
         };
         initOverrides(response);
         try {
           const refreshed: any = await recordsApi.getRecord(profile, table, id);
           const data: Record<string, unknown> = refreshed?.row?.data ?? refreshed?.data ?? refreshed?.row ?? refreshed ?? {};
-          committed = { ...committed, ...Object.fromEntries(fields.map((field) => [field.dataKey, data[field.dataKey] == null ? committed[field.dataKey] : String(data[field.dataKey])])) };
+          committed = { ...committed, ...Object.fromEntries(fields.map((field) => [field.dataKey, data[field.dataKey] == null ? "" : String(data[field.dataKey])])) };
           initOverrides(refreshed);
           const links = recordResolvedLinks(refreshed);
           for (const field of fields.filter((candidate) => candidate.isLink)) {
@@ -1097,7 +1123,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             committed[linkLabelKey(field.dataKey)] = link && String(link.id) === committed[field.dataKey] ? linkDisplayValue(link.saved?.row_display_values ?? []) : "";
           }
           committed.__rowRevision = readRowRevision(data.row_revision ?? data.rowRevision ?? response?.row_revision ?? response?.rowRevision ?? committed.__rowRevision);
-        } catch {
+        } catch (error) {
+          // The write already succeeded. Never offer to repeat it or display stale calculations.
+          for (const field of fields) {
+            if (field.isComputed || (acceptsOverride(field) && !hasManualValue(gridValueOverrides(committed)[field.dataKey]))) {
+              committed[field.dataKey] = "";
+            }
+          }
+          reloadWarnings.push(`#${id} · ${tr("record-saved-reload", { message: translateError(error) })}`);
           committed.__rowRevision = readRowRevision(response?.row_revision ?? response?.rowRevision ?? committed.__rowRevision);
         }
         createOperations.current.delete(row.__key);
@@ -1124,7 +1157,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     setDirtyKeys(new Set(pending.filter((row) => !saved.has(row.__key)).map((row) => row.__key)));
     setRowErrors(failed);
     const saveError = failed.size > 0 ? tr("record-grid-save-errors", { count: failed.size }) : "";
-    setError(saveError);
+    setError([saveError, ...reloadWarnings].filter(Boolean).join(" "));
     setSaving(false);
     onSaveStateChange(false, saveError);
     if (rateChoiceNeeded) setRateChoiceRequest((request) => request + 1);
@@ -1134,6 +1167,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const selectedRow = rows.find((row) => row.__key === selectedKey);
   const focusedFieldIndex = focusedFieldKey === null ? -1 : fieldIndexByKey.get(focusedFieldKey) ?? -1;
   const focusedField = focusedFieldIndex < 0 ? null : fields[focusedFieldIndex] ?? null;
+  const focusedIssue = focusedField && gridIssue(selectedRow, focusedField.dataKey);
   const focusedOverride = focusedField && selectedRow ? gridValueOverrides(selectedRow)[focusedField.dataKey] : undefined;
   const focusedSummary = focusedField && fieldSummaryInfo(focusedField, {
     override: hasManualValue(focusedOverride) ? focusedOverride : null,
@@ -1262,6 +1296,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const references = (field: FieldDefinition) => field.catalogReference ? catalogReferenceChoices(pricingCatalog.tables, field.catalogReference) : null;
     // What the grid's cell shows for the value.
     const cardValue = (row: GridRow, field: FieldDefinition): string => {
+      const issue = gridIssue(row, field.dataKey);
+      if (issue) return issue;
       const raw = field.fixedCurrency ?? row[field.dataKey] ?? "";
       if (field.dataType === "exchange_rate_mode") return raw ? rateModeLabel(raw) : "";
       const choices = references(field);
@@ -1513,6 +1549,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           )}
         </div>
       )}
+      {!cardsMode && focusedIssue && <p role="status" className="border-b bg-warning-surface px-3 py-2 text-sm text-warning-surface-foreground">
+        {focusedIssue}
+      </p>}
       {!cardsMode && (selectedError || selectedCellErrors.length > 0) && (
         <div className="border-b bg-warning-surface px-3 py-2 text-xs text-warning-surface-foreground">
           {selectedError && tr("record-grid-row-error", { row: selectedRow?.__id || tr("record-state-new"), message: selectedError })}

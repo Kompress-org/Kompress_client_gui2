@@ -1,3 +1,4 @@
+import { stateLabel, visibleIssue, ValueState } from "@/records/lib/calculationStates";
 import { useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { BookOpen, ChevronDown, ChevronUp, FileText, History, Maximize2, Minimize2, Wrench, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
@@ -182,7 +183,8 @@ export function RecordInspectorPanel({
         const selected = mode && form.values[form.fields.indexOf(mode)];
         const saved = (key: string) => form.baselineValues[form.fields.findIndex((f) => f.dataKey === key)] ?? "";
         const accepted = saved(selection.dataKey);
-        const waiting = form.id && waitingForRate(form.fields, selection, saved);
+        const issue = visibleIssue(form.fieldStates, selection.dataKey, false);
+        const waiting = issue ? issue.state === ValueState.Waiting : form.id && waitingForRate(form.fields, selection, saved);
         return <section key={selection.dataKey} className="space-y-1 rounded-md border p-3 text-sm [overflow-wrap:anywhere]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-medium">{selection.originalDisplayName}</h3>
@@ -191,7 +193,8 @@ export function RecordInspectorPanel({
           {!rate.owner_rate_column && selected && <p>{rateModeLabel(selected)}</p>}
           {rate.owner_rate_column && <p>{tr("builder-rate-owner", { name: rate.owner_rate_column })}</p>}
           {members.length > 0 && <p className="text-muted-foreground">{members.map((field) => field.dataKey).join(", ")}</p>}
-          {waiting && <p className="text-warning-text">{tr(rate.owner_rate_column ? "fx-wait-owner" : "fx-rate-waiting")}</p>}
+          {issue ? <p className={waiting ? "text-warning-text" : "text-destructive-text"}>{stateLabel(issue, tr)}</p>
+            : waiting && <p className="text-warning-text">{tr(rate.owner_rate_column ? "fx-wait-owner" : "fx-rate-waiting")}</p>}
           {form.id && editing && !viewingSavedVersion && !rate.owner_rate_column && (accepted || waiting) && (
             <Button type="button" size="sm" variant="outline" disabled={busy || gridDirty || !!mutationGuard || !recordAccess.canUpdate}
               onClick={() => void onConversionSave(null, [selection.dataKey])}>

@@ -29,3 +29,19 @@ export function stateLabel(state: FieldState, tr: (key: string) => string) {
     .filter(Boolean).join(" ");
   return [title, state.reason, source].filter(Boolean).join(" · ");
 }
+
+export type StateResponse = {
+  field_states?: FieldStates;
+  row?: { field_states?: FieldStates };
+  affected_records?: AffectedRecord[];
+};
+
+export function readFieldStates(response: StateResponse, table?: string, id?: string): FieldStates {
+  return response.row?.field_states ?? response.field_states ??
+    response.affected_records?.find(record => record.table_name === table && record.id === id)?.field_states ?? {};
+}
+
+export function visibleIssue(states: FieldStates | undefined, column: string, manual: boolean) {
+  const state = states?.[column];
+  return !manual && unresolved(state) ? state : undefined;
+}

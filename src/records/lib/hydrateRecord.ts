@@ -113,10 +113,10 @@ export function hydrateLoadedRecord(
   } else {
     next.currentPosition = 0;
   }
+  if (next.id) initializeValueOverrides(next, scripts, loaded);
   if (next.id && linkRecords) {
     next.resolvedLinks = recordResolvedLinks(loaded);
     next.hydratedLinkData = {};
-    initializeValueOverrides(next, scripts, loaded);
     syncBaseline(next);
     hydrateSavedLinks(next);
     for (const link of pendingLinkHydrations(next)) {

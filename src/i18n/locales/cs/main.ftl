@@ -6229,6 +6229,7 @@ row-history-action-move = Přesunout položku ze záznamu č. { $from } zpět do
 row-history-action-delete = Po kontrole odstranit tuto položku
 row-history-confirm-delete = Obnovit a odstranit vybrané položky
 row-history-item-ledger = Změnil by se pohyb v evidenci. Opravte transakci samostatně.
+record-saved-reload = Uloženo. Vypočtené hodnoty zobrazíte opětovným načtením. { $message }
 record-review-title = Zkontrolovat změny záznamu
 record-review-help = Před uložením zkontrolujte dotčené záznamy, vypočtené hodnoty a zůstatky.
 calculation-waiting = Čeká se

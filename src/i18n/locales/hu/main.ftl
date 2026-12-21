@@ -5901,6 +5901,7 @@ row-history-action-move = A tétel visszahelyezése innen (#{ $from }) ide (#{ $
 row-history-action-delete = A tétel törlése ellenőrzés után
 row-history-confirm-delete = Visszaállítás és a kiválasztott tételek törlése
 row-history-item-ledger = Ez megváltoztatna egy mozgást. A tranzakciót külön javítsa.
+record-saved-reload = Mentve. A számított értékek megtekintéséhez töltse újra a rekordot. { $message }
 record-review-title = A rekord módosításainak áttekintése
 record-review-help = Mentés előtt ellenőrizze az érintett rekordokat, a számított értékeket és az egyenlegeket.
 calculation-waiting = Várakozás
