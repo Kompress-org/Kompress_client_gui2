@@ -182,8 +182,11 @@ test("a copied batch inherits the manual value until explicitly replaced or rese
   draft.values[0] = "replacement";
   markManualValue(draft, 0);
   assert.deepEqual(inputs(), { Sarza: { mode: "manual", value: "replacement" } });
+  draft.values[0] = "";
+  markManualValue(draft, 0);
+  assert.deepEqual(inputs(), { Sarza: { mode: "manual", value: "" } });
   resetValueOverride(draft, 0);
-  assert.deepEqual(inputs(), { Sarza: { mode: "reset" } });
+  assert.deepEqual(inputs(), { Sarza: { mode: "automatic" } });
   assert.equal(source.values[0], "negotiated");
 });
 
@@ -218,7 +221,7 @@ test("duplicate inherits manual scripts, recalculates automatic values and sends
   markManualValue(draft, 0);
   assert.deepEqual(duplicateInputs(draft, {}), { manual: { mode: "manual", value: "17" } });
   resetValueOverride(draft, 0);
-  assert.deepEqual(duplicateInputs(draft, { manual: "10" }), { manual: { mode: "reset" } });
+  assert.deepEqual(duplicateInputs(draft, { manual: "10" }), { manual: { mode: "automatic" } });
   assert.equal(source.valueOverrides.manual.actual, "15");
 });
 

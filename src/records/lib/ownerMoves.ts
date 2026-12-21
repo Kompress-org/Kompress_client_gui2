@@ -91,7 +91,7 @@ function isManualWrite(value: unknown): value is Extract<ValueWrite, { mode: "ma
 }
 
 function isDerivedWrite(value: unknown): boolean {
-  return !!value && typeof value === "object" && "mode" in value && (value.mode === "automatic" || value.mode === "reset");
+  return !!value && typeof value === "object" && "mode" in value && value.mode === "automatic";
 }
 
 function linkId(input: unknown, effective?: string) {

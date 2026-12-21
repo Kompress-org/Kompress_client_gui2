@@ -138,10 +138,10 @@ test("refreshing all copies from the same owner is reviewed without moving the c
   assert.deepEqual(moveGuard(moves[0], "confirmed"), { owner: null, previewToken: "confirmed" });
 });
 
-test("review guards the effective owner while preserving automatic, reset and manual writes", async () => {
-  for (const mode of ["manual", "reset", "automatic"]) {
+test("review guards the effective owner while preserving automatic and manual writes", async () => {
+  for (const mode of ["manual", "automatic"]) {
     const Card = mode === "manual" ? { mode, value: destination } : { mode };
-    const data = { Card, Cost: { mode: "reset" } };
+    const data = { Card, Cost: { mode: "automatic" } };
     const moves = await planOwnerMoves("Receipts", fields, [{ ...input, data, effectiveLinks: { Card: destination } }], read());
     assert.deepEqual(moveGuard(moves[0], "confirmed").owner, { id: destination, revision: "20" });
     assert.deepEqual(reviewedMoveData(data, moves, "1"), {

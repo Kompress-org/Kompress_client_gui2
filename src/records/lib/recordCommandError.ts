@@ -4,6 +4,7 @@ export type RecordCommandError = {
   message?: string;
   affected_profiles?: string[];
   args?: { table_name: string; input_column: string; calculation_column: string };
+  changes?: unknown;
 };
 
 export function parseRecordCommandError(error: unknown): RecordCommandError | null {

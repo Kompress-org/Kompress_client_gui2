@@ -290,7 +290,7 @@ export function RecordFormFields({
                     </span>
                   )}
                   {editing && isFieldActive && !fieldReadOnly && acceptsOverride(f.def)
-                    && !hasManualValue(override) && f.value.trim() && (
+                    && !hasManualValue(override) && (
                     <button
                       type="button"
                       className="shrink-0 text-xs underline"

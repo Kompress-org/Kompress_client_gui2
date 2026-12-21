@@ -5,6 +5,9 @@ pub mod ledger_correction;
 pub mod history;
 
 use crate::state::AppState;
+use common::proto::kompress::common::{CellValue, CellWrite};
+use common::proto::kompress::table_structure::TableStructureResponse;
+use std::collections::HashMap;
 use common::grpc_error::{
     AFFECTED_PROFILES_METADATA_KEY, ERROR_REASON_METADATA_KEY, RATE_SELECTION_REQUIRED_REASON,
     ROW_STALE_REASON, VERSIONED_UPDATE_CONFIRMATION_REASON,
@@ -224,11 +227,9 @@ pub(super) async fn prepare_record(
 enum ValueWrite {
     Manual,
     Automatic,
-    Reset,
 }
 
-/// Only manual values go through ordinary field conversion. Automatic and
-/// reset are instructions to the server and carry no client-computed value.
+/// Manual values go through ordinary field conversion. Automatic has no value.
 fn take_value_writes(
     data: &mut serde_json::Value,
 ) -> Result<Vec<(String, ValueWrite)>, String> {
@@ -243,7 +244,7 @@ fn take_value_writes(
             ValueWrite::Manual if input.len() == 1 && input.contains_key("value") => {
                 *value = input.remove("value").unwrap();
             }
-            ValueWrite::Automatic | ValueWrite::Reset if input.is_empty() => {}
+            ValueWrite::Automatic if input.is_empty() => {}
             _ => return Err(format!("Invalid override input '{name}'")),
         }
         modes.push((name.clone(), mode));
@@ -257,66 +258,89 @@ fn take_value_writes(
 }
 
 fn attach_value_writes(
-    row: &mut common::proto::kompress::tables_data::PostTableDataRequest,
+    mut values: HashMap<String, CellValue>,
     modes: Vec<(String, ValueWrite)>,
-) -> Result<(), String> {
-    use common::proto::kompress::common::{CellValue, cell_value::Kind};
+) -> Result<HashMap<String, CellWrite>, String> {
+    let mut writes = HashMap::with_capacity(values.len());
     for (name, mode) in modes {
-        let kind = match mode {
-            ValueWrite::Manual => {
-                let value = row.data.remove(&name).ok_or_else(|| format!("Missing override input '{name}'"))?;
-                Kind::ManualValue(Box::new(value))
-            }
-            ValueWrite::Automatic => Kind::AutomaticValue(Default::default()),
-            ValueWrite::Reset => Kind::ResetValue(Default::default()),
+        let write = match mode {
+            ValueWrite::Manual => CellWrite::manual(values.remove(&name)
+                .ok_or_else(|| format!("Missing override input '{name}'"))?),
+            ValueWrite::Automatic => CellWrite::automatic(),
         };
-        row.data.insert(name, CellValue { kind: Some(kind) });
+        writes.insert(name, write);
     }
-    Ok(())
+    writes.extend(values.into_iter().map(|(name, value)| (name, CellWrite::from(value))));
+    Ok(writes)
 }
 
-pub(super) async fn prepare_record_for_write(
+pub(super) fn prepare_record_for_write(
     state: &AppState,
     client: &mut crate::grpc::GrpcClient,
     profile_name: String,
     table_name: String,
     data: serde_json::Value,
     row_id: Option<i64>,
-) -> Result<common::proto::kompress::tables_data::PostTableDataRequest, String> {
-    let (mut row, schema) = prepare_record_data(state, client, profile_name, table_name, data).await?;
-    kompress_app::scripts::populate_script_values(client, &mut row, row_id, &schema)
-        .await.map_err(crate::commands::command_error)?;
-    Ok(row)
+    reviewed_script_values: Option<HashMap<String, String>>,
+) -> impl Future<Output = Result<common::proto::kompress::tables_data::PostTableDataRequest, String>> + Send {
+    async move {
+        let (mut row, schema) = prepare_record_data(state, client, profile_name, table_name, data).await?;
+        kompress_app::scripts::populate_script_values(client, &mut row, row_id, &schema)
+            .await.map_err(crate::commands::command_error)?;
+        if let Some(reviewed) = reviewed_script_values {
+            let changes = kompress_app::scripts::script_changes(&reviewed, &row.data, &schema)
+                .map_err(crate::commands::command_error)?;
+            if !changes.is_empty() {
+                return Err(serde_json::json!({ "kind": "script-review", "changes": changes }).to_string());
+            }
+        }
+        Ok(row)
+    }
 }
 
-/// The row against the structure its table was opened with. When that does
-/// not fit, the structure may have changed since, so it is asked for again once.
 async fn prepare_record_data(
     state: &AppState,
     client: &mut crate::grpc::GrpcClient,
     profile_name: String,
     table_name: String,
-    data: serde_json::Value,
-) -> Result<(common::proto::kompress::tables_data::PostTableDataRequest, common::proto::kompress::table_structure::TableStructureResponse), String> {
-    let scope = state.session_scope(client)?;
-    if let Some(schema) = state.table_structures.get(&scope, &profile_name, &table_name) {
-        if let Ok(row) = record_request(profile_name.clone(), table_name.clone(), data.clone(), &schema) {
-            return Ok((row, schema));
-        }
-        state.table_structures.evict(&profile_name, &table_name);
-    }
-    let schema = state.fetch_table_structure(client, &profile_name, &table_name).await?;
-    let row = record_request(profile_name, table_name, data, &schema)?;
+    mut data: serde_json::Value,
+) -> Result<(common::proto::kompress::tables_data::PostTableDataRequest, TableStructureResponse), String> {
+    let modes = take_value_writes(&mut data)?;
+    let (values, schema) = prepare_record_values(state, client, &profile_name, &table_name, data).await?;
+    let row = common::proto::kompress::tables_data::PostTableDataRequest {
+        profile_name,
+        table_name,
+        data: attach_value_writes(values, modes)?,
+    };
     Ok((row, schema))
 }
 
-fn record_request(
-    profile_name: String,
-    table_name: String,
+/// The row against the structure its table was opened with. When that does
+/// not fit, the structure may have changed since, so it is asked for again once.
+pub(super) async fn prepare_record_values(
+    state: &AppState,
+    client: &mut crate::grpc::GrpcClient,
+    profile_name: &str,
+    table_name: &str,
+    data: serde_json::Value,
+) -> Result<(HashMap<String, CellValue>, TableStructureResponse), String> {
+    let scope = state.session_scope(client)?;
+    if let Some(schema) = state.table_structures.get(&scope, profile_name, table_name) {
+        if let Ok(values) = record_values(table_name, data.clone(), &schema) {
+            return Ok((values, schema));
+        }
+        state.table_structures.evict(profile_name, table_name);
+    }
+    let schema = state.fetch_table_structure(client, profile_name, table_name).await?;
+    let values = record_values(table_name, data, &schema)?;
+    Ok((values, schema))
+}
+
+fn record_values(
+    table_name: &str,
     mut data: serde_json::Value,
-    schema: &common::proto::kompress::table_structure::TableStructureResponse,
-) -> Result<common::proto::kompress::tables_data::PostTableDataRequest, String> {
-    let modes = take_value_writes(&mut data)?;
+    schema: &TableStructureResponse,
+) -> Result<HashMap<String, CellValue>, String> {
     let selections = take_link_selections(&mut data)?;
     let mut raw = json_to_string_map(data)?;
     for column in &schema.columns {
@@ -353,13 +377,7 @@ fn record_request(
         }
         map.insert(name, kompress_app::value::accepted_link_value(id, version)?);
     }
-    let mut row = common::proto::kompress::tables_data::PostTableDataRequest {
-        profile_name,
-        table_name,
-        data: map,
-    };
-    attach_value_writes(&mut row, modes)?;
-    Ok(row)
+    Ok(map)
 }
 
 /// A save the server refuses may have been made against a structure changed
@@ -650,6 +668,7 @@ pub async fn create_record(
     data: serde_json::Value,
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
     operation: Option<SaveOperation>,
+    reviewed_script_values: Option<HashMap<String, String>>,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -659,7 +678,7 @@ pub async fn create_record(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let row = prepare_record_for_write(&state, &mut client, profile_name.clone(), table_name.clone(), data, None).await?;
+    let row = prepare_record_for_write(&state, &mut client, profile_name.clone(), table_name.clone(), data, None, reviewed_script_values).await?;
     let operation = match operation {
         Some(operation) => crate::grpc::PostOperation {
             idempotency_key: operation.id.parse().map_err(crate::commands::command_error)?,
@@ -756,6 +775,7 @@ pub async fn update_record(
     expected_affected_profiles: Option<Vec<String>>,
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
     owner_move: Option<OwnerMoveGuard>,
+    reviewed_script_values: Option<HashMap<String, String>>,
 ) -> Result<serde_json::Value, String> {
     let expected_revision = parse_record_id(&expected_revision)?;
     let preview = owner_move.as_ref().is_some_and(|guard| guard.preview_token.is_none());
@@ -781,7 +801,7 @@ pub async fn update_record(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let row = prepare_record_for_write(&state, &mut client, profile_name.clone(), table_name.clone(), data, Some(id)).await?;
+    let row = prepare_record_for_write(&state, &mut client, profile_name.clone(), table_name.clone(), data, Some(id), reviewed_script_values).await?;
     let map = row.data;
     let row = common::proto::kompress::tables_data::PutTableDataRequest {
         profile_name: profile_name.clone(),
@@ -1071,30 +1091,34 @@ mod tests {
 
     #[test]
     fn value_writes_preserve_typed_values_and_link_selections() {
-        use common::proto::kompress::common::{CellValue, cell_value::Kind};
+        use common::proto::kompress::common::{CellKind, CellWrite, cell_value::Kind, cell_write::Operation};
+        use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
+        let schema = TableStructureResponse { columns: [
+            ("quantity", "int", CellKind::Integer),
+            ("discount", "int", CellKind::Integer),
+            ("batch", "text", CellKind::Text),
+            ("link", "link(products)", CellKind::Link),
+        ].into_iter().map(|(name, field_type, cell_kind)| TableColumn {
+            name: name.into(), field_type: field_type.into(), cell_kind: cell_kind as i32, ..Default::default()
+        }).collect() };
         let mut data = serde_json::json!({
+            "quantity": "3",
             "discount": {"mode": "manual", "value": "15"},
-            "batch": {"mode": "reset"},
+            "batch": {"mode": "manual", "value": ""},
             "price": {"mode": "automatic"},
             "link": {"mode": "manual", "value": {"id": "9223372036854775807", "version": "2"}},
         });
         let modes = super::take_value_writes(&mut data).unwrap();
-        let (id, version) = super::take_link_selections(&mut data).unwrap()["link"];
-        assert_eq!(data["discount"], "15");
-        assert!(data.get("batch").is_none() && data.get("price").is_none());
-        let discount = CellValue { kind: Some(Kind::Integer(15)) };
-        let link = common::cell_input::accepted_link_value(id, version).unwrap();
-        let mut row = common::proto::kompress::tables_data::PostTableDataRequest {
-            data: [("discount".into(), discount.clone()), ("link".into(), link.clone())].into(),
-            ..Default::default()
-        };
-        super::attach_value_writes(&mut row, modes).unwrap();
-        assert_eq!(row.data["batch"].kind, Some(Kind::ResetValue(Default::default())));
-        assert_eq!(row.data["price"].kind, Some(Kind::AutomaticValue(Default::default())));
-        assert_eq!(row.data["discount"].kind, Some(Kind::ManualValue(Box::new(discount))));
-        assert_eq!(row.data["link"].kind, Some(Kind::ManualValue(Box::new(link))));
+        let values = super::record_values("lines", data, &schema).unwrap();
+        let writes = super::attach_value_writes(values, modes).unwrap();
+        assert_eq!(writes["quantity"].plain_value().unwrap().kind, Some(Kind::Integer(3)));
+        assert!(matches!(&writes["batch"].operation, Some(Operation::Manual(cell)) if matches!(cell.kind, Some(Kind::Empty(_)))));
+        assert_eq!(writes["price"], CellWrite::automatic());
+        assert!(matches!(&writes["discount"].operation, Some(Operation::Manual(cell)) if cell.kind == Some(Kind::Integer(15))));
+        let link = common::cell_input::accepted_link_value(i64::MAX, 2).unwrap();
+        assert_eq!(writes["link"], CellWrite::manual(link));
         for invalid in [
-            serde_json::json!({"price": {"mode": "reset", "value": ""}}),
+            serde_json::json!({"price": {"mode": "reset"}}),
             serde_json::json!({"price": {"mode": "automatic", "value": "5"}}),
             serde_json::json!({"price": {"mode": "manual"}}),
             serde_json::json!({"price": {"mode": "omitted"}}),

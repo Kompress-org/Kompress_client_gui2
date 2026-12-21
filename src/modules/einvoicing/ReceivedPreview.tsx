@@ -9,7 +9,8 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
-import { invoiceFields, invoicePdfText, type ReceivedInvoice } from "./receivedInvoice";
+import type { ActivePaymentNotice, InvoiceCorrection } from "./correction";
+import { Severity, invoiceFields, invoicePdfText, type ReceivedDiscrepancy, type ReceivedInvoice, type ReceivedVatDifference } from "./receivedInvoice";
 
 function Download({ id, data }: { id: string; data: string | Uint8Array }) {
   const [error, setError] = useState("");
@@ -63,10 +64,15 @@ function PdfPreview({ id, text }: { id: string; text: string }) {
   </div>;
 }
 
-export function ReceivedPreview({ id, xml, digest, invoice }: {
-  id: string; xml: string; digest: string; invoice: ReceivedInvoice | null;
+export function ReceivedPreview({ id, xml, digest, invoice, correction, activePayment, differences, discrepancies }: {
+  id: string; xml: string; digest: string; invoice: ReceivedInvoice | null; differences: ReceivedVatDifference[];
+  discrepancies: ReceivedDiscrepancy[]; correction: InvoiceCorrection | null; activePayment: ActivePaymentNotice | null;
 }) {
-  const view = invoice && invoiceFields(invoice, formatTemporal);
+  const view = invoice && invoiceFields(invoice, formatTemporal, tr, correction, activePayment);
+  const affected = new Map<string, Severity>();
+  for (const row of discrepancies) {
+    if (row.line_id && affected.get(row.line_id) !== Severity.Error) affected.set(row.line_id, row.severity);
+  }
   const [tab, setTab] = useState(view ? "fields" : "xml");
   return <Tabs value={tab} onValueChange={setTab} className="min-w-0">
     <TabsList className="max-w-full overflow-x-auto">
@@ -85,8 +91,17 @@ export function ReceivedPreview({ id, xml, digest, invoice }: {
         <h3 className="mb-1 font-semibold">{tr(table.title)}</h3>
         <div className="max-h-64 overflow-auto rounded-lg border"><Table>
           <TableHeader><TableRow>{table.labels.map(label => <TableHead key={label} className="bg-muted last:text-right">{tr(label)}</TableHead>)}</TableRow></TableHeader>
-          <TableBody>{table.rows.map((row, i) => <TableRow key={i}>{row.map((value, j) =>
-            <TableCell key={j} className="tabular-nums [overflow-wrap:anywhere] last:text-right last:whitespace-nowrap"><bdi>{value}</bdi></TableCell>)}</TableRow>)}</TableBody>
+          <TableBody>{table.rows.map((row, i) => {
+            const severity = table.highlightLines && affected.get(row[0]);
+            return <TableRow key={i} className={severity === Severity.Error ? "bg-destructive/10" : severity ? "bg-warning-surface" : ""}>
+              {row.map((value, j) => <TableCell key={j} className="tabular-nums [overflow-wrap:anywhere] last:text-right">
+                <bdi>{value}</bdi>
+                {j === 0 && severity && <p className="text-xs font-medium">
+                  {tr(severity === Severity.Error ? "inbox-calculation-error" : "inbox-calculation-warning")}
+                </p>}
+              </TableCell>)}
+            </TableRow>;
+          })}</TableBody>
         </Table></div>
       </section>)}
       <dl className="ml-auto grid w-full max-w-sm gap-1">
@@ -95,7 +110,7 @@ export function ReceivedPreview({ id, xml, digest, invoice }: {
         </div>)}
       </dl>
     </TabsContent>}
-    {view && tab === "pdf" && <TabsContent value="pdf"><PdfPreview id={id} text={invoicePdfText(view, digest, tr)} /></TabsContent>}
+    {view && tab === "pdf" && <TabsContent value="pdf"><PdfPreview id={id} text={invoicePdfText(view, digest, tr, differences, discrepancies)} /></TabsContent>}
     <TabsContent value="xml" className="grid min-w-0 gap-2">
       <Download id={id} data={xml} />
       <pre className="max-h-[45dvh] overflow-auto rounded-md border bg-muted p-3 text-xs">{xml}</pre>

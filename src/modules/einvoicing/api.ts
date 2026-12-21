@@ -1,5 +1,13 @@
+import type { InvoiceCorrection } from "./correction";
 import { invoke } from "@/shared/api/transport";
-import type { ReceivedDecision, ReceivedDetail, ReceivedDocument, ReceivedJournal, ReceivedTarget } from "./receivedInvoice";
+import type { OfficialValidation } from "./local_validation/report";
+import type { Severity } from "./validation";
+import type { DeliveryResolution, DeliveryStatus } from "./delivery";
+import type { Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, Protocol, Provider } from "./postman/model";
+export { Protocol, type Channel, type ChannelTest, type Provider } from "./postman/model";
+export { DeliveryStatus } from "./delivery";
+import type { ReceivedDecision, ReceivedDetail, ReceivedDocument, ReceivedHistoryPage, ReceivedJournal, ReceivedJournalPreview,
+  ReceivedReview, ReceivedTarget } from "./receivedInvoice";
 
 export type XmlMappingSummary = { name: string; table_name: string; root_element: string };
 /** As `XmlImportOutcome` of xml.proto. */
@@ -18,38 +26,33 @@ export type XmlImported = { import: XmlImport | null; record: ImportedXmlRecord 
 /** One page of kept documents; `next_before_id` 0 means there are no older ones. */
 export type XmlImportPage = { imports: XmlImport[]; next_before_id: number };
 export type Format = { name: string; root_element: string };
-/** As `Protocol` of einvoicing.proto. */
-export const Protocol = { HttpPost: 1, SapiSk: 2 } as const;
-/** The credentials each protocol signs in with, as the server requires them. */
-export const protocolCredentials: Record<number, string[]> = { [Protocol.HttpPost]: [], [Protocol.SapiSk]: ["client_id", "client_secret"] };
-export type Channel = {
-  profile_name: string; name: string; format: string; mapping: string; endpoint: string; headers: Record<string, string>;
-  protocol: number; credentials: Record<string, string>; participant_id: string; inbound_mapping: string;
-};
-/** As `Severity` of einvoicing.proto. */
-export const Severity = { Error: 1, Warning: 2 } as const;
-export type Issue = { severity: number; path: string; message: string };
+export { Severity } from "./validation";
+export type Issue = { severity: Severity; path: string; message: string };
 export type InvoiceTarget = {
   profile_name: string;
   channel: string;
   record_id: 0;
   document_revision: { profile_name: string; document_id: string; expected_version_number: number };
 };
-export type Check = { xml: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean; review_sha256: string };
-/** As `DeliveryStatus` of einvoicing.proto. */
-export const DeliveryStatus = { Accepted: 1, Rejected: 2, Failed: 3, Unconfirmed: 4, Pending: 5 } as const;
+export type Check = {
+  xml: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean; review_sha256: string;
+  correction: InvoiceCorrection | null;
+  official_validation: OfficialValidation | null; issued_official_validation: OfficialValidation | null;
+  requires_provider_validation: boolean; provider_findings_omitted: number;
+};
 export type Delivery = {
-  id: string; channel: string; record_id: string; status: number; http_status: number; response: string;
+  id: string; channel: string; record_id: string; status: DeliveryStatus; http_status: number; response: string;
   document_sha256: string; created_at: string; provider_document_id: string;
   document_revision: InvoiceTarget["document_revision"] | null;
+  archive_requested: boolean; archive_id: string | null; retried: boolean; can_reconcile: boolean;
+  protocol: Protocol; submission_origin: string; submission_key: string; tracking: DeliveryTracking | null;
+  reconciliation: { previous_status: DeliveryStatus; evidence: string; decided_at: string; decided_by: string } | null;
 };
-export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: number | null };
+export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: string | null };
 export type Preset = { name: string; description: string; blueprint_json: string };
-export type Provider = { name: string; protocol: number; endpoint: string; documentation_url: string; description: string; test_credentials: Record<string, string>; test_participant_id: string };
-export type ChannelTest = { token_seconds: number; inbox_readable: boolean };
 /** One page of received documents; `next_before_id` 0 means there are no older ones. */
 export type ReceivedPage = { documents: ReceivedDocument[]; next_before_id: string };
-export type Received = { documents: ReceivedDocument[]; failures: { provider_document_id: string; error: string }[] };
+export type Received = { documents: ReceivedDocument[]; failures: { provider_document_id: string; error: string }[]; has_more: boolean };
 
 export const einvoicingApi = {
   xmlMappings: (profile_name: string) => invoke<{ mappings: XmlMappingSummary[] }>("xml_list_mappings", { payload: { profile_name } }).then(r => r.mappings),
@@ -66,13 +69,24 @@ export const einvoicingApi = {
   einvoicingPutChannel: (channel: Channel) => invoke<Channel>("einvoicing_put_channel", { payload: { channel } }),
   einvoicingDeleteChannel: (profile_name: string, name: string) => invoke<void>("einvoicing_delete_channel", { payload: { profile_name, name } }),
   einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
-  einvoicingSend: (profile_name: string, channel: string, record_id: number, resend: boolean, archive: boolean) =>
-    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, resend, archive } }),
+  einvoicingSend: (profile_name: string, channel: string, record_id: number, resend: boolean, archive: boolean, correction_review_sha256: string) =>
+    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, resend, archive, correction_review_sha256 } }),
   checkRevision: (target: InvoiceTarget) => invoke<Check>("einvoicing_check", { payload: target }),
   sendRevision: (target: InvoiceTarget, archive: boolean) =>
-    invoke<Sent>("einvoicing_send", { payload: { ...target, resend: false, archive } }),
+    invoke<Sent>("einvoicing_send", { payload: { ...target, resend: false, archive, correction_review_sha256: "" } }),
   einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
     invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
+  syncDelivery: (profileName: string, deliveryId: string) =>
+    invoke<Delivery>("einvoicing_sync_delivery", { profileName, deliveryId }),
+  deliveryEvidence: (profileName: string, deliveryId: string) =>
+    invoke<DeliveryEvidence>("einvoicing_get_delivery_evidence", { profileName, deliveryId }),
+  archiveDelivery: (profileName: string, deliveryId: string) =>
+    invoke<{ archive_id: string; already_archived: boolean }>("einvoicing_archive_delivery", { profileName, deliveryId }),
+  reconcileDelivery: (profile_name: string, delivery: Delivery, resolution: DeliveryResolution, evidence: string, provider_document_id: string) =>
+    invoke<Delivery>("einvoicing_reconcile_delivery", { payload: {
+      profile_name, delivery_id: delivery.id, document_sha256: delivery.document_sha256,
+      expected_status: delivery.status, resolution, evidence, provider_document_id,
+    } }),
   einvoicingPresets: () => invoke<{ presets: Preset[] }>("einvoicing_list_presets", { payload: {} }).then(r => r.presets),
   einvoicingProviders: () => invoke<{ providers: Provider[] }>("einvoicing_list_providers", { payload: {} }).then(r => r.providers),
   einvoicingTestChannel: (profile_name: string, channel: string) => invoke<ChannelTest>("einvoicing_test_channel", { payload: { profile_name, channel } }),
@@ -81,8 +95,23 @@ export const einvoicingApi = {
     invoke<ReceivedPage>("einvoicing_list_received", { profileName, channel, beforeId }),
   receivedDetail: (target: ReceivedTarget) =>
     invoke<ReceivedDetail>("einvoicing_get_received", { target }),
-  decideReceived: (target: ReceivedTarget, xmlSha256: string, decision: ReceivedDecision, reason: string) =>
-    invoke<ReceivedDocument>("einvoicing_decide_received", { target, xmlSha256, decision, reason }),
-  createReceivedJournal: (target: ReceivedTarget, xmlSha256: string, journal: ReceivedJournal) =>
-    invoke<ReceivedDocument>("einvoicing_create_received_journal", { target, xmlSha256, journal }),
+  receivedHistory: (target: ReceivedTarget, beforeRevision = "0") =>
+    invoke<ReceivedHistoryPage>("einvoicing_list_received_history", { target, beforeRevision }),
+  recheckReceived: (target: ReceivedReview) =>
+    invoke<ReceivedDocument>("einvoicing_recheck_received", { target }),
+  withdrawReceived: (target: ReceivedReview, reason: string) =>
+    invoke<ReceivedDocument>("einvoicing_withdraw_received_decision", { target, reason }),
+  closeReceived: (target: ReceivedReview, reason: string, confirmNoImpact: boolean) =>
+    invoke<ReceivedDocument>("einvoicing_close_received_without_posting", { target, reason, confirmNoImpact }),
+  decideReceived: (target: ReceivedReview, decision: ReceivedDecision, reason: string,
+    acknowledgeVatRounding: boolean, acknowledgeCalculationWarning: boolean,
+    acknowledgePaymentChange: boolean, replacesPaymentCorrectionId: string | null) =>
+    invoke<ReceivedDocument>("einvoicing_decide_received", { target, decision, reason,
+      acknowledgeVatRounding, acknowledgeCalculationWarning, acknowledgePaymentChange, replacesPaymentCorrectionId }),
+  previewReceivedJournal: (target: ReceivedReview, journal: ReceivedJournal) =>
+    invoke<ReceivedJournalPreview>("einvoicing_preview_received_journal", { target, journal }),
+  createReceivedJournal: (target: ReceivedReview, journal: ReceivedJournal,
+    acknowledgeVatRounding: boolean, acknowledgeCalculationWarning: boolean) =>
+    invoke<ReceivedDocument>("einvoicing_create_received_journal", { target, journal,
+      acknowledgeVatRounding, acknowledgeCalculationWarning }),
 };

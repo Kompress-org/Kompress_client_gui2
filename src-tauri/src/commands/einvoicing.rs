@@ -1,11 +1,14 @@
 //! Electronic invoices: formats, channels, checks, deliveries and received
 //! documents.
+pub mod local_validation;
+pub mod postman;
+
 use common::proto::kompress::einvoicing::{self as api, einvoicing_client::EinvoicingClient};
 use tauri::State;
 
 use crate::{commands::command_error, state::AppState};
-use super::accounting::json_with_string_ids;
-use super::documents::{document_json, positive_id};
+use super::accounting::{json_with_extra_string_ids, json_with_string_ids};
+use super::documents::positive_id;
 
 fn service(
     state: &State<'_, AppState>,
@@ -117,7 +120,7 @@ pub async fn einvoicing_send(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    document_json(service
+    json_with_string_ids(service
         .send_document(request)
         .await
         .map_err(command_error)?
@@ -132,11 +135,38 @@ pub async fn einvoicing_list_deliveries(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    document_json(service
+    json_with_string_ids(service
         .list_deliveries(request)
         .await
         .map_err(command_error)?
         .into_inner())
+}
+
+#[tauri::command]
+pub async fn einvoicing_archive_delivery(
+    state: State<'_, AppState>,
+    profile_name: String,
+    delivery_id: String,
+) -> Result<serde_json::Value, String> {
+    let payload = api::ArchiveDeliveryRequest { profile_name, delivery_id: positive_id(&delivery_id)? };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    json_with_string_ids(service.archive_delivery(request).await.map_err(command_error)?.into_inner())
+}
+
+#[tauri::command]
+pub async fn einvoicing_reconcile_delivery(
+    state: State<'_, AppState>,
+    mut payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let id = payload.get_mut("delivery_id").ok_or("Missing delivery ID")?;
+    *id = positive_id(id.as_str().ok_or("Expected a delivery ID string")?)?.into();
+    let payload: api::ReconcileDeliveryRequest = serde_json::from_value(payload).map_err(command_error)?;
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    json_with_string_ids(service.reconcile_delivery(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]
@@ -169,6 +199,11 @@ pub async fn einvoicing_test_channel(
         .into_inner())
 }
 
+// Review revisions and history cursors must round-trip exactly, like inbox IDs.
+fn inbox_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
+    json_with_extra_string_ids(response, &["review_revision", "revision", "next_before_revision"])
+}
+
 #[tauri::command]
 pub async fn einvoicing_receive(
     state: State<'_, AppState>,
@@ -177,7 +212,7 @@ pub async fn einvoicing_receive(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service
+    inbox_json(service
         .receive_documents(request)
         .await
         .map_err(command_error)?
@@ -200,7 +235,7 @@ pub async fn einvoicing_list_received(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service
+    inbox_json(service
         .list_received_documents(request)
         .await
         .map_err(command_error)?
@@ -227,7 +262,7 @@ pub async fn einvoicing_get_received(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service
+    inbox_json(service
         .get_received_document(request)
         .await
         .map_err(command_error)?
@@ -235,29 +270,138 @@ pub async fn einvoicing_get_received(
 }
 
 #[tauri::command]
-pub async fn einvoicing_decide_received(
+pub async fn einvoicing_list_received_history(
     state: State<'_, AppState>,
     target: ReceivedTarget,
-    xml_sha256: String,
-    decision: i32,
-    reason: String,
+    before_revision: String,
 ) -> Result<serde_json::Value, String> {
-    let decision = match api::ReceivedDecision::try_from(decision) {
-        Ok(value @ (api::ReceivedDecision::Approve | api::ReceivedDecision::Reject)) => value,
-        _ => return Err("Invalid invoice decision".into()),
-    };
-    let payload = api::DecideReceivedDocumentRequest {
+    let payload = api::ListReceivedHistoryRequest {
         profile_name: target.profile_name,
         channel: target.channel,
         id: positive_id(&target.id)?,
-        xml_sha256,
-        decision: decision as i32,
+        before_revision: if before_revision == "0" { 0 } else { positive_id(&before_revision)? },
+        page_size: 20,
+    };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    inbox_json(service.list_received_history(request).await.map_err(command_error)?.into_inner())
+}
+
+#[derive(serde::Deserialize)]
+pub struct ReceivedReview {
+    profile_name: String,
+    channel: String,
+    id: String,
+    xml_sha256: String,
+    snapshot_sha256: String,
+    review_revision: String,
+}
+
+#[tauri::command]
+pub async fn einvoicing_recheck_received(
+    state: State<'_, AppState>,
+    target: ReceivedReview,
+) -> Result<serde_json::Value, String> {
+    let payload = api::RecheckReceivedDocumentRequest {
+        profile_name: target.profile_name,
+        channel: target.channel,
+        id: positive_id(&target.id)?,
+        xml_sha256: target.xml_sha256,
+        snapshot_sha256: target.snapshot_sha256,
+        review_revision: positive_id(&target.review_revision)?,
+    };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    inbox_json(service.recheck_received_document(request).await.map_err(command_error)?.into_inner())
+}
+
+#[tauri::command]
+pub async fn einvoicing_withdraw_received_decision(
+    state: State<'_, AppState>,
+    target: ReceivedReview,
+    reason: String,
+) -> Result<serde_json::Value, String> {
+    let payload = api::WithdrawReceivedDecisionRequest {
+        profile_name: target.profile_name,
+        channel: target.channel,
+        id: positive_id(&target.id)?,
+        xml_sha256: target.xml_sha256,
+        snapshot_sha256: target.snapshot_sha256,
+        review_revision: positive_id(&target.review_revision)?,
         reason,
     };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service.decide_received_document(request).await.map_err(command_error)?.into_inner())
+    inbox_json(service.withdraw_received_decision(request).await.map_err(command_error)?.into_inner())
+}
+
+#[tauri::command]
+pub async fn einvoicing_close_received_without_posting(
+    state: State<'_, AppState>,
+    target: ReceivedReview,
+    reason: String,
+    confirm_no_impact: bool,
+) -> Result<serde_json::Value, String> {
+    let payload = api::CloseReceivedWithoutPostingRequest {
+        profile_name: target.profile_name,
+        channel: target.channel,
+        id: positive_id(&target.id)?,
+        xml_sha256: target.xml_sha256,
+        snapshot_sha256: target.snapshot_sha256,
+        review_revision: positive_id(&target.review_revision)?,
+        reason,
+        confirm_no_impact,
+    };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    inbox_json(service.close_received_without_posting(request).await.map_err(command_error)?.into_inner())
+}
+
+#[tauri::command]
+pub async fn einvoicing_decide_received(
+    state: State<'_, AppState>,
+    target: ReceivedReview,
+    decision: i32,
+    reason: String,
+    acknowledge_vat_rounding: bool,
+    acknowledge_calculation_warning: bool,
+    acknowledge_payment_change: bool,
+    replaces_payment_correction_id: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let decision = match api::ReceivedDecision::try_from(decision) {
+        Ok(value @ (api::ReceivedDecision::Approve | api::ReceivedDecision::Reject)) => value,
+        _ => return Err("Invalid invoice decision".into()),
+    };
+    if decision == api::ReceivedDecision::Reject
+        && (acknowledge_vat_rounding || acknowledge_calculation_warning || acknowledge_payment_change)
+    {
+        return Err("A rejection cannot acknowledge invoice differences".into());
+    }
+    if replaces_payment_correction_id.is_some() && !acknowledge_payment_change {
+        return Err("Confirm the payment changes before replacing the current instructions".into());
+    }
+    let payload = api::DecideReceivedDocumentRequest {
+        profile_name: target.profile_name,
+        channel: target.channel,
+        id: positive_id(&target.id)?,
+        xml_sha256: target.xml_sha256,
+        snapshot_sha256: target.snapshot_sha256,
+        review_revision: positive_id(&target.review_revision)?,
+        decision: decision as i32,
+        reason,
+        acknowledge_vat_rounding,
+        acknowledge_calculation_warning,
+        acknowledge_payment_change,
+        replaces_payment_correction_id: replaces_payment_correction_id.as_deref().map(positive_id).transpose()?,
+    };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    inbox_json(service.decide_received_document(request).await.map_err(command_error)?.into_inner())
 }
 
 #[derive(serde::Deserialize)]
@@ -266,29 +410,63 @@ pub struct ReceivedJournal {
     accounting_date: String,
     supplier_account: String,
     allocations: Vec<api::ReceivedAllocation>,
+    conversion_options: Option<common::proto::kompress::common::CurrencyConversionOptions>,
+    conversion_review_sha256: String,
+    rounding_account: String,
+}
+
+fn journal_request(
+    target: ReceivedReview,
+    journal: ReceivedJournal,
+    acknowledge_vat_rounding: bool,
+    acknowledge_calculation_warning: bool,
+) -> Result<api::CreateReceivedJournalRequest, String> {
+    Ok(api::CreateReceivedJournalRequest {
+        profile_name: target.profile_name,
+        channel: target.channel,
+        id: positive_id(&target.id)?,
+        xml_sha256: target.xml_sha256,
+        snapshot_sha256: target.snapshot_sha256,
+        review_revision: positive_id(&target.review_revision)?,
+        journal_name: journal.journal_name,
+        accounting_date: journal.accounting_date,
+        supplier_account: journal.supplier_account,
+        allocations: journal.allocations,
+        conversion_options: journal.conversion_options,
+        conversion_review_sha256: journal.conversion_review_sha256,
+        rounding_account: journal.rounding_account,
+        acknowledge_vat_rounding,
+        acknowledge_calculation_warning,
+    })
+}
+
+#[tauri::command]
+pub async fn einvoicing_preview_received_journal(
+    state: State<'_, AppState>,
+    target: ReceivedReview,
+    journal: ReceivedJournal,
+) -> Result<api::ReceivedJournalPreview, String> {
+    let payload = journal_request(target, journal, false, false)?;
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service.preview_received_journal(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]
 pub async fn einvoicing_create_received_journal(
     state: State<'_, AppState>,
-    target: ReceivedTarget,
-    xml_sha256: String,
+    target: ReceivedReview,
     journal: ReceivedJournal,
+    acknowledge_vat_rounding: bool,
+    acknowledge_calculation_warning: bool,
 ) -> Result<serde_json::Value, String> {
-    let payload = api::CreateReceivedJournalRequest {
-        profile_name: target.profile_name,
-        channel: target.channel,
-        id: positive_id(&target.id)?,
-        xml_sha256,
-        journal_name: journal.journal_name,
-        accounting_date: journal.accounting_date,
-        supplier_account: journal.supplier_account,
-        allocations: journal.allocations,
-    };
+    let payload = journal_request(target, journal,
+        acknowledge_vat_rounding, acknowledge_calculation_warning)?;
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service.create_received_journal(request).await.map_err(command_error)?.into_inner())
+    inbox_json(service.create_received_journal(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]
@@ -311,23 +489,83 @@ mod tests {
     use super::*;
 
     #[test]
+    fn inbox_revisions_and_cursors_survive_the_webview_round_trip() {
+        let response = inbox_json(api::ListReceivedHistoryResponse {
+            events: vec![api::ReceivedHistoryEvent {
+                revision: i64::MAX,
+                journal_id: Some(i64::MAX - 1),
+                replaces_payment_correction_id: Some(i64::MAX - 2),
+                ..Default::default()
+            }],
+            next_before_revision: i64::MAX,
+        }).unwrap();
+        assert_eq!(response["events"][0]["revision"], i64::MAX.to_string());
+        assert_eq!(response["events"][0]["journal_id"], (i64::MAX - 1).to_string());
+        assert_eq!(response["events"][0]["replaces_payment_correction_id"], (i64::MAX - 2).to_string());
+        assert_eq!(response["next_before_revision"], i64::MAX.to_string());
+        let document = inbox_json(api::ReceivedDocument {
+            review_revision: i64::MAX,
+            active_payment_correction_id: Some(i64::MAX),
+            correction_original_id: Some(i64::MAX - 1),
+            ..Default::default()
+        }).unwrap();
+        assert_eq!(document["active_payment_correction_id"], i64::MAX.to_string());
+        assert_eq!(document["correction_original_id"], (i64::MAX - 1).to_string());
+        assert_eq!(document["review_revision"], i64::MAX.to_string());
+    }
+
+    #[test]
+    fn calculation_and_vat_acknowledgements_are_separate_from_conversion_and_draft_input() {
+        let request = |vat, calculation| {
+            let journal = serde_json::from_value(serde_json::json!({
+                "journal_name": "Purchase", "accounting_date": "2026-03-20", "supplier_account": "321",
+                "allocations": [], "conversion_review_sha256": "fx", "rounding_account": "",
+                "acknowledge_vat_rounding": true, "acknowledge_calculation_warning": true,
+            })).unwrap();
+            let target = ReceivedReview {
+                profile_name: "test".into(), channel: "in".into(), id: i64::MAX.to_string(),
+                xml_sha256: "xml".into(), snapshot_sha256: "snapshot".into(),
+                review_revision: (i64::MAX - 1).to_string(),
+            };
+            journal_request(target, journal, vat, calculation).unwrap()
+        };
+        assert!(!request(false, false).acknowledge_vat_rounding);
+        assert!(!request(false, false).acknowledge_calculation_warning);
+        assert!(!request(true, false).acknowledge_calculation_warning);
+        assert!(!request(false, true).acknowledge_vat_rounding);
+        let posting = request(true, true);
+        assert!(posting.acknowledge_vat_rounding);
+        assert!(posting.acknowledge_calculation_warning);
+        assert_eq!(posting.snapshot_sha256, "snapshot");
+        assert_eq!(posting.xml_sha256, "xml");
+        assert_eq!(posting.review_revision, i64::MAX - 1);
+        assert_eq!(posting.conversion_review_sha256, "fx");
+        assert_eq!(posting.id, i64::MAX);
+    }
+
+    #[test]
     fn invoice_revision_survives_the_webview_round_trip() {
         let wire = serde_json::json!({
             "profile_name": "A", "channel": "invoices", "record_id": 0,
             "document_revision": {
                 "profile_name": "A", "document_id": i64::MAX.to_string(), "expected_version_number": 12,
             },
-            "resend": false, "archive": false,
+            "resend": false, "archive": false, "correction_review_sha256": "",
         });
         let send = invoice_request::<api::SendDocumentRequest>(wire.clone()).unwrap();
+        assert!(send.correction_review_sha256.is_empty());
         let revision = send.document_revision.unwrap();
         assert_eq!(revision.document_id, i64::MAX);
         assert_eq!(revision.expected_version_number, 12);
-        let delivery = document_json(api::Delivery {
+        let delivery = json_with_string_ids(api::Delivery {
+            id: i64::MAX,
+            archive_id: Some(i64::MAX),
             document_revision: Some(revision),
             ..Default::default()
         }).unwrap();
         assert_eq!(delivery["document_revision"], wire["document_revision"]);
+        assert_eq!(delivery["id"], i64::MAX.to_string());
+        assert_eq!(delivery["archive_id"], i64::MAX.to_string());
         let mut bad = wire;
         bad["document_revision"]["document_id"] = serde_json::json!(9007199254740992_i64);
         assert!(invoice_request::<api::CheckDocumentRequest>(bad).is_err());

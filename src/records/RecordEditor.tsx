@@ -8,19 +8,18 @@ import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/compone
 import { restricted } from "@/records/lib/lifecycle";
 import { RowTimeline } from "@/records/history/RowTimeline";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
-import { acceptsOverride, acceptsScriptOverride, effectiveLinkValues, invalidManualCopy, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData } from "@/records/lib/computedScripts";
+import { acceptsOverride, acceptsScriptOverride, effectiveLinkValues, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData } from "@/records/lib/computedScripts";
 import { ModeChanges } from "@/records/components/LedgerChanges";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/shared/keybindings/keybindings";
 import { useFieldModes, type FieldModesScreen } from "@/records/lib/fieldModes";
-import { allowedFieldValues } from "@/records/lib/fieldChoices";
+import { createFieldPresenter } from "@/records/lib/fieldPresentation";
 import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
-import { catalogReferenceChoices } from "@/modules/pricing/lib/catalogReferences";
 import { isCompanyTable, COMPANY_DIRECTORY_TABLE, hasCompanyDraft, type CompanySelection } from "@/records/lib/companies";
 import { PageLayout } from "@/shared/layout/PageLayout";
-import { getDateOrder, subscribeDateOrder, formatFieldValue, formatTemporal, temporalInputType } from "@/shared/temporal/temporal";
-import { translate as tr, translateError, translateAccountingDescription } from "@/i18n";
+import { getDateOrder, subscribeDateOrder, formatTemporal, temporalInputType } from "@/shared/temporal/temporal";
+import { translate as tr, translateError, translateAccountingDescription, useTranslation } from "@/i18n";
 import { lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -45,7 +44,7 @@ import { Files, FileText, Plus, Search } from "lucide-react";
 import "@/records/styles/mobile-record.css";
 import { toast } from "sonner";
 
-import { diagnosticsFor, semanticKindFor, dataFactsFor, rustChecksVersion, storeDateHint, subscribeRustChecks } from "@/records/lib/semantics";
+import { diagnosticsFor, semanticKindFor, rustChecksVersion, storeDateHint, subscribeRustChecks } from "@/records/lib/semantics";
 import { ensureRustChecks } from "@/records/lib/fieldChecks";
 import { hiddenPhoneExtension } from "@/records/lib/phoneExtension";
 import {
@@ -71,7 +70,7 @@ import { useComputedScripts } from "@/records/lib/useComputedScripts";
 import { SCRIPT_RECOMPUTE_DELAY } from "@/records/lib/computedScripts";
 import { carryFieldsFor, carrySourceValues } from "@/tables/lib/carryMappings";
 import { rememberCarryForm } from "@/tables/lib/carryForm";
-import { validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/records/lib/validation";
+import { validateFormBeforeSave, type FieldValidation } from "@/records/lib/validation";
 import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, type ExactRecordTarget, type RecordVersion } from "@/records/lib/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave } from "@/records/lib/conflict";
 import { adjacentEditableField, firstEditableField } from "@/records/lib/keyboard";
@@ -80,13 +79,14 @@ import { activeRecordFilterFromCarry, normalizeRecordFilterQuery } from "@/recor
 import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
 import { recordTabCanClose } from "@/records/lib/recordTabStatus";
 import { requestConfirm, requestInteractionDialog } from "@/shared/utils/confirmService";
+import { saveWithScriptReview } from "@/records/components/confirmScriptChanges";
 import { confirmDatesOutsidePeriod } from "@/records/components/confirmDatesOutsidePeriod";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
 import type { MoneyCurrency } from "@/records/lib/interactionColumns";
 import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
-import { conversionInputLocked, clearRateModeInputs, rateModeLabel, rateModeValues } from "@/modules/exchange_rates/currencyConversion";
+import { conversionInputLocked, clearRateModeInputs } from "@/modules/exchange_rates/currencyConversion";
 import type { CurrencySource } from "@/records/lib/moneyLayout";
 import { recordMutationGuard } from "@/records/lib/recordArchivePolicy";
 import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordLookupsSuspended, recordResolvedLinks, type HydratedLinkResult } from "@/records/lib/linkVersions";
@@ -585,16 +585,18 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharedViewRevision, sharedView, isPhone, viewMode, gridDirty, userDirty, viewingSavedVersion]);
 
+  const hasForm = form !== null;
   const currentRecordLabel = useMemo(() => deriveRecordLabel(form), [form]);
+  const bufferLabel = recordId && currentRecordLabel ? currentRecordLabel : undefined;
   useEffect(() => {
-    if (!form) return;
+    if (!hasForm) return;
     ws.updateRecordBuffer(buffer.key, {
       id: recordId || undefined,
       version: viewingSavedVersion ? savedVersion ?? undefined : undefined,
-      label: recordId && currentRecordLabel ? currentRecordLabel : undefined,
+      label: bufferLabel,
       newRecord: !recordId,
     });
-  }, [savedVersion, buffer.key, form, recordId, currentRecordLabel, viewingSavedVersion, ws.updateRecordBuffer]);
+  }, [savedVersion, buffer.key, hasForm, recordId, bufferLabel, viewingSavedVersion, ws.updateRecordBuffer]);
 
   // The grid's selected row is the record the form opens on.
   function openGridRecord(id: string) {
@@ -1278,65 +1280,32 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
     return !!form && hiddenPhoneExtension(form.fields, form.values, index, index, semanticKindFor);
   }
 
+  const { language } = useTranslation();
+  const pricingTables = pricingCatalog.tables.length ? pricingCatalog.tables : undefined;
+  const accountingDateColumn = accountingTable?.accountingDateColumn;
+  const presentField = useMemo(() => createFieldPresenter({
+    fieldValidations, timezone: auth.timezone, phoneCountry: auth.phoneCountry,
+    accountingPeriod, accountingDateColumn, pricingTables, currencyCodes,
+  }), [fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingDateColumn,
+    pricingTables, currencyCodes, language, dateOrder, rustCheckRevision]);
+
   const fieldViews: FieldView[] = useMemo(() => {
     if (!form) return [];
     const computedSet = new Set(tableScripts.filter((s) => s.clientEvaluable && isStrictScript(s)).map((s) => s.targetColumn));
     return form.fields.map((def, idx) => {
       const value = def.fixedCurrency ?? form.values[idx] ?? "";
-      // Validation-driven diagnostic takes precedence over semantic diagnostics
-      const validation = fieldValidations[idx];
-      let diagnostic = "";
-      let diagnosticLevel: "error" | "warning" | "" = "";
-      if (validation) {
-        const err = validateFieldValue({ dataKey: def.dataKey, dataType: def.dataType }, value, validation);
-        if (err) {
-          diagnostic = err;
-          diagnosticLevel = "error";
-        } else {
-          const warn = getValidationWarning({ dataKey: def.dataKey, dataType: def.dataType }, value, validation);
-          if (warn) {
-            diagnostic = warn;
-            diagnosticLevel = "warning";
-          }
-        }
-      }
-      if (accountingPeriod && def.dataKey === accountingTable?.accountingDateColumn && postingDateIssue(value, accountingPeriod)) {
-        diagnostic = tr("accounting-posting-date-required", { start: formatTemporal(accountingPeriod.period_start), end: formatTemporal(accountingPeriod.period_end) });
-        diagnosticLevel = "error";
-      }
-      const kind = semanticKindFor(def.dataType);
-      const diags = !diagnostic ? diagnosticsFor(kind, value) : [];
-      const primary = diags[0];
-      if (!diagnostic && primary) {
-        diagnostic = primary.message;
-        diagnosticLevel = primary.level as any;
-      }
-      const semanticFacts = dataFactsFor(kind, value, { timezone: auth.timezone, phoneCountry: auth.phoneCountry });
-      const facts = diagnostic ? semanticFacts.filter(([label]) => label === tr("ui-corrected-value")) : semanticFacts;
+      // Overrides, baselines and locks can change even when this field's text stays the same.
       const modified = !def.fixedCurrency && (!!form.companyQueries?.[def.dataKey]
         || overrideModeChanged(form.valueOverrides?.[def.dataKey])
         || !isDerivedFieldValue(form, idx) && value !== (form.baselineValues[idx] ?? ""));
-      const isBoolean = def.dataType.toLowerCase().includes("bool");
-      return {
-        index: idx,
-        def,
-        value,
-        displayValue: def.dataType === "exchange_rate_mode" && value ? rateModeLabel(value) : def.catalogReference && value
-          ? catalogReferenceChoices(pricingCatalog.tables, def.catalogReference).find((choice) => choice.value === value)?.label ?? tr("pricing-selection-unavailable")
-          : formatFieldValue(value, def.dataType) || "—",
-        diagnostic,
-        diagnosticLevel,
-        facts,
+      return presentField(def, idx, value, form.linkDisplayMap[idx], {
         modified,
-        isBoolean,
-        linkDisplay: form.linkDisplayMap[idx] === undefined ? undefined : form.linkDisplayMap[idx].split(" · ").map((part, index) => formatFieldValue(part, def.linkDisplayTypes?.[index] ?? "text")).join(" · "),
         filterLocked: isFilterLockedField(form, idx) || isSuspendedLookupLink(form, idx)
           || conversionInputLocked(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? ""),
         isComputedScript: computedSet.has(def.dataKey),
-        choices: def.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validation) ?? (def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
-      };
+      });
     });
-  }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder, pricingCatalog.tables, currencyCodes, rustCheckRevision]);
+  }, [form, tableScripts, presentField]);
 
   // A row's currency follows the source its link field points at.
   const currencySourceKey = form ? currencySources.map((source) => form.values[form.fields.findIndex((field) => field.dataKey === source.link)] ?? "").join("\u0000") : "";
@@ -1859,7 +1828,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
     return () => window.removeEventListener("keydown", handler);
     // The state dependencies refresh the handler with the current save/load closures.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing, fieldEditing, busy, dirty, active, fieldViews, isActive]);
+  }, [editing, fieldEditing, busy, dirty, active, fieldViews, isActive, viewingSavedVersion, recordAccess.canUpdate, recordAccess.canInsert]);
 
   // A `[date_words]` today word in a date field: Rust turns it into today when the user's timezone is known, otherwise says why not.
   function fillTodayWord(dataKey: string, text: string) {
@@ -2128,7 +2097,10 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
       if (!reviewed) return;
       const write = reviewed.get(form.id);
       if (!write?.guard) throw new Error(tr("owner-move-unavailable"));
-      await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, null, null, write.guard);
+      const result = await saveWithScriptReview(form, tableScripts, (reviewedValues) =>
+        recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, null, null, write.guard, reviewedValues));
+      if (result === null) return;
+      setForm((current) => current?.id === form.id ? { ...current, values: result.values } : current);
       announceRecordWrite();
       await loadRecord(form.id, false, { afterWrite: true });
     } catch (error) {
@@ -2172,12 +2144,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
     if (table === "fx_rules") {
       const issue = await recordsApi.fxRuleIssue(Object.fromEntries(form.fields.map((field, idx) => [field.dataKey, form.values[idx] ?? ""])));
       if (issue) { showSaveError(tr(issue)); return; }
-    }
-    const invalidCopy = invalidManualCopy(form);
-    if (invalidCopy >= 0) {
-      setActive(invalidCopy);
-      showSaveError(tr("record-manual-copy-empty", { column: form.fields[invalidCopy].originalDisplayName }));
-      return;
     }
     const saveValues = form.values;
     // 1) Server-driven validation first — mirrors `validate_form_before_save` (validation.rs)
@@ -2319,11 +2285,13 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
         const reviewed = await reviewOwnerMoves(profile, table, form.fields, [input], expectedAffectedProfiles, pricingChoices);
         if (!reviewed) return;
         const write = reviewed.get(form.id)!;
-        const response = await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, expectedAffectedProfiles, pricingChoices, write.guard);
+        const result = await saveWithScriptReview(form, tableScripts, (reviewedValues) =>
+          recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, expectedAffectedProfiles, pricingChoices, write.guard, reviewedValues));
+        if (result === null) return;
         setForm((current) => {
           if (current?.id !== form.id) return current;
-          const next = { ...current };
-          initializeValueOverrides(next, tableScriptsRef.current, response);
+          const next = { ...current, values: result.values };
+          initializeValueOverrides(next, tableScriptsRef.current, result.response);
           return next;
         });
       } else {
@@ -2331,6 +2299,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
         const keyed: FormStateShape = { ...form, createOperation };
         setForm(keyed);
         let res: any;
+        let committedValues = saveValues;
         if (form.duplicateSource) {
           if (pricingChoices !== null || Object.keys(pendingPricingLinks).some(name =>
             !isCompanyTable(form.fields.find(field => field.dataKey === name)?.linkTargetTable))) {
@@ -2346,7 +2315,12 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
           });
           if (!normalizeRecordId(res.inserted_id)) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
         } else {
-          res = await recordsApi.createRecord(profile, table, overrideWriteData(data, form), pricingChoices, createOperation);
+          const writes = overrideWriteData(data, form);
+          const result = await saveWithScriptReview(form, tableScripts, (reviewedValues) =>
+            recordsApi.createRecord(profile, table, writes, pricingChoices, createOperation, reviewedValues));
+          if (result === null) return;
+          res = result.response;
+          committedValues = result.values;
         }
         const insertedId = res.inserted_id ?? res.insertedId ?? res.id ?? 0;
         if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {
@@ -2362,7 +2336,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
           next.stickyValues = { ...form.stickyValues };
           next.lastRowValues = { ...form.lastRowValues };
           next.linkDisplayMap = { ...form.linkDisplayMap };
-          next.values = [...saveValues];
+          next.values = [...committedValues];
           next.baselineValues = [...form.baselineValues];
           syncBaseline(next);
           setForm(next);

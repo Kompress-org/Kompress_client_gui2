@@ -5,6 +5,12 @@
 - Do not run checks, type-checkers, linters, or desktop builds in this repository.
 - Run a test only when it is genuinely necessary for the requested change; think twice before running it and prefer the narrowest relevant test.
 
+## Feature layout
+
+- Keep one feature per directory. Use nested directories when they make the feature easier to navigate.
+- Give each standalone Rust feature its own crate.
+- Keep the feature's tests, fixtures, and resources in its directory. Limit changes in shared files to the integration points the feature needs.
+
 ## Blueprint compatibility
 
 - Preserve existing profile blueprints across format changes. Follow [docs/blueprint-compatibility.md](docs/blueprint-compatibility.md); a new format version must not by itself invalidate older blueprints.
