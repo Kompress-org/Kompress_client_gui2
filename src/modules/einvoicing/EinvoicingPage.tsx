@@ -59,20 +59,21 @@ function EinvoicingScope({ profile }: { profile: string }) {
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-  async function run(work: () => Promise<void>) {
+  async function run(work: () => Promise<unknown>) {
     setBusy(true); setError(""); setMessage("");
     try { await work(); } catch (cause) { if (alive.current) setError(translateError(cause)); }
     finally { if (alive.current) setBusy(false); }
   }
-  async function load(preferredChannel?: string) {
+  async function load(preferredChannel?: string, current?: () => boolean) {
     const [presets, formats, mappings, channels, providers] = await Promise.all([einvoicingApi.einvoicingPresets(), einvoicingApi.einvoicingFormats(), einvoicingApi.xmlMappings(profile), einvoicingApi.einvoicingChannels(profile), einvoicingApi.einvoicingProviders()]);
-    if (!alive.current) return;
+    if (!alive.current || (current && !current())) return;
     setCheck(null);
     setConfirmed(undefined);
     setPresets(presets); setFormats(formats); setMappings(mappings); setChannels(channels); setProviders(providers);
     setResend(false);
     setTracked(undefined);
     setChannel(current => channels.find(item => item.name === (preferredChannel ?? current))?.name ?? channels[0]?.name ?? "");
+    return channels.find(item => item.name === preferredChannel);
   }
   useEffect(() => { if (profile && !blocked) void run(load); }, [profile, blocked, modules.revision]);
   useEffect(() => {

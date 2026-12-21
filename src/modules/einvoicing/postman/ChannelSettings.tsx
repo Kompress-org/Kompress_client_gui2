@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { canManage, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
-import { currentGeneration, isCurrentGeneration } from "@/connection_management/context";
+import { currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
+import { useConnection } from "@/connection_management/store";
+import { useWorkspace } from "@/workspace/store";
 import { translate as tr } from "@/i18n";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
@@ -10,15 +12,16 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { einvoicingApi, type Format, type XmlMappingSummary } from "../api";
 import {
-  canReuseSecrets, capabilityLabels, channelForSave, credentialFields, discovering, emptyChannel, environmentLabels,
+  capabilityLabels, channelForSave, credentialFields, discovering, emptyChannel, environmentLabels,
   ipostarEndpoint, isPostman, knownProvider, Protocol, protocolCredentials, ProviderEnvironment, selectProvider,
   type Channel, type ChannelTest, type Provider,
 } from "./model";
+import { canTestChannel, connectionReadiness, sameTestTarget, saveChannel, storedCredential, testConnection, type ChannelReload } from "./setup";
 
 const selectStyle = "h-9 min-w-0 rounded-md border border-input bg-background px-2";
 type Setup = {
   profile: string; channels: Channel[]; formats: Format[]; mappings: XmlMappingSummary[]; providers: Provider[];
-  busy: boolean; run: (work: () => Promise<void>) => Promise<void>; reload: (name?: string) => Promise<void>;
+  busy: boolean; run: (work: () => Promise<void>) => Promise<void>; reload: ChannelReload;
 };
 
 function TestResult({ result, channel }: { result: ChannelTest; channel: Channel }) {
@@ -43,20 +46,32 @@ export function ChannelSettings({ profile, channels, formats, mappings, provider
   const admin = useAuth(state => canManage(state.permissions, STRUCT_TABLE));
   const [editing, setEditing] = useState<Channel>();
   const [tested, setTested] = useState<{ channel: Channel; result: ChannelTest }>();
-  const [generation] = useState(currentGeneration);
+  const [session] = useState(() => {
+    const { userId, serverId, role } = useAuth.getState();
+    return { userId, serverId, role, endpoint: useConnection.getState().endpoint, generation: currentGeneration() };
+  });
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
-  async function test(channel: Channel) {
-    if (!isCurrentGeneration(generation)) return;
-    setTested(undefined);
-    const result = await einvoicingApi.einvoicingTestChannel(profile, channel.name);
-    setTested({ channel, result });
+  function current() {
+    const auth = useAuth.getState();
+    return mounted.current && !isSwitching() && isCurrentGeneration(session.generation)
+      && useWorkspace.getState().selectedProfile === profile && useConnection.getState().endpoint === session.endpoint
+      && auth.authenticated && auth.userId === session.userId && auth.serverId === session.serverId
+      && auth.role === session.role && canManage(auth.permissions, STRUCT_TABLE);
   }
-  async function save(draft: Channel, testAfterSave: boolean) {
-    setTested(undefined);
-    const saved = await einvoicingApi.einvoicingPutChannel(draft);
-    setEditing(undefined);
-    await reload(saved.name);
-    if (testAfterSave) await test(saved);
+  const actions = {
+    current, reload, put: einvoicingApi.einvoicingPutChannel, test: einvoicingApi.einvoicingTestChannel,
+    onSaved: () => { setEditing(undefined); setTested(undefined); }, onTested: setTested,
+  };
+  function change(work: () => Promise<void>) {
+    if (!current()) return;
+    void run(async () => {
+      try { await work(); } catch (cause) { if (current()) throw cause; }
+    });
   }
 
   return <section className="grid min-w-0 gap-3">
@@ -72,7 +87,7 @@ export function ChannelSettings({ profile, channels, formats, mappings, provider
     <p className="text-sm text-muted-foreground">{tr("postman-help")}</p>
     {channels.map(item => {
       const provider = knownProvider(providers, item);
-      const result = tested && canReuseSecrets(tested.channel, item) ? tested.result : undefined;
+      const result = tested && sameTestTarget(tested.channel, item) ? tested.result : undefined;
       return <div key={item.name} className="flex flex-wrap items-center gap-3 rounded-md border p-3 text-sm">
         <div className="grid min-w-0 flex-1 basis-52 gap-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -84,14 +99,15 @@ export function ChannelSettings({ profile, channels, formats, mappings, provider
           <span className="truncate text-xs text-muted-foreground">{item.endpoint}</span>
         </div>
         {admin && <div className="flex flex-wrap gap-2">
-          {isPostman(item.protocol) && <Button size="sm" variant="outline" disabled={busy || !!editing}
-            onClick={() => run(() => test(item))}>{tr("einvoicing-test")}</Button>}
+          {isPostman(item.protocol) && <Button size="sm" variant="outline" disabled={busy || !!editing || !canTestChannel(item)}
+            onClick={() => change(() => { setTested(undefined); return testConnection(item, actions); })}>{tr("einvoicing-test")}</Button>}
           <Button size="sm" variant="outline" disabled={busy || !!editing}
             onClick={() => setEditing(item)}>{tr("einvoicing-channel-edit")}</Button>
-          <Button size="sm" variant="outline" disabled={busy || !!editing} onClick={() => run(async () => {
+          <Button size="sm" variant="outline" disabled={busy || !!editing} onClick={() => change(async () => {
             await einvoicingApi.einvoicingDeleteChannel(profile, item.name);
+            if (!current()) return;
             setTested(undefined);
-            await reload();
+            await reload(undefined, current);
           })}>{tr("einvoicing-channel-delete")}</Button>
         </div>}
         {admin && result && <TestResult result={result} channel={item} />}
@@ -100,8 +116,8 @@ export function ChannelSettings({ profile, channels, formats, mappings, provider
       </div>;
     })}
     {admin && editing && <ChannelEditor saved={editing} channels={channels} formats={formats} mappings={mappings}
-      discoveredId={tested && discovering(editing) && canReuseSecrets(tested.channel, editing) ? tested.result.participant_id : undefined}
-      providers={providers} busy={busy} save={(draft, test) => run(() => save(draft, test))} cancel={() => setEditing(undefined)} />}
+      discoveredId={tested && discovering(editing) && sameTestTarget(tested.channel, editing) ? tested.result.participant_id : undefined}
+      providers={providers} busy={busy} save={(draft, test) => change(() => saveChannel(draft, test, actions))} cancel={() => setEditing(undefined)} />}
   </section>;
 }
 
@@ -115,11 +131,10 @@ function ChannelEditor({ saved, channels, formats, mappings, providers, busy, sa
   const postman = isPostman(draft.protocol);
   const provider = knownProvider(providers, draft);
   const fields = credentialFields(draft.protocol, provider);
-  const reuse = canReuseSecrets(saved, draft, discoveredId);
+  const { canSave, canSaveAndTest } = connectionReadiness(saved, draft, discoveredId);
   const duplicate = !saved.name && channels.some(item => item.name.toLowerCase() === draft.name.trim().toLowerCase());
   const ready = fields.length === protocolCredentials[draft.protocol].length &&
-    !!draft.name.trim() && !duplicate && !!draft.mapping && !!draft.format && (!native ||
-    ((draft.disabled || !!draft.participant_id.trim()) && (!!draft.credentials.api_key?.trim() || (reuse && "api_key" in saved.credentials))));
+    !!draft.name.trim() && !duplicate && !!draft.mapping && !!draft.format;
   const submit = (test: boolean) => save(channelForSave(draft, headers), test);
 
   return <fieldset disabled={busy} className="grid min-w-0 gap-3 rounded-md border p-3 text-sm sm:grid-cols-2">
@@ -168,7 +183,7 @@ function ChannelEditor({ saved, channels, formats, mappings, providers, busy, sa
       className={native ? "grid min-w-0 gap-1 sm:col-span-2" : "grid min-w-0 gap-1"}>
       {native ? tr("postman-api-key") : name}
       <Input type={name === "client_id" ? "text" : "password"} autoComplete="off" spellCheck={false}
-        placeholder={reuse && name in saved.credentials ? tr("einvoicing-credential-keep") : ""}
+        placeholder={storedCredential(saved, draft, name, discoveredId) ? tr("einvoicing-credential-keep") : ""}
         value={draft.credentials[name] ?? ""} onChange={event =>
           setDraft({ ...draft, credentials: { ...draft.credentials, [name]: event.target.value } })} />
     </label>)}
@@ -194,8 +209,8 @@ function ChannelEditor({ saved, channels, formats, mappings, providers, busy, sa
       <p className="text-muted-foreground">{tr("postman-disable-help")}</p>
     </div>}
     <div className="flex flex-wrap gap-2 sm:col-span-2">
-      <Button disabled={!ready} onClick={() => submit(false)}>{tr("einvoicing-channel-save")}</Button>
-      {postman && <Button variant="outline" disabled={!ready || !draft.endpoint} onClick={() => submit(true)}>{tr("postman-save-test")}</Button>}
+      <Button disabled={!ready || !canSave} onClick={() => submit(false)}>{tr("einvoicing-channel-save")}</Button>
+      {postman && <Button variant="outline" disabled={!ready || !canSaveAndTest} onClick={() => submit(true)}>{tr("postman-save-test")}</Button>}
       <Button variant="outline" onClick={cancel}>{tr("einvoicing-channel-cancel")}</Button>
     </div>
   </fieldset>;
