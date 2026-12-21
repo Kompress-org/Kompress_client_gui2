@@ -34,7 +34,7 @@ import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/rec
 import { parseRecordCommandError } from "@/records/lib/recordCommandError";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { hasMoneyConversion, conversionInputLocked, clearRateModeInputs, isRateSelector, rateModeValues, rateModeLabel } from "@/modules/exchange_rates/currencyConversion";
+import { CompanionRole, hasMoneyConversion, conversionInputLocked, clearRateModeInputs, isRateSelector, rateModeValues, rateModeLabel } from "@/modules/exchange_rates/currencyConversion";
 import { RecordConversionDialog } from "@/modules/exchange_rates/components/RecordConversionDialog";
 import { allowedFieldValues } from "@/records/lib/fieldChoices";
 import { catalogReferenceChoices } from "@/modules/pricing/lib/catalogReferences";
@@ -793,7 +793,16 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     if (reset) resetValueOverride(snapshot, fieldIndex);
     else markManualValue(snapshot, fieldIndex);
     row[fieldKey] = snapshot.values[fieldIndex];
-    if (row[fieldKey] !== before) clearDependentScriptFields(snapshot, fieldIndex, tableScripts);
+    if (row[fieldKey] !== before) {
+      const baseline = baselineRef.current.get(row.__key);
+      const baselineValues = baseline && fields.map(field => baseline[field.dataKey] ?? "");
+      const draft = { ...snapshot, baselineValues };
+      clearDependentScriptFields(draft, fieldIndex, tableScripts);
+      snapshot.valueOverrides = draft.valueOverrides;
+      fields.forEach((field, index) => {
+        if (field.generatedRole === CompanionRole.Converted) row[field.dataKey] = draft.values[index];
+      });
+    }
     row.__valueOverrides = JSON.stringify(snapshot.valueOverrides);
     for (const script of tableScripts) {
       const index = fields.findIndex((field) => field.dataKey === script.targetColumn);

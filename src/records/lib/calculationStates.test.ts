@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { CompanionRole, conversionDependents } from "../../modules/exchange_rates/rateFields.ts";
 import { readFieldStates, stateLabel, visibleIssue, ValueState } from "./calculationStates.ts";
 import { initializeValueOverrides, markManualValue, overrideWriteData, scriptPreviewInput } from "./computedScripts.ts";
 import type { FormStateShape } from "./state.ts";
@@ -35,4 +36,23 @@ test("read field issues by exact affected record identity including same-revisio
   assert.equal(visibleIssue(states, "Paid", false), waiting);
   assert.match(stateLabel(waiting, key => key), /No quote available · Payments #9223372036854775807 Rate/);
   assert.equal(visibleIssue({ Paid: { ...waiting, state: ValueState.Empty } }, "Paid", false), undefined);
+});
+
+test("a rate edit clears shared results and keeps the local script from computing commission on a missing conversion", () => {
+  const fields = [
+    { dataKey: "Invoice date" },
+    { dataKey: "Rate date", generatedRole: CompanionRole.RateDate, generatedFrom: "Invoice rate" },
+    ...["Net", "Tax"].flatMap(key => [
+      { dataKey: key, conversionInputs: ["Invoice date"], conversion: { column: key + " EUR", rate_column: "Invoice rate", ledger_postings: [] } },
+      { dataKey: key + " EUR", generatedRole: CompanionRole.Converted, generatedFrom: key },
+    ]),
+  ];
+  assert.deepEqual(conversionDependents(fields, "Net").map(item => item.index), [3]);
+  assert.deepEqual(conversionDependents(fields, "Invoice date").map(item => item.index), [3, 5]);
+  assert.deepEqual(conversionDependents(fields, "Rate date").map(item => item.index), [3, 5]);
+  const form = { fields, values: ["", "", "110", "", "22", ""], tableName: "Invoices" } as FormStateShape;
+  const scripts = [{ clientEvaluable: true, targetColumn: "Commission",
+    dependencies: [{ targetTable: "Invoices", linkColumn: "", kind: { kind: "columnAccess", column: "Net EUR" } }],
+  }] as FormTableScript[];
+  assert.equal(scriptPreviewInput(form, scripts, "test"), null);
 });

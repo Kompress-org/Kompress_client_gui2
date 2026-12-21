@@ -1,3 +1,4 @@
+import { CompanionRole } from "../../modules/exchange_rates/rateFields.ts";
 import { readFieldStates, visibleIssue, type StateResponse } from "./calculationStates.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
@@ -190,6 +191,12 @@ export function scriptPreviewInput(form: ScriptForm, scripts: readonly FormTable
   // still pending. Leave pending results to the server's ordered evaluation.
   if (Object.keys(form.fieldStates ?? {}).some(column =>
     visibleIssue(form.fieldStates, column, hasManualValue(form.valueOverrides?.[column])))) return null;
+  // A cleared conversion is pending server review. A local formula cannot
+  // distinguish it from a deliberately empty amount.
+  const converted = new Set(form.fields.flatMap((field, index) =>
+    field.generatedRole === CompanionRole.Converted && !form.values[index] ? [field.dataKey] : []));
+  if (converted.size && active.some(script => script.dependencies.some(dependency =>
+    dependency.kind.kind === "columnAccess" && !dependency.linkColumn && converted.has(dependency.kind.column)))) return null;
   const targets = active.map((script) => script.targetColumn);
   const targetSet = new Set(targets);
   const rowData = Object.fromEntries(form.fields.flatMap((field, index) =>

@@ -2,6 +2,7 @@
 // Tauri evaluates draft previews. The server calculates the committed values.
 // The browser uses metadata to mark computed fields and clear dependents on edit.
 
+import { conversionDependents } from "../../modules/exchange_rates/rateFields.ts";
 import { hasManualValue } from "./computedScripts.ts";
 import type { FormStateShape } from "./state";
 import {
@@ -105,17 +106,15 @@ function scriptDependsOnField(script: FormTableScript, currentTable: string, cha
 
 // Mirrors `clear_dependent_script_fields` — transitively clears computed targets
 // when a dependency changes, without marking them dirty.
-export function clearDependentScriptFields(state: Pick<FormStateShape, "fields" | "values" | "tableName" | "valueOverrides">, changedFieldIndex: number, scripts: FormTableScript[]): void {
-  if (scripts.length === 0) return;
+export function clearDependentScriptFields(state: Pick<FormStateShape, "fields" | "values" | "tableName" | "valueOverrides"> & Partial<Pick<FormStateShape, "baselineValues">>, changedFieldIndex: number, scripts: FormTableScript[]): void {
   const changedField = state.fields[changedFieldIndex];
   if (!changedField) return;
   const clientScripts = scripts.filter((s) => s.clientEvaluable);
-  if (clientScripts.length === 0) return;
   // map targetColumn -> field index for quick lookup
   const targetIndexByKey = new Map<string, number>();
   for (let idx = 0; idx < state.fields.length; idx++) {
     const key = state.fields[idx].dataKey;
-    if (clientScripts.some((s) => s.targetColumn === key)) targetIndexByKey.set(key, idx);
+    targetIndexByKey.set(key, idx);
   }
   const currentTable = state.tableName;
   const queue: string[] = [changedField.dataKey];
@@ -125,6 +124,15 @@ export function clearDependentScriptFields(state: Pick<FormStateShape, "fields" 
     const changedKey = queue.shift()!;
     if (visited.has(changedKey)) continue;
     visited.add(changedKey);
+    for (const { index, inputs } of conversionDependents(state.fields, changedKey)) {
+      const baseline = state.baselineValues;
+      const reverted = baseline && inputs.every(input => {
+        const i = targetIndexByKey.get(input);
+        return i !== undefined && state.values[i] === baseline[i];
+      });
+      state.values[index] = reverted ? baseline[index] ?? "" : "";
+      queue.push(state.fields[index].dataKey);
+    }
     for (const script of clientScripts) {
       if (!scriptDependsOnField(script, currentTable, changedKey)) continue;
       const targetIndex = targetIndexByKey.get(script.targetColumn);

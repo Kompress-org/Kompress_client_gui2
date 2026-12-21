@@ -68,6 +68,21 @@ export function waitingForRate(fields: readonly ConversionField[], field: Conver
   return !!proof && !saved(proof.dataKey);
 }
 
+/** An edited conversion is only authoritative after server review. Keep its saved proof intact. */
+export function conversionDependents(fields: readonly ConversionField[], changed: string) {
+  return fields.flatMap((result, index) => {
+    if (result.generatedRole !== CompanionRole.Converted) return [];
+    const amount = fields.find(field => field.dataKey === result.generatedFrom);
+    if (!amount?.conversion) return [];
+    const rate = amount.conversion.rate_column;
+    const inputs = [
+      amount.dataKey, ...(amount.conversionInputs ?? []),
+      ...fields.filter(field => field.generatedFrom === rate && isRateSelector(field)).map(field => field.dataKey),
+    ];
+    return inputs.includes(changed) ? [{ index, inputs }] : [];
+  });
+}
+
 export function needsRateReview(fields: readonly ConversionField[], baseline: Record<string, string>, data: Record<string, unknown>) {
   const changed = (key: string) => Object.hasOwn(data, key) && data[key] !== (baseline[key] ?? "");
   const scripted = (field: ConversionField) => !!field.overridableScript || !!field.columnInfo?.script;
