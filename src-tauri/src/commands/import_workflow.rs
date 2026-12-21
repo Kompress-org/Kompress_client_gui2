@@ -1520,7 +1520,7 @@ mod tests {
         assert_eq!(current.status, "succeeded");
         assert_eq!(current.inserted_rows, 3);
         let affected = current.affected.unwrap();
-        assert_eq!(affected.tables, ["Invoices".to_owned(), "items".to_owned()].into());
+        assert_eq!(affected.tables, std::collections::BTreeSet::from(["Invoices".to_owned(), "items".to_owned()]));
         let next = jobs.start("other".into(), 1).unwrap();
         assert_eq!(jobs.current().unwrap().id, next);
         assert!(jobs.snapshot(&id).is_none());
