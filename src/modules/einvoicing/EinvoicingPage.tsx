@@ -28,6 +28,7 @@ import { OfficialReport } from "./local_validation/OfficialReport";
 import { hasFindings, permitsXml } from "./validation";
 import { archivePending, statusLabel } from "./delivery";
 import { DeliveryRecovery } from "./DeliveryRecovery";
+import { ErpInvoices } from "./erp/ErpInvoices";
 import { ChannelSettings } from "./postman/ChannelSettings";
 import { DeliveryTrackingPanel, submissionMessage } from "./postman/DeliveryTracking";
 import { isPostman } from "./postman/model";
@@ -151,6 +152,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
     {profile && !blocked && <div className="grid gap-6 max-sm:grid-cols-1">
+      <ErpInvoices profile={profile} presets={presets} install={applyPreset} busy={busy} />
       <section className="grid gap-2 max-sm:grid-cols-1">
         <h2 className="text-lg font-semibold">{tr("einvoicing-presets")}</h2>
         {presets.map(preset => <div key={preset.name} className="flex flex-wrap items-center gap-3 rounded-md border p-3">

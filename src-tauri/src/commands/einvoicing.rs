@@ -1,5 +1,6 @@
 //! Electronic invoices: formats, channels, checks, deliveries and received
 //! documents.
+pub mod erp;
 pub mod local_validation;
 pub mod postman;
 

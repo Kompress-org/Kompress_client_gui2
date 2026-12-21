@@ -429,6 +429,8 @@ pub fn run() {
             commands::einvoicing::einvoicing_archive_delivery,
             commands::einvoicing::einvoicing_reconcile_delivery,
             commands::einvoicing::einvoicing_list_presets,
+            commands::einvoicing::erp::einvoicing_draft_amounts,
+            commands::einvoicing::erp::einvoicing_create_draft,
             commands::einvoicing::einvoicing_test_channel,
             commands::einvoicing::einvoicing_receive,
             commands::einvoicing::einvoicing_list_received,

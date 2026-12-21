@@ -6,6 +6,7 @@ import { LinkMode } from "@/tables/lib/linkMode";
 import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/components/RecordLifecycle";
 import { restricted } from "@/records/lib/lifecycle";
 import { RowTimeline } from "@/records/history/RowTimeline";
+import { InvoiceAction } from "@/modules/einvoicing/erp/InvoiceAction";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
 import { acceptsOverride, acceptsScriptOverride, effectiveLinkValues, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData } from "@/records/lib/computedScripts";
 import { ModeChanges } from "@/records/components/LedgerChanges";
@@ -3500,7 +3501,11 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       viewMode={viewMode}
       tabSwitcher={tabSwitcher}
       carrySettings={carrySettings}
-      documentsButton={<>{lifecycleMenu}{timeline}{documentsButton}</>}
+      documentsButton={<>{lifecycleMenu}{timeline}
+        {!viewingSavedVersion && recordId && enabledModules.includes("einvoicing") &&
+          <InvoiceAction profile={profile} table={table} record={recordId} disabled={busy || dirty || editing}
+            open={path => void leaveRecord(path)} />}
+        {documentsButton}</>}
       reportReturn={reportReturn}
       accountingContext={accountingContext}
       accountingPeriodId={accountingPeriod?.id}
