@@ -63,9 +63,9 @@ python3 standard/import_standard.py 3.0.22.zip 2026.10.29_Peppol_Bis3_v1_13.xlsx
 Run the focused Node tests from the desktop repository in a complete Kompress checkout.
 
 ```sh
-node --experimental-strip-types --test src/modules/einvoicing/erp/erp.test.ts
+node --experimental-strip-types --test src/modules/einvoicing/erp/erp.test.ts src/modules/einvoicing/erp/profile.test.ts
 ```
 
-For separate submodule worktrees, set `KOMPRESS_SK_PRESET` to the server's Slovak preset JSON. The native test is `commands::einvoicing::erp::tests::exact_invoice_hundredths_keep_their_currency`.
+For separate submodule worktrees, set `KOMPRESS_ROOT` to the parent repository and `KOMPRESS_SK_PRESET` to the server's Slovak preset JSON. The profile test uses the exported column names and protobuf cell kinds with synthetic order data. The native test is `commands::einvoicing::erp::tests::exact_invoice_hundredths_keep_their_currency`.
 
 For a desktop smoke test, use synthetic sandbox participants and an order with two chairs at 10.00 EUR per unit, VAT category S and rate 23%. Confirm 20.00 EUR net, 4.60 EUR VAT and 24.60 EUR payable in the draft, document preview and XML. Retry the same invoice number and check that no extra party or line rows remain. Verify that changing the order leaves the saved draft unchanged. Confirm the sandbox provider before any delivery test.

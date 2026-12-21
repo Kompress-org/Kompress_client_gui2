@@ -74,7 +74,7 @@ test("copy saved linked values, dotted aliases, code translations and exact reco
     resolved_links: { Odberatel: { status: 1, saved: { data: { Firma: "ABC" } } } } };
   const child = { data: { id: "5", "C.Zakazky": id, JPC: "12.30", MJ: "ks" } };
   const columns: Columns = { direct: [{ name: "C.Faktury", cell_kind: 1 }, { name: "MJ", cell_kind: 1 },
-    { name: "JPC", cell_kind: 6, currency: "EUR" }], linked: { Odberatel: [{ name: "Firma", cell_kind: 1 }] } };
+    { name: "JPC", cell_kind: 5, currency: "EUR" }], linked: { Odberatel: [{ name: "Firma", cell_kind: 1 }] } };
   const read = () => populate(parseMapping(JSON.stringify(mapping)), order, [child], columns, columns);
   const draft = read();
   assert.equal(draft.header.Number, "VF2");

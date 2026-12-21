@@ -2,7 +2,7 @@ import { adjustment, fieldSpec, groups, type Section } from "./standard/invoice.
 import { codeLists } from "./standard/peppol.ts";
 export { groups };
 
-const CellKind = { Money: 6 } as const;
+const CellKind = { Money: 5 } as const;
 const LinkStatus = { Current: 0, Superseded: 1 } as const;
 
 export type Row = Record<string, string>;
@@ -113,9 +113,10 @@ function readFields(group: Group, mapping: Mapping, source: Source, columns: Col
       throw new InvoiceProblem("erp-unreadable", path);
     }
     const value = row[b.column].trim();
-    // CellKind.Money. Only copy a price when its original currency is known.
-    if (column.cell_kind === CellKind.Money) {
-      const unit = column.currency || (column.currency_column && row[column.currency_column]);
+    // A projected amount can have currency metadata even when the API
+    // provides no writable cell kind. Its row currency takes precedence.
+    if (column.cell_kind === CellKind.Money || column.currency || column.currency_column) {
+      const unit = column.currency_column ? row[column.currency_column] : column.currency;
       const expected = field === "VAT total in EUR" ? "EUR" : currency;
       if (!["Unit price", "Paid amount", "Rounding", "VAT total in EUR"].includes(field)
         || !unit || unit !== expected || b.translations?.length) {
