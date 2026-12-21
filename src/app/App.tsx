@@ -97,6 +97,7 @@ const pageLoaders = {
   EinvoicingPage: () => import("@/modules/einvoicing/EinvoicingPage"),
   ArchivePage: () => import("@/modules/legal_archive/ArchivePage"),
   SalesPage: () => import("@/modules/sales/SalesPage"),
+  VatPage: () => import("@/modules/vat/VatPage"),
   BankReconciliationPage: () => import("@/modules/bank_reconciliation/BankReconciliationPage"),
   PricingPage: () => import("@/modules/pricing/PricingPage"),
   InventoryPage: () => import("@/modules/inventory_valuation/InventoryPage"),
@@ -126,6 +127,7 @@ const InteractionsPage = lazy(pageLoaders.InteractionsPage);
 const ValidationPage = lazy(pageLoaders.ValidationPage);
 const RatesPage = lazy(pageLoaders.RatesPage);
 const SalesPage = lazy(pageLoaders.SalesPage);
+const VatPage = lazy(pageLoaders.VatPage);
 const EshopPage = lazy(pageLoaders.EshopPage);
 const EinvoicingPage = lazy(pageLoaders.EinvoicingPage);
 const ArchivePage = lazy(pageLoaders.ArchivePage);
@@ -700,6 +702,7 @@ export default function App() {
                 <Route path="/validation" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_VALIDATION)}><ValidationPage /></Require>} />
                 <Route path="/exchange-rates" element={<Require allowWhileSecurityPending check={canReadExchangeRates}><RatesPage /></Require>} />
                 <Route path="/sales" element={<Protected><SalesPage /></Protected>} />
+                <Route path="/vat" element={<Protected><VatPage /></Protected>} />
                 {customEshopAvailable && <Route path="/eshop" element={<Protected><EshopPage /></Protected>} />}
                 <Route path="/bank-reconciliation" element={<Protected><BankReconciliationPage /></Protected>} />
                 <Route path="/pricing" element={<Protected><PricingPage /></Protected>} />

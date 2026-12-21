@@ -1,4 +1,4 @@
-import { Archive, ArrowLeftRight, BookOpenCheck, Send, TableProperties, Tags } from "lucide-react";
+import { Archive, ArrowLeftRight, BookOpenCheck, Send, Percent, TableProperties, Tags } from "lucide-react";
 import { canManage, canOpenAccounting, canReadExchangeRates, STRUCT_PROFILE } from "@/auth/authz";
 import {
   ACCOUNTING_MODULE,
@@ -28,6 +28,7 @@ type ModuleNavItem = NavItem & { module: string; section: "data" | "management" 
 const moduleNav: ModuleNavItem[] = [
   { module: "eshop", section: "data", to: "/eshop", labelKey: "eshop-title", icon: Tags },
   { module: "sales", section: "data", to: "/sales", labelKey: "sales-title", icon: Tags },
+  { module: "vat", section: "management", to: "/vat", labelKey: "vat-title", icon: Percent },
   { module: "einvoicing", section: "data", to: "/einvoicing", labelKey: "einvoicing-title", icon: Send },
   { module: "legal_archive", section: "data", to: "/legal-archive", labelKey: "legal-archive-title", icon: Archive },
   { module: ACCOUNTING_MODULE, section: "data", to: "/accounting", labelKey: "nav-accounting", icon: BookOpenCheck, needPerm: canOpenAccounting },

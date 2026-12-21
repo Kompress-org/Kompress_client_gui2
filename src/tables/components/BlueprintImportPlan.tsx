@@ -11,7 +11,7 @@ function moduleName(id: string) {
   const labels: Record<string, string> = {
     accounting: "modules-accounting", exchange_rates: "modules-exchange-rates", financial_reports_basic: "modules-financial-reports",
     documents_typst: "blueprint-module-typst", documents_text: "blueprint-module-text",
-    pricing: "modules-pricing", inventory_valuation: "modules-inventory-valuation", sales: "sales-title", bank: "ui-bank",
+    pricing: "modules-pricing", inventory_valuation: "modules-inventory-valuation", sales: "sales-title", vat: "vat-title", bank: "ui-bank",
   };
   return labels[id] ? tr(labels[id]) : id.replaceAll("_", " ");
 }

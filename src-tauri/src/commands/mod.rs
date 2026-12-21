@@ -81,6 +81,7 @@ pub mod money;
 pub mod single_entry_accounting;
 
 pub mod sales;
+pub mod vat;
 
 #[cfg(feature = "custom_eshop")]
 pub mod eshop;

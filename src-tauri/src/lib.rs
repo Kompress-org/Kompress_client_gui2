@@ -361,6 +361,9 @@ pub fn run() {
             #[cfg(feature = "custom_eshop")]
             commands::eshop::eshop_order_action,
             commands::sales::sales_setup,
+            commands::vat::vat_setup,
+            commands::vat::enable_vat,
+            commands::vat::disable_vat,
             commands::bank_reconciliation::bank_workspace,
             commands::bank_reconciliation::bank_save_configuration,
             commands::single_entry_accounting::single_entry_get_workspace,

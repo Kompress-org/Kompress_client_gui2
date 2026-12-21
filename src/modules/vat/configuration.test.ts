@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { candidates, documentRequest, Kind, Role, selectChild, selectHeader, type Table } from "./configuration.ts";
+
+const col = (name: string, kind: number, target = "", computed = false) => ({ name, kind, target, currency: "", computed });
+const tables: Table[] = [
+  { name: "einvoices", columns: [
+    col("Delivery date", Kind.Date), col("Currency code", Kind.Text),
+    ...["Line total", "Tax exclusive total", "Tax total", "Tax inclusive total", "Payable amount"].map(name => col(name, Kind.Number)),
+  ] },
+  { name: "einvoice_lines", columns: [
+    col("Invoice", Kind.Link, "einvoices"), col("Line amount", Kind.Number, "", true),
+    col("VAT rate", Kind.Number), col("VAT category", Kind.Text),
+  ] },
+  { name: "einvoice_vat", columns: [
+    col("Invoice", Kind.Link, "einvoices"), col("Taxable amount", Kind.Number), col("Tax amount", Kind.Number),
+    col("VAT rate", Kind.Number), col("VAT category", Kind.Text),
+  ] },
+];
+
+test("adopts all five invoice totals and keeps the selected currency column", () => {
+  const draft = selectChild(selectHeader(tables, "einvoices"), "summary", tables[2]);
+  const request = documentRequest(draft);
+  assert.ok(request);
+  assert.equal(request.lines, "einvoice_lines");
+  assert.equal(request.fixed_currency, "");
+  const names = new Map(request.columns.map(c => [c.role, c.name]));
+  assert.equal(names.get(Role.currency), "Currency code");
+  assert.equal(names.get(Role.net), "Tax exclusive total");
+  assert.equal(names.get(Role.lineTotal), "Line total");
+  assert.equal(names.get(Role.payable), "Payable amount");
+  assert.equal(names.get(Role.tax), "Tax total");
+  assert.equal(names.get(Role.gross), "Tax inclusive total");
+  assert.equal(names.get(Role.amount), "Line amount");
+  assert.equal(names.has(Role.reason), false);
+});
+
+test("clears previous selections, prevents duplicate fields and excludes computed destinations", () => {
+  const draft = selectHeader(tables, "einvoices");
+  assert.equal(documentRequest(selectChild(draft, "lines")), null);
+  draft.fields.rate = draft.fields.amount;
+  assert.equal(documentRequest(draft), null);
+  assert.deepEqual(candidates(tables[1], "base", "einvoices").map(c => c.name), ["VAT rate"]);
+  assert.deepEqual(candidates(tables[1], "owner", "orders"), []);
+});

@@ -19,6 +19,7 @@ function source(language: typeof languages[number]) {
   return readFileSync(resolve(root, language, "main.ftl"), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/local_validation/locales", `${language}.ftl`), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/postman/locales", `${language}.ftl`), "utf8")
+    + "\n" + readFileSync(resolve(sourceRoot, "modules/vat/locales", `${language}.ftl`), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/sales/locales", `${language}.ftl`), "utf8")
     + "\n" + hintsSource(language)
     + "\n" + readFileSync(resolve(sourceRoot, "../../kompress-app/locales", language, "messages.ftl"), "utf8");

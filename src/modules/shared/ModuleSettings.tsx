@@ -22,6 +22,7 @@ import { Hint } from "@/shared/ui/hint";
 export function moduleLabel(id: string): string {
   if (id === "eshop") return tr("eshop-title");
   if (id === "sales") return tr("sales-title");
+  if (id === "vat") return tr("vat-title");
   if (id === "xml") return tr("modules-xml");
   if (id === "einvoicing") return tr("einvoicing-title");
   if (id === "legal_archive") return tr("legal-archive-title");
