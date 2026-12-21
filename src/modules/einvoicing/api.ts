@@ -30,7 +30,7 @@ export const Protocol = { HttpPost: 1, SapiSk: 2 } as const;
 export const protocolCredentials: Record<number, string[]> = { [Protocol.HttpPost]: [], [Protocol.SapiSk]: ["client_id", "client_secret"] };
 export type Channel = {
   profile_name: string; name: string; format: string; mapping: string; endpoint: string; headers: Record<string, string>;
-  protocol: number; credentials: Record<string, string>; participant_id: string; inbound_mapping: string;
+  protocol: number; credentials: Record<string, string>; participant_id: string;
 };
 export { Severity } from "./validation";
 export type Issue = { severity: Severity; path: string; message: string };
@@ -101,8 +101,8 @@ export const einvoicingApi = {
     invoke<ReceivedDetail>("einvoicing_get_received", { target }),
   receivedHistory: (target: ReceivedTarget, beforeRevision = "0") =>
     invoke<ReceivedHistoryPage>("einvoicing_list_received_history", { target, beforeRevision }),
-  refreshReceived: (target: ReceivedReview) =>
-    invoke<ReceivedDocument>("einvoicing_refresh_received", { target }),
+  recheckReceived: (target: ReceivedReview) =>
+    invoke<ReceivedDocument>("einvoicing_recheck_received", { target }),
   withdrawReceived: (target: ReceivedReview, reason: string) =>
     invoke<ReceivedDocument>("einvoicing_withdraw_received_decision", { target, reason }),
   closeReceived: (target: ReceivedReview, reason: string, confirmNoImpact: boolean) =>

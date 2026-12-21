@@ -32,7 +32,7 @@ import { DeliveryRecovery } from "./DeliveryRecovery";
 
 const selectStyle = "h-9 rounded-md border border-input bg-background px-2 max-sm:w-full max-sm:min-w-0";
 const emptyChannel = (profile_name: string): Channel =>
-  ({ profile_name, name: "", format: "", mapping: "", endpoint: "", headers: {}, protocol: Protocol.SapiSk, credentials: {}, participant_id: "", inbound_mapping: "" });
+  ({ profile_name, name: "", format: "", mapping: "", endpoint: "", headers: {}, protocol: Protocol.SapiSk, credentials: {}, participant_id: "" });
 const protocols = [[Protocol.SapiSk, "einvoicing-protocol-sapi-sk"], [Protocol.HttpPost, "einvoicing-protocol-http-post"]] as const;
 
 export default function EinvoicingPage() {
@@ -201,7 +201,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
           <label className="grid gap-1 text-sm">{tr("einvoicing-provider")}<select className={selectStyle} value={providers.find(item => item.endpoint === draft.endpoint)?.name ?? ""} onChange={e => pickProvider(e.target.value)}>
             <option value="">{tr("einvoicing-provider-custom")}</option>{providers.map(provider => <option key={provider.name} value={provider.name}>{provider.name}</option>)}</select>
             {(() => { const provider = providers.find(item => item.endpoint === draft.endpoint); return provider && <span className="text-xs text-muted-foreground">{provider.description} <a className="underline" href={provider.documentation_url} target="_blank" rel="noreferrer">{tr("einvoicing-provider-docs")}</a></span>; })()}</label>
-          <label className="grid gap-1 text-sm">{tr("einvoicing-protocol")}<select className={selectStyle} value={draft.protocol} onChange={e => setDraft({ ...draft, protocol: Number(e.target.value), inbound_mapping: "" })}>
+          <label className="grid gap-1 text-sm">{tr("einvoicing-protocol")}<select className={selectStyle} value={draft.protocol} onChange={e => setDraft({ ...draft, protocol: Number(e.target.value) })}>
             {protocols.map(([value, label]) => <option key={value} value={value}>{tr(label)}</option>)}</select></label>
           <label className="grid gap-1 text-sm">{tr("einvoicing-endpoint")}<Input value={draft.endpoint} onChange={e => setDraft({ ...draft, endpoint: e.target.value })} /></label>
           {(protocolCredentials[draft.protocol] ?? []).map(name => <label key={name} className="grid gap-1 text-sm">{name}

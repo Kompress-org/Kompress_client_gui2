@@ -298,11 +298,11 @@ pub struct ReceivedReview {
 }
 
 #[tauri::command]
-pub async fn einvoicing_refresh_received(
+pub async fn einvoicing_recheck_received(
     state: State<'_, AppState>,
     target: ReceivedReview,
 ) -> Result<serde_json::Value, String> {
-    let payload = api::RefreshReceivedDocumentRequest {
+    let payload = api::RecheckReceivedDocumentRequest {
         profile_name: target.profile_name,
         channel: target.channel,
         id: positive_id(&target.id)?,
@@ -313,7 +313,7 @@ pub async fn einvoicing_refresh_received(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    inbox_json(service.refresh_received_document(request).await.map_err(command_error)?.into_inner())
+    inbox_json(service.recheck_received_document(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]
