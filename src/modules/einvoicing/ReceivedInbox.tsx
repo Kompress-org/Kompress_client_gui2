@@ -21,6 +21,8 @@ import { CalculationDifferences } from "./CalculationDifferences";
 import { ActivePaymentReview, CorrectionReview } from "./CorrectionReview";
 import { activePaymentNotice, paymentChanged } from "./correction";
 import { OfficialReport } from "./local_validation/OfficialReport";
+import { EvidenceFile } from "./postman/EvidenceFile";
+import { approvalLabels, ProviderApproval } from "./postman/model";
 import { ReceivedDecision, ReceivedHistoryKind, ReceivedStatus, ReceivedValidation, canApprove, canRecheck, canWithdraw,
   changedReview, isCorrectionReview, matchesHistory, matchesSelection, nextStep, recheckedReview, reviewTarget, sameOriginal, validReview, validReviewReason,
   type ReceivedDetail, type ReceivedDocument, type ReceivedHistoryEvent, type ReceivedTarget } from "./receivedInvoice";
@@ -39,6 +41,8 @@ const statusLabels = {
 function Status({ item }: { item: ReceivedDocument }) {
   const attention = item.status === ReceivedStatus.Blocked || item.status === ReceivedStatus.Rejected;
   return <>
+    {item.provider_approval !== ProviderApproval.Unspecified &&
+      <Badge variant="outline">{tr(approvalLabels[item.provider_approval] ?? "postman-unknown")}</Badge>}
     {item.has_calculation_warning && <Badge variant="outline" className="gap-1 border-warning-text text-warning-text">
       <TriangleAlert className="size-3" aria-hidden />{tr("inbox-calculation-warning")}
     </Badge>}
@@ -64,11 +68,11 @@ function validationLabel(validation: ReceivedValidation) {
   }
 }
 
-export function ReceivedInbox({ profile, channel }: { profile: string; channel: string }) {
+export function ReceivedInbox({ profile, channel, disabled }: { profile: string; channel: string; disabled: boolean }) {
   const permissions = useAuth(state => state.permissions);
   const archiveEnabled = useEnabledModules(profile).includes("legal_archive") && permitsTable(permissions, profile, "legal_archive", "insert");
   const read = permitsTable(permissions, profile, "e_inbox", "read");
-  const receive = read && permitsTable(permissions, profile, "e_inbox", "import");
+  const receive = !disabled && read && permitsTable(permissions, profile, "e_inbox", "import");
   const [archive, setArchive] = useState(false);
   const [entries, setEntries] = useState<ReceivedDocument[]>([]);
   const [older, setOlder] = useState("0");
@@ -87,7 +91,8 @@ export function ReceivedInbox({ profile, channel }: { profile: string; channel: 
       if (receiveWithArchive !== undefined) {
         const result = await einvoicingApi.einvoicingReceive(profile, channel, receiveWithArchive);
         if (sequence.current !== request) return;
-        setMessage(tr("einvoicing-received-count", { count: String(result.documents.length) }));
+        setMessage(tr("einvoicing-received-count", { count: String(result.documents.length) })
+          + (result.has_more ? " " + tr("postman-more") : ""));
         setError(result.failures.map(failure => tr("einvoicing-receive-failed", {
           id: failure.provider_document_id, error: translateError(failure.error),
         })).join("\n"));
@@ -233,6 +238,10 @@ function ReviewDialog({ profile, selected, onChanged, onSelected, onClose }: {
       </DialogHeader>
       {!detail && !error && <p role="status">{tr("common-loading")}</p>}
       {detail && item && review && <>
+        {(item.provider_updated_at || item.provider_approval !== ProviderApproval.Unspecified) &&
+          <p className="text-sm text-muted-foreground">{tr("postman-review-help")} {item.provider_updated_at &&
+            tr("postman-updated", { date: formatLocalDateTime(item.provider_updated_at) })}</p>}
+        {detail.evidence_json && <EvidenceFile name={`inbox-${item.id}-evidence`} data={detail.evidence_json} label="postman-json" />}
         {!item.settled && <FeedbackAlert tone="warning">{tr("einvoicing-unsettled")}</FeedbackAlert>}
         {item.validation === ReceivedValidation.UnsupportedFormat || item.validation === ReceivedValidation.Damaged
           ? <ErrorAlert>{tr(validationLabel(item.validation))}</ErrorAlert>

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { activePaymentNotice, correctionFieldLabel, paymentComparison } from "./correction.ts";
 import { OfficialLayer } from "./local_validation/report.ts";
+import { ProviderApproval } from "./postman/model.ts";
 import { ReceivedKind, ReceivedStatus, allocationLabels, displayMoney, initialAllocations, invoiceFields, invoicePdfText, journalSides, nextStep,
   AdjustmentKind, InvoiceRule, Severity, canApprove, canConfirmCalculations, canConfirmVat, matchesSelection,
   sameOriginal, sameReview, recheckedReview, ReceivedValidation, validReview,
@@ -30,6 +31,7 @@ const invoice: ReceivedInvoice = {
   rounding: money("0.02"), payable: money("70.02"), allowances: money("1.00"), charges: money("1.00"),
 };
 const pending: ReceivedDocument = {
+  provider_approval: ProviderApproval.Unspecified, provider_updated_at: "",
   id: "9223372036854775807", channel: "A", provider_document_id: "p1", document_id: invoice.number,
   document_type_id: "", process_id: "", sender_participant_id: invoice.supplier_id, receiver_participant_id: invoice.customer_id,
   xml_sha256: "a".repeat(64), xml_bytes: 1234, archive_id: null, received_at: "2026-02-02T00:00:00Z", settled: true,
@@ -56,6 +58,17 @@ const comparison = {
 const warned: ReceivedDocument = {
   ...pending, validation: ReceivedValidation.Warnings, has_vat_rounding: true, vat_differences: [comparison],
 };
+
+test("postman provider approval never decides or posts an inbox review", () => {
+  for (const provider_approval of Object.values(ProviderApproval)) {
+    const refreshed = { ...pending, provider_approval, provider_updated_at: "2026-02-02T09:00:00Z" };
+    assert.ok(matchesSelection(pending, refreshed));
+    assert.deepEqual(reviewTarget("test", refreshed), reviewTarget("test", pending));
+    assert.equal(nextStep(refreshed, invoice), "decide");
+    assert.equal(nextStep({ ...refreshed, status: ReceivedStatus.Rejected }, invoice), null);
+    assert.ok(!canApprove({ ...warned, provider_approval }, supplierInvoice));
+  }
+});
 
 test("local XML advice stays outside inbox review identity, decisions and accounting", () => {
   const official_validation = { version: "3.1.0", issues: [{ layer: OfficialLayer.En16931,

@@ -15,6 +15,7 @@ import { CorrectionReview } from "@/modules/einvoicing/CorrectionReview";
 import { CheckFindings } from "@/modules/einvoicing/CheckFindings";
 import { OfficialReport } from "@/modules/einvoicing/local_validation/OfficialReport";
 import { archivePending } from "@/modules/einvoicing/delivery";
+import { submissionMessage } from "@/modules/einvoicing/postman/DeliveryTracking";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { formatTemporal } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
@@ -23,7 +24,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 function deliveryMessage({ check, delivery, archive_id }: Sent) {
   if (!delivery) return check?.already_sent ? tr("documents-xml-duplicate") : tr("einvoicing-blocked");
   if (delivery.status === DeliveryStatus.Accepted) {
-    toast.success(archive_id ? tr("einvoicing-sent-archived", { id: String(archive_id) }) : tr("einvoicing-sent"));
+    toast.success(submissionMessage(delivery, archive_id));
     if (archivePending(delivery)) toast.warning(tr("delivery-archive-pending"), { duration: Infinity });
     return null;
   }
@@ -51,12 +52,14 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [sendResult, setSendResult] = useState<ReturnType<typeof invoiceDeliveryDetails>>(null);
+  const [submittedMessage, setSubmittedMessage] = useState("");
   const active = useRef(true);
   const [generation] = useState(currentGeneration);
   const target = useMemo(() => invoiceTarget(profile, document.document_id, document.version_number, channel),
     [profile, document.document_id, document.version_number, channel]);
   const check = currentInvoiceCheck(target, preview);
-  const availability = invoiceAvailability(check, !!issued, canSend && !submitted, confirmed);
+  const disabled = channels?.find(item => item.name === channel)?.disabled;
+  const availability = invoiceAvailability(check, !!issued, canSend && !submitted && !disabled, confirmed);
 
   useEffect(() => {
     active.current = true;
@@ -95,8 +98,10 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
     }
   }
 
-  function finishSend(result: Check | null, message: string | null) {
-    const details = invoiceDeliveryDetails(!!issued, result, message);
+  function finishSend(result: Sent | null, error: string | null = null) {
+    const message = result ? deliveryMessage(result) : error;
+    if (result?.delivery && !message) setSubmittedMessage(submissionMessage(result.delivery, result.archive_id));
+    const details = invoiceDeliveryDetails(!!issued, result?.check ?? null, message);
     if (details) setSendResult(details);
     else if (message !== null) setError(message);
     else if (issued) onClose();
@@ -116,7 +121,7 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
         // A timeout may mean the provider received it. Always check again before another attempt.
         setSubmitted(true);
         const result = await einvoicingApi.sendRevision(target, canArchive && archive);
-        finishSend(result.check, deliveryMessage(result));
+        finishSend(result);
         return;
       }
       const result = await issueReviewedInvoice(target, preview, async (review) => {
@@ -130,7 +135,7 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
         return;
       }
       if (result.kind === "send_error") finishSend(null, translateError(result.cause));
-      else if (result.kind === "submitted") finishSend(result.response.check, deliveryMessage(result.response));
+      else if (result.kind === "submitted") finishSend(result.response);
       else if (active.current) onChanged();
     } catch (cause) {
       if (!issued && grpcErrorCode(cause) === ConnectionErrorCode.Aborted) {
@@ -153,7 +158,7 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
         <DialogHeader>
           <DialogTitle>{tr(sendResult.title)} · {documentTitle(document)}</DialogTitle>
         </DialogHeader>
-        {sendResult.error !== null ? <ErrorAlert>{sendResult.error}</ErrorAlert> : <FeedbackAlert tone="success">{tr("einvoicing-sent")}</FeedbackAlert>}
+        {sendResult.error !== null ? <ErrorAlert>{sendResult.error}</ErrorAlert> : <FeedbackAlert tone="success">{submittedMessage}</FeedbackAlert>}
         {sendResult.findings && <div className="grid max-h-[50dvh] gap-2 overflow-y-auto" tabIndex={0}>
           <CheckFindings check={sendResult.findings} />
         </div>}
@@ -178,7 +183,7 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
               <select className="h-9 min-w-0 rounded-md border border-input bg-background px-2" value={channel} disabled={busy}
                 onChange={(event) => { setChannel(event.target.value); setPreview(null); setConfirmed(undefined); setError(""); }}>
                 <option value="" disabled>{tr("documents-xml-choose")}</option>
-                {channels.map((item) => <option key={item.name} value={item.name}>{item.name} · {item.mapping}</option>)}
+                {channels.map((item) => <option key={item.name} value={item.name}>{item.name} · {item.mapping}{item.disabled && " · " + tr("postman-disabled")}</option>)}
               </select>
             </label>
           )}
@@ -188,7 +193,8 @@ export function InvoiceXmlDialog({ profile, document, busy, canSend, canArchive,
         {check && <>
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("documents-xml-duplicate")}</FeedbackAlert>}
-          {availability.localOnly && <FeedbackAlert tone="warning">{tr("documents-xml-local-only")}</FeedbackAlert>}
+          {disabled ? <FeedbackAlert>{tr("postman-disable-help")}</FeedbackAlert>
+            : availability.localOnly && <FeedbackAlert tone="warning">{tr("documents-xml-local-only")}</FeedbackAlert>}
           <CheckFindings check={check} />
           <OfficialReport report={check.official_validation} context="current" />
           {issued && check.issued_official_validation &&
