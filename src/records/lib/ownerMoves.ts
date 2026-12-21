@@ -110,13 +110,6 @@ function changedLinks(fields: readonly FieldDefinition[], { data, baseline, effe
     && (linkId(data[field.dataKey], effectiveLinks?.[field.dataKey]) !== linkId(baseline[field.dataKey]) || acceptsVersion(data[field.dataKey])));
 }
 
-/** Only offer a separate, ordinary save when the refresh was the sole reason for review. */
-export function canSaveWithoutRefresh(fields: readonly FieldDefinition[], input: MoveInput): boolean {
-  return !!input.id && !!input.refreshRateColumns?.length
-    && input.refreshRateColumns.every(key => normalizeRecordId(input.baseline[key]))
-    && !needsRateReview(fields, input.baseline, input.data) && !changedLinks(fields, input).length;
-}
-
 export async function planOwnerMoves(
   table: string, fields: readonly FieldDefinition[], inputs: readonly MoveInput[], reader: MoveReader,
 ): Promise<OwnerMove[]> {

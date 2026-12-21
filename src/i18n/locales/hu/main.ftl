@@ -3133,11 +3133,6 @@ conversion-evidence-no-access = Nincs olvasási jogosultsága ehhez az átvált�
 conversion-confirm-profiles = Ezt a sorverziót ezek a profilok használják: { $profiles }. Erősítse meg a frissítést a kiválasztott árfolyammal.
 conversion-confirm-save = Megerősítés és mentés
 record-confirm-profiles = Ezt a sorverziót ezek a profilok használják: { $profiles }. A mentés náluk is módosítja.
-record-calculation-changed = A számított értékek megváltoztak
-record-calculation-review = A megjelenített értékek mentés közben megváltoztak. Mentés előtt ellenőrizze az új értékeket.
-record-calculation-blank = Üres
-record-calculation-save = Új értékek mentése
-record-calculation-cancelled = A sor nincs mentve.
 record-date-outside-period-title = Dátum a számviteli időszakon kívül
 record-date-outside-period = A számviteli időszak { $start } és { $end } között van. { $count ->
     [one] Ez a dátum kívül esik rajta. Mégis menti?
@@ -5927,12 +5922,6 @@ builder-rate-owner-missing = Válasszon a jelenlegi tulajdonosnál elérhető á
 builder-rate-mismatch = A közös árfolyamhoz azonos célpénznem, dátumoszlop és árfolyamforrás szükséges.
 builder-rate-currency = Válasszon érvényes pénznemeket. Az összeg és az árfolyam forráspénzneme vagy pénznemoszlopa egyezzen meg.
 
-fx-blocked-calculation = A módosítás miatt a(z) { $table_name } táblában a(z) { $calculation_column } értéke elavulna. Ez a számítás a(z) { $input_column } értékétől függ.
-fx-blocked-input = A módosítás miatt a(z) { $table_name } táblában elavulna egy számítás vagy könyvelési tétel, amely a(z) { $input_column } értékétől függ.
-fx-blocked-keep-rate = A frissítés megszakadt. A mentett árfolyam változatlan. Az árfolyam módosításához kérje meg a tábla tervezőjét, hogy módosítsa a számítást vagy a könyvelési tételt.
-fx-blocked-edit = A piszkozat nyitva maradt. Vonja vissza az érintett módosítást. Ha szüksége van erre a módosításra, kérje meg a tábla tervezőjét, hogy módosítsa a számítást vagy a könyvelési tételt.
-fx-back-to-draft = Vissza a piszkozathoz
-fx-save-without-refresh = Mentés az árfolyam frissítése nélkül
 fx-review-title = Átváltások ellenőrzése
 fx-review-help = Mentés előtt ellenőrizze az árfolyamokat és az összegeket. A korábbi igazolások elérhetők maradnak.
 fx-rate-waiting = Árfolyamra vár

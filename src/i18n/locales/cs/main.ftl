@@ -3412,11 +3412,6 @@ conversion-evidence-no-access = Nemáte oprávnění číst tuto tabulku podklad
 conversion-confirm-profiles = Tuto verzi řádku používají profily: { $profiles }. Potvrďte její aktualizaci s vybraným kurzem.
 conversion-confirm-save = Potvrdit a uložit
 record-confirm-profiles = Tuto verzi řádku používají profily: { $profiles }. Uložením se změní i pro ně.
-record-calculation-changed = Vypočítané hodnoty se změnily
-record-calculation-review = Zobrazené hodnoty se při ukládání změnily. Před uložením zkontrolujte nové hodnoty.
-record-calculation-blank = Prázdné
-record-calculation-save = Uložit nové hodnoty
-record-calculation-cancelled = Řádek zůstal neuložený.
 record-date-outside-period-title = Datum mimo účetní období
 record-date-outside-period = Účetní období je od { $start } do { $end }. { $count ->
     [one] Toto datum je mimo něj. Chcete ho přesto uložit?
@@ -6255,12 +6250,6 @@ builder-rate-owner-missing = Vyberte kurz dostupný u aktuálního vlastníka.
 builder-rate-mismatch = Částky se společným kurzem musí mít stejnou cílovou měnu, sloupec data a zdroj kurzu.
 builder-rate-currency = Vyberte platné měny. Částka a kurz musí mít stejnou zdrojovou měnu nebo sloupec měny.
 
-fx-blocked-calculation = Po této změně by výpočet { $calculation_column } v tabulce { $table_name } nebyl aktuální. Závisí na hodnotě { $input_column }.
-fx-blocked-input = Po této změně by výpočet nebo účetní zápis v tabulce { $table_name } nebyl aktuální. Závisí na hodnotě { $input_column }.
-fx-blocked-keep-rate = Aktualizace byla zrušena. Uložený kurz zůstal beze změny. Pokud chcete změnit kurz, požádejte tvůrce tabulky o úpravu výpočtu nebo účetního zápisu.
-fx-blocked-edit = Koncept zůstal otevřený. Vraťte příslušnou úpravu. Pokud tuto změnu potřebujete, požádejte tvůrce tabulky o úpravu výpočtu nebo účetního zápisu.
-fx-back-to-draft = Zpět na koncept
-fx-save-without-refresh = Uložit úpravy bez aktualizace kurzu
 fx-review-title = Kontrola přepočtů měn
 fx-review-help = Před uložením zkontrolujte kurzy a částky. Předchozí doklady zůstanou dostupné.
 fx-rate-waiting = Čeká na kurz

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { RecordStatus } from "./lifecycle.ts";
-import { canSaveWithoutRefresh, planOwnerMoves, reviewedMoveData, moveGuard, type MoveInput, type MoveReader } from "./ownerMoves.ts";
+import { planOwnerMoves, reviewedMoveData, moveGuard, type MoveInput, type MoveReader } from "./ownerMoves.ts";
 import type { FieldDefinition } from "./state.ts";
 
 function field(dataKey: string, extra: Partial<FieldDefinition>): FieldDefinition {
@@ -151,26 +151,8 @@ test("review guards the effective owner while preserving automatic and manual wr
   }
 });
 
-test("a blocked refresh can be dropped only for unrelated edits with an accepted rate", async () => {
-  const invoice = [...fields, field("Invoice", { exchangeRate: {
-    source_currency: "USD", source_currency_column: "", date_column: "Date", target_currency: "EUR", owner_rate_column: "",
-  }, conversionInputs: ["Date"] }), field("Net", { conversion: { column: "", rate_column: "Invoice" } })];
-  const draft = { ...input, baseline: { ...input.baseline, Invoice: "12", Net: "110.00", Date: "2026-11-02" },
-    data: { Note: "Keep me" }, refreshRateColumns: ["Invoice"] };
-  assert.equal(canSaveWithoutRefresh(invoice, draft), true);
-  const ordinary = { ...draft, refreshRateColumns: undefined };
-  assert.deepEqual(await planOwnerMoves("Receipts", invoice, [ordinary], read()), []);
-  assert.deepEqual(ordinary.data, { Note: "Keep me" });
-  assert.equal(canSaveWithoutRefresh(invoice, ordinary), false);
-  assert.equal(canSaveWithoutRefresh(invoice, { ...draft, id: "" }), false);
-  assert.equal(canSaveWithoutRefresh(invoice, { ...draft, baseline: { ...draft.baseline, Invoice: "" } }), false);
-  for (const data of [{ Net: "120.00" }, { Date: "2026-11-03" }, { Card: destination }, { Vendor: { id: "4", version: "3" } }]) {
-    assert.equal(canSaveWithoutRefresh(invoice, { ...draft, data }), false);
-  }
-});
-
 test("a rate refresh and an owner reset share a guard without replacing a manual copy", async () => {
-  const data = { Card: { mode: "reset" }, Cost: { mode: "manual", value: "30" } };
+  const data = { Card: { mode: "automatic" }, Cost: { mode: "manual", value: "30" } };
   const moves = await planOwnerMoves("Receipts", fields, [{
     ...input, data, effectiveLinks: { Card: destination }, refreshRateColumns: ["Invoice"],
   }], read());

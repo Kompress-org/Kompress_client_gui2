@@ -3394,11 +3394,6 @@ conversion-evidence-no-access = You do not have permission to read this conversi
 conversion-confirm-profiles = This row version is used by these profiles: { $profiles }. Confirm updating it with the selected rate.
 conversion-confirm-save = Confirm and save
 record-confirm-profiles = This row version is used by these profiles: { $profiles }. Saving changes it for them too.
-record-calculation-changed = Calculated values changed
-record-calculation-review = The values shown changed during save. Review the new values before saving.
-record-calculation-blank = Empty
-record-calculation-save = Save new values
-record-calculation-cancelled = The row was left unsaved.
 record-date-outside-period-title = Date outside the accounting period
 record-date-outside-period = The accounting period is from { $start } through { $end }. { $count ->
     [one] This date is outside it. Save it anyway?
@@ -6231,12 +6226,6 @@ builder-rate-owner-missing = Choose a rate available on the current owner.
 builder-rate-mismatch = Amounts sharing a rate need the same target currency, date column and rate source.
 builder-rate-currency = Choose valid currencies. The amount and its rate must use the same source currency or currency column.
 
-fx-blocked-calculation = This change would leave { $calculation_column } in { $table_name } out of date. It depends on { $input_column }.
-fx-blocked-input = This change would leave a calculation or posting in { $table_name } out of date. It depends on { $input_column }.
-fx-blocked-keep-rate = The refresh was cancelled. The saved rate is unchanged. To change it, ask the table designer to adjust the calculation or posting.
-fx-blocked-edit = Your draft is still open. Undo the affected edit. If you need this change, ask the table designer to adjust the calculation or posting.
-fx-back-to-draft = Back to draft
-fx-save-without-refresh = Save edits without refresh
 fx-review-title = Review currency conversions
 fx-review-help = Check the rates and amounts before saving. Previous proofs stay available.
 fx-rate-waiting = Waiting for a rate
