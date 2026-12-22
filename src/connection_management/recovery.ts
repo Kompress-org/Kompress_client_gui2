@@ -27,7 +27,7 @@ const readCommands = new Set([
   "xml_list_mappings", "xml_list_imports", "xml_get_import",
   "einvoicing_list_formats", "einvoicing_list_channels", "einvoicing_list_deliveries",
   "einvoicing_list_invoice_sendings", "einvoicing_list_invoices_needing_action",
-  "einvoicing_list_presets", "einvoicing_list_providers", "einvoicing_list_received", "einvoicing_get_received",
+  "einvoicing_list_presets", "einvoicing_prepare_preset", "einvoicing_list_providers", "einvoicing_list_received", "einvoicing_get_received",
   "einvoicing_list_received_history", "einvoicing_get_local_validator_settings",
   "einvoicing_get_delivery_evidence",
   "legal_archive_get", "legal_archive_list", "eshop_get_workspace",

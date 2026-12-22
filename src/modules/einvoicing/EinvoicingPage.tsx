@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { einvoicingApi } from "@/modules/einvoicing/api";
 import { documentsApi } from "@/documents/api";
-import { presetBlueprint, presetRenderer } from "./presets";
+import { presetBlueprint, presetRenderer, type PresetRows } from "./presets";
+import { PresetDialog } from "./PresetDialog";
 import { workspaceApi } from "@/workspace/api";
 import { useAuth } from "@/auth/store";
 import { canManage, STRUCT_VALIDATION } from "@/auth/authz";
@@ -98,19 +99,26 @@ function EinvoicingScope({ profile, target }: { profile: string; target: { chann
   const receives = !!selected && isPostman(selected.protocol);
 
   // A preset is a profile blueprint: tables, XML mapping, format and channel.
-  async function applyPreset(preset: Preset) {
+  async function applyPreset(preset: Preset, rows?: PresetRows) {
     const generation = currentGeneration();
-    const blueprint_json = await presetBlueprint(preset, async () => {
+    const prepared = rows
+      ? await einvoicingApi.preparePreset({ profile_name: profile, preset_name: preset.name, ...rows })
+      : { blueprint_json: preset.blueprint_json, keep_existing_tables: [] };
+    if (!alive.current || !isCurrentGeneration(generation)) return;
+    const blueprint_json = await presetBlueprint({ ...preset, ...prepared }, async () => {
       const status = await documentsApi.getTypstStatus();
       if (!status.available) throw new Error(tr("invoice-typst-unavailable", { error: status.error }));
       if (!status.version.trim()) throw new Error(tr("invoice-template-compiler-version-missing"));
       return status.version.trim();
     });
     if (!alive.current || !isCurrentGeneration(generation)) return;
-    const plan = await workspaceApi.planProfileBlueprintImport({ target_profile_name: profile, blueprint_json });
+    const input = { target_profile_name: profile, blueprint_json, keep_existing_tables: prepared.keep_existing_tables };
+    const plan = await workspaceApi.planProfileBlueprintImport(input);
     if (!plan?.can_import) throw new Error(tr("einvoicing-preset-blocked", { actions: JSON.stringify(plan?.actions ?? []) }));
     if (!alive.current || !isCurrentGeneration(generation)) return;
-    await workspaceApi.importProfileBlueprint({ target_profile_name: profile, blueprint_json, expected_plan_sha256: plan.plan_sha256 });
+    const result = await workspaceApi.importProfileBlueprint({ ...input, expected_plan_sha256: plan.plan_sha256 });
+    if (!alive.current || !isCurrentGeneration(generation)) return;
+    if (!result.success) throw new Error(result.message || tr("blueprint-conflicts"));
     invalidateModuleConfiguration();
     await load(); setMessage(tr("einvoicing-preset-applied", { name: preset.name }));
   }
@@ -134,7 +142,8 @@ function EinvoicingScope({ profile, target }: { profile: string; target: { chann
               : presetRenderer(preset.name) === "text" ? "eFaktúra · Text (TXT)" : preset.name}</p>
             <p className="text-sm text-muted-foreground">{presetRenderer(preset.name) ? tr("einvoicing-preset-sk") : preset.description}</p>
           </div>
-          <Button size="sm" disabled={busy} onClick={() => run(() => applyPreset(preset))}>{tr("einvoicing-preset-apply")}</Button>
+          <PresetDialog profile={profile} preset={preset} busy={busy} error={error}
+            apply={(rows, close) => run(async () => { await applyPreset(preset, rows); close(); })} />
         </div>)}
       </section>
 

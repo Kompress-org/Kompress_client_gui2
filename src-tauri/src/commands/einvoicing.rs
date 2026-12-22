@@ -245,6 +245,21 @@ pub async fn einvoicing_reconcile_delivery(
 }
 
 #[tauri::command]
+pub async fn einvoicing_prepare_preset(
+    state: State<'_, AppState>,
+    payload: api::PreparePresetRequest,
+) -> Result<api::PreparePresetResponse, String> {
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .prepare_preset(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
 pub async fn einvoicing_list_presets(
     state: State<'_, AppState>,
     payload: api::ListPresetsRequest,

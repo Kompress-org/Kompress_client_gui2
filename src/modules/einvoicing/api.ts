@@ -1,3 +1,4 @@
+import type { PresetRows } from "./presets";
 import type { InvoiceCorrection } from "./correction";
 import { invoke } from "@/shared/api/transport";
 import type { OfficialValidation } from "./local_validation/report";
@@ -108,6 +109,8 @@ export const einvoicingApi = {
       profile_name, delivery_id: delivery.id, document_sha256: delivery.document_sha256,
       expected_status: delivery.status, resolution, evidence, provider_document_id,
     } }).finally(() => deliveryChanged(profile_name, delivery.channel)),
+  preparePreset: (payload: PresetRows & { profile_name: string; preset_name: string }) =>
+    invoke<{ blueprint_json: string; keep_existing_tables: { name: string; global: boolean }[] }>("einvoicing_prepare_preset", { payload }),
   einvoicingPresets: () => invoke<{ presets: Preset[] }>("einvoicing_list_presets", { payload: {} }).then(r => r.presets),
   einvoicingProviders: () => invoke<{ providers: Provider[] }>("einvoicing_list_providers", { payload: {} }).then(r => r.providers),
   einvoicingTestChannel: (profile_name: string, channel: string) => invoke<ChannelTest>("einvoicing_test_channel", { payload: { profile_name, channel } }),

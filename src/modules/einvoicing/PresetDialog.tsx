@@ -1,0 +1,122 @@
+import { useEffect, useState } from "react";
+import { translate as tr, translateError } from "@/i18n";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { Button } from "@/shared/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { ManagedTableKind } from "@/shared/utils/protocolEnums";
+import { workspaceApi } from "@/workspace/api";
+import type { Preset } from "./api";
+import { LineRole, buyerChoices, buyerFields, lineChoices, lineFields, parentLinks, presetRenderer, selectedRows, suggestRows,
+  type PresetRows, type PresetTable } from "./presets";
+
+function Picker({ label, value, options, onChange, empty }: {
+  label: string; value: string; options: { name: string }[]; onChange: (value: string) => void; empty?: string;
+}) {
+  return <label className="grid min-w-0 gap-1 text-sm">{label}{empty ? "" : " *"}
+    <Select value={`:${value}`} onValueChange={v => onChange(v.slice(1))}>
+      <SelectTrigger className="w-full min-w-0"><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value=":">{empty ?? tr("gui-choose")}</SelectItem>
+        {options.map(({ name }) => <SelectItem key={name} value={`:${name}`}>{name}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  </label>;
+}
+
+export function PresetDialog({ profile, preset, busy, error, apply }: {
+  profile: string; preset: Preset; busy: boolean; error: string;
+  apply: (rows: PresetRows | undefined, close: () => void) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [existing, setExisting] = useState(false);
+  const [tables, setTables] = useState<PresetTable[]>();
+  const [loadError, setLoadError] = useState("");
+  const [attempted, setAttempted] = useState(false);
+  const [rows, setRows] = useState<PresetRows>();
+  useEffect(() => {
+    if (!open || !existing) return;
+    let current = true;
+    setTables(undefined); setLoadError(""); setRows(undefined);
+    void workspaceApi.getProfileDetails(profile).then(({ tables }: { tables: PresetTable[] }) => {
+      if (!current) return;
+      const local = tables.filter(t => !t.global && t.table_kind === ManagedTableKind.Dynamic).map(t => ({
+        ...t, columns: t.columns.filter(c => !t.column_behaviors?.[c.name]?.system),
+      }));
+      setTables(local);
+      const candidates = local.filter(t => parentLinks(t, local).length);
+      if (candidates.length === 1) setRows(suggestRows(candidates[0], local));
+    }).catch(cause => { if (current) setLoadError(translateError(cause)); });
+    return () => { current = false; };
+  }, [open, existing, profile]);
+
+  const table = tables?.find(t => t.name === rows?.lines_table);
+  const target = table?.columns.find(c => c.name === rows?.parent_link)?.link_target;
+  const parent = tables?.find(t => t.name.toLowerCase() === target?.toLowerCase());
+  const choices = tables && tables.filter(t => parentLinks(t, tables).length);
+  const selected = existing && rows ? selectedRows(rows) : undefined;
+  return <Dialog open={open} onOpenChange={next => {
+    if (busy) return;
+    setOpen(next); setExisting(false); setAttempted(false);
+  }}>
+    <DialogTrigger asChild><Button size="sm" disabled={busy}>{tr("einvoicing-preset-apply")}</Button></DialogTrigger>
+    <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-2xl">
+      <DialogHeader>
+        <DialogTitle>{tr("einvoicing-presets")} · {presetRenderer(preset.name) === "typst" ? "Typst (PDF)" : "Text (TXT)"}</DialogTitle>
+        <DialogDescription>{tr("einvoicing-preset-sk")}</DialogDescription>
+      </DialogHeader>
+      <fieldset disabled={busy} className="grid gap-3">
+        <label className="grid gap-1 text-sm">{tr("einvoicing-preset-rows")}
+          <Select value={existing ? "existing" : "own"} onValueChange={v => setExisting(v === "existing")}>
+            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="own">{tr("einvoicing-preset-own")}</SelectItem>
+              <SelectItem value="existing">{tr("einvoicing-preset-existing")}</SelectItem>
+            </SelectContent>
+          </Select>
+        </label>
+        {existing && <>
+          {loadError ? <ErrorAlert>{loadError}</ErrorAlert> : !choices ? <LoadingStatus label={tr("msg-loading")} />
+            : !choices.length ? <p>{tr("einvoicing-preset-no-links")}</p> : tables && <>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Picker label={tr("einvoicing-preset-table")} value={rows?.lines_table ?? ""} options={choices}
+                  onChange={name => {
+                    const chosen = choices.find(t => t.name === name);
+                    setRows(chosen && suggestRows(chosen, tables));
+                  }} />
+                {table && rows && <Picker label={tr("einvoicing-preset-link")} value={rows.parent_link} options={parentLinks(table, tables)}
+                  onChange={link => setRows({ ...suggestRows(table, tables, link), lines: rows.lines })} />}
+              </div>
+              {table && rows && <>
+                <p className="text-sm text-muted-foreground">{tr("einvoicing-preset-help")}</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {lineFields.map(({ role, label }) => <Picker key={role} label={tr(label)}
+                    value={rows.lines.find(c => c.role === role)?.column ?? ""} options={lineChoices(table, role)}
+                    empty={role === LineRole.UnitCode ? "C62" : undefined}
+                    onChange={column => setRows({ ...rows, lines: rows.lines.map(c => c.role === role ? { role, column } : c) })} />)}
+                </div>
+                {parent && <>
+                  <h3 className="font-medium">{tr("einvoicing-preset-buyer", { table: parent.name })}</h3>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {buyerFields.map(({ role, label }) => <Picker key={role} label={tr(label)}
+                      value={rows.buyer.find(c => c.role === role)?.column ?? ""} options={buyerChoices(parent)}
+                      empty={tr("einvoicing-preset-manual")}
+                      onChange={column => setRows({ ...rows, buyer: rows.buyer.map(c => c.role === role ? { role, column } : c) })} />)}
+                  </div>
+                </>}
+              </>}
+            </>}
+        </>}
+      </fieldset>
+      {attempted && error && <ErrorAlert>{error}</ErrorAlert>}
+      <DialogFooter>
+        <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{tr("common-cancel")}</Button>
+        <Button disabled={busy || (existing && !selected)} onClick={() => {
+          setAttempted(true);
+          void apply(selected, () => setOpen(false));
+        }}>{tr("einvoicing-preset-apply")}</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
+}
