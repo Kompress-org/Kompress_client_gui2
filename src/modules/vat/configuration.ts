@@ -5,6 +5,7 @@ export const Role = {
   summaryOwner: 10, summaryCategory: 11, summaryRate: 12, base: 13, vat: 14, reason: 15,
   lineTotal: 16, payable: 17, reasonCode: 24, dateFallback: 26,
 } as const;
+export const vatCategoryCodes = ["S", "AE", "O", "E", "Z", "K", "G"];
 export type Field = keyof typeof Role;
 export type Column = { name: string; kind: number; target: string; currency: string; computed: boolean };
 export type Table = { name: string; columns: Column[] };

@@ -129,8 +129,15 @@ pub async fn einvoicing_send(
 #[tauri::command]
 pub async fn einvoicing_list_deliveries(
     state: State<'_, AppState>,
-    payload: api::ListDeliveriesRequest,
+    profile_name: String,
+    channel: String,
+    record_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
+    let payload = api::ListDeliveriesRequest {
+        profile_name,
+        channel,
+        record_id: record_id.as_deref().map(positive_id).transpose()?.unwrap_or(0),
+    };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
@@ -201,16 +208,17 @@ pub async fn einvoicing_list_invoices_needing_action(
 }
 
 #[tauri::command]
-pub async fn einvoicing_archive_delivery(
+pub async fn einvoicing_create_credit_note(
     state: State<'_, AppState>,
-    profile_name: String,
-    delivery_id: String,
+    document_revision: InvoiceRevision,
 ) -> Result<serde_json::Value, String> {
-    let payload = api::ArchiveDeliveryRequest { profile_name, delivery_id: positive_id(&delivery_id)? };
+    let payload = api::CreateCreditNoteRequest {
+        document_revision: Some(document_revision.try_into()?),
+    };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service.archive_delivery(request).await.map_err(command_error)?.into_inner())
+    json_with_string_ids(service.create_credit_note(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]

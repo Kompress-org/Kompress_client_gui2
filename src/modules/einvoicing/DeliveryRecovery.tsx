@@ -5,11 +5,11 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { einvoicingApi, type Delivery } from "./api";
-import { isPostman, Protocol } from "./postman/model";
-import { archivePending, DeliveryResolution, DeliveryStatus, resolutions, statusLabel } from "./delivery";
+import { archivePending, isPostman, Protocol } from "./postman/model";
+import { DeliveryResolution, DeliveryStatus, resolutions, statusLabel } from "./delivery";
 
-export function DeliveryRecovery({ profile, delivery, archiveEnabled, busy, disabled, run }: {
-  profile: string; delivery: Delivery; archiveEnabled: boolean; busy: boolean; disabled: boolean;
+export function DeliveryRecovery({ profile, delivery, busy, disabled, run }: {
+  profile: string; delivery: Delivery; busy: boolean; disabled: boolean;
   run: (work: () => Promise<unknown>) => Promise<void>;
 }) {
   const [choice, setChoice] = useState<DeliveryResolution>();
@@ -29,9 +29,6 @@ export function DeliveryRecovery({ profile, delivery, archiveEnabled, busy, disa
     {delivery.retried && <span>{tr("delivery-retried")}</span>}
     {delivery.archive_id && <span>{tr("delivery-archived", { id: delivery.archive_id })}</span>}
     {archivePending(delivery) && <span className="text-warning-text">{tr("delivery-archive-pending")}</span>}
-    {archiveEnabled && delivery.status === DeliveryStatus.Accepted && !delivery.archive_id &&
-      <Button size="sm" variant="outline" disabled={busy}
-        onClick={() => run(() => einvoicingApi.archiveDelivery(profile, delivery.id))}>{tr("delivery-archive")}</Button>}
     {decision && <p className="basis-full break-words">
       {tr("delivery-resolved", { previous: tr(statusLabel(decision.previous_status)), actor: decision.decided_by,
         date: formatLocalDateTime(decision.decided_at) })} {decision.evidence}

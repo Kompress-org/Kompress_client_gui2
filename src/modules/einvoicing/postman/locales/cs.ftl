@@ -38,7 +38,6 @@ postman-scope = AS4 zachycuje přenos do přijímajícího přístupového bodu.
 postman-as4-received = Potvrzení AS4 je evidováno
 postman-as4-missing = Bez evidovaného potvrzení AS4
 postman-refresh = Aktualizovat stav u poskytovatele
-postman-auto = Dokud je detail otevřený, stav se kontroluje každou minutu, nejvýše pětkrát.
 postman-history = Poslední změny stavu (nejvýše 50 záznamů)
 postman-json = Uložit doklad o přenosu (JSON)
 postman-receipt-xml = Uložit podepsané potvrzení AS4 (XML)

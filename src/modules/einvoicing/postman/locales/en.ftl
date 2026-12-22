@@ -1,5 +1,5 @@
 postman-title = Digital Postman
-postman-help = Set up one channel per account. Invoices and credit notes use the same sign in details.
+postman-help = Set up one channel per account. Invoices and credit notes use the same credentials.
 postman-add-http = Add HTTP POST
 postman-custom-sapi = Other SAPI-SK provider
 postman-enabled = Enabled
@@ -38,7 +38,6 @@ postman-scope = AS4 tracks transfer to the receiving access point. MLS is a sepa
 postman-as4-received = AS4 receipt recorded
 postman-as4-missing = No AS4 receipt recorded
 postman-refresh = Refresh provider status now
-postman-auto = Checks every minute while open, up to five times.
 postman-history = Recent status history (up to 50 entries)
 postman-json = Save transfer evidence (JSON)
 postman-receipt-xml = Save signed AS4 receipt (XML)

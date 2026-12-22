@@ -30,7 +30,10 @@ function deliveryMessage({ check, delivery, archive_id }: Sent) {
     toast.success(submissionMessage(delivery, archive_id));
     return null;
   }
-  if (delivery.status === DeliveryStatus.Pending) return tr("einvoicing-pending");
+  if (delivery.status === DeliveryStatus.Pending) {
+    toast.info(tr("einvoicing-pending"));
+    return null;
+  }
   return tr(delivery.status === DeliveryStatus.Rejected ? "einvoicing-not-accepted" : "einvoicing-unconfirmed-sent",
     { status: String(delivery.http_status), response: delivery.response });
 }
@@ -133,7 +136,8 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, ou
       const message = deliveryMessage(result);
       const details = invoiceDeliveryDetails(result.check, message);
       if (details) {
-        if (result.delivery && !message) setSubmittedMessage(submissionMessage(result.delivery, result.archive_id));
+        if (result.delivery && !message) setSubmittedMessage(result.delivery.status === DeliveryStatus.Pending
+          ? tr("einvoicing-pending") : submissionMessage(result.delivery, result.archive_id));
         setSendResult(details);
       } else if (message !== null) setError(message);
       else onClose();
@@ -208,7 +212,11 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, ou
           {sending && <p className="break-words text-sm">{tr("analytics-profile")} · <bdi className="font-semibold">{profile}</bdi></p>}
           {sending && summary?.recipient && <p className="break-words text-sm">{tr("documents-xml-recipient")} · <bdi className="font-semibold">{summary.recipient}</bdi></p>}
           <p className="break-words text-sm">{tr("einvoicing-channel")} · <bdi>{issued.channel}</bdi></p>
-          {!sending && <p className="break-all font-mono text-xs text-muted-foreground">SHA-256 {issued.xml_sha256}</p>}
+          {!sending && <div className="break-all text-xs text-muted-foreground">
+            <p className="font-mono">XML SHA-256 {issued.xml_sha256}</p>
+            <p>{tr("einvoicing-mapping")} · <bdi>{issued.mapping_name}</bdi></p>
+            <p className="font-mono">SHA-256 {issued.mapping_sha256}</p>
+          </div>}
         </div> : <>
           <p className="text-sm text-muted-foreground">{tr("documents-xml-review")}</p>
           <details className="min-w-0 text-sm">

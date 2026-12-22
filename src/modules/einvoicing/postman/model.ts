@@ -145,6 +145,21 @@ export function canSync(channel: Channel,
     && delivery.protocol === channel.protocol && accepted && !!delivery.provider_document_id;
 }
 
+export function transferConfirmed(delivery: Pick<Delivery, "protocol" | "tracking" | "status">) {
+  return delivery.status === DeliveryStatus.Accepted
+    && (delivery.protocol !== Protocol.Ipostar || delivery.tracking?.transfer === TransferStatus.Sent);
+}
+
+export function archivePending(delivery: Pick<Delivery, "protocol" | "tracking" | "status" | "archive_requested" | "archive_id">) {
+  return transferConfirmed(delivery) && delivery.archive_requested && !delivery.archive_id;
+}
+
+export function deliveryOpen(delivery: Delivery) {
+  return delivery.status === DeliveryStatus.Pending || delivery.status === DeliveryStatus.Unconfirmed
+    || archivePending(delivery) || (delivery.status === DeliveryStatus.Accepted
+      && delivery.protocol === Protocol.Ipostar && awaitsUpdate(delivery.tracking));
+}
+
 export function awaitsUpdate(tracking: DeliveryTracking | null) {
   if (!tracking) return true;
   return tracking.transfer === TransferStatus.Unspecified || tracking.transfer === TransferStatus.Queued

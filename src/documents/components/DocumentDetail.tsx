@@ -15,12 +15,16 @@ import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor"
 import { DocumentState, documentStatus, documentTitle, readDocument, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
 import { invoiceTemplatesFromResponse } from "@/documents/lib/invoiceTemplates";
 import type { InvoiceSendings } from "@/documents/lib/invoiceSending";
-import { invoiceRoot } from "@/documents/lib/invoiceXml";
+import { canCreateCreditNote, invoiceRoot } from "@/documents/lib/invoiceXml";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { DocumentSources } from "@/documents/components/DocumentSources";
 import { activeDraft, documentActions, documentHistory, openDocumentView, type DocumentView } from "@/documents/lib/recordDocuments";
 import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
+import { einvoicingApi, type Delivery } from "@/modules/einvoicing/api";
+import { deliveryOpen } from "@/modules/einvoicing/postman/model";
+import { SendingState } from "@/modules/einvoicing/sending";
+import { useDeliveryRefresh } from "@/modules/einvoicing/useDeliveryRefresh";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
@@ -121,6 +125,7 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
   const [doc, setDoc] = useState<DocumentSnapshot | null>(null);
   const [error, setError] = useState("");
   const [changing, setChanging] = useState(false);
+  const [delivery, setDelivery] = useState<Delivery>();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [xmlMode, setXmlMode] = useState<"review" | "send">();
   const [layout, setLayout] = useState<TextPdfLayout | null>(null);
@@ -142,7 +147,10 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
   const newerDraft = !!doc?.invoice_xml && (activeDraft(doc.history) ?? 0) > doc.version_number;
   const canSend = !!(doc && decided?.can_send && !newerDraft && actions.output && !actions.historical
     && mayEditDocument(doc, auth.permissions, profile));
-  const needsReview = canIssueXml && doc && invoiceRoot(doc.data_json);
+  const kind = doc ? invoiceRoot(doc.data_json) : undefined;
+  const needsReview = canIssueXml && kind;
+  const detail = decided && delivery && delivery.id === decided.delivery_id && delivery.channel === decided.delivery_channel ? delivery : undefined;
+  const canCredit = canCreateCreditNote(kind, decided, detail);
   const createLabel = tr("documents-finalize");
   const latestTemplate = doc?.history.filter((item) => item.finalized).at(-1)?.template_version;
   const canRevertTemplate = actions.issue && !!latestTemplate && template && latestTemplate !== template.version;
@@ -150,6 +158,27 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
   useEffect(() => {
     if (doc) void sendings.load([doc]);
   }, [doc, sendings]);
+
+  useEffect(() => {
+    if (!decided?.delivery_id || !source || !doc) return;
+    let current = true;
+    void einvoicingApi.einvoicingDeliveries(profile, decided.delivery_channel, source.record_id).then(async items => {
+      if (!current) return;
+      const item = items.find(row => row.id === decided.delivery_id);
+      setDelivery(item);
+      if (item?.archive_id && !doc.archive_entry_id) {
+        const { document } = await documentsApi.getDocumentVersion(profile, id, doc.version_number);
+        if (current && document?.archive_entry_id) {
+          setDoc(readDocument(document));
+          if (!pinned) onOpened(document);
+        }
+      }
+    }).catch(cause => { if (current) setError(translateError(cause)); });
+    return () => { current = false; };
+  }, [profile, id, doc, decided, source, pinned, onOpened]);
+  useDeliveryRefresh(!changing && (decided?.state === SendingState.Sending || decided?.state === SendingState.Unconfirmed
+    || (decided?.state === SendingState.Sent && !!decided.delivery_id && !detail)
+    || (!!detail && deliveryOpen(detail))), sendings.refresh);
 
   useEffect(() => {
     onLock(changing);
@@ -229,6 +258,20 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
     }
   }
 
+  async function createCreditNote() {
+    if (!decided || !canCredit || changing) return;
+    setChanging(true);
+    setError("");
+    try {
+      const row = await einvoicingApi.createCreditNote(decided.document_revision);
+      if (active.current) openCurrentSource({ ...row, profile_name: profile });
+    } catch (cause) {
+      if (active.current) setError(translateError(cause));
+    } finally {
+      if (active.current) setChanging(false);
+    }
+  }
+
   function printDocument() {
     if (!actions.output || !ready || !preview) return;
     if (preview.kind === "pdf") {
@@ -288,7 +331,7 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
       setError(tr("documents-source-record-invalid"));
       return;
     }
-    nav("/record");
+    nav("/record?view=form");
   }
 
   return (
@@ -305,7 +348,7 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
             {actions.historical && <span className="text-xs text-muted-foreground">{tr("documents-previous-version")}</span>}
           </>}
         </div>
-        {sending && <InvoiceSendingStatus sending={sending} expanded />}
+        {sending && <InvoiceSendingStatus sending={sending} detail={detail} expanded />}
         {newerDraft && !actions.historical && decided?.can_send &&
           <FeedbackAlert tone="warning">{tr("documents-xml-newer-draft")}</FeedbackAlert>}
         <div className="flex flex-wrap items-center gap-2">
@@ -314,6 +357,9 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
                 <Send />{tr("documents-xml-send")}
               </Button>
             )}
+            {canCredit && <Button size="sm" variant="outline" disabled={changing} onClick={() => void createCreditNote()}>
+              {tr("documents-xml-credit")}
+            </Button>}
             {canEdit && actions.issue && !needsReview && (
               <Button size="sm" disabled={changing || !ready} onClick={() => void changeDocument("finalize")}>{createLabel}</Button>
             )}
@@ -349,7 +395,7 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
                 {doc && <DropdownMenuItem onSelect={() => setHistoryOpen(true)}><History />{tr("documents-history")}</DropdownMenuItem>}
                 {source && <DropdownMenuItem onSelect={() => openCurrentSource(source)}><ExternalLink />{tr("documents-open-current-row")}</DropdownMenuItem>}
                 {canEdit && canRevertTemplate && <DropdownMenuItem onSelect={() => void changeDocument("discard_draft")}>{tr("documents-discard")}</DropdownMenuItem>}
-                {actions.archive && canArchive && <DropdownMenuItem onSelect={() => void changeDocument("archive")}><Archive />{tr("legal-archive-store")}</DropdownMenuItem>}
+                {actions.archive && !doc?.invoice_xml && canArchive && <DropdownMenuItem onSelect={() => void changeDocument("archive")}><Archive />{tr("legal-archive-store")}</DropdownMenuItem>}
                 {doc && <DropdownMenuSeparator />}
                 {listActions}
               </DropdownMenuContent>

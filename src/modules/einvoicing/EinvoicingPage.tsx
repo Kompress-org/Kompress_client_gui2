@@ -5,7 +5,7 @@ import { documentsApi } from "@/documents/api";
 import { presetBlueprint, presetRenderer } from "./presets";
 import { workspaceApi } from "@/workspace/api";
 import { useAuth } from "@/auth/store";
-import { canManage, permitsTable, STRUCT_VALIDATION } from "@/auth/authz";
+import { canManage, STRUCT_VALIDATION } from "@/auth/authz";
 import { currentGeneration, isCurrentGeneration } from "@/connection_management/context";
 import { useConnection } from "@/connection_management/store";
 import { useWorkspace } from "@/workspace/store";
@@ -26,7 +26,8 @@ import { deliveryTarget } from "./sending";
 import { DeliveryRecovery } from "./DeliveryRecovery";
 import { ChannelSettings } from "./postman/ChannelSettings";
 import { DeliveryTrackingPanel } from "./postman/DeliveryTracking";
-import { isPostman } from "./postman/model";
+import { deliveryOpen, isPostman } from "./postman/model";
+import { useDeliveryRefresh } from "./useDeliveryRefresh";
 
 const selectStyle = "h-9 rounded-md border border-input bg-background px-2 max-sm:w-full max-sm:min-w-0";
 
@@ -51,17 +52,15 @@ function EinvoicingScope({ profile, target }: { profile: string; target: { chann
   useTranslation();
   const modules = useModuleConfiguration(moduleScope(profile)); const blocked = moduleUnavailable(modules, "einvoicing");
   const permissions = useAuth(state => state.permissions);
-  const archiveEnabled = !!modules.configuration?.effective_modules.includes("legal_archive")
-    && permitsTable(permissions, profile, "legal_archive", "insert");
   const [presets, setPresets] = useState<Preset[]>([]); const [formats, setFormats] = useState<Format[]>([]);
   const [mappings, setMappings] = useState<XmlMappingSummary[]>([]); const [channels, setChannels] = useState<Channel[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [tracked, setTracked] = useState(target.delivery);
   const [channel, setChannel] = useState(target.channel);
+  const deliveryRead = useRef(0);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const updateTracking = useCallback((next: Delivery) => setDeliveries(items => items.map(item =>
-    item.id === next.id && item.channel === next.channel ? { ...item, tracking: next.tracking, status: next.status, can_reconcile: next.can_reconcile,
-      reconciliation: next.reconciliation } : item)), []);
+    item.id === next.id && item.channel === next.channel ? next : item)), []);
   const [error, setError] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -80,14 +79,20 @@ function EinvoicingScope({ profile, target }: { profile: string; target: { chann
     return channels.find(item => item.name === preferredChannel);
   }
   useEffect(() => { if (profile && !blocked) void run(load); }, [profile, blocked, modules.revision]);
+  const reloadDeliveries = useCallback(async () => {
+    const read = ++deliveryRead.current;
+    const items = await einvoicingApi.einvoicingDeliveries(profile, channel);
+    if (read === deliveryRead.current) setDeliveries(items);
+  }, [profile, channel]);
   useEffect(() => {
     let current = true;
     setDeliveries([]);
-    if (profile && !blocked && channel) void einvoicingApi.einvoicingDeliveries(profile, channel)
-      .then(value => { if (current) setDeliveries(value); })
+    if (profile && !blocked && channel) void reloadDeliveries()
       .catch(cause => { if (current) setError(translateError(cause)); });
-    return () => { current = false; };
-  }, [profile, blocked, channel]);
+    return () => { current = false; deliveryRead.current++; };
+  }, [profile, blocked, channel, reloadDeliveries]);
+  const refresh = useCallback(() => { void reloadDeliveries().catch(() => {}); }, [reloadDeliveries]);
+  useDeliveryRefresh(!blocked && !busy && deliveries.some(deliveryOpen), refresh);
   const showTarget = useCallback((row: HTMLDivElement | null) => row?.scrollIntoView({ block: "center" }), []);
   const selected = channels.find(item => item.name === channel);
   const receives = !!selected && isPostman(selected.protocol);
@@ -108,9 +113,6 @@ function EinvoicingScope({ profile, target }: { profile: string; target: { chann
     await workspaceApi.importProfileBlueprint({ target_profile_name: profile, blueprint_json, expected_plan_sha256: plan.plan_sha256 });
     invalidateModuleConfiguration();
     await load(); setMessage(tr("einvoicing-preset-applied", { name: preset.name }));
-  }
-  async function reloadDeliveries() {
-    setDeliveries(await einvoicingApi.einvoicingDeliveries(profile, channel));
   }
   return <PageLayout>
     <PageHeaderRow>
@@ -172,7 +174,7 @@ function EinvoicingScope({ profile, target }: { profile: string; target: { chann
             channel={selected} delivery={delivery} busy={busy} open={tracked === delivery.id}
             toggle={() => setTracked(tracked === delivery.id ? undefined : delivery.id)}
             onSync={updateTracking} />}
-          <DeliveryRecovery profile={profile} delivery={delivery} archiveEnabled={archiveEnabled} busy={busy} disabled={selected?.disabled !== false}
+          <DeliveryRecovery profile={profile} delivery={delivery} busy={busy} disabled={selected?.disabled !== false}
             run={work => run(async () => {
               // A refused decision may still have stored a newer provider report.
               try { await work(); } catch (cause) { await reloadDeliveries().catch(() => {}); throw cause; }

@@ -2,8 +2,9 @@ import { Link } from "react-router-dom";
 import { CircleCheck, ExternalLink, TriangleAlert } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import type { SendingLookup } from "@/documents/lib/invoiceSending";
+import type { Delivery } from "@/modules/einvoicing/api";
 import { ProviderEnvironment } from "@/modules/einvoicing/postman/model";
-import { deliveryPath, sendingViews, type SendingView } from "@/modules/einvoicing/sending";
+import { deliveryPath, sendingView, type SendingView } from "@/modules/einvoicing/sending";
 import { formatTemporal } from "@/shared/temporal/temporal";
 import { cn } from "@/shared/utils/utils";
 
@@ -13,15 +14,16 @@ const tones = {
   error: "text-destructive-text",
 };
 
-export function InvoiceSendingStatus({ sending, expanded, explained = expanded }: {
+export function InvoiceSendingStatus({ sending, detail, expanded, explained = expanded }: {
   sending: NonNullable<SendingLookup>;
   expanded?: boolean;
+  detail?: Delivery;
   /** Say what to do next, not only on hover. */
   explained?: boolean;
 }) {
   if (sending === "loading") return <p className="mt-1 text-xs text-muted-foreground">{tr("gui-loading")}</p>;
   const view: SendingView | undefined = sending === "unavailable"
-    ? { label: "documents-xml-status-unavailable", tone: "warning" } : sendingViews[sending.state];
+    ? { label: "documents-xml-status-unavailable", tone: "warning" } : sendingView(sending, detail);
   if (!view) return null;
   const sandbox = sending !== "unavailable" && sending.environment === ProviderEnvironment.Sandbox;
   const tone = sandbox && view.tone === "success" ? "warning" : view.tone;

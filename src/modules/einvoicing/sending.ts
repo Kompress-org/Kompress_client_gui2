@@ -1,5 +1,5 @@
-import type { InvoiceTarget } from "./api";
-import type { ProviderEnvironment } from "./postman/model";
+import type { Delivery, InvoiceTarget } from "./api";
+import { archivePending, Protocol, TransferStatus, type ProviderEnvironment } from "./postman/model.ts";
 
 /** As `InvoiceSendingState` of einvoicing.proto. The server decides the state. */
 export const SendingState = {
@@ -30,9 +30,9 @@ export type SendingView = {
 
 export const sendingViews: Record<SendingState, SendingView> = {
   [SendingState.NotSent]: { label: "documents-xml-issued-unsent", tone: "warning" },
-  [SendingState.Sending]: { label: "postman-sending", help: "documents-xml-verify", tone: "warning", opensDelivery: true },
+  [SendingState.Sending]: { label: "einvoicing-pending", tone: "warning", opensDelivery: true },
   [SendingState.Unconfirmed]: { label: "einvoicing-unconfirmed", help: "documents-xml-verify", tone: "warning", opensDelivery: true },
-  [SendingState.Sent]: { label: "documents-xml-sent", tone: "success" },
+  [SendingState.Sent]: { label: "documents-xml-sent", tone: "success", opensDelivery: true },
   [SendingState.IssuedWithoutTransfer]: { label: "postman-issued", tone: "warning" },
   [SendingState.Rejected]: { label: "einvoicing-rejected", tone: "error" },
   [SendingState.Failed]: { label: "einvoicing-failed", tone: "error" },
@@ -42,6 +42,19 @@ export const sendingViews: Record<SendingState, SendingView> = {
     label: "documents-xml-earlier-open", help: "documents-xml-earlier-unconfirmed", tone: "warning", opensDelivery: true,
   },
 };
+
+export function sendingView(sending: InvoiceSending, delivery?: Delivery): SendingView {
+  const view = sendingViews[sending.state];
+  if (!delivery || sending.delivery_id !== delivery.id || sending.delivery_channel !== delivery.channel
+    || sending.state !== SendingState.Sent) return view;
+  if (delivery.protocol === Protocol.Ipostar && delivery.tracking?.transfer !== TransferStatus.Sent) {
+    return sendingViews[SendingState.Sending];
+  }
+  const label = delivery.protocol === Protocol.Ipostar ? "documents-xml-delivered" : view.label;
+  if (delivery.archive_id) return { ...view, label, help: "documents-xml-done" };
+  if (archivePending(delivery)) return { ...view, label, tone: "warning", help: "delivery-archive-pending" };
+  return { ...view, label };
+}
 
 /** Said before another version is issued. It never prevents issuing. */
 export function newVersionWarning(state: SendingState | 0) {

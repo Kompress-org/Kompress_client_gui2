@@ -431,7 +431,7 @@ pub fn run() {
             commands::einvoicing::einvoicing_list_invoices_needing_action,
             commands::einvoicing::postman::einvoicing_sync_delivery,
             commands::einvoicing::postman::einvoicing_get_delivery_evidence,
-            commands::einvoicing::einvoicing_archive_delivery,
+            commands::einvoicing::einvoicing_create_credit_note,
             commands::einvoicing::einvoicing_reconcile_delivery,
             commands::einvoicing::einvoicing_list_presets,
             commands::einvoicing::einvoicing_test_channel,

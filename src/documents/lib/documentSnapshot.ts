@@ -22,7 +22,7 @@ export type DocumentSnapshot = {
   document_version: number;
   draft_version: number;
   archive_entry_id?: string | null;
-  invoice_xml?: { channel: string; xml_sha256: string } | null;
+  invoice_xml?: { channel: string; xml_sha256: string; mapping_name: string; mapping_sha256: string } | null;
   history: DocumentEdition[];
   data_json: string;
   finalized_at?: string;

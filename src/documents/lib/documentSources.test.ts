@@ -27,6 +27,19 @@ test("sources follow the chosen issue even after archiving, another issue and a 
   assert.equal(issueSources({ ...issue, version_number: 3, state: DocumentState.Draft }), null);
 });
 
+test("an invoice opens the saved linked job and each of its lines at their issued versions", () => {
+  const job = { ...root, table_name: "Zákazka", record_id: "11", row_version: "3" };
+  const first = { ...root, table_name: "Tovar", record_id: "22", row_version: "4" };
+  const second = { ...first, record_id: "23", row_version: "6" };
+  const source_records = [root, job, first, second];
+  const saved = issueSources({ ...issue, source_records });
+  assert.deepEqual(saved?.groups.flatMap(group => group.rows.map(row => sourceRecordTarget(row, source_records))), [
+    { profile: "books", table: "Zákazka", id: "11", version: "3" },
+    { profile: "books", table: "Tovar", id: "22", version: "4" },
+    { profile: "books", table: "Tovar", id: "23", version: "6" },
+  ]);
+});
+
 test("the template must match both the captured revision ID and the issue’s release number", () => {
   const template = { id: issue.template_version_id, template_name: "invoice", format: "text" as const, source_code: "{{number}}", version: 2 };
   const version = issueSources(issue)?.templateVersion;

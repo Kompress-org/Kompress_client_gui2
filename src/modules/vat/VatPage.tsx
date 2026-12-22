@@ -18,7 +18,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import {
-  candidates, documentRequest, lineFields, lineTables, problems, selectAmount, selectChild, selectHeader, summaryFields, totals,
+  candidates, documentRequest, lineFields, lineTables, problems, selectAmount, selectChild, selectHeader, summaryFields, totals, vatCategoryCodes,
   type DocumentVat, type Draft, type EnableResult, type Field, type Setup, type Table,
 } from "./configuration";
 
@@ -37,13 +37,11 @@ function Choice({ label, value, options, empty, change }: {
   </div>;
 }
 
-const codes = ["S", "AE", "O", "E", "Z", "K", "G"];
-
 function CategoryCodes() {
   return <div className="space-y-1 text-sm">
     <div className="font-medium">{tr("vat-codes")}</div>
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-muted-foreground">
-      {codes.map(code => <div key={code} className="contents">
+      {vatCategoryCodes.map(code => <div key={code} className="contents">
         <dt className="font-mono">{code}</dt><dd className="min-w-0">{tr(`vat-code-${code.toLowerCase()}`)}</dd>
       </div>)}
     </dl>

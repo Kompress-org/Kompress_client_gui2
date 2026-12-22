@@ -86,9 +86,9 @@ export const einvoicingApi = {
   einvoicingDeleteChannel: (profile_name: string, name: string) => invoke<void>("einvoicing_delete_channel", { payload: { profile_name, name } }),
   checkRevision: (target: InvoiceTarget) => invoke<Check>("einvoicing_check", { payload: target }),
   sendRevision: (target: InvoiceTarget) => invoke<Sent>("einvoicing_send", { payload: target })
-      .finally(() => deliveryChanged(target.profile_name, target.channel)),
-  einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
-    invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
+    .finally(() => deliveryChanged(target.profile_name, target.channel)),
+  einvoicingDeliveries: (profileName: string, channel: string, recordId?: string) =>
+    invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { profileName, channel, recordId }).then(r => r.deliveries),
   invoiceSendings: (profileName: string, documentRevisions: InvoiceRevision[]) =>
     invoke<{ sendings: InvoiceSending[] }>("einvoicing_list_invoice_sendings", { profileName, documentRevisions }).then(r => r.sendings),
   /** `pageSize` 0 uses the server's default. */
@@ -101,8 +101,8 @@ export const einvoicingApi = {
     }),
   deliveryEvidence: (profileName: string, deliveryId: string) =>
     invoke<DeliveryEvidence>("einvoicing_get_delivery_evidence", { profileName, deliveryId }),
-  archiveDelivery: (profileName: string, deliveryId: string) =>
-    invoke<{ archive_id: string; already_archived: boolean }>("einvoicing_archive_delivery", { profileName, deliveryId }),
+  createCreditNote: (documentRevision: InvoiceRevision) =>
+    invoke<{ table_name: string; record_id: string }>("einvoicing_create_credit_note", { documentRevision }),
   reconcileDelivery: (profile_name: string, delivery: Delivery, resolution: DeliveryResolution, evidence: string, provider_document_id: string) =>
     invoke<Delivery>("einvoicing_reconcile_delivery", { payload: {
       profile_name, delivery_id: delivery.id, document_sha256: delivery.document_sha256,

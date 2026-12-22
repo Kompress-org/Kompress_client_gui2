@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { DeliveryStatus } from "../delivery.ts";
 import {
-  awaitsUpdate, canReuseSecrets, canSync, channelForSave, credentialFields, discovering, emptyChannel,
+  archivePending, awaitsUpdate, canReuseSecrets, canSync, channelForSave, credentialFields, discovering, emptyChannel,
   ipostarEndpoint, isPostman, knownProvider, MlsStatus, Protocol, ProviderCapability, ProviderEnvironment,
-  selectProvider, TransferStatus, type DeliveryTracking, type Provider,
+  selectProvider, transferConfirmed, TransferStatus, type DeliveryTracking, type Provider,
 } from "./model.ts";
 
 const native: Provider = {
@@ -90,6 +90,24 @@ test("postman status refresh is bound to the active channel and an accepted nati
     reconciliation: { ...decided, previous_status: DeliveryStatus.Accepted } };
   assert.ok(canSync(channel, released));
   assert.ok(!canSync(channel, { ...released, reconciliation: { ...decided, previous_status: DeliveryStatus.Unconfirmed } }));
+});
+
+test("only a confirmed transfer can be waiting for automatic archiving", () => {
+  const accepted = { status: DeliveryStatus.Accepted, archive_requested: true, archive_id: null,
+    protocol: Protocol.SapiSk, tracking: null };
+  assert.ok(archivePending(accepted));
+  assert.ok(!archivePending({ ...accepted, archive_id: "9223372036854775807" }));
+  assert.ok(!archivePending({ ...accepted, archive_requested: false }));
+  for (const status of [DeliveryStatus.Pending, DeliveryStatus.Rejected, DeliveryStatus.Unconfirmed, DeliveryStatus.Failed]) {
+    assert.ok(!archivePending({ ...accepted, status }));
+  }
+  const native = { ...accepted, protocol: Protocol.Ipostar };
+  assert.ok(!archivePending(native));
+  for (const transfer of Object.values(TransferStatus)) {
+    const delivery = { ...native, tracking: { transfer } as DeliveryTracking };
+    assert.equal(transferConfirmed(delivery), transfer === TransferStatus.Sent);
+    assert.equal(archivePending(delivery), transfer === TransferStatus.Sent);
+  }
 });
 
 test("postman transfer completion does not imply an MLS response or recorded evidence", () => {
