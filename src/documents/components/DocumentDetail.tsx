@@ -262,7 +262,11 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
     setError("");
     try {
       const row = await einvoicingApi.createCreditNote(decided.document_revision);
-      if (active.current) openCurrentSource({ ...row, profile_name: profile });
+      if (!active.current) return;
+      if (row.not_copied.length) {
+        toast.warning(tr("documents-credit-fill", { columns: row.not_copied.join(", ") }));
+      }
+      openCurrentSource({ ...row, profile_name: profile });
     } catch (cause) {
       if (active.current) setError(translateError(cause));
     } finally {

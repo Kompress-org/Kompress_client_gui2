@@ -103,7 +103,7 @@ export const einvoicingApi = {
   deliveryEvidence: (profileName: string, deliveryId: string) =>
     invoke<DeliveryEvidence>("einvoicing_get_delivery_evidence", { profileName, deliveryId }),
   createCreditNote: (documentRevision: InvoiceRevision) =>
-    invoke<{ table_name: string; record_id: string }>("einvoicing_create_credit_note", { documentRevision }),
+    invoke<{ table_name: string; record_id: string; not_copied: string[] }>("einvoicing_create_credit_note", { documentRevision }),
   reconcileDelivery: (profile_name: string, delivery: Delivery, resolution: DeliveryResolution, evidence: string, provider_document_id: string) =>
     invoke<Delivery>("einvoicing_reconcile_delivery", { payload: {
       profile_name, delivery_id: delivery.id, document_sha256: delivery.document_sha256,

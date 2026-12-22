@@ -5495,6 +5495,7 @@ invoice-use-layout = Použít pro nové dokumenty
 invoice-template-updated = Šablona je uložena. Chcete-li ji použít ve stávajícím dokumentu, otevřete jej.
 invoice-template-fields-unbound = Tato pole nemají přiřazení: { $fields }. Odeberte je ze šablony nebo použijte samostatnou šablonu.
 invoice-update-description = Nové dokumenty v tomto profilu použijí toto rozvržení. Stávající dokumenty se změní až po použití aktualizace. Šablona dostane číslo verze při prvním vystavení dokumentu. Pole odebraná ze šablony zůstanou v údajích dokumentu i v XML faktury.
+documents-credit-fill = Vyplňte chybějící pole dobropisu ({ $columns }).
 documents-review-again = Dokument nebyl vystaven. Před vystavením zkontrolujte aktuální údaje.
 documents-open-draft = Otevřít koncept
 documents-pending-draft = K dispozici je koncept
