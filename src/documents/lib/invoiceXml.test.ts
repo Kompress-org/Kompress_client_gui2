@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { invoiceAvailability, invoiceDeliveryDetails, invoiceTarget, issueReviewedInvoice } from "./invoiceXml.ts";
-import { standaloneReviewToken } from "../../modules/einvoicing/correction.ts";
+import { correctionFieldLabel, standaloneReviewToken } from "../../modules/einvoicing/correction.ts";
 import { OfficialLayer } from "../../modules/einvoicing/local_validation/report.ts";
 import { Severity } from "../../modules/einvoicing/validation.ts";
 
@@ -10,6 +10,13 @@ const check = { xml: "<Invoice/>", issues: [], due_date: "", can_send: true, alr
   official_validation: null, issued_official_validation: null, requires_provider_validation: true, provider_findings_omitted: 0,
   correction: null };
 const preview = { target, check };
+
+test("payment provider identifiers are labelled separately from account IDs", () => {
+  const path = "Invoice/cac:PaymentMeans/cac:PayeeFinancialAccount/cac:FinancialInstitutionBranch/cbc:ID";
+  assert.equal(correctionFieldLabel(path.replace("cac:FinancialInstitutionBranch/", "")), null);
+  assert.equal(correctionFieldLabel(path), "einvoicing-correction-provider-id");
+  assert.equal(correctionFieldLabel(path.replace("PaymentMeans", "PaymentMeans[2]")), "einvoicing-correction-provider-id");
+});
 
 test("provider validation hint follows the checked channel for sendable drafts and issued XML", () => {
   for (const issued of [false, true]) {

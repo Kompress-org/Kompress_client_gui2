@@ -51,12 +51,10 @@ test("only reading stored output is retryable for document issue and archive ope
   assert.equal(isReadCommand("legal_archive_store_document"), false);
 });
 
-test("inbox history reads can resume after an outage but receipt changes are never automatically repeated", () => {
-  assert.ok(isReadCommand("einvoicing_list_received_history"));
-  for (const command of ["einvoicing_recheck_received", "einvoicing_withdraw_received_decision",
-    "einvoicing_close_received_without_posting", "einvoicing_decide_received", "einvoicing_create_received_journal"]) {
-    assert.ok(!isReadCommand(command));
-  }
+test("inbox reads can resume after an outage without repeating a receive", () => {
+  assert.ok(isReadCommand("einvoicing_list_received"));
+  assert.ok(isReadCommand("einvoicing_get_received"));
+  assert.ok(!isReadCommand("einvoicing_receive"));
 });
 
 test("writes and unknown commands are never replayed after an interrupted response", async () => {

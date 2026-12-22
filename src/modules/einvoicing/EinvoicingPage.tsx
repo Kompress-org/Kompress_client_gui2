@@ -221,7 +221,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
         </div>)}
       </section>}
 
-      {selected && receives && <ReceivedInbox key={channel} profile={profile} channel={channel} disabled={selected.disabled} />}
+      {selected && receives && <ReceivedInbox key={channel} profile={profile} channel={channel} disabled={selected.disabled} archiveEnabled={archiveEnabled} />}
     </div>}
   </PageLayout>;
 }
