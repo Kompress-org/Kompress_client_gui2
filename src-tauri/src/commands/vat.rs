@@ -26,6 +26,29 @@ pub async fn vat_setup(
 }
 
 #[tauri::command]
+pub async fn vat_breakdown(
+    state: State<'_, AppState>,
+    profile_name: String,
+    header: String,
+    record_id: String,
+) -> Result<api::Breakdown, String> {
+    let client = client(&state)?;
+    let payload = api::BreakdownRequest {
+        profile_name,
+        header,
+        record_id: super::documents::positive_id(&record_id)?,
+    };
+    let request =
+        kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+            .map_err(command_error)?;
+    Ok(VatClient::new(client.channel.clone())
+        .get_vat_breakdown(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
 pub async fn enable_vat(
     state: State<'_, AppState>,
     payload: api::EnableRequest,

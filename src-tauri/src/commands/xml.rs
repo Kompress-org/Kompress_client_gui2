@@ -81,21 +81,6 @@ pub async fn xml_delete_mapping(
 }
 
 #[tauri::command]
-pub async fn xml_export(
-    state: State<'_, AppState>,
-    payload: api::ExportXmlRequest,
-) -> Result<api::ExportXmlResponse, String> {
-    let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
-        .map_err(command_error)?;
-    Ok(service
-        .export_xml(request)
-        .await
-        .map_err(command_error)?
-        .into_inner())
-}
-
-#[tauri::command]
 pub async fn xml_import(
     state: State<'_, AppState>,
     payload: api::ImportXmlRequest,

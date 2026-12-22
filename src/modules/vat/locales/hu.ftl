@@ -51,3 +51,5 @@ vat-uncalculable = Bizonylatok száma, amelyek a javításukig összegek nélkü
 vat-locked = Zárolt bizonylatok száma, amelyek értékei nem változnak: { $count }
 vat-disable-title = Kikapcsolja az áfát ennél a táblánál: { $table }?
 vat-disable-description = Az összegek és az összesítés sorai megőrzik értékeiket, de a szerver már nem frissíti őket, és bárki módosíthatja őket, aki szerkesztheti a rekordokat.
+vat-exact = Pontos áfa
+vat-rounded = Kerekített áfa

@@ -5,22 +5,27 @@ import { hasFindings, permitsXml } from "../../modules/einvoicing/validation.ts"
 export type InvoiceXmlReview = { channel: string; review_sha256: string };
 export type InvoicePreview = { target: InvoiceTarget; check: Check };
 
+export function invoiceRoot(dataJson: string) {
+  let code: unknown;
+  try { code = JSON.parse(dataJson)?.type; } catch { return; }
+  return code === "381" ? "CreditNote" : code === "380" || code === "384" ? "Invoice" : undefined;
+}
+
 // Only suggest a route when the document and its mapping identify one channel.
 // The server still validates the selected mapping and the resulting XML.
-export function invoiceChannel(dataJson: string, table: string, channels: readonly Pick<Channel, "name" | "mapping">[],
+export function invoiceChannel(dataJson: string, table: string, channels: readonly Pick<Channel, "name" | "mapping" | "credit_note_mapping">[],
   mappings: readonly XmlMappingSummary[]) {
-  let code: unknown;
-  try { code = JSON.parse(dataJson)?.type; } catch { return ""; }
-  const root = code === "381" ? "CreditNote" : code === "380" || code === "384" ? "Invoice" : undefined;
+  const root = invoiceRoot(dataJson);
   if (!root || !table) return "";
   const matches = channels.filter(channel => mappings.some(mapping =>
-    mapping.name === channel.mapping && mapping.table_name === table && mapping.root_element === root));
+    mapping.name === (root === "CreditNote" ? channel.credit_note_mapping : channel.mapping)
+      && mapping.table_name === table && mapping.root_element === root));
   return matches.length === 1 ? matches[0].name : "";
 }
 
 export function invoiceTarget(profile: string, documentId: string, revision: number, channel: string): InvoiceTarget {
   return {
-    profile_name: profile, channel, record_id: 0,
+    profile_name: profile, channel,
     document_revision: { profile_name: profile, document_id: documentId, expected_version_number: revision },
   };
 }
@@ -50,7 +55,6 @@ export function invoiceAvailability(check: Check | null, issued: boolean, maySen
 }
 
 export function invoiceDeliveryDetails(check: Check | null, error: string | null) {
-  // A later Check only runs locally and cannot reproduce the provider's findings.
   const findings = check && hasFindings(check)
     ? { issues: check.issues, provider_findings_omitted: check.provider_findings_omitted } : null;
   return findings ? { error, findings } : null;

@@ -51,3 +51,5 @@ vat-uncalculable = Počet dokladů, které budou bez součtů, dokud je neoprav�
 vat-locked = Počet uzamčených dokladů, jejichž hodnoty se nezmění: { $count }
 vat-disable-title = Vypnout DPH pro tabulku { $table }?
 vat-disable-description = Součty a řádky souhrnu si ponechají hodnoty, ale server je přestane aktualizovat a bude je moci změnit každý, kdo smí upravovat záznamy.
+vat-exact = Přesná DPH
+vat-rounded = Zaokrouhlená DPH

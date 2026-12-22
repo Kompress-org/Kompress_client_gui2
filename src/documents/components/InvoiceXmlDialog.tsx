@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FileDown, Send } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
@@ -6,16 +6,17 @@ import { toast } from "sonner";
 import { currentGeneration, isCurrentGeneration } from "@/connection_management/context";
 import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { documentsApi } from "@/documents/api";
-import { documentTitle, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
+import { documentTitle, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
-import { currentInvoiceCheck, invoiceAvailability, invoiceChannel, invoiceDeliveryDetails, invoiceTarget, issueReviewedInvoice, type InvoicePreview } from "@/documents/lib/invoiceXml";
+import { currentInvoiceCheck, invoiceAvailability, invoiceChannel, invoiceDeliveryDetails, invoiceRoot, invoiceTarget, issueReviewedInvoice, type InvoicePreview } from "@/documents/lib/invoiceXml";
 import { translate as tr, translateError } from "@/i18n";
 import { DeliveryStatus, Protocol, einvoicingApi, type Channel, type Check, type Sent } from "@/modules/einvoicing/api";
 import { CorrectionReview } from "@/modules/einvoicing/CorrectionReview";
 import { CheckFindings } from "@/modules/einvoicing/CheckFindings";
 import { OfficialReport } from "@/modules/einvoicing/local_validation/OfficialReport";
 import { submissionSummary, withSendLock } from "@/modules/einvoicing/manualSend";
-import { archivePending } from "@/modules/einvoicing/delivery";
+import { ProviderCheck } from "@/modules/einvoicing/validation";
+import { useDraftVat, VatBreakdown } from "@/modules/vat/VatBreakdown";
 import { newVersionWarning, SendingState } from "@/modules/einvoicing/sending";
 import { submissionMessage } from "@/modules/einvoicing/postman/DeliveryTracking";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -27,7 +28,6 @@ function deliveryMessage({ check, delivery, archive_id }: Sent) {
   if (!delivery) return check?.already_sent ? tr("documents-xml-duplicate") : tr("einvoicing-blocked");
   if (delivery.status === DeliveryStatus.Accepted) {
     toast.success(submissionMessage(delivery, archive_id));
-    if (archivePending(delivery)) toast.warning(tr("delivery-archive-pending"), { duration: Infinity });
     return null;
   }
   if (delivery.status === DeliveryStatus.Pending) return tr("einvoicing-pending");
@@ -35,14 +35,14 @@ function deliveryMessage({ check, delivery, archive_id }: Sent) {
     { status: String(delivery.http_status), response: delivery.response });
 }
 
-export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, resend, canArchive, setBusy, onClose, onChanged }: {
+export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, output, onOpen, setBusy, onClose, onChanged }: {
   profile: string;
   document: DocumentSnapshot;
   busy: boolean;
   sending: boolean;
   canSend: boolean;
-  resend: boolean;
-  canArchive: boolean;
+  output: ReactNode;
+  onOpen: (source: DocumentSource) => void;
   setBusy: (busy: boolean) => void;
   onClose: () => void;
   onChanged: (view?: "draft") => void;
@@ -52,7 +52,7 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, re
   const [channel, setChannel] = useState(issued?.channel ?? "");
   const [preview, setPreview] = useState<InvoicePreview | null>(null);
   const [confirmed, setConfirmed] = useState<Check>();
-  const [archive, setArchive] = useState(false);
+  const vat = useDraftVat(profile, issued ? undefined : document.source_records[0]);
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [sendResult, setSendResult] = useState<ReturnType<typeof invoiceDeliveryDetails>>(null);
@@ -67,11 +67,13 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, re
   const availability = invoiceAvailability(check, !!issued, sending && canSend && !submitted && selected?.disabled === false, confirmed);
   const summary = useMemo(() => {
     if (!sending || !check?.xml || !selected) return;
-    if (check.requires_provider_validation) return submissionSummary(check.xml);
-    if (selected.protocol === Protocol.HttpPost && selected.endpoint) return submissionSummary(check.xml, selected.endpoint);
+    if (selected.protocol === Protocol.HttpPost) return selected.endpoint ? submissionSummary(check.xml, selected.endpoint) : undefined;
+    return submissionSummary(check.xml);
   }, [sending, check, selected]);
   const earlier = !issued && check ? newVersionWarning(check.sending_state) : null;
-  const sendLabel = tr(resend ? "einvoicing-resend" : "einvoicing-send");
+  const credit = invoiceRoot(document.data_json) === "CreditNote";
+  const canIssue = availability.canIssue && !vat.loading && !vat.error;
+  const findings = { sources: document.source_records, onOpen, disabled: busy };
 
   useEffect(() => {
     active.current = true;
@@ -82,8 +84,9 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, re
     // An issued document retains its XML even when its channel has been retired.
     if (issued && !sending) return;
     let cancelled = false;
-    void einvoicingApi.einvoicingChannels(profile).then(async (options) => {
+    void einvoicingApi.einvoicingChannels(profile).then(async (channels) => {
       if (cancelled) return;
+      const options = credit && !issued ? channels.filter(item => item.credit_note_mapping && item.credit_note_format) : channels;
       setChannels(options);
       if (!issued && options.length === 1) setChannel(options[0].name);
       if (!issued && options.length > 1) {
@@ -93,7 +96,7 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, re
       }
     }).catch((cause) => { if (!cancelled) setError(translateError(cause)); });
     return () => { cancelled = true; };
-  }, [profile, issued, sending, document.data_json, document.source_records]);
+  }, [profile, issued, sending, credit, document.data_json, document.source_records]);
 
   useEffect(() => {
     if (!target.channel) return;
@@ -125,7 +128,7 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, re
     setSubmitted(true);
     setError("");
     try {
-      const result = await einvoicingApi.sendRevision(target, canArchive && archive);
+      const result = await einvoicingApi.sendRevision(target);
       if (!active.current) return;
       const message = deliveryMessage(result);
       const details = invoiceDeliveryDetails(result.check, message);
@@ -142,7 +145,7 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, re
   }
 
   async function issue() {
-    if (issued || busy || !availability.canIssue || !active.current) return;
+    if (issued || busy || !canIssue || !active.current) return;
     if (!isCurrentGeneration(generation)) {
       setError(tr("documents-review-again"));
       return;
@@ -182,7 +185,7 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, re
         </DialogHeader>
         {sendResult.error !== null ? <ErrorAlert>{sendResult.error}</ErrorAlert> : <FeedbackAlert tone="success">{submittedMessage}</FeedbackAlert>}
         <div className="grid max-h-[50dvh] gap-2 overflow-y-auto" tabIndex={0}>
-          <CheckFindings check={sendResult.findings} />
+          <CheckFindings {...findings} check={sendResult.findings} />
         </div>
         <DialogFooter><Button disabled={busy} onClick={close}>{tr("import-progress-done-close")}</Button></DialogFooter>
       </DialogContent>
@@ -199,7 +202,7 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, re
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
       <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-3xl" aria-describedby={undefined} showCloseButton={!busy}>
         <DialogHeader>
-          <DialogTitle>{tr(sending ? "documents-xml-confirm" : "documents-invoice-xml")} · <bdi>{summary?.number || documentTitle(document)}</bdi> · v{document.document_version}</DialogTitle>
+          <DialogTitle>{tr(sending ? "documents-xml-confirm" : issued ? "documents-invoice-xml" : "documents-xml-review-title")} · <bdi>{summary?.number || documentTitle(document)}</bdi> · v{document.document_version}</DialogTitle>
         </DialogHeader>
         {issued ? <div className="grid gap-1">
           {sending && <p className="break-words text-sm">{tr("analytics-profile")} · <bdi className="font-semibold">{profile}</bdi></p>}
@@ -208,12 +211,19 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, re
           {!sending && <p className="break-all font-mono text-xs text-muted-foreground">SHA-256 {issued.xml_sha256}</p>}
         </div> : <>
           <p className="text-sm text-muted-foreground">{tr("documents-xml-review")}</p>
-          {channels?.length === 0 ? <FeedbackAlert>{tr("documents-xml-no-channel")}</FeedbackAlert> : channels && (
+          <details className="min-w-0 text-sm">
+            <summary className="cursor-pointer">{tr("record-documents-preview")}</summary>
+            <div className="max-h-[42dvh] space-y-2 overflow-auto">{output}</div>
+          </details>
+          {vat.loading && <p role="status">{tr("gui-loading")}</p>}
+          {vat.error && !check?.issues.some(issue => translateError(issue.message) === vat.error) && <ErrorAlert>{vat.error}</ErrorAlert>}
+          {vat.result && <VatBreakdown value={vat.result} />}
+          {channels?.length === 0 ? <FeedbackAlert>{tr(credit ? "documents-xml-no-credit-channel" : "documents-xml-no-channel")}</FeedbackAlert> : channels && (
             <label className="grid gap-1 text-sm">{tr("einvoicing-channel")}
               <select className="h-9 min-w-0 rounded-md border border-input bg-background px-2" value={channel} disabled={busy}
                 onChange={(event) => { setChannel(event.target.value); setPreview(null); setConfirmed(undefined); setError(""); }}>
                 <option value="" disabled>{tr("documents-xml-choose")}</option>
-                {channels.map((item) => <option key={item.name} value={item.name}>{item.name} · {item.mapping}{item.disabled && " · " + tr("postman-disabled")}</option>)}
+                {channels.map((item) => <option key={item.name} value={item.name}>{item.name} · {credit ? item.credit_note_mapping : item.mapping}{item.disabled && " · " + tr("postman-disabled")}</option>)}
               </select>
             </label>
           )}
@@ -223,39 +233,37 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, re
         {check && <>
           {check.due_date && !check.already_sent && (!issued || canSend) && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {sending && channels && !summary?.recipient && <ErrorAlert>{tr("documents-xml-missing-recipient")}</ErrorAlert>}
-          {issued && check.already_sent && <FeedbackAlert tone="warning">
+          {sending && check.already_sent && <FeedbackAlert tone="warning">
             {tr(check.sending_state === SendingState.EarlierSent ? "documents-xml-earlier-sent" : "documents-xml-duplicate")}
           </FeedbackAlert>}
           {earlier && <FeedbackAlert tone="warning">{tr(earlier)}</FeedbackAlert>}
+          {check.provider_check === ProviderCheck.Passed && <FeedbackAlert tone="success">{tr("documents-xml-provider-passed")}</FeedbackAlert>}
+          {check.provider_check === ProviderCheck.Failed && <ErrorAlert>{tr("documents-xml-provider-failed")}</ErrorAlert>}
+          {check.provider_check === ProviderCheck.Unavailable && <FeedbackAlert tone="warning">{tr("documents-xml-provider-unavailable")}</FeedbackAlert>}
           {selected?.disabled ? <FeedbackAlert>{tr("postman-disable-help")}</FeedbackAlert>
-            : availability.localOnly && <FeedbackAlert tone="warning">{tr("documents-xml-local-only")}</FeedbackAlert>}
-          <CheckFindings check={check} />
+            : availability.localOnly && check.provider_check !== ProviderCheck.Unavailable && <FeedbackAlert tone="warning">{tr("documents-xml-local-only")}</FeedbackAlert>}
+          <CheckFindings {...findings} check={check} />
           {check.correction && <CorrectionReview correction={check.correction}
             confirmation={availability.canConfirm ? {
               checked: confirmed === check, disabled: busy, onChange: checked => setConfirmed(checked ? check : undefined),
             } : undefined} />}
-          {sending ? <details className="min-w-0 text-sm" open={!!check.official_validation?.issues.length}>
+          {sending || !issued ? <details className="min-w-0 text-sm">
             <summary className="cursor-pointer">{tr("documents-invoice-xml")}</summary>
             <div className="mt-2 grid min-w-0 gap-2">{xml}</div>
           </details> : xml}
-          {sending && resend && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
           {!issued && <p className="text-sm">{tr("documents-xml-lock")}</p>}
           {availability.canSend && <p className="text-sm">{tr("documents-xml-seal")}</p>}
           {availability.showProviderCheck &&
             <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
-          {canArchive && availability.canSend && <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={archive} disabled={busy} onChange={(event) => setArchive(event.target.checked)} />
-            {tr("documents-xml-archive")}
-          </label>}
           <DialogFooter>
             {sending ? <>
               <Button variant="outline" disabled={busy} onClick={onClose}>{tr("common-cancel")}</Button>
               <Button disabled={busy || !summary?.recipient || !availability.canSend} onClick={() => void withSendLock(sendLock, send)}>
-                <Send />{busy ? tr("postman-sending") : sendLabel}
+                <Send />{busy ? tr("postman-sending") : tr("einvoicing-send")}
               </Button>
             </> : issued ? <Button variant="outline" disabled={busy || !check.xml} onClick={() => void download()}>
               <FileDown />{tr("documents-xml-save")}
-            </Button> : <Button disabled={busy || !availability.canIssue} onClick={() => void issue()}>
+            </Button> : <Button disabled={busy || !canIssue} onClick={() => void issue()}>
               {tr("documents-xml-issue")}
             </Button>}
           </DialogFooter>

@@ -89,10 +89,8 @@ pub async fn einvoicing_delete_channel(
 
 // Document IDs cross the webview boundary as decimal strings, including in delivery history.
 fn invoice_request<T: serde::de::DeserializeOwned>(mut payload: serde_json::Value) -> Result<T, String> {
-    if let Some(revision) = payload.get_mut("document_revision").filter(|value| !value.is_null()) {
-        let id = revision.get_mut("document_id").ok_or("Missing document ID")?;
-        *id = positive_id(id.as_str().ok_or("Expected a document ID string")?)?.into();
-    }
+    let id = payload.pointer_mut("/document_revision/document_id").ok_or("Missing document ID")?;
+    *id = positive_id(id.as_str().ok_or("Expected a document ID string")?)?.into();
     serde_json::from_value(payload).map_err(command_error)
 }
 
@@ -606,14 +604,12 @@ mod tests {
     #[test]
     fn invoice_revision_survives_the_webview_round_trip() {
         let wire = serde_json::json!({
-            "profile_name": "A", "channel": "invoices", "record_id": 0,
+            "profile_name": "A", "channel": "invoices",
             "document_revision": {
                 "profile_name": "A", "document_id": i64::MAX.to_string(), "expected_version_number": 12,
             },
-            "resend": false, "archive": false, "correction_review_sha256": "",
         });
         let send = invoice_request::<api::SendDocumentRequest>(wire.clone()).unwrap();
-        assert!(send.correction_review_sha256.is_empty());
         let revision = send.document_revision.unwrap();
         assert_eq!(revision.document_id, i64::MAX);
         assert_eq!(revision.expected_version_number, 12);

@@ -15,12 +15,12 @@ import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor"
 import { DocumentState, documentStatus, documentTitle, readDocument, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
 import { invoiceTemplatesFromResponse } from "@/documents/lib/invoiceTemplates";
 import type { InvoiceSendings } from "@/documents/lib/invoiceSending";
+import { invoiceRoot } from "@/documents/lib/invoiceXml";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { DocumentSources } from "@/documents/components/DocumentSources";
 import { activeDraft, documentActions, documentHistory, openDocumentView, type DocumentView } from "@/documents/lib/recordDocuments";
 import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
-import { SendingState } from "@/modules/einvoicing/sending";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
@@ -122,7 +122,7 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
   const [error, setError] = useState("");
   const [changing, setChanging] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [xmlMode, setXmlMode] = useState<"review" | "send" | "resend">();
+  const [xmlMode, setXmlMode] = useState<"review" | "send">();
   const [layout, setLayout] = useState<TextPdfLayout | null>(null);
   const pdfViewer = useRef<HTMLObjectElement>(null);
   const active = useRef(true);
@@ -142,7 +142,7 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
   const newerDraft = !!doc?.invoice_xml && (activeDraft(doc.history) ?? 0) > doc.version_number;
   const canSend = !!(doc && decided?.can_send && !newerDraft && actions.output && !actions.historical
     && mayEditDocument(doc, auth.permissions, profile));
-  const resend = decided?.state === SendingState.Failed || decided?.state === SendingState.Rejected;
+  const needsReview = canIssueXml && doc && invoiceRoot(doc.data_json);
   const createLabel = tr("documents-finalize");
   const latestTemplate = doc?.history.filter((item) => item.finalized).at(-1)?.template_version;
   const canRevertTemplate = actions.issue && !!latestTemplate && template && latestTemplate !== template.version;
@@ -278,6 +278,11 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
     }
   }
 
+  const draftOutput = <>
+    {preview?.kind === "draft" && preview.pages.map((url) => <img key={url} src={url} className="mx-auto max-w-full border shadow-sm" alt={tr("record-documents-preview")} />)}
+    {preview?.kind === "text" && <pre className="w-max min-w-full rounded-md border bg-background p-4 text-xs">{preview.text}</pre>}
+  </>;
+
   function openCurrentSource(record: DocumentSource) {
     if (!ws.openExactRecord(record.profile_name, record.table_name, record.record_id)) {
       setError(tr("documents-source-record-invalid"));
@@ -301,20 +306,20 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
           </>}
         </div>
         {sending && <InvoiceSendingStatus sending={sending} expanded />}
-        {newerDraft && !actions.historical && (decided?.state === SendingState.NotSent || resend) &&
+        {newerDraft && !actions.historical && decided?.can_send &&
           <FeedbackAlert tone="warning">{tr("documents-xml-newer-draft")}</FeedbackAlert>}
         <div className="flex flex-wrap items-center gap-2">
             {canSend && (
-              <Button size="sm" disabled={changing} onClick={() => setXmlMode(resend ? "resend" : "send")}>
-                <Send />{tr(resend ? "einvoicing-resend" : "documents-xml-send")}
+              <Button size="sm" disabled={changing} onClick={() => setXmlMode("send")}>
+                <Send />{tr("documents-xml-send")}
               </Button>
             )}
-            {canEdit && actions.issue && (
+            {canEdit && actions.issue && !needsReview && (
               <Button size="sm" disabled={changing || !ready} onClick={() => void changeDocument("finalize")}>{createLabel}</Button>
             )}
             {(canIssueXml || (actions.output && doc?.invoice_xml)) && (
-              <Button size="sm" variant="outline" disabled={changing || (!!canIssueXml && !ready)} onClick={() => setXmlMode("review")}>
-                {tr("documents-invoice-xml")}
+              <Button size="sm" variant={needsReview ? "default" : "outline"} disabled={changing || (!!canIssueXml && !ready)} onClick={() => setXmlMode("review")}>
+                {tr(canIssueXml ? "documents-xml-review-title" : "documents-invoice-xml")}
               </Button>
             )}
             {actions.output && <Button size="sm" disabled={changing || !ready} onClick={printDocument}><Printer />{tr("nav-print")}</Button>}
@@ -355,9 +360,7 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
         onSelect={(version) => onSelect(version === activeDraft(doc.history) ? "draft" : version)} />}
       {doc && xmlMode && (doc.invoice_xml || (canIssueXml && ready)) && (
         <InvoiceXmlDialog key={doc.version_number} profile={profile} document={doc} busy={changing} setBusy={setChanging}
-          sending={xmlMode !== "review"} resend={xmlMode === "resend"}
-          canSend={canSend && resend === (xmlMode === "resend")}
-          canArchive={canArchive}
+          sending={xmlMode === "send"} canSend={canSend} output={draftOutput} onOpen={openCurrentSource}
           onClose={() => setXmlMode(undefined)} onChanged={onChanged} />
       )}
       {error && !layout && <ErrorAlert>{error}</ErrorAlert>}
@@ -365,8 +368,7 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
       <div className="relative min-w-0 rounded-b-xl bg-muted" aria-busy={rendering}>
           {(!doc && !error || rendering) && <Skeleton className="h-[50dvh]" />}
           <div className={cn("max-h-[max(22rem,calc(100dvh-20rem))] space-y-3 overflow-auto p-3", !ready && "opacity-50")}>
-            {preview?.kind === "draft" && preview.pages.map((url) => <img key={url} src={url} className="mx-auto max-w-full border shadow-sm" alt={tr("record-documents-preview")} />)}
-            {preview?.kind === "text" && <pre className="w-max min-w-full rounded-md border bg-background p-4 text-xs">{preview.text}</pre>}
+            {draftOutput}
             {preview?.kind === "pdf" && (
               <object ref={pdfViewer} data={preview.url} type="application/pdf" aria-label={tr("record-documents-preview")} className="h-[max(21rem,calc(100dvh-22rem))] w-full">
                 <p className="p-4 text-sm text-muted-foreground">{tr("print-invoice-preview-unavailable")}</p>

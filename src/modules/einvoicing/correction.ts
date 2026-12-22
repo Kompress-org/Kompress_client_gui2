@@ -1,5 +1,4 @@
 import { isCanonicalDate } from "../../shared/temporal/temporalCalendar.ts";
-import type { Check } from "./api.ts";
 
 export type InvoiceCorrection = {
   original_number: string;
@@ -61,11 +60,4 @@ export function paymentComparison(active: InvoiceCorrection, replacement: Invoic
     if (!current.has(row.path)) rows.push({ path: row.path, current: row.before, proposed: row.after, restored: false });
   }
   return rows;
-}
-
-// An empty token is reserved for ordinary records. Rechecking invalidates confirmation even for the same record.
-export function standaloneReviewToken(check: Check, confirmed?: Check): string | null {
-  if (check.correction === null) return check.review_sha256 === "" ? "" : null;
-  return confirmed === check && validCorrection(check.correction) && sha256.test(check.review_sha256)
-    ? check.review_sha256 : null;
 }

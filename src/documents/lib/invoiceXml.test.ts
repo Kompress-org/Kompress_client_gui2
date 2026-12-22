@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { invoiceAvailability, invoiceChannel, invoiceDeliveryDetails, invoiceTarget, issueReviewedInvoice } from "./invoiceXml.ts";
-import { standaloneReviewToken } from "../../modules/einvoicing/correction.ts";
 import { OfficialLayer } from "../../modules/einvoicing/local_validation/report.ts";
-import { Severity } from "../../modules/einvoicing/validation.ts";
+import { ProviderCheck, Severity } from "../../modules/einvoicing/validation.ts";
 
 const target = invoiceTarget("A", "9007199254740993", 7, "Peppol");
 const check = { xml: "<Invoice/>", issues: [], due_date: "", can_send: true, already_sent: false, review_sha256: "ab".repeat(32),
   official_validation: null, issued_official_validation: null, requires_provider_validation: true, provider_findings_omitted: 0,
-  correction: null, sending_state: 1 as const };
+  correction: null, sending_state: 1 as const, provider_check: ProviderCheck.Passed };
 const preview = { target, check };
 
 test("suggest a single matching invoice or credit note channel and leave ambiguous routes to the user", () => {
-  const channels = [{ name: "A", mapping: "sales" }, { name: "B", mapping: "returns" }];
+  const channels = [{ name: "A", mapping: "sales", credit_note_mapping: "returns" }, { name: "B", mapping: "returns", credit_note_mapping: "" }];
   const mappings = [
     { name: "sales", table_name: "invoices", root_element: "Invoice" },
     { name: "returns", table_name: "invoices", root_element: "CreditNote" },
@@ -20,13 +19,24 @@ test("suggest a single matching invoice or credit note channel and leave ambiguo
   const choose = (type: string) => invoiceChannel(JSON.stringify({ type }), "invoices", channels, mappings);
   assert.equal(choose("380"), "A");
   assert.equal(choose("384"), "A");
-  assert.equal(choose("381"), "B");
+  assert.equal(choose("381"), "A");
   assert.equal(choose(""), "");
-  channels.push({ name: "C", mapping: "returns" });
+  channels.push({ name: "C", mapping: "other", credit_note_mapping: "returns" });
   assert.equal(choose("381"), "");
 });
 
-test("provider validation is a sending step only for issued XML", () => {
+test("the provider can block issue even without a detailed finding, an outage allows issue", async () => {
+  const failed = { ...check, provider_check: ProviderCheck.Failed };
+  assert.equal(await issueReviewedInvoice(target, { target, check: failed }, async () => assert.fail()), "stale");
+  assert.equal(invoiceAvailability(failed, true).canSend, false);
+  const offline = { ...check, provider_check: ProviderCheck.Unavailable, can_send: false };
+  assert.equal(await issueReviewedInvoice(target, { target, check: offline }, async () => {}), "issued");
+  assert.equal(invoiceAvailability({ ...offline, issues: [{
+    severity: Severity.Error, table_name: "Orders", column_name: "Price", path: "Amount", message: "Invalid",
+  }] }, false).canIssue, false);
+});
+
+test("sending tells the user about a second provider check only for sendable issues", () => {
   for (const issued of [false, true]) {
     const checked = issued ? { ...check, review_sha256: "" } : check;
     assert.equal(invoiceAvailability(checked, issued).showProviderCheck, issued);
@@ -39,7 +49,7 @@ test("provider validation is a sending step only for issued XML", () => {
 });
 
 test("delivery details keep findings without XML or reports", () => {
-  const warning = { severity: Severity.Warning, path: "SAPI /Invoice", message: "Missing reference" };
+  const warning = { severity: Severity.Warning, table_name: "", column_name: "", path: "SAPI /Invoice", message: "Missing reference" };
   const complete = { issues: [warning], provider_findings_omitted: 0 };
   const limited = { issues: Array(100).fill(warning), provider_findings_omitted: 7 };
   const response = { ...check, issued_official_validation: { version: "3.0.22", issues: [] } };
@@ -64,7 +74,7 @@ test("local XML advice is optional even when the previous and current reports di
   for (const official_validation of [null, fatal, { ...warning, version: "" }, { ...warning, issues: [{ ...issue, rule_id: "" }] }]) {
     assert.ok(invoiceAvailability({ ...issued, issued_official_validation: fatal, official_validation }, true).canSend);
     const response = { check: { ...check, can_send: false,
-      issues: [{ severity: Severity.Error, path: "SAPI SK-04 /Invoice", message: "Missing VAT ID" }] },
+      issues: [{ severity: Severity.Error, table_name: "", column_name: "", path: "SAPI SK-04 /Invoice", message: "Missing VAT ID" }] },
       delivery: null, archive_id: null };
     const result = await issueReviewedInvoice(target, { target, check: { ...check, official_validation } },
       async () => {});
@@ -72,7 +82,7 @@ test("local XML advice is optional even when the previous and current reports di
     assert.equal(invoiceAvailability(response.check, true).canSend, false);
   }
   const mandatoryError = { ...check, official_validation: saved,
-    issues: [{ severity: Severity.Error, path: "/Invoice", message: "Total mismatch" }] };
+    issues: [{ severity: Severity.Error, table_name: "", column_name: "", path: "/Invoice", message: "Total mismatch" }] };
   assert.equal(invoiceAvailability(mandatoryError, false).canIssue, false);
   assert.equal(invoiceAvailability(mandatoryError, true).canSend, false);
 });
@@ -122,7 +132,7 @@ test("issuance only freezes the reviewed XML, even if an earlier edition was sen
     assert.equal(result, "issued");
     assert.equal(issued, 1);
   }
-  assert.equal(target.record_id, 0);
+  assert.deepEqual(Object.keys(target).sort(), ["channel", "document_revision", "profile_name"]);
   assert.deepEqual(target.document_revision, {
     profile_name: "A", document_id: "9007199254740993", expected_version_number: 7,
   });
@@ -135,21 +145,15 @@ test("384 send and issuance require confirmation of the current comparison", asy
   };
   const current = { ...check, correction };
   const reviewed = { target, check: current };
-  assert.equal(standaloneReviewToken({ ...check, review_sha256: "" }), "");
-  assert.equal(standaloneReviewToken(current), null);
-  assert.equal(standaloneReviewToken(current, { ...current }), null);
-  assert.equal(standaloneReviewToken(current, current), check.review_sha256);
   const missing = { ...current, review_sha256: "" };
-  assert.equal(standaloneReviewToken(missing, missing), null);
   const empty = { ...current, correction: { ...correction, changes: [] } };
-  assert.equal(standaloneReviewToken(empty, empty), null);
   assert.equal(invoiceAvailability(empty, false, true, empty).canIssue, false);
-  const blocked = { ...current, issues: [{ severity: Severity.Error, path: "/Invoice", message: "Invalid data" }] };
+  const blocked = { ...current, issues: [{ severity: Severity.Error, table_name: "", column_name: "", path: "/Invoice", message: "Invalid data" }] };
   for (const draft of [empty, missing, blocked, { ...current, xml: "" }]) {
     assert.equal(invoiceAvailability(draft, false).canConfirm, false);
   }
   const local = { ...current, can_send: false,
-    issues: [{ severity: Severity.Warning, path: "Channel", message: "Provider required" }] };
+    issues: [{ severity: Severity.Warning, table_name: "", column_name: "", path: "Channel", message: "Provider required" }] };
   assert.equal(invoiceAvailability(local, false, false).canConfirm, true);
   assert.equal(invoiceAvailability(local, false, false, local).canIssue, true);
   assert.equal(invoiceAvailability(local, true).canConfirm, false);

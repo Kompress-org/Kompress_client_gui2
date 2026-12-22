@@ -51,3 +51,5 @@ vat-uncalculable = Documents that have no totals until they are corrected: { $co
 vat-locked = Locked documents that keep their values: { $count }
 vat-disable-title = Disable VAT for { $table }?
 vat-disable-description = Totals and summary rows keep their values, but the server stops updating them and anyone who can edit the records can change them.
+vat-exact = Exact VAT
+vat-rounded = Rounded VAT

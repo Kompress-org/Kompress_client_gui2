@@ -1,7 +1,7 @@
 import type { InvoiceCorrection } from "./correction";
 import { invoke } from "@/shared/api/transport";
 import type { OfficialValidation } from "./local_validation/report";
-import type { Severity } from "./validation";
+import type { ProviderCheck, Severity } from "./validation";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
 import type { InvoiceRevision, InvoiceSending, SendingState } from "./sending";
 import type { DocumentSnapshot } from "@/documents/lib/documentSnapshot";
@@ -29,11 +29,10 @@ export type XmlImported = { import: XmlImport | null; record: ImportedXmlRecord 
 export type XmlImportPage = { imports: XmlImport[]; next_before_id: number };
 export type Format = { name: string; root_element: string };
 export { Severity } from "./validation";
-export type Issue = { severity: Severity; path: string; message: string };
+export type Issue = { severity: Severity; table_name: string; column_name: string; path: string; message: string };
 export type InvoiceTarget = {
   profile_name: string;
   channel: string;
-  record_id: 0;
   document_revision: { profile_name: string; document_id: string; expected_version_number: number };
 };
 export type Check = {
@@ -41,7 +40,7 @@ export type Check = {
   correction: InvoiceCorrection | null;
   official_validation: OfficialValidation | null; issued_official_validation: OfficialValidation | null;
   requires_provider_validation: boolean; provider_findings_omitted: number;
-  /** For a draft: the state it would have once issued. 0 for a standalone record. */
+  provider_check: ProviderCheck;
   sending_state: SendingState | 0;
 };
 /** `next` is null when no more invoices need action. */
@@ -74,7 +73,6 @@ function deliveryChanged(profile: string, channel: string) {
 
 export const einvoicingApi = {
   xmlMappings: (profile_name: string) => invoke<{ mappings: XmlMappingSummary[] }>("xml_list_mappings", { payload: { profile_name } }).then(r => r.mappings),
-  xmlExport: (profile_name: string, mapping_name: string, record_id: number) => invoke<{ xml: string }>("xml_export", { payload: { profile_name, mapping_name, record_id } }).then(r => r.xml),
   xmlImport: (profile_name: string, mapping_name: string, xml: string) => invoke<XmlImported>("xml_import", { payload: { profile_name, mapping_name, xml } }),
   xmlImports: (profile_name: string, table_name: string, needs_revision: boolean, before_id = 0) =>
     invoke<XmlImportPage>("xml_list_imports", { payload: { profile_name, table_name, needs_revision, page_size: 0, before_id } }),
@@ -86,12 +84,8 @@ export const einvoicingApi = {
   /** Header and credential values left empty keep the stored secret. */
   einvoicingPutChannel: (channel: Channel) => invoke<Channel>("einvoicing_put_channel", { payload: { channel } }),
   einvoicingDeleteChannel: (profile_name: string, name: string) => invoke<void>("einvoicing_delete_channel", { payload: { profile_name, name } }),
-  einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
-  einvoicingSend: (profile_name: string, channel: string, record_id: number, resend: boolean, archive: boolean, correction_review_sha256: string) =>
-    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, resend, archive, correction_review_sha256 } }),
   checkRevision: (target: InvoiceTarget) => invoke<Check>("einvoicing_check", { payload: target }),
-  sendRevision: (target: InvoiceTarget, archive: boolean) =>
-    invoke<Sent>("einvoicing_send", { payload: { ...target, resend: false, archive, correction_review_sha256: "" } })
+  sendRevision: (target: InvoiceTarget) => invoke<Sent>("einvoicing_send", { payload: target })
       .finally(() => deliveryChanged(target.profile_name, target.channel)),
   einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
     invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
