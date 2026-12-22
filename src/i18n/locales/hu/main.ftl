@@ -5174,6 +5174,7 @@ invoice-use-layout = Használat új dokumentumokhoz
 invoice-template-updated = A sablon mentve. Ha meglévő dokumentumhoz szeretné használni, nyissa meg a dokumentumot.
 invoice-template-fields-unbound = Ezekhez a mezőkhöz nincs hozzárendelés: { $fields }. Távolítsa el őket a sablonból, vagy használjon külön sablont.
 invoice-update-description = Ebben a profilban az új dokumentumok ezt az elrendezést használják. A meglévő dokumentumok csak a frissítés alkalmazásakor változnak. A sablon az első dokumentum kiállításakor kap verziószámot. A sablonból eltávolított mezők megmaradnak a dokumentum adataiban és a számla XML-ben.
+documents-credit-fill = Töltse ki a jóváíró számla hiányzó mezőit ({ $columns }).
 documents-review-again = A dokumentum nem lett kiállítva. Kiállítás előtt ellenőrizze az aktuális adatokat.
 documents-open-draft = Piszkozat megnyitása
 documents-pending-draft = Van piszkozat
