@@ -667,6 +667,6 @@ mod tests {
         assert_eq!(page["invoices"][0]["sending"]["delivery_id"], i64::MAX.to_string());
         let mut bad = wire;
         bad["document_revision"]["document_id"] = serde_json::json!(9007199254740992_i64);
-        assert!(invoice_request::<api::CheckDocumentRequest>(bad).is_err());
+        assert!(serde_json::from_value::<InvoiceTarget>(bad).is_err());
     }
 }
