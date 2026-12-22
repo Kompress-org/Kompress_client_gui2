@@ -22,7 +22,7 @@ import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
 import { SendingState } from "@/modules/einvoicing/sending";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
-import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -139,7 +139,8 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
     && permitsTable(auth.permissions, profile, "legal_archive", "insert");
   const sending = doc && sendings.lookup(doc);
   const decided = sending && typeof sending === "object" ? sending : null;
-  const canSend = !!(doc && decided?.can_send && actions.output && !actions.historical
+  const newerDraft = !!doc?.invoice_xml && (activeDraft(doc.history) ?? 0) > doc.version_number;
+  const canSend = !!(doc && decided?.can_send && !newerDraft && actions.output && !actions.historical
     && mayEditDocument(doc, auth.permissions, profile));
   const resend = decided?.state === SendingState.Failed || decided?.state === SendingState.Rejected;
   const createLabel = tr("documents-finalize");
@@ -300,6 +301,8 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
           </>}
         </div>
         {sending && <InvoiceSendingStatus sending={sending} expanded />}
+        {newerDraft && !actions.historical && (decided?.state === SendingState.NotSent || resend) &&
+          <FeedbackAlert tone="warning">{tr("documents-xml-newer-draft")}</FeedbackAlert>}
         <div className="flex flex-wrap items-center gap-2">
             {canSend && (
               <Button size="sm" disabled={changing} onClick={() => setXmlMode(resend ? "resend" : "send")}>

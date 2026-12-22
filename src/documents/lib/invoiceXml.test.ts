@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { invoiceAvailability, invoiceDeliveryDetails, invoiceTarget, issueReviewedInvoice } from "./invoiceXml.ts";
+import { invoiceAvailability, invoiceChannel, invoiceDeliveryDetails, invoiceTarget, issueReviewedInvoice } from "./invoiceXml.ts";
 import { standaloneReviewToken } from "../../modules/einvoicing/correction.ts";
 import { OfficialLayer } from "../../modules/einvoicing/local_validation/report.ts";
 import { Severity } from "../../modules/einvoicing/validation.ts";
@@ -10,6 +10,21 @@ const check = { xml: "<Invoice/>", issues: [], due_date: "", can_send: true, alr
   official_validation: null, issued_official_validation: null, requires_provider_validation: true, provider_findings_omitted: 0,
   correction: null, sending_state: 1 as const };
 const preview = { target, check };
+
+test("suggest a single matching invoice or credit note channel and leave ambiguous routes to the user", () => {
+  const channels = [{ name: "A", mapping: "sales" }, { name: "B", mapping: "returns" }];
+  const mappings = [
+    { name: "sales", table_name: "invoices", root_element: "Invoice" },
+    { name: "returns", table_name: "invoices", root_element: "CreditNote" },
+  ];
+  const choose = (type: string) => invoiceChannel(JSON.stringify({ type }), "invoices", channels, mappings);
+  assert.equal(choose("380"), "A");
+  assert.equal(choose("384"), "A");
+  assert.equal(choose("381"), "B");
+  assert.equal(choose(""), "");
+  channels.push({ name: "C", mapping: "returns" });
+  assert.equal(choose("381"), "");
+});
 
 test("provider validation is a sending step only for issued XML", () => {
   for (const issued of [false, true]) {

@@ -1887,7 +1887,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     {isLinkedValueType(newType) && (
                       <div className="rounded-lg border border-ring bg-primary-surface text-primary-surface-foreground px-4 py-3">
                         <p className="flex items-center gap-1.5 text-sm font-medium">{tr("builder-from-summary")}<Hint id="builder-from-hint" /></p>
-                        {isLinkedValueType(newConcreteType) && !editingPhysicalDefinition && formExistingColumns.some(column => column.name === newName.trim()) &&
+                        {!editingPhysicalDefinition && formExistingColumns.some(column => column.name === newName.trim()) &&
                           <p className="mt-1 text-sm">{tr("linked-value-existing")}</p>}
                         {newProjectionSummary && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                           {newProjectionSummary}

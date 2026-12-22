@@ -8,7 +8,7 @@ import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/reco
 import { documentsApi } from "@/documents/api";
 import { documentTitle, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
-import { currentInvoiceCheck, invoiceAvailability, invoiceDeliveryDetails, invoiceTarget, issueReviewedInvoice, type InvoicePreview } from "@/documents/lib/invoiceXml";
+import { currentInvoiceCheck, invoiceAvailability, invoiceChannel, invoiceDeliveryDetails, invoiceTarget, issueReviewedInvoice, type InvoicePreview } from "@/documents/lib/invoiceXml";
 import { translate as tr, translateError } from "@/i18n";
 import { DeliveryStatus, Protocol, einvoicingApi, type Channel, type Check, type Sent } from "@/modules/einvoicing/api";
 import { CorrectionReview } from "@/modules/einvoicing/CorrectionReview";
@@ -82,13 +82,18 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, re
     // An issued document retains its XML even when its channel has been retired.
     if (issued && !sending) return;
     let cancelled = false;
-    void einvoicingApi.einvoicingChannels(profile).then((options) => {
+    void einvoicingApi.einvoicingChannels(profile).then(async (options) => {
       if (cancelled) return;
       setChannels(options);
       if (!issued && options.length === 1) setChannel(options[0].name);
+      if (!issued && options.length > 1) {
+        const mappings = await einvoicingApi.xmlMappings(profile).catch(() => []);
+        const suggestion = invoiceChannel(document.data_json, document.source_records[0]?.table_name ?? "", options, mappings);
+        if (!cancelled && suggestion) setChannel(current => current || suggestion);
+      }
     }).catch((cause) => { if (!cancelled) setError(translateError(cause)); });
     return () => { cancelled = true; };
-  }, [profile, issued, sending]);
+  }, [profile, issued, sending, document.data_json, document.source_records]);
 
   useEffect(() => {
     if (!target.channel) return;
@@ -234,7 +239,8 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, re
             <div className="mt-2 grid min-w-0 gap-2">{xml}</div>
           </details> : xml}
           {sending && resend && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
-          {!issued && <p className="text-sm">{tr("documents-finalize-warning")}</p>}
+          {!issued && <p className="text-sm">{tr("documents-xml-lock")}</p>}
+          {availability.canSend && <p className="text-sm">{tr("documents-xml-seal")}</p>}
           {availability.showProviderCheck &&
             <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
           {canArchive && availability.canSend && <label className="flex items-center gap-2 text-sm">

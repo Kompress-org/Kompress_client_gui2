@@ -1,9 +1,22 @@
-import type { Check, InvoiceTarget } from "../../modules/einvoicing/api.ts";
+import type { Channel, Check, InvoiceTarget, XmlMappingSummary } from "../../modules/einvoicing/api.ts";
 import { validCorrection } from "../../modules/einvoicing/correction.ts";
 import { hasFindings, permitsXml } from "../../modules/einvoicing/validation.ts";
 
 export type InvoiceXmlReview = { channel: string; review_sha256: string };
 export type InvoicePreview = { target: InvoiceTarget; check: Check };
+
+// Only suggest a route when the document and its mapping identify one channel.
+// The server still validates the selected mapping and the resulting XML.
+export function invoiceChannel(dataJson: string, table: string, channels: readonly Pick<Channel, "name" | "mapping">[],
+  mappings: readonly XmlMappingSummary[]) {
+  let code: unknown;
+  try { code = JSON.parse(dataJson)?.type; } catch { return ""; }
+  const root = code === "381" ? "CreditNote" : code === "380" || code === "384" ? "Invoice" : undefined;
+  if (!root || !table) return "";
+  const matches = channels.filter(channel => mappings.some(mapping =>
+    mapping.name === channel.mapping && mapping.table_name === table && mapping.root_element === root));
+  return matches.length === 1 ? matches[0].name : "";
+}
 
 export function invoiceTarget(profile: string, documentId: string, revision: number, channel: string): InvoiceTarget {
   return {
