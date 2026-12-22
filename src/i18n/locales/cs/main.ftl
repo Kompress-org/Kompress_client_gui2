@@ -6233,6 +6233,11 @@ record-saved-reload = Uloženo. Vypočtené hodnoty zobrazíte opětovným načt
 record-draft-affected = Související hodnoty se změnily. Vaše úpravy zůstaly zachovány. Před uložením zkontrolujte aktuální hodnoty.
 record-review-title = Zkontrolovat změny záznamu
 record-review-help = Před uložením zkontrolujte dotčené záznamy, vypočtené hodnoty a zůstatky.
+record-review-unlisted = { $count ->
+    [one] A ještě jeden záznam, který pouze čte změněnou hodnotu.
+    [few] A ještě { $count } záznamy, které pouze čtou změněnou hodnotu.
+   *[other] A ještě { $count } záznamů, které pouze čtou změněnou hodnotu.
+}
 calculation-waiting = Čeká se
 calculation-invalid = Neplatný výpočet
 owner-move-overlap = Tyto změny ovlivňují stejný záznam. Zkontrolujte a uložte je jednotlivě.

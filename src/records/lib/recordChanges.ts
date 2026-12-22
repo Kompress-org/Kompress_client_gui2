@@ -38,6 +38,8 @@ export type ChangeReader = {
 
 export type RecordChangePreview = {
   affected_records: AffectedRecord[];
+  /** More records that only read a changed value. */
+  unlisted_records: number;
   conversions: RateChange[];
   preview_token: string; changes: ValueChange[]; underlying_copies: ValueChange[]; ledgers: LedgerTargetChange[];
   refreshed_sources: {

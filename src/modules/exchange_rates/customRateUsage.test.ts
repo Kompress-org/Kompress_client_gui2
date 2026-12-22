@@ -90,7 +90,7 @@ function quote(customVersion: string): ReviewedConversion {
 }
 
 const preview: RecordChangePreview = {
-  affected_records: [], preview_token: "proof", refreshed_sources: [], changes: [], underlying_copies: [],
+  affected_records: [], unlisted_records: 0, preview_token: "proof", refreshed_sources: [], changes: [], underlying_copies: [],
   ledgers: [{ table_name: "Accounts", id: "5", blocked_columns: [], changes: [] }],
   conversions: invoice.amounts.map(amount => ({
     table_name: invoice.table_name, id: invoice.record_id, amount_column: amount.amount_column,

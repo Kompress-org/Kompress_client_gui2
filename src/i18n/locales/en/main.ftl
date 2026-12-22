@@ -6209,6 +6209,10 @@ record-saved-reload = Saved. Reload to see the calculated values. { $message }
 record-draft-affected = Related values changed. Your draft is intact. Review the current values before saving.
 record-review-title = Review record changes
 record-review-help = Check the affected records, calculated values and balances before saving.
+record-review-unlisted = { $count ->
+    [one] And one more record that only reads the changed value.
+   *[other] And { $count } more records that only read the changed value.
+}
 calculation-waiting = Waiting
 calculation-invalid = Invalid calculation
 owner-move-overlap = These changes affect the same record. Save and review them individually.

@@ -734,6 +734,7 @@ pub(super) fn change_preview_json(
     Ok(serde_json::json!({
         "preview_token": preview.preview_token,
         "affected_records": affected_records_json(preview.affected_records)?,
+        "unlisted_records": preview.unlisted_records,
         "conversions": super::rates::conversion_changes_json(&preview.conversions)?,
         "refreshed_sources": preview.refreshed_sources.into_iter().map(|source| serde_json::json!({
             "column": source.column,
@@ -1137,7 +1138,7 @@ mod tests {
             ..Default::default()
         };
         let preview = super::change_preview_json(RecordChangePreview {
-            affected_records: vec![row.clone()], ..Default::default()
+            affected_records: vec![row.clone()], unlisted_records: 3, ..Default::default()
         }).unwrap();
         let response = super::record_response_json(common::proto::kompress::tables_data::PutTableDataResponse {
             affected_records: vec![row], ..Default::default()
@@ -1147,6 +1148,7 @@ mod tests {
         assert_eq!(record["id"], i64::MAX.to_string());
         assert_eq!(record["row_revision"], (i64::MAX - 1).to_string());
         assert_eq!(record["field_states"]["Due"]["source_id"], (i64::MAX - 2).to_string());
+        assert_eq!(preview["unlisted_records"], 3);
     }
 
     #[test]

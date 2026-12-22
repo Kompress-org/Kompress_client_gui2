@@ -5905,6 +5905,10 @@ record-saved-reload = Mentve. A számított értékek megtekintéséhez töltse 
 record-draft-affected = A kapcsolódó értékek megváltoztak. A módosításai megmaradtak. Mentés előtt ellenőrizze az aktuális értékeket.
 record-review-title = A rekord módosításainak áttekintése
 record-review-help = Mentés előtt ellenőrizze az érintett rekordokat, a számított értékeket és az egyenlegeket.
+record-review-unlisted = { $count ->
+    [one] És további egy rekord, amely csak olvassa a módosított értéket.
+   *[other] És további { $count } rekord, amely csak olvassa a módosított értéket.
+}
 calculation-waiting = Várakozás
 calculation-invalid = Érvénytelen számítás
 owner-move-overlap = Ezek a módosítások ugyanazt a rekordot érintik. Egyenként ellenőrizze és mentse őket.

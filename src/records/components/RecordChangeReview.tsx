@@ -55,7 +55,8 @@ export function RecordChangeReview({ table, moves }: { table: string; moves: rea
             </p>)}
           </section>;
         })}
-        {!move.changes.length && !move.conversions.length && !move.affected_records.length &&
+        {move.unlisted_records > 0 && <p className="text-muted-foreground">{tr("record-review-unlisted", { count: move.unlisted_records })}</p>}
+        {!move.changes.length && !move.conversions.length && !move.affected_records.length && !move.unlisted_records &&
           <p className="text-muted-foreground">{tr("owner-move-unchanged")}</p>}
         <UnderlyingCopies changes={move.underlying_copies} />
         <LedgerChanges ledgers={move.ledgers} />
