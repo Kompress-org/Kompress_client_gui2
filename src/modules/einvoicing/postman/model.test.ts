@@ -72,7 +72,8 @@ test("postman discovery retains the masked key for the tested identity and no ot
 
 test("postman status refresh is bound to the active channel and an accepted native submission", () => {
   const channel = { ...selectProvider(draft, native), disabled: false, participant_id: "0245:1234567890" };
-  const submission = { protocol: Protocol.Ipostar, status: DeliveryStatus.Accepted, channel: channel.name, provider_document_id: "123" };
+  const submission = { protocol: Protocol.Ipostar, status: DeliveryStatus.Accepted, channel: channel.name, provider_document_id: "123",
+    reconciliation: null };
   assert.ok(canSync(channel, submission));
   assert.ok(!canSync({ ...channel, disabled: true }, submission));
   assert.ok(!canSync({ ...channel, name: "changed" }, submission));
@@ -84,6 +85,11 @@ test("postman status refresh is bound to the active channel and an accepted nati
   for (const status of [DeliveryStatus.Pending, DeliveryStatus.Rejected, DeliveryStatus.Unconfirmed, DeliveryStatus.Failed]) {
     assert.ok(!canSync(channel, { ...submission, status }));
   }
+  const decided = { evidence: "ticket", decided_at: "", decided_by: "", contradicted: false };
+  const released = { ...submission, status: DeliveryStatus.Rejected,
+    reconciliation: { ...decided, previous_status: DeliveryStatus.Accepted } };
+  assert.ok(canSync(channel, released));
+  assert.ok(!canSync(channel, { ...released, reconciliation: { ...decided, previous_status: DeliveryStatus.Unconfirmed } }));
 });
 
 test("postman transfer completion does not imply an MLS response or recorded evidence", () => {

@@ -17,11 +17,13 @@ export function DeliveryRecovery({ profile, delivery, archiveEnabled, busy, disa
   const [evidence, setEvidence] = useState("");
   const decision = delivery.reconciliation;
   const undelivered = delivery.status === DeliveryStatus.Accepted;
-  const choices = resolutions(delivery.status);
+  const choices = resolutions(delivery);
   const resolution = choices.find(value => value === choice);
   const needsId = isPostman(delivery.protocol) && resolution === DeliveryResolution.Accepted;
   const blocked = disabled && delivery.protocol === Protocol.Ipostar;
-  const canSave = !busy && resolution && evidence.trim() && (!needsId || (!blocked && providerId.trim()));
+  // The server compares these decisions with what the provider reports now.
+  const unavailable = (value: DeliveryResolution) => blocked && (undelivered || value === DeliveryResolution.Accepted);
+  const canSave = !busy && resolution && evidence.trim() && !unavailable(resolution) && (!needsId || providerId.trim());
 
   return <>
     {delivery.retried && <span>{tr("delivery-retried")}</span>}
@@ -34,17 +36,18 @@ export function DeliveryRecovery({ profile, delivery, archiveEnabled, busy, disa
       {tr("delivery-resolved", { previous: tr(statusLabel(decision.previous_status)), actor: decision.decided_by,
         date: formatLocalDateTime(decision.decided_at) })} {decision.evidence}
     </p>}
+    {decision?.contradicted && <p className="basis-full text-warning-text">{tr("delivery-contradicted")}</p>}
     {delivery.can_reconcile && <details className="min-w-0 basis-full">
       <summary className="cursor-pointer font-medium">{tr("delivery-reconcile")}</summary>
       <div className="mt-2 grid gap-2">
         <p>{tr(undelivered ? "delivery-undelivered-help" : "delivery-reconcile-help")}</p>
-        {blocked && !undelivered && <p className="text-warning-text">{tr("postman-verify")}</p>}
+        {blocked && <p className="text-warning-text">{tr("postman-verify")}</p>}
         <p className="break-all font-mono text-xs">{delivery.submission_origin} · {delivery.submission_key}<br />SHA-256 {delivery.document_sha256}</p>
         <fieldset className="flex flex-wrap gap-3" disabled={busy}>
           {choices.map(value =>
             <label key={value} className="flex items-center gap-1">
               <input type="radio" name={`resolution-${delivery.id}`} checked={resolution === value}
-                disabled={blocked && value === DeliveryResolution.Accepted} onChange={() => setChoice(value)} />
+                disabled={unavailable(value)} onChange={() => setChoice(value)} />
               {tr(value === DeliveryResolution.Accepted ? "delivery-confirm-accepted"
                 : undelivered ? "delivery-confirm-undelivered" : "delivery-confirm-not-accepted")}
             </label>)}

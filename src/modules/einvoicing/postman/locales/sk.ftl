@@ -51,4 +51,4 @@ postman-review-help = Schválenie u poskytovateľa nemení miestne rozhodnutie a
 postman-more = Zostávajú ďalšie zmeny. Pokračujte opätovným spustením príjmu.
 postman-discovery = Overili sme len účet. Ak chcete overiť prístup k schránke, uložte a otestujte kanál s Peppol ID.
 postman-use-id = Použiť Peppol ID { $id }
-postman-verify = Na potvrdenie prijatia Kompress načíta kópiu od poskytovateľa a porovná ju s pôvodným XML. Najprv zapnite kanál.
+postman-verify = Kompress toto rozhodnutie overí podľa faktúry a jej stavu u poskytovateľa. Najprv zapnite kanál.

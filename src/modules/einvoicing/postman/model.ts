@@ -135,9 +135,13 @@ export function channelForSave(draft: Channel, headers: string): Channel {
   };
 }
 
-export function canSync(channel: Channel, delivery: Pick<Delivery, "channel" | "protocol" | "status" | "provider_document_id">) {
+/** A recorded final failure can still be refreshed. A later report may contradict it. */
+export function canSync(channel: Channel,
+  delivery: Pick<Delivery, "channel" | "protocol" | "status" | "provider_document_id" | "reconciliation">) {
+  const accepted = delivery.status === DeliveryStatus.Accepted
+    || (delivery.status === DeliveryStatus.Rejected && delivery.reconciliation?.previous_status === DeliveryStatus.Accepted);
   return channel.disabled === false && channel.name === delivery.channel && channel.protocol === Protocol.Ipostar
-    && delivery.protocol === channel.protocol && delivery.status === DeliveryStatus.Accepted && !!delivery.provider_document_id;
+    && delivery.protocol === channel.protocol && accepted && !!delivery.provider_document_id;
 }
 
 export function awaitsUpdate(tracking: DeliveryTracking | null) {

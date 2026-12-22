@@ -69,7 +69,8 @@ function EinvoicingScope({ profile, target }: { profile: string; target: { chann
   const [channel, setChannel] = useState(target.channel); const [recordId, setRecordId] = useState("");
   const [check, setCheck] = useState<Check | null>(null); const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const updateTracking = useCallback((next: Delivery) => setDeliveries(items => items.map(item =>
-    item.id === next.id && item.channel === next.channel ? { ...item, tracking: next.tracking, can_reconcile: next.can_reconcile } : item)), []);
+    item.id === next.id && item.channel === next.channel ? { ...item, tracking: next.tracking, status: next.status, can_reconcile: next.can_reconcile,
+      reconciliation: next.reconciliation } : item)), []);
   const [confirmed, setConfirmed] = useState<Check>();
   const [archive, setArchive] = useState(false); const [resend, setResend] = useState(false);
   const [error, setError] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
@@ -277,7 +278,11 @@ function EinvoicingScope({ profile, target }: { profile: string; target: { chann
             toggle={() => setTracked(tracked === delivery.id ? undefined : delivery.id)}
             onSync={updateTracking} />}
           <DeliveryRecovery profile={profile} delivery={delivery} archiveEnabled={archiveEnabled} busy={busy} disabled={selected?.disabled !== false}
-            run={work => run(async () => { await work(); clearReview(); await reloadDeliveries(); })} />
+            run={work => run(async () => {
+              // A refused decision may still have stored a newer provider report.
+              try { await work(); } catch (cause) { await reloadDeliveries().catch(() => {}); throw cause; }
+              clearReview(); await reloadDeliveries();
+            })} />
         </div>)}
       </section>}
 

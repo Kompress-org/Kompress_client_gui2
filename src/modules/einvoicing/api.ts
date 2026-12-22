@@ -52,7 +52,7 @@ export type Delivery = {
   document_revision: InvoiceTarget["document_revision"] | null;
   archive_requested: boolean; archive_id: string | null; retried: boolean; can_reconcile: boolean;
   protocol: Protocol; submission_origin: string; submission_key: string; tracking: DeliveryTracking | null;
-  reconciliation: { previous_status: DeliveryStatus; evidence: string; decided_at: string; decided_by: string } | null;
+  reconciliation: { previous_status: DeliveryStatus; evidence: string; decided_at: string; decided_by: string; contradicted: boolean } | null;
 };
 export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: string | null };
 export type Preset = { name: string; description: string; blueprint_json: string };
