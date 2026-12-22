@@ -6293,26 +6293,8 @@ fx-wait-saved = Uloženo. { $count ->
 }
 fx-wait-show = Zobrazit čekající
 
-fx-usage-title = Použití kurzu
-fx-usage-help = Tyto aktuální záznamy používají tento vlastní kurz. U každé částky je uvedena přijatá verze kurzu. Uložením kurzu se přijaté přepočty nezmění.
-fx-usage-loaded = Načtené záznamy { $records } · Načtené částky { $amounts }
-fx-usage-counts = Viditelné záznamy { $records } · Částky { $amounts }
-fx-usage-empty = Žádné viditelné záznamy nepoužívají tento kurz.
-fx-usage-inherited = Určuje vlastník
-fx-usage-reload = Obnovit seznam
-fx-usage-stale = Kurz nebo jeho použití se mohly změnit. Obnovte seznam a znovu ho zkontrolujte.
 
-fx-usage-select = Vybrat všechny načtené rozpracované záznamy se starším kurzem ({ $count })
-fx-usage-review = Zkontrolovat vybrané ({ $count })
-fx-usage-confirm-help = Zkontrolujte přepočty a případné změny zůstatků. Každým potvrzením uložíte jeden záznam i se zobrazenými souvisejícími změnami.
-fx-usage-confirm = Obnovit tento záznam
-fx-usage-skip = Přeskočit
-fx-usage-stop = Ukončit kontrolu
-fx-usage-results = Výsledky obnovení kurzu
-fx-usage-saved = Uložené záznamy { $count } z { $total } vybraných
-fx-usage-skipped = Přeskočeno
 
-fx-usage-save-error = Uložení se nepodařilo potvrdit. Obnovte seznam a zkontrolujte tento záznam. { $message }
 
 fx-check-rate-date = Ověřit datum kurzu
 

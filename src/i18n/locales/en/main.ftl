@@ -6267,26 +6267,8 @@ fx-wait-saved = Saved. { $count ->
 }
 fx-wait-show = Show them
 
-fx-usage-title = Rate usage
-fx-usage-help = These current records use this custom rate. Each amount shows its accepted version. Saving the rate leaves accepted conversions unchanged.
-fx-usage-loaded = Records loaded { $records } · Amounts loaded { $amounts }
-fx-usage-counts = Visible records { $records } · Amounts { $amounts }
-fx-usage-empty = No visible records use this rate.
-fx-usage-inherited = Set by the owner
-fx-usage-reload = Reload list
-fx-usage-stale = The rate or its usage may have changed. Reload the list and review it again.
 
-fx-usage-select = Select all loaded drafts with older rates ({ $count })
-fx-usage-review = Review selected ({ $count })
-fx-usage-confirm-help = Check the conversions and any balance changes. Each confirmation saves one record and the related changes shown here.
-fx-usage-confirm = Refresh this record
-fx-usage-skip = Skip
-fx-usage-stop = Stop review
-fx-usage-results = Rate refresh results
-fx-usage-saved = Records saved { $count } of { $total } selected
-fx-usage-skipped = Skipped
 
-fx-usage-save-error = The save could not be confirmed. Reload the list to check this record. { $message }
 
 fx-check-rate-date = Check the rate date
 

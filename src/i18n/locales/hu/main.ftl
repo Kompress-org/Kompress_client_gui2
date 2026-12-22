@@ -5963,26 +5963,8 @@ fx-wait-saved = Mentve. { $count ->
 }
 fx-wait-show = Megjelenítés
 
-fx-usage-title = Árfolyam használata
-fx-usage-help = Ezek az aktuális rekordok ezt az egyéni árfolyamot használják. Minden összeg mellett az elfogadott verzió látható. Az árfolyam mentése nem módosítja az elfogadott átváltásokat.
-fx-usage-loaded = Betöltött rekordok { $records } · Betöltött összegek { $amounts }
-fx-usage-counts = Látható rekordok { $records } · Összegek { $amounts }
-fx-usage-empty = Egyetlen látható rekord sem használja ezt az árfolyamot.
-fx-usage-inherited = A tulajdonos határozza meg
-fx-usage-reload = Lista újratöltése
-fx-usage-stale = Az árfolyam vagy a használata megváltozhatott. Töltse be újra a listát, és ellenőrizze ismét.
 
-fx-usage-select = Az összes betöltött, korábbi árfolyamot használó piszkozat kijelölése ({ $count })
-fx-usage-review = Kijelöltek ellenőrzése ({ $count })
-fx-usage-confirm-help = Ellenőrizze az átváltásokat és az esetleges egyenlegváltozásokat. Minden jóváhagyással egy rekordot és az itt látható kapcsolódó módosításokat menti.
-fx-usage-confirm = Rekord frissítése
-fx-usage-skip = Kihagyás
-fx-usage-stop = Ellenőrzés befejezése
-fx-usage-results = Az árfolyamfrissítés eredménye
-fx-usage-saved = Mentett rekordok száma { $count } a kijelölt { $total } rekordból
-fx-usage-skipped = Kihagyva
 
-fx-usage-save-error = A mentést nem sikerült megerősíteni. Töltse be újra a listát, és ellenőrizze ezt a rekordot. { $message }
 
 fx-check-rate-date = Az árfolyam dátumának ellenőrzése
 
