@@ -1491,6 +1491,7 @@ link-mode-lookup = LOOKUP · Current linked row
 link-mode-copied = COPIED · Saved version
 linked-value-mode-lookup = LOOKUP · Same version as the link
 linked-value-mode-copied = COPIED · Version saved when the link was picked
+linked-value-existing = Use the existing column. Choose LOOKUP on an empty table or COPIED with manual overrides to keep values already entered.
 linked-value-overridable = Each row may override the copied value
 builder-from-link-column = Link column
 builder-accounting-name-column = Journal name column

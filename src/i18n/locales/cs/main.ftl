@@ -1502,6 +1502,7 @@ link-mode-lookup = LOOKUP · Aktuální propojený řádek
 link-mode-copied = COPIED · Uložená verze
 linked-value-mode-lookup = LOOKUP · Stejná verze jako u propojení
 linked-value-mode-copied = COPIED · Verze uložená při výběru propojení
+linked-value-existing = Použije se stávající sloupec. V prázdné tabulce zvolte LOOKUP. Chcete-li zachovat zadané hodnoty, zvolte COPIED s možností ruční změny.
 linked-value-overridable = Každý řádek může přepsat zkopírovanou hodnotu
 builder-from-link-column = Sloupec LINK
 builder-accounting-name-column = Sloupec čísla dokladu

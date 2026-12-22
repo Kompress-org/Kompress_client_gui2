@@ -1347,6 +1347,7 @@ link-mode-lookup = LOOKUP · Aktuális kapcsolt sor
 link-mode-copied = COPIED · Mentett verzió
 linked-value-mode-lookup = LOOKUP · A kapcsolatéval azonos verzió
 linked-value-mode-copied = COPIED · A kapcsolat kiválasztásakor mentett verzió
+linked-value-existing = A meglévő oszlopot használja. Üres táblánál válassza a LOOKUP módot. A beírt értékek megőrzéséhez válassza a kézzel felülírható COPIED módot.
 linked-value-overridable = Minden sor felülírhatja a másolt értéket
 builder-from-link-column = Kapcsolatoszlop
 builder-accounting-name-column = Bizonylatszám oszlopa
