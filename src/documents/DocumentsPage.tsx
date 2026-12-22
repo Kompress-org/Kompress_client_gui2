@@ -237,7 +237,7 @@ export default function DocumentsPage() {
           {!profile ? <p className="text-sm text-muted-foreground">{tr("msg-choose-a-profile")}</p> : (
             <div className={cn("grid min-w-0 items-start gap-3", selected && "@[51rem]/workspace:grid-cols-[17rem_minmax(0,1fr)]")}>
               <div className={cn("min-w-0", selected && "hidden @[51rem]/workspace:block")}>
-                <DocumentBrowser key={scope} {...list} disabled={locked} selected={selected} onOpen={(id) => select(id)} />
+                <DocumentBrowser key={scope} {...list} disabled={locked} selected={selected} onOpen={(id, version) => select(id, version)} />
               </div>
               {selected && <DocumentDetail
                 key={JSON.stringify([profile, selected, revision, refresh])}

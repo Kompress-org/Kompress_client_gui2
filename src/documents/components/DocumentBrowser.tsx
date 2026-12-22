@@ -39,7 +39,7 @@ export function DocumentBrowser({ docs, truncated, sendings, needingAction, name
   selected: string;
   disabled: boolean;
   busy: boolean;
-  onOpen: (id: string) => void;
+  onOpen: (id: string, revision?: number) => void;
 }) {
   const [filter, setFilter] = useState("");
   const [status, setStatus] = useState<Status>("all");
@@ -95,18 +95,21 @@ export function DocumentBrowser({ docs, truncated, sendings, needingAction, name
               {filtered.map(({ doc, title, states, sending }) => {
                 const id = doc.document_id;
                 const current = id === selected;
+                // An unresolved outcome can belong to an issue before the latest one.
+                const issue = sending && typeof sending === "object" ? sending.document_revision.expected_version_number : doc.version_number;
+                const earlierIssue = issue === doc.version_number ? undefined : issue;
                 const source = name(doc);
                 return (
                   <tr key={id} className={cn("relative grid gap-1 p-3 hover:bg-accent focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring @2xl/list:table-row @2xl/list:[&>td]:p-3", current && "bg-accent text-accent-foreground")}>
                     <td className="min-w-0">
-                      <button type="button" className="block w-full truncate text-left font-semibold outline-none after:absolute after:inset-0 enabled:cursor-pointer" aria-current={current || undefined} aria-label={`${title} · ${source}`} disabled={disabled} onClick={() => onOpen(id)}>
+                      <button type="button" className="block w-full truncate text-left font-semibold outline-none after:absolute after:inset-0 enabled:cursor-pointer" aria-current={current || undefined} aria-label={`${title} · ${source}`} disabled={disabled} onClick={() => onOpen(id, earlierIssue)}>
                         {title}
                       </button>
                     </td>
                     <td className="truncate text-muted-foreground" title={source}>{source}</td>
                     <td>
                       <DocumentStatus state={documentStatus(doc)} archiveEntryId={doc.archive_entry_id} />
-                      {sending && <InvoiceSendingStatus sending={sending} />}
+                      {sending && <InvoiceSendingStatus sending={sending} explained={active === "action"} />}
                       {states.pendingDraft && <p className="mt-1 text-xs text-warning-text">{tr("documents-pending-draft")}</p>}
                     </td>
                     <td className="text-xs text-muted-foreground">{formatLocalDateTime(doc.updated_at || doc.created_at, "minute")}</td>

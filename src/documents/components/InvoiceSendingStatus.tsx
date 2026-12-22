@@ -13,9 +13,11 @@ const tones = {
   error: "text-destructive-text",
 };
 
-export function InvoiceSendingStatus({ sending, expanded }: {
+export function InvoiceSendingStatus({ sending, expanded, explained = expanded }: {
   sending: NonNullable<SendingLookup>;
   expanded?: boolean;
+  /** Say what to do next, not only on hover. */
+  explained?: boolean;
 }) {
   if (sending === "loading") return <p className="mt-1 text-xs text-muted-foreground">{tr("gui-loading")}</p>;
   const view: SendingView | undefined = sending === "unavailable"
@@ -26,14 +28,14 @@ export function InvoiceSendingStatus({ sending, expanded }: {
   const help = view.help && tr(view.help);
   const delivery = sending !== "unavailable" && view.opensDelivery ? deliveryPath(sending) : null;
   const Icon = tone === "success" ? CircleCheck : TriangleAlert;
-  return <div title={expanded ? undefined : help} className={cn(
+  return <div title={explained ? undefined : help} className={cn(
     "mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md text-xs", expanded && "p-2 text-sm", tones[tone])}>
     <span className="inline-flex items-center gap-1 font-medium">
       <Icon aria-hidden className="size-4 shrink-0" />
       {sandbox && tr("postman-sandbox") + " · "}{tr(view.label)}
     </span>
     {sending !== "unavailable" && sending.due_date && <span>{tr("einvoicing-due", { date: formatTemporal(sending.due_date) })}</span>}
-    {expanded && help && <span>{help}</span>}
+    {explained && help && <span>{help}</span>}
     {expanded && delivery && <Link className="inline-flex items-center gap-1 underline" to={delivery}>
       <ExternalLink aria-hidden className="size-3.5 shrink-0" />{tr("documents-xml-open-delivery")}
     </Link>}
