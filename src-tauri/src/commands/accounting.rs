@@ -29,32 +29,25 @@ fn client(state: &State<'_, AppState>) -> Result<crate::grpc::GrpcClient, String
 pub(crate) fn json_with_string_ids<T: serde::Serialize>(
     response: T,
 ) -> Result<serde_json::Value, String> {
-    json_with_extra_string_ids(response, &[])
-}
-
-pub(crate) fn json_with_extra_string_ids<T: serde::Serialize>(
-    response: T,
-    extra: &[&str],
-) -> Result<serde_json::Value, String> {
-    fn visit(value: &mut serde_json::Value, extra: &[&str]) {
+    fn visit(value: &mut serde_json::Value) {
         match value {
             serde_json::Value::Object(object) => {
                 for (key, item) in object {
-                    if key == "id" || key.ends_with("_id") || extra.contains(&key.as_str()) {
+                    if key == "id" || key.ends_with("_id") {
                         if let Some(id) = item.as_i64() {
                             *item = serde_json::Value::String(id.to_string());
                             continue;
                         }
                     }
-                    visit(item, extra);
+                    visit(item);
                 }
             }
-            serde_json::Value::Array(items) => items.iter_mut().for_each(|item| visit(item, extra)),
+            serde_json::Value::Array(items) => items.iter_mut().for_each(|item| visit(item)),
             _ => {}
         }
     }
     let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
-    visit(&mut value, extra);
+    visit(&mut value);
     Ok(value)
 }
 

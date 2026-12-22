@@ -3,11 +3,9 @@ import { invoke } from "@/shared/api/transport";
 import type { OfficialValidation } from "./local_validation/report";
 import type { Severity } from "./validation";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
-import type { Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, Protocol, Provider } from "./postman/model";
+import type { Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, Protocol, Provider, ProviderApproval } from "./postman/model";
 export { Protocol, type Channel, type ChannelTest, type Provider } from "./postman/model";
 export { DeliveryStatus } from "./delivery";
-import type { ReceivedDecision, ReceivedDetail, ReceivedDocument, ReceivedHistoryPage, ReceivedJournal, ReceivedJournalPreview,
-  ReceivedReview, ReceivedTarget } from "./receivedInvoice";
 
 export type XmlMappingSummary = { name: string; table_name: string; root_element: string };
 /** As `XmlImportOutcome` of xml.proto. */
@@ -50,6 +48,11 @@ export type Delivery = {
 };
 export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: string | null };
 export type Preset = { name: string; description: string; blueprint_json: string };
+export type ReceivedDocument = {
+  id: string; provider_document_id: string; document_id: string; sender_participant_id: string;
+  received_at: string; provider_approval: ProviderApproval; settled: boolean; archive_id: string | null;
+  record_id: string | null; import_error: string;
+};
 /** One page of received documents; `next_before_id` 0 means there are no older ones. */
 export type ReceivedPage = { documents: ReceivedDocument[]; next_before_id: string };
 export type Received = { documents: ReceivedDocument[]; failures: { provider_document_id: string; error: string }[]; has_more: boolean };
@@ -93,25 +96,6 @@ export const einvoicingApi = {
   einvoicingReceive: (profile_name: string, channel: string, archive: boolean) => invoke<Received>("einvoicing_receive", { payload: { profile_name, channel, archive } }),
   einvoicingReceived: (profileName: string, channel: string, beforeId = "0") =>
     invoke<ReceivedPage>("einvoicing_list_received", { profileName, channel, beforeId }),
-  receivedDetail: (target: ReceivedTarget) =>
-    invoke<ReceivedDetail>("einvoicing_get_received", { target }),
-  receivedHistory: (target: ReceivedTarget, beforeRevision = "0") =>
-    invoke<ReceivedHistoryPage>("einvoicing_list_received_history", { target, beforeRevision }),
-  recheckReceived: (target: ReceivedReview) =>
-    invoke<ReceivedDocument>("einvoicing_recheck_received", { target }),
-  withdrawReceived: (target: ReceivedReview, reason: string) =>
-    invoke<ReceivedDocument>("einvoicing_withdraw_received_decision", { target, reason }),
-  closeReceived: (target: ReceivedReview, reason: string, confirmNoImpact: boolean) =>
-    invoke<ReceivedDocument>("einvoicing_close_received_without_posting", { target, reason, confirmNoImpact }),
-  decideReceived: (target: ReceivedReview, decision: ReceivedDecision, reason: string,
-    acknowledgeVatRounding: boolean, acknowledgeCalculationWarning: boolean,
-    acknowledgePaymentChange: boolean, replacesPaymentCorrectionId: string | null) =>
-    invoke<ReceivedDocument>("einvoicing_decide_received", { target, decision, reason,
-      acknowledgeVatRounding, acknowledgeCalculationWarning, acknowledgePaymentChange, replacesPaymentCorrectionId }),
-  previewReceivedJournal: (target: ReceivedReview, journal: ReceivedJournal) =>
-    invoke<ReceivedJournalPreview>("einvoicing_preview_received_journal", { target, journal }),
-  createReceivedJournal: (target: ReceivedReview, journal: ReceivedJournal,
-    acknowledgeVatRounding: boolean, acknowledgeCalculationWarning: boolean) =>
-    invoke<ReceivedDocument>("einvoicing_create_received_journal", { target, journal,
-      acknowledgeVatRounding, acknowledgeCalculationWarning }),
+  receivedDetail: (target: { profile_name: string; channel: string; id: string }) =>
+    invoke<{ xml: string }>("einvoicing_get_received", { target }),
 };
