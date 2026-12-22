@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { einvoicingApi } from "@/modules/einvoicing/api";
 import { documentsApi } from "@/documents/api";
-import { presetBlueprint, presetRenderer, type PresetRows } from "./presets";
+import { conflictingRenderer, presetBlueprint, presetConflicts, presetRenderer, type PresetRows } from "./presets";
 import { PresetDialog } from "./PresetDialog";
 import { workspaceApi } from "@/workspace/api";
 import { useAuth } from "@/auth/store";
@@ -11,7 +11,7 @@ import { currentGeneration, isCurrentGeneration } from "@/connection_management/
 import { useConnection } from "@/connection_management/store";
 import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
-import { invalidateModuleConfiguration, useModuleConfiguration } from "@/workspace/useModuleConfiguration";
+import { invalidateModuleConfiguration, useEnabledModules, useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { moduleScope } from "@/modules/shared/modules";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
@@ -52,6 +52,7 @@ export default function EinvoicingPage() {
 function EinvoicingScope({ profile, target }: { profile: string; target: { channel: string; delivery?: string } }) {
   useTranslation();
   const modules = useModuleConfiguration(moduleScope(profile)); const blocked = moduleUnavailable(modules, "einvoicing");
+  const enabled = useEnabledModules(profile);
   const permissions = useAuth(state => state.permissions);
   const [presets, setPresets] = useState<Preset[]>([]); const [formats, setFormats] = useState<Format[]>([]);
   const [mappings, setMappings] = useState<XmlMappingSummary[]>([]); const [channels, setChannels] = useState<Channel[]>([]);
@@ -116,7 +117,8 @@ function EinvoicingScope({ profile, target }: { profile: string; target: { chann
     if (!alive.current || !isCurrentGeneration(generation)) return;
     const input = { target_profile_name: profile, blueprint_json, keep_existing_tables: prepared.keep_existing_tables };
     const plan = await workspaceApi.planProfileBlueprintImport(input);
-    if (!plan?.can_import) throw new Error(tr("einvoicing-preset-blocked", { actions: JSON.stringify(plan?.actions ?? []) }));
+    const conflicts = presetConflicts(plan.actions, JSON.parse(blueprint_json), profile);
+    if (!plan.can_import || conflicts) throw new Error([tr("einvoicing-preset-blocked"), conflicts].filter(Boolean).join("\n"));
     if (!alive.current || !isCurrentGeneration(generation)) return;
     const result = await workspaceApi.importProfileBlueprint({ ...input, expected_plan_sha256: plan.plan_sha256 });
     if (!alive.current || !isCurrentGeneration(generation)) return;
@@ -145,6 +147,7 @@ function EinvoicingScope({ profile, target }: { profile: string; target: { chann
             <p className="text-sm text-muted-foreground">{presetRenderer(preset.name) ? tr("einvoicing-preset-sk") : preset.description}</p>
           </div>
           <PresetDialog profile={profile} preset={preset} busy={busy} error={error}
+            conflict={conflictingRenderer(preset.name, modules.configuration?.effective_modules ?? enabled)}
             apply={(rows, close) => run(async () => { await applyPreset(preset, rows); close(); })} />
         </div>)}
       </section>

@@ -1,3 +1,5 @@
+import { blueprintImportSummary, type BlueprintImportAction } from "../../tables/lib/blueprintImportPlan.ts";
+import { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { Preset } from "./api.ts";
 
 export function presetRenderer(name: string) {
@@ -5,6 +7,17 @@ export function presetRenderer(name: string) {
     case "sk-efaktura-peppol-bis3": return "typst";
     case "sk-efaktura-peppol-bis3-text": return "text";
   }
+}
+
+export function conflictingRenderer(name: string, modules: string[]) {
+  const renderer = presetRenderer(name);
+  if (renderer === "typst" && modules.includes("documents_text")) return "Text (TXT)";
+  if (renderer === "text" && modules.includes("documents_typst")) return "Typst (PDF)";
+}
+
+export function presetConflicts(actions: BlueprintImportAction[], blueprint: unknown, profile: string) {
+  return blueprintImportSummary(actions, blueprint, profile).conflicts
+    .map(({ resource, detail }) => [resource, detail].filter(Boolean).join(" · ")).join("\n");
 }
 
 // The issue operation compares the exact compiler version with the one that
@@ -18,7 +31,7 @@ export async function presetBlueprint(preset: Preset, compiler: () => Promise<st
 }
 
 export type PresetColumn = {
-  name: string; field_type: string; currency?: string; link_target?: string | null; linked_value?: unknown;
+  name: string; field_type: string; currency?: string; link_target?: string | null; link_mode?: LinkMode; linked_value?: unknown;
 };
 export type PresetTable = {
   name: string; columns: PresetColumn[]; table_kind?: number; global?: boolean; column_behaviors?: Record<string, { system?: boolean }>;
@@ -64,7 +77,7 @@ type BuyerRole = typeof buyerFields[number]["role"];
 export type PresetRows = {
   lines_table: string; parent_link: string;
   lines: { role: LineRole; column: string }[];
-  buyer: { role: BuyerRole; column: string }[];
+  buyer: { role: BuyerRole; column: string; link_column: string }[];
 };
 
 export function lineChoices(table: PresetTable, role: LineRole) {
@@ -84,8 +97,30 @@ export function parentLinks(table: PresetTable, tables: PresetTable[]) {
   return table.columns.filter(c => !c.linked_value && tables.some(t => t.name.toLowerCase() === c.link_target?.toLowerCase() && t !== table));
 }
 
-export function buyerChoices(parent?: PresetTable) {
-  return parent?.columns.filter(c => c.field_type.toLowerCase() === "text") ?? [];
+function buyerSources(parent: PresetTable, tables: PresetTable[]) {
+  const source = (table: PresetTable, link_column = "") => ({
+    link_column, columns: table.columns.filter(c => c.field_type.toLowerCase() === "text"),
+  });
+  const linked = parent.columns.flatMap(link => {
+    if (!link.link_target || link.linked_value || link.link_mode === LinkMode.Copied) return [];
+    const target = tables.find(t => t.name.toLowerCase() === link.link_target?.toLowerCase());
+    return target ? [source(target, link.name)] : [];
+  });
+  return [source(parent), ...linked];
+}
+
+export function buyerChoices(parent: PresetTable, tables: PresetTable[]) {
+  return buyerSources(parent, tables).flatMap(({ link_column, columns }) => columns.map(({ name: column }) => ({
+    column, link_column, name: link_column ? `${link_column} → ${column}` : column,
+  })));
+}
+
+export function categoryName(columns: PresetColumn[], label: string) {
+  const key = (name: string) => name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+  const taken = new Set(columns.map(c => key(c.name)));
+  let name = label;
+  for (let n = 2; taken.has(key(name)); n++) name = `${label} ${n}`;
+  return name;
 }
 
 function match(columns: PresetColumn[], names: readonly string[]) {
@@ -99,14 +134,33 @@ export function suggestRows(table: PresetTable, tables: PresetTable[], link?: st
   const links = parentLinks(table, tables);
   const selected = link === undefined && links.length === 1 ? links[0] : links.find(c => c.name === link);
   const parent = tables.find(t => t.name.toLowerCase() === selected?.link_target?.toLowerCase());
+  const [own, ...linked] = parent ? buyerSources(parent, tables) : [];
+  const matches = linked.map(({ link_column, columns }) => ({
+    link_column, fields: buyerFields.map(({ names }) => match(columns, names)),
+  }));
+  const score = (source: typeof matches[number]) => source.fields.filter(Boolean).length;
+  const best = matches.sort((a, b) => score(b) - score(a))[0];
   return {
     lines_table: table.name, parent_link: selected?.name ?? "",
     lines: lineFields.map(({ role, names }) => ({ role, column: match(lineChoices(table, role), names) })),
-    buyer: buyerFields.map(({ role, names }) => ({ role, column: match(buyerChoices(parent), names) })),
+    buyer: buyerFields.map(({ role, names }, index) => {
+      const column = match(own?.columns ?? [], names);
+      if (column || !best?.fields[index]) return { role, column, link_column: "" };
+      return { role, column: best.fields[index], link_column: best.link_column };
+    }),
   };
 }
 
+export function missingFields(rows?: PresetRows): string[] {
+  if (!rows) return ["einvoicing-preset-table"];
+  const missing = rows.parent_link ? [] : ["einvoicing-preset-link"];
+  for (const { role, label } of lineFields) {
+    if (!(role in emptyLine) && !rows.lines.some(c => c.role === role && c.column)) missing.push(label);
+  }
+  return missing;
+}
+
 export function selectedRows(rows: PresetRows): PresetRows | undefined {
-  if (!rows.parent_link || rows.lines.some(f => !f.column && !(f.role in emptyLine))) return;
+  if (missingFields(rows).length) return;
   return { ...rows, lines: rows.lines.filter(f => f.column), buyer: rows.buyer.filter(f => f.column) };
 }
