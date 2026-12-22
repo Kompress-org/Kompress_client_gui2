@@ -2152,13 +2152,11 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
     setError("");
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
-      const reviewed = await reviewRecordChanges(profile, table, form.fields, [{
+      const write = await reviewRecordChanges(profile, table, form.fields, {
         id: form.id, revision: form.rowRevision, baseline: { [linkColumn]: id },
         data: manualLink ? { [linkColumn]: { mode: "manual", value: { id, version } } } : acceptLinkVersionData(linkColumn, id, version),
-      }]);
-      if (!reviewed) return;
-      const write = reviewed.get(form.id);
-      if (!write?.guard) throw new Error(tr("owner-move-unavailable"));
+      });
+      if (!write) return;
       const result = await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, null, null, write.guard);
       announceRecordWrite();
       await loadRecord(form.id, false, { afterWrite: true });
@@ -2346,10 +2344,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
           },
           baseline: Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])),
         };
-        const reviewed = await reviewRecordChanges(profile, table, form.fields, [input], expectedAffectedProfiles, pricingChoices);
-        if (!reviewed) return;
-        const write = reviewed.get(form.id)!;
-        const result = await saveReviewedUpdate(profile, table, input, write, expectedAffectedProfiles, pricingChoices);
+        const result = await saveReviewedUpdate(profile, table, form.fields, input, expectedAffectedProfiles, pricingChoices);
         if (!result) return;
         saved = result;
         setForm((current) => {

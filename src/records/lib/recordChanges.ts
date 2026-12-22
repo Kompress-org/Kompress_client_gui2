@@ -1,12 +1,11 @@
 import type { AffectedRecord } from "./calculationStates.ts";
-import { scriptApplies, type ValueWrite } from "./computedScripts.ts";
+import type { ValueWrite } from "./computedScripts.ts";
 import type { RowRevision } from "@/records/lib/rowRevision";
-import { isCompanyTable } from "./companies.ts";
 import { restricted, type RecordStatus } from "./lifecycle.ts";
 import { normalizeRecordId, type RecordVersion } from "./openExactRecord.ts";
 import { sameCell, type LedgerTargetChange, type ValueChange } from "./recordCell.ts";
 import type { FieldDefinition } from "./state.ts";
-import { needsRateReview } from "../../modules/exchange_rates/rateFields.ts";
+import { parseRecordCommandError } from "./recordCommandError.ts";
 import type { RateChange } from "../../modules/exchange_rates/rateReview.ts";
 
 export type ChangeInput = {
@@ -149,18 +148,31 @@ function changedLinks(fields: readonly FieldDefinition[], { data, baseline, effe
     && (linkId(data[field.dataKey], effectiveLinks?.[field.dataKey]) !== linkId(baseline[field.dataKey]) || acceptsVersion(data[field.dataKey])));
 }
 
+export async function saveWithReview<T>(
+  input: ChangeInput, save: (data: ChangeInput["data"], guard: RecordChangeGuard | null) => Promise<T>,
+  review: () => Promise<{ data: ChangeInput["data"]; guard: RecordChangeGuard } | null>,
+) {
+  if (!input.refreshRateColumns?.length) {
+    try {
+      return await save(input.data, null);
+    } catch (error) {
+      if (parseRecordCommandError(error)?.kind !== "rate-review-required") throw error;
+    }
+  }
+  const confirmed = await review();
+  return confirmed && save(confirmed.data, confirmed.guard);
+}
+
+/** Collect labels and pin the destination for a review the server already requested. */
 export async function planRecordChanges(
   table: string, fields: readonly FieldDefinition[], inputs: readonly ChangeInput[], reader: ChangeReader,
 ): Promise<RecordChange[]> {
   const moves: RecordChange[] = [];
   for (const input of inputs) {
     const { id, revision, baseline, data, effectiveLinks, refreshRateColumns } = input;
-    // An ordinary edit can change formulas and balances without moving any link.
-    const calculations = fields.some(field => field.columnInfo?.ledger_targets?.length
-      || (field.columnInfo?.script && scriptApplies(field.columnInfo.script.applies_after_id, id)));
     const changed = changedLinks(fields, input);
-    const reviewRates = !!refreshRateColumns?.length || needsRateReview(fields, baseline, data);
-    if (!id || (!changed.length && !reviewRates && !calculations)) continue;
+    const reviewRates = !!refreshRateColumns?.length;
+    if (!id || (!changed.length && !reviewRates)) continue;
     const status = await reader.status(table, id);
     const owner = changed.find(field => field.dataKey === status.ownerColumn
       && linkId(data[field.dataKey], effectiveLinks?.[field.dataKey]) !== linkId(baseline[field.dataKey]));
@@ -168,12 +180,11 @@ export async function planRecordChanges(
     // even when an owner and an ordinary reference change together.
     const references = new Map<string, string>();
     for (const field of changed) {
-      if (field !== owner && (status.reviewLinkColumns.includes(field.dataKey)
-        || (acceptsVersion(data[field.dataKey]) && !isCompanyTable(field.linkTargetTable)))) {
+      if (field !== owner && status.reviewLinkColumns.includes(field.dataKey)) {
         references.set(field.dataKey, field.linkTargetTable ?? field.displayName);
       }
     }
-    if (!owner && !references.size && !reviewRates && !calculations) continue;
+    if (!owner && !references.size && !reviewRates) continue;
     if (restricted(status)) throw reader.blocked(table, id, status);
     if (status.revision !== normalizeRecordId(revision)) unavailable();
     if (!owner) {

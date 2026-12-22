@@ -126,7 +126,7 @@ export function clearDependentScriptFields(state: Pick<FormStateShape, "fields" 
     const changedKey = queue.shift()!;
     if (visited.has(changedKey)) continue;
     visited.add(changedKey);
-    for (const { index, inputs } of conversionDependents(state.fields, changedKey)) {
+    for (const { index, inputs } of conversionDependents(state.fields, changedKey, state.values)) {
       const baseline = state.baselineValues;
       const reverted = baseline && inputs.every(input => {
         const i = targetIndexByKey.get(input);

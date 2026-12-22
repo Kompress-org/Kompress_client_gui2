@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CompanionRole as Role, clearRateModeInputs, conversionInputLocked, needsRateReview, recordRates } from "./rateFields.ts";
+import { CompanionRole as Role, clearRateModeInputs, conversionInputLocked, conversionDependents, recordRates } from "./rateFields.ts";
 import { rateRatio } from "./rateReview.ts";
 import type { FieldDefinition } from "../../records/lib/state";
 import { planRecordChanges, changeGuard } from "../../records/lib/recordChanges.ts";
@@ -45,28 +45,23 @@ test("drafts with proof can change amounts, posting inputs stay protected", () =
     { dataKey: "Proof", generatedFrom: "Debit", generatedRole: Role.Conversion },
     { dataKey: "Posting rate", generatedFrom: "Debit", generatedRole: Role.RateMode }];
   assert.equal(conversionInputLocked(accounting, { dataKey: "Day" }, read), true);
-  assert.equal(needsRateReview(accounting, {}, { "Posting rate": "ecb_for_date" }), false);
 });
 
-test("date, currency, rate, member and indirect changes request review, unrelated edits keep the proof", () => {
-  for (const data of [{ Currency: "GBP" }, { Day: "2026-12-12" }, { VAT: "20.01" }, { Treatment: "ecb_for_date" }]) {
-    assert.equal(needsRateReview(fields, saved, data), true);
+test("only Automatic marks the accepted amount stale on a document date edit", () => {
+  const form = [...fields, { dataKey: "VAT EUR", generatedRole: Role.Converted, generatedFrom: "VAT" }];
+  for (const mode of ["automatic", "ecb_for_date", "manual"]) {
+    const values = form.map(field => field === choice ? mode : read(field.dataKey));
+    assert.equal(conversionDependents(form, "Day", values).length, mode === "automatic" ? 1 : 0);
+    for (const key of ["Currency", "VAT", "Publication", "Treatment"]) {
+      assert.equal(conversionDependents(form, key, values).length, 1);
+    }
   }
-  assert.equal(needsRateReview(fields, saved, { Stored: { id: "4", version: "2" } }), false);
-  assert.equal(needsRateReview(fields, saved, { VAT: saved.VAT, Note: "memo" }), false);
-  assert.equal(needsRateReview([{ ...fields[0], isComputed: true }], saved, { Quantity: "2" }), true);
-  for (const scripted of [{ dataKey: "Day", isComputed: true }, { dataKey: "Currency", overridableScript: true }]) {
-    assert.equal(needsRateReview([...fields, scripted], saved, { Quantity: "2" }), true);
-  }
-  assert.equal(needsRateReview([...fields, { dataKey: "Currency", isComputed: true, sourceCurrency: true }], saved, { Note: "memo" }), false);
 });
 
 test("returning a named rate to automatic clears the explicit date before review", () => {
-  const baseline = { ...saved, Treatment: "manual", Publication: "2026-12-10", Stored: "42" };
   const data: Record<string, string> = { Treatment: "automatic" };
   clearRateModeInputs(fields, choice, data.Treatment, (key) => { data[key] = ""; });
   assert.deepEqual(data, { Treatment: "automatic", Publication: "" });
-  assert.equal(needsRateReview(fields, baseline, data), true);
 });
 
 test("review and confirmation bind the exact group refresh even without a link change", async () => {
@@ -97,13 +92,10 @@ test("review preserves the full unit ratio for reverse conversions", () => {
   }), "1 EUR = 24.153 CZK");
 });
 
-test("an invoice without local money still reviews and protects its accepted selection", () => {
+test("an invoice without local money still protects its accepted selection", () => {
   const header = fields.filter(f => f.dataKey === "Invoice" || f.generatedFrom === "Invoice");
   const [rate] = recordRates(header);
   assert.equal(rate.members.length, 0);
   assert.equal(rate.selection.dataKey, "Invoice");
   assert.ok(conversionInputLocked(header, rate.selection, read));
-  assert.ok(needsRateReview(header, saved, { Day: "2026-12-13" }));
-  assert.ok(needsRateReview(header, { ...saved, Invoice: "" }, {}));
-  assert.ok(!needsRateReview(header, saved, { Note: "ok" }));
 });

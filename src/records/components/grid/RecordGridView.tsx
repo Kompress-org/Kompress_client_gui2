@@ -1,6 +1,6 @@
 import { readFieldStates, stateLabel, visibleIssue, type FieldStates } from "@/records/lib/calculationStates";
 import { readRowRevision, type RowRevision } from "@/records/lib/rowRevision";
-import { reviewRecordChanges, saveReviewedUpdate, type ReviewedWrite } from "@/records/components/RecordChangeReview";
+import { saveReviewedUpdate } from "@/records/components/RecordChangeReview";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/shared/temporal/temporal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -1091,7 +1091,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       }
     }
 
-    let reviewed: Map<string, ReviewedWrite> | null;
     const writes = (row: GridRow, payload: Record<string, string>) => overrideWriteData(payload, scriptForm(row));
     const inputs = new Map(ready.flatMap(({ row, payload }) => row.__new === "true" ? [] : [[row.__id, {
       id: row.__id, revision: row.__rowRevision, data: writes(row, payload), effectiveLinks: effectiveLinkValues(scriptForm(row)),
@@ -1101,25 +1100,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         if (index !== undefined) applyGridEdit({ ...row, [column]: value }, index, row[column]);
       },
     }] as const]));
-    try {
-      reviewed = await reviewRecordChanges(profile, table, fields, [...inputs.values()]);
-    } catch (error) {
-      const message = translateError(error);
-      setRowErrors(failed);
-      setError(message);
-      setSaving(false);
-      onSaveStateChange(false, message);
-      return false;
-    }
-    if (!reviewed) {
-      const message = failed.size ? tr("record-grid-save-errors", { count: failed.size }) : "";
-      setRowErrors(failed);
-      setError(message);
-      setSaving(false);
-      onSaveStateChange(false, message);
-      return false;
-    }
-
     const reloadWarnings: string[] = [];
     const responses: SavedRecords[] = [];
     let cancelled = false;
@@ -1127,11 +1107,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       try {
         const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
         if (createOperation) createOperations.current.set(row.__key, createOperation);
-        const write = reviewed.get(row.__id);
-        const data = createOperation ? writes(row, payload) : write!.data;
         const response = createOperation
-          ? await recordsApi.createRecord(profile, table, data, null, createOperation)
-          : await saveReviewedUpdate(profile, table, inputs.get(row.__id)!, write!);
+          ? await recordsApi.createRecord(profile, table, writes(row, payload), null, createOperation)
+          : await saveReviewedUpdate(profile, table, fields, inputs.get(row.__id)!);
         if (response === null) { cancelled = true; break; }
         responses.push(response);
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);

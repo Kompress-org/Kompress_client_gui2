@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { RecordStatus } from "./lifecycle.ts";
-import { additionalChanges, changedRateDates, changeReviewStatus, type RecordChangePreview, planRecordChanges, reviewedChangeData, changeGuard, type ChangeInput, type ChangeReader } from "./recordChanges.ts";
+import { saveWithReview, additionalChanges, changedRateDates, changeReviewStatus, type RecordChangePreview, planRecordChanges, reviewedChangeData, changeGuard, type ChangeInput, type ChangeReader } from "./recordChanges.ts";
 import type { FieldDefinition } from "./state.ts";
 
 function field(dataKey: string, extra: Partial<FieldDefinition>): FieldDefinition {
@@ -39,7 +39,7 @@ function read(source: Partial<RecordStatus> = {}, target: Partial<RecordStatus> 
   };
 }
 
-test("a company selection only needs additional review for server-declared effects", async () => {
+test("company labels follow server-declared review columns", async () => {
   const company = field("Vendor", { isLink: true, linkTargetTable: "company_directory" });
   const selected = { ...input, data: { Vendor: { id: "4", version: "3" } } };
   assert.deepEqual(await planRecordChanges("Receipts", [company], [selected], read()), []);
@@ -99,7 +99,7 @@ test("move review preserves a full-width revision and rejects rounded JavaScript
   await assert.rejects(planRecordChanges("Receipts", fields, [{ ...input, revision: rounded }], reader));
 });
 
-test("ordinary replacements use one server review and preserve the price the user explicitly entered", async () => {
+test("a server review of ordinary replacements preserves the price the user explicitly entered", async () => {
   const ordinary = read({ ownerColumn: null, reviewLinkColumns: ["Card", "Vendor"] });
   ordinary.read = async () => assert.fail("ordinary references do not require editable owners");
   const data = { ...input.data, Card: { id: destination, version: "3" }, Cost: { mode: "manual", value: "30" } };
@@ -112,7 +112,7 @@ test("ordinary replacements use one server review and preserve the price the use
   assert.deepEqual(changeGuard(moves[0], "confirmed"), { owner: null, previewToken: "confirmed" });
 });
 
-test("clearing, assigning and accepting versions require review while echoing a bare id does not", async () => {
+test("review labels include cleared, assigned and refreshed links and omit unchanged bare ids", async () => {
   const ordinary = read({ ownerColumn: null, reviewLinkColumns: ["Card"] });
   const moves = await planRecordChanges("Receipts", fields, [
     { ...input, data: { Card: "" } },
@@ -172,13 +172,28 @@ test("an owner and an independent product changed together share one review", as
   assert.deepEqual(changeGuard(moves[0], "confirmed").owner, { id: destination, revision: "20" });
 });
 
-test("ordinary formula edits use a reviewed token with no owner or submitted result", async () => {
-  const total = field("Total", { columnInfo: { script: { id: 1 } } as FieldDefinition["columnInfo"] });
-  const data = { Quantity: "4" };
-  const moves = await planRecordChanges("Receipts", [total], [{ ...input, data }], read());
-  assert.equal(moves.length, 1);
-  assert.deepEqual(changeGuard(moves[0], "confirmed"), { owner: null, previewToken: "confirmed" });
-  assert.equal(reviewedChangeData(data, moves, "1"), data);
+test("a reference replacement goes directly to the server and its confirmation response opens review", async () => {
+  for (const outcome of ["saved", "cancel", "confirm", "reject"]) {
+    const calls: string[] = [];
+    const replacement = { ...input, data: { Vendor: "6" } };
+    const draft = structuredClone(replacement);
+    const attempt = saveWithReview(draft, async (data, guard) => {
+      assert.deepEqual(data, replacement.data);
+      calls.push(guard?.previewToken ?? "save");
+      if (outcome === "reject") throw new Error("locked");
+      if (outcome !== "saved" && !guard) throw { kind: "rate-review-required" };
+      return "saved";
+    }, async () => {
+      calls.push("preview");
+      const [move] = await planRecordChanges("Receipts", fields, [draft], read({ reviewLinkColumns: ["Vendor"] }));
+      assert.equal(move.references.get("Vendor"), "Suppliers");
+      return outcome === "cancel" ? null : { data: draft.data, guard: changeGuard(move, "token") };
+    });
+    if (outcome === "reject") await assert.rejects(attempt, /locked/);
+    else assert.equal(await attempt, outcome === "cancel" ? null : "saved");
+    assert.deepEqual(calls, outcome === "confirm" ? ["save", "preview", "token"] : outcome === "cancel" ? ["save", "preview"] : ["save"]);
+    assert.deepEqual(draft, replacement);
+  }
 });
 
 test("separate previews that change the same invoice total cannot promise a combined result", () => {

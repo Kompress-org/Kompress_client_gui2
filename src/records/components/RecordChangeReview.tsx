@@ -8,12 +8,11 @@ import { LedgerChanges, sourcePosition, UnderlyingCopies, ValueChanges } from ".
 import { statusLabel } from "@/records/components/RecordLifecycle";
 import type { RecordStatus } from "@/records/lib/lifecycle";
 import { linkDisplayValue } from "@/records/lib/linkSuggestions";
-import { additionalChanges, changedRateDates, planRecordChanges, reviewedChangeData, changeGuard, changeReviewStatus, type RecordChangeGuard, type RecordChangePreview, type ChangeInput, type ChangeReader, type RecordChange } from "@/records/lib/recordChanges";
+import { additionalChanges, changedRateDates, planRecordChanges, saveWithReview, reviewedChangeData, changeGuard, changeReviewStatus, type RecordChangePreview, type ChangeInput, type ChangeReader, type RecordChange } from "@/records/lib/recordChanges";
 import type { FieldDefinition } from "@/records/lib/state";
 import { invoke } from "@/shared/api/transport";
 import { formatFieldValue, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { requestInteractionDialog } from "@/shared/utils/confirmService";
-import { parseRecordCommandError } from "@/records/lib/recordCommandError";
 
 type PreviewedChange = Pick<RecordChange, "id" | "owner"> & RecordChangePreview & { reviewRates?: boolean; references?: ReadonlyMap<string, string> };
 
@@ -80,13 +79,19 @@ export function RecordChangeReview({ table, moves, shownColumns }: { table: stri
   </div>;
 }
 
-export type ReviewedWrite = { data: Record<string, unknown>; guard: RecordChangeGuard | null };
+export async function saveReviewedUpdate(
+  profile: string, table: string, fields: readonly FieldDefinition[], input: ChangeInput,
+  profiles: string[] | null = null, pricing: PricingChoice[] | null = null,
+) {
+  return saveWithReview(input, (data, guard) =>
+    recordsApi.updateRecord(profile, table, input.id, data, input.revision, profiles, pricing, guard),
+    () => reviewRecordChanges(profile, table, fields, input, profiles, pricing));
+}
 
-/** All changes in a grid save are reviewed together, before its first write. */
 export async function reviewRecordChanges(
-  profile: string, table: string, fields: readonly FieldDefinition[], inputs: readonly ChangeInput[],
-  expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null,
-): Promise<Map<string, ReviewedWrite> | null> {
+  profile: string, table: string, fields: readonly FieldDefinition[], input: ChangeInput,
+  profiles: string[] | null = null, pricing: PricingChoice[] | null = null,
+) {
   const reader: ChangeReader = {
     status: (table, id) => invoke<RecordStatus>("record_status", { profile, table, id }),
     read: async (table, id) => {
@@ -95,42 +100,14 @@ export async function reviewRecordChanges(
     },
     blocked: (table, id, status) => new Error(`${table} #${id} · ${statusLabel(status)}`),
   };
-  const moves = await planRecordChanges(table, fields, inputs, reader);
-  const writes = new Map<string, ReviewedWrite>();
-  const previews: PreviewedChange[] = [];
-  for (const input of inputs) {
-    const move = moves.find(candidate => candidate.id === input.id);
-    const data = reviewedChangeData(input.data, moves, input.id);
-    if (!move) {
-      writes.set(input.id, { data, guard: null });
-      continue;
-    }
-    const preview = await recordsApi.previewRecordChange(
-      profile, table, input.id, data, input.revision, expectedAffectedProfiles, pricingChoices, changeGuard(move),
-    );
-    previews.push({ ...move, ...preview });
-    writes.set(input.id, { data, guard: changeGuard(move, preview.preview_token) });
-  }
-  return await confirmChangePreviews(table, previews, inputs) ? writes : null;
-}
-
-/** A header can change a line's rate even without a rate field of its own. */
-export async function saveReviewedUpdate(
-  profile: string, table: string, input: ChangeInput, write: ReviewedWrite,
-  profiles: string[] | null = null, pricing: PricingChoice[] | null = null,
-) {
-  const update = (guard: RecordChangeGuard | null) =>
-    recordsApi.updateRecord(profile, table, input.id, write.data, input.revision, profiles, pricing, guard);
-  try {
-    return await update(write.guard);
-  } catch (error) {
-    if (write.guard || parseRecordCommandError(error)?.kind !== "rate-review-required") throw error;
-    const preview = await recordsApi.previewRecordChange(
-      profile, table, input.id, write.data, input.revision, profiles, pricing, { owner: null, previewToken: null },
-    );
-    if (!await confirmChangePreviews(table, [{ ...preview, id: input.id, owner: null }], [input])) return null;
-    return update({ owner: null, previewToken: preview.preview_token });
-  }
+  const moves = await planRecordChanges(table, fields, [input], reader);
+  const move = moves[0] ?? { id: input.id, owner: null, references: new Map(), reviewRates: false };
+  const data = reviewedChangeData(input.data, moves, input.id);
+  const preview = await recordsApi.previewRecordChange(
+    profile, table, input.id, data, input.revision, profiles, pricing, changeGuard(move),
+  );
+  if (!await confirmChangePreviews(table, [{ ...move, ...preview }], [input])) return null;
+  return { data, guard: changeGuard(move, preview.preview_token) };
 }
 
 export async function confirmChangePreviews(

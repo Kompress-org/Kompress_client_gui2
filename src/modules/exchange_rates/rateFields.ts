@@ -1,6 +1,5 @@
 import { isCanonicalDate } from "../../shared/temporal/temporalCalendar.ts";
-import type { ColumnInfo, ConversionDefinition, ExchangeRateDefinition } from "../../tables/api";
-import type { MoneyCurrency } from "../../records/lib/interactionColumns";
+import type { ConversionDefinition, ExchangeRateDefinition } from "../../tables/api";
 
 export const CompanionRole = { Unspecified: 0, Source: 1, Extension: 2, Type: 3, Country: 4, CallingCode: 5,
   Bban: 6, BankIdentifier: 7, BranchIdentifier: 8, Converted: 9, Conversion: 10, RateMode: 11, RateDate: 12, Rate: 13 } as const;
@@ -25,12 +24,7 @@ type ConversionField = {
   generatedRole?: CompanionRole;
   conversion?: ConversionDefinition;
   exchangeRate?: ExchangeRateDefinition;
-  conversionCurrency?: MoneyCurrency;
   conversionInputs?: string[];
-  isComputed?: boolean;
-  overridableScript?: boolean;
-  columnInfo?: ColumnInfo;
-  sourceCurrency?: boolean;
 };
 
 export function isRateSelector(field: ConversionField) {
@@ -61,34 +55,21 @@ export function waitingForRate(fields: readonly ConversionField[], field: Conver
   return !!proof && !saved(proof.dataKey);
 }
 
-/** An edited conversion is only authoritative after server review. Keep its saved proof intact. */
-export function conversionDependents(fields: readonly ConversionField[], changed: string) {
+/** An edited conversion is only authoritative after saving. Keep its saved proof intact. */
+export function conversionDependents(fields: readonly ConversionField[], changed: string, values: readonly string[] = []) {
   return fields.flatMap((result, index) => {
     if (result.generatedRole !== CompanionRole.Converted) return [];
     const amount = fields.find(field => field.dataKey === result.generatedFrom);
     if (!amount?.conversion) return [];
     const rate = amount.conversion.rate_column;
+    const mode = values[fields.findIndex(field => field.generatedFrom === rate && field.generatedRole === CompanionRole.RateMode)];
+    const fixedDate = mode === "manual" || mode === "ecb_for_date";
+    const basis = fixedDate ? fields.find(field => field.dataKey === rate)?.exchangeRate?.date_column : undefined;
     const inputs = [
-      amount.dataKey, ...(amount.conversionInputs ?? []),
+      amount.dataKey, ...(amount.conversionInputs ?? []).filter(key => key !== basis),
       ...fields.filter(field => field.generatedFrom === rate && isRateSelector(field)).map(field => field.dataKey),
     ];
     return inputs.includes(changed) ? [{ index, inputs }] : [];
-  });
-}
-
-export function needsRateReview(fields: readonly ConversionField[], baseline: Record<string, string>, data: Record<string, unknown>) {
-  const changed = (key: string) => Object.hasOwn(data, key) && data[key] !== (baseline[key] ?? "");
-  const scripted = (field: ConversionField) => !!field.overridableScript || !!field.columnInfo?.script;
-  return fields.some((field) => {
-    if (isRateSelector(field)) {
-      // Posting selectors belong to accounting and have no draft conversion to review.
-      const source = fields.find((amount) => amount.dataKey === field.generatedFrom);
-      return source?.generatedFrom !== "accounting" && (changed(field.dataKey) || scripted(field));
-    }
-    return !!(field.conversion || field.exchangeRate) && ((!!field.conversion && (changed(field.dataKey) || field.isComputed || scripted(field)))
-      || field.conversionInputs?.some((key) => changed(key)
-        || fields.some((input) => input.dataKey === key && (scripted(input) || (input.isComputed && !input.sourceCurrency))))
-      || waitingForRate(fields, field, (key) => baseline[key]));
   });
 }
 
