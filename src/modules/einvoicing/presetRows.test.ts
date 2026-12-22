@@ -25,11 +25,16 @@ test("incompatible currency, ambiguous names and missing required roles need a c
   for (const columns of [
     rows.columns.map(c => c.name === "PC" ? { ...c, currency: "USD" } : c),
     [...rows.columns, { name: "Item", field_type: "text" }],
-    rows.columns.filter(c => c.name !== "Kategória DPH"),
-    rows.columns.filter(c => c.name !== "Číslo"),
+    rows.columns.filter(c => c.name !== "DPH %"),
   ]) {
     assert.equal(selectedRows(suggestRows({ ...rows, columns }, [parent])), undefined);
   }
+});
+
+test("a table without a line number, unit code and VAT category can be used", () => {
+  const columns = rows.columns.filter(c => !["Číslo", "Kategória DPH"].includes(c.name));
+  const selection = selectedRows(suggestRows({ ...rows, columns }, [parent]));
+  assert.deepEqual(selection?.lines.map(c => c.column), ["Názov", "PMJ", "MJ", "JPC", "PC", "DPH %"]);
 });
 
 test("changing the parent link replaces buyer suggestions and ignores projected links", () => {

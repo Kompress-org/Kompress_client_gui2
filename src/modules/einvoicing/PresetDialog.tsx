@@ -6,9 +6,10 @@ import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { ManagedTableKind } from "@/shared/utils/protocolEnums";
+import { tablesApi } from "@/tables/api";
 import { workspaceApi } from "@/workspace/api";
 import type { Preset } from "./api";
-import { LineRole, buyerChoices, buyerFields, lineChoices, lineFields, parentLinks, presetRenderer, selectedRows, suggestRows,
+import { LineRole, buyerChoices, buyerFields, emptyLine, lineChoices, lineFields, parentLinks, presetRenderer, selectedRows, suggestRows,
   type PresetRows, type PresetTable } from "./presets";
 
 function Picker({ label, value, options, onChange, empty }: {
@@ -27,7 +28,7 @@ function Picker({ label, value, options, onChange, empty }: {
 
 export function PresetDialog({ profile, preset, busy, error, apply }: {
   profile: string; preset: Preset; busy: boolean; error: string;
-  apply: (rows: PresetRows | undefined, close: () => void) => Promise<void>;
+  apply: (rows: () => Promise<PresetRows | undefined>, close: () => void) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [existing, setExisting] = useState(false);
@@ -56,6 +57,18 @@ export function PresetDialog({ profile, preset, busy, error, apply }: {
   const parent = tables?.find(t => t.name.toLowerCase() === target?.toLowerCase());
   const choices = tables && tables.filter(t => parentLinks(t, tables).length);
   const selected = existing && rows ? selectedRows(rows) : undefined;
+  // Every invoice line needs a place for its VAT category. Remember the new
+  // column, so that applying again after an error does not create it twice.
+  async function withCategory() {
+    if (!selected || !rows || selected.lines.some(c => c.role === LineRole.Category)) return selected;
+    const column = tr("einvoicing-preset-category");
+    await tablesApi.addTableColumns({ profile_name: profile, table_name: rows.lines_table,
+      columns: [{ name: column, field_type: "text" }], nonnegative_ledger_columns: [], indexes: [], generated_aliases: [] });
+    const lines = rows.lines.map(c => c.role === LineRole.Category ? { ...c, column } : c);
+    setTables(tables?.map(t => t.name === rows.lines_table ? { ...t, columns: [...t.columns, { name: column, field_type: "text" }] } : t));
+    setRows({ ...rows, lines });
+    return selectedRows({ ...rows, lines });
+  }
   return <Dialog open={open} onOpenChange={next => {
     if (busy) return;
     setOpen(next); setExisting(false); setAttempted(false);
@@ -93,7 +106,7 @@ export function PresetDialog({ profile, preset, busy, error, apply }: {
                 <div className="grid gap-3 sm:grid-cols-2">
                   {lineFields.map(({ role, label }) => <Picker key={role} label={tr(label)}
                     value={rows.lines.find(c => c.role === role)?.column ?? ""} options={lineChoices(table, role)}
-                    empty={role === LineRole.UnitCode ? "C62" : undefined}
+                    empty={emptyLine[role] && tr(emptyLine[role])}
                     onChange={column => setRows({ ...rows, lines: rows.lines.map(c => c.role === role ? { role, column } : c) })} />)}
                 </div>
                 {parent && <>
@@ -114,7 +127,7 @@ export function PresetDialog({ profile, preset, busy, error, apply }: {
         <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{tr("common-cancel")}</Button>
         <Button disabled={busy || (existing && !selected)} onClick={() => {
           setAttempted(true);
-          void apply(selected, () => setOpen(false));
+          void apply(withCategory, () => setOpen(false));
         }}>{tr("einvoicing-preset-apply")}</Button>
       </DialogFooter>
     </DialogContent>

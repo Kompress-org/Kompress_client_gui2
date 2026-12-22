@@ -99,8 +99,10 @@ function EinvoicingScope({ profile, target }: { profile: string; target: { chann
   const receives = !!selected && isPostman(selected.protocol);
 
   // A preset is a profile blueprint: tables, XML mapping, format and channel.
-  async function applyPreset(preset: Preset, rows?: PresetRows) {
+  async function applyPreset(preset: Preset, choose: () => Promise<PresetRows | undefined>) {
     const generation = currentGeneration();
+    const rows = await choose();
+    if (!alive.current || !isCurrentGeneration(generation)) return;
     const prepared = rows
       ? await einvoicingApi.preparePreset({ profile_name: profile, preset_name: preset.name, ...rows })
       : { blueprint_json: preset.blueprint_json, keep_existing_tables: [] };

@@ -52,6 +52,13 @@ export const buyerFields = [
   { role: 10, label: "einvoicing-preset-order", names: ["order reference", "objednávka", "číslo objednávky", "rendelésszám"] },
 ] as const;
 
+// What stands in for a column that was not chosen.
+export const emptyLine: Partial<Record<LineRole, string>> = {
+  [LineRole.Number]: "einvoicing-preset-number-auto",
+  [LineRole.UnitCode]: "einvoicing-preset-unit-code-default",
+  [LineRole.Category]: "einvoicing-preset-category-create",
+};
+
 export type LineRole = typeof lineFields[number]["role"];
 type BuyerRole = typeof buyerFields[number]["role"];
 export type PresetRows = {
@@ -100,6 +107,6 @@ export function suggestRows(table: PresetTable, tables: PresetTable[], link?: st
 }
 
 export function selectedRows(rows: PresetRows): PresetRows | undefined {
-  if (!rows.parent_link || rows.lines.some(f => f.role !== LineRole.UnitCode && !f.column)) return;
+  if (!rows.parent_link || rows.lines.some(f => !f.column && !(f.role in emptyLine))) return;
   return { ...rows, lines: rows.lines.filter(f => f.column), buyer: rows.buyer.filter(f => f.column) };
 }
