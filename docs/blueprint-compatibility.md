@@ -1,6 +1,6 @@
 # Profile blueprint import
 
-The current profile blueprint format is version 5. Work on a copy when resolving an import error so the original stays intact.
+The current profile blueprint format is version 6. Work on a copy when resolving an import error so the original stays intact.
 
 The obsolete `invoice_bindings.accounting_role` field is rejected. Use `module_role` with one of the current accounting roles: `accounting:name`, `accounting:tax_point_date`, `accounting:account`, `accounting:debit`, or `accounting:credit`.
 
