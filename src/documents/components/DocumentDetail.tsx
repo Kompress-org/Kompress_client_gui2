@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { Archive, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileDown, FilePenLine, FileText, History, Printer } from "lucide-react";
+import { Archive, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileDown, FilePenLine, FileText, History, Printer, Send } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
 import { toast } from "sonner";
@@ -9,17 +9,19 @@ import { useAuth } from "@/auth/store";
 import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type DocumentAction, type TextPdfLayout } from "@/documents/api";
 import { DocumentStatus } from "@/documents/components/DocumentStatus";
+import { InvoiceSendingStatus } from "@/documents/components/InvoiceSendingStatus";
 import { InvoiceXmlDialog } from "@/documents/components/InvoiceXmlDialog";
 import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor";
 import { DocumentState, documentStatus, documentTitle, readDocument, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
 import { invoiceTemplatesFromResponse } from "@/documents/lib/invoiceTemplates";
+import type { InvoiceSendings } from "@/documents/lib/invoiceSending";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { DocumentSources } from "@/documents/components/DocumentSources";
 import { activeDraft, documentActions, documentHistory, openDocumentView, type DocumentView } from "@/documents/lib/recordDocuments";
 import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
+import { SendingState } from "@/modules/einvoicing/sending";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
-import { moduleScope } from "@/modules/shared/modules";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
@@ -29,7 +31,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { cn } from "@/shared/utils/utils";
 import { useWorkspace } from "@/workspace/store";
-import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
+import { useEnabledModules } from "@/workspace/useModuleConfiguration";
 
 function mayEditDocument(document: DocumentSnapshot, permissions: Permission[], profile: string) {
   const root = document.source_records[0];
@@ -98,10 +100,11 @@ function VersionHistory({ document, onClose, onSelect }: {
   );
 }
 
-export function DocumentDetail({ profile, id, revision, name, listActions, onBack, onSelect, onOpened, onChanged, onLock }: {
+export function DocumentDetail({ profile, id, revision, sendings, name, listActions, onBack, onSelect, onOpened, onChanged, onLock }: {
   profile: string;
   id: string;
   revision?: DocumentView;
+  sendings: InvoiceSendings;
   name: (document: DocumentSnapshot) => string;
   listActions: ReactNode;
   onBack: () => void;
@@ -113,12 +116,13 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   const nav = useNavigate();
   const ws = useWorkspace();
   const auth = useAuth();
-  const modules = useModuleConfiguration(moduleScope(profile));
+  const modules = useEnabledModules(profile);
+  useSyncExternalStore(sendings.subscribe, sendings.version);
   const [doc, setDoc] = useState<DocumentSnapshot | null>(null);
   const [error, setError] = useState("");
   const [changing, setChanging] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [xmlOpen, setXmlOpen] = useState(false);
+  const [xmlMode, setXmlMode] = useState<"review" | "send" | "resend">();
   const [layout, setLayout] = useState<TextPdfLayout | null>(null);
   const pdfViewer = useRef<HTMLObjectElement>(null);
   const active = useRef(true);
@@ -130,12 +134,21 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   const pinned = revision !== undefined && revision !== "draft";
   const canEdit = doc && !pinned && mayEditDocument(doc, auth.permissions, profile);
   const canApplyTemplate = canEdit && actions.applyTemplate;
-  const canIssueXml = canEdit && actions.issue && modules.configuration?.effective_modules.includes("einvoicing");
-  const canArchive = modules.configuration?.effective_modules.includes("legal_archive")
+  const canIssueXml = canEdit && actions.issue && modules.includes("einvoicing");
+  const canArchive = modules.includes("legal_archive")
     && permitsTable(auth.permissions, profile, "legal_archive", "insert");
+  const sending = doc && sendings.lookup(doc);
+  const decided = sending && typeof sending === "object" ? sending : null;
+  const canSend = !!(doc && decided?.can_send && actions.output && !actions.historical
+    && mayEditDocument(doc, auth.permissions, profile));
+  const resend = decided?.state === SendingState.Failed || decided?.state === SendingState.Rejected;
   const createLabel = tr("documents-finalize");
   const latestTemplate = doc?.history.filter((item) => item.finalized).at(-1)?.template_version;
   const canRevertTemplate = actions.issue && !!latestTemplate && template && latestTemplate !== template.version;
+
+  useEffect(() => {
+    if (doc) void sendings.load([doc]);
+  }, [doc, sendings]);
 
   useEffect(() => {
     onLock(changing);
@@ -286,12 +299,18 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
             {actions.historical && <span className="text-xs text-muted-foreground">{tr("documents-previous-version")}</span>}
           </>}
         </div>
+        {sending && <InvoiceSendingStatus sending={sending} expanded />}
         <div className="flex flex-wrap items-center gap-2">
+            {canSend && (
+              <Button size="sm" disabled={changing} onClick={() => setXmlMode(resend ? "resend" : "send")}>
+                <Send />{tr(resend ? "einvoicing-resend" : "documents-xml-send")}
+              </Button>
+            )}
             {canEdit && actions.issue && (
               <Button size="sm" disabled={changing || !ready} onClick={() => void changeDocument("finalize")}>{createLabel}</Button>
             )}
             {(canIssueXml || (actions.output && doc?.invoice_xml)) && (
-              <Button size="sm" variant="outline" disabled={changing || (!!canIssueXml && !ready)} onClick={() => setXmlOpen(true)}>
+              <Button size="sm" variant="outline" disabled={changing || (!!canIssueXml && !ready)} onClick={() => setXmlMode("review")}>
                 {tr("documents-invoice-xml")}
               </Button>
             )}
@@ -331,11 +350,12 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
       </div>
       {doc && historyOpen && <VersionHistory document={doc} onClose={() => setHistoryOpen(false)}
         onSelect={(version) => onSelect(version === activeDraft(doc.history) ? "draft" : version)} />}
-      {doc && xmlOpen && (doc.invoice_xml || (canIssueXml && ready)) && (
+      {doc && xmlMode && (doc.invoice_xml || (canIssueXml && ready)) && (
         <InvoiceXmlDialog key={doc.version_number} profile={profile} document={doc} busy={changing} setBusy={setChanging}
-          canSend={!!modules.configuration?.effective_modules.includes("einvoicing") && !actions.historical && mayEditDocument(doc, auth.permissions, profile)}
-          canArchive={!!canArchive}
-          onClose={() => setXmlOpen(false)} onChanged={onChanged} />
+          sending={xmlMode !== "review"} resend={xmlMode === "resend"}
+          canSend={canSend && resend === (xmlMode === "resend")}
+          canArchive={canArchive}
+          onClose={() => setXmlMode(undefined)} onChanged={onChanged} />
       )}
       {error && !layout && <ErrorAlert>{error}</ErrorAlert>}
       {previewError && <ErrorAlert>{previewError}</ErrorAlert>}

@@ -9,8 +9,11 @@ import { DocumentDetail } from "@/documents/components/DocumentDetail";
 import { DocumentTemplatesSection, type DocumentTemplatesMode } from "@/documents/components/DocumentTemplatesSection";
 import { RecordDocumentDialog } from "@/documents/components/RecordDocumentDialog";
 import { documentSourceKey, openedListEntry, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
+import { createInvoiceSendings } from "@/documents/lib/invoiceSending";
 import type { DocumentView } from "@/documents/lib/recordDocuments";
+import { useInvoicesNeedingAction } from "@/documents/useInvoicesNeedingAction";
 import { translate as tr, translateError } from "@/i18n";
+import { einvoicingApi, onDeliveryChange } from "@/modules/einvoicing/api";
 import { moduleScope } from "@/modules/shared/modules";
 import { recordsApi } from "@/records/api";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
@@ -24,7 +27,7 @@ import { Button } from "@/shared/ui/button";
 import { TabsContent } from "@/shared/ui/tabs";
 import { cn } from "@/shared/utils/utils";
 import { useWorkspace } from "@/workspace/store";
-import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
+import { useEnabledModules, useModuleConfiguration, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 
 function Templates() {
   const profile = useWorkspace((ws) => ws.selectedProfile);
@@ -48,12 +51,59 @@ function Templates() {
   );
 }
 
+function useSourceRows(profile: string, documents: DocumentSnapshot[], refresh: number) {
+  const [rows, setRows] = useState(new Map<string, { row_display_values?: string[]; row_display_columns?: string[] }>());
+  const requested = useRef(new Set<string>());
+  useEffect(() => {
+    requested.current = new Set();
+    setRows(new Map());
+  }, [profile, refresh]);
+  useEffect(() => {
+    const scope = requested.current;
+    const sources = new Map(documents.flatMap((doc) => {
+      const source = doc.source_records[0];
+      return source ? [[documentSourceKey(source), source] as const] : [];
+    }));
+    const entries = [...sources].filter(([key]) => !scope.has(key));
+    for (const [key] of entries) scope.add(key);
+    void (async () => {
+      for (let index = 0; index < entries.length && requested.current === scope; index += 8) {
+        const batch = await Promise.all(entries.slice(index, index + 8).map(async ([key, source]) => {
+          const row = await (source.row_version
+            ? recordsApi.getRecordVersion(source.profile_name || profile, source.table_name, source.record_id, source.row_version)
+            : recordsApi.getRecord(source.profile_name || profile, source.table_name, source.record_id)).catch(() => null);
+          return [key, row?.row ?? row] as const;
+        }));
+        if (requested.current !== scope) return;
+        setRows((current) => {
+          const next = new Map(current);
+          for (const [key, row] of batch) if (row) next.set(key, row);
+          return next;
+        });
+      }
+    })();
+  }, [profile, documents]);
+  useEffect(() => () => { requested.current = new Set(); }, []);
+  return rows;
+}
+
 function useDocumentList(profile: string, table: string, refresh: number) {
   const [docs, setDocs] = useState<DocumentSnapshot[]>([]);
-  const [rows, setRows] = useState(new Map<string, { row_display_values?: string[]; row_display_columns?: string[] }>());
+  const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const formatting = useRecordFormatting(profile);
+  const session = useWorkspaceSession();
+  const einvoicing = useEnabledModules(profile).includes("einvoicing");
+  const sendings = useMemo(() => createInvoiceSendings(profile, einvoicing ? einvoicingApi.invoiceSendings : null),
+    [profile, refresh, session, einvoicing]);
+  useEffect(() => { void sendings.load(docs); }, [sendings, docs]);
+  useEffect(() => onDeliveryChange((changedProfile) => {
+    if (profile === changedProfile) void sendings.refresh();
+  }), [profile, sendings]);
+  const needingAction = useInvoicesNeedingAction(einvoicing ? profile : "", table, refresh, session);
+  const listed = useMemo(() => [...docs, ...needingAction.invoices.map((item) => item.document)], [docs, needingAction.invoices]);
+  const rows = useSourceRows(profile, listed, refresh);
   const openedWhileLoading = useRef<Map<string, DocumentSnapshot> | null>(null);
   const onOpened = useCallback((document: DocumentSnapshot) => {
     if (openedWhileLoading.current) {
@@ -68,13 +118,13 @@ function useDocumentList(profile: string, table: string, refresh: number) {
     let cancelled = false;
     setError("");
     setDocs([]);
-    setRows(new Map());
+    setTruncated(false);
     setBusy(!!profile);
     if (!profile) return;
     // A deep link may finish refreshing a draft before the list arrives.
     const opened = new Map<string, DocumentSnapshot>();
     openedWhileLoading.current = opened;
-    void documentsApi.listDocuments(profile, table || null).then(async (response) => {
+    void documentsApi.listDocuments(profile, table || null).then((response) => {
       if (cancelled) return;
       openedWhileLoading.current = null;
       const documents: DocumentSnapshot[] = response.documents.map((item: DocumentSnapshot) => {
@@ -83,26 +133,8 @@ function useDocumentList(profile: string, table: string, refresh: number) {
         return refreshed ? openedListEntry(doc, refreshed) : doc;
       });
       setDocs(documents);
+      setTruncated(response.has_more);
       setBusy(false);
-      const sources = new Map(documents.flatMap((doc) => {
-        const source = doc.source_records[0];
-        return source ? [[documentSourceKey(source), source] as const] : [];
-      }));
-      const entries = [...sources];
-      for (let index = 0; index < entries.length && !cancelled; index += 8) {
-        const batch = await Promise.all(entries.slice(index, index + 8).map(async ([key, source]) => {
-          const row = await (source.row_version
-            ? recordsApi.getRecordVersion(source.profile_name || profile, source.table_name, source.record_id, source.row_version)
-            : recordsApi.getRecord(source.profile_name || profile, source.table_name, source.record_id)).catch(() => null);
-          return [key, row?.row ?? row] as const;
-        }));
-        if (cancelled) return;
-        setRows((current) => {
-          const next = new Map(current);
-          for (const [key, row] of batch) if (row) next.set(key, row);
-          return next;
-        });
-      }
     }).catch((cause) => {
       if (!cancelled) { openedWhileLoading.current = null; setBusy(false); setError(translateError(cause)); }
     });
@@ -116,7 +148,7 @@ function useDocumentList(profile: string, table: string, refresh: number) {
     const label = row && formatting.labelParts(row, source.table_name).filter(Boolean).join(" · ");
     return label ? (table ? label : `${source.table_name} · ${label}`) : `${source.table_name} · #${source.record_id}`;
   }
-  return { docs, name, busy, error, onOpened };
+  return { docs, truncated, name, busy, error, onOpened, sendings, needingAction };
 }
 
 export default function DocumentsPage() {
@@ -205,14 +237,14 @@ export default function DocumentsPage() {
           {!profile ? <p className="text-sm text-muted-foreground">{tr("msg-choose-a-profile")}</p> : (
             <div className={cn("grid min-w-0 items-start gap-3", selected && "@[51rem]/workspace:grid-cols-[17rem_minmax(0,1fr)]")}>
               <div className={cn("min-w-0", selected && "hidden @[51rem]/workspace:block")}>
-                <DocumentBrowser {...list} disabled={locked} selected={selected} onOpen={(id) => select(id)} />
+                <DocumentBrowser key={scope} {...list} disabled={locked} selected={selected} onOpen={(id, version) => select(id, version)} />
               </div>
               {selected && <DocumentDetail
                 key={JSON.stringify([profile, selected, revision, refresh])}
                 profile={profile} id={selected} revision={revision} name={list.name} listActions={listActions}
                 onSelect={(version) => select(selected, version)}
                 onBack={() => select()}
-                onOpened={list.onOpened}
+                sendings={list.sendings} onOpened={list.onOpened}
                 onChanged={(view) => { select(selected, view); setRefresh((n) => n + 1); }}
                 onLock={setLocked}
               />}

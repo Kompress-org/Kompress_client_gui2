@@ -3,6 +3,7 @@
 pub mod local_validation;
 pub mod postman;
 
+use common::proto::kompress::document_data::DocumentRevisionRequest;
 use common::proto::kompress::einvoicing::{self as api, einvoicing_client::EinvoicingClient};
 use tauri::State;
 
@@ -140,6 +141,65 @@ pub async fn einvoicing_list_deliveries(
         .await
         .map_err(command_error)?
         .into_inner())
+}
+
+#[derive(serde::Deserialize)]
+pub struct InvoiceRevision {
+    profile_name: String,
+    document_id: String,
+    expected_version_number: i32,
+}
+
+impl TryFrom<InvoiceRevision> for DocumentRevisionRequest {
+    type Error = String;
+
+    fn try_from(revision: InvoiceRevision) -> Result<Self, String> {
+        Ok(Self {
+            profile_name: revision.profile_name,
+            document_id: positive_id(&revision.document_id)?,
+            expected_version_number: revision.expected_version_number,
+        })
+    }
+}
+
+#[tauri::command]
+pub async fn einvoicing_list_invoice_sendings(
+    state: State<'_, AppState>,
+    profile_name: String,
+    document_revisions: Vec<InvoiceRevision>,
+) -> Result<serde_json::Value, String> {
+    let payload = api::ListInvoiceSendingsRequest {
+        profile_name,
+        document_revisions: document_revisions.into_iter().map(TryInto::try_into).collect::<Result<_, _>>()?,
+    };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    json_with_string_ids(service.list_invoice_sendings(request).await.map_err(command_error)?.into_inner())
+}
+
+#[tauri::command]
+pub async fn einvoicing_list_invoices_needing_action(
+    state: State<'_, AppState>,
+    profile_name: String,
+    source_table_name: Option<String>,
+    after: Option<InvoiceRevision>,
+    page_size: u32,
+) -> Result<serde_json::Value, String> {
+    let payload = api::ListInvoicesNeedingActionRequest {
+        profile_name,
+        source_table_name,
+        page_size,
+        after: after.map(TryInto::try_into).transpose()?,
+    };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    // The document's source versions are IDs as well.
+    json_with_extra_string_ids(
+        service.list_invoices_needing_action(request).await.map_err(command_error)?.into_inner(),
+        &["row_version", "position_version"],
+    )
 }
 
 #[tauri::command]
@@ -566,6 +626,17 @@ mod tests {
         assert_eq!(delivery["document_revision"], wire["document_revision"]);
         assert_eq!(delivery["id"], i64::MAX.to_string());
         assert_eq!(delivery["archive_id"], i64::MAX.to_string());
+        let selected: InvoiceRevision = serde_json::from_value(wire["document_revision"].clone()).unwrap();
+        let revision = DocumentRevisionRequest::try_from(selected).unwrap();
+        let page = json_with_string_ids(api::ListInvoicesNeedingActionResponse {
+            invoices: vec![api::InvoiceNeedingAction {
+                sending: Some(api::InvoiceSending { delivery_id: Some(i64::MAX), ..Default::default() }),
+                document: None,
+            }],
+            next: Some(revision),
+        }).unwrap();
+        assert_eq!(page["next"], wire["document_revision"]);
+        assert_eq!(page["invoices"][0]["sending"]["delivery_id"], i64::MAX.to_string());
         let mut bad = wire;
         bad["document_revision"]["document_id"] = serde_json::json!(9007199254740992_i64);
         assert!(invoice_request::<api::CheckDocumentRequest>(bad).is_err());

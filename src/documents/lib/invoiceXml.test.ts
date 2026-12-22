@@ -8,13 +8,14 @@ import { Severity } from "../../modules/einvoicing/validation.ts";
 const target = invoiceTarget("A", "9007199254740993", 7, "Peppol");
 const check = { xml: "<Invoice/>", issues: [], due_date: "", can_send: true, already_sent: false, review_sha256: "ab".repeat(32),
   official_validation: null, issued_official_validation: null, requires_provider_validation: true, provider_findings_omitted: 0,
-  correction: null };
+  correction: null, sending_state: 1 as const };
 const preview = { target, check };
 
-test("provider validation hint follows the checked channel for sendable drafts and issued XML", () => {
+test("provider validation is a sending step only for issued XML", () => {
   for (const issued of [false, true]) {
     const checked = issued ? { ...check, review_sha256: "" } : check;
-    assert.equal(invoiceAvailability(checked, issued).showProviderCheck, true);
+    assert.equal(invoiceAvailability(checked, issued).showProviderCheck, issued);
+    assert.equal(invoiceAvailability(checked, issued).canSend, issued);
     assert.equal(invoiceAvailability(checked, issued, false).showProviderCheck, false);
     for (const change of [{ requires_provider_validation: false }, { already_sent: true }, { can_send: false }]) {
       assert.equal(invoiceAvailability({ ...checked, ...change }, issued).showProviderCheck, false);
@@ -22,22 +23,17 @@ test("provider validation hint follows the checked channel for sendable drafts a
   }
 });
 
-test("delivery details label each send action and keep findings without XML or reports", () => {
+test("delivery details keep findings without XML or reports", () => {
   const warning = { severity: Severity.Warning, path: "SAPI /Invoice", message: "Missing reference" };
   const complete = { issues: [warning], provider_findings_omitted: 0 };
   const limited = { issues: Array(100).fill(warning), provider_findings_omitted: 7 };
   const response = { ...check, issued_official_validation: { version: "3.0.22", issues: [] } };
-  for (const issued of [false, true]) {
-    const title = issued ? "documents-xml-delivery-details" : "documents-xml-send-result";
-    assert.deepEqual(invoiceDeliveryDetails(issued, { ...response, ...complete }, null),
-      { title, error: null, findings: complete });
-    assert.deepEqual(invoiceDeliveryDetails(issued, { ...response, ...limited }, "blocked"),
-      { title, error: "blocked", findings: limited });
-    assert.equal(invoiceDeliveryDetails(issued, check, null), null);
-  }
-  assert.equal(invoiceDeliveryDetails(true, null, "pending"), null);
-  assert.deepEqual(invoiceDeliveryDetails(false, null, "pending"),
-    { title: "documents-xml-send-result", error: "pending", findings: null });
+  assert.deepEqual(invoiceDeliveryDetails({ ...response, ...complete }, null),
+    { error: null, findings: complete });
+  assert.deepEqual(invoiceDeliveryDetails({ ...response, ...limited }, "blocked"),
+    { error: "blocked", findings: limited });
+  assert.equal(invoiceDeliveryDetails(check, null), null);
+  assert.equal(invoiceDeliveryDetails(null, "pending"), null);
 });
 
 test("local XML advice is optional even when the previous and current reports disagree", async () => {
@@ -56,8 +52,8 @@ test("local XML advice is optional even when the previous and current reports di
       issues: [{ severity: Severity.Error, path: "SAPI SK-04 /Invoice", message: "Missing VAT ID" }] },
       delivery: null, archive_id: null };
     const result = await issueReviewedInvoice(target, { target, check: { ...check, official_validation } },
-      async () => {}, async () => response);
-    assert.deepEqual(result, { kind: "submitted", response });
+      async () => {});
+    assert.equal(result, "issued");
     assert.equal(invoiceAvailability(response.check, true).canSend, false);
   }
   const mandatoryError = { ...check, official_validation: saved,
@@ -73,16 +69,16 @@ test("reviews cannot follow the user to another profile, invoice, revision or ch
     invoiceTarget("A", "9007199254740993", 8, "Peppol"),
     invoiceTarget("A", "9007199254740993", 7, "Other"),
   ]) {
-    const result = await issueReviewedInvoice(other, preview, async () => assert.fail(), async () => assert.fail());
-    assert.equal(result.kind, "stale");
+    const result = await issueReviewedInvoice(other, preview, async () => assert.fail());
+    assert.equal(result, "stale");
   }
 });
 
-test("missing validation, failed checks and possible duplicate delivery block issue and send", async () => {
-  for (const change of [{ review_sha256: "" }, { xml: "" }, { can_send: false }, { already_sent: true }]) {
+test("missing XML or a missing review prevents issuance", async () => {
+  for (const change of [{ review_sha256: "" }, { xml: "" }]) {
     const result = await issueReviewedInvoice(target, { target, check: { ...check, ...change } },
-      async () => assert.fail(), async () => assert.fail());
-    assert.equal(result.kind, "stale");
+      async () => assert.fail());
+    assert.equal(result, "stale");
   }
 });
 
@@ -95,36 +91,26 @@ test("valid XML can be issued for download while sending is unavailable", () => 
   assert.deepEqual(invoiceAvailability({ ...check, review_sha256: "" }, true),
     { canConfirm: false, canIssue: false, canSend: true, showProviderCheck: true, localOnly: false });
   assert.equal(invoiceAvailability({ ...check, already_sent: true }, true).canSend, false);
+  assert.equal(invoiceAvailability(unavailable, true).canSend, false);
 });
 
-test("delivery starts only after successful issuance, with the original exact revision", async () => {
-  let issued = false;
-  await assert.rejects(issueReviewedInvoice(target, preview, async () => { throw new Error("review again"); },
-    async () => assert.fail()), /review again/);
-  const result = await issueReviewedInvoice(target, preview, async (review) => {
-    assert.deepEqual(review, { channel: "Peppol", review_sha256: check.review_sha256 });
-    issued = true;
-  }, async (request) => {
-    assert.equal(issued, true);
-    assert.equal(request.record_id, 0);
-    assert.deepEqual(request.document_revision, {
-      profile_name: "A", document_id: "9007199254740993", expected_version_number: 7,
+test("issuance only freezes the reviewed XML, even if an earlier edition was sent", async () => {
+  await assert.rejects(issueReviewedInvoice(target, preview, async () => { throw new Error("review again"); }), /review again/);
+  for (const change of [{}, { can_send: false }, { already_sent: true }]) {
+    const draft = { ...check, ...change };
+    assert.equal(invoiceAvailability(draft, false).canSend, false);
+    let issued = 0;
+    const result = await issueReviewedInvoice(target, { target, check: draft }, async review => {
+      assert.deepEqual(review, { channel: "Peppol", review_sha256: check.review_sha256 });
+      issued++;
     });
-    return { check, delivery: null, archive_id: null };
+    assert.equal(result, "issued");
+    assert.equal(issued, 1);
+  }
+  assert.equal(target.record_id, 0);
+  assert.deepEqual(target.document_revision, {
+    profile_name: "A", document_id: "9007199254740993", expected_version_number: 7,
   });
-  assert.equal(result.kind, "submitted");
-});
-
-test("issuing without a send stays local and a failed send never repeats issuance", async () => {
-  let issues = 0;
-  const issue = async () => { issues++; };
-  const local = await issueReviewedInvoice(target, { target, check: { ...check, can_send: false } }, issue);
-  assert.equal(local.kind, "issued");
-  assert.equal(issues, 1);
-  const cause = new Error("provider unavailable");
-  const failed = await issueReviewedInvoice(target, preview, issue, async () => { throw cause; });
-  assert.deepEqual(failed, { kind: "send_error", cause });
-  assert.equal(issues, 2);
 });
 
 test("384 send and issuance require confirmation of the current comparison", async () => {
@@ -159,14 +145,14 @@ test("384 send and issuance require confirmation of the current comparison", asy
   assert.equal(invoiceAvailability(current, false).canConfirm, true);
   assert.equal(invoiceAvailability(current, false, true, current).canConfirm, true);
   assert.equal(invoiceAvailability(current, false).canIssue, false);
-  assert.equal(invoiceAvailability(current, false).showProviderCheck, true);
+  assert.equal(invoiceAvailability(current, false).showProviderCheck, false);
   assert.equal(invoiceAvailability(current, false, false, current).canSend, false);
-  assert.equal(invoiceAvailability(current, false, true, current).canSend, true);
+  assert.equal(invoiceAvailability(current, false, true, current).canSend, false);
   assert.equal(invoiceAvailability(missing, true).canSend, false);
   assert.equal(invoiceAvailability(missing, true, true, missing).canSend, true);
-  assert.equal((await issueReviewedInvoice(target, reviewed, async () => assert.fail())).kind, "stale");
+  assert.equal(await issueReviewedInvoice(target, reviewed, async () => assert.fail()), "stale");
   const result = await issueReviewedInvoice(target, reviewed, async review => {
     assert.equal(review.review_sha256, check.review_sha256);
-  }, undefined, current);
-  assert.equal(result.kind, "issued");
+  }, current);
+  assert.equal(result, "issued");
 });

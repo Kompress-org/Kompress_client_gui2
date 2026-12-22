@@ -51,4 +51,4 @@ postman-review-help = A szolgáltató döntése nem módosítja a helyi döntés
 postman-more = További változások várnak. A folytatáshoz indítsa el újra a fogadást.
 postman-discovery = Csak a fiókot ellenőriztük. A beérkezett üzenetekhez való hozzáférés ellenőrzéséhez mentse és tesztelje a csatornát a Peppol-azonosítóval.
 postman-use-id = Peppol-azonosító használata ({ $id })
-postman-verify = Az átvétel igazolásához a Kompress letölti a szolgáltatónál lévő másolatot, és összeveti az eredeti XML-lel. Előbb engedélyezze a csatornát.
+postman-verify = A Kompress ezt a döntést a szolgáltatónál lévő számla és annak állapota alapján ellenőrzi. Előbb engedélyezze a csatornát.

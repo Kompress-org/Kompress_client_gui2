@@ -51,4 +51,4 @@ postman-review-help = The provider's review does not change the local decision o
 postman-more = More changes remain. Select Receive now again to continue.
 postman-discovery = Only the account was checked. Save and test with your Peppol ID to check inbox access.
 postman-use-id = Use Peppol ID { $id }
-postman-verify = To confirm acceptance, Kompress will retrieve the provider's copy and compare it with the original XML. Enable the channel first.
+postman-verify = Kompress checks this decision against the invoice and its state at the provider. Enable the channel first.

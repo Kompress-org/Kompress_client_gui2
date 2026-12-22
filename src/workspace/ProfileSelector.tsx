@@ -46,6 +46,7 @@ export function ProfileSelector({ fullWidth = false }: { fullWidth?: boolean } =
         workspace.setSelectedTable("", "");
         if (location.pathname === "/accounting") navigate("/accounting");
         if (location.pathname === "/analytics") navigate("/analytics");
+        if (["/documents", "/einvoicing"].includes(location.pathname) && new URLSearchParams(location.search).has("profile")) navigate(location.pathname);
       }}
     >
       <SelectTrigger

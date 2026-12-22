@@ -3,6 +3,8 @@ import { invoke } from "@/shared/api/transport";
 import type { OfficialValidation } from "./local_validation/report";
 import type { Severity } from "./validation";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
+import type { InvoiceRevision, InvoiceSending, SendingState } from "./sending";
+import type { DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import type { Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, Protocol, Provider } from "./postman/model";
 export { Protocol, type Channel, type ChannelTest, type Provider } from "./postman/model";
 export { DeliveryStatus } from "./delivery";
@@ -39,20 +41,36 @@ export type Check = {
   correction: InvoiceCorrection | null;
   official_validation: OfficialValidation | null; issued_official_validation: OfficialValidation | null;
   requires_provider_validation: boolean; provider_findings_omitted: number;
+  /** For a draft: the state it would have once issued. 0 for a standalone record. */
+  sending_state: SendingState | 0;
 };
+/** `next` is null when no more invoices need action. */
+export type NeedingActionPage = { invoices: { sending: InvoiceSending; document: DocumentSnapshot }[]; next: InvoiceRevision | null };
 export type Delivery = {
   id: string; channel: string; record_id: string; status: DeliveryStatus; http_status: number; response: string;
   document_sha256: string; created_at: string; provider_document_id: string;
   document_revision: InvoiceTarget["document_revision"] | null;
   archive_requested: boolean; archive_id: string | null; retried: boolean; can_reconcile: boolean;
   protocol: Protocol; submission_origin: string; submission_key: string; tracking: DeliveryTracking | null;
-  reconciliation: { previous_status: DeliveryStatus; evidence: string; decided_at: string; decided_by: string } | null;
+  reconciliation: { previous_status: DeliveryStatus; evidence: string; decided_at: string; decided_by: string; contradicted: boolean } | null;
 };
 export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: string | null };
 export type Preset = { name: string; description: string; blueprint_json: string };
 /** One page of received documents; `next_before_id` 0 means there are no older ones. */
 export type ReceivedPage = { documents: ReceivedDocument[]; next_before_id: string };
 export type Received = { documents: ReceivedDocument[]; failures: { provider_document_id: string; error: string }[]; has_more: boolean };
+
+type DeliveryListener = (profile: string, channel: string) => void;
+const deliveryListeners = new Set<DeliveryListener>();
+
+export function onDeliveryChange(listener: DeliveryListener) {
+  deliveryListeners.add(listener);
+  return () => { deliveryListeners.delete(listener); };
+}
+
+function deliveryChanged(profile: string, channel: string) {
+  for (const listener of deliveryListeners) listener(profile, channel);
+}
 
 export const einvoicingApi = {
   xmlMappings: (profile_name: string) => invoke<{ mappings: XmlMappingSummary[] }>("xml_list_mappings", { payload: { profile_name } }).then(r => r.mappings),
@@ -73,11 +91,20 @@ export const einvoicingApi = {
     invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, resend, archive, correction_review_sha256 } }),
   checkRevision: (target: InvoiceTarget) => invoke<Check>("einvoicing_check", { payload: target }),
   sendRevision: (target: InvoiceTarget, archive: boolean) =>
-    invoke<Sent>("einvoicing_send", { payload: { ...target, resend: false, archive, correction_review_sha256: "" } }),
+    invoke<Sent>("einvoicing_send", { payload: { ...target, resend: false, archive, correction_review_sha256: "" } })
+      .finally(() => deliveryChanged(target.profile_name, target.channel)),
   einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
     invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
+  invoiceSendings: (profileName: string, documentRevisions: InvoiceRevision[]) =>
+    invoke<{ sendings: InvoiceSending[] }>("einvoicing_list_invoice_sendings", { profileName, documentRevisions }).then(r => r.sendings),
+  /** `pageSize` 0 uses the server's default. */
+  invoicesNeedingAction: (profileName: string, sourceTableName: string | null, after: InvoiceRevision | null, pageSize = 0) =>
+    invoke<NeedingActionPage>("einvoicing_list_invoices_needing_action", { profileName, sourceTableName, after, pageSize }),
   syncDelivery: (profileName: string, deliveryId: string) =>
-    invoke<Delivery>("einvoicing_sync_delivery", { profileName, deliveryId }),
+    invoke<Delivery>("einvoicing_sync_delivery", { profileName, deliveryId }).then(delivery => {
+      deliveryChanged(profileName, delivery.channel);
+      return delivery;
+    }),
   deliveryEvidence: (profileName: string, deliveryId: string) =>
     invoke<DeliveryEvidence>("einvoicing_get_delivery_evidence", { profileName, deliveryId }),
   archiveDelivery: (profileName: string, deliveryId: string) =>
@@ -86,7 +113,7 @@ export const einvoicingApi = {
     invoke<Delivery>("einvoicing_reconcile_delivery", { payload: {
       profile_name, delivery_id: delivery.id, document_sha256: delivery.document_sha256,
       expected_status: delivery.status, resolution, evidence, provider_document_id,
-    } }),
+    } }).finally(() => deliveryChanged(profile_name, delivery.channel)),
   einvoicingPresets: () => invoke<{ presets: Preset[] }>("einvoicing_list_presets", { payload: {} }).then(r => r.presets),
   einvoicingProviders: () => invoke<{ providers: Provider[] }>("einvoicing_list_providers", { payload: {} }).then(r => r.providers),
   einvoicingTestChannel: (profile_name: string, channel: string) => invoke<ChannelTest>("einvoicing_test_channel", { payload: { profile_name, channel } }),
