@@ -60,7 +60,7 @@ test("whole company review permits a later version that returned to the saved va
 
 const affected = { ...change, requiresImpactReview: true };
 const impact = (token: string): RecordChangePreview => ({
-  affected_records: [], unlisted_records: 0, preview_token: token, changes: [], underlying_copies: [], ledgers: [], refreshed_sources: [], conversions: [],
+  affected_records: [], unlisted_records: 0, dependencies: [], preview_token: token, changes: [], underlying_copies: [], ledgers: [], refreshed_sources: [], conversions: [],
 });
 const review: Parameters<typeof prepareCompanyApprovals>[2] = {
   current: () => true,

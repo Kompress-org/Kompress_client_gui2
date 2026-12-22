@@ -1,5 +1,5 @@
 import { readRowRevision, requireRowRevision, type RowRevision } from "@/records/lib/rowRevision";
-import { reviewRecordChanges } from "@/records/components/RecordChangeReview";
+import { reviewRecordChanges, saveReviewedUpdate } from "@/records/components/RecordChangeReview";
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
 import { LinkMode } from "@/tables/lib/linkMode";
@@ -2297,12 +2297,17 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
         const input = {
           id: form.id, revision: form.rowRevision, data: overrideWriteData(data, form), effectiveLinks: effectiveLinkValues(form),
           refreshRateColumns,
+          revertDate: (column: string, value: string) => {
+            updateField(column, value);
+            setActive(form.fields.findIndex(field => field.dataKey === column));
+          },
           baseline: Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])),
         };
         const reviewed = await reviewRecordChanges(profile, table, form.fields, [input], expectedAffectedProfiles, pricingChoices);
         if (!reviewed) return;
         const write = reviewed.get(form.id)!;
-        const result = await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, expectedAffectedProfiles, pricingChoices, write.guard);
+        const result = await saveReviewedUpdate(profile, table, input, write, expectedAffectedProfiles, pricingChoices);
+        if (!result) return;
         saved = result;
         setForm((current) => {
           if (current?.id !== form.id) return current;

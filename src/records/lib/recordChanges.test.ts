@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { RecordStatus } from "./lifecycle.ts";
-import { changeReviewStatus, type RecordChangePreview, planRecordChanges, reviewedChangeData, changeGuard, type ChangeInput, type ChangeReader } from "./recordChanges.ts";
+import { additionalChanges, changedRateDates, changeReviewStatus, type RecordChangePreview, planRecordChanges, reviewedChangeData, changeGuard, type ChangeInput, type ChangeReader } from "./recordChanges.ts";
 import type { FieldDefinition } from "./state.ts";
 
 function field(dataKey: string, extra: Partial<FieldDefinition>): FieldDefinition {
@@ -184,8 +184,41 @@ test("ordinary formula edits use a reviewed token with no owner or submitted res
 test("separate previews that change the same invoice total cannot promise a combined result", () => {
   const preview: RecordChangePreview = {
     affected_records: [{ table_name: "Invoice", id: destination, row_revision: "6", field_states: {}, changes: [], waiting_amounts: 0 }],
-    unlisted_records: 0, changes: [], ledgers: [], conversions: [], underlying_copies: [], refreshed_sources: [], preview_token: "one",
+    unlisted_records: 0, dependencies: [], changes: [], ledgers: [], conversions: [], underlying_copies: [], refreshed_sources: [], preview_token: "one",
   };
   assert.equal(changeReviewStatus([preview]).blocked, false);
   assert.equal(changeReviewStatus([preview, { ...preview, preview_token: "two" }]).blocked, true);
+});
+
+test("the reviewed invoice keeps its live Due and only suppresses exact repeats", () => {
+  const change = (column: string, amount: string) => ({
+    column, field_type: "money" as const, before: null, after: { Money: { currency: "EUR", amount } },
+  });
+  const total = change("Total", "90.00");
+  const due = change("Due", "50.00");
+  const record = {
+    table_name: "Invoice", id: "1", row_revision: "6", field_states: {}, waiting_amounts: 0, changes: [total, due],
+  };
+  assert.deepEqual(additionalChanges(record, [change("Total", "90.00")]), [due]);
+  assert.deepEqual(additionalChanges(record, [change("Total", "95.00")]), [total, due]);
+});
+
+test("only an edited date upstream of the reviewed rate can be reverted", () => {
+  const draft = { ...input, baseline: { Date: "2026-11-10", Delivery: "2026-11-10" },
+    data: { Date: "2026-11-12", Delivery: "2026-11-15", Note: "Keep me" } };
+  const preview: RecordChangePreview = {
+    affected_records: [], unlisted_records: 0, ledgers: [], underlying_copies: [], refreshed_sources: [], preview_token: "one",
+    changes: ["Date", "Delivery"].map(column => ({ column, field_type: "date", before: null, after: null })),
+    conversions: [{ table_name: "Lines", id: destination, rate_column: "Sale", amount_column: "Net",
+      before_rate: null, after_rate: null, before_waiting: false, waiting: false, before: null, after: null }],
+    dependencies: [
+      { table_name: "Lines", id: destination, column: "Sale", input_table: "Invoice", input_id: "1", input_column: "Billing" },
+      { table_name: "Invoice", id: "1", column: "Billing", input_table: "Invoice", input_id: "1", input_column: "Date" },
+      { table_name: "Invoice", id: "1", column: "Due", input_table: "Invoice", input_id: "1", input_column: "Delivery" },
+    ],
+  };
+  assert.deepEqual(changedRateDates("Invoice", draft, preview), ["Date"]);
+  assert.deepEqual(changedRateDates("Invoice", { ...draft, id: "2" }, preview), []);
+  assert.deepEqual(changedRateDates("Invoice", { ...draft, data: draft.baseline }, preview), []);
+  assert.equal(draft.data.Note, "Keep me");
 });

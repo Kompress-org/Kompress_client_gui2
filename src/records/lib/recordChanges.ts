@@ -4,7 +4,7 @@ import type { RowRevision } from "@/records/lib/rowRevision";
 import { isCompanyTable } from "./companies.ts";
 import { restricted, type RecordStatus } from "./lifecycle.ts";
 import { normalizeRecordId, type RecordVersion } from "./openExactRecord.ts";
-import type { LedgerTargetChange, ValueChange } from "./recordCell.ts";
+import { sameCell, type LedgerTargetChange, type ValueChange } from "./recordCell.ts";
 import type { FieldDefinition } from "./state.ts";
 import { needsRateReview } from "../../modules/exchange_rates/rateFields.ts";
 import type { RateChange } from "../../modules/exchange_rates/rateReview.ts";
@@ -16,6 +16,7 @@ export type ChangeInput = {
   data: Record<string, unknown>;
   effectiveLinks?: Record<string, string>;
   refreshRateColumns?: string[];
+  revertDate?: (column: string, value: string) => void;
 };
 
 type Link = {
@@ -37,6 +38,10 @@ export type ChangeReader = {
 };
 
 export type RecordChangePreview = {
+  dependencies: {
+    table_name: string; id: string; column: string;
+    input_table: string; input_id: string; input_column: string;
+  }[];
   affected_records: AffectedRecord[];
   /** More records that only read a changed value. */
   unlisted_records: number;
@@ -47,6 +52,33 @@ export type RecordChangePreview = {
     before_entry_id: string | null; after_entry_id: string | null;
   }[];
 };
+
+/** Live calculations on the edited record appear only in affected_records. */
+export function additionalChanges(record: AffectedRecord, shown: ValueChange[]) {
+  return record.changes.filter(change => !shown.some(value => value.column === change.column
+    && value.field_type === change.field_type && sameCell(value.before, change.before) && sameCell(value.after, change.after)
+    && (!change.mode_before || change.mode_before === value.mode_before)
+    && (!change.mode_after || change.mode_after === value.mode_after)));
+}
+
+export function changedRateDates(table: string, input: ChangeInput, preview: RecordChangePreview) {
+  // Follow the reviewed rate's inputs only. An unrelated date may
+  // have changed another formula during the same edit.
+  const key = (table: string, id: string, column: string) => JSON.stringify([table, id, column]);
+  const upstream = new Map<string, string[]>();
+  for (const edge of preview.dependencies) {
+    const target = key(edge.table_name, edge.id, edge.column);
+    const sources = upstream.get(target) ?? [];
+    sources.push(key(edge.input_table, edge.input_id, edge.input_column));
+    upstream.set(target, sources);
+  }
+  const watched = new Set(preview.conversions.map(change => key(change.table_name, change.id, change.rate_column)));
+  for (const target of watched) for (const source of upstream.get(target) ?? []) watched.add(source);
+  return preview.changes.filter(({ column, field_type }) => field_type === "date"
+    && typeof input.data[column] === "string" && Object.hasOwn(input.baseline, column)
+    && input.data[column] !== input.baseline[column] && watched.has(key(table, input.id, column))
+  ).map(change => change.column);
+}
 
 export function changeReviewStatus(previews: readonly RecordChangePreview[]) {
   const targets = new Set<string>();

@@ -416,6 +416,7 @@ export default function LogicPage() {
                 : tr("msg-create-logic")}
             <Hint id="gui-editor-diagnostics-and-completions-provide-fast-feedbac" />
           </CardTitle>
+          {!existingTarget && !editingScriptId && <p className="text-sm text-muted-foreground">{tr("script-new-records")}</p>}
         </CardHeader>
         <CardContent className="min-w-0">
           <form

@@ -9,7 +9,7 @@ use common::proto::kompress::common::{CellValue, CellWrite};
 use common::proto::kompress::table_structure::TableStructureResponse;
 use std::collections::HashMap;
 use common::grpc_error::{
-    AFFECTED_PROFILES_METADATA_KEY, ERROR_REASON_METADATA_KEY, RATE_SELECTION_REQUIRED_REASON,
+    AFFECTED_PROFILES_METADATA_KEY, ERROR_REASON_METADATA_KEY, RATE_REVIEW_REQUIRED_REASON, RATE_SELECTION_REQUIRED_REASON,
     ROW_STALE_REASON, VERSIONED_UPDATE_CONFIRMATION_REASON,
 };
 use tauri::State;
@@ -75,7 +75,7 @@ fn record_command_error(error: anyhow::Error) -> String {
             })
             .to_string();
         }
-        for kind in [ROW_STALE_REASON, RATE_SELECTION_REQUIRED_REASON] {
+        for kind in [ROW_STALE_REASON, RATE_SELECTION_REQUIRED_REASON, RATE_REVIEW_REQUIRED_REASON] {
             if reason == Some(kind) {
                 return serde_json::json!({
                   "kind": kind,
@@ -736,6 +736,10 @@ pub(super) fn change_preview_json(
         "preview_token": preview.preview_token,
         "affected_records": affected_records_json(preview.affected_records)?,
         "unlisted_records": preview.unlisted_records,
+        "dependencies": preview.dependencies.into_iter().map(|edge| serde_json::json!({
+            "table_name": edge.table_name, "id": edge.id.to_string(), "column": edge.column,
+            "input_table": edge.input_table, "input_id": edge.input_id.to_string(), "input_column": edge.input_column,
+        })).collect::<Vec<_>>(),
         "conversions": super::rates::conversion_changes_json(&preview.conversions)?,
         "refreshed_sources": preview.refreshed_sources.into_iter().map(|source| serde_json::json!({
             "column": source.column,
@@ -1140,6 +1144,9 @@ mod tests {
             ..Default::default()
         };
         let preview = super::change_preview_json(RecordChangePreview {
+            dependencies: vec![common::proto::kompress::tables_data::ChangeDependency {
+                id: i64::MAX, input_id: i64::MAX - 3, ..Default::default()
+            }],
             affected_records: vec![row.clone()], unlisted_records: 3, ..Default::default()
         }).unwrap();
         let response = super::record_response_json(common::proto::kompress::tables_data::PutTableDataResponse {
@@ -1152,6 +1159,8 @@ mod tests {
         assert_eq!(record["field_states"]["Due"]["source_id"], (i64::MAX - 2).to_string());
         assert_eq!(record["waiting_amounts"], 2);
         assert_eq!(preview["unlisted_records"], 3);
+        assert_eq!(preview["dependencies"][0]["id"], i64::MAX.to_string());
+        assert_eq!(preview["dependencies"][0]["input_id"], (i64::MAX - 3).to_string());
     }
 
     #[test]

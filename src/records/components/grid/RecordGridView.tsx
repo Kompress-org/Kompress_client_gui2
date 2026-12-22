@@ -1,6 +1,6 @@
 import { readFieldStates, stateLabel, visibleIssue, type FieldStates } from "@/records/lib/calculationStates";
 import { readRowRevision, type RowRevision } from "@/records/lib/rowRevision";
-import { reviewRecordChanges, type ReviewedWrite } from "@/records/components/RecordChangeReview";
+import { reviewRecordChanges, saveReviewedUpdate, type ReviewedWrite } from "@/records/components/RecordChangeReview";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/shared/temporal/temporal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -1076,13 +1076,16 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
     let reviewed: Map<string, ReviewedWrite> | null;
     const writes = (row: GridRow, payload: Record<string, string>) => overrideWriteData(payload, scriptForm(row));
+    const inputs = new Map(ready.flatMap(({ row, payload }) => row.__new === "true" ? [] : [[row.__id, {
+      id: row.__id, revision: row.__rowRevision, data: writes(row, payload), effectiveLinks: effectiveLinkValues(scriptForm(row)),
+      baseline: baselineRef.current.get(row.__key) ?? {},
+      revertDate: (column: string, value: string) => {
+        const index = fieldIndexByKey.get(column);
+        if (index !== undefined) applyGridEdit({ ...row, [column]: value }, index, row[column]);
+      },
+    }] as const]));
     try {
-      reviewed = await reviewRecordChanges(profile, table, fields, ready.flatMap(({ row, payload }) =>
-        row.__new === "true" ? [] : [{
-          id: row.__id, revision: row.__rowRevision, data: writes(row, payload), effectiveLinks: effectiveLinkValues(scriptForm(row)),
-          baseline: baselineRef.current.get(row.__key) ?? {},
-        }],
-      ));
+      reviewed = await reviewRecordChanges(profile, table, fields, [...inputs.values()]);
     } catch (error) {
       const message = translateError(error);
       setRowErrors(failed);
@@ -1102,6 +1105,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
     const reloadWarnings: string[] = [];
     const responses: SavedRecords[] = [];
+    let cancelled = false;
     for (const { row, payload } of ready) {
       try {
         const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
@@ -1110,7 +1114,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const data = createOperation ? writes(row, payload) : write!.data;
         const response = createOperation
           ? await recordsApi.createRecord(profile, table, data, null, createOperation)
-          : await recordsApi.updateRecord(profile, table, row.__id, data, row.__rowRevision, null, null, write!.guard);
+          : await saveReviewedUpdate(profile, table, inputs.get(row.__id)!, write!);
+        if (response === null) { cancelled = true; break; }
         responses.push(response);
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
         let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
@@ -1175,7 +1180,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     onSaveStateChange(false, saveError);
     onSaved(responses);
     if (rateChoiceNeeded) setRateChoiceRequest((request) => request + 1);
-    return failed.size === 0;
+    return !cancelled && failed.size === 0;
   }
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);

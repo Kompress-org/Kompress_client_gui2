@@ -8,13 +8,14 @@ import { LedgerChanges, sourcePosition, UnderlyingCopies, ValueChanges } from ".
 import { statusLabel } from "@/records/components/RecordLifecycle";
 import type { RecordStatus } from "@/records/lib/lifecycle";
 import { linkDisplayValue } from "@/records/lib/linkSuggestions";
-import { planRecordChanges, reviewedChangeData, changeGuard, changeReviewStatus, type RecordChangeGuard, type RecordChangePreview, type ChangeInput, type ChangeReader, type RecordChange } from "@/records/lib/recordChanges";
+import { additionalChanges, changedRateDates, planRecordChanges, reviewedChangeData, changeGuard, changeReviewStatus, type RecordChangeGuard, type RecordChangePreview, type ChangeInput, type ChangeReader, type RecordChange } from "@/records/lib/recordChanges";
 import type { FieldDefinition } from "@/records/lib/state";
 import { invoke } from "@/shared/api/transport";
 import { formatFieldValue, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
-import { requestConfirm } from "@/shared/utils/confirmService";
+import { requestInteractionDialog } from "@/shared/utils/confirmService";
+import { parseRecordCommandError } from "@/records/lib/recordCommandError";
 
-type PreviewedChange = Pick<RecordChange, "id" | "owner"> & RecordChangePreview & { reviewRates?: boolean };
+type PreviewedChange = Pick<RecordChange, "id" | "owner"> & RecordChangePreview & { reviewRates?: boolean; references?: ReadonlyMap<string, string> };
 
 export function RecordChangeReview({ table, moves }: { table: string; moves: readonly PreviewedChange[] }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
@@ -40,12 +41,17 @@ export function RecordChangeReview({ table, moves }: { table: string; moves: rea
           </div>
         ))}
         <RateChanges changes={move.conversions} />
-        {move.changes.length > 0 && <ValueChanges changes={move.changes} />}
+        {move.changes.length > 0 && <ValueChanges changes={move.changes
+          .filter(change => change.column !== move.owner?.ownerColumn)
+          .map(change => {
+            const target = move.references?.get(change.column);
+            return target && target !== change.column ? { ...change, column: change.column + " · " + target } : change;
+          })} />}
         {move.affected_records.map(record => {
           const edited = record.table_name === table && record.id === move.id;
           const problems = Object.entries(record.field_states).filter(([, state]) => unresolved(state));
           const ledger = move.ledgers.find(row => row.table_name === record.table_name && row.id === record.id);
-          const changes = edited ? [] : record.changes.filter(change => !ledger?.changes.some(item => item.column === change.column));
+          const changes = additionalChanges(record, [...(edited ? move.changes : []), ...(ledger?.changes ?? [])]);
           if (!problems.length && !changes.length) return null;
           return <section key={JSON.stringify([record.table_name, record.id])} className="space-y-1 border-t pt-2">
             {!edited && <h4 className="font-medium">{record.table_name} #{record.id}</h4>}
@@ -60,6 +66,15 @@ export function RecordChangeReview({ table, moves }: { table: string; moves: rea
           <p className="text-muted-foreground">{tr("owner-move-unchanged")}</p>}
         <UnderlyingCopies changes={move.underlying_copies} />
         <LedgerChanges ledgers={move.ledgers} />
+        {move.dependencies.length > 0 && <details className="border-t pt-2">
+          <summary className="cursor-pointer font-medium">{tr("record-review-inputs")}</summary>
+          <ul className="mt-1 space-y-1">
+            {move.dependencies.map((edge, index) => <li key={index}>
+              <span className="text-muted-foreground">{edge.input_table} #{edge.input_id} · {edge.input_column}</span>
+              {" → "}{edge.table_name} #{edge.id} · {edge.column}
+            </li>)}
+          </ul>
+        </details>}
       </section>
     ))}
   </div>;
@@ -93,27 +108,56 @@ export async function reviewRecordChanges(
     const preview = await recordsApi.previewRecordChange(
       profile, table, input.id, data, input.revision, expectedAffectedProfiles, pricingChoices, changeGuard(move),
     );
-    const changes = preview.changes.filter(change => change.column !== move.owner?.ownerColumn)
-      .map(change => {
-        const target = move.references.get(change.column);
-        return target && target !== change.column ? { ...change, column: change.column + " · " + target } : change;
-      });
-    previews.push({ ...move, ...preview, changes });
+    previews.push({ ...move, ...preview });
     writes.set(input.id, { data, guard: changeGuard(move, preview.preview_token) });
   }
-  return await confirmChangePreviews(table, previews) ? writes : null;
+  return await confirmChangePreviews(table, previews, inputs) ? writes : null;
 }
 
-export async function confirmChangePreviews(table: string, previews: readonly PreviewedChange[]): Promise<boolean> {
+/** A header can change a line's rate even without a rate field of its own. */
+export async function saveReviewedUpdate(
+  profile: string, table: string, input: ChangeInput, write: ReviewedWrite,
+  profiles: string[] | null = null, pricing: PricingChoice[] | null = null,
+) {
+  const update = (guard: RecordChangeGuard | null) =>
+    recordsApi.updateRecord(profile, table, input.id, write.data, input.revision, profiles, pricing, guard);
+  try {
+    return await update(write.guard);
+  } catch (error) {
+    if (write.guard || parseRecordCommandError(error)?.kind !== "rate-review-required") throw error;
+    const preview = await recordsApi.previewRecordChange(
+      profile, table, input.id, write.data, input.revision, profiles, pricing, { owner: null, previewToken: null },
+    );
+    if (!await confirmChangePreviews(table, [{ ...preview, id: input.id, owner: null }], [input])) return null;
+    return update({ owner: null, previewToken: preview.preview_token });
+  }
+}
+
+export async function confirmChangePreviews(
+  table: string, previews: readonly PreviewedChange[], inputs: readonly ChangeInput[] = [],
+): Promise<boolean> {
   if (!previews.length) return true;
   const { overlap, blocked } = changeReviewStatus(previews);
   const ownership = previews.some(move => move.owner !== null);
   const conversions = previews.some(move => move.conversions.length || move.reviewRates);
-  const accepted = await requestConfirm({
+  const dates = previews.flatMap(move => {
+    const input = inputs.find(item => item.id === move.id);
+    return input?.revertDate ? changedRateDates(table, input, move).map(column => ({ input, column })) : [];
+  });
+  const choice = await requestInteractionDialog({
     title: tr(ownership ? "owner-move-title" : conversions ? "fx-review-title" : "record-review-title"),
     description: tr(overlap ? "owner-move-overlap" : ownership ? "owner-move-help" : conversions ? "fx-review-help" : "record-review-help"),
-    confirmLabel: tr(blocked ? "common-back" : ownership ? "owner-move-confirm" : "record-grid-save-changes"),
     children: <RecordChangeReview table={table} moves={previews} />,
+    buttons: [
+      { id: "back", label: tr("common-back"), variant: "outline" },
+      ...dates.map(({ input, column }, index) => ({
+        id: String(index), label: tr("record-review-revert-date", { column: previews.length > 1 ? `#${input.id} · ${column}` : column }),
+        variant: "secondary" as const,
+      })),
+      { id: "confirm", label: tr(ownership ? "owner-move-confirm" : "record-grid-save-changes"), disabled: blocked },
+    ],
   });
-  return !blocked && accepted;
+  const revert = dates.find((_, index) => choice === String(index));
+  if (revert) revert.input.revertDate?.(revert.column, revert.input.baseline[revert.column]);
+  return !blocked && choice === "confirm";
 }
