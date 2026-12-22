@@ -17,7 +17,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import {
-  candidates, documentRequest, lineFields, linked, selectChild, selectHeader, summaryFields, totals,
+  candidates, documentRequest, lineFields, linked, selectAmount, selectChild, selectHeader, summaryFields, totals,
   type Draft, type Field, type Setup, type Table,
 } from "./configuration";
 
@@ -51,7 +51,9 @@ function Configure({ tables, busy, save }: {
       : totals.includes(field) ? tr("vat-create") : undefined;
     return <Choice key={field} label={tr("vat-" + field)} value={draft.fields[field] ?? ""} empty={empty}
       options={candidates(find(table), field, draft.header)}
-      change={name => setDraft({ ...draft, fields: { ...draft.fields, [field]: name } })} />;
+      change={name => setDraft(field === "amount"
+        ? selectAmount(draft, find(table), name)
+        : { ...draft, fields: { ...draft.fields, [field]: name } })} />;
   }
   const grid = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
   return <fieldset disabled={busy} className="min-w-0 space-y-4 rounded-lg border p-4">

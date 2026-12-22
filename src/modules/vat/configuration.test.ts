@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { candidates, documentRequest, Kind, Role, selectChild, selectHeader, type Table } from "./configuration.ts";
+import { candidates, documentRequest, Kind, Role, selectAmount, selectChild, selectHeader, type Table } from "./configuration.ts";
 
 const col = (name: string, kind: number, target = "", computed = false) => ({ name, kind, target, currency: "", computed });
 const tables: Table[] = [
@@ -50,4 +50,15 @@ test("adopts exemption reason text and code independently", () => {
   const request = documentRequest(draft);
   assert.equal(request?.columns.find(c => c.role === Role.reasonCode)?.name, "Exemption reason code");
   assert.equal(request?.columns.find(c => c.role === Role.reason), undefined);
+});
+
+test("uses a manually selected money column's currency and excludes a computed owner", () => {
+  const lines = { ...tables[1], columns: [
+    ...tables[1].columns,
+    { ...col("Price", Kind.Money), currency: "JPY" },
+    col("Other", Kind.Link, "einvoices", true),
+  ] };
+  const draft = selectAmount(selectHeader(tables, "einvoices"), lines, "Price");
+  assert.equal(documentRequest(draft)?.fixed_currency, "JPY");
+  assert.deepEqual(candidates(lines, "owner", "einvoices").map(c => c.name), ["Invoice"]);
 });

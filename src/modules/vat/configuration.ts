@@ -33,7 +33,7 @@ const aliases: Record<Field, string[]> = {
 
 export function candidates(table: Table | undefined, field: Field, header: string): Column[] {
   return table?.columns.filter(c => {
-    if (c.computed && (summaryFields.includes(field) || totals.includes(field))) return false;
+    if (c.computed && (field === "owner" || summaryFields.includes(field) || totals.includes(field))) return false;
     switch (field) {
       case "date": return c.kind === Kind.Date;
       case "currency": return c.kind === Kind.Currency || c.kind === Kind.Text;
@@ -73,9 +73,15 @@ export function selectHeader(tables: Table[], header: string): Draft {
 export function selectChild(draft: Draft, key: "lines" | "summary", table?: Table): Draft {
   const fields = { ...draft.fields };
   for (const field of key === "lines" ? lineFields : summaryFields) fields[field] = suggest(table, field, draft.header);
-  const fixed = table?.columns.find(c => c.name === fields.amount)?.currency;
-  if (key === "lines" && fixed) fields.currency = "";
-  return { ...draft, [key]: table?.name ?? "", fields, fixed: key === "lines" && fixed || draft.fixed };
+  const next = { ...draft, [key]: table?.name ?? "", fields };
+  return key === "lines" ? selectAmount(next, table, fields.amount ?? "") : next;
+}
+
+export function selectAmount(draft: Draft, table: Table | undefined, amount: string): Draft {
+  const fixed = table?.columns.find(c => c.name === amount)?.currency;
+  const fields = { ...draft.fields, amount };
+  if (fixed) fields.currency = "";
+  return { ...draft, fields, fixed: fixed || draft.fixed };
 }
 
 export function documentRequest(draft: Draft): DocumentVat | null {
