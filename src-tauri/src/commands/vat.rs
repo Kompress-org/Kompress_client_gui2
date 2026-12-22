@@ -29,16 +29,16 @@ pub async fn vat_setup(
 pub async fn enable_vat(
     state: State<'_, AppState>,
     payload: api::EnableRequest,
-) -> Result<(), String> {
+) -> Result<api::Result, String> {
     let client = client(&state)?;
     let request =
         kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
             .map_err(command_error)?;
-    VatClient::new(client.channel.clone())
+    Ok(VatClient::new(client.channel.clone())
         .enable_vat(request)
         .await
-        .map_err(command_error)?;
-    Ok(())
+        .map_err(command_error)?
+        .into_inner())
 }
 
 #[tauri::command]
