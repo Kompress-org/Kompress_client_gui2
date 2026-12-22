@@ -23,7 +23,7 @@ test("every state is shown, and an open one leads to its delivery", () => {
 test("only the selected transfer can show delivery, automatic archive retry and completion", () => {
   const sent = { ...sending, state: SendingState.Sent };
   const upload = { id: sent.delivery_id, channel: sent.delivery_channel, protocol: Protocol.Ipostar,
-    status: DeliveryStatus.Accepted, archive_requested: true, tracking: { transfer: TransferStatus.Queued } } as Delivery;
+    status: DeliveryStatus.Accepted, tracking: { transfer: TransferStatus.Queued } } as Delivery;
   assert.equal(sendingView(sent, upload).label, "einvoicing-pending");
   const delivered = { ...upload, tracking: { ...upload.tracking!, transfer: TransferStatus.Sent } };
   assert.equal(sendingView(sent, delivered).label, "documents-xml-delivered");

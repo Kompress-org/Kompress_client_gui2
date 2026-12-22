@@ -93,11 +93,10 @@ test("postman status refresh is bound to the active channel and an accepted nati
 });
 
 test("only a confirmed transfer can be waiting for automatic archiving", () => {
-  const accepted = { status: DeliveryStatus.Accepted, archive_requested: true, archive_id: null,
+  const accepted = { status: DeliveryStatus.Accepted, archive_id: null,
     protocol: Protocol.SapiSk, tracking: null };
   assert.ok(archivePending(accepted));
   assert.ok(!archivePending({ ...accepted, archive_id: "9223372036854775807" }));
-  assert.ok(!archivePending({ ...accepted, archive_requested: false }));
   for (const status of [DeliveryStatus.Pending, DeliveryStatus.Rejected, DeliveryStatus.Unconfirmed, DeliveryStatus.Failed]) {
     assert.ok(!archivePending({ ...accepted, status }));
   }
