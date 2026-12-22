@@ -445,7 +445,7 @@ pub async fn single_entry_get_book_summary(
 pub async fn single_entry_get_closing_checklist(
     state: State<'_, AppState>,
     payload: api::StatementsRequest,
-) -> Result<api::ClosingChecklist, String> {
+) -> Result<serde_json::Value, String> {
     let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
@@ -453,7 +453,7 @@ pub async fn single_entry_get_closing_checklist(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone());
     let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    super::accounting::json_with_string_ids(service
         .get_closing_checklist(request)
         .await
         .map_err(command_error)?

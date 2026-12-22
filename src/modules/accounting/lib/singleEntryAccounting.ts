@@ -243,7 +243,8 @@ export type BookLine = {
 };
 export type BookSummary = { period: Period | null; lines: BookLine[]; accounting_currency: string };
 export type ClosingCheck = { kind: ClosingCheckKind; blocking: boolean; passed: boolean; items: string[] };
-export type ClosingChecklist = { checks: ClosingCheck[] };
+export type WaitingRecord = { table_name: string; record_id: string; column_name: string; basis_date: string; reason: string };
+export type ClosingChecklist = { checks: ClosingCheck[]; waiting_records: WaitingRecord[] };
 export type InventoryCountLine = { item_id: string; book_quantity: string; book_value_accounting: Money | null; counted_quantity: string; counted_value_accounting: Money | null };
 export type InventoryCount = { id: string; period_id: string; counted_on: string; document_number: string; responsible: string; note: string; lines: InventoryCountLine[]; created_at: string };
 export type SaveInventoryCountRequest = { profile_name: string; request_key: string; count: InventoryCount };
@@ -423,7 +424,13 @@ const validateBookLine = object({ book: enumeration(BookKind), item_id: text, la
   opening_accounting: money, increases_accounting: money, decreases_accounting: money, closing_accounting: money, quantity_unit: text, opening_quantity: optionalDecimal, closing_quantity: optionalDecimal,
   class_id: optionalId, counterparty: text, line_id: optionalId });
 export const parseBookSummary = (value: unknown): BookSummary => parse(value, object({ period: nullable(validatePeriod), lines: array(validateBookLine), accounting_currency: currencyCode }));
-export const parseClosingChecklist = (value: unknown): ClosingChecklist => parse(value, object({ checks: array(object({ kind: enumeration(ClosingCheckKind), blocking: boolean, passed: boolean, items: array(text) })) }));
+export const parseClosingChecklist = (value: unknown): ClosingChecklist => parse(value, object({
+  checks: array(object({ kind: enumeration(ClosingCheckKind), blocking: boolean, passed: boolean, items: array(text) })),
+  waiting_records: array(object({
+    table_name: text, record_id: value => value === "0" || id(value),
+    column_name: text, basis_date: value => value === "" || date(value), reason: text,
+  })),
+}));
 const validateWorkspace = object({ settings: nullable(validateSettings), comparatives: nullable(validateComparatives), periods: array(validatePeriod), cash_accounts: array(validateCashAccount), postings: array(validatePosting), obligations: array(validateObligation), register_items: array(validateRegisterItem), inventory_counts: array(validateInventoryCount), categories: array(validateCategory),
   classes: array(validateBookClass), revaluation_rules: array(validateRevaluationRule), form_lines: array(validateFormLine), accounting_currency: currencyCode });
 export const parseWorkspace = (value: unknown): Workspace => parse(value, validateWorkspace);

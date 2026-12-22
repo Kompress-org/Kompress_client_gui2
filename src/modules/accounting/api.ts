@@ -34,7 +34,7 @@ export const accountingApi = {
   getProfileApproval: (profileName: string) => invoke<ProfileApproval>("get_profile_approval", { profileName }),
   listAccountingPeriods: (profileName: string) => invoke<{ periods: AccountingPeriod[] }>("list_accounting_periods", { profileName }),
   listPeriodBalances: (periodId: string, previewRevaluation = false) =>
-    invoke<{ balances: PeriodBalance[]; denomination_balances: PeriodDenominationBalance[]; revaluation_preview: string }>("list_period_balances", { periodId, previewRevaluation }),
+    invoke<{ balances: PeriodBalance[]; denomination_balances: PeriodDenominationBalance[]; revaluation_preview: string; waiting_records: singleEntry.WaitingRecord[] }>("list_period_balances", { periodId, previewRevaluation }),
   getTrialBalance: (periodId: string) => invoke<TrialBalance>("get_trial_balance", { periodId }),
 
   previewFinancialReports: (request: FinancialReportRequest) => invoke<unknown>("preview_financial_reports", { request }).then(parseFinancialReport),

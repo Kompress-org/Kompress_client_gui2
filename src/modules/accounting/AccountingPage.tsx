@@ -15,6 +15,10 @@ import { ConversionEvidence } from "@/modules/exchange_rates/components/Conversi
 import { ProfileAccountingPeriod } from "@/modules/accounting/components/ProfileAccountingPeriod";
 import { SingleEntryWorkspace } from "@/modules/accounting/components/SingleEntryWorkspace";
 import { AccountingJournal } from "@/modules/accounting/components/AccountingJournal";
+import { PeriodWaitingRecords } from "@/modules/accounting/components/PeriodWaitingRecords";
+import type { WaitingRecord } from "@/modules/accounting/lib/singleEntryAccounting";
+import { journalDifference } from "@/modules/accounting/lib/journalPreview";
+import { isBalanced } from "@/modules/accounting/lib/accountingWorkspace";
 import { FinancialReports } from "@/modules/accounting/components/FinancialReports";
 import { OpeningBalanceReview } from "@/modules/accounting/components/OpeningBalanceReview";
 import { revaluationEntries, type Revaluation } from "@/modules/exchange_rates/revaluation";
@@ -56,6 +60,7 @@ type ConfirmAction = { kind: "close"; period: AccountingPeriod } | { kind: "reop
 type ReportMode = "book" | "denomination";
 type PeriodData = {
   book: PeriodBalance[];
+  waiting: WaitingRecord[];
   denominations: PeriodDenominationBalance[];
   opening?: CarryForward;
   previous?: AccountingPeriod;
@@ -63,7 +68,7 @@ type PeriodData = {
   openingError: string;
   previousError: string;
 };
-const emptyData: PeriodData = { book: [], denominations: [], balancesError: "", openingError: "", previousError: "" };
+const emptyData: PeriodData = { book: [], waiting: [], denominations: [], balancesError: "", openingError: "", previousError: "" };
 const emptyApproval: ProfileApproval = { profile_name: "", approved: false, approved_at: "", approved_by_user_id: "" };
 
 function formatDateTime(value: string, locale: string): string {
@@ -182,6 +187,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [revaluationPreview, setRevaluationPreview] = useState<string | null>(null);
   const [revaluationRows, setRevaluationRows] = useState<Revaluation[]>([]);
+  const [previewWaiting, setPreviewWaiting] = useState<WaitingRecord[]>([]);
   const [previewAttempt, setPreviewAttempt] = useState(0);
   const [previewLoading, setPreviewLoading] = useState(false);
   const periodEndPreview = accountingPeriodEnd(Number(periodType), periodStart, periodEnd);
@@ -227,6 +233,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
       ]);
       if (!isCurrent()) return;
       setPeriodData({ ...scope, data: {
+        waiting: "value" in balances ? balances.value.waiting_records : [],
         book: "value" in balances ? balances.value.balances ?? [] : [], denominations: "value" in balances ? balances.value.denomination_balances ?? [] : [], balancesError: "error" in balances ? balances.error : "",
         opening: "value" in opening ? opening.value : undefined, openingError: "error" in opening ? opening.error : "",
         previous: previous && "value" in previous ? previous.value : undefined, previousError: previous && "error" in previous ? previous.error : "",
@@ -243,11 +250,16 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     let cancelled = false;
     setRevaluationPreview(null);
     setRevaluationRows([]);
+    setPreviewWaiting([]);
     if (confirmAction?.kind !== "close") { setPreviewLoading(false); return; }
     setPreviewLoading(true);
     setError("");
     void accountingApi.listPeriodBalances(confirmAction.period.id, true).then((result) => {
       if (cancelled) return;
+      if (result.waiting_records.length) {
+        setPreviewWaiting(result.waiting_records);
+        return;
+      }
       const rows: Revaluation[] = JSON.parse(result.revaluation_preview);
       if (!Array.isArray(rows)) throw new Error("Invalid revaluation preview");
       rows.forEach(revaluationEntries);
@@ -429,10 +441,24 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
           {reportLoading ? <LoadingStatus label={t("accounting-loading")} /> : <>
             {data.previous && <p className="text-sm">{t("accounting-previous")}: {periodLabel(data.previous)} · {t(data.previous.status === PERIOD_CLOSED ? "accounting-closed" : "accounting-open")}</p>}
             {data.previousError && <ErrorAlert>{data.previousError}</ErrorAlert>}
+            <PeriodWaitingRecords profile={profile} records={data.waiting} />
             <ol className="space-y-2">
-              <ClosingStep step={1} done={blockers.length === 0} action={<Button variant="outline" onClick={() => view("journal", "", true)}>{t("accounting-view-journals")}</Button>}><p className="text-sm">{blockers.length > 0 ? t("accounting-open-blockers", { count: blockers.length }) : t("accounting-no-open-journals")}</p></ClosingStep>
+              <ClosingStep step={1} done={blockers.length === 0} action={<Button variant="outline" onClick={() => view("journal", "", true)}>{t("accounting-view-journals")}</Button>}>
+                <p className="text-sm">{blockers.length > 0 ? t("accounting-open-blockers", { count: blockers.length }) : t("accounting-no-open-journals")}</p>
+                {blockers.length > 0 && <ul className="max-h-48 overflow-auto text-sm">
+                  {blockers.map(journal => {
+                    const balance = amountOf(journal.balance);
+                    return <li key={journal.journal_id}>
+                      <Button type="button" variant="link" className="h-auto p-0" onClick={() => navigate(accountingLocation(profile, selectedPeriodId, "journal", "", true, journal.journal_id))}>
+                        {journal.journal_name} #{journal.journal_id}
+                      </Button>
+                      {" · "}{isBalanced(balance) ? t("accounting-balanced-open") : journalDifference({ balance, currency: journal.currency })}
+                    </li>;
+                  })}
+                </ul>}
+              </ClosingStep>
               <ClosingStep step={2} done={!data.balancesError && !data.openingError}><div className="inline-flex items-center gap-1.5"><Button variant="outline" onClick={() => view("opening")}>{t("accounting-opening-balances")}</Button><Hint id="accounting-review-opening-help" /></div>{(data.balancesError || data.openingError) && <p className="whitespace-pre-wrap text-sm text-destructive-text">{data.balancesError || data.openingError}</p>}</ClosingStep>
-              {selectedPeriod.status === PERIOD_OPEN ? <ClosingStep step={3} done={false} action={canManage && <Button disabled={busy || !!error || !!closeReason} onClick={() => setConfirmAction({ kind: "close", period: selectedPeriod })}>{t("accounting-review-close")}</Button>}>{closeReason && <p className="whitespace-pre-wrap text-sm">{closeReason}</p>}</ClosingStep>
+              {selectedPeriod.status === PERIOD_OPEN ? <ClosingStep step={3} done={false} action={canManage && <Button disabled={busy || !!error || !!closeReason || data.waiting.length > 0} onClick={() => setConfirmAction({ kind: "close", period: selectedPeriod })}>{t("accounting-review-close")}</Button>}>{closeReason && <p className="whitespace-pre-wrap text-sm">{closeReason}</p>}</ClosingStep>
                 : <ClosingStep step={3} done action={canManage && <Button variant="outline" disabled={busy || !canReopenPeriod(periods, selectedPeriod, approval.approved)} onClick={() => setConfirmAction({ kind: "reopen", period: selectedPeriod })}>{t("accounting-reopen")}</Button>}><p className="text-sm">{t("accounting-period-closed")}</p>{!canReopenPeriod(periods, selectedPeriod, approval.approved) && <p className={uiText.help}>{t(approval.approved ? "accounting-approved" : "accounting-reopen-latest-first")}</p>}</ClosingStep>}
               <ClosingStep step={4} done={approval.approved} action={canManage && !approval.approved && <Button variant="outline" disabled={busy || !allPeriodsClosed || !!error} onClick={() => setConfirmAction({ kind: "approve" })}>{t("accounting-approve")}</Button>}><p className="flex items-center gap-1.5 text-sm font-medium">{t("accounting-approval")}{!approval.approved && <Hint id="accounting-approval-help" />}</p>{approval.approved && <p className="text-sm">{t("accounting-approved-detail", { user: approval.approved_by_user_id || "—", date: formatDateTime(approval.approved_at, language) })}</p>}{!approval.approved && !allPeriodsClosed && <p className={uiText.help}>{t("accounting-approve-disabled")}</p>}</ClosingStep>
             </ol>
@@ -546,7 +572,8 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
           {confirmAction?.kind === "close" && (
             <div className="max-h-80 space-y-3 overflow-auto text-sm">
               <p>{t("accounting-fx-close-explanation")}</p>
-              {revaluationPreview === null && !error && <p>{t("accounting-fx-loading")}</p>}
+              <PeriodWaitingRecords profile={profile} records={previewWaiting} />
+              {previewLoading && <p>{t("accounting-fx-loading")}</p>}
               {revaluationPreview !== null && revaluationRows.length === 0 && <p>{t("accounting-fx-none")}</p>}
               {revaluationRows.map((row) => {
                 const entry = revaluationEntries(row);

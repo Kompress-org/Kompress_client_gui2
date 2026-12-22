@@ -185,7 +185,15 @@ test("every single-entry RPC has a typed Tauri command and a client API call", (
     const command = "single_entry_" + method.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
     assert.ok(bridge.includes(`pub async fn ${command}(`), command);
     assert.ok(bridge.includes(`payload: api::${request}`), request);
-    assert.ok(bridge.includes(`Result<api::${response}, String>`), response);
+    if (response === "ClosingChecklist") {
+      // Unlike the book records, a shared WaitingRecord uses an int64 ID.
+      const body = bridge.split(`pub async fn ${command}(`)[1].split("#[tauri::command]")[0];
+      assert.ok(body.includes("Result<serde_json::Value, String>"));
+      assert.ok(body.includes("json_with_string_ids(service"));
+      assert.ok(body.includes(".get_closing_checklist(request)"));
+    } else {
+      assert.ok(bridge.includes(`Result<api::${response}, String>`), response);
+    }
     assert.ok(commands.includes(`commands::single_entry_accounting::${command}`), command);
     assert.ok(api.includes(`singleEntry${method}: (payload: singleEntry.${request})`), method);
     assert.ok(api.includes(`.then(singleEntry.parse${response})`), response);
@@ -207,13 +215,22 @@ test("book summaries, checklists and counts keep exact amounts", () => {
   assert.throws(() => singleEntry.parseBookSummary({ period: null, lines: [{ ...line, closing_accounting: 45 }], accounting_currency: "EUR" }));
   assert.throws(() => singleEntry.parseBookSummary({ period: null, lines: [line] }), "the summary names its accounting currency");
   assert.equal(singleEntry.parseBookSummary({ period: null, lines: [{ ...line, closing_accounting: { amount: "45.125", currency: "KWD" } }], accounting_currency: "KWD" }).lines[0].closing_accounting?.amount, "45.125");
-  const checklist = { checks: [{ kind: singleEntry.ClosingCheckKind.InventoryAgrees, blocking: true, passed: false, items: ["STOCK Goods"] }] };
+  const checklist = { checks: [{ kind: singleEntry.ClosingCheckKind.InventoryAgrees, blocking: true, passed: false, items: ["STOCK Goods"] }], waiting_records: [] };
   assert.deepEqual(singleEntry.parseClosingChecklist(checklist), checklist);
-  assert.throws(() => singleEntry.parseClosingChecklist({ checks: [{ ...checklist.checks[0], kind: 0 }] }));
+  assert.throws(() => singleEntry.parseClosingChecklist({ ...checklist, checks: [{ ...checklist.checks[0], kind: 0 }] }));
   const count = { id: "3", period_id: "1", counted_on: "2026-12-31", document_number: "INV-1", responsible: "Store keeper", note: "", created_at: "2026-12-31T10:00:00Z",
     lines: [{ item_id: "7", book_quantity: "9", book_value_accounting: { amount: "45", currency: "EUR" }, counted_quantity: "8", counted_value_accounting: { amount: "40", currency: "EUR" } }] };
   assert.deepEqual(singleEntry.parseInventoryCount(count), count);
   assert.throws(() => singleEntry.parseInventoryCount({ ...count, lines: [{ ...count.lines[0], counted_value_accounting: { amount: "40,5", currency: "EUR" } }] }));
+});
+
+test("period review keeps exact waiting record IDs, pinned dates and restricted entries", () => {
+  const waiting = { table_name: "Invoice", record_id: "9223372036854775807", column_name: "Price", basis_date: "2026-11-25", reason: "Missing quote" };
+  const restricted = { table_name: "", record_id: "0", column_name: "", basis_date: "", reason: "Restricted" };
+  const result = { checks: [], waiting_records: [waiting, restricted] };
+  assert.deepEqual(singleEntry.parseClosingChecklist(result), result);
+  assert.throws(() => singleEntry.parseClosingChecklist({ checks: [], waiting_records: [{ ...waiting, record_id: 42 }] }));
+  assert.throws(() => singleEntry.parseClosingChecklist({ checks: [], waiting_records: [{ ...waiting, basis_date: "2026-11-31" }] }));
 });
 
 test("offsets are ordinary postings and batch results name their kind", () => {

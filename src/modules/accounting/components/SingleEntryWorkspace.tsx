@@ -14,6 +14,7 @@ import { addStandardLines, newLine, revaluationRule, sectionLines, standardCateg
 import { SingleEntryEditor } from "@/modules/accounting/components/SingleEntryEditor";
 import { SingleEntryComparativesEditor } from "./SingleEntryComparativesEditor";
 import { SingleEntryCountEditor } from "./SingleEntryCountEditor";
+import { PeriodWaitingRecords } from "./PeriodWaitingRecords";
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
@@ -148,7 +149,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
   }
   const reversible = (posting: book.Posting) => posting.kind !== book.PostingKind.Reversal && !posting.closes_posting_id && !workspace.postings.some(value => value.reverses_posting_id === posting.id);
   const actions = (children: ReactNode) => <div className="flex flex-wrap gap-2">{children}</div>;
-  const blocked = checklist?.checks.some(check => check.blocking && !check.passed) ?? false;
+  const blocked = !checklist || checklist.waiting_records.length > 0 || checklist.checks.some(check => check.blocking && !check.passed);
   const latestCount = workspace.inventory_counts.at(-1);
   const currency = workspace.accounting_currency;
   const bookGrid = (lines: book.BookLine[]) => <Grid headings={[t("single-entry-book-item"), t("single-entry-book-opening"), t("single-entry-book-increases"), t("single-entry-book-decreases"), t("single-entry-book-closing"), t("single-entry-quantity")]}
@@ -321,6 +322,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
               cells: [total.name, t(`single-entry-category-kind-${total.kind}`), categoryLine(total.line_id), amountOf(total.amount_accounting)] }))} />
             {checklist && !statements.final && <>
               <h2 className="font-semibold">{t("single-entry-checklist")}</h2>
+              <PeriodWaitingRecords profile={profile} records={checklist.waiting_records} />
               <ul className="space-y-1 text-sm">{checklist.checks.map(check => <li key={check.kind}>
                 {check.passed ? "✓" : check.blocking ? "✗" : "!"} {t(`single-entry-check-${check.kind}`)}{!check.passed && !check.blocking && ` (${t("single-entry-check-warning")})`}
                 {check.items.length > 0 && <div className="text-muted-foreground">{check.items.join(", ")}</div>}
