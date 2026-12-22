@@ -31,9 +31,14 @@ test("manual copy choices replace one another without losing other selected fiel
   assert.deepEqual(chooseCopiedField(replace, price, "keep"), selected);
 });
 
+const reviewed = (field: CopiedField): CopiedPreview => ({
+  preview_token: "review", fields: [field], changes: [], ledgers: [], conversions: [], dependencies: [],
+  affected_records: [], underlying_copies: [], refreshed_sources: [], unlisted_records: 0,
+});
+
 test("a manual empty copy can be refreshed or explicitly reset", () => {
   const cleared: CopiedField = { ...price, manual: { Empty: {} }, after: { Empty: {} } };
-  const review: CopiedPreview = { preview_token: "review", fields: [cleared], changes: [], ledgers: [] };
+  const review = reviewed(cleared);
   for (const action of ["refresh", "reset_override", "refresh_replace_override"] as const) {
     const selected = chooseCopiedField([], cleared, action);
     assert.deepEqual(selected, [{ column: price.column, action }]);
@@ -43,7 +48,7 @@ test("a manual empty copy can be refreshed or explicitly reset", () => {
 
 test("a review requires a token, a matching selection and no blocked ledger change", () => {
   const selected = chooseCopiedField([], price, "reset_override");
-  const review: CopiedPreview = { preview_token: "review", fields: [price], changes: [], ledgers: [] };
+  const review = reviewed(price);
   assert.equal(canApplyCopiedFields(review, selected), true);
   assert.equal(canApplyCopiedFields({ ...review, preview_token: "" }, selected), false);
   assert.equal(canApplyCopiedFields(review, []), false);

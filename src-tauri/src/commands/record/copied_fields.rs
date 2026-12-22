@@ -1,6 +1,5 @@
 use super::{
-    AppState, State, actions::connection, duplicate::value_changes,
-    ledger_correction::ledger_json, parse_record_id, refused_save_error,
+    AppState, State, actions::connection, change_preview_json, parse_record_id, refused_save_error,
 };
 use crate::commands::command_error;
 use common::proto::kompress::tables_data::{self as wire, tables_data_client::TablesDataClient};
@@ -76,12 +75,10 @@ pub async fn copied_fields(
     } else {
         tables.preview_copied_fields(request).await
     }.map_err(|status| refused_save_error(&state, &profile, &table, status))?.into_inner();
-    Ok(json!({
-        "fields": result.fields.into_iter().map(field_json).collect::<Result<Vec<_>, _>>()?,
-        "preview_token": result.preview_token,
-        "changes": value_changes(result.changes)?,
-        "ledgers": ledger_json(result.ledgers)?,
-    }))
+    let mut preview = change_preview_json(result.review.unwrap_or_default())?;
+    preview["fields"] = Value::Array(result.fields.into_iter().map(field_json).collect::<Result<Vec<_>, _>>()?);
+    preview["preview_token"] = result.preview_token.into();
+    Ok(preview)
 }
 
 #[cfg(test)]

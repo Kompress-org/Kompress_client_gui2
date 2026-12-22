@@ -17,7 +17,7 @@ import { parseRecordCommandError } from "@/records/lib/recordCommandError";
 
 type PreviewedChange = Pick<RecordChange, "id" | "owner"> & RecordChangePreview & { reviewRates?: boolean; references?: ReadonlyMap<string, string> };
 
-export function RecordChangeReview({ table, moves }: { table: string; moves: readonly PreviewedChange[] }) {
+export function RecordChangeReview({ table, moves, shownColumns }: { table: string; moves: readonly PreviewedChange[]; shownColumns?: ReadonlySet<string> }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   return <div className="max-h-[55dvh] space-y-3 overflow-y-auto">
     {moves.map(move => (
@@ -42,7 +42,7 @@ export function RecordChangeReview({ table, moves }: { table: string; moves: rea
         ))}
         <RateChanges changes={move.conversions} />
         {move.changes.length > 0 && <ValueChanges changes={move.changes
-          .filter(change => change.column !== move.owner?.ownerColumn)
+          .filter(change => change.column !== move.owner?.ownerColumn && !shownColumns?.has(change.column))
           .map(change => {
             const target = move.references?.get(change.column);
             return target && target !== change.column ? { ...change, column: change.column + " · " + target } : change;

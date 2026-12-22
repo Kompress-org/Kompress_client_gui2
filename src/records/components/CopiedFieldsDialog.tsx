@@ -14,7 +14,8 @@ import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { useWorkspace } from "@/workspace/store";
-import { LedgerChanges, sourcePosition, ValueChanges } from "./LedgerChanges";
+import { sourcePosition } from "./LedgerChanges";
+import { RecordChangeReview } from "./RecordChangeReview";
 
 const overrideChoices: CopiedChoice[] = ["keep", "refresh", "reset_override", "refresh_replace_override"];
 
@@ -87,7 +88,7 @@ export function CopiedFieldsDialog({ profile, table, id, revision, readOnly, onB
   const [error, setError] = useState("");
   const running = useRef(false);
   const buffers = useWorkspace(state => state.recordBuffers);
-  const affected = [{ table_name: table, id }, ...(review?.ledgers ?? [])];
+  const affected = [{ table_name: table, id }, ...(review?.ledgers ?? []), ...(review?.affected_records ?? [])];
   const draft = affected.find(row => hasRecordDraft(buffers, profile, row.table_name, row.id));
   const canSubmit = !readOnly && !draft && (review ? canApplyCopiedFields(review, selections) : selections.length > 0);
 
@@ -128,7 +129,6 @@ export function CopiedFieldsDialog({ profile, table, id, revision, readOnly, onB
     }
   }
 
-  const otherChanges = review?.changes.filter(change => !selections.some(item => item.column === change.column));
   return <Dialog open onOpenChange={open => {
     if (open || running.current) return;
     if (source) setSource(undefined);
@@ -151,11 +151,9 @@ export function CopiedFieldsDialog({ profile, table, id, revision, readOnly, onB
           return <FieldChoice key={field.column} onOpen={target ? () => setSource(target) : undefined} field={field} choice={choice} reviewing={!!review} saving={saving}
             onSelect={readOnly ? undefined : action => setSelections(current => chooseCopiedField(current, field, action))} />;
         })}
-        {!!otherChanges?.length && <div className="space-y-1">
-          <h3 className="font-semibold">{tr("copied-fields-related")}</h3>
-          <ValueChanges changes={otherChanges} />
-        </div>}
-        {review && <LedgerChanges ledgers={review.ledgers} />}
+        {review && (review.preview_token || review.ledgers.length > 0) &&
+          <RecordChangeReview table={table} moves={[{ ...review, id, owner: null }]}
+            shownColumns={new Set(selections.map(item => item.column))} />}
         {review && !review.preview_token && !review.ledgers.some(row => row.blocked_columns.length) &&
           <p>{tr("grants-no-changes")}</p>}
       </div>
