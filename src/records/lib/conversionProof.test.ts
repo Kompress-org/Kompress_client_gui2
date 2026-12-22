@@ -15,7 +15,7 @@ test("a shared control can show the populated member’s proof without redirecti
     { dataKey: "Sale", exchangeRate: { date_column: "Day", target_currency: "EUR", source_currency: "USD", source_currency_column: "", owner_rate_column: "" } },
     { dataKey: "Tax in EUR", generatedFrom: "Tax", generatedRole: CompanionRole.Converted },
   ].map((field) => ({ ...field, dataType: "text", originalDisplayName: field.dataKey, displayName: field.dataKey, isLink: false, isComputed: false }));
-  const values = ["", "8.00", "none", "", "9223372036854775807", "75", "6.56"];
+  const values = ["", "8.00", "automatic", "", "9223372036854775807", "75", "6.56"];
   assert.deepEqual(conversionGroupForField(fields, 2, values), { amountKey: "Tax", proofKey: "Tax proof", convertedKey: "Tax in EUR" });
   assert.equal(conversionGroupForField(fields, 0, values)?.proofKey, "Net proof");
   assert.equal(conversionGroupForField(fields, 6, values)?.proofKey, "Tax proof");

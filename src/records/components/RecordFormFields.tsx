@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { CircleAlert, ExternalLink, SquareFunction, TriangleAlert } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
-import { rateChoice, rateChoices, rateModeLabel } from "@/modules/exchange_rates/currencyConversion";
+import { parseRateMode, rateModeValues, rateModeLabelKey } from "@/modules/exchange_rates/currencyConversion";
 import { revaluationChoices } from "@/modules/exchange_rates/revaluation";
 import { CatalogReferenceInput } from "@/modules/pricing/components/CatalogReferenceInput";
 import { PriceDecisionDetails } from "@/modules/pricing/components/PriceFieldTools";
@@ -39,7 +39,6 @@ import type { RecordFormSelection } from "@/records/recordForm";
 import { Placeholder } from "@/shared/layout/Placeholder";
 import { temporalInputType } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
-import { Checkbox } from "@/shared/ui/checkbox";
 import { DatePicker } from "@/shared/ui/date-picker";
 import { Input } from "@/shared/ui/input";
 import { MiddleEllipsis } from "@/shared/ui/middle-ellipsis";
@@ -195,7 +194,7 @@ export function RecordFormFields({
                 f.index === lastSelectedField ? lastSelectedCursor : Infinity,
               )
               : null;
-            const shownDiagnostic = !issue && visitedFields.has(f.index) ? f.diagnostic : "";
+            const shownDiagnostic = !issue && (visitedFields.has(f.index) || f.laterDate) ? f.diagnostic : "";
             const fieldTag = fieldTagInfo(f.def, { overridden: hasManualValue(override), stale: staleLinkColumns.has(f.def.dataKey) });
             const showCalculation = !isPhone && !f.def.isLink && !f.def.childReference && fieldTag?.kind === "script-strict";
             const validation = fieldValidations[f.index];
@@ -212,7 +211,7 @@ export function RecordFormFields({
             // Phones show every value on one line and the focused field in full (desktop is meant to follow).
             // Amounts and dates are never cut, since a hidden digit reads as a different value. They wrap instead.
             const numberValue = isNumberDataType(f.def.dataType);
-            const rate = f.def.dataType === "exchange_rate_mode" ? rateChoice(f.value || "none") : null;
+            const rate = f.def.dataType === "exchange_rate_mode" ? parseRateMode(f.value || "automatic") : null;
             const neverCut = numberValue || semanticKindFor(f.def.dataType).startsWith("jiff-");
             const middleCut = isPhone && !isFieldActive && !neverCut && f.value !== "" && f.linkDisplay === undefined
               && !f.def.isAccountNumber && !form.companyQueries?.[f.def.dataKey];
@@ -392,7 +391,7 @@ export function RecordFormFields({
                   ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && rate ? (
                     <div className="flex flex-wrap items-center gap-2" data-record-field-editor>
                       <Select
-                        value={rate.choice}
+                        value={rate}
                         defaultOpen={(isPhone || touch) && openedByTapRef.current === f.index}
                         onOpenChange={(open) => { if (!open && openedByTapRef.current === f.index) openedByTapRef.current = null; }}
                         onValueChange={(value) => onUpdateField(f.def.dataKey, value)}
@@ -401,13 +400,9 @@ export function RecordFormFields({
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent position="popper" onKeyDown={onFieldChoiceKeyDown}>
-                          {rateChoices.map((choice) => <SelectItem key={choice} value={choice}>{rateModeLabel(choice)}</SelectItem>)}
+                          {rateModeValues.map((choice) => <SelectItem key={choice} value={choice}>{tr(rateModeLabelKey(choice))}</SelectItem>)}
                         </SelectContent>
                       </Select>
-                      {rate.choice === "rate" && <label className="flex items-center gap-2 text-sm">
-                        <Checkbox checked={rate.checkDate} onCheckedChange={(checked) => onUpdateField(f.def.dataKey, checked === true ? "date_and_rate" : "rate")} />
-                        {tr("fx-check-rate-date")}
-                      </label>}
                     </div>
                   ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.choices ? (
                     <Select

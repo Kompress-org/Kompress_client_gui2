@@ -5383,11 +5383,7 @@ builder-conversion-name = Generated column name (optional)
 builder-conversion-date = Date from
 builder-conversion-generated = Read-only: { $name } · { $name } conversion
 
-conversion-row-mode-none = Automatic official rate
-conversion-row-mode-date = Official rate for a date
-conversion-row-mode-rate = Saved custom rate
-conversion-row-mode-date_and_rate = Saved rate with date check
-conversion-row-choice-hint = Choose the rate mode, date and saved rate in the row fields.
+conversion-row-choice-hint = Choose a rate mode and enter the exchange rate date when required.
 
 year-closing-title = Year closing
 year-closing-settings = Settings
@@ -6267,10 +6263,11 @@ fx-wait-saved = Saved. { $count ->
 }
 fx-wait-show = Show them
 
-
-
-
-fx-check-rate-date = Check the rate date
-
 fx-duplicate-current = Refresh copied fields and exchange rates
-fx-duplicate-rate-help = The copy keeps existing rates if the currency, basis date and rate selection stay the same. Refresh looks up current rates and retries pending conversions.
+fx-duplicate-rate-help = The copy keeps existing rates if the currency and rate selection stay the same. Automatic also requires the same document date. Refresh looks up current rates and retries pending conversions.
+
+conversion-row-mode-automatic = Automatic (ECB)
+conversion-row-mode-ecb_for_date = ECB for a date
+conversion-row-mode-manual = Manual
+fx-rate-from = Rate from { $date }
+fx-later-date = The exchange rate date is after the document date.

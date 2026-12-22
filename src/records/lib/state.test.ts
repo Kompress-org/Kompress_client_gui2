@@ -57,17 +57,17 @@ test("Save & next creates a new row carrying the inserted row", () => {
 });
 
 
-test("new rows default exchange rate mode to none, including after reset", () => {
+test("new rows default exchange rate mode to automatic, including after reset", () => {
   const state = createEmptyFormState("profile", "orders", [{
     originalDisplayName: "Rate choice", displayName: "Rate choice", dataKey: "choice",
     dataType: "exchange_rate_mode", isLink: false, isComputed: false,
   }]);
-  assert.deepEqual(state.values, ["none"]);
-  assert.deepEqual(state.baselineValues, ["none"]);
-  state.values[0] = "date_and_rate";
+  assert.deepEqual(state.values, ["automatic"]);
+  assert.deepEqual(state.baselineValues, ["automatic"]);
+  state.values[0] = "manual";
   resetToEmpty(state);
-  assert.deepEqual(state.values, ["none"]);
-  assert.deepEqual(state.baselineValues, ["none"]);
+  assert.deepEqual(state.values, ["automatic"]);
+  assert.deepEqual(state.baselineValues, ["automatic"]);
 });
 
 

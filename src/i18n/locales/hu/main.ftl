@@ -5079,11 +5079,7 @@ builder-conversion-name = Létrehozott oszlop neve (nem kötelező)
 builder-conversion-date = Dátum forrása
 builder-conversion-generated = Csak olvasható: { $name } · { $name } conversion
 
-conversion-row-mode-none = Automatikus hivatalos árfolyam
-conversion-row-mode-date = Hivatalos árfolyam a választott napra
-conversion-row-mode-rate = Mentett egyéni árfolyam
-conversion-row-mode-date_and_rate = Mentett árfolyam dátumellenőrzéssel
-conversion-row-choice-hint = Az árfolyammódot, dátumot és mentett árfolyamot a sor mezőiben válassza ki.
+conversion-row-choice-hint = Válassza ki az árfolyam módját, és szükség esetén adja meg az árfolyam dátumát.
 
 year-closing-title = Évzárás
 year-closing-settings = Beállítások
@@ -5963,10 +5959,11 @@ fx-wait-saved = Mentve. { $count ->
 }
 fx-wait-show = Megjelenítés
 
-
-
-
-fx-check-rate-date = Az árfolyam dátumának ellenőrzése
-
 fx-duplicate-current = A másolt mezők és az árfolyamok frissítése
-fx-duplicate-rate-help = A másolat megőrzi az eredeti árfolyamokat, ha a pénznem, az alapdátum és az árfolyam kiválasztása változatlan. A frissítés lekéri az aktuális árfolyamokat és újra megkísérli a függőben lévő átváltásokat.
+fx-duplicate-rate-help = A másolat megőrzi az eredeti árfolyamokat, ha a pénznem és az árfolyam kiválasztása változatlan. Automatikus árfolyam esetén a bizonylat dátumának is változatlannak kell maradnia. A frissítés lekéri az aktuális árfolyamokat és újra megkísérli a függőben lévő átváltásokat.
+
+conversion-row-mode-automatic = Automatikus (EKB)
+conversion-row-mode-ecb_for_date = EKB adott dátumra
+conversion-row-mode-manual = Kézi
+fx-rate-from = A felhasznált árfolyam dátuma { $date }
+fx-later-date = Az árfolyam dátuma későbbi a bizonylat dátumánál.

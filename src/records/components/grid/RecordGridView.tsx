@@ -35,7 +35,8 @@ import { parseRecordCommandError } from "@/records/lib/recordCommandError";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import type { SavedRecords } from "@/modules/exchange_rates/waiting";
-import { CompanionRole, hasMoneyConversion, conversionInputLocked, clearRateModeInputs, isRateSelector, rateModeValues, rateModeLabel } from "@/modules/exchange_rates/currencyConversion";
+import { exchangeRatesApi } from "@/modules/exchange_rates/api";
+import { rateDates, manualDateBasis, laterRateDate, CompanionRole, hasMoneyConversion, conversionInputLocked, clearRateModeInputs, isRateSelector, rateModeValues, rateModeLabelKey } from "@/modules/exchange_rates/currencyConversion";
 import { RecordConversionDialog } from "@/modules/exchange_rates/components/RecordConversionDialog";
 import { allowedFieldValues } from "@/records/lib/fieldChoices";
 import { catalogReferenceChoices } from "@/modules/pricing/lib/catalogReferences";
@@ -271,7 +272,7 @@ function rowKeyOf(row: GridRow): RowKey {
 
 function blankRow(key: string, fields: readonly FieldDefinition[]): GridRow {
   const row: GridRow = { __key: key, __id: "", __rowRevision: "0", __new: "true" };
-  for (const field of fields) row[field.dataKey] = field.dataType === "exchange_rate_mode" ? "none" : "";
+  for (const field of fields) row[field.dataKey] = field.dataType === "exchange_rate_mode" ? "automatic" : "";
   return row;
 }
 
@@ -729,7 +730,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         valueFormatter: (params) => {
           const issue = gridIssue(params.data, field.dataKey);
           if (issue) return issue;
-          if (type === "exchange_rate_mode") return params.value ? rateModeLabel(String(params.value)) : "";
+          if (laterRateDate(fields, field, key => params.data?.[key] ?? "", periodCheckRef.current.postingDateColumn)) return formatFieldValue(String(params.value), type) + " · " + tr("fx-later-date");
+          if (type === "exchange_rate_mode") return params.value ? tr(rateModeLabelKey(String(params.value))) : "";
           if (references) return params.value ? references.find(choice => choice.value === String(params.value))?.label ?? tr("pricing-selection-unavailable") : "";
           if (field.isLink) {
             // The label belongs to the id the row was loaded with; an edited link shows its id until saved.
@@ -788,8 +790,23 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         if (field.linkedValue?.linkColumn === companyLink || field.dataKey.startsWith(`__link_display_${companyLink}_`)) row[field.dataKey] = "";
       }
     }
-    if (fields[fieldIndex].dataType === "exchange_rate_mode") {
+    if (fields[fieldIndex].dataType === "exchange_rate_mode" && row[fieldKey] !== before) {
       clearRateModeInputs(fields, fields[fieldIndex], row[fieldKey], (key) => { row[key] = ""; });
+      const dates = rateDates(fields, fields[fieldIndex], periodCheckRef.current.postingDateColumn);
+      const basis = dates && manualDateBasis(row[dates.basis]);
+      if (row[fieldKey] === "manual" && dates && basis) {
+        const initial = row[dates.date];
+        void exchangeRatesApi.automaticDate(profile, basis).then(({ rate_date }) => {
+          const current = rowsRef.current.find(candidate => candidate.__key === row.__key);
+          const index = fieldIndexByKey.get(dates.date);
+          if (current && index !== undefined && current[fieldKey] === "manual" && current[dates.basis] === basis && current[dates.date] === initial) {
+            current[dates.date] = rate_date;
+            applyGridEdit(current, index, initial);
+          }
+        }).catch(error => {
+          if (rowsRef.current.some(candidate => candidate.__key === row.__key)) setError(translateError(error));
+        });
+      }
     }
     const snapshot = scriptForm(row);
     if (reset) resetValueOverride(snapshot, fieldIndex);
@@ -966,7 +983,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       }
       const baselineRow = baselineRef.current.get(row.__key);
       const payload = Object.fromEntries(fields.flatMap((field, index) => {
-        if (acceptsOverride(field)) return [];
+        if (field.generatedRole === CompanionRole.Rate || acceptsOverride(field)) return [];
         return (!field.isComputed || field.sourcedCurrency || field.sourceCurrency) && !field.dataKey.startsWith("__") && (!validations[index]?.locked || field.sourcedCurrency || field.sourceCurrency)
           && !tableScripts.some((script) => script.targetColumn === field.dataKey)
           && (field.sourceCurrency || !conversionInputLocked(fields, field, (key) => row[key] ?? "") || row[field.dataKey] !== baselineRow?.[field.dataKey])
@@ -1318,7 +1335,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       const issue = gridIssue(row, field.dataKey);
       if (issue) return issue;
       const raw = field.fixedCurrency ?? row[field.dataKey] ?? "";
-      if (field.dataType === "exchange_rate_mode") return raw ? rateModeLabel(raw) : "";
+      if (field.dataType === "exchange_rate_mode") return raw ? tr(rateModeLabelKey(raw)) : "";
       const choices = references(field);
       if (choices) return raw ? choices.find((choice) => choice.value === raw)?.label ?? tr("pricing-selection-unavailable") : "";
       if (field.isLink) {

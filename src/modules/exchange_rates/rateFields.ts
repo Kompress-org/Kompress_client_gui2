@@ -1,3 +1,4 @@
+import { isCanonicalDate } from "../../shared/temporal/temporalCalendar.ts";
 import type { ColumnInfo, ConversionDefinition, ExchangeRateDefinition } from "../../tables/api";
 import type { MoneyCurrency } from "../../records/lib/interactionColumns";
 
@@ -10,20 +11,12 @@ export function parseCompanionRole(value: unknown): CompanionRole {
   throw new Error("Invalid companion role");
 }
 
-export const rateModeValues = ["none", "date", "rate", "date_and_rate"] as const;
+export const rateModeValues = ["automatic", "ecb_for_date", "manual"] as const;
 export type RateMode = typeof rateModeValues[number];
 
 export function parseRateMode(value: unknown): RateMode {
   if (rateModeValues.includes(value as RateMode)) return value as RateMode;
   throw new Error("conversion-invalid-mode");
-}
-
-export const rateChoices = ["none", "date", "rate"] as const;
-
-/** Custom mode can additionally require the saved quote to match an entered date. */
-export function rateChoice(value: string) {
-  const mode = parseRateMode(value);
-  return { choice: mode === "date_and_rate" ? "rate" as const : mode, checkDate: mode === "date_and_rate" };
 }
 
 type ConversionField = {
@@ -41,7 +34,7 @@ type ConversionField = {
 };
 
 export function isRateSelector(field: ConversionField) {
-  return field.generatedRole === CompanionRole.RateMode || field.generatedRole === CompanionRole.RateDate || field.generatedRole === CompanionRole.Rate;
+  return field.generatedRole === CompanionRole.RateMode || field.generatedRole === CompanionRole.RateDate;
 }
 
 /** Rates are independent of their amounts and may have no local consumers. */
@@ -99,15 +92,16 @@ export function needsRateReview(fields: readonly ConversionField[], baseline: Re
   });
 }
 
-/** Only explicitly selected dates and active custom links are editable inputs. */
+/** Only explicitly selected dates are editable inputs. */
 export function derivedRateValue(fields: readonly ConversionField[], field: ConversionField, value: (key: string) => string): boolean {
   if (field.exchangeRate || field.generatedRole === CompanionRole.Converted || field.generatedRole === CompanionRole.Conversion) return true;
-  if (field.generatedRole !== CompanionRole.RateDate && field.generatedRole !== CompanionRole.Rate) return false;
+  if (field.generatedRole === CompanionRole.Rate) return true;
+  if (!isRateSelector(field)) return false;
+  const owner = fields.find(candidate => candidate.dataKey === field.generatedFrom);
+  if (owner?.exchangeRate?.owner_rate_column) return true;
+  if (field.generatedRole === CompanionRole.RateMode) return false;
   const mode = fields.find((candidate) => candidate.generatedRole === CompanionRole.RateMode && candidate.generatedFrom === field.generatedFrom);
-  const selected = mode ? value(mode.dataKey) : "none";
-  return field.generatedRole === CompanionRole.RateDate
-    ? selected !== "date" && selected !== "date_and_rate"
-    : selected !== "rate" && selected !== "date_and_rate";
+  return !mode || value(mode.dataKey) === "automatic";
 }
 
 export function conversionInputLocked(fields: readonly ConversionField[], field: ConversionField, value: (key: string) => string): boolean {
@@ -125,7 +119,28 @@ export function conversionInputLocked(fields: readonly ConversionField[], field:
 export function clearRateModeInputs(fields: readonly ConversionField[], mode: ConversionField, value: string, clear: (key: string) => void): void {
   const selected = parseRateMode(value);
   for (const field of fields.filter((candidate) => candidate.generatedFrom === mode.generatedFrom)) {
-    if (field.generatedRole === CompanionRole.RateDate && selected !== "date" && selected !== "date_and_rate"
-      || field.generatedRole === CompanionRole.Rate && selected !== "rate" && selected !== "date_and_rate") clear(field.dataKey);
+    if (field.generatedRole === CompanionRole.RateDate && selected !== "ecb_for_date") clear(field.dataKey);
   }
+}
+
+export function rateDates(fields: readonly ConversionField[], field: ConversionField, accountingDate?: string) {
+  const parent = fields.find(candidate => candidate.dataKey === field.generatedFrom);
+  const basis = parent?.exchangeRate?.date_column || accountingDate;
+  const date = fields.find(candidate => candidate.generatedFrom === field.generatedFrom && candidate.generatedRole === CompanionRole.RateDate);
+  return basis && date ? { basis, date: date.dataKey } : undefined;
+}
+
+export function manualDateBasis(value: string) {
+  return isCanonicalDate(value) ? value : undefined;
+}
+
+export function laterRateDate(fields: readonly ConversionField[], field: ConversionField, value: (key: string) => string, accountingDate?: string) {
+  if (field.generatedRole !== CompanionRole.RateDate) return false;
+  const dates = rateDates(fields, field, accountingDate);
+  const mode = fields.find(candidate => candidate.generatedFrom === field.generatedFrom && candidate.generatedRole === CompanionRole.RateMode);
+  const choice = mode && value(mode.dataKey);
+  if (!dates || (choice !== "manual" && choice !== "ecb_for_date")) return false;
+  const entered = value(dates.date);
+  const basis = value(dates.basis);
+  return isCanonicalDate(entered) && isCanonicalDate(basis) && entered > basis;
 }

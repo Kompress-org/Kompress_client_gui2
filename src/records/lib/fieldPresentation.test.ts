@@ -95,3 +95,30 @@ test("refreshed Rust validation and pricing metadata apply to unchanged values",
   assert.notEqual(loading.displayValue, "books.entries");
   assert.equal(refreshed(table, 1, "42", undefined, clean).displayValue, "books.entries");
 });
+
+test("desktop and phone show the date warning and the accepted header publication", async () => {
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { RecordFormFields } = loadSource("records/components/RecordFormFields") as typeof import("../components/RecordFormFields");
+  const { TooltipProvider } = loadSource("shared/ui/tooltip") as typeof import("../../shared/ui/tooltip");
+  const { formatTemporal } = loadSource("shared/temporal/temporal") as typeof import("../../shared/temporal/temporal");
+  const present = createFieldPresenter({ ...options, appliedDates: { Sale: "2026-11-06" } });
+  const date = field("Entered", "date");
+  const rate = { ...field("Sale", "exchange_rate"), exchangeRate: {
+    source_currency_column: "", source_currency: "USD", date_column: "Issued", target_currency: "EUR", owner_rate_column: "",
+  } };
+  const views = [present(date, 0, "2026-11-08", undefined, clean, true), present(rate, 1, "114", undefined, clean)];
+  assert.equal(views[0].diagnosticLevel, "warning");
+  assert.equal(present(date, 0, "2026-11-08", undefined, clean, false).diagnostic, "");
+  assert.ok(views[1].appliedRate?.includes(formatTemporal("2026-11-06")));
+  for (const isPhone of [false, true]) {
+    const props = {
+      isPhone, fieldViews: views, visitedFields: new Set(), staleLinkColumns: new Set(), fieldValidations: [],
+      form: { fields: [date, rate], values: views.map(view => view.value), fieldStates: {} },
+      selection: null, active: -1, viewingSavedVersion: true, canResetOverride: () => false,
+    } as unknown as import("../components/RecordFormFields").RecordFormFieldsProps;
+    const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(RecordFormFields, props)));
+    assert.ok(html.includes(isPhone ? views[0].diagnostic : "text-warning-text"));
+    assert.ok(html.includes(views[1].displayValue));
+  }
+});

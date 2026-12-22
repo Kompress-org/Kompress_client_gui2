@@ -85,7 +85,7 @@ import { hasInteractionRules, type TableInteractionRule } from "@/interactions/t
 import type { MoneyCurrency } from "@/records/lib/interactionColumns";
 import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
-import { conversionInputLocked, clearRateModeInputs } from "@/modules/exchange_rates/currencyConversion";
+import { conversionInputLocked, clearRateModeInputs, rateDates, manualDateBasis, laterRateDate, CompanionRole } from "@/modules/exchange_rates/currencyConversion";
 import type { CurrencySource } from "@/records/lib/moneyLayout";
 import { recordMutationGuard } from "@/records/lib/recordArchivePolicy";
 import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordLookupsSuspended, recordResolvedLinks, type HydratedLinkResult } from "@/records/lib/linkVersions";
@@ -1300,11 +1300,39 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
   const { language } = useTranslation();
   const pricingTables = pricingCatalog.tables.length ? pricingCatalog.tables : undefined;
   const accountingDateColumn = accountingTable?.accountingDateColumn;
+  const rateFields = form?.fields;
+  const savedValues = form?.baselineValues;
+  const rateReferences = useMemo(() => rateFields?.flatMap((field, index) => {
+    const id = savedValues?.[index];
+    if (!id) return [];
+    if (field.exchangeRate) return [{ key: field.dataKey, id, posting: false }];
+    if (field.generatedRole !== CompanionRole.Conversion || !accountingDateColumn) return [];
+    const date = rateFields.find(candidate => candidate.generatedFrom === field.generatedFrom
+      && candidate.generatedRole === CompanionRole.RateDate);
+    return date ? [{ key: date.dataKey, id, posting: true }] : [];
+  }) ?? [], [rateFields, savedValues, accountingDateColumn]);
+  const rateScope = JSON.stringify([auth.serverId, auth.userId, profile, rateReferences]);
+  const [rateEvidence, setRateEvidence] = useState<{ scope: string; dates: Record<string, string> }>();
+  useEffect(() => {
+    if (!rateReferences.length) return;
+    let cancelled = false;
+    const dates: Record<string, string> = Object.create(null);
+    void Promise.all(rateReferences.map(async ({ key, id, posting }) => {
+      const accepted = posting ? (await recordsApi.getRecord(profile, "conversions", id).catch(() => null))?.data?.metadata_id : id;
+      if (!accepted) return;
+      const evidence = await recordsApi.getRecord(profile, "rate_evidence", accepted).catch(() => null);
+      if (evidence?.data?.rate_date && isCanonicalDate(evidence.data.rate_date)) dates[key] = evidence.data.rate_date;
+    })).then(() => {
+      if (!cancelled) setRateEvidence({ scope: rateScope, dates });
+    });
+    return () => { cancelled = true; };
+  }, [profile, rateReferences, rateScope]);
+  const appliedDates = rateEvidence?.scope === rateScope ? rateEvidence.dates : undefined;
   const presentField = useMemo(() => createFieldPresenter({
     fieldValidations, timezone: auth.timezone, phoneCountry: auth.phoneCountry,
-    accountingPeriod, accountingDateColumn, pricingTables, currencyCodes,
+    accountingPeriod, accountingDateColumn, pricingTables, currencyCodes, appliedDates,
   }), [fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingDateColumn,
-    pricingTables, currencyCodes, language, dateOrder, rustCheckRevision]);
+    pricingTables, currencyCodes, language, dateOrder, rustCheckRevision, appliedDates]);
 
   const fieldViews: FieldView[] = useMemo(() => {
     if (!form) return [];
@@ -1321,9 +1349,9 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
         filterLocked: inactive.has(def.dataKey) || isFilterLockedField(form, idx) || isSuspendedLookupLink(form, idx)
           || conversionInputLocked(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? ""),
         isComputedScript: computedSet.has(def.dataKey),
-      });
+      }, laterRateDate(form.fields, def, key => form.values[form.fields.findIndex(field => field.dataKey === key)] ?? "", accountingDateColumn));
     });
-  }, [form, tableScripts, presentField]);
+  }, [form, tableScripts, presentField, accountingDateColumn]);
 
   // A row's currency follows the source its link field points at.
   const currencySourceKey = form ? currencySources.map((source) => form.values[form.fields.findIndex((field) => field.dataKey === source.link)] ?? "").join("\u0000") : "";
@@ -1904,7 +1932,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
       const before = next.values[index];
       setFieldValue(next, index, value, true);
       markManualValue(next, index);
-      if (field.dataType === "exchange_rate_mode") clearRateModeInputs(next.fields, field, value, (key) => {
+      if (field.dataType === "exchange_rate_mode" && before !== value) clearRateModeInputs(next.fields, field, value, (key) => {
         const index = next.fields.findIndex((field) => field.dataKey === key);
         setFieldValue(next, index, "", true);
         delete next.resolvedLinks?.[key];
@@ -1914,6 +1942,22 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
         }
         delete next.linkDisplayMap[index];
       });
+      if (field.generatedRole === CompanionRole.RateMode && before !== value && value === "manual") {
+        const dates = rateDates(next.fields, field, accountingDateColumn);
+        if (dates) {
+          const read = (state: FormStateShape, key: string) => state.values[state.fields.findIndex(item => item.dataKey === key)];
+          const basis = manualDateBasis(read(next, dates.basis));
+          const initial = read(next, dates.date);
+          if (basis) void exchangeRatesApi.automaticDate(profile, basis).then(({ rate_date }) => {
+            const current = formRef.current;
+            if (editingRef.current && current?.id === next.id && current?.fields === next.fields
+              && read(current, field.dataKey) === "manual" && read(current, dates.basis) === basis
+              && read(current, dates.date) === initial) updateFieldRef.current(dates.date, rate_date);
+          }).catch(error => {
+            if (formRef.current?.fields === next.fields && editingRef.current) setError(translateError(error));
+          });
+        }
+      }
       // A mode-only edit does not trigger a new preview of dependent formulas.
       if (next.values[index] !== before) clearDependentScriptFields(next, index, tableScriptsRef.current);
       written = true;
@@ -2281,7 +2325,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
     try {
       const data: Record<string, unknown> = {};
       form.fields.forEach((f, idx) => {
-        if (f.childReference || acceptsOverride(f)) return;
+        if (f.childReference || f.generatedRole === CompanionRole.Rate || acceptsOverride(f)) return;
         if (form.quantityLedgerFields.has(idx) || (f.isComputed || form.serverOwnedFields.has(idx)) && !f.sourcedCurrency && !f.sourceCurrency) return;
         if (tableScriptsRef.current.some((s) => s.targetColumn === f.dataKey)) return;
         if (!f.sourceCurrency && conversionInputLocked(form.fields, f, (key) => saveValues[form.fields.findIndex((field) => field.dataKey === key)] ?? "")
@@ -3573,7 +3617,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
       fieldViews={fieldViews}
       active={active}
       fieldInfo={fieldInfo}
-      showActiveDiagnostic={visitedFields.has(active)}
+      showActiveDiagnostic={visitedFields.has(active) || !!fieldViews[active]?.laterDate}
       newerLinksByColumn={newerLinksByColumn}
       fieldValuesByKey={fieldValuesByKey}
       fieldLinkDisplayByKey={fieldLinkDisplayByKey}

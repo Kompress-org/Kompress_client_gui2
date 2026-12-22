@@ -13,7 +13,7 @@ Use a server running `feature/profile-module-selection`. Module management requi
 | **Exchange rates → choose a profile** | A disabled Exchange rates module shows a clear status. Currency-source editing is limited to users with table-management permission. |
 | **Exchange rates → Preview conversion** | Enter an amount, currency, and date. Try the default policy, official rates, and saved custom rates. Explicit dates require an audit reason. Previewing saves nothing. |
 | **Exchange rates → Conversion audit → Find evidence** | Inspect the conversion module and expand **Provider audit evidence**. Large record/evidence identifiers and the original provider evidence are preserved exactly. |
-| **Tables → an accounting or converted table → open a record → Edit** | Choose the row’s rate mode, publication date and saved rate. Inactive inputs clear on mode changes; a conversion proof locks the inputs. If another profile uses the row version, review the affected profiles and confirm. |
+| **Tables → an accounting or converted table → open a record → Edit** | Choose Automatic, ECB for a date or Manual. Enter a date for either dated choice. Check the applied rate date and the warning for a date after the document date. If another profile uses the row version, review the affected profiles and confirm. |
 | **An accounting record → Ledger → Open conversion evidence** | Open the exact evidence record using the table identity returned with the journal line. Access still requires permission to read that table. |
 | **Accounting → Periods → Close → revaluation preview** | See the conversion module for each valuation and expand the provider audit evidence before confirming closure. |
 

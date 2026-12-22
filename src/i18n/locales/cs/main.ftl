@@ -5403,11 +5403,7 @@ builder-conversion-name = Název vytvořeného sloupce (nepovinný)
 builder-conversion-date = Datum ze sloupce
 builder-conversion-generated = Pouze pro čtení: { $name } · { $name } conversion
 
-conversion-row-mode-none = Automatický oficiální kurz
-conversion-row-mode-date = Oficiální kurz pro vybrané datum
-conversion-row-mode-rate = Uložený vlastní kurz
-conversion-row-mode-date_and_rate = Uložený kurz s kontrolou data
-conversion-row-choice-hint = Režim kurzu, datum a uložený kurz vyberte v polích řádku.
+conversion-row-choice-hint = Vyberte režim kurzu a v případě potřeby zadejte datum kurzu.
 
 year-closing-title = Roční uzávěrka
 year-closing-settings = Nastavení
@@ -6293,10 +6289,11 @@ fx-wait-saved = Uloženo. { $count ->
 }
 fx-wait-show = Zobrazit čekající
 
-
-
-
-fx-check-rate-date = Ověřit datum kurzu
-
 fx-duplicate-current = Aktualizovat kopírovaná pole a směnné kurzy
-fx-duplicate-rate-help = Kopie zachová původní kurzy, pokud se nezmění měna, rozhodné datum ani výběr kurzu. Při aktualizaci se vyhledají aktuální kurzy a zopakují se čekající přepočty.
+fx-duplicate-rate-help = Kopie zachová původní kurzy, pokud se nezmění měna ani výběr kurzu. U automatického kurzu musí zůstat stejné i datum dokladu. Při aktualizaci se vyhledají aktuální kurzy a zopakují se čekající přepočty.
+
+conversion-row-mode-automatic = Automaticky (ECB)
+conversion-row-mode-ecb_for_date = ECB k datu
+conversion-row-mode-manual = Ručně
+fx-rate-from = Kurz ze dne { $date }
+fx-later-date = Datum kurzu je po datu dokladu.

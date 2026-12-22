@@ -1030,7 +1030,7 @@ fn prepare_import_rows(
         {
             let value = defaults_by_key.entry(destination_key(field)).or_default();
             if value.trim().is_empty() {
-                *value = RateMode::None.as_str().to_string();
+                *value = RateMode::Automatic.as_str().to_string();
             }
         }
     }

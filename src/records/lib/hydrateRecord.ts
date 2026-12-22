@@ -82,7 +82,7 @@ export function hydrateLoadedRecord(
       continue;
     }
     // Computed script targets are hydrated from dependency cache server-side; keep placeholder until server recomputes
-    next.values[i] = data[dk] != null ? String(data[dk]) : defs[i].dataType === "exchange_rate_mode" ? "none" : "";
+    next.values[i] = data[dk] != null ? String(data[dk]) : defs[i].dataType === "exchange_rate_mode" ? "automatic" : "";
   }
   const idRaw = data.id ?? row?.id ?? loaded.last_id ?? loaded.lastId ?? exactRecordId ?? "";
   const normalizedId = normalizeRecordId(idRaw);

@@ -1,7 +1,7 @@
 import { translate as tr } from "@/i18n";
 import type { AccountingPeriod } from "@/modules/accounting/lib/accounting";
 import { postingDateIssue } from "@/modules/accounting/lib/accountingWorkspace";
-import { rateModeLabel, rateModeValues } from "@/modules/exchange_rates/currencyConversion";
+import { rateModeLabelKey, rateModeValues } from "@/modules/exchange_rates/currencyConversion";
 import { catalogReferenceChoices } from "@/modules/pricing/lib/catalogReferences";
 import type { PricingCatalogTable } from "@/modules/pricing/lib/pricing";
 import { formatFieldValue, formatTemporal } from "@/shared/temporal/temporal";
@@ -21,6 +21,7 @@ type PresentationOptions = {
   accountingDateColumn?: string;
   pricingTables?: readonly PricingCatalogTable[];
   currencyCodes: readonly string[];
+  appliedDates?: Record<string, string>;
 };
 
 /** One result per field in this editor. Recreate when display settings or validation results change. */
@@ -28,10 +29,10 @@ export function createFieldPresenter(options: PresentationOptions) {
   const { fieldValidations, timezone, phoneCountry, accountingPeriod, accountingDateColumn, pricingTables, currencyCodes } = options;
   const previous = new WeakMap<FieldDefinition, { rawLink?: string; view: FieldView }>();
 
-  return (def: FieldDefinition, index: number, value: string, rawLink: string | undefined, state: FieldState): FieldView => {
+  return (def: FieldDefinition, index: number, value: string, rawLink: string | undefined, state: FieldState, laterDate = false): FieldView => {
     const cached = previous.get(def);
     const last = cached?.view;
-    if (last && last.index === index && last.value === value && cached?.rawLink === rawLink
+    if (last && last.laterDate === laterDate && last.index === index && last.value === value && cached?.rawLink === rawLink
       && last.modified === state.modified && last.filterLocked === state.filterLocked && last.isComputedScript === state.isComputedScript) {
       return last;
     }
@@ -55,12 +56,19 @@ export function createFieldPresenter(options: PresentationOptions) {
       diagnostic = primary.message;
       diagnosticLevel = primary.level;
     }
+    if (!diagnostic && laterDate) {
+      diagnostic = tr("fx-later-date");
+      diagnosticLevel = "warning";
+    }
+    const appliedDate = options.appliedDates?.[def.dataKey];
+    const appliedRate = appliedDate ? tr("fx-rate-from", { date: formatTemporal(appliedDate) }) : undefined;
     const semanticFacts = dataFactsFor(kind, value, { timezone, phoneCountry });
     const view: FieldView = {
-      index, def, value, diagnostic, diagnosticLevel,
+      index, def, value, diagnostic, diagnosticLevel, laterDate, appliedRate,
       modified: state.modified, filterLocked: state.filterLocked, isComputedScript: state.isComputedScript,
       facts: diagnostic ? semanticFacts.filter(([label]) => label === tr("ui-corrected-value")) : semanticFacts,
-      displayValue: def.dataType === "exchange_rate_mode" && value ? rateModeLabel(value) : def.catalogReference && value
+      displayValue: appliedRate ? (def.exchangeRate ? appliedRate : `${formatFieldValue(value, def.dataType)} · ${appliedRate}`)
+        : def.dataType === "exchange_rate_mode" && value ? tr(rateModeLabelKey(value)) : def.catalogReference && value
         ? catalogReferenceChoices(pricingTables ?? [], def.catalogReference).find((choice) => choice.value === value)?.label ?? tr("pricing-selection-unavailable")
         : formatFieldValue(value, def.dataType) || "—",
       isBoolean: def.dataType.toLowerCase().includes("bool"),

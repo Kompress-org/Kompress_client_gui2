@@ -9,7 +9,7 @@ import type { AccountingRecordContext, AccountingTable } from "@/modules/account
 import type { JournalPreview } from "@/modules/accounting/lib/journalPreview";
 import { RecordConversionDialog } from "@/modules/exchange_rates/components/RecordConversionDialog";
 import { recordRates, waitingForRate } from "@/modules/exchange_rates/rateFields";
-import { rateModeLabel } from "@/modules/exchange_rates/currencyConversion";
+import { rateModeLabelKey } from "@/modules/exchange_rates/currencyConversion";
 import { PriceFieldTools, SavedPricingHistory } from "@/modules/pricing/components/PriceFieldTools";
 import type { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
 import { priceColumn, type PricingRow } from "@/modules/pricing/lib/pricingState";
@@ -183,6 +183,7 @@ export function RecordInspectorPanel({
         const selected = mode && form.values[form.fields.indexOf(mode)];
         const saved = (key: string) => form.baselineValues[form.fields.findIndex((f) => f.dataKey === key)] ?? "";
         const accepted = saved(selection.dataKey);
+        const appliedRate = fieldViews[form.fields.indexOf(selection)]?.appliedRate;
         const issue = visibleIssue(form.fieldStates, selection.dataKey, false);
         const waiting = issue ? issue.state === ValueState.Waiting : form.id && waitingForRate(form.fields, selection, saved);
         return <section key={selection.dataKey} className="space-y-1 rounded-md border p-3 text-sm [overflow-wrap:anywhere]">
@@ -190,7 +191,8 @@ export function RecordInspectorPanel({
             <h3 className="font-medium">{selection.originalDisplayName}</h3>
             <Badge variant="outline">{rate.target_currency}</Badge>
           </div>
-          {!rate.owner_rate_column && selected && <p>{rateModeLabel(selected)}</p>}
+          {appliedRate && <p>{appliedRate}</p>}
+          {!rate.owner_rate_column && selected && <p>{tr(rateModeLabelKey(selected))}</p>}
           {rate.owner_rate_column && <p>{tr("builder-rate-owner", { name: rate.owner_rate_column })}</p>}
           {members.length > 0 && <p className="text-muted-foreground">{members.map((field) => field.dataKey).join(", ")}</p>}
           {issue ? <p className={waiting ? "text-warning-text" : "text-destructive-text"}>{stateLabel(issue, tr)}</p>

@@ -166,7 +166,7 @@ export function conversionGroupForField(fields: readonly FieldDefinition[], fiel
   ) {
     amountKey = field.generatedFrom;
     if (values && field.generatedRole !== CompanionRole.Converted && field.generatedRole !== CompanionRole.Conversion) {
-      const shared = recordRates(fields).find((rate) => rate.controls.includes(field));
+      const shared = recordRates(fields).find((rate) => rate.selection.dataKey === field.generatedFrom);
       const proof = shared?.proofs.find((candidate) => normalizeRecordId(values[fields.indexOf(candidate)]));
       amountKey = proof?.generatedFrom ?? amountKey;
     }

@@ -1,4 +1,3 @@
-import { translate as tr } from "../../i18n";
 import type { Money } from "@/shared/utils/money";
 import { isCanonicalDate } from "../../shared/temporal/temporalCalendar.ts";
 import { CompanionRole, parseRateMode } from "./rateFields.ts";
@@ -92,6 +91,6 @@ export function hasMoneyConversion(columns: readonly { name: string; field_type?
     && columns.some((source) => source.name === column.generated_from && source.field_type === "money"));
 }
 
-export function rateModeLabel(value: string): string {
-  return tr(`conversion-row-mode-${parseRateMode(value)}`);
+export function rateModeLabelKey(value: string): string {
+  return `conversion-row-mode-${parseRateMode(value)}`;
 }

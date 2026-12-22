@@ -21,7 +21,7 @@ const fields = [
   { dataKey: "Invoice", exchangeRate, conversionInputs: ["Day", "Currency"] },
   { dataKey: "Payment", exchangeRate, conversionInputs: ["Day", "Currency"] },
 ];
-const saved: Record<string, string> = { Invoice: "12", Payment: "13", VAT: "20.00", Day: "2026-12-11", Currency: "CZK", Proof: "42", Treatment: "none" };
+const saved: Record<string, string> = { Invoice: "12", Payment: "13", VAT: "20.00", Day: "2026-12-11", Currency: "CZK", Proof: "42", Treatment: "automatic" };
 const read = (key: string) => saved[key] ?? "";
 
 test("the actual aliased selector owns the group even if another member is listed first", () => {
@@ -32,26 +32,27 @@ test("the actual aliased selector owns the group even if another member is liste
   assert.deepEqual(rates[0].proofs.map((field) => field.dataKey), ["Proof"]);
   assert.deepEqual(rates[1].members.map((field) => field.dataKey), ["Total"]);
   const cleared: string[] = [];
-  clearRateModeInputs(fields, choice, "none", (key) => cleared.push(key));
-  assert.deepEqual(cleared, ["Publication", "Stored"]);
+  clearRateModeInputs(fields, choice, "automatic", (key) => cleared.push(key));
+  assert.deepEqual(cleared, ["Publication"]);
 });
 
 test("drafts with proof can change amounts, posting inputs stay protected", () => {
   assert.equal(conversionInputLocked(fields, fields[0], read), false);
   assert.equal(conversionInputLocked(fields, fields[5], read), true);
   assert.equal(conversionInputLocked(fields, fields[4], read), true);
-  assert.equal(conversionInputLocked(fields, fields[4], (key) => key === "Treatment" ? "rate" : read(key)), false);
+  assert.equal(conversionInputLocked(fields, fields[4], (key) => key === "Treatment" ? "manual" : read(key)), true);
   const accounting = [{ dataKey: "Debit", generatedFrom: "accounting", conversionInputs: ["Day"] },
     { dataKey: "Proof", generatedFrom: "Debit", generatedRole: Role.Conversion },
     { dataKey: "Posting rate", generatedFrom: "Debit", generatedRole: Role.RateMode }];
   assert.equal(conversionInputLocked(accounting, { dataKey: "Day" }, read), true);
-  assert.equal(needsRateReview(accounting, {}, { "Posting rate": "date" }), false);
+  assert.equal(needsRateReview(accounting, {}, { "Posting rate": "ecb_for_date" }), false);
 });
 
 test("date, currency, rate, member and indirect changes request review, unrelated edits keep the proof", () => {
-  for (const data of [{ Currency: "GBP" }, { Day: "2026-12-12" }, { VAT: "20.01" }, { Treatment: "date" }, { Stored: { id: "4", version: "2" } }]) {
+  for (const data of [{ Currency: "GBP" }, { Day: "2026-12-12" }, { VAT: "20.01" }, { Treatment: "ecb_for_date" }]) {
     assert.equal(needsRateReview(fields, saved, data), true);
   }
+  assert.equal(needsRateReview(fields, saved, { Stored: { id: "4", version: "2" } }), false);
   assert.equal(needsRateReview(fields, saved, { VAT: saved.VAT, Note: "memo" }), false);
   assert.equal(needsRateReview([{ ...fields[0], isComputed: true }], saved, { Quantity: "2" }), true);
   for (const scripted of [{ dataKey: "Day", isComputed: true }, { dataKey: "Currency", overridableScript: true }]) {
@@ -60,11 +61,11 @@ test("date, currency, rate, member and indirect changes request review, unrelate
   assert.equal(needsRateReview([...fields, { dataKey: "Currency", isComputed: true, sourceCurrency: true }], saved, { Note: "memo" }), false);
 });
 
-test("returning a named rate to automatic clears the explicit date and custom link before review", () => {
-  const baseline = { ...saved, Treatment: "date_and_rate", Publication: "2026-12-10", Stored: "42" };
-  const data: Record<string, string> = { Treatment: "none" };
+test("returning a named rate to automatic clears the explicit date before review", () => {
+  const baseline = { ...saved, Treatment: "manual", Publication: "2026-12-10", Stored: "42" };
+  const data: Record<string, string> = { Treatment: "automatic" };
   clearRateModeInputs(fields, choice, data.Treatment, (key) => { data[key] = ""; });
-  assert.deepEqual(data, { Treatment: "none", Publication: "", Stored: "" });
+  assert.deepEqual(data, { Treatment: "automatic", Publication: "" });
   assert.equal(needsRateReview(fields, baseline, data), true);
 });
 

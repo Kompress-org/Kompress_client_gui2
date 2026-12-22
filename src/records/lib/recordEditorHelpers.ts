@@ -8,6 +8,8 @@ export type FieldView = {
   def: FieldDefinition;
   value: string;
   displayValue: string;
+  appliedRate?: string;
+  laterDate?: boolean;
   diagnostic: string;
   diagnosticLevel: "error" | "warning" | "";
   facts: Array<[string, string]>;

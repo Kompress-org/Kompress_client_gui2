@@ -195,7 +195,7 @@ async function loadTableOpen(session: Session, schemaRevision: number, profile: 
   const data = row?.data ?? row ?? {};
   fields.forEach((field, index) => {
     if (!field.childReference) form.values[index] = data[field.dataKey] != null
-      ? String(data[field.dataKey]) : field.dataType === "exchange_rate_mode" ? "none" : "";
+      ? String(data[field.dataKey]) : field.dataType === "exchange_rate_mode" ? "automatic" : "";
   });
   form.resolvedLinks = recordResolvedLinks(loaded);
   hydrateSavedLinks(form);

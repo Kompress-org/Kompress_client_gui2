@@ -119,6 +119,11 @@ test("conversion helpers and accounting period matching", () => {
   assert.deepEqual(conversionGroupForField(fields, 0), { amountKey: "Amount", convertedKey: "Amount_converted", proofKey: "Amount_conversion" });
   assert.deepEqual(conversionGroupForField(fields, 1), { amountKey: "Amount", convertedKey: "Amount_converted", proofKey: "Amount_conversion" });
   assert.equal(conversionGroupForField(fields, 3), null);
+  fields[0].conversion = { column: "Amount_converted", rate_column: "Sale", ledger_postings: [] };
+  fields.push(field("Sale", { exchangeRate: {
+    source_currency_column: "", source_currency: "USD", date_column: "Issued", target_currency: "EUR", owner_rate_column: "",
+  } }), field("Stored", { generatedFrom: "Sale", generatedRole: CompanionRole.Rate }));
+  assert.equal(conversionGroupForField(fields, 5, ["", "", "7"])?.proofKey, "Amount_conversion");
 
   const ev = normalizeConversionEvidence({
     evidence_id: 77, original: { amount: "10.50", currency: "USD" }, converted: { amount: "9.66", currency: "EUR" },

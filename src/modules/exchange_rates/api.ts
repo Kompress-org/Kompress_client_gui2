@@ -4,6 +4,8 @@ import type { WaitingConversionsResponse } from "./waiting";
 import type { ConversionPreviewRequest, ConversionPreviewResult } from "@/modules/exchange_rates/currencyConversion";
 
 export const exchangeRatesApi = {
+  automaticDate: (profile_name: string, conversion_basis_date: string) =>
+    invoke<{ rate_date: string }>("preview_conversion", { payload: { profile_name, conversion_basis_date } }),
   listChangedRates: (profile: string, table: string, recordId: string) =>
     invoke<{ rates: ChangedRate[] }>("list_changed_rates", { profile, table, recordId }),
   getProfileRateSettings: (profileName: string) => invoke<any>("get_profile_rate_settings", { profileName }),

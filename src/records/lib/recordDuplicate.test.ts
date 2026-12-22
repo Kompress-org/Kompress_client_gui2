@@ -253,33 +253,32 @@ function rateDraft(mode: string, inherited = false) {
 }
 
 test("rate review copies only active selector inputs and drops outputs from the draft and the wire", () => {
-  for (const mode of ["none", "rate", "date", "date_and_rate"]) {
+  for (const mode of ["automatic", "ecb_for_date", "manual"]) {
     const source = rateDraft(mode);
     const draft = duplicateRecordForm(source);
-    const dated = mode === "date" || mode === "date_and_rate";
-    const custom = mode === "rate" || mode === "date_and_rate";
-    assert.deepEqual(draft.values, ["10.00", "2.00", mode, dated ? "2026-12-11" : "", custom ? "9007199254740993" : "", "", "", ""]);
+    const dated = mode !== "automatic";
+    assert.deepEqual(draft.values, ["10.00", "2.00", mode, dated ? "2026-12-11" : "", "", "", "", ""]);
     const payload = Object.fromEntries(source.fields.map(({ dataKey }, i) => [dataKey, source.values[i]]));
     assert.deepEqual(duplicateInputs(draft, payload), {
       Net: "10.00", Tax: "2.00", Choice: mode,
-      ...(dated ? { Publication: "2026-12-11" } : {}), ...(custom ? { Quote: "9007199254740993" } : {}),
+      ...(dated ? { Publication: "2026-12-11" } : {}),
     });
   }
 });
 
 test("rate review uses the edited mode when a duplicate requests a specific date", () => {
-  const draft = duplicateRecordForm(rateDraft("none"));
-  const data = { Choice: "date", Publication: "2026-12-10" };
+  const draft = duplicateRecordForm(rateDraft("automatic"));
+  const data = { Choice: "ecb_for_date", Publication: "2026-12-10" };
   assert.deepEqual(duplicateInputs(draft, data), data);
-  assert.deepEqual(duplicateInputs(draft, { ...data, Choice: "none" }), { Choice: "none" });
+  assert.deepEqual(duplicateInputs(draft, { ...data, Choice: "automatic" }), { Choice: "automatic" });
 });
 
 test("rate review keeps inherited selectors and proof out of locked duplicate filters", () => {
-  const source = rateDraft("date_and_rate", true);
-  const lockedValues = { Choice: "rate", Quote: "42", Proof: "84", EUR: "8.00" };
+  const source = rateDraft("manual", true);
+  const lockedValues = { Choice: "manual", Quote: "42", Proof: "84", EUR: "8.00" };
   source.activeFilter = { freeQuery: "", lockedValues };
   const draft = duplicateRecordForm(source);
-  assert.deepEqual(draft.values, ["10.00", "2.00", "none", "", "", "", "", ""]);
+  assert.deepEqual(draft.values, ["10.00", "2.00", "automatic", "", "", "", "", ""]);
   assert.deepEqual(duplicateInputs(draft, lockedValues), {});
 });
 

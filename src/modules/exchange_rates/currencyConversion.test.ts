@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hasMoneyConversion, currencyConversionOptions, defaultRateSelection, exchangeRateSelection, parseRateDateRule, parseRateSource, RateDateRule, RateSource, CompanionRole, conversionInputLocked, clearRateModeInputs, parseRateMode } from "./currencyConversion.ts";
+import { rateModeLabelKey, hasMoneyConversion, currencyConversionOptions, defaultRateSelection, exchangeRateSelection, parseRateDateRule, parseRateSource, RateDateRule, RateSource, CompanionRole, conversionInputLocked, clearRateModeInputs, parseRateMode } from "./currencyConversion.ts";
 
 test("ordinary saves omit explicit options so the server chooses its policy", () => {
   assert.equal(currencyConversionOptions(defaultRateSelection()), null);
@@ -52,14 +52,15 @@ test("aliased row choices gate inputs and clear fields when changing mode", () =
     { dataKey: "Publication", generatedFrom: "Amount", generatedRole: CompanionRole.RateDate },
     { dataKey: "Quote", generatedFrom: "Amount", generatedRole: CompanionRole.Rate },
   ];
-  for (const mode of ["none", "date", "rate", "date_and_rate"]) {
+  for (const mode of ["automatic", "ecb_for_date", "manual"]) {
+    assert.equal(rateModeLabelKey(mode), `conversion-row-mode-${mode}`);
     const values: Record<string, string> = { Choice: mode, Publication: "2026-09-07", Quote: "123" };
     const read = (key: string) => values[key] ?? "";
-    assert.equal(conversionInputLocked(fields, fields[3], read), mode === "none" || mode === "rate");
-    assert.equal(conversionInputLocked(fields, fields[4], read), mode === "none" || mode === "date");
+    assert.equal(conversionInputLocked(fields, fields[3], read), mode === "automatic");
+    assert.equal(conversionInputLocked(fields, fields[4], read), true);
     clearRateModeInputs(fields, fields[2], mode, (key) => { values[key] = ""; });
-    assert.equal(values.Publication, mode === "date" || mode === "date_and_rate" ? "2026-09-07" : "");
-    assert.equal(values.Quote, mode === "rate" || mode === "date_and_rate" ? "123" : "");
+    assert.equal(values.Publication, mode === "ecb_for_date" ? "2026-09-07" : "");
+    assert.equal(values.Quote, "123");
     values.Proof = "456";
     for (const field of fields) assert.equal(conversionInputLocked(fields, field, read), true);
   }
