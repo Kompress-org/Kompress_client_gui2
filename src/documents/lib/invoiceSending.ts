@@ -8,6 +8,12 @@ function editionKey(id: string, revision: number) {
   return JSON.stringify([id, revision]);
 }
 
+/** A document issued again between two pages comes back at a later place. Its newer row wins. */
+export function appendInvoices<Row extends { document: Pick<DocumentSnapshot, "document_id"> }>(shown: Row[], page: Row[]) {
+  const incoming = new Set(page.map(item => item.document.document_id));
+  return [...shown.filter(item => !incoming.has(item.document.document_id)), ...page];
+}
+
 /** Server-decided states of issued invoices, shared by the list and the detail. */
 export function createInvoiceSendings(
   profile: string,

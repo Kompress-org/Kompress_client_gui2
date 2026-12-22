@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { InvoiceRevision, InvoiceSending } from "../../modules/einvoicing/sending.ts";
 import { DocumentState, type DocumentSnapshot } from "./documentSnapshot.ts";
-import { createInvoiceSendings } from "./invoiceSending.ts";
+import { appendInvoices, createInvoiceSendings } from "./invoiceSending.ts";
 
 type Edition = Pick<DocumentSnapshot, "state" | "document_id" | "version_number" | "invoice_xml">;
 const issued = (document_id: string, version_number = 1) => ({
@@ -69,4 +69,11 @@ test("a late answer never replaces a newer one", async () => {
   await first;
   const found = sendings.lookup(issued("1"));
   assert.ok(found && typeof found === "object" && found.state === 4 && !found.can_send);
+});
+
+test("another page replaces a document that is already shown", () => {
+  const row = (document_id: string, revision: number) => ({ document: { document_id }, revision });
+  assert.deepEqual(appendInvoices([row("1", 1), row("2", 1)], [row("3", 1), row("1", 2)]),
+    [row("2", 1), row("3", 1), row("1", 2)]);
+  assert.deepEqual(appendInvoices([row("1", 1)], []), [row("1", 1)]);
 });

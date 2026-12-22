@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readDocument } from "@/documents/lib/documentSnapshot";
+import { appendInvoices } from "@/documents/lib/invoiceSending";
 import { translateError } from "@/i18n";
 import { einvoicingApi, onDeliveryChange, type NeedingActionPage } from "@/modules/einvoicing/api";
 import type { InvoiceRevision } from "@/modules/einvoicing/sending";
@@ -24,7 +25,7 @@ export function useInvoicesNeedingAction(profile: string, table: string, refresh
       const page = await einvoicingApi.invoicesNeedingAction(profile, table || null, after, pageSize);
       if (current !== request.current) return;
       page.invoices.forEach((item) => readDocument(item.document));
-      setInvoices((items) => after ? [...items, ...page.invoices] : page.invoices);
+      setInvoices((items) => after ? appendInvoices(items, page.invoices) : page.invoices);
       setNext(page.next);
     } catch (cause) {
       if (current === request.current) setError(translateError(cause));
