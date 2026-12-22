@@ -1,4 +1,5 @@
 import { invoke } from "@/shared/api/transport";
+import type { ChangedRate } from "./changedRates";
 import type { CustomRateUsage } from "./customRateUsage";
 import type { WaitingConversionsResponse } from "./waiting";
 import type { ConversionPreviewRequest, ConversionPreviewResult } from "@/modules/exchange_rates/currencyConversion";
@@ -6,6 +7,8 @@ import type { ConversionPreviewRequest, ConversionPreviewResult } from "@/module
 export const exchangeRatesApi = {
   listCustomRateUsage: (profile: string, rateId: string, cursor: { afterTable: string; afterId: string }) =>
     invoke<CustomRateUsage>("list_custom_rate_usage", { profile, rateId, ...cursor }),
+  listChangedRates: (profile: string, table: string, recordId: string) =>
+    invoke<{ rates: ChangedRate[] }>("list_changed_rates", { profile, table, recordId }),
   getProfileRateSettings: (profileName: string) => invoke<any>("get_profile_rate_settings", { profileName }),
   listWaitingConversions: (profileName: string) => invoke<WaitingConversionsResponse>("list_waiting_conversions", { profileName }),
   getEcbStatus: (batchLimit: number) => invoke<any>("get_ecb_status", { batchLimit }),

@@ -6266,6 +6266,9 @@ fx-rate-waiting = Čaká na kurz
 fx-rate-empty = Kurz sa nepoužil
 fx-rate-revision = Revízia { $revision }
 fx-refresh-review = Skontrolovať obnovu kurzu a úpravy
+fx-changed-rate = Kurz na deň { $date }: použili ste { $used }, teraz je { $current }.
+fx-changed-kept = Sumy v tomto zázname ostávajú nezmenené.
+fx-changed-review = Skontrolovať zmenu
 
 fx-selected-by = Vybral používateľ
 fx-open-rate-source = Otvoriť použitý kurz
@@ -6279,6 +6282,12 @@ fx-wait-custom = Vyberte uložený vlastný kurz
 fx-wait-ready = Kurz je pripravený na kontrolu
 fx-wait-owner = Čaká na kurz vlastníka
 fx-wait-more = Čakajú ďalšie prepočty. Po spracovaní týchto záznamov obnovte zoznam.
+fx-wait-saved = Uložené. { $count ->
+    [one] Jedna suma čaká na kurz.
+    [few] { $count } sumy čakajú na kurz.
+   *[other] { $count } súm čaká na kurz.
+}
+fx-wait-show = Zobraziť čakajúce
 
 fx-usage-title = Použitie kurzu
 fx-usage-help = Tieto aktuálne záznamy používajú tento vlastný kurz. Pri každej sume je uvedená prijatá verzia kurzu. Uložením kurzu sa prijaté prepočty nezmenia.

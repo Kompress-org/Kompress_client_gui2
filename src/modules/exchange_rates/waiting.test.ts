@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CompanionRole, needsRateReview, waitingForRate } from "./rateFields.ts";
-import { waitingRecords, WaitingReason, type WaitingConversion } from "./waiting.ts";
+import { waitingAmounts, waitingRecords, WaitingReason, type WaitingConversion } from "./waiting.ts";
 
 test("the pending list keeps amounts together per record and requires both read and update", () => {
   const sale: WaitingConversion = {
@@ -17,6 +17,15 @@ test("the pending list keeps amounts together per record and requires both read 
   assert.equal(records.length, 1);
   assert.deepEqual(records[0].target, { profile: "Books", table: "Sales", id: sale.record_id });
   assert.deepEqual(records[0].amounts, [sale, rows[2]]);
+});
+
+test("a save counts the waiting amounts of every record once with its latest number", () => {
+  const invoice = { table_name: "Invoices", id: "9223372036854775807", waiting_amounts: 2 };
+  const line = { table_name: "Lines", id: invoice.id, waiting_amounts: 1 };
+  assert.equal(waitingAmounts([]), 0);
+  assert.equal(waitingAmounts([undefined, {}, { affected_records: [{ ...line, waiting_amounts: 0 }] }]), 0);
+  assert.equal(waitingAmounts([{ affected_records: [invoice, line] }]), 3);
+  assert.equal(waitingAmounts([{ affected_records: [invoice, line] }, { affected_records: [{ ...invoice, waiting_amounts: 1 }] }]), 2);
 });
 
 test("target currency money stays complete without an exchange rate or proof", () => {

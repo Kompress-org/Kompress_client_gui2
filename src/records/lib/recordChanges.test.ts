@@ -183,8 +183,8 @@ test("ordinary formula edits use a reviewed token with no owner or submitted res
 
 test("separate previews that change the same invoice total cannot promise a combined result", () => {
   const preview: RecordChangePreview = {
-    affected_records: [{ table_name: "Invoice", id: destination, row_revision: "6", field_states: {}, changes: [] }],
-    changes: [], ledgers: [], conversions: [], underlying_copies: [], refreshed_sources: [], preview_token: "one",
+    affected_records: [{ table_name: "Invoice", id: destination, row_revision: "6", field_states: {}, changes: [], waiting_amounts: 0 }],
+    unlisted_records: 0, changes: [], ledgers: [], conversions: [], underlying_copies: [], refreshed_sources: [], preview_token: "one",
   };
   assert.equal(changeReviewStatus([preview]).blocked, false);
   assert.equal(changeReviewStatus([preview, { ...preview, preview_token: "two" }]).blocked, true);

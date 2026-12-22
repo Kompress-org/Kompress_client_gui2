@@ -29,7 +29,7 @@ test("a waiting or invalid balance cannot become a number during a local preview
 });
 
 test("read field issues by exact affected record identity including same-revision live totals", () => {
-  const record = { table_name: "Invoices", id: "5", row_revision: "3" as const, field_states: { Paid: waiting }, changes: [] };
+  const record = { table_name: "Invoices", id: "5", row_revision: "3" as const, field_states: { Paid: waiting }, changes: [], waiting_amounts: 0 };
   const response = { affected_records: [record] };
   assert.deepEqual(readFieldStates(response, "Lines", "5"), {});
   const states = readFieldStates(response, "Invoices", "5");

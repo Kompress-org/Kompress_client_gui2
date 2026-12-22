@@ -5938,6 +5938,9 @@ fx-rate-waiting = Árfolyamra vár
 fx-rate-empty = Árfolyam használata nélkül
 fx-rate-revision = { $revision }. módosítás
 fx-refresh-review = Árfolyamfrissítés és módosítások ellenőrzése
+fx-changed-rate = Árfolyam ({ $date }): a felhasznált érték { $used }, a jelenlegi { $current }.
+fx-changed-kept = A rekord összegei változatlanok maradnak.
+fx-changed-review = Változás ellenőrzése
 
 fx-selected-by = Kiválasztotta
 fx-open-rate-source = Az alkalmazott árfolyam megnyitása
@@ -5951,6 +5954,11 @@ fx-wait-custom = Válasszon mentett egyéni árfolyamot
 fx-wait-ready = Az árfolyam ellenőrizhető
 fx-wait-owner = A tulajdonos árfolyamára vár
 fx-wait-more = További átváltások várakoznak. A rekordok feldolgozása után frissítse a listát.
+fx-wait-saved = Mentve. { $count ->
+    [one] Egy összeg árfolyamra vár.
+   *[other] { $count } összeg árfolyamra vár.
+}
+fx-wait-show = Megjelenítés
 
 fx-usage-title = Árfolyam használata
 fx-usage-help = Ezek az aktuális rekordok ezt az egyéni árfolyamot használják. Minden összeg mellett az elfogadott verzió látható. Az árfolyam mentése nem módosítja az elfogadott átváltásokat.

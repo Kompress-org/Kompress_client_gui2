@@ -27,7 +27,10 @@ import { tablesApi } from "@/tables/api";
 import { eshopApi } from "@/modules/eshop/api";
 import { accountingApi } from "@/modules/accounting/api";
 import { exchangeRatesApi } from "@/modules/exchange_rates/api";
+import { canViewChangedRates } from "@/modules/exchange_rates/changedRates";
+import { ChangedRates } from "@/modules/exchange_rates/components/ChangedRates";
 import { canViewRateUsage } from "@/modules/exchange_rates/customRateUsage";
+import { waitingAmounts, type SavedRecords } from "@/modules/exchange_rates/waiting";
 import { CustomRateUsageButton } from "@/modules/exchange_rates/components/CustomRateUsage";
 import { EXCHANGE_RATES_MODULE } from "@/modules/shared/modules";
 import { recordFormApi, type RecordFormResponse, type RecordFormSync } from "@/records/recordForm";
@@ -105,7 +108,7 @@ import { useEnabledModules, useWorkspaceSession } from "@/workspace/useModuleCon
 import { parseRecordCommandError } from "@/records/lib/recordCommandError";
 import { PERIOD_OPEN } from "@/modules/accounting/lib/accounting";
 import { postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
-import { tableCapabilities } from "@/auth/authz";
+import { canReadExchangeRates, tableCapabilities } from "@/auth/authz";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { fetchTableMetadata, loadOrJoinTableOpen, peekPrefetchedTableOpen, type RecordMetadata } from "@/records/lib/recordPrefetch";
 import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
@@ -546,6 +549,15 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
     session?.invalidateCounts();
     ws.bumpRecordDataRevision();
     lastSeenDataRevisionRef.current = useWorkspace.getState().recordDataRevision;
+  }
+
+  /** Entered amounts are saved without a rate, so a save says how many of them still wait. */
+  function announceWaiting(responses: readonly SavedRecords[]): boolean {
+    const count = waitingAmounts(responses);
+    if (!count) return false;
+    toast.success(tr("fx-wait-saved", { count }), canReadExchangeRates(auth.permissions)
+      ? { action: { label: tr("fx-wait-show"), onClick: () => { void leaveRecord("/exchange-rates"); } } } : undefined);
+    return true;
   }
 
   function forgetVisitedFields() {
@@ -2104,9 +2116,10 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
       if (!reviewed) return;
       const write = reviewed.get(form.id);
       if (!write?.guard) throw new Error(tr("owner-move-unavailable"));
-      await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, null, null, write.guard);
+      const result = await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, null, null, write.guard);
       announceRecordWrite();
       await loadRecord(form.id, false, { afterWrite: true });
+      announceWaiting([result]);
     } catch (error) {
       showSaveError(translateError(error));
     } finally {
@@ -2278,6 +2291,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
       });
       Object.assign(data, pendingPricingLinks);
       let savedRecordId = form.id;
+      let saved: SavedRecords;
       const pricingChoices = pricing.choicesForSave();
       if (form.id) {
         const input = {
@@ -2289,6 +2303,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
         if (!reviewed) return;
         const write = reviewed.get(form.id)!;
         const result = await recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, expectedAffectedProfiles, pricingChoices, write.guard);
+        saved = result;
         setForm((current) => {
           if (current?.id !== form.id) return current;
           const next = { ...current, values: [...current.values] };
@@ -2318,6 +2333,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
           const writes = overrideWriteData(data, form);
           res = await recordsApi.createRecord(profile, table, writes, pricingChoices, createOperation);
         }
+        saved = res;
         const insertedId = res.inserted_id ?? res.insertedId ?? res.id ?? 0;
         if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {
           const insertedRecordId = normalizeRecordId(insertedId);
@@ -2344,7 +2360,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
       await loadRecord(savedRecordId || undefined, true, { afterWrite: true });
       setEditing(false);
       setSaveConfirmation("saved");
-      toast.success(tr("gui-saved"));
+      if (!announceWaiting([saved])) toast.success(tr("gui-saved"));
       return true;
     } catch (e: any) {
       const details = parseRecordCommandError(e);
@@ -3299,6 +3315,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
             openedRecordId={recordId}
             onDirtyChange={setGridDirty}
             onSaveStateChange={handleSaveStateChange}
+            onSaved={announceWaiting}
             canInsert={recordAccess.canInsert && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
             canUpdate={recordAccess.canUpdate && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
             checkingAccess={checkingGridAccess}
@@ -3629,6 +3646,13 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
           {desktopForm && topBar}
           {dirty && (form.id || form.duplicateSource) && !filterEntry && !viewingSavedVersion &&
             <ModeChanges changes={pendingValueModes(form.fields, form.valueOverrides ?? {})} />}
+          {isActive && tableHasConversion && !filterEntry && !viewingSavedVersion && enabledModules.includes(EXCHANGE_RATES_MODULE)
+            && canViewChangedRates(profile, table, form.id, auth.permissions) && <ChangedRates
+              key={JSON.stringify([auth.serverId, auth.userId, profile, table, form.id])}
+              profile={profile} table={table} id={form.id} rowRevision={form.rowRevision} dataRevision={recordDataRevision}
+              dirty={dirty} canUpdate={recordAccess.canUpdate} disabled={busy || gridDirty || !!mutationGuard}
+              onReview={(rateColumn) => { void handleSave(null, [rateColumn]); }}
+            />}
           <div className="record-fields-scroll">
             {filterEntry ? (
               <RecordFilterFields

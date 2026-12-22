@@ -2,7 +2,8 @@ use crate::state::AppState;
 use common::money::MoneyRounding;
 use common::proto::kompress::ecb::{CurrencyCoverageStatus, ImportBatchStatus};
 use common::proto::kompress::exchange_rates::{
-    CustomRateUsageState, ListCustomRateUsageRequest, ListCustomRateUsageResponse, WaitingReason,
+    CustomRateUsageState, ListChangedRatesRequest, ListChangedRatesResponse,
+    ListCustomRateUsageRequest, ListCustomRateUsageResponse, WaitingReason,
 };
 use common::proto::kompress::tables_data::ConversionChange;
 use tauri::State;
@@ -129,9 +130,92 @@ fn custom_rate_usage_json(
     conversion_response_json(response)
 }
 
+fn changed_rates_request(
+    profile: String,
+    table: String,
+    record_id: &str,
+) -> Result<ListChangedRatesRequest, String> {
+    let record_id = record_id
+        .parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0 && id.to_string() == record_id)
+        .ok_or("Invalid record ID for changed rates")?;
+    if profile.trim().is_empty() || table.trim().is_empty() {
+        return Err("Missing record for changed rates".into());
+    }
+    Ok(ListChangedRatesRequest {
+        profile_name: profile,
+        table_name: table,
+        record_id,
+    })
+}
+
+fn changed_rates_json(response: ListChangedRatesResponse) -> Result<serde_json::Value, String> {
+    for rate in &response.rates {
+        let (Some(used), Some(current)) = (&rate.used, &rate.current) else {
+            return Err("Invalid changed rate".into());
+        };
+        if rate.rate_column.trim().is_empty()
+            || used.original_currency != current.original_currency
+            || used.target_currency != current.target_currency
+            || [used, current].into_iter().any(|quote| {
+                quote.original_currency.is_empty()
+                    || quote.target_currency.is_empty()
+                    || quote.source_units.is_empty()
+                    || quote.target_units.is_empty()
+                    || quote.conversion_basis_date.is_empty()
+            })
+        {
+            return Err("Invalid changed rate".into());
+        }
+    }
+    conversion_response_json(response)
+}
+
 #[cfg(test)]
 mod conversion_tests {
     use super::*;
+
+    #[test]
+    fn changed_rates_keep_exact_ids_and_need_both_quotes_of_one_currency_pair() {
+        use common::proto::kompress::exchange_rates::{AcceptedRate, ChangedRate};
+
+        let request = |id: &str| changed_rates_request("Books".into(), "Invoices".into(), id);
+        assert_eq!(request(&i64::MAX.to_string()).unwrap().record_id, i64::MAX);
+        for invalid in ["", "0", "-1", "+1", "1.5", "9223372036854775808"] {
+            assert!(request(invalid).is_err());
+        }
+        assert!(changed_rates_request(" ".into(), "Invoices".into(), "1").is_err());
+        assert!(changed_rates_request("Books".into(), "".into(), "1").is_err());
+
+        let used = AcceptedRate {
+            original_currency: "CZK".into(),
+            target_currency: "EUR".into(),
+            conversion_basis_date: "2026-12-21".into(),
+            rate_date: "2026-12-20".into(),
+            source_units: "25".into(),
+            target_units: "1".into(),
+            custom_rate_record_id: Some(i64::MAX),
+            custom_rate_version: Some(i64::MAX - 1),
+            ..Default::default()
+        };
+        let rate = ChangedRate {
+            rate_column: "Sale".into(),
+            used: Some(used.clone()),
+            current: Some(AcceptedRate { source_units: "24".into(), ..used.clone() }),
+            refreshable: true,
+        };
+        let json = |rate: ChangedRate| changed_rates_json(ListChangedRatesResponse { rates: vec![rate] });
+        let page = json(rate.clone()).unwrap();
+        assert_eq!(page["rates"][0]["used"]["custom_rate_record_id"], i64::MAX.to_string());
+        assert_eq!(page["rates"][0]["current"]["custom_rate_version"], (i64::MAX - 1).to_string());
+        assert_eq!(page["rates"][0]["current"]["source_units"], "24");
+        assert_eq!(page["rates"][0]["refreshable"], true);
+        assert!(json(ChangedRate { current: None, ..rate.clone() }).is_err());
+        assert!(json(ChangedRate { rate_column: "".into(), ..rate.clone() }).is_err());
+        let other = AcceptedRate { target_currency: "USD".into(), ..used };
+        assert!(json(ChangedRate { current: Some(other), ..rate }).is_err());
+    }
 
     #[test]
     fn custom_rate_usage_requires_a_positive_rate_and_a_complete_cursor() {
@@ -381,6 +465,24 @@ pub async fn list_custom_rate_usage(
         .await
         .map_err(crate::commands::command_error)?;
     custom_rate_usage_json(response)
+}
+
+#[tauri::command]
+pub async fn list_changed_rates(
+    state: State<'_, AppState>,
+    profile: String,
+    table: String,
+    record_id: String,
+) -> Result<serde_json::Value, String> {
+    let request = changed_rates_request(profile, table, &record_id)?;
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
+        .clone()
+        .ok_or("not connected")?;
+    let response = client
+        .list_changed_rates(request)
+        .await
+        .map_err(crate::commands::command_error)?;
+    changed_rates_json(response)
 }
 
 #[tauri::command]

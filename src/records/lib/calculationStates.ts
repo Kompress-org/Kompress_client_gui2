@@ -17,6 +17,7 @@ export type AffectedRecord = {
   row_revision: RowRevision;
   field_states: FieldStates;
   changes: ValueChange[];
+  waiting_amounts: number;
 };
 
 export function unresolved(state: FieldState | undefined) {

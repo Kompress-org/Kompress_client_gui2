@@ -61,7 +61,7 @@ test("committed edits and imports invalidate dependent rows even when their revi
   });
   const result = {
     success: false,
-    affected_records: [{ table_name: "Invoice", id: "9223372036854775807", row_revision: "3" as const, field_states: {}, changes: [] }],
+    affected_records: [{ table_name: "Invoice", id: "9223372036854775807", row_revision: "3" as const, field_states: {}, changes: [], waiting_amounts: 0 }],
   };
   committedRecords("Books", result);
   assert.equal(events.size, 0);

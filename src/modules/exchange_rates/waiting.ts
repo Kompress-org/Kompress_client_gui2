@@ -1,4 +1,5 @@
 import { tableCapabilities, type Permission } from "../../auth/authz.ts";
+import type { AffectedRecord } from "../../records/lib/calculationStates.ts";
 import { exactRecordTarget, type ExactRecordTarget } from "../../records/lib/openExactRecord.ts";
 import type { Money } from "../../shared/utils/money.ts";
 
@@ -18,6 +19,17 @@ export type WaitingConversion = {
 };
 
 export type WaitingConversionsResponse = { rows: WaitingConversion[]; has_more: boolean };
+
+export type SavedRecords = { affected_records?: readonly Pick<AffectedRecord, "table_name" | "id" | "waiting_amounts">[] } | null | undefined;
+
+/** One grid save can return the same record several times. Only its last count is current. */
+export function waitingAmounts(responses: readonly SavedRecords[]) {
+  const counts = new Map<string, number>();
+  for (const record of responses.flatMap(response => response?.affected_records ?? [])) {
+    counts.set(JSON.stringify([record.table_name, record.id]), record.waiting_amounts);
+  }
+  return [...counts.values()].reduce((total, count) => total + count, 0);
+}
 
 export function waitingRecords(profile: string, rows: WaitingConversion[], permissions: Permission[]) {
   const records = new Map<string, { target: ExactRecordTarget; amounts: WaitingConversion[] }>();

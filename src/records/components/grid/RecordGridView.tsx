@@ -34,6 +34,7 @@ import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/rec
 import { parseRecordCommandError } from "@/records/lib/recordCommandError";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import type { SavedRecords } from "@/modules/exchange_rates/waiting";
 import { CompanionRole, hasMoneyConversion, conversionInputLocked, clearRateModeInputs, isRateSelector, rateModeValues, rateModeLabel } from "@/modules/exchange_rates/currencyConversion";
 import { RecordConversionDialog } from "@/modules/exchange_rates/components/RecordConversionDialog";
 import { allowedFieldValues } from "@/records/lib/fieldChoices";
@@ -122,6 +123,7 @@ type Props = {
   openedRecordId: string;
   onDirtyChange: (dirty: boolean) => void;
   onSaveStateChange: (saving: boolean, error: string) => void;
+  onSaved: (responses: readonly SavedRecords[]) => void;
   onOpenForm: (recordId: string) => void;
   onSelectedRecordChange: (recordId: string) => void;
   /** The row being edited, which the form takes over. */
@@ -298,7 +300,7 @@ function fieldError(field: FieldDefinition, value: string, validation?: FieldVal
   return diagnosticsFor(semanticKindFor(field.dataType), value).find((diagnostic) => diagnostic.level === "error")?.message ?? null;
 }
 
-export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, onHeldRowChange, kept, canInsert, canUpdate, checkingAccess = false, bufferKey, isActive, initialMetadata, isPhone = false, onNewRecord }: Props) {
+export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onSaved, onOpenForm, onSelectedRecordChange, onHeldRowChange, kept, canInsert, canUpdate, checkingAccess = false, bufferKey, isActive, initialMetadata, isPhone = false, onNewRecord }: Props) {
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const auth = useAuth();
   const gridRef = useRef<AgGridReact<GridRow>>(null);
@@ -1099,6 +1101,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     }
 
     const reloadWarnings: string[] = [];
+    const responses: SavedRecords[] = [];
     for (const { row, payload } of ready) {
       try {
         const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
@@ -1108,6 +1111,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const response = createOperation
           ? await recordsApi.createRecord(profile, table, data, null, createOperation)
           : await recordsApi.updateRecord(profile, table, row.__id, data, row.__rowRevision, null, null, write!.guard);
+        responses.push(response);
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
         let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
         const initOverrides = (source: any) => {
@@ -1169,6 +1173,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     setError([saveError, ...reloadWarnings].filter(Boolean).join(" "));
     setSaving(false);
     onSaveStateChange(false, saveError);
+    onSaved(responses);
     if (rateChoiceNeeded) setRateChoiceRequest((request) => request + 1);
     return failed.size === 0;
   }

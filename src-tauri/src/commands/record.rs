@@ -126,6 +126,7 @@ pub(super) fn affected_records_json(
             "row_revision": record.row_revision.to_string(),
             "field_states": states,
             "changes": duplicate::value_changes(record.changes)?,
+            "waiting_amounts": record.waiting_amounts,
         }))
     }).collect()
 }
@@ -1135,6 +1136,7 @@ mod tests {
                 state: ValueState::Waiting.into(), source_id: i64::MAX - 2,
                 ..Default::default()
             })].into_iter().collect(),
+            waiting_amounts: 2,
             ..Default::default()
         };
         let preview = super::change_preview_json(RecordChangePreview {
@@ -1148,6 +1150,7 @@ mod tests {
         assert_eq!(record["id"], i64::MAX.to_string());
         assert_eq!(record["row_revision"], (i64::MAX - 1).to_string());
         assert_eq!(record["field_states"]["Due"]["source_id"], (i64::MAX - 2).to_string());
+        assert_eq!(record["waiting_amounts"], 2);
         assert_eq!(preview["unlisted_records"], 3);
     }
 

@@ -6242,6 +6242,9 @@ fx-rate-waiting = Waiting for a rate
 fx-rate-empty = No exchange rate used
 fx-rate-revision = Revision { $revision }
 fx-refresh-review = Review rate refresh and edits
+fx-changed-rate = Rate for { $date }: you used { $used }, it is now { $current }.
+fx-changed-kept = The amounts in this record stay as they are.
+fx-changed-review = Review the change
 
 fx-selected-by = Selected by
 fx-open-rate-source = Open the rate used
@@ -6255,6 +6258,11 @@ fx-wait-custom = Choose a saved custom rate
 fx-wait-ready = Rate available for review
 fx-wait-owner = Waiting for the owner’s rate
 fx-wait-more = More conversions are waiting. Refresh after resolving these records.
+fx-wait-saved = Saved. { $count ->
+    [one] One amount is waiting for an exchange rate.
+   *[other] { $count } amounts are waiting for an exchange rate.
+}
+fx-wait-show = Show them
 
 fx-usage-title = Rate usage
 fx-usage-help = These current records use this custom rate. Each amount shows its accepted version. Saving the rate leaves accepted conversions unchanged.
