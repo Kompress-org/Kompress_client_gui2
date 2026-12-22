@@ -1,5 +1,5 @@
 import type { AffectedRecord } from "./calculationStates.ts";
-import type { ValueWrite } from "./computedScripts.ts";
+import { scriptApplies, type ValueWrite } from "./computedScripts.ts";
 import type { RowRevision } from "@/records/lib/rowRevision";
 import { isCompanyTable } from "./companies.ts";
 import { restricted, type RecordStatus } from "./lifecycle.ts";
@@ -156,7 +156,8 @@ export async function planRecordChanges(
   for (const input of inputs) {
     const { id, revision, baseline, data, effectiveLinks, refreshRateColumns } = input;
     // An ordinary edit can change formulas and balances without moving any link.
-    const calculations = fields.some(field => field.columnInfo?.script || field.columnInfo?.ledger_targets?.length);
+    const calculations = fields.some(field => field.columnInfo?.ledger_targets?.length
+      || (field.columnInfo?.script && scriptApplies(field.columnInfo.script.applies_after_id, id)));
     const changed = changedLinks(fields, input);
     const reviewRates = !!refreshRateColumns?.length || needsRateReview(fields, baseline, data);
     if (!id || (!changed.length && !reviewRates && !calculations)) continue;

@@ -154,7 +154,12 @@ pub async fn get_table_scripts(
             validate_script_dependency(dependency)?;
         }
     }
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    // Keep the boundary exact for records beyond JavaScript's safe integer range.
+    let mut json = serde_json::to_value(&resp).map_err(crate::commands::command_error)?;
+    for (index, script) in resp.scripts.iter().enumerate() {
+        json["scripts"][index]["applies_after_id"] = script.applies_after_id.to_string().into();
+    }
+    Ok(json)
 }
 
 #[tauri::command]

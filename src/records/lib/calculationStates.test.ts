@@ -56,3 +56,19 @@ test("a rate edit clears shared results and keeps the local script from computin
   }] as FormTableScript[];
   assert.equal(scriptPreviewInput(form, scripts, "test"), null);
 });
+
+test("desktop previews and overrides respect the exact first eligible record", () => {
+  const scripts = [{ clientEvaluable: true, targetColumn: "Total", enforcement: 1,
+    appliesAfterId: "9007199254740992", dependencies: [],
+  }] as FormTableScript[];
+  const row = { fields: [{ dataKey: "Total", overridableScript: true }], values: [""],
+    id: "9007199254740992", tableName: "Invoices",
+  } as FormStateShape;
+  initializeValueOverrides(row, scripts, {});
+  assert.deepEqual(Object.keys(row.valueOverrides!), []);
+  assert.equal(scriptPreviewInput(row, scripts, "test"), null);
+  for (const id of ["9007199254740993", ""]) {
+    const current = { ...row, id };
+    assert.deepEqual(scriptPreviewInput(current, scripts, "test")?.targets, ["Total"]);
+  }
+});

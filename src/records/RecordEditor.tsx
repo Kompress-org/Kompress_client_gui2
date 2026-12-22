@@ -7,7 +7,7 @@ import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/compone
 import { restricted } from "@/records/lib/lifecycle";
 import { RowTimeline } from "@/records/history/RowTimeline";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
-import { acceptsOverride, acceptsScriptOverride, effectiveLinkValues, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData } from "@/records/lib/computedScripts";
+import { scriptApplies, acceptsOverride, acceptsScriptOverride, effectiveLinkValues, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData } from "@/records/lib/computedScripts";
 import { ModeChanges } from "@/records/components/LedgerChanges";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/shared/keybindings/keybindings";
@@ -1311,6 +1311,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
   const fieldViews: FieldView[] = useMemo(() => {
     if (!form) return [];
     const computedSet = new Set(tableScripts.filter((s) => isStrictScript(s)).map((s) => s.targetColumn));
+    const inactive = new Set(tableScripts.filter(s => !scriptApplies(s.appliesAfterId, form.id)).map(s => s.targetColumn));
     return form.fields.map((def, idx) => {
       const value = def.fixedCurrency ?? form.values[idx] ?? "";
       // Overrides, baselines and locks can change even when this field's text stays the same.
@@ -1319,7 +1320,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
         || !isDerivedFieldValue(form, idx) && value !== (form.baselineValues[idx] ?? ""));
       return presentField(def, idx, value, form.linkDisplayMap[idx], {
         modified,
-        filterLocked: isFilterLockedField(form, idx) || isSuspendedLookupLink(form, idx)
+        filterLocked: inactive.has(def.dataKey) || isFilterLockedField(form, idx) || isSuspendedLookupLink(form, idx)
           || conversionInputLocked(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? ""),
         isComputedScript: computedSet.has(def.dataKey),
       });
@@ -1891,7 +1892,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, onRecordOp
     next.resolvedLinks = { ...next.resolvedLinks };
     for (const { index, value, pin } of changes) {
       const field = next.fields[index];
-      if (!field || isSuspendedLookupLink(form, index)
+      if (!field || !scriptApplies(field.columnInfo?.script?.applies_after_id, form.id) || isSuspendedLookupLink(form, index)
         || conversionInputLocked(next.fields, field, (key) => next.values[next.fields.findIndex((candidate) => candidate.dataKey === key)] ?? "")) continue;
       const dataKey = field.dataKey;
       if (pendingPricingLinks[dataKey] && pendingPricingLinks[dataKey].id !== value) {

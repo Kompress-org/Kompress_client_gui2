@@ -28,6 +28,10 @@ export function hasManualValue(entry: ValueOverrideEntry | undefined): boolean {
   return entry?.intent === "manual" || (entry?.intent === "omitted" && entry.baseline === "manual");
 }
 
+export function scriptApplies(afterId: string | undefined, rowId: string | undefined): boolean {
+  return !rowId || !afterId || BigInt(rowId) > BigInt(afterId);
+}
+
 export function acceptsScriptOverride(field: FieldDefinition): boolean {
   return !!field.overridableScript || field.columnInfo?.origin === "script_overridable";
 }
@@ -153,7 +157,7 @@ export function initializeValueOverrides(
   form.fieldStates = readFieldStates(response, form.tableName, form.id);
   const entries = valueOverridesFromResponse(response);
   for (const script of scripts) {
-    if (script.enforcement !== ScriptEnforcement.Overridable || Object.hasOwn(entries, script.targetColumn)) continue;
+    if (!scriptApplies(script.appliesAfterId, form.id) || script.enforcement !== ScriptEnforcement.Overridable || Object.hasOwn(entries, script.targetColumn)) continue;
     if (form.fields.some((field) => field.dataKey === script.targetColumn)) {
       entries[script.targetColumn] = { intent: "omitted", baseline: "automatic" };
     }
@@ -185,7 +189,7 @@ export type ScriptPreviewInput = {
 };
 
 export function scriptPreviewInput(form: ScriptForm, scripts: readonly FormTableScript[], scope: string): ScriptPreviewInput | null {
-  const active = scripts.filter((script) => script.clientEvaluable);
+  const active = scripts.filter(script => script.clientEvaluable && scriptApplies(script.appliesAfterId, form.id));
   if (active.length === 0) return null;
   // Empty projection text cannot tell a preview whether a value was missing or
   // still pending. Leave pending results to the server's ordered evaluation.

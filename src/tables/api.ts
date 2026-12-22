@@ -73,6 +73,7 @@ export type ChildReferenceInfo = { profile: string; table: string; link_column: 
 /** Mirrors `kompress_app::field_info::ColumnScriptInfo`. */
 export type ColumnScriptInfo = {
   id: number;
+  applies_after_id?: string;
   script: string;
   readable_formula: string;
   formula_preview: string;

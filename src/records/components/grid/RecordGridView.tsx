@@ -43,7 +43,7 @@ import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
 import { fetchTableMetadata } from "@/records/lib/recordPrefetch";
 import { clearDependentScriptFields, type FormTableScript } from "@/records/lib/scripts";
-import { applyScriptUpdates, ComputedScriptRunner, acceptsOverride, effectiveLinkValues, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, type ValueOverrideState } from "@/records/lib/computedScripts";
+import { scriptApplies, applyScriptUpdates, ComputedScriptRunner, acceptsOverride, effectiveLinkValues, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, type ValueOverrideState } from "@/records/lib/computedScripts";
 import { ModeChanges } from "../LedgerChanges";
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
@@ -566,7 +566,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       const { fields: nextFields, validations: nextValidations } = metadata;
       const serverRows = (searchResponse?.hits ?? []).map((hit: any) => {
         const row = rowFromHit(hit, nextFields);
-        const snapshot = { fields: nextFields, values: nextFields.map((field) => row[field.dataKey]), valueOverrides: {} };
+        const snapshot = { id: row.__id, fields: nextFields, values: nextFields.map((field) => row[field.dataKey]), valueOverrides: {} };
         initializeValueOverrides(snapshot, metadata.scripts, hit);
         row.__valueOverrides = JSON.stringify(snapshot.valueOverrides);
         return row;
@@ -717,7 +717,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         flex: type.includes("text") ? 1.3 : 1,
         editable: (params) => !savingRef.current && !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
           && !conversionInputLocked(fields, field, (key) => params.data?.[key] ?? "")
-          && (params.data?.__new === "true" ? canInsert : canUpdate)
+          && (params.data?.__new === "true" ? canInsert : canUpdate && scriptApplies(field.columnInfo?.script?.applies_after_id, params.data?.__id))
           && !!params.data && !isKept(params.data)
           && (dirtyKeysRef.current.size === 0 || dirtyKeysRef.current.has(params.data.__key)),
         filter: true,
@@ -1120,7 +1120,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
         let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
         const initOverrides = (source: any) => {
-          const snapshot = { fields, values: fields.map((field) => committed[field.dataKey] ?? ""), valueOverrides: {} };
+          const snapshot = { id, fields, values: fields.map((field) => committed[field.dataKey] ?? ""), valueOverrides: {} };
           initializeValueOverrides(snapshot, tableScripts, source);
           committed.__valueOverrides = JSON.stringify(snapshot.valueOverrides);
           const states = readFieldStates(source, table, id);
@@ -1705,7 +1705,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             {selectedRow && acceptsOverride(focusedField)
               && !focusedField.isComputed && !validations[focusedFieldIndex]?.locked && !isKept(selectedRow)
               && !conversionInputLocked(fields, focusedField, key => selectedRow[key] ?? "")
-              && (selectedRow.__new === "true" ? canInsert : canUpdate)
+              && (selectedRow.__new === "true" ? canInsert : canUpdate && scriptApplies(focusedField.columnInfo?.script?.applies_after_id, selectedRow.__id))
               && (dirtyKeys.size === 0 || dirtyKeys.has(selectedRow.__key)) && (
               <Button type="button" variant="outline" size="sm" disabled={saving || loading}
                 onClick={() => applyGridEdit({ ...selectedRow }, focusedFieldIndex, selectedRow[focusedField.dataKey], hasManualValue(focusedOverride))}>
