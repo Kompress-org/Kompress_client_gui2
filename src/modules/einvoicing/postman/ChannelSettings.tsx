@@ -193,7 +193,7 @@ function ChannelEditor({ saved, channels, formats, mappings, providers, busy, sa
       const format = credit ? "credit_note_format" : "format";
       const mapping = credit ? "credit_note_mapping" : "mapping";
       return <fieldset key={kind} className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2">
-        <legend className="mb-1 font-medium">{tr(credit ? "postman-credits" : "postman-invoices")}</legend>
+        <legend className="mb-1 font-medium">{credit ? `${tr("postman-credits")} (${tr("postman-optional")})` : tr("postman-invoices")}</legend>
         <label className="grid min-w-0 gap-1">{tr("einvoicing-format")}
           <select className={selectStyle} value={draft[format]} onChange={e => setDraft({ ...draft, [format]: e.target.value })}>
             <option value="" />{formats.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}

@@ -13,6 +13,8 @@ export type InvoiceSending = {
   document_revision: InvoiceRevision;
   state: SendingState;
   can_send: boolean;
+  /** A sent ordinary invoice whose channel has a credit note mapping. */
+  can_credit: boolean;
   due_date: string;
   delivery_id: string | null;
   delivery_channel: string;

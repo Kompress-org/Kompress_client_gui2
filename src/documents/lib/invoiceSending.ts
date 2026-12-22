@@ -31,7 +31,10 @@ export function createInvoiceSendings(
     if (!list || !revisions.length) return;
     const request = Symbol();
     for (const revision of revisions) {
-      known.set(editionKey(revision.document_id, revision.expected_version_number), { revision, request, sending: "loading" });
+      const key = editionKey(revision.document_id, revision.expected_version_number);
+      const shown = known.get(key)?.sending;
+      // A refresh keeps showing the last known state until the new one arrives.
+      known.set(key, { revision, request, sending: shown && typeof shown === "object" ? shown : "loading" });
     }
     notify();
     const sendings = await list(profile, revisions).catch(() => null);

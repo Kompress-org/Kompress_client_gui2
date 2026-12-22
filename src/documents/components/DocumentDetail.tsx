@@ -15,14 +15,14 @@ import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor"
 import { DocumentState, documentStatus, documentTitle, readDocument, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
 import { invoiceTemplatesFromResponse } from "@/documents/lib/invoiceTemplates";
 import type { InvoiceSendings } from "@/documents/lib/invoiceSending";
-import { canCreateCreditNote, invoiceRoot } from "@/documents/lib/invoiceXml";
+import { invoiceRoot } from "@/documents/lib/invoiceXml";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { DocumentSources } from "@/documents/components/DocumentSources";
 import { activeDraft, documentActions, documentHistory, openDocumentView, type DocumentView } from "@/documents/lib/recordDocuments";
 import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
 import { einvoicingApi, type Delivery } from "@/modules/einvoicing/api";
-import { deliveryOpen } from "@/modules/einvoicing/postman/model";
+import { archivePending, transferConfirmed } from "@/modules/einvoicing/postman/model";
 import { SendingState } from "@/modules/einvoicing/sending";
 import { useDeliveryRefresh } from "@/modules/einvoicing/useDeliveryRefresh";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
@@ -147,10 +147,9 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
   const newerDraft = !!doc?.invoice_xml && (activeDraft(doc.history) ?? 0) > doc.version_number;
   const canSend = !!(doc && decided?.can_send && !newerDraft && actions.output && !actions.historical
     && mayEditDocument(doc, auth.permissions, profile));
-  const kind = doc ? invoiceRoot(doc.data_json) : undefined;
-  const needsReview = canIssueXml && kind;
+  const needsReview = canIssueXml && doc && !!invoiceRoot(doc.data_json);
   const detail = decided && delivery && delivery.id === decided.delivery_id && delivery.channel === decided.delivery_channel ? delivery : undefined;
-  const canCredit = canCreateCreditNote(kind, decided, detail);
+  const canCredit = !!decided?.can_credit;
   const createLabel = tr("documents-finalize");
   const latestTemplate = doc?.history.filter((item) => item.finalized).at(-1)?.template_version;
   const canRevertTemplate = actions.issue && !!latestTemplate && template && latestTemplate !== template.version;
@@ -173,12 +172,11 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
           if (!pinned) onOpened(document);
         }
       }
-    }).catch(cause => { if (current) setError(translateError(cause)); });
+    }).catch(() => { if (current) setDelivery(undefined); });
     return () => { current = false; };
   }, [profile, id, doc, decided, source, pinned, onOpened]);
   useDeliveryRefresh(!changing && (decided?.state === SendingState.Sending || decided?.state === SendingState.Unconfirmed
-    || (decided?.state === SendingState.Sent && !!decided.delivery_id && !detail)
-    || (!!detail && deliveryOpen(detail))), sendings.refresh);
+    || (decided?.state === SendingState.Sent && !!detail && (!transferConfirmed(detail) || archivePending(detail)))), sendings.refresh);
 
   useEffect(() => {
     onLock(changing);
@@ -394,6 +392,7 @@ export function DocumentDetail({ profile, id, revision, sendings, name, listActi
                 )}
                 {doc && <DropdownMenuItem onSelect={() => setHistoryOpen(true)}><History />{tr("documents-history")}</DropdownMenuItem>}
                 {source && <DropdownMenuItem onSelect={() => openCurrentSource(source)}><ExternalLink />{tr("documents-open-current-row")}</DropdownMenuItem>}
+                {needsReview && ready && <DropdownMenuItem onSelect={() => void changeDocument("finalize")}>{tr("documents-issue-without-xml")}</DropdownMenuItem>}
                 {canEdit && canRevertTemplate && <DropdownMenuItem onSelect={() => void changeDocument("discard_draft")}>{tr("documents-discard")}</DropdownMenuItem>}
                 {actions.archive && !doc?.invoice_xml && canArchive && <DropdownMenuItem onSelect={() => void changeDocument("archive")}><Archive />{tr("legal-archive-store")}</DropdownMenuItem>}
                 {doc && <DropdownMenuSeparator />}

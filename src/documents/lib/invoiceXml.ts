@@ -1,6 +1,4 @@
-import type { Channel, Check, Delivery, InvoiceTarget, XmlMappingSummary } from "../../modules/einvoicing/api.ts";
-import { transferConfirmed } from "../../modules/einvoicing/postman/model.ts";
-import { SendingState, type InvoiceSending } from "../../modules/einvoicing/sending.ts";
+import type { Channel, Check, InvoiceTarget, XmlMappingSummary } from "../../modules/einvoicing/api.ts";
 import { validCorrection } from "../../modules/einvoicing/correction.ts";
 import { hasFindings, permitsXml } from "../../modules/einvoicing/validation.ts";
 
@@ -14,12 +12,6 @@ export function invoiceRoot(dataJson: string): "Invoice" | "CreditNote" | undefi
     case "381": case 381: return "CreditNote";
     case "380": case 380: case "384": case 384: return "Invoice";
   }
-}
-
-export function canCreateCreditNote(root: ReturnType<typeof invoiceRoot>, sending: InvoiceSending | null, delivery?: Delivery) {
-  if (root !== "Invoice" || sending?.state !== SendingState.Sent) return false;
-  return !sending.delivery_id || (!!delivery && delivery.id === sending.delivery_id
-    && delivery.channel === sending.delivery_channel && transferConfirmed(delivery));
 }
 
 // Only suggest a route when the document and its mapping identify one channel.

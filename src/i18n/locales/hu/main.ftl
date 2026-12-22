@@ -5171,6 +5171,7 @@ documents-discard = Sablonmódosítás visszavonása
 documents-finalize = Dokumentum kiállítása
 documents-invoice-xml = A számla XML-fájlja
 documents-xml-omitted = Ez a változat elektronikusan nem küldhető el. Ha később el szeretné küldeni, szakítsa meg a műveletet, és válassza a Bizonylat ellenőrzése lehetőséget.
+documents-issue-without-xml = Kiállítás elektronikus küldés nélkül
 documents-xml-lock = Kiállításkor a rendszer zárolja a számlát, és menti a forrásrekordok jelenlegi változatát. Ha küldés előtt módosítani szeretné a számlát, oldja fel a zárolást, és állítsa ki újra.
 documents-xml-seal = Az átvitel visszaigazolása után a rendszer végleg zárolja és automatikusan archiválja a számlát.
 documents-xml-newer-draft = A változat elküldése előtt ellenőrizze és állítsa ki az újabb piszkozatot, vagy vesse el azt.

@@ -87,19 +87,23 @@ pub async fn einvoicing_delete_channel(
         .into_inner())
 }
 
-// Document IDs cross the webview boundary as decimal strings, including in delivery history.
-fn invoice_request<T: serde::de::DeserializeOwned>(mut payload: serde_json::Value) -> Result<T, String> {
-    let id = payload.pointer_mut("/document_revision/document_id").ok_or("Missing document ID")?;
-    *id = positive_id(id.as_str().ok_or("Expected a document ID string")?)?.into();
-    serde_json::from_value(payload).map_err(command_error)
+#[derive(serde::Deserialize)]
+pub struct InvoiceTarget {
+    profile_name: String,
+    channel: String,
+    document_revision: InvoiceRevision,
 }
 
 #[tauri::command]
 pub async fn einvoicing_check(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
+    payload: InvoiceTarget,
 ) -> Result<api::CheckDocumentResponse, String> {
-    let payload: api::CheckDocumentRequest = invoice_request(payload)?;
+    let payload = api::CheckDocumentRequest {
+        profile_name: payload.profile_name,
+        channel: payload.channel,
+        document_revision: Some(payload.document_revision.try_into()?),
+    };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
@@ -113,9 +117,13 @@ pub async fn einvoicing_check(
 #[tauri::command]
 pub async fn einvoicing_send(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
+    payload: InvoiceTarget,
 ) -> Result<serde_json::Value, String> {
-    let payload: api::SendDocumentRequest = invoice_request(payload)?;
+    let payload = api::SendDocumentRequest {
+        profile_name: payload.profile_name,
+        channel: payload.channel,
+        document_revision: Some(payload.document_revision.try_into()?),
+    };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
@@ -148,6 +156,7 @@ pub async fn einvoicing_list_deliveries(
         .into_inner())
 }
 
+// Document IDs cross the webview boundary as decimal strings, including in delivery history.
 #[derive(serde::Deserialize)]
 pub struct InvoiceRevision {
     profile_name: String,
@@ -617,8 +626,8 @@ mod tests {
                 "profile_name": "A", "document_id": i64::MAX.to_string(), "expected_version_number": 12,
             },
         });
-        let send = invoice_request::<api::SendDocumentRequest>(wire.clone()).unwrap();
-        let revision = send.document_revision.unwrap();
+        let send: InvoiceTarget = serde_json::from_value(wire.clone()).unwrap();
+        let revision = DocumentRevisionRequest::try_from(send.document_revision).unwrap();
         assert_eq!(revision.document_id, i64::MAX);
         assert_eq!(revision.expected_version_number, 12);
         let delivery = json_with_string_ids(api::Delivery {

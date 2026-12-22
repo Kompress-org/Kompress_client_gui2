@@ -5475,6 +5475,7 @@ documents-discard = Undo template change
 documents-finalize = Issue document
 documents-invoice-xml = Invoice XML
 documents-xml-omitted = This version cannot be sent electronically. To send it later, cancel and choose Review.
+documents-issue-without-xml = Issue without electronic sending
 documents-xml-lock = Issuing locks the invoice and saves the source records as they are now. To change the invoice before sending, unlock it and issue it again.
 documents-xml-seal = Once the transfer is confirmed, the invoice is permanently locked and archived automatically.
 documents-xml-newer-draft = Review and issue the newer draft or discard it before sending this version.

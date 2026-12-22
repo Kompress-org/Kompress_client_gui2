@@ -9,7 +9,7 @@ const issued = (document_id: string, version_number = 1) => ({
   document_id, version_number, state: DocumentState.Finalized, invoice_xml: { channel: "Peppol" },
 }) as Edition;
 const sending = (document_revision: InvoiceRevision, state: InvoiceSending["state"]): InvoiceSending => ({
-  document_revision, state, can_send: state === 1, due_date: "", delivery_id: null, delivery_channel: "", environment: 0,
+  document_revision, state, can_send: state === 1, can_credit: false, due_date: "", delivery_id: null, delivery_channel: "", environment: 0,
 });
 
 test("states belong to the exact edition and are read once", async () => {

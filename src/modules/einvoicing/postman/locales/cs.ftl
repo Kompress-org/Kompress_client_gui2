@@ -52,5 +52,6 @@ postman-discovery = Ověřili jsme jen účet. Pro ověření přístupu ke schr
 postman-use-id = Použít Peppol ID { $id }
 postman-verify = Kompress toto rozhodnutí ověří podle faktury a jejího stavu u poskytovatele. Nejprve zapněte kanál.
 postman-invoices = Faktury
-postman-credits = Dobropisy (volitelné)
+postman-credits = Dobropisy
+postman-optional = volitelné
 postman-credit-pair = Vyberte obě pole nebo je nechte prázdná.

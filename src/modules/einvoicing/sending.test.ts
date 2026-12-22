@@ -7,7 +7,7 @@ import { Protocol, TransferStatus } from "./postman/model.ts";
 
 const sending: InvoiceSending = {
   document_revision: { profile_name: "A & B", document_id: "9007199254740993", expected_version_number: 2 },
-  state: SendingState.Unconfirmed, can_send: false, due_date: "", delivery_id: "9007199254740995",
+  state: SendingState.Unconfirmed, can_send: false, can_credit: false, due_date: "", delivery_id: "9007199254740995",
   delivery_channel: "Peppol", environment: 0,
 };
 

@@ -5494,6 +5494,7 @@ documents-discard = Vrátiť zmenu šablóny
 documents-finalize = Vystaviť dokument
 documents-invoice-xml = XML faktúry
 documents-xml-omitted = Túto verziu nebude možné odoslať elektronicky. Ak ju chcete odoslať neskôr, zrušte akciu a vyberte možnosť Skontrolovať doklad.
+documents-issue-without-xml = Vystaviť bez elektronického odoslania
 documents-xml-lock = Vystavením uzamknete faktúru a uložíte aktuálne verzie zdrojových záznamov. Ak chcete pred odoslaním faktúru zmeniť, odomknite ju a znova vystavte.
 documents-xml-seal = Po potvrdení prenosu sa faktúra natrvalo uzamkne a automaticky archivuje.
 documents-xml-newer-draft = Pred odoslaním tejto verzie skontrolujte a vystavte novší koncept alebo ho zahoďte.

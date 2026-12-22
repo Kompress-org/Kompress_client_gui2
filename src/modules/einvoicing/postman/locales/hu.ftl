@@ -52,5 +52,6 @@ postman-discovery = Csak a fiókot ellenőriztük. A beérkezett üzenetekhez va
 postman-use-id = Peppol-azonosító használata ({ $id })
 postman-verify = A Kompress ezt a döntést a szolgáltatónál lévő számla és annak állapota alapján ellenőrzi. Előbb engedélyezze a csatornát.
 postman-invoices = Számlák
-postman-credits = Jóváíró számlák (választható)
+postman-credits = Jóváíró számlák
+postman-optional = választható
 postman-credit-pair = Töltse ki mindkét mezőt, vagy hagyja üresen mindkettőt.

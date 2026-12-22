@@ -52,5 +52,6 @@ postman-discovery = Only the account was checked. Save and test with your Peppol
 postman-use-id = Use Peppol ID { $id }
 postman-verify = Kompress checks this decision against the invoice and its state at the provider. Enable the channel first.
 postman-invoices = Invoices
-postman-credits = Credit notes (optional)
+postman-credits = Credit notes
+postman-optional = optional
 postman-credit-pair = Choose both fields or leave both blank.

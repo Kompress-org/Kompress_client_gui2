@@ -60,6 +60,7 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, ou
   const [submitted, setSubmitted] = useState(false);
   const [sendResult, setSendResult] = useState<ReturnType<typeof invoiceDeliveryDetails>>(null);
   const [submittedMessage, setSubmittedMessage] = useState("");
+  const [submittedPending, setSubmittedPending] = useState(false);
   const active = useRef(true);
   const sendLock = useRef(false);
   const [generation] = useState(currentGeneration);
@@ -136,8 +137,11 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, ou
       const message = deliveryMessage(result);
       const details = invoiceDeliveryDetails(result.check, message);
       if (details) {
-        if (result.delivery && !message) setSubmittedMessage(result.delivery.status === DeliveryStatus.Pending
-          ? tr("einvoicing-pending") : submissionMessage(result.delivery, result.archive_id));
+        if (result.delivery && !message) {
+          const pending = result.delivery.status === DeliveryStatus.Pending;
+          setSubmittedPending(pending);
+          setSubmittedMessage(pending ? tr("einvoicing-pending") : submissionMessage(result.delivery, result.archive_id));
+        }
         setSendResult(details);
       } else if (message !== null) setError(message);
       else onClose();
@@ -187,7 +191,7 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, ou
         <DialogHeader>
           <DialogTitle>{tr("documents-xml-delivery-details")} · {documentTitle(document)}</DialogTitle>
         </DialogHeader>
-        {sendResult.error !== null ? <ErrorAlert>{sendResult.error}</ErrorAlert> : <FeedbackAlert tone="success">{submittedMessage}</FeedbackAlert>}
+        {sendResult.error !== null ? <ErrorAlert>{sendResult.error}</ErrorAlert> : <FeedbackAlert tone={submittedPending ? "info" : "success"}>{submittedMessage}</FeedbackAlert>}
         <div className="grid max-h-[50dvh] gap-2 overflow-y-auto" tabIndex={0}>
           <CheckFindings {...findings} check={sendResult.findings} />
         </div>
@@ -213,7 +217,7 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, ou
           {sending && summary?.recipient && <p className="break-words text-sm">{tr("documents-xml-recipient")} · <bdi className="font-semibold">{summary.recipient}</bdi></p>}
           <p className="break-words text-sm">{tr("einvoicing-channel")} · <bdi>{issued.channel}</bdi></p>
           {!sending && <div className="break-all text-xs text-muted-foreground">
-            <p className="font-mono">XML SHA-256 {issued.xml_sha256}</p>
+            <p className="font-mono">SHA-256 {issued.xml_sha256}</p>
             <p>{tr("einvoicing-mapping")} · <bdi>{issued.mapping_name}</bdi></p>
             <p className="font-mono">SHA-256 {issued.mapping_sha256}</p>
           </div>}

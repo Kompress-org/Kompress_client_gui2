@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canCreateCreditNote, invoiceAvailability, invoiceChannel, invoiceDeliveryDetails, invoiceRoot, invoiceTarget, issueReviewedInvoice } from "./invoiceXml.ts";
-import type { Delivery } from "../../modules/einvoicing/api.ts";
-import { DeliveryStatus } from "../../modules/einvoicing/delivery.ts";
-import { Protocol, TransferStatus } from "../../modules/einvoicing/postman/model.ts";
-import { SendingState, type InvoiceSending } from "../../modules/einvoicing/sending.ts";
+import { invoiceAvailability, invoiceChannel, invoiceDeliveryDetails, invoiceRoot, invoiceTarget, issueReviewedInvoice } from "./invoiceXml.ts";
 import { OfficialLayer } from "../../modules/einvoicing/local_validation/report.ts";
 import { ProviderCheck, Severity } from "../../modules/einvoicing/validation.ts";
 
@@ -27,25 +23,6 @@ test("suggest a single matching invoice or credit note channel and leave ambiguo
   assert.equal(choose(""), "");
   channels.push({ name: "C", mapping: "other", credit_note_mapping: "returns" });
   assert.equal(choose("381"), "");
-});
-
-test("only a sent invoice can start a credit note, never a credit note or an open transfer", () => {
-  const sent: InvoiceSending = { document_revision: target.document_revision, state: SendingState.Sent,
-    delivery_id: "9223372036854775807", delivery_channel: "Peppol", due_date: "", can_send: false, environment: 0 };
-  const upload = { id: sent.delivery_id, channel: sent.delivery_channel, protocol: Protocol.Ipostar,
-    status: DeliveryStatus.Accepted, tracking: { transfer: TransferStatus.Queued } } as Delivery;
-  const invoice = invoiceRoot('{"type":"380"}');
-  const confirmed = { ...upload, tracking: { ...upload.tracking!, transfer: TransferStatus.Sent } };
-  assert.ok(canCreateCreditNote(invoice, sent, confirmed));
-  assert.ok(!canCreateCreditNote(invoice, sent, upload));
-  assert.ok(!canCreateCreditNote(invoice, sent, { ...confirmed, id: "123" }));
-  assert.ok(!canCreateCreditNote(invoice, null));
-  for (const data of ['{"type":"381"}', '{"type":381}', '{}']) {
-    assert.ok(!canCreateCreditNote(invoiceRoot(data), sent, confirmed));
-  }
-  for (const state of Object.values(SendingState)) {
-    assert.equal(canCreateCreditNote(invoice, { ...sent, state }, confirmed), state === SendingState.Sent);
-  }
 });
 
 test("the provider can block issue even without a detailed finding, an outage allows issue", async () => {

@@ -19,6 +19,8 @@ export function useDraftVat(profile: string, source?: DocumentSource) {
   const [result, setResult] = useState<Breakdown>();
   const [error, setError] = useState("");
   useEffect(() => {
+    setResult(undefined);
+    setError("");
     if (!source || !enabled) return;
     let current = true;
     void invoke<Breakdown>("vat_breakdown", { profileName: profile, header: source.table_name, recordId: source.record_id })
