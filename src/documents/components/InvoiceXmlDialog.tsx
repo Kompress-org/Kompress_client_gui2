@@ -197,6 +197,7 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, re
           <DialogTitle>{tr(sending ? "documents-xml-confirm" : "documents-invoice-xml")} · <bdi>{summary?.number || documentTitle(document)}</bdi> · v{document.document_version}</DialogTitle>
         </DialogHeader>
         {issued ? <div className="grid gap-1">
+          {sending && <p className="break-words text-sm">{tr("analytics-profile")} · <bdi className="font-semibold">{profile}</bdi></p>}
           {sending && summary?.recipient && <p className="break-words text-sm">{tr("documents-xml-recipient")} · <bdi className="font-semibold">{summary.recipient}</bdi></p>}
           <p className="break-words text-sm">{tr("einvoicing-channel")} · <bdi>{issued.channel}</bdi></p>
           {!sending && <p className="break-all font-mono text-xs text-muted-foreground">SHA-256 {issued.xml_sha256}</p>}

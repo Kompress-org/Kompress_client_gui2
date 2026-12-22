@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deliveryPath, newVersionWarning, SendingState, sendingViews, type InvoiceSending } from "./sending.ts";
+import { deliveryPath, deliveryTarget, newVersionWarning, SendingState, sendingViews, type InvoiceSending } from "./sending.ts";
 
 const sending: InvoiceSending = {
   document_revision: { profile_name: "A & B", document_id: "9007199254740993", expected_version_number: 2 },
@@ -35,4 +35,8 @@ test("the delivery link keeps exact IDs and needs a readable delivery", () => {
   assert.deepEqual(Object.fromEntries(url.searchParams),
     { profile: "A & B", channel: "Peppol", delivery: "9007199254740995" });
   assert.equal(deliveryPath({ ...sending, delivery_id: null }), null);
+  assert.deepEqual(deliveryTarget(url.searchParams, "A & B"), { channel: "Peppol", delivery: "9007199254740995" });
+  // After a profile switch the old link must not select anything.
+  assert.deepEqual(deliveryTarget(url.searchParams, "B"), { channel: "", delivery: undefined });
+  assert.deepEqual(deliveryTarget(new URLSearchParams(), "B"), { channel: "", delivery: undefined });
 });

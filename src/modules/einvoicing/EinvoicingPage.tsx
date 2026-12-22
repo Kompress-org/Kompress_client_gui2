@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
@@ -31,6 +31,7 @@ import { OfficialReport } from "./local_validation/OfficialReport";
 import { cn } from "@/shared/utils/utils";
 import { hasFindings, permitsXml } from "./validation";
 import { archivePending, statusLabel } from "./delivery";
+import { deliveryTarget } from "./sending";
 import { DeliveryRecovery } from "./DeliveryRecovery";
 import { ChannelSettings } from "./postman/ChannelSettings";
 import { DeliveryTrackingPanel, submissionMessage } from "./postman/DeliveryTracking";
@@ -39,10 +40,18 @@ import { isPostman } from "./postman/model";
 const selectStyle = "h-9 rounded-md border border-input bg-background px-2 max-sm:w-full max-sm:min-w-0";
 
 export default function EinvoicingPage() {
-  const workspaceProfile = useWorkspace(s => s.selectedProfile); const auth = useAuth(); const connection = useConnection();
+  const profile = useWorkspace(s => s.selectedProfile); const auth = useAuth(); const connection = useConnection();
   const [params] = useSearchParams();
-  const profile = params.get("profile") || workspaceProfile;
-  const target = { channel: params.get("channel") ?? "", delivery: params.get("delivery") ?? undefined };
+  const { key } = useLocation();
+  const linked = params.get("profile");
+  // Opening a link selects its profile once. The page always acts on the selected one.
+  useEffect(() => {
+    const workspace = useWorkspace.getState();
+    if (!linked || linked === workspace.selectedProfile) return;
+    workspace.setSelectedProfile(linked);
+    workspace.setSelectedTable("", "");
+  }, [key, linked]);
+  const target = deliveryTarget(params, profile);
   return <EinvoicingScope key={JSON.stringify([profile, target, auth.serverId, auth.userId, auth.role, connection.endpoint])}
     profile={profile} target={target} />;
 }
@@ -136,6 +145,7 @@ function EinvoicingScope({ profile, target }: { profile: string; target: { chann
     const approved = await requestConfirm({
       title: tr("documents-xml-confirm"),
       children: <div className="grid gap-1 break-words text-sm">
+        <p>{tr("analytics-profile")} · <bdi>{profile}</bdi></p>
         <p>{tr("documents-invoice-xml")} · <bdi>{summary.number || "#" + recordId.trim()}</bdi></p>
         <p>{tr("documents-xml-recipient")} · <bdi>{summary.recipient}</bdi></p>
         <p>{tr("einvoicing-channel")} · <bdi>{channel}</bdi></p>

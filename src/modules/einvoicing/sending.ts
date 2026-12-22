@@ -63,3 +63,9 @@ export function deliveryPath({ document_revision, delivery_id, delivery_channel 
     profile: document_revision.profile_name, channel: delivery_channel, delivery: delivery_id,
   })}`;
 }
+
+/** What a delivery link selects. A link into another profile selects nothing here. */
+export function deliveryTarget(params: URLSearchParams, profile: string) {
+  const linked = params.get("profile") === profile;
+  return { channel: linked && params.get("channel") || "", delivery: linked && params.get("delivery") || undefined };
+}
