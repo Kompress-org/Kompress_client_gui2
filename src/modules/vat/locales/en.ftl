@@ -31,3 +31,4 @@ vat-base = Taxable base
 vat-vat = VAT amount
 vat-reason = Exemption reason
 vat-warning = Enabling VAT recalculates existing documents and makes the selected totals and summary rows read-only. Disabling it keeps the data and allows editing again.
+vat-reasonCode = Exemption reason code

@@ -43,3 +43,11 @@ test("clears previous selections, prevents duplicate fields and excludes compute
   assert.deepEqual(candidates(tables[1], "base", "einvoices").map(c => c.name), ["VAT rate"]);
   assert.deepEqual(candidates(tables[1], "owner", "orders"), []);
 });
+
+test("adopts exemption reason text and code independently", () => {
+  const summary = { ...tables[2], columns: [...tables[2].columns, col("Exemption reason code", Kind.Text)] };
+  const draft = selectChild(selectHeader(tables, "einvoices"), "summary", summary);
+  const request = documentRequest(draft);
+  assert.equal(request?.columns.find(c => c.role === Role.reasonCode)?.name, "Exemption reason code");
+  assert.equal(request?.columns.find(c => c.role === Role.reason), undefined);
+});

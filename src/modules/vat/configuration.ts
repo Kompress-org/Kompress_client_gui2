@@ -3,7 +3,7 @@ export const Kind = { Date: 1, Number: 2, Text: 3, Currency: 4, Link: 5, Money: 
 export const Role = {
   date: 1, currency: 2, owner: 3, amount: 4, rate: 5, category: 6, net: 7, tax: 8, gross: 9,
   summaryOwner: 10, summaryCategory: 11, summaryRate: 12, base: 13, vat: 14, reason: 15,
-  lineTotal: 16, payable: 17,
+  lineTotal: 16, payable: 17, reasonCode: 24,
 } as const;
 export type Field = keyof typeof Role;
 export type Column = { name: string; kind: number; target: string; currency: string; computed: boolean };
@@ -16,7 +16,7 @@ type DocumentVat = {
 export type Draft = { header: string; lines: string; summary: string; fixed: string; fields: Partial<Record<Field, string>> };
 export const lineFields: Field[] = ["owner", "amount", "rate", "category"];
 export const totals: Field[] = ["net", "tax", "gross", "lineTotal", "payable"];
-export const summaryFields: Field[] = ["summaryOwner", "summaryCategory", "summaryRate", "base", "vat", "reason"];
+export const summaryFields: Field[] = ["summaryOwner", "summaryCategory", "summaryRate", "base", "vat", "reason", "reasonCode"];
 
 const aliases: Record<Field, string[]> = {
   date: ["Supply date", "Delivery date", "Issue date", "Date", "Dátum dodania", "Dátum vystavenia"],
@@ -28,7 +28,7 @@ const aliases: Record<Field, string[]> = {
   lineTotal: ["Line total"], payable: ["Payable amount"],
   summaryCategory: ["VAT category", "Category", "Kategória DPH"], summaryRate: ["VAT rate", "Rate", "Sadzba DPH"],
   base: ["Taxable amount", "Base", "Základ dane"], vat: ["Tax amount", "VAT", "DPH"],
-  reason: ["Exemption reason", "Dôvod oslobodenia"],
+  reason: ["Exemption reason", "Dôvod oslobodenia"], reasonCode: ["Exemption reason code", "Kód oslobodenia"],
 };
 
 export function candidates(table: Table | undefined, field: Field, header: string): Column[] {
@@ -39,7 +39,7 @@ export function candidates(table: Table | undefined, field: Field, header: strin
       case "currency": return c.kind === Kind.Currency || c.kind === Kind.Text;
       case "summaryOwner": case "owner": return c.kind === Kind.Link && c.target === header;
       case "rate": case "summaryRate": return c.kind === Kind.Number;
-      case "category": case "summaryCategory": case "reason": return c.kind === Kind.Text;
+      case "category": case "summaryCategory": case "reason": case "reasonCode": return c.kind === Kind.Text;
       default: return c.kind === Kind.Number || c.kind === Kind.Money;
     }
   }) ?? [];

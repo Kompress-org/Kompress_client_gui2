@@ -31,3 +31,4 @@ vat-base = Základ daně
 vat-vat = Částka DPH
 vat-reason = Důvod osvobození
 vat-warning = Zapnutím DPH se přepočítají stávající doklady. Vybrané součty a řádky souhrnu budou jen pro čtení. Po vypnutí zůstanou údaje zachovány a můžete je znovu upravovat.
+vat-reasonCode = Kód důvodu osvobození

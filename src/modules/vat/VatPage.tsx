@@ -47,8 +47,8 @@ function Configure({ tables, busy, save }: {
   function column(field: Field) {
     const table = lineFields.includes(field) ? draft.lines : summaryFields.includes(field) ? draft.summary : draft.header;
     const empty = field === "currency" ? tr("vat-fixed")
-      : field === "lineTotal" || field === "payable" ? tr("vat-unused")
-      : totals.includes(field) || field === "reason" ? tr("vat-create") : undefined;
+      : ["lineTotal", "payable", "reason", "reasonCode"].includes(field) ? tr("vat-unused")
+      : totals.includes(field) ? tr("vat-create") : undefined;
     return <Choice key={field} label={tr("vat-" + field)} value={draft.fields[field] ?? ""} empty={empty}
       options={candidates(find(table), field, draft.header)}
       change={name => setDraft({ ...draft, fields: { ...draft.fields, [field]: name } })} />;

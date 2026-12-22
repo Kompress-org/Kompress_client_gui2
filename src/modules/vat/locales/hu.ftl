@@ -31,3 +31,4 @@ vat-base = Adóalap
 vat-vat = Áfa összege
 vat-reason = Adómentesség oka
 vat-warning = Az áfa bekapcsolásakor a szerver újraszámítja a meglévő bizonylatokat. A kijelölt összegek és az összesítés sorai csak olvashatók lesznek. Kikapcsolás után az adatok megmaradnak és újra szerkeszthetők.
+vat-reasonCode = Adómentesség okának kódja
