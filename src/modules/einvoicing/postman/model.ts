@@ -150,8 +150,8 @@ export function transferConfirmed(delivery: Pick<Delivery, "protocol" | "trackin
     && (delivery.protocol !== Protocol.Ipostar || delivery.tracking?.transfer === TransferStatus.Sent);
 }
 
-export function archivePending(delivery: Pick<Delivery, "protocol" | "tracking" | "status" | "archive_requested" | "archive_id">) {
-  return transferConfirmed(delivery) && delivery.archive_requested && !delivery.archive_id;
+export function archivePending(delivery: Pick<Delivery, "protocol" | "tracking" | "status" | "archive_id">) {
+  return transferConfirmed(delivery) && !delivery.archive_id;
 }
 
 export function deliveryOpen(delivery: Delivery) {

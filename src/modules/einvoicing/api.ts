@@ -49,8 +49,8 @@ export type NeedingActionPage = { invoices: { sending: InvoiceSending; document:
 export type Delivery = {
   id: string; channel: string; record_id: string; status: DeliveryStatus; http_status: number; response: string;
   document_sha256: string; created_at: string; provider_document_id: string;
-  document_revision: InvoiceTarget["document_revision"] | null;
-  archive_requested: boolean; archive_id: string | null; retried: boolean; can_reconcile: boolean;
+  document_revision: InvoiceTarget["document_revision"];
+  archive_id: string | null; retried: boolean; can_reconcile: boolean;
   protocol: Protocol; submission_origin: string; submission_key: string; tracking: DeliveryTracking | null;
   reconciliation: { previous_status: DeliveryStatus; evidence: string; decided_at: string; decided_by: string; contradicted: boolean } | null;
 };

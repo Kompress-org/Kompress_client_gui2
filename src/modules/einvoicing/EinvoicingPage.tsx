@@ -174,10 +174,10 @@ function EinvoicingScope({ profile, target }: { profile: string; target: { chann
         {deliveries.map(delivery => <div key={delivery.id} ref={delivery.id === target.delivery ? showTarget : undefined}
           className={cn("flex flex-wrap gap-3 rounded-md border p-2 text-sm", delivery.id === target.delivery && "ring-2 ring-ring")}>
           <span>{formatLocalDateTime(delivery.created_at)}</span><span>#{delivery.record_id}</span>
-          {delivery.document_revision && <Link className="underline" to={`/documents?${new URLSearchParams({
+          <Link className="underline" to={`/documents?${new URLSearchParams({
             profile: delivery.document_revision.profile_name, document: delivery.document_revision.document_id,
             revision: String(delivery.document_revision.expected_version_number),
-          })}`}>{tr("documents-invoice-xml")} #{delivery.document_revision.document_id}</Link>}
+          })}`}>{tr("documents-invoice-xml")} #{delivery.document_revision.document_id}</Link>
           <span className={delivery.status === DeliveryStatus.Accepted ? "" : "text-destructive-text"}>{tr(statusLabel(delivery.status))} {delivery.http_status || ""}</span>
           {delivery.provider_document_id && <span>{delivery.provider_document_id}</span>}
           <span className="truncate text-muted-foreground max-sm:basis-full">{delivery.response}</span>
