@@ -3,6 +3,8 @@ import { invoke } from "@/shared/api/transport";
 import type { OfficialValidation } from "./local_validation/report";
 import type { Severity } from "./validation";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
+import type { InvoiceRevision, InvoiceSending, SendingState } from "./sending";
+import type { DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import type { Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, Protocol, Provider } from "./postman/model";
 export { Protocol, type Channel, type ChannelTest, type Provider } from "./postman/model";
 export { DeliveryStatus } from "./delivery";
@@ -39,7 +41,11 @@ export type Check = {
   correction: InvoiceCorrection | null;
   official_validation: OfficialValidation | null; issued_official_validation: OfficialValidation | null;
   requires_provider_validation: boolean; provider_findings_omitted: number;
+  /** For a draft: the state it would have once issued. 0 for a standalone record. */
+  sending_state: SendingState | 0;
 };
+/** `next` is null when no more invoices need action. */
+export type NeedingActionPage = { invoices: { sending: InvoiceSending; document: DocumentSnapshot }[]; next: InvoiceRevision | null };
 export type Delivery = {
   id: string; channel: string; record_id: string; status: DeliveryStatus; http_status: number; response: string;
   document_sha256: string; created_at: string; provider_document_id: string;
@@ -89,6 +95,11 @@ export const einvoicingApi = {
       .finally(() => deliveryChanged(target.profile_name, target.channel)),
   einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
     invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
+  invoiceSendings: (profileName: string, documentRevisions: InvoiceRevision[]) =>
+    invoke<{ sendings: InvoiceSending[] }>("einvoicing_list_invoice_sendings", { profileName, documentRevisions }).then(r => r.sendings),
+  /** `pageSize` 0 uses the server's default. */
+  invoicesNeedingAction: (profileName: string, sourceTableName: string | null, after: InvoiceRevision | null, pageSize = 0) =>
+    invoke<NeedingActionPage>("einvoicing_list_invoices_needing_action", { profileName, sourceTableName, after, pageSize }),
   syncDelivery: (profileName: string, deliveryId: string) =>
     invoke<Delivery>("einvoicing_sync_delivery", { profileName, deliveryId }).then(delivery => {
       deliveryChanged(profileName, delivery.channel);

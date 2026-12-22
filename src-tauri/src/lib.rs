@@ -424,6 +424,8 @@ pub fn run() {
             commands::einvoicing::einvoicing_check,
             commands::einvoicing::einvoicing_send,
             commands::einvoicing::einvoicing_list_deliveries,
+            commands::einvoicing::einvoicing_list_invoice_sendings,
+            commands::einvoicing::einvoicing_list_invoices_needing_action,
             commands::einvoicing::postman::einvoicing_sync_delivery,
             commands::einvoicing::postman::einvoicing_get_delivery_evidence,
             commands::einvoicing::einvoicing_archive_delivery,

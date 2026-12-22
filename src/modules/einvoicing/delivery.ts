@@ -10,9 +10,10 @@ export function archivePending(delivery: Pick<Delivery, "status" | "archive_requ
   return delivery.status === DeliveryStatus.Accepted && delivery.archive_requested && !delivery.archive_id;
 }
 
-export function mayReconcile(delivery: Pick<Delivery, "status" | "can_reconcile" | "retried" | "reconciliation">) {
-  return delivery.can_reconcile && !delivery.retried && !delivery.reconciliation &&
-    (delivery.status === DeliveryStatus.Failed || delivery.status === DeliveryStatus.Unconfirmed || delivery.status === DeliveryStatus.Pending);
+/** The provider already accepted this upload. Only its final failure is left to record. */
+export function resolutions(status: DeliveryStatus): DeliveryResolution[] {
+  return status === DeliveryStatus.Accepted ? [DeliveryResolution.NotAccepted]
+    : [DeliveryResolution.Accepted, DeliveryResolution.NotAccepted];
 }
 
 export function statusLabel(status: DeliveryStatus) {

@@ -16,6 +16,7 @@ import { CheckFindings } from "@/modules/einvoicing/CheckFindings";
 import { OfficialReport } from "@/modules/einvoicing/local_validation/OfficialReport";
 import { submissionSummary, withSendLock } from "@/modules/einvoicing/manualSend";
 import { archivePending } from "@/modules/einvoicing/delivery";
+import { newVersionWarning, SendingState } from "@/modules/einvoicing/sending";
 import { submissionMessage } from "@/modules/einvoicing/postman/DeliveryTracking";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { formatTemporal } from "@/shared/temporal/temporal";
@@ -69,6 +70,7 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, re
     if (check.requires_provider_validation) return submissionSummary(check.xml);
     if (selected.protocol === Protocol.HttpPost && selected.endpoint) return submissionSummary(check.xml, selected.endpoint);
   }, [sending, check, selected]);
+  const earlier = !issued && check ? newVersionWarning(check.sending_state) : null;
   const sendLabel = tr(resend ? "einvoicing-resend" : "einvoicing-send");
 
   useEffect(() => {
@@ -213,9 +215,12 @@ export function InvoiceXmlDialog({ profile, document, busy, sending, canSend, re
         {error && <ErrorAlert>{error}</ErrorAlert>}
         {!error && ((!channels && (!issued || sending)) || (channel && !check)) && <p role="status">{tr("gui-loading")}</p>}
         {check && <>
-          {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
+          {check.due_date && !check.already_sent && (!issued || canSend) && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {sending && channels && !summary?.recipient && <ErrorAlert>{tr("documents-xml-missing-recipient")}</ErrorAlert>}
-          {issued && check.already_sent && <FeedbackAlert tone="warning">{tr("documents-xml-duplicate")}</FeedbackAlert>}
+          {issued && check.already_sent && <FeedbackAlert tone="warning">
+            {tr(check.sending_state === SendingState.EarlierSent ? "documents-xml-earlier-sent" : "documents-xml-duplicate")}
+          </FeedbackAlert>}
+          {earlier && <FeedbackAlert tone="warning">{tr(earlier)}</FeedbackAlert>}
           {selected?.disabled ? <FeedbackAlert>{tr("postman-disable-help")}</FeedbackAlert>
             : availability.localOnly && <FeedbackAlert tone="warning">{tr("documents-xml-local-only")}</FeedbackAlert>}
           <CheckFindings check={check} />

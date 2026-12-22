@@ -9,19 +9,18 @@ import { useAuth } from "@/auth/store";
 import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type DocumentAction, type TextPdfLayout } from "@/documents/api";
 import { DocumentStatus } from "@/documents/components/DocumentStatus";
-import { InvoiceDeliveryStatus } from "@/documents/components/InvoiceDeliveryStatus";
+import { InvoiceSendingStatus } from "@/documents/components/InvoiceSendingStatus";
 import { InvoiceXmlDialog } from "@/documents/components/InvoiceXmlDialog";
 import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor";
 import { DocumentState, documentStatus, documentTitle, readDocument, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
 import { invoiceTemplatesFromResponse } from "@/documents/lib/invoiceTemplates";
-import { invoiceChannel, type InvoiceHistory } from "@/documents/lib/invoiceDelivery";
-import { invoiceTarget } from "@/documents/lib/invoiceXml";
+import type { InvoiceSendings } from "@/documents/lib/invoiceSending";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { DocumentSources } from "@/documents/components/DocumentSources";
 import { activeDraft, documentActions, documentHistory, openDocumentView, type DocumentView } from "@/documents/lib/recordDocuments";
 import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
-import { einvoicingApi } from "@/modules/einvoicing/api";
+import { SendingState } from "@/modules/einvoicing/sending";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
@@ -101,11 +100,11 @@ function VersionHistory({ document, onClose, onSelect }: {
   );
 }
 
-export function DocumentDetail({ profile, id, revision, invoices, name, listActions, onBack, onSelect, onOpened, onChanged, onLock }: {
+export function DocumentDetail({ profile, id, revision, sendings, name, listActions, onBack, onSelect, onOpened, onChanged, onLock }: {
   profile: string;
   id: string;
   revision?: DocumentView;
-  invoices: InvoiceHistory;
+  sendings: InvoiceSendings;
   name: (document: DocumentSnapshot) => string;
   listActions: ReactNode;
   onBack: () => void;
@@ -118,7 +117,7 @@ export function DocumentDetail({ profile, id, revision, invoices, name, listActi
   const ws = useWorkspace();
   const auth = useAuth();
   const modules = useEnabledModules(profile);
-  useSyncExternalStore(invoices.subscribe, invoices.version);
+  useSyncExternalStore(sendings.subscribe, sendings.version);
   const [doc, setDoc] = useState<DocumentSnapshot | null>(null);
   const [error, setError] = useState("");
   const [changing, setChanging] = useState(false);
@@ -138,26 +137,18 @@ export function DocumentDetail({ profile, id, revision, invoices, name, listActi
   const canIssueXml = canEdit && actions.issue && modules.includes("einvoicing");
   const canArchive = modules.includes("legal_archive")
     && permitsTable(auth.permissions, profile, "legal_archive", "insert");
-  const delivery = doc && invoices.lookup(doc);
-  const canSend = !!(doc && actions.output && !actions.historical && modules.includes("einvoicing")
+  const sending = doc && sendings.lookup(doc);
+  const decided = sending && typeof sending === "object" ? sending : null;
+  const canSend = !!(doc && decided?.can_send && actions.output && !actions.historical
     && mayEditDocument(doc, auth.permissions, profile));
-  const resend = delivery?.status === "failed" || delivery?.status === "rejected";
+  const resend = decided?.state === SendingState.Failed || decided?.state === SendingState.Rejected;
   const createLabel = tr("documents-finalize");
   const latestTemplate = doc?.history.filter((item) => item.finalized).at(-1)?.template_version;
   const canRevertTemplate = actions.issue && !!latestTemplate && template && latestTemplate !== template.version;
 
   useEffect(() => {
-    if (!doc) return;
-    const channel = invoiceChannel(doc);
-    if (!channel) return;
-    void invoices.load(channel);
-    let cancelled = false;
-    const target = invoiceTarget(profile, doc.document_id, doc.version_number, channel);
-    void einvoicingApi.checkRevision(target).then(check => {
-      if (!cancelled) invoices.setDeadline(doc, check.due_date);
-    }).catch(cause => { if (!cancelled) setError(translateError(cause)); });
-    return () => { cancelled = true; };
-  }, [profile, doc, invoices]);
+    if (doc) void sendings.load([doc]);
+  }, [doc, sendings]);
 
   useEffect(() => {
     onLock(changing);
@@ -308,9 +299,9 @@ export function DocumentDetail({ profile, id, revision, invoices, name, listActi
             {actions.historical && <span className="text-xs text-muted-foreground">{tr("documents-previous-version")}</span>}
           </>}
         </div>
-        {delivery && <InvoiceDeliveryStatus delivery={delivery} expanded />}
+        {sending && <InvoiceSendingStatus sending={sending} expanded />}
         <div className="flex flex-wrap items-center gap-2">
-            {delivery?.canSubmit && canSend && (
+            {canSend && (
               <Button size="sm" disabled={changing} onClick={() => setXmlMode(resend ? "resend" : "send")}>
                 <Send />{tr(resend ? "einvoicing-resend" : "documents-xml-send")}
               </Button>
@@ -362,7 +353,7 @@ export function DocumentDetail({ profile, id, revision, invoices, name, listActi
       {doc && xmlMode && (doc.invoice_xml || (canIssueXml && ready)) && (
         <InvoiceXmlDialog key={doc.version_number} profile={profile} document={doc} busy={changing} setBusy={setChanging}
           sending={xmlMode !== "review"} resend={xmlMode === "resend"}
-          canSend={canSend && !!delivery?.canSubmit && resend === (xmlMode === "resend")}
+          canSend={canSend && resend === (xmlMode === "resend")}
           canArchive={canArchive}
           onClose={() => setXmlMode(undefined)} onChanged={onChanged} />
       )}

@@ -558,7 +558,8 @@ test("all four inbox locales cover local XML advice, provider feedback and revie
   for (const name of ["ReceivedInbox.tsx", "IncomingJournal.tsx", "ReceivedPreview.tsx", "VatRoundingWarning.tsx",
     "CalculationDifferences.tsx", "CorrectionReview.tsx", "correction.ts", "EinvoicingPage.tsx", "CheckFindings.tsx", "receivedInvoice.ts",
     "local_validation/OfficialReport.tsx", "../../documents/components/InvoiceXmlDialog.tsx",
-    "../../documents/components/DocumentDetail.tsx", "../../documents/components/DocumentBrowser.tsx", "../../documents/components/InvoiceDeliveryStatus.tsx"]) {
+    "../../documents/components/DocumentDetail.tsx", "../../documents/components/DocumentBrowser.tsx", "../../documents/components/InvoiceSendingStatus.tsx",
+    "sending.ts"]) {
     const source = readFileSync(new URL(name, import.meta.url), "utf8");
     for (const match of source.matchAll(/"((?:inbox-|einvoicing-official-|einvoicing-correction-)[a-z-]+|einvoicing-provider-(?:check|omitted)|documents-xml-[a-z-]+)"/g)) keys.add(match[1]);
   }

@@ -26,6 +26,7 @@ export function RecordDocumentsPanel({
   onOpenRoute,
 }: RecordDocumentsPanelProps) {
   const [docs, setDocs] = useState<NormalizedRecordDocument[]>([]);
+  const [truncated, setTruncated] = useState(false);
   const [loadingDocs, setLoadingDocs] = useState(false);
   const [docsError, setDocsError] = useState("");
   const docsRequest = useRef(0);
@@ -43,6 +44,7 @@ export function RecordDocumentsPanel({
       if (req !== docsRequest.current) return;
       const list = Array.isArray(res?.documents) ? res.documents : Array.isArray(res) ? res : [];
       setDocs(filterDocumentsForRecord(list, profile, table, recordId));
+      setTruncated(!!res?.has_more);
     } catch (cause) {
       if (req === docsRequest.current) setDocsError(translateError(cause));
     } finally {
@@ -53,6 +55,7 @@ export function RecordDocumentsPanel({
 
   useEffect(() => {
     setDocs([]);
+    setTruncated(false);
     void loadDocuments();
     return () => { docsRequest.current += 1; };
   }, [loadDocuments]);
@@ -87,6 +90,7 @@ export function RecordDocumentsPanel({
         </ErrorAlert>
       )}
 
+      {truncated && <p role="status" className="text-xs text-warning-text">{tr("documents-truncated")}</p>}
       {loadingDocs && docs.length === 0 ? (
         <div className="space-y-2">
           <Skeleton className="h-12 w-full" />

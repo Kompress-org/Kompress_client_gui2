@@ -8,7 +8,7 @@ import { Severity } from "../../modules/einvoicing/validation.ts";
 const target = invoiceTarget("A", "9007199254740993", 7, "Peppol");
 const check = { xml: "<Invoice/>", issues: [], due_date: "", can_send: true, already_sent: false, review_sha256: "ab".repeat(32),
   official_validation: null, issued_official_validation: null, requires_provider_validation: true, provider_findings_omitted: 0,
-  correction: null };
+  correction: null, sending_state: 1 as const };
 const preview = { target, check };
 
 test("provider validation is a sending step only for issued XML", () => {

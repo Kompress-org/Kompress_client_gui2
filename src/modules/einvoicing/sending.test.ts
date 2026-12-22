@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { deliveryPath, newVersionWarning, SendingState, sendingViews, type InvoiceSending } from "./sending.ts";
+
+const sending: InvoiceSending = {
+  document_revision: { profile_name: "A & B", document_id: "9007199254740993", expected_version_number: 2 },
+  state: SendingState.Unconfirmed, can_send: false, due_date: "", delivery_id: "9007199254740995",
+  delivery_channel: "Peppol", environment: 0,
+};
+
+test("every state is shown, and an open one leads to its delivery", () => {
+  for (const state of Object.values(SendingState)) assert.ok(sendingViews[state].label);
+  assert.deepEqual(Object.values(SendingState).filter(state => sendingViews[state].opensDelivery), [
+    SendingState.Sending, SendingState.Unconfirmed, SendingState.NotDelivered, SendingState.EarlierUnconfirmed,
+  ]);
+  assert.deepEqual(Object.values(SendingState).filter(state => sendingViews[state].tone === "success"), [SendingState.Sent]);
+  assert.equal(sendingViews[SendingState.EarlierSent].help, "documents-xml-earlier-sent");
+});
+
+test("a new version is warned about once the invoice went out or may have", () => {
+  for (const state of [SendingState.Sent, SendingState.IssuedWithoutTransfer, SendingState.EarlierSent]) {
+    assert.equal(newVersionWarning(state), "documents-xml-earlier-sent");
+  }
+  for (const state of [SendingState.Sending, SendingState.Unconfirmed, SendingState.EarlierUnconfirmed]) {
+    assert.equal(newVersionWarning(state), "documents-xml-earlier-unconfirmed");
+  }
+  for (const state of [0, SendingState.NotSent, SendingState.Rejected, SendingState.Failed] as const) {
+    assert.equal(newVersionWarning(state), null);
+  }
+});
+
+test("the delivery link keeps exact IDs and needs a readable delivery", () => {
+  const url = new URL(deliveryPath(sending)!, "https://kompress.test");
+  assert.equal(url.pathname, "/einvoicing");
+  assert.deepEqual(Object.fromEntries(url.searchParams),
+    { profile: "A & B", channel: "Peppol", delivery: "9007199254740995" });
+  assert.equal(deliveryPath({ ...sending, delivery_id: null }), null);
+});

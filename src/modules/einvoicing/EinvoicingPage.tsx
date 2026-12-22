@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
@@ -28,6 +28,7 @@ import { ReceivedInbox } from "./ReceivedInbox";
 import { CorrectionReview } from "./CorrectionReview";
 import { standaloneReviewToken } from "./correction";
 import { OfficialReport } from "./local_validation/OfficialReport";
+import { cn } from "@/shared/utils/utils";
 import { hasFindings, permitsXml } from "./validation";
 import { archivePending, statusLabel } from "./delivery";
 import { DeliveryRecovery } from "./DeliveryRecovery";
@@ -38,11 +39,15 @@ import { isPostman } from "./postman/model";
 const selectStyle = "h-9 rounded-md border border-input bg-background px-2 max-sm:w-full max-sm:min-w-0";
 
 export default function EinvoicingPage() {
-  const profile = useWorkspace(s => s.selectedProfile); const auth = useAuth(); const connection = useConnection();
-  return <EinvoicingScope key={JSON.stringify([profile, auth.serverId, auth.userId, auth.role, connection.endpoint])} profile={profile} />;
+  const workspaceProfile = useWorkspace(s => s.selectedProfile); const auth = useAuth(); const connection = useConnection();
+  const [params] = useSearchParams();
+  const profile = params.get("profile") || workspaceProfile;
+  const target = { channel: params.get("channel") ?? "", delivery: params.get("delivery") ?? undefined };
+  return <EinvoicingScope key={JSON.stringify([profile, target, auth.serverId, auth.userId, auth.role, connection.endpoint])}
+    profile={profile} target={target} />;
 }
 
-function EinvoicingScope({ profile }: { profile: string }) {
+function EinvoicingScope({ profile, target }: { profile: string; target: { channel: string; delivery?: string } }) {
   useTranslation();
   const modules = useModuleConfiguration(moduleScope(profile)); const blocked = moduleUnavailable(modules, "einvoicing");
   const permissions = useAuth(state => state.permissions);
@@ -51,11 +56,11 @@ function EinvoicingScope({ profile }: { profile: string }) {
   const [presets, setPresets] = useState<Preset[]>([]); const [formats, setFormats] = useState<Format[]>([]);
   const [mappings, setMappings] = useState<XmlMappingSummary[]>([]); const [channels, setChannels] = useState<Channel[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
-  const [tracked, setTracked] = useState<string>();
-  const [channel, setChannel] = useState(""); const [recordId, setRecordId] = useState("");
+  const [tracked, setTracked] = useState(target.delivery);
+  const [channel, setChannel] = useState(target.channel); const [recordId, setRecordId] = useState("");
   const [check, setCheck] = useState<Check | null>(null); const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const updateTracking = useCallback((next: Delivery) => setDeliveries(items => items.map(item =>
-    item.id === next.id && item.channel === next.channel ? { ...item, tracking: next.tracking } : item)), []);
+    item.id === next.id && item.channel === next.channel ? { ...item, tracking: next.tracking, can_reconcile: next.can_reconcile } : item)), []);
   const [confirmed, setConfirmed] = useState<Check>();
   const [archive, setArchive] = useState(false); const [resend, setResend] = useState(false);
   const [error, setError] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
@@ -80,7 +85,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
     if (!alive.current || (current && !current())) return;
     clearReview();
     setPresets(presets); setFormats(formats); setMappings(mappings); setChannels(channels); setProviders(providers);
-    setTracked(undefined);
+    setTracked(target.delivery);
     setChannel(current => channels.find(item => item.name === (preferredChannel ?? current))?.name ?? channels[0]?.name ?? "");
     return channels.find(item => item.name === preferredChannel);
   }
@@ -93,6 +98,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
       .catch(cause => { if (current) setError(translateError(cause)); });
     return () => { current = false; };
   }, [profile, blocked, channel]);
+  const showTarget = useCallback((row: HTMLDivElement | null) => row?.scrollIntoView({ block: "center" }), []);
   const selected = channels.find(item => item.name === channel);
   const receives = !!selected && isPostman(selected.protocol);
   const canSend = (result: Check) => selected?.disabled === false && result.can_send && permitsXml(result);
@@ -225,7 +231,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
         {selected?.disabled && <FeedbackAlert>{tr("postman-disable-help")}</FeedbackAlert>}
         {!selected?.disabled && (check ? check.requires_provider_validation : receives) && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
         {check && <div className="grid gap-2 max-sm:grid-cols-1">
-          {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
+          {check.due_date && !check.already_sent && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
           <CheckFindings check={check} />
           {check.official_validation
@@ -246,7 +252,8 @@ function EinvoicingScope({ profile }: { profile: string }) {
           <Button size="sm" variant="outline" disabled={busy} onClick={() => run(reloadDeliveries)}>{tr("common-refresh")}</Button>
         </div>
         {deliveries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-deliveries")}</p>}
-        {deliveries.map(delivery => <div key={delivery.id} className="flex flex-wrap gap-3 rounded-md border p-2 text-sm">
+        {deliveries.map(delivery => <div key={delivery.id} ref={delivery.id === target.delivery ? showTarget : undefined}
+          className={cn("flex flex-wrap gap-3 rounded-md border p-2 text-sm", delivery.id === target.delivery && "ring-2 ring-ring")}>
           <span>{formatLocalDateTime(delivery.created_at)}</span><span>#{delivery.record_id}</span>
           {delivery.document_revision && <Link className="underline" to={`/documents?${new URLSearchParams({
             profile: delivery.document_revision.profile_name, document: delivery.document_revision.document_id,
