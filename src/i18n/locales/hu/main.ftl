@@ -4628,6 +4628,7 @@ posting-template-issue-rest = A „Maradék” lehetőséget csak egy sorban has
 posting-template-issue-incomplete = Töltse ki minden sor számláját és minden kulcsos sor kulcsát.
 modules-xml = XML modul
 einvoicing-title = E-számla
+einvoicing-preset-sk = Válasszon egy sablont a profilhoz. Mindkét változat tartalmazza az áfaszámítást, a számlákat, a helyesbítő és jóváíró számlákat és a Peppol XML-t. Kiállítás előtt állítsa be a kézbesítési csatornákat.
 einvoicing-presets = Kész beállítások
 einvoicing-preset-apply = Alkalmaz
 einvoicing-preset-applied = { $name } alkalmazva a profilra.

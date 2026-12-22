@@ -4948,6 +4948,7 @@ posting-template-issue-rest = Použijte možnost „Zbytek“ jen na jednom řá
 posting-template-issue-incomplete = Vyplňte účet každého řádku a sazbu každého řádku se sazbou.
 modules-xml = Modul XML
 einvoicing-title = E-faktura
+einvoicing-preset-sk = Vyberte jeden vzhled pro tento profil. Obě možnosti zahrnují DPH, faktury, opravné faktury, dobropisy a XML Peppol. Před vystavením nastavte doručovací kanály.
 einvoicing-presets = Připravená nastavení
 einvoicing-preset-apply = Použít
 einvoicing-preset-applied = { $name } bylo použito v profilu.

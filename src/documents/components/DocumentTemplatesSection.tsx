@@ -223,7 +223,7 @@ export function DocumentTemplatesSection({ mode: pageMode }: { mode: DocumentTem
       const bytes = Uint8Array.from(rendered.pdf);
       const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
       setTemplatePreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return url; });
-      compilerVersion = String(rendered.compiler_version ?? "").replace(/^typst\s+/i, "").trim();
+      compilerVersion = String(rendered.compiler_version ?? "").trim();
       if (!compilerVersion) throw new Error(tr("invoice-template-compiler-version-missing"));
       setTemplatePreviewCompiler(compilerVersion);
       setTemplateCompilerVersion(compilerVersion);
@@ -356,7 +356,7 @@ export function DocumentTemplatesSection({ mode: pageMode }: { mode: DocumentTem
   useEffect(() => {
     documentsApi.getTypstStatus().then((status) => {
       setTypstStatus(status);
-      if (status.available) setTemplateCompilerVersion((current) => current || status.version.replace(/^typst\s+/i, ""));
+      if (status.available) setTemplateCompilerVersion((current) => current || status.version.trim());
     }).catch(() => setTypstStatus(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile]);

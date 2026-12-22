@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { einvoicingApi } from "@/modules/einvoicing/api";
+import { documentsApi } from "@/documents/api";
+import { presetBlueprint, presetRenderer } from "./presets";
 import { workspaceApi } from "@/workspace/api";
 import { useAuth } from "@/auth/store";
 import { canManage, permitsTable, STRUCT_VALIDATION } from "@/auth/authz";
@@ -115,9 +117,18 @@ function EinvoicingScope({ profile, target }: { profile: string; target: { chann
 
   // A preset is a profile blueprint: tables, XML mapping, format and channel.
   async function applyPreset(preset: Preset) {
-    const plan = await workspaceApi.planProfileBlueprintImport({ target_profile_name: profile, blueprint_json: preset.blueprint_json });
+    const generation = currentGeneration();
+    const blueprint_json = await presetBlueprint(preset, async () => {
+      const status = await documentsApi.getTypstStatus();
+      if (!status.available) throw new Error(tr("invoice-typst-unavailable", { error: status.error }));
+      if (!status.version.trim()) throw new Error(tr("invoice-template-compiler-version-missing"));
+      return status.version.trim();
+    });
+    if (!alive.current || !isCurrentGeneration(generation)) return;
+    const plan = await workspaceApi.planProfileBlueprintImport({ target_profile_name: profile, blueprint_json });
     if (!plan?.can_import) throw new Error(tr("einvoicing-preset-blocked", { actions: JSON.stringify(plan?.actions ?? []) }));
-    await workspaceApi.importProfileBlueprint({ target_profile_name: profile, blueprint_json: preset.blueprint_json, expected_plan_sha256: plan.plan_sha256 });
+    if (!alive.current || !isCurrentGeneration(generation)) return;
+    await workspaceApi.importProfileBlueprint({ target_profile_name: profile, blueprint_json, expected_plan_sha256: plan.plan_sha256 });
     invalidateModuleConfiguration();
     await load(); setMessage(tr("einvoicing-preset-applied", { name: preset.name }));
   }
@@ -213,7 +224,11 @@ function EinvoicingScope({ profile, target }: { profile: string; target: { chann
       <section className="grid gap-2 max-sm:grid-cols-1">
         <h2 className="text-lg font-semibold">{tr("einvoicing-presets")}</h2>
         {presets.map(preset => <div key={preset.name} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
-          <div className="min-w-0 flex-1"><p className="font-medium">{preset.name}</p><p className="text-sm text-muted-foreground">{preset.description}</p></div>
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">{presetRenderer(preset.name) === "typst" ? "eFaktúra · Typst (PDF)"
+              : presetRenderer(preset.name) === "text" ? "eFaktúra · Text (TXT)" : preset.name}</p>
+            <p className="text-sm text-muted-foreground">{presetRenderer(preset.name) ? tr("einvoicing-preset-sk") : preset.description}</p>
+          </div>
           <Button size="sm" disabled={busy} onClick={() => run(() => applyPreset(preset))}>{tr("einvoicing-preset-apply")}</Button>
         </div>)}
       </section>

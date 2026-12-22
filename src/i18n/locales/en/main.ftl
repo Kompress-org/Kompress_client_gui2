@@ -4929,6 +4929,7 @@ posting-template-issue-rest = Use “the rest” on only one line.
 posting-template-issue-incomplete = Fill in the account of every line and the rate of every rate line.
 modules-xml = XML
 einvoicing-title = E-invoicing
+einvoicing-preset-sk = Install one design for this profile. Both include VAT, invoices, corrections, credit notes and Peppol XML. Configure the delivery channels before issuing.
 einvoicing-presets = Ready-made setups
 einvoicing-preset-apply = Apply
 einvoicing-preset-applied = { $name } was applied to the profile.
