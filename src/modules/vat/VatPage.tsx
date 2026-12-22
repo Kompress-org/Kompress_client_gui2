@@ -18,7 +18,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import {
-  candidates, documentRequest, lineFields, linked, problems, selectAmount, selectChild, selectHeader, summaryFields, totals,
+  candidates, documentRequest, lineFields, lineTables, problems, selectAmount, selectChild, selectHeader, summaryFields, totals,
   type DocumentVat, type Draft, type EnableResult, type Field, type Setup, type Table,
 } from "./configuration";
 
@@ -79,10 +79,10 @@ function Affected({ result }: { result: EnableResult }) {
 function Configure({ tables, busy, save }: {
   tables: Table[]; busy: boolean; save: (document: DocumentVat) => void;
 }) {
-  const headers = tables.filter(t => candidates(t, "date", t.name).length && linked(tables, t.name).length);
+  const headers = tables.filter(t => candidates(t, "date", t.name).length && lineTables(tables, t.name).length);
   const [draft, setDraft] = useState<Draft>(() => selectHeader(tables, headers.length === 1 ? headers[0].name : ""));
   const find = (name: string) => tables.find(t => t.name === name);
-  const children = linked(tables, draft.header);
+  const children = lineTables(tables, draft.header);
   const document = documentRequest(draft);
   function column(field: Field) {
     const table = lineFields.includes(field) ? draft.lines : summaryFields.includes(field) ? draft.summary : draft.header;
@@ -117,7 +117,7 @@ function Configure({ tables, busy, save }: {
       <h3 className="border-t pt-3 font-medium">{tr("vat-output")}</h3>
       <div className={grid}>{totals.map(column)}</div>
       <div className={grid}>
-        <Choice label={tr("vat-summary")} options={children.filter(t => t.name !== draft.lines)} value={draft.summary}
+        <Choice label={tr("vat-summary")} options={children.filter(t => t.name !== draft.lines && candidates(t, "summaryOwner", draft.header).length)} value={draft.summary}
           empty={tr("vat-create")} change={name => setDraft(selectChild(draft, "summary", find(name)))} />
         {draft.summary && summaryFields.map(column)}
       </div>

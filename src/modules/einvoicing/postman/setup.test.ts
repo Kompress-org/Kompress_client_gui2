@@ -9,6 +9,15 @@ const sapi: Channel = {
 };
 const native: Channel = { ...sapi, endpoint: ipostarEndpoint, protocol: Protocol.Ipostar, credentials: { api_key: "" } };
 
+test("credit notes share the account and require both a format and a mapping or neither", () => {
+  const routed = { ...sapi, credit_note_format: "CreditNote", credit_note_mapping: "Returns", credentials: {} };
+  assert.deepEqual(connectionReadiness(sapi, routed), { canSave: true, canSaveAndTest: true });
+  assert.ok(storedCredential(sapi, routed, "client_secret"));
+  for (const change of [{ credit_note_mapping: "" }, { credit_note_format: "" }]) {
+    assert.deepEqual(connectionReadiness(sapi, { ...routed, ...change }), { canSave: false, canSaveAndTest: false });
+  }
+});
+
 test("postman setup requires entered or genuinely stored credentials for both connection tests", () => {
   const missing = { ...native, credentials: {} };
   assert.ok(!canTestChannel(missing));

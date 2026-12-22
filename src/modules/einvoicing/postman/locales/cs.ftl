@@ -1,5 +1,5 @@
 postman-title = Digitální pošťák
-postman-help = Pro každý kanál tohoto profilu vyberte jednoho poskytovatele. Samostatná možnost HTTP POST slouží jen k odesílání.
+postman-help = Pro každý účet nastavte jeden kanál. Faktury a dobropisy používají stejné přihlašovací údaje.
 postman-add-http = Přidat HTTP POST
 postman-custom-sapi = Jiný poskytovatel SAPI-SK
 postman-enabled = Zapnutý
@@ -52,3 +52,6 @@ postman-more = Zbývají další změny. Pokračujte opětovným spuštěním p�
 postman-discovery = Ověřili jsme jen účet. Pro ověření přístupu ke schránce uložte a otestujte kanál s Peppol ID.
 postman-use-id = Použít Peppol ID { $id }
 postman-verify = Kompress toto rozhodnutí ověří podle faktury a jejího stavu u poskytovatele. Nejprve zapněte kanál.
+postman-invoices = Faktury
+postman-credits = Dobropisy (volitelné)
+postman-credit-pair = Vyberte obě pole nebo je nechte prázdná.

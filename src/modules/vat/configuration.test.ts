@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { candidates, documentRequest, Kind, problems, Role, selectAmount, selectChild, selectHeader, type Table } from "./configuration.ts";
+import { candidates, documentRequest, Kind, lineTables, problems, Role, selectAmount, selectChild, selectHeader, type Table } from "./configuration.ts";
 
 const col = (name: string, kind: number, target = "", computed = false) => ({ name, kind, target, currency: "", computed });
 const tables: Table[] = [
@@ -41,7 +41,21 @@ test("clears previous selections, prevents duplicate fields and excludes compute
   draft.fields.rate = draft.fields.amount;
   assert.equal(documentRequest(draft), null);
   assert.deepEqual(candidates(tables[1], "base", "einvoices").map(c => c.name), ["VAT rate"]);
-  assert.deepEqual(candidates(tables[1], "owner", "orders"), []);
+  assert.deepEqual(candidates(tables[1], "summaryOwner", "orders"), []);
+});
+
+test("lines can belong to a linked record and the server alone chooses the link", () => {
+  const header = { ...tables[0], columns: [...tables[0].columns, col("Job", Kind.Link, "jobs")] };
+  const items = { name: "items", columns: [col("Order", Kind.Link, "jobs"), col("Line amount", Kind.Number)] };
+  const unrelated = { name: "other", columns: [col("Customer", Kind.Link, "customers")] };
+  const options = [header, items, tables[1], unrelated];
+  assert.deepEqual(lineTables(options, header.name), [items, tables[1]]);
+  assert.deepEqual(candidates(items, "summaryOwner", header.name), []);
+  for (const table of [items, tables[1]]) {
+    const request = documentRequest(selectChild(selectHeader(options, header.name), "lines", table));
+    assert.equal(request?.lines, table.name);
+    assert.ok(!request?.columns.some(c => c.role === 3));
+  }
 });
 
 test("adopts exemption reason text and code independently", () => {
@@ -52,7 +66,7 @@ test("adopts exemption reason text and code independently", () => {
   assert.equal(request?.columns.find(c => c.role === Role.reason), undefined);
 });
 
-test("uses a manually selected money column's currency and excludes a computed owner", () => {
+test("uses a manually selected money column's currency and excludes a computed summary link", () => {
   const lines = { ...tables[1], columns: [
     ...tables[1].columns,
     { ...col("Price", Kind.Money), currency: "JPY" },
@@ -60,7 +74,7 @@ test("uses a manually selected money column's currency and excludes a computed o
   ] };
   const draft = selectAmount(selectHeader(tables, "einvoices"), lines, "Price");
   assert.equal(documentRequest(draft)?.fixed_currency, "JPY");
-  assert.deepEqual(candidates(lines, "owner", "einvoices").map(c => c.name), ["Invoice"]);
+  assert.deepEqual(candidates(lines, "summaryOwner", "einvoices").map(c => c.name), ["Invoice"]);
 });
 
 test("prefers the delivery date and offers the issue date for documents without one", () => {

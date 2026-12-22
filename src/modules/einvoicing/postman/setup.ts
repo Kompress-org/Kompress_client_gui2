@@ -15,6 +15,7 @@ export function canTestChannel(saved: Channel, draft?: Channel, discoveredId?: s
 }
 
 export function connectionReadiness(saved: Channel, draft: Channel, discoveredId?: string) {
+  if (!!draft.credit_note_format !== !!draft.credit_note_mapping) return { canSave: false, canSaveAndTest: false };
   const canSaveAndTest = canTestChannel(saved, draft, discoveredId);
   const canSave = canSaveAndTest || draft.protocol === Protocol.HttpPost
     || (draft.protocol === Protocol.SapiSk && draft.disabled);

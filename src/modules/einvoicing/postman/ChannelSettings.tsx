@@ -96,6 +96,7 @@ export function ChannelSettings({ profile, channels, formats, mappings, provider
             <span>{provider?.name ?? (item.protocol === Protocol.Ipostar ? "iPoštár" : item.protocol === Protocol.SapiSk ? "SAPI-SK" : "HTTP POST")}</span>
           </div>
           <span className="break-words">{[item.format, item.mapping, item.participant_id].filter(Boolean).join(" · ")}</span>
+          {item.credit_note_mapping && <span className="break-words">{tr("postman-credits")} · {item.credit_note_format} · {item.credit_note_mapping}</span>}
           <span className="truncate text-xs text-muted-foreground">{item.endpoint}</span>
         </div>
         {admin && <div className="flex flex-wrap gap-2">
@@ -187,16 +188,26 @@ function ChannelEditor({ saved, channels, formats, mappings, providers, busy, sa
         value={draft.credentials[name] ?? ""} onChange={event =>
           setDraft({ ...draft, credentials: { ...draft.credentials, [name]: event.target.value } })} />
     </label>)}
-    <label className="grid min-w-0 gap-1">{tr("einvoicing-format")}
-      <select className={selectStyle} value={draft.format} onChange={e => setDraft({ ...draft, format: e.target.value })}>
-        <option value="" />{formats.map(format => <option key={format.name} value={format.name}>{format.name}</option>)}
-      </select>
-    </label>
-    <label className="grid min-w-0 gap-1">{tr("einvoicing-mapping")}
-      <select className={selectStyle} value={draft.mapping} onChange={e => setDraft({ ...draft, mapping: e.target.value })}>
-        <option value="" />{mappings.map(mapping => <option key={mapping.name} value={mapping.name}>{mapping.name}</option>)}
-      </select>
-    </label>
+    {(["invoice", "credit"] as const).map(kind => {
+      const credit = kind === "credit";
+      const format = credit ? "credit_note_format" : "format";
+      const mapping = credit ? "credit_note_mapping" : "mapping";
+      return <fieldset key={kind} className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2">
+        <legend className="mb-1 font-medium">{tr(credit ? "postman-credits" : "postman-invoices")}</legend>
+        <label className="grid min-w-0 gap-1">{tr("einvoicing-format")}
+          <select className={selectStyle} value={draft[format]} onChange={e => setDraft({ ...draft, [format]: e.target.value })}>
+            <option value="" />{formats.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}
+          </select>
+        </label>
+        <label className="grid min-w-0 gap-1">{tr("einvoicing-mapping")}
+          <select className={selectStyle} value={draft[mapping]} onChange={e => setDraft({ ...draft, [mapping]: e.target.value })}>
+            <option value="" />{mappings.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}
+          </select>
+        </label>
+        {credit && !!draft[format] !== !!draft[mapping] &&
+          <p className="text-destructive-text sm:col-span-2">{tr("postman-credit-pair")}</p>}
+      </fieldset>;
+    })}
     {!native && <label className="grid gap-1 sm:col-span-2">{tr("einvoicing-headers")}
       <Textarea rows={3} value={headers} onChange={e => setHeaders(e.target.value)} />
     </label>}

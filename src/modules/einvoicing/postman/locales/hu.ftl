@@ -1,5 +1,5 @@
 postman-title = Digitális postás
-postman-help = A profil minden csatornájához egy szolgáltatót válasszon. A külön elérhető HTTP POST csak küldésre használható.
+postman-help = Fiókonként egy csatornát állítson be. A számlák és a jóváíró számlák ugyanazokat a belépési adatokat használják.
 postman-add-http = HTTP POST hozzáadása
 postman-custom-sapi = Más SAPI-SK szolgáltató
 postman-enabled = Engedélyezve
@@ -52,3 +52,6 @@ postman-more = További változások várnak. A folytatáshoz indítsa el újra 
 postman-discovery = Csak a fiókot ellenőriztük. A beérkezett üzenetekhez való hozzáférés ellenőrzéséhez mentse és tesztelje a csatornát a Peppol-azonosítóval.
 postman-use-id = Peppol-azonosító használata ({ $id })
 postman-verify = A Kompress ezt a döntést a szolgáltatónál lévő számla és annak állapota alapján ellenőrzi. Előbb engedélyezze a csatornát.
+postman-invoices = Számlák
+postman-credits = Jóváíró számlák (választható)
+postman-credit-pair = Töltse ki mindkét mezőt, vagy hagyja üresen mindkettőt.

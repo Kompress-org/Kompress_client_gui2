@@ -17,6 +17,7 @@ export type ProviderApproval = typeof ProviderApproval[keyof typeof ProviderAppr
 
 export type Channel = {
   profile_name: string; name: string; format: string; mapping: string; endpoint: string; headers: Record<string, string>;
+  credit_note_format: string; credit_note_mapping: string;
   protocol: Protocol; credentials: Record<string, string>; participant_id: string; disabled: boolean;
 };
 export type Provider = {
@@ -84,7 +85,7 @@ export function emptyChannel(profile_name: string, protocol: typeof Protocol.Htt
   formats: { name: string }[] = [], mappings: { name: string }[] = []): Channel {
   const format = formats.find(item => item.name === "Peppol BIS Billing 3.0 (SK eFaktúra)")?.name ?? "";
   const mapping = mappings.find(item => item.name === "Peppol invoice")?.name ?? "";
-  return { profile_name, protocol, name: "", format, mapping, endpoint: "", headers: {}, credentials: {},
+  return { profile_name, protocol, name: "", format, mapping, credit_note_format: "", credit_note_mapping: "", endpoint: "", headers: {}, credentials: {},
     participant_id: "", disabled: isPostman(protocol) };
 }
 
