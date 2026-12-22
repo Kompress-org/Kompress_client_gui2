@@ -140,18 +140,18 @@ export async function confirmChangePreviews(
   const { overlap, blocked } = changeReviewStatus(previews);
   const ownership = previews.some(move => move.owner !== null);
   const conversions = previews.some(move => move.conversions.length || move.reviewRates);
-  const dates = previews.flatMap(move => {
+  const dates = inputs.length === 1 ? previews.flatMap(move => {
     const input = inputs.find(item => item.id === move.id);
     return input?.revertDate ? changedRateDates(table, input, move).map(column => ({ input, column })) : [];
-  });
+  }) : [];
   const choice = await requestInteractionDialog({
     title: tr(ownership ? "owner-move-title" : conversions ? "fx-review-title" : "record-review-title"),
     description: tr(overlap ? "owner-move-overlap" : ownership ? "owner-move-help" : conversions ? "fx-review-help" : "record-review-help"),
     children: <RecordChangeReview table={table} moves={previews} />,
     buttons: [
       { id: "back", label: tr("common-back"), variant: "outline" },
-      ...dates.map(({ input, column }, index) => ({
-        id: String(index), label: tr("record-review-revert-date", { column: previews.length > 1 ? `#${input.id} · ${column}` : column }),
+      ...dates.map(({ column }, index) => ({
+        id: String(index), label: tr("record-review-revert-date", { column }),
         variant: "secondary" as const,
       })),
       { id: "confirm", label: tr(ownership ? "owner-move-confirm" : "record-grid-save-changes"), disabled: blocked },
