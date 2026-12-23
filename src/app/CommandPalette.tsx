@@ -3,12 +3,16 @@ import { registerActions, useKeymapModes } from "@/shared/keybindings/keybinding
 import { translate as tr } from "@/i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { defaultFilter } from "cmdk";
 import { useAuth } from "@/auth/store";
 import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
 import { recentRecordsForProfile } from "@/records/lib/recentRecords";
 import { tableProfile } from "@/tables/lib/tableTarget";
+import { useFinderTables } from "@/tables/finder/useTableFinder";
+import { TableLabel } from "@/tables/finder/TableLabel";
+import { matchTable, type FinderEntry } from "@/tables/finder/tableGroups";
 import { useQrEnabledTables } from "@/qr_scan/lib/useQrTables";
 import { workspaceTableName } from "@/workspace/workspaceCache";
 import {
@@ -68,6 +72,8 @@ import { useAiHelper } from "@/ai_helper/store";
 import { CursorZoomCommandGroup } from "@/cursor_zoom";
 
 type Entry = { label: string; to: string; icon: any; needPerm?: (p: { object: string; action: string }[]) => boolean };
+
+const tableValue = (entry: FinderEntry) => `table ${entry.name} ${entry.profile}`;
 
 type CommandPaletteProps = {
   shortcutDisabled?: boolean;
@@ -173,7 +179,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const profileTables = useMemo(() => {
     if (!catalogTables || !selectedProfile) return [];
     const seen = new Set<string>();
-    const list: Array<{ name: string; profile: string }> = [];
+    const list: FinderEntry[] = [];
     for (const table of catalogTables) {
       if (parseManagedTableKind(table.table_kind ?? table.tableKind) === ManagedTableKind.SystemLocked) continue;
       const name = workspaceTableName(table);
@@ -181,10 +187,19 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
       const resolution = tableProfile(table, selectedProfile);
       if (resolution.conflict || resolution.malformed) continue;
       seen.add(name);
-      list.push({ name, profile: resolution.profile });
+      list.push({ name, profile: resolution.profile, table });
     }
     return list.sort((a, b) => a.name.localeCompare(b.name));
   }, [catalogTables, selectedProfile]);
+  const finderTables = useFinderTables(profileTables, open);
+  const tableByValue = useMemo(() => new Map(finderTables.map((table) => [tableValue(table.entry), table])), [finderTables]);
+
+  function filterCommands(value: string, search: string, keywords?: string[]): number {
+    const score = defaultFilter(value, search, keywords);
+    const table = tableByValue.get(value);
+    const match = table && matchTable(table, search);
+    return match ? Math.max(score, [0.9, 0.5, 0.1][match.rank]) : score;
+  }
 
   const qrEnabledTables = useQrEnabledTables(selectedProfile);
 
@@ -291,7 +306,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
         </Button>
       </div>
       <CommandDialog open={open} onOpenChange={setOpen} showCloseButton={false}
-        commandProps={{ value: commandLine.selection, onValueChange: commandLine.setSelection }}>
+        commandProps={{ value: commandLine.selection, onValueChange: commandLine.setSelection, filter: filterCommands }}>
         <CommandInput placeholder={tr("omnibar-placeholder")} value={commandLine.input} onValueChange={commandLine.changeInput} />
         {commandLine.message && <div className="px-3 py-2 text-sm text-muted-foreground" role="status">{commandLine.message}</div>}
         <CommandList>
@@ -336,17 +351,18 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
           {profileTables.length > 0 && (
             <>
               <CommandGroup heading={tr("omnibar-tables")}>
-                {profileTables.map((entry) => (
-                  <CommandItem
+                {finderTables.map((table) => {
+                  const { entry, group } = table;
+                  return <CommandItem
                     key={`table:${entry.profile}:${entry.name}`}
-                    value={`table ${entry.name} ${entry.profile}`}
+                    value={tableValue(entry)}
                     onSelect={() => void openTable(entry.profile, entry.name)}
                   >
                     <Table2 />
-                    <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-                    <span className="text-xs text-muted-foreground">{entry.profile}</span>
-                  </CommandItem>
-                ))}
+                    <span className="min-w-0 flex-1 truncate"><TableLabel name={entry.name} column={matchTable(table, commandLine.input)?.column} /></span>
+                    <span className="text-xs text-muted-foreground">{group.kind === "other" ? entry.profile : group.label}</span>
+                  </CommandItem>;
+                })}
               </CommandGroup>
               <CommandSeparator />
             </>
