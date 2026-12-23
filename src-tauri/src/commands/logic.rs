@@ -149,12 +149,15 @@ pub async fn get_table_scripts(
         .get_table_scripts(profile_name, table_name)
         .await
         .map_err(crate::commands::command_error)?;
-    for script in &resp.scripts {
+    let mut json = serde_json::to_value(&resp).map_err(crate::commands::command_error)?;
+    for (index, script) in resp.scripts.iter().enumerate() {
+        // JavaScript numbers cannot represent every record id.
+        json["scripts"][index]["applies_after_id"] = script.applies_after_id.to_string().into();
         for dependency in &script.dependencies {
             validate_script_dependency(dependency)?;
         }
     }
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    Ok(json)
 }
 
 #[tauri::command]

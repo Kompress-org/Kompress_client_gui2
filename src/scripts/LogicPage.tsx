@@ -472,6 +472,9 @@ export default function LogicPage() {
               {columnsError && (
                 <p className="text-xs text-warning-text" role="status">{columnsError}</p>
               )}
+              {tableLoaded && !scriptsBusy && !scriptsError && targetColumn && !existingTarget && !editingScriptId && (
+                <p className={uiText.hint}>{tr("formula-new-records")}</p>
+              )}
               {existingTarget && !editingScriptId && (
                 <p className={uiText.hint}>
                   {tr("gui-saving-will-replace-the-existing-script-for")}

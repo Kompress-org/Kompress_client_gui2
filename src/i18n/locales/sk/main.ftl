@@ -667,6 +667,7 @@ gui-editing = upravuje sa
 gui-no-stored-dependencies = Žiadne uložené závislosti.
 gui-target-column = Cieľový stĺpec *
 gui-loading-table-columns-and-types = Načítavajú sa stĺpce a typy tabuľky…
+formula-new-records = Vzorec platí iba pre záznamy vytvorené po jeho uložení.
 gui-saving-will-replace-the-existing-script-for = Uložením sa nahradí existujúci skript pre
 gui-optional-purpose-or-maintenance-note = Voliteľný účel alebo poznámka k údržbe
 gui-text-template-preview-and-export-with-current-linked-an = Náhľad a export textovej šablóny s aktuálnym, prepojeným a súvisiacim kontextom. Rovnaký kontext Typst ako v TUI — aktuálny riadok, prepojené riadky a súvisiace agregácie.

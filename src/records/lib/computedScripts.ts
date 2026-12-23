@@ -26,6 +26,19 @@ export function hasManualValue(entry: ValueOverrideEntry | undefined): boolean {
   return entry?.intent === "manual" || (entry?.intent === "omitted" && entry.baseline === "manual");
 }
 
+export function scriptApplies(target: { appliesAfterId?: string }, rowId: string): boolean {
+  return !rowId || !target.appliesAfterId || BigInt(rowId) > BigInt(target.appliesAfterId);
+}
+
+/** The field as this record shows it. A formula added after the record leaves its column read only. */
+export function fieldForRecord(field: FieldDefinition, rowId: string): FieldDefinition {
+  if (scriptApplies(field, rowId)) return field;
+  return {
+    ...field, displayName: field.originalDisplayName, isComputed: true, overridableScript: false,
+    columnInfo: field.columnInfo && { ...field.columnInfo, origin: "read_only", editability: "read_only", filter_category: "system", script: null },
+  };
+}
+
 export function acceptsScriptOverride(field: FieldDefinition): boolean {
   return !!field.overridableScript || field.columnInfo?.origin === "script_overridable";
 }
@@ -52,7 +65,7 @@ export function valueOverridesFromResponse(response: { value_overrides?: ValueOv
   return entries;
 }
 
-type OverrideFields = Pick<FormStateShape, "fields" | "values" | "valueOverrides">;
+type OverrideFields = Pick<FormStateShape, "id" | "duplicateSource" | "fields" | "values" | "valueOverrides">;
 export type ModeChange = { column: string; before: RecordValueMode; after: RecordValueMode };
 
 export function overrideModeChanged(entry: ValueOverrideEntry | undefined): boolean {
@@ -73,13 +86,13 @@ export function pendingValueModes(fields: readonly FieldDefinition[], overrides:
 
 export function effectiveLinkValues(form: OverrideFields): Record<string, string> {
   return Object.fromEntries(form.fields.flatMap((field, index) =>
-    field.isLink && acceptsOverride(field) ? [[field.dataKey, form.values[index]]] : []));
+    field.isLink && acceptsOverride(field) && scriptApplies(field, form.id) ? [[field.dataKey, form.values[index]]] : []));
 }
 
 /** The fields the user changed. An amount and the currency of its row are always sent together.
  * A duplicate sends every field, so that a cleared one is not filled from its source again. */
 export function recordSaveInputs(
-  form: OverrideFields & Pick<FormStateShape, "id" | "duplicateSource">, baseline: readonly string[], locked: (index: number) => boolean,
+  form: OverrideFields, baseline: readonly string[], locked: (index: number) => boolean,
 ): Record<string, string> {
   const editable = (field: FieldDefinition, index: number) => !field.isComputed && !field.childReference
     && !field.dataKey.startsWith("__") && !locked(index) && field.columnInfo?.origin !== "script_strict" && !acceptsOverride(field);
@@ -94,12 +107,16 @@ export function recordSaveInputs(
 
 /** Omission keeps the stored mode. The server may recalculate automatic values when inputs change. */
 export function overrideWriteData(
-  data: Record<string, unknown>, form: OverrideFields & Pick<FormStateShape, "id" | "duplicateSource">,
+  data: Record<string, unknown>, form: OverrideFields,
 ): Record<string, unknown> {
   const writes = { ...data };
   form.fields.forEach((field, index) => {
-    if (!acceptsOverride(field)) return;
     const column = field.dataKey;
+    if (!scriptApplies(field, form.id)) {
+      delete writes[column];
+      return;
+    }
+    if (!acceptsOverride(field)) return;
     const intent = form.valueOverrides?.[column]?.intent ?? (form.id || form.duplicateSource ? "omitted" : "automatic");
     switch (intent) {
       case "omitted":
@@ -119,7 +136,7 @@ export function overrideWriteData(
 
 export function markManualValue(form: OverrideFields, index: number): void {
   const field = form.fields[index];
-  if (!acceptsOverride(field)) return;
+  if (!acceptsOverride(field) || !scriptApplies(field, form.id)) return;
   const previous = form.valueOverrides?.[field.dataKey];
   form.valueOverrides = { ...form.valueOverrides, [field.dataKey]: {
     ...previous, baseline: previous?.baseline ?? "automatic", intent: "manual",
@@ -131,7 +148,7 @@ export function markManualValue(form: OverrideFields, index: number): void {
 /** Only deliberate new-row assignments select a mode. Hydration and defaults leave it alone. */
 export function applyMappedIntent(form: OverrideFields, index: number): void {
   const field = form.fields[index];
-  if (!acceptsOverride(field)) return;
+  if (!acceptsOverride(field) || !scriptApplies(field, form.id)) return;
   if (form.values[index]?.trim()) {
     markManualValue(form, index);
     return;
@@ -140,6 +157,7 @@ export function applyMappedIntent(form: OverrideFields, index: number): void {
 }
 
 export function resetValueOverride(form: OverrideFields, index: number): void {
+  if (!scriptApplies(form.fields[index], form.id)) return;
   const column = form.fields[index].dataKey;
   const entry = form.valueOverrides?.[column];
   if (!entry || !hasManualValue(entry)) return;
@@ -163,6 +181,10 @@ export function applyCopiedValue(form: OverrideFields, index: number, copied: st
 export function initializeValueOverrides(form: OverrideFields, scripts: readonly FormTableScript[], response: Parameters<typeof valueOverridesFromResponse>[0]): void {
   const entries = valueOverridesFromResponse(response);
   for (const script of scripts) {
+    if (!scriptApplies(script, form.id)) {
+      delete entries[script.targetColumn];
+      continue;
+    }
     if (script.enforcement !== ScriptEnforcement.Overridable || Object.hasOwn(entries, script.targetColumn)) continue;
     if (form.fields.some((field) => field.dataKey === script.targetColumn)) {
       entries[script.targetColumn] = { intent: "omitted", baseline: "automatic" };
@@ -192,7 +214,7 @@ export type ScriptPreviewInput = {
 };
 
 export function scriptPreviewInput(form: ScriptForm, scripts: readonly FormTableScript[], scope: string): ScriptPreviewInput | null {
-  const active = scripts.filter((script) => script.clientEvaluable);
+  const active = scripts.filter((script) => script.clientEvaluable && scriptApplies(script, form.id));
   if (active.length === 0) return null;
   const targets = active.map((script) => script.targetColumn);
   const targetSet = new Set(targets);
@@ -317,7 +339,7 @@ export function keepCleanAfterPreview(
   }
 }
 
-export function applyScriptUpdates(form: OverrideFields & Pick<FormStateShape, "id" | "duplicateSource">, updates: Record<string, string>): void {
+export function applyScriptUpdates(form: OverrideFields, updates: Record<string, string>): void {
   form.valueOverrides = { ...form.valueOverrides };
   form.fields.forEach((field, index) => {
     const key = field.dataKey;

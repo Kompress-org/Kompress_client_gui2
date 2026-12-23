@@ -7,7 +7,7 @@ import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/compone
 import { restricted } from "@/records/lib/lifecycle";
 import { RowTimeline } from "@/records/history/RowTimeline";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
-import { acceptsOverride, acceptsScriptOverride, effectiveLinkValues, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData, recordSaveInputs } from "@/records/lib/computedScripts";
+import { fieldForRecord, scriptApplies, acceptsOverride, acceptsScriptOverride, effectiveLinkValues, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData, recordSaveInputs } from "@/records/lib/computedScripts";
 import { ModeChanges } from "@/records/components/LedgerChanges";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/shared/keybindings/keybindings";
@@ -1041,7 +1041,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         latestData.row_revision ?? latestData.rowRevision ?? row?.row_revision ?? row?.rowRevision ?? latest?.row_revision ?? latest?.rowRevision,
       );
       const serverValues = valuesFromRow(current.fields, latestData);
-      const server = { fields: current.fields, values: serverValues, valueOverrides: {} };
+      const server = { id: current.id, fields: current.fields, values: serverValues, valueOverrides: {} };
       initializeValueOverrides(server, tableScriptsRef.current, latest);
       const review = reviewStaleSave({
         fields: current.fields,
@@ -1281,10 +1281,11 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   }), [fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingDateColumn,
     pricingTables, currencyCodes, language, dateOrder, rustCheckRevision]);
 
+  const recordFields = useMemo(() => form?.fields.map((field) => fieldForRecord(field, form.id)) ?? [], [form?.fields, form?.id]);
   const fieldViews: FieldView[] = useMemo(() => {
     if (!form) return [];
-    const computedSet = new Set(tableScripts.filter(isStrictScript).map((s) => s.targetColumn));
-    return form.fields.map((def, idx) => {
+    const computedSet = new Set(tableScripts.filter(s => isStrictScript(s) && scriptApplies(s, form.id)).map((s) => s.targetColumn));
+    return recordFields.map((def, idx) => {
       const value = def.fixedCurrency ?? form.values[idx] ?? "";
       // Overrides, baselines and locks can change even when this field's text stays the same.
       const modified = !def.fixedCurrency && (!!form.companyQueries?.[def.dataKey]
@@ -1297,7 +1298,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         isComputedScript: computedSet.has(def.dataKey),
       });
     });
-  }, [form, tableScripts, presentField]);
+  }, [form, recordFields, tableScripts, presentField]);
 
   // A row's currency follows the source its link field points at.
   const currencySourceKey = form ? currencySources.map((source) => form.values[form.fields.findIndex((field) => field.dataKey === source.link)] ?? "").join("\u0000") : "";
@@ -1864,7 +1865,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     next.resolvedLinks = { ...next.resolvedLinks };
     for (const { index, value, pin } of changes) {
       const field = next.fields[index];
-      if (!field || isSuspendedLookupLink(form, index)
+      if (!field || !scriptApplies(field, form.id) || isSuspendedLookupLink(form, index)
         || conversionInputLocked(next.fields, field, (key) => next.values[next.fields.findIndex((candidate) => candidate.dataKey === key)] ?? "")) continue;
       const dataKey = field.dataKey;
       if (pendingPricingLinks[dataKey] && pendingPricingLinks[dataKey].id !== value) {
@@ -1906,7 +1907,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     if (linkColumn && pendingPricingLinks[linkColumn]) {
       setPricingLinks((before) => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== linkColumn)) }));
     }
-    if (!editing || !form || mutationGuard || isSuspendedLookupLink(form, fieldIndex)) return;
+    if (!editing || !form || mutationGuard || !scriptApplies(form.fields[fieldIndex], form.id) || isSuspendedLookupLink(form, fieldIndex)) return;
     if (conversionInputLocked(form.fields, form.fields[fieldIndex], (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "")) return;
     const next: FormStateShape = {
       ...form,
@@ -3490,7 +3491,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       panelOpen={panelOpen}
       filterDirty={filterDirty}
       recordFilter={viewingSavedVersion ? null : recordFilter}
-      form={form}
+      form={{ ...form, fields: recordFields }}
       fieldViews={fieldViews}
       activeField={activeField}
       fieldValuesByKey={fieldValuesByKey}
