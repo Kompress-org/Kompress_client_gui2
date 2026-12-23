@@ -352,14 +352,14 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
             <>
               <CommandGroup heading={tr("omnibar-tables")}>
                 {finderTables.map((table) => {
-                  const { entry, label, group } = table;
+                  const { entry, group } = table;
                   return <CommandItem
                     key={`table:${entry.profile}:${entry.name}`}
                     value={tableValue(entry)}
                     onSelect={() => void openTable(entry.profile, entry.name)}
                   >
                     <Table2 />
-                    <span className="min-w-0 flex-1 truncate"><TableLabel name={entry.name} label={label} column={matchTable(table, commandLine.input)?.column} /></span>
+                    <span className="min-w-0 flex-1 truncate"><TableLabel name={entry.name} column={matchTable(table, commandLine.input)?.column} /></span>
                     <span className="text-xs text-muted-foreground">{group.kind === "other" ? entry.profile : group.label}</span>
                   </CommandItem>;
                 })}

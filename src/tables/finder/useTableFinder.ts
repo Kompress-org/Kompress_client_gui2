@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { hasTranslation, useTranslation } from "@/i18n";
+import { useTranslation } from "@/i18n";
 import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import {
@@ -19,7 +19,7 @@ function readOpenGroups(storageKey: string): OpenGroups {
 
 /** The tables with everything a search looks at. Their columns are loaded once `searching` needs them. */
 export function useFinderTables<E extends FinderEntry>(entries: E[], searching: boolean): FinderTable<E>[] {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const session = useWorkspaceSession();
   const profile = useWorkspace((state) => state.selectedProfile);
   const resource = useMemo(() => profile ? session?.profileDetails(profile) : undefined, [session, profile]);
@@ -29,13 +29,9 @@ export function useFinderTables<E extends FinderEntry>(entries: E[], searching: 
   }, [resource, searching]);
   const columns = useMemo(() => new Map((details?.tables ?? []).map((table) => (
     [String(table.id), (table.columns ?? []).map((column) => column.name)] as const))), [details]);
-  return useMemo(() => entries.map((entry) => {
-    const group = tableGroup(entry.table, t);
-    // Only a module's own tables have a readable name, a user's table may be called the same.
-    const message = `system-table-${entry.name.replaceAll("_", "-")}`;
-    return { entry, group, label: group.kind === "module" && hasTranslation(message) ? t(message) : entry.name,
-      columns: columns.get(String(entry.table.id)) ?? [] };
-  }), [entries, columns, t]);
+  return useMemo(() => entries.map((entry) => (
+    { entry, group: tableGroup(entry.table, t, language), columns: columns.get(String(entry.table.id)) ?? [] }
+  )), [entries, columns, t, language]);
 }
 
 /** The grouped table list of one place in the app, which remembers the groups opened there. */
@@ -69,5 +65,5 @@ export function useTableFinder<E extends FinderEntry>(
     try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch {}
   }
 
-  return { tables, rows, found, searching, toggle };
+  return { rows, found, searching, toggle };
 }

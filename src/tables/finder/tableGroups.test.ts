@@ -2,19 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { matchTable, tableGroup, tableRows, type FinderEntry, type FinderTable, type TableGroup } from "./tableGroups.ts";
 
-const messages: Record<string, string> = {
-  "einvoicing-title": "eFaktúra", "accounting-carry": "Carry forward", "table-group-other": "Other",
-};
-const translate = (key: string) => messages[key] ?? key;
+const translate = (key: string) => key === "table-group-other" ? "Other" : key;
 
 function table(
   name: string, group: FinderEntry["table"]["group"] = null, links: string[] = [], columns: string[] = [],
 ): FinderTable<FinderEntry> {
   const source = { name, group, depends_on: links.map((table_name) => ({ table_name, column_name: "link" })) };
-  return { entry: { name, profile: "firma", table: source }, label: name, group: tableGroup(source, translate), columns };
+  return { entry: { name, profile: "firma", table: source }, group: tableGroup(source, translate, "sk"), columns };
 }
 
-const einvoicing = { ModuleId: "einvoicing" };
+const einvoicing = { Module: { id: "einvoicing", title: "E-invoicing", translations: { sk: "eFaktúra", cs: "E-faktura" } } };
 const invoice = { TemplateRootTable: "Faktura" };
 const tables = [
   table("tovar"),
@@ -57,13 +54,6 @@ test("searching for a group lists its tables after the tables with that name", (
   assert.deepEqual(outline(tableRows(tables, "faktura dph", closed)), ["- Faktura (1)", "Faktura_dph"]);
 });
 
-test("a table is found by its readable name and by its real name", () => {
-  const received = { ...table("inbox_invoices", einvoicing), label: "Prijaté faktúry" };
-  assert.deepEqual(matchTable(received, "prijate"), { rank: 0, column: undefined });
-  assert.deepEqual(matchTable(received, "inbox"), { rank: 0, column: undefined });
-  assert.equal(matchTable(received, "vydane"), null);
-});
-
 test("a table is found by a column, after the tables found by name", () => {
   const partners = table("partneri", null, [], ["Názov", "IČO"]);
   assert.deepEqual(matchTable(partners, "ico"), { rank: 2, column: "IČO" });
@@ -89,8 +79,8 @@ test("pinned tables keep their order on top and stay in their own group", () => 
   assert.equal(new Set(rows.map((row) => row.key)).size, rows.length);
 });
 
-test("modules sharing a name share a group and an unknown module keeps its own", () => {
-  const key = (module: string) => tableGroup({ group: { ModuleId: module } }, translate).key;
-  assert.equal(key("carry_basic"), key("carry_accounts"));
-  assert.deepEqual(tableGroup({ group: { ModuleId: "custom" } }, translate), { kind: "module", key: "module:custom", label: "custom" });
+test("a module's group has the title the server sent for the language", () => {
+  const label = (language: string) => tableGroup({ group: einvoicing }, translate, language).label;
+  assert.equal(label("cs"), "E-faktura");
+  assert.equal(label("en"), "E-invoicing");
 });

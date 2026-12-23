@@ -274,13 +274,12 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
     reconcile(new Set(entries.map((entry) => entry.name)));
   }, [catalogTables, entries, profile, reconcile]);
 
-  const { tables, rows, searching, toggle: toggleGroup } = useTableFinder("sidebar", entries, filter);
-  const tableByName = useMemo(() => new Map(tables.map((table) => [table.entry.name, table])), [tables]);
+  const entryByName = useMemo(() => new Map(entries.map((entry) => [entry.name, entry])), [entries]);
   const pinnedEntries = useMemo(
-    () => pinned.map((name) => tableByName.get(name) ?? { entry: { name, profile }, label: name })
-      .filter(({ entry }) => entry.name && entry.profile),
-    [tableByName, pinned, profile],
+    () => pinned.map((name) => entryByName.get(name) ?? { name, profile }).filter((entry) => entry.name && entry.profile),
+    [entryByName, pinned, profile],
   );
+  const { rows, searching, toggle: toggleGroup } = useTableFinder("sidebar", entries, filter);
 
   const onRecordPage = location.pathname === "/record";
   const onTablesPage = location.pathname === "/tables";
@@ -324,8 +323,6 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
     );
   }
 
-  const rowTitle = (name: string, label: string) => label === name ? name : `${label} (${name})`;
-
   return (
     <>
       {pinnedEntries.length > 0 && (
@@ -336,28 +333,28 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
           </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
-              {pinnedEntries.map(({ entry, label }) => {
+              {pinnedEntries.map((entry) => {
                 const isActive = onRecordPage && ws.selectedTable === entry.name && ws.selectedProfileForTable === entry.profile;
                 return (
                   <SidebarMenuItem key={`pinned:${entry.profile}:${entry.name}`} className="group/table-row flex items-center gap-0.5">
                     <SidebarMenuButton
                       isActive={isActive}
-                      tooltip={label}
-                      title={rowTitle(entry.name, label)}
+                      tooltip={entry.name}
+                      title={entry.name}
                       className="min-w-0 flex-1"
                       onMouseEnter={() => warmTable(entry)}
                       onClick={() => void openTable(entry, false)}
                     >
                       <Table2 />
-                      <span className="truncate"><TableLabel name={entry.name} label={label} /></span>
+                      <span className="truncate">{entry.name}</span>
                     </SidebarMenuButton>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-xs"
                       className={`shrink-0 text-sidebar-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground ${ROW_ACTION}`}
-                      aria-label={t("nav-new-record-in-table", { table: label })}
-                      title={t("nav-new-record-in-table", { table: label })}
+                      aria-label={t("nav-new-record-in-table", { table: entry.name })}
+                      title={t("nav-new-record-in-table", { table: entry.name })}
                       onClick={() => void openTable(entry, true)}
                     >
                       <Plus className="size-3.5" />
@@ -417,29 +414,29 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
                       </SidebarMenuItem>
                     );
                   }
-                  const { entry, label } = row.table;
+                  const { entry } = row.table;
                   const isActive = onRecordPage && ws.selectedTable === entry.name && ws.selectedProfileForTable === entry.profile;
                   const pinnedNow = isPinned(entry.name);
                   return (
                     <SidebarMenuItem key={row.key} className={`group/table-row flex items-center gap-0.5 ${row.grouped ? "pl-6 group-data-[collapsible=icon]:pl-0" : ""}`}>
                       <SidebarMenuButton
                         isActive={isActive}
-                        tooltip={label}
-                        title={rowTitle(entry.name, label)}
+                        tooltip={entry.name}
+                        title={entry.name}
                         className={`min-w-0 flex-1 ${row.match.column ? "h-auto min-h-8" : ""}`}
                         onMouseEnter={() => warmTable(entry)}
                         onClick={() => void openTable(entry, false)}
                       >
                         <Table2 className={row.grouped ? "hidden group-data-[collapsible=icon]:block" : ""} />
-                        <span className={row.match.column ? "break-words whitespace-normal!" : "truncate"}><TableLabel name={entry.name} label={label} column={row.match.column} /></span>
+                        <span className={row.match.column ? "break-words whitespace-normal!" : "truncate"}><TableLabel name={entry.name} column={row.match.column} /></span>
                       </SidebarMenuButton>
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon-xs"
                         className={`shrink-0 text-sidebar-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground ${pinnedNow ? "text-warning-text" : ROW_ACTION}`}
-                        aria-label={t(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: label })}
-                        title={t(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: label })}
+                        aria-label={t(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: entry.name })}
+                        title={t(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: entry.name })}
                         aria-pressed={pinnedNow}
                         onClick={(event) => {
                           event.stopPropagation();
@@ -453,8 +450,8 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
                         variant="ghost"
                         size="icon-xs"
                         className={`shrink-0 text-sidebar-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground ${ROW_ACTION}`}
-                        aria-label={t("nav-new-record-in-table", { table: label })}
-                        title={t("nav-new-record-in-table", { table: label })}
+                        aria-label={t("nav-new-record-in-table", { table: entry.name })}
+                        title={t("nav-new-record-in-table", { table: entry.name })}
                         onClick={() => void openTable(entry, true)}
                       >
                         <Plus className="size-3.5" />

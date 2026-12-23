@@ -93,7 +93,9 @@ export type WorkspaceTable = {
 };
 
 /** What the server lists the table with: the module that created it or its document template. */
-export type WorkspaceTableGroup = { ModuleId: string } | { TemplateRootTable: string };
+export type WorkspaceTableGroup =
+  | { Module: { id: string; title: string; translations: Record<string, string> } }
+  | { TemplateRootTable: string };
 
 type TableDependency = string | { table_name?: string; tableName?: string; column_name?: string; columnName?: string };
 

@@ -69,9 +69,8 @@ export function TableSelector() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState("");
-  const { tables: finderTables, rows, searching, toggle } = useTableFinder("selector", options, query);
+  const { rows, searching, toggle } = useTableFinder("selector", options, query);
   const selected = options.find((table) => table.name === selectedTable && table.profile === selectedProfile);
-  const selectedLabel = finderTables.find((table) => table.entry === selected)?.label ?? t("gui-no-table-selected");
 
   function prefetch(table: TableOption) {
     const metadataProfile = table.profile === "global" ? profile || table.profile : table.profile;
@@ -102,7 +101,7 @@ export function TableSelector() {
       <Button type="button" variant="outline" size="sm" role="combobox" aria-expanded={open} aria-label={t("td-choose-table")}
         title={selected?.name ?? t("gui-no-table-selected")} disabled={!catalog || (tables === undefined && failedCatalog !== catalog)}
         className="w-max min-w-0 max-w-[min(16rem,20vw)] shrink justify-between font-normal max-sm:w-auto max-sm:max-w-none max-sm:flex-1">
-        <span className="truncate">{selectedLabel}</span>
+        <span className="truncate">{selected?.name ?? t("gui-no-table-selected")}</span>
         <ChevronDown className="text-muted-foreground" />
       </Button>
     </PopoverTrigger>
@@ -120,10 +119,10 @@ export function TableSelector() {
           {!searching && <CommandItem value={NO_TABLE} onSelect={() => void choose()}>{t("gui-no-table-selected")}</CommandItem>}
           {rows.map((row) => {
             if (row.kind === "table") {
-              const { entry, label } = row.table;
+              const { entry } = row.table;
               return <CommandItem key={row.key} value={entry.value} aria-current={entry.value === selected?.value}
                 className={`aria-[current=true]:font-medium ${row.grouped ? "pl-8" : ""}`} onSelect={() => void choose(entry)}>
-                <span className="min-w-0 flex-1 break-words"><TableLabel name={entry.name} label={label} column={row.match.column} /></span>
+                <span className="min-w-0 flex-1 break-words"><TableLabel name={entry.name} column={row.match.column} /></span>
               </CommandItem>;
             }
             const heading = <>

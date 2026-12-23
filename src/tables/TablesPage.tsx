@@ -383,7 +383,7 @@ export default function TablesPage() {
                       >
                         <div className="flex min-w-0 items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
-                            <p className="break-words text-sm font-medium leading-snug"><TableLabel name={name} label={row.table.label} column={row.match.column} /></p>
+                            <p className="break-words text-sm font-medium leading-snug"><TableLabel name={name} column={row.match.column} /></p>
                             <p className="mt-0.5 break-all text-xs text-muted-foreground">{targetProfile}</p>
                           </div>
                           <Button
@@ -507,7 +507,7 @@ export default function TablesPage() {
                           >
                             <TableCell className={`break-words font-medium whitespace-normal ${row.grouped ? "pl-8" : ""}`}>
                               <span className="flex flex-wrap items-center gap-2">
-                                <span className="min-w-0 break-words"><TableLabel name={name} label={row.table.label} column={row.match.column} /></span>
+                                <span className="min-w-0 break-words"><TableLabel name={name} column={row.match.column} /></span>
                                 {pinnedNow && (
                                   <Badge variant="secondary" className="text-xs text-warning-text">
                                     {tr("tables-pinned-badge")}
