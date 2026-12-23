@@ -1,6 +1,6 @@
 import type { RowRevision } from "@/records/lib/rowRevision";
 import type { ColumnInfo } from "@/tables/api";
-import { scriptApplies, acceptsOverride, applyMappedIntent, hasManualValue, overrideModeChanged, type ValueOverrideState } from "./computedScripts.ts";
+import { acceptsOverride, applyMappedIntent, hasManualValue, overrideModeChanged, type ValueOverrideState } from "./computedScripts.ts";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import type { CompanionRole } from "../../modules/exchange_rates/currencyConversion";
 import { translate as uiMessage } from "../../i18n";
@@ -39,7 +39,6 @@ export type FieldDefinition = {
   currencyColumn?: string;
   /** Target of an overridable script. */
   overridableScript?: boolean;
-  appliesAfterId?: string;
   linkTargetTable?: string;
   linkDisplayColumns?: string[];
   linkDisplayTypes?: string[];
@@ -214,7 +213,7 @@ export function isSuspendedLookupLink(state: FormStateShape, index: number): boo
 }
 
 export function setFieldValue(state: FormStateShape, index: number, value: string, markUnsaved: boolean): void {
-  if (isSuspendedLookupLink(state, index) || !scriptApplies(state.fields[index], state.id)) return;
+  if (isSuspendedLookupLink(state, index)) return;
   // filter-locked values are immutable
   if (isFilterLockedField(state, index) && state.activeFilter?.lockedValues[state.fields[index].dataKey] !== value) {
     return;

@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
-import { duplicateRecordForm } from "./recordDuplicate.ts";
-import { fieldForRecord, applyCopiedValue, applyScriptPreview, hasManualValue, initializeValueOverrides, keepCleanAfterPreview, markManualValue, resetValueOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, pendingValueModes, valueOverridesFromResponse, scriptPreviewInput, overrideWriteData, recordSaveInputs } from "./computedScripts.ts";
+import { applyCopiedValue, applyScriptPreview, hasManualValue, initializeValueOverrides, keepCleanAfterPreview, markManualValue, resetValueOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, pendingValueModes, valueOverridesFromResponse, scriptPreviewInput, overrideWriteData, recordSaveInputs } from "./computedScripts.ts";
 
 import { loadSource } from "../../shared/test/loadSource.ts";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
@@ -198,35 +197,6 @@ function overridableForm(amount = "1") {
   current.fields[1] = { ...current.fields[1], isComputed: false, overridableScript: true };
   return current;
 }
-
-test("new formula preserves an old link without a mode and calculates on later rows and duplicates", () => {
-  const old = overridableForm();
-  old.id = "9007199254740992";
-  const formulas = [{ ...overridableScripts[0], appliesAfterId: old.id }];
-  const { buildRecordFieldDefinitions } = loadSource("records/lib/recordFields") as typeof import("./recordFields.ts");
-  old.fields[1] = buildRecordFieldDefinitions([{ name: "total", link_target: "cards" }], undefined, "invoice", formulas)[0];
-  old.values[1] = "15";
-  initializeValueOverrides(old, formulas, {});
-  assert.equal(fieldForRecord(old.fields[1], old.id).isComputed, true);
-  setFieldValue(old, 1, "", true);
-  markManualValue(old, 1);
-  setFieldValue(old, 2, "8", true);
-  clearDependentScriptFields(old, 2, formulas);
-  assert.equal(old.values[1], "15");
-  assert.equal(old.values[2], "8");
-  assert.deepEqual(Object.keys(old.valueOverrides!), []);
-  assert.equal(scriptPreviewInput(old, formulas, "editor"), null);
-  assert.deepEqual(overrideWriteData({ total: "15" }, old), {});
-
-  const later = { ...old, id: "9007199254740993", values: [...old.values] };
-  initializeValueOverrides(later, formulas, {});
-  clearDependentScriptFields(later, 2, formulas);
-  for (const row of [later, duplicateRecordForm(old)]) {
-    assert.equal(fieldForRecord(row.fields[1], row.id).isComputed, false);
-    const input = scriptPreviewInput(row, formulas, "editor")!;
-    assert.equal(applyScriptPreview(row, formulas, "editor", input, { total: "16" }).values[1], "16");
-  }
-});
 
 test("a changed dependency recalculates a link and leaves a manual one untouched", () => {
   const current = overridableForm();

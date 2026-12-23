@@ -610,7 +610,6 @@ gui-editing = szerkesztés
 gui-no-stored-dependencies = Nincsenek tárolt függőségek.
 gui-target-column = Céloszlop *
 gui-loading-table-columns-and-types = Táblaoszlopok és típusok betöltése…
-formula-new-records = A képlet csak a mentése után létrehozott rekordokra érvényes.
 gui-saving-will-replace-the-existing-script-for = A mentés lecseréli a meglévő szkriptet ennél:
 gui-optional-purpose-or-maintenance-note = Cél vagy karbantartási megjegyzés (nem kötelező)
 gui-text-template-preview-and-export-with-current-linked-an = Szövegsablon előnézete és exportálása az aktuális, kapcsolt és kapcsolódó adatokkal. A Typst-kontextus megegyezik a TUI-éval: aktuális sor, kapcsolt sorok és kapcsolódó összesítések.
