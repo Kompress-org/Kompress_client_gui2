@@ -29,7 +29,7 @@ export function canApprove(row: CompanyChange) {
     && (row.outcome === CheckOutcome.Changed || row.outcome === CheckOutcome.Terminated));
 }
 
-type CompanyImpact = OwnerMovePreview & { id: string; owner: null };
+type CompanyImpact = OwnerMovePreview & { id: string };
 
 /** Finish all confirmations before the first write. Each token belongs to one exact proposal. */
 export async function prepareCompanyApprovals(rows: readonly CompanyChange[], keepCurrent: boolean, review: {
@@ -52,7 +52,7 @@ export async function prepareCompanyApprovals(rows: readonly CompanyChange[], ke
     if (!review.current()) return null;
     const approval = approvals[index];
     const preview = await review.preview(approval.proposal, approval.expected_affected_profiles);
-    previews.push({ ...preview, id: row.rowId, owner: null });
+    previews.push({ ...preview, id: row.rowId });
     approval.preview_token = preview.preview_token;
   }
   if (!review.current() || (previews.length && !await review.confirmImpacts(previews))) return null;

@@ -1,5 +1,5 @@
 import { readRowRevision, type RowRevision } from "@/records/lib/rowRevision";
-import { reviewOwnerMoves, type ReviewedWrite } from "@/records/components/OwnerMoveReview";
+import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/shared/temporal/temporal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -41,7 +41,7 @@ import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
 import { fetchTableMetadata } from "@/records/lib/recordPrefetch";
 import { clearDependentScriptFields, type FormTableScript } from "@/records/lib/scripts";
-import { fieldForRecord, scriptApplies, applyScriptUpdates, ComputedScriptRunner, acceptsOverride, effectiveLinkValues, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, recordSaveInputs, type ValueOverrideState } from "@/records/lib/computedScripts";
+import { fieldForRecord, scriptApplies, applyScriptUpdates, ComputedScriptRunner, acceptsOverride, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, recordSaveInputs, type ValueOverrideState } from "@/records/lib/computedScripts";
 import { ModeChanges } from "../LedgerChanges";
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
@@ -1042,41 +1042,15 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       }
     }
 
-    let reviewed: Map<string, ReviewedWrite> | null;
-    const writes = (row: GridRow, payload: Record<string, string>) => overrideWriteData(payload, scriptForm(row));
-    try {
-      reviewed = await reviewOwnerMoves(profile, table, fields, ready.flatMap(({ row, payload }) =>
-        row.__new === "true" ? [] : [{
-          id: row.__id, revision: row.__rowRevision, data: writes(row, payload), effectiveLinks: effectiveLinkValues(scriptForm(row)),
-          baseline: baselineRef.current.get(row.__key) ?? {},
-        }],
-      ));
-    } catch (error) {
-      const message = translateError(error);
-      setRowErrors(failed);
-      setError(message);
-      setSaving(false);
-      onSaveStateChange(false, message);
-      return false;
-    }
-    if (!reviewed) {
-      const message = failed.size ? tr("record-grid-save-errors", { count: failed.size }) : "";
-      setRowErrors(failed);
-      setError(message);
-      setSaving(false);
-      onSaveStateChange(false, message);
-      return false;
-    }
-
     for (const { row, payload } of ready) {
       try {
         const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
         if (createOperation) createOperations.current.set(row.__key, createOperation);
-        const write = reviewed.get(row.__id);
-        const data = createOperation ? writes(row, payload) : write!.data;
+        const data = overrideWriteData(payload, scriptForm(row));
         const response = createOperation
           ? await recordsApi.createRecord(profile, table, data, null, createOperation)
-          : await recordsApi.updateRecord(profile, table, row.__id, data, row.__rowRevision, null, null, write!.guard);
+          : await saveRecordWithReview(profile, table, fields, row.__id, data, row.__rowRevision);
+        if (!response) break;
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
         let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
         const initOverrides = (source: any) => {
@@ -1127,7 +1101,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     setSaving(false);
     onSaveStateChange(false, saveError);
     if (rateChoiceNeeded) setRateChoiceRequest((request) => request + 1);
-    return failed.size === 0;
+    return saved.size === pending.length;
   }
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);

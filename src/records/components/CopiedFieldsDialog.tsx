@@ -14,7 +14,7 @@ import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { useWorkspace } from "@/workspace/store";
-import { LedgerChanges, sourcePosition, ValueChanges } from "./LedgerChanges";
+import { RecordChanges, sourcePosition, ValueChanges } from "./LedgerChanges";
 
 const overrideChoices: CopiedChoice[] = ["keep", "refresh", "reset_override", "refresh_replace_override"];
 
@@ -155,7 +155,7 @@ export function CopiedFieldsDialog({ profile, table, id, revision, readOnly, onB
           <h3 className="font-semibold">{tr("copied-fields-related")}</h3>
           <ValueChanges changes={otherChanges} />
         </div>}
-        {review && <LedgerChanges ledgers={review.ledgers} />}
+        {review && <RecordChanges records={review.ledgers} title={tr("ledger-preview-title")} />}
         {review && !review.preview_token && !review.ledgers.some(row => row.blocked_columns.length) &&
           <p>{tr("grants-no-changes")}</p>}
       </div>

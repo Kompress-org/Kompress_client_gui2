@@ -1,6 +1,6 @@
 use super::{
     AppState, State, actions::connection, duplicate::value_changes,
-    ledger_correction::ledger_json, parse_record_id, refused_save_error,
+    ledger_correction::record_changes_json, parse_record_id, refused_save_error,
 };
 use crate::commands::command_error;
 use common::proto::kompress::tables_data::{self as wire, tables_data_client::TablesDataClient};
@@ -80,7 +80,7 @@ pub async fn copied_fields(
         "fields": result.fields.into_iter().map(field_json).collect::<Result<Vec<_>, _>>()?,
         "preview_token": result.preview_token,
         "changes": value_changes(result.changes)?,
-        "ledgers": ledger_json(result.ledgers)?,
+        "ledgers": record_changes_json(result.ledgers)?,
     }))
 }
 

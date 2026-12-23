@@ -4,9 +4,8 @@ import { translate as tr } from "@/i18n";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 
-import type { LedgerTargetChange, RecordValueMode, ValueChange } from "../lib/recordCell";
+import type { RecordChange, RecordValueMode, ValueChange } from "../lib/recordCell";
 import type { ModeChange } from "../lib/computedScripts";
-export type { LedgerTargetChange, ValueChange } from "../lib/recordCell";
 
 export function sourcePosition(version: string, entry: string | null) {
   return [tr("dynamic-v-version", { version }), entry && tr("copied-fields-movement", { id: entry })].filter(Boolean).join(" · ");
@@ -61,14 +60,14 @@ export function UnderlyingCopies({ changes }: { changes?: ValueChange[] }) {
   </section>;
 }
 
-export function LedgerChanges({ ledgers }: { ledgers: LedgerTargetChange[] }) {
-  if (!ledgers.length) return null;
+export function RecordChanges({ records, title }: { records: RecordChange[]; title: string }) {
+  if (!records.length) return null;
   return <div className="space-y-2 border-t pt-2">
-    <h4 className="text-sm font-medium">{tr("ledger-preview-title")}</h4>
-    {ledgers.map(row => <section key={JSON.stringify([row.table_name, row.id])} className="rounded-md bg-muted/40 p-2">
+    <h4 className="text-sm font-medium">{title}</h4>
+    {records.map(row => <section key={JSON.stringify([row.table_name, row.id])} className="rounded-md bg-muted/40 p-2">
       <h5 className="text-sm font-medium">{row.table_name} #{row.id}</h5>
       <ValueChanges changes={row.changes} blocked={row.blocked_columns} />
     </section>)}
-    {ledgers.some(row => row.blocked_columns.length > 0) && <ErrorAlert>{tr("ledger-preview-blocked")}</ErrorAlert>}
+    {records.some(row => row.blocked_columns.length > 0) && <ErrorAlert>{tr("ledger-preview-blocked")}</ErrorAlert>}
   </div>;
 }

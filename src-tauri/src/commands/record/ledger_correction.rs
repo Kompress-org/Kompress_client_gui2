@@ -5,8 +5,8 @@ use common::proto::kompress::tables_data::{self as wire, tables_data_client::Tab
 use kompress_app::transport::authenticated_request;
 use serde_json::{Value, json};
 
-pub(super) fn ledger_json(ledgers: Vec<wire::LedgerTargetChange>) -> Result<Vec<Value>, String> {
-    ledgers.into_iter().map(|row| Ok(json!({
+pub(super) fn record_changes_json(records: Vec<wire::owner_move_preview::RecordChange>) -> Result<Vec<Value>, String> {
+    records.into_iter().map(|row| Ok(json!({
         "table_name": row.table_name,
         "id": row.id.to_string(),
         "changes": value_changes(row.changes)?,

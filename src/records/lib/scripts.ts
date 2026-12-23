@@ -139,12 +139,7 @@ export function clearDependentScriptFields(state: Pick<FormStateShape, "id" | "f
       state.values[targetIndex] = "";
       if (override?.intent === "omitted") {
         state.valueOverrides = { ...state.valueOverrides };
-        // A recalculated owner or reference must participate in move review.
-        if (state.fields[targetIndex].isLink) {
-          state.valueOverrides[script.targetColumn] = { ...override, intent: "automatic" };
-        } else {
-          delete state.valueOverrides[script.targetColumn];
-        }
+        delete state.valueOverrides[script.targetColumn];
       }
       queue.push(script.targetColumn);
     }

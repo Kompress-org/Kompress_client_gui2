@@ -10,7 +10,7 @@ use common::proto::kompress::table_structure::TableStructureResponse;
 use std::collections::HashMap;
 use common::grpc_error::{
     AFFECTED_PROFILES_METADATA_KEY, ERROR_REASON_METADATA_KEY, RATE_SELECTION_REQUIRED_REASON,
-    ROW_STALE_REASON, VERSIONED_UPDATE_CONFIRMATION_REASON,
+    REVIEW_REQUIRED_REASON, ROW_STALE_REASON, VERSIONED_UPDATE_CONFIRMATION_REASON,
 };
 use tauri::State;
 
@@ -75,7 +75,7 @@ fn record_command_error(error: anyhow::Error) -> String {
             })
             .to_string();
         }
-        for kind in [ROW_STALE_REASON, RATE_SELECTION_REQUIRED_REASON] {
+        for kind in [ROW_STALE_REASON, REVIEW_REQUIRED_REASON, RATE_SELECTION_REQUIRED_REASON] {
             if reason == Some(kind) {
                 return serde_json::json!({
                   "kind": kind,
@@ -679,19 +679,6 @@ pub async fn create_record(
     json_with_string_field(resp, "inserted_id")
 }
 
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OwnerMoveGuard {
-    owner: Option<OwnerDestination>,
-    preview_token: Option<String>,
-}
-
-#[derive(serde::Deserialize)]
-struct OwnerDestination {
-    id: String,
-    revision: String,
-}
-
 pub(super) fn move_preview_json(
     preview: common::proto::kompress::tables_data::OwnerMovePreview,
 ) -> Result<serde_json::Value, String> {
@@ -707,7 +694,13 @@ pub(super) fn move_preview_json(
         })).collect::<Vec<_>>(),
         "underlying_copies": duplicate::value_changes(preview.underlying_copies)?,
         "changes": duplicate::value_changes(preview.changes)?,
-        "ledgers": ledger_correction::ledger_json(preview.ledgers)?,
+        "records": ledger_correction::record_changes_json(preview.records)?,
+        "owner": preview.owner.map(|owner| serde_json::json!({
+            "table_name": owner.table_name,
+            "old_id": owner.old_id.to_string(),
+            "new_id": owner.new_id.to_string(),
+        })),
+        "hidden_records": preview.hidden_records,
     }))
 }
 
@@ -721,22 +714,14 @@ pub async fn update_record(
     expected_revision: String,
     expected_affected_profiles: Option<Vec<String>>,
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
-    owner_move: Option<OwnerMoveGuard>,
+    review_token: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let expected_revision = parse_record_id(&expected_revision)?;
-    let preview = owner_move.as_ref().is_some_and(|guard| guard.preview_token.is_none());
-    let owner_move = owner_move.map(|guard| -> Result<_, String> {
-        Ok(common::proto::kompress::tables_data::OwnerMoveReview {
-            owner: guard.owner.map(|owner| -> Result<_, String> {
-                Ok(common::proto::kompress::tables_data::OwnerDestination {
-                    id: parse_record_id(&owner.id)?,
-                    revision: parse_record_id(&owner.revision)?,
-                })
-            }).transpose()?,
-            expected_values: Default::default(),
-            preview_token: guard.preview_token.unwrap_or_default(),
-        })
-    }).transpose()?;
+    let preview = review_token.as_deref() == Some("");
+    let owner_move = review_token.map(|preview_token| common::proto::kompress::tables_data::OwnerMoveReview {
+        expected_values: Default::default(),
+        preview_token,
+    });
     let id = parse_record_id(&id)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;

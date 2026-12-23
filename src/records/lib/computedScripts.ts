@@ -84,11 +84,6 @@ export function pendingValueModes(fields: readonly FieldDefinition[], overrides:
   return changes;
 }
 
-export function effectiveLinkValues(form: OverrideFields): Record<string, string> {
-  return Object.fromEntries(form.fields.flatMap((field, index) =>
-    field.isLink && acceptsOverride(field) && scriptApplies(field, form.id) ? [[field.dataKey, form.values[index]]] : []));
-}
-
 /** The fields the user changed. An amount and the currency of its row are always sent together.
  * A duplicate sends every field, so that a cleared one is not filled from its source again. */
 export function recordSaveInputs(

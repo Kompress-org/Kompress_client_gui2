@@ -5981,9 +5981,13 @@ owner-move-from = Current owner
 owner-move-to = New owner
 owner-move-unchanged = No other displayed values will change.
 owner-move-confirm = Move and save
-owner-move-unavailable = The link change could not be verified. Reload the record and review the links again.
-link-change-title = Review linked records
-link-change-help = Review the new references, copied values, calculations and balances. Manual values stay in place unless you change or clear them.
+link-change-title = Review changes before saving
+link-change-help = Check how saving this record will affect its values and other records.
+save-other-records = Changes to other records
+save-hidden-records = Saving will also change { $count ->
+    [one] one other record you cannot view.
+   *[other] { $count } other records you cannot view.
+}
 
 row-history-title = Compare versions
 row-history-version = Version
@@ -6059,7 +6063,7 @@ row-history-action-move = Move this item from #{ $from } back to #{ $to } and re
 row-history-action-delete = Delete this item after review
 row-history-confirm-delete = Restore and delete selected items
 row-history-item-ledger = This would change a ledger movement. Correct the transaction separately.
-owner-move-overlap = These moves affect the same balance. Each preview shows one move on its own. Use Move ledger records to review and save them together.
+owner-move-overlap = These changes affect the same record. Review and save them one at a time.
 owner-move-underlying = Saved copies behind manual values
 ledger-preview-title = Balance changes and recalculations
 ledger-preview-blocked = A balance would fall below zero. Resolve the shortage before saving.

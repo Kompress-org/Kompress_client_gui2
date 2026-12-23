@@ -3,7 +3,7 @@ import test from "node:test";
 import type { FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
 import { duplicateRecordForm } from "./recordDuplicate.ts";
-import { fieldForRecord, applyCopiedValue, applyScriptPreview, effectiveLinkValues, hasManualValue, initializeValueOverrides, keepCleanAfterPreview, markManualValue, resetValueOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, pendingValueModes, valueOverridesFromResponse, scriptPreviewInput, overrideWriteData, recordSaveInputs } from "./computedScripts.ts";
+import { fieldForRecord, applyCopiedValue, applyScriptPreview, hasManualValue, initializeValueOverrides, keepCleanAfterPreview, markManualValue, resetValueOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, pendingValueModes, valueOverridesFromResponse, scriptPreviewInput, overrideWriteData, recordSaveInputs } from "./computedScripts.ts";
 
 import { loadSource } from "../../shared/test/loadSource.ts";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
@@ -216,7 +216,6 @@ test("new formula preserves an old link without a mode and calculates on later r
   assert.equal(old.values[2], "8");
   assert.deepEqual(Object.keys(old.valueOverrides!), []);
   assert.equal(scriptPreviewInput(old, formulas, "editor"), null);
-  assert.deepEqual(effectiveLinkValues(old), {});
   assert.deepEqual(overrideWriteData({ total: "15" }, old), {});
 
   const later = { ...old, id: "9007199254740993", values: [...old.values] };
@@ -229,7 +228,7 @@ test("new formula preserves an old link without a mode and calculates on later r
   }
 });
 
-test("a changed dependency requests a calculated link for review and leaves a manual one untouched", () => {
+test("a changed dependency recalculates a link and leaves a manual one untouched", () => {
   const current = overridableForm();
   current.fields[1].isLink = true;
   current.values[1] = "15";
@@ -237,8 +236,8 @@ test("a changed dependency requests a calculated link for review and leaves a ma
   clearDependentScriptFields(current, 2, overridableScripts);
   const input = scriptPreviewInput(current, overridableScripts, "editor")!;
   const updated = applyScriptPreview(current, overridableScripts, "editor", input, { total: "16" });
-  assert.deepEqual(effectiveLinkValues(updated), { total: "16" });
-  assert.deepEqual(overrideWriteData({}, updated), { total: { mode: "automatic" } });
+  assert.equal(updated.values[1], "16");
+  assert.deepEqual(overrideWriteData({}, updated), {});
   initializeValueOverrides(updated, overridableScripts, { value_overrides: [
     { column: "total", source: 1, expected_value: "16", actual_value: "16", overridden_at: "" },
   ] });

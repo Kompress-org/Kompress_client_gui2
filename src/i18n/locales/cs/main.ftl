@@ -6005,9 +6005,14 @@ owner-move-from = Současný vlastník
 owner-move-to = Nový vlastník
 owner-move-unchanged = Ostatní zobrazené hodnoty se nezmění.
 owner-move-confirm = Přesunout a uložit
-owner-move-unavailable = Změnu odkazu se nepodařilo ověřit. Obnovte záznam a znovu zkontrolujte odkazy.
-link-change-title = Zkontrolovat propojené záznamy
-link-change-help = Zkontrolujte nové odkazy, zkopírované hodnoty, výpočty a zůstatky. Ručně zadané hodnoty zůstanou zachovány, dokud je nezměníte nebo nesmažete.
+link-change-title = Zkontrolovat změny před uložením
+link-change-help = Zkontrolujte, jak uložení tohoto záznamu ovlivní jeho hodnoty a ostatní záznamy.
+save-other-records = Změny v ostatních záznamech
+save-hidden-records = Uložení ovlivní také { $count ->
+    [one] jeden další záznam, ke kterému nemáte přístup.
+    [few] { $count } další záznamy, ke kterým nemáte přístup.
+   *[other] { $count } dalších záznamů, ke kterým nemáte přístup.
+}
 
 row-history-title = Porovnat verze
 row-history-version = Verze
@@ -6083,7 +6088,7 @@ row-history-action-move = Přesunout položku ze záznamu č. { $from } zpět do
 row-history-action-delete = Po kontrole odstranit tuto položku
 row-history-confirm-delete = Obnovit a odstranit vybrané položky
 row-history-item-ledger = Změnil by se pohyb v evidenci. Opravte transakci samostatně.
-owner-move-overlap = Tyto přesuny ovlivňují stejný zůstatek. Každý náhled zobrazuje jeden samostatný přesun. Ke společné kontrole a uložení použijte přesun záznamů evidence.
+owner-move-overlap = Tyto změny ovlivňují stejný záznam. Zkontrolujte a uložte každou změnu zvlášť.
 owner-move-underlying = Uložené kopie pod ručními hodnotami
 ledger-preview-title = Změny zůstatků a přepočty
 ledger-preview-blocked = Zůstatek by klesl pod nulu. Před uložením vyřešte nedostatek.

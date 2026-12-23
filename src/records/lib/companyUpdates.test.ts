@@ -60,7 +60,7 @@ test("whole company review permits a later version that returned to the saved va
 
 const affected = { ...change, requiresImpactReview: true };
 const impact = (token: string): OwnerMovePreview => ({
-  preview_token: token, changes: [], underlying_copies: [], ledgers: [], refreshed_sources: [],
+  preview_token: token, changes: [], underlying_copies: [], records: [], owner: null, hidden_records: 0, refreshed_sources: [],
 });
 const review: Parameters<typeof prepareCompanyApprovals>[2] = {
   current: () => true,
@@ -90,7 +90,7 @@ test("company impact review binds each selected row to its own preview and profi
   ]);
 });
 
-test("company impact review cancels the batch on dismissal, session change or blocked ledgers", async () => {
+test("company impact review cancels the batch on dismissal, session change or blocked or overlapping records", async () => {
   const prepare = (override: Partial<typeof review>) => prepareCompanyApprovals([affected], false, { ...review, ...override });
   assert.equal(await prepare({ confirmImpacts: async () => false }), null);
   let current = true;
@@ -98,9 +98,9 @@ test("company impact review cancels the batch on dismissal, session change or bl
     current: () => current, confirmImpacts: async () => { current = false; return true; },
   }), null);
   const target = { table_name: "Stock", id: "5", changes: [], blocked_columns: ["Quantity"] };
-  assert.equal(await prepare({ preview: async () => ({ ...impact("valid"), ledgers: [target] }) }), null);
+  assert.equal(await prepare({ preview: async () => ({ ...impact("valid"), records: [target] }) }), null);
   assert.equal(await prepare({ preview: async () => impact("") }), null);
-  const shared = { ...impact("valid"), ledgers: [{ ...target, blocked_columns: [] }] };
+  const shared = { ...impact("valid"), records: [{ ...target, blocked_columns: [] }] };
   const second = { ...affected, rowId: "2", proposal: "another" };
   assert.equal(await prepareCompanyApprovals([affected, second], false, {
     ...review, preview: async () => shared,
