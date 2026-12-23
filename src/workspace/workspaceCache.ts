@@ -87,9 +87,13 @@ export type WorkspaceTable = {
   global?: boolean;
   depends_on?: TableDependency[];
   dependsOn?: TableDependency[];
+  group?: WorkspaceTableGroup | null;
   qr_input_config?: { enabled?: boolean; field_mappings?: Array<{ qr_field?: number | string; qrField?: number | string; column_name?: string; columnName?: string }> } | null;
   qrInputConfig?: { enabled?: boolean; field_mappings?: Array<{ qr_field?: number | string; qrField?: number | string; column_name?: string; columnName?: string }> } | null;
 };
+
+/** What the server lists the table with: the module that created it or its document template. */
+export type WorkspaceTableGroup = { ModuleId: string } | { TemplateRootTable: string };
 
 type TableDependency = string | { table_name?: string; tableName?: string; column_name?: string; columnName?: string };
 
@@ -116,6 +120,7 @@ type ColumnTypes = { currency_codes?: string[]; currencyCodes?: string[] };
 type CatalogTables = (WorkspaceTable | string)[];
 type ProfileDetails = {
   tables?: {
+    id?: string | number;
     name: string;
     columns?: {
       name: string;

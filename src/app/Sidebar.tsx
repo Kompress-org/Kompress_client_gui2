@@ -4,6 +4,8 @@ import { initials } from "@/shared/utils/utils";
 import { useAuth } from "@/auth/store";
 import { recordBuffersSettled, useWorkspace, workspaceOwnerKey } from "@/workspace/store";
 import { usePinnedTables } from "@/workspace/usePinnedTables";
+import { useTableFinder } from "@/tables/finder/useTableFinder";
+import type { FinderEntry } from "@/tables/finder/tableGroups";
 import { ActiveConnection } from "@/connection_management/ActiveConnection";
 import { appApi, type NavFacts } from "@/app/api";
 import { authApi } from "@/auth/api";
@@ -30,7 +32,7 @@ import {
 import {
   House, Table2, Database, FileInput, FileOutput, Files, FileText, History, QrCode,
   ShieldCheck, SlidersHorizontal, TableProperties, Workflow, ListChecks, MessageSquareWarning, ChartNoAxesCombined, ServerCog, CircleAlert,
-  Settings, LogOut, ChevronDown, ChevronsUpDown, LayoutDashboard, Plus, Star,
+  Settings, LogOut, ChevronDown, ChevronRight, ChevronsUpDown, LayoutDashboard, Plus, Star,
 } from "lucide-react";
 import { useEffect, useState, useMemo } from "react";
 import {
@@ -247,10 +249,10 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
     void catalog.fetch().catch(() => {});
   }, [catalog]);
 
-  const entries = useMemo((): SidebarTableEntry[] => {
+  const entries = useMemo((): FinderEntry[] => {
     if (!catalogTables || !profile) return [];
     const seen = new Set<string>();
-    const list: SidebarTableEntry[] = [];
+    const list: FinderEntry[] = [];
     for (const table of catalogTables) {
       if (isLockedSidebarTable(table)) continue;
       const name = workspaceTableName(table);
@@ -258,9 +260,9 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
       const resolution = tableProfile(table, profile);
       if (resolution.conflict || resolution.malformed) continue;
       seen.add(name);
-      list.push({ name, profile: resolution.profile });
+      list.push({ name, profile: resolution.profile, table });
     }
-    return list.sort((a, b) => a.name.localeCompare(b.name));
+    return list;
   }, [catalogTables, profile]);
 
   useEffect(() => {
@@ -274,11 +276,7 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
     [entryByName, pinned, profile],
   );
 
-  const normalizedFilter = filter.trim().toLocaleLowerCase();
-  const filteredEntries = useMemo(
-    () => normalizedFilter ? entries.filter((entry) => entry.name.toLocaleLowerCase().includes(normalizedFilter)) : entries,
-    [entries, normalizedFilter],
-  );
+  const { rows, searching, toggle: toggleGroup } = useTableFinder("sidebar", entries, filter);
 
   const onRecordPage = location.pathname === "/record";
   const onTablesPage = location.pathname === "/tables";
@@ -394,11 +392,29 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
                 </div>
               )}
               <SidebarMenu className="gap-0.5">
-                {filteredEntries.map((entry) => {
+                {rows.map((row) => {
+                  if (row.kind === "group") {
+                    return (
+                      <SidebarMenuItem key={row.key}>
+                        <SidebarMenuButton
+                          tooltip={row.group.label}
+                          aria-expanded={row.open}
+                          disabled={searching}
+                          className="font-medium disabled:opacity-100"
+                          onClick={() => toggleGroup(row)}
+                        >
+                          <ChevronRight className={`transition-transform ${row.open ? "rotate-90" : ""}`} />
+                          <span className="min-w-0 flex-1 truncate">{row.group.label}</span>
+                          <span className="text-xs font-normal text-muted-foreground tabular-nums">{row.count}</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  }
+                  const { entry } = row.table;
                   const isActive = onRecordPage && ws.selectedTable === entry.name && ws.selectedProfileForTable === entry.profile;
                   const pinnedNow = isPinned(entry.name);
                   return (
-                    <SidebarMenuItem key={`table:${entry.profile}:${entry.name}`} className="group/table-row flex items-center gap-0.5">
+                    <SidebarMenuItem key={row.key} className={`group/table-row flex items-center gap-0.5 ${row.grouped ? "pl-4 group-data-[collapsible=icon]:pl-0" : ""}`}>
                       <SidebarMenuButton
                         isActive={isActive}
                         tooltip={entry.name}

@@ -19,11 +19,13 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Switch } from "@/shared/ui/switch";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
-import { Table2, Database, SearchX, Eye, ExternalLink, Settings2, Star, Plus, MoreHorizontal, QrCode } from "lucide-react";
+import { Table2, Database, SearchX, Eye, ExternalLink, Settings2, Star, Plus, MoreHorizontal, QrCode, ChevronRight } from "lucide-react";
 import { permitsTable } from "@/auth/authz";
 import { isTableQrEnabled } from "@/qr_scan/lib/qrTableConfig";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
+import { useTableFinder } from "@/tables/finder/useTableFinder";
+import type { FinderEntry, TableRow as FinderRow } from "@/tables/finder/tableGroups";
 import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession, type WorkspaceTable } from "@/workspace/workspaceCache";
 import { uiText } from "@/shared/utils/uiText";
 import { uiTable } from "@/shared/utils/uiTable";
@@ -51,6 +53,25 @@ function RowCount({ session, profile, name, error }: { session: WorkspaceSession
   if (count !== undefined) return count;
   if (error) return <span className="text-destructive-text" title={error}>{tr("msg-error")}</span>;
   return <span className="text-muted-foreground">{tr("msg-loading")}</span>;
+}
+
+function GroupHeading({ row, disabled, onToggle }: {
+  row: Extract<FinderRow<FinderEntry>, { kind: "group" }>; disabled: boolean; onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring max-md:min-h-11"
+      aria-expanded={row.open}
+      disabled={disabled}
+      onClick={onToggle}
+    >
+      <ChevronRight className={`size-4 shrink-0 text-muted-foreground transition-transform ${row.open ? "rotate-90" : ""}`} />
+      {row.group.kind === "pinned" && <Star className="size-4 shrink-0 fill-current text-warning-text" />}
+      <span className="min-w-0 break-words">{row.group.label}</span>
+      <span className="text-xs font-normal text-muted-foreground tabular-nums">{row.count}</span>
+    </button>
+  );
 }
 
 export default function TablesPage() {
@@ -199,20 +220,9 @@ export default function TablesPage() {
   }
 
   const hiddenSystemCount = (tables?.length ?? 0) - visible.length;
-  const filtered = useMemo(() => {
-    const query = q.toLowerCase();
-    const list = visible.filter((t) => !query || workspaceTableName(t).toLowerCase().includes(query));
-    return [...list].sort((left, right) => {
-      const leftName = workspaceTableName(left);
-      const rightName = workspaceTableName(right);
-      const leftPinIndex = pinned.indexOf(leftName);
-      const rightPinIndex = pinned.indexOf(rightName);
-      if (leftPinIndex !== -1 && rightPinIndex !== -1) return leftPinIndex - rightPinIndex;
-      if (leftPinIndex !== -1) return -1;
-      if (rightPinIndex !== -1) return 1;
-      return leftName.localeCompare(rightName);
-    });
-  }, [pinned, q, visible]);
+  const entries = useMemo(() => visible.map((table, i): FinderEntry => (
+    { name: workspaceTableName(table) || `table-${i}`, profile: tableProfile(table, profile).profile, table })), [visible, profile]);
+  const { rows, found, searching, toggle: toggleGroup } = useTableFinder("page", entries, q, pinned);
 
   const catalogError = catalogFailure?.catalog === catalog ? catalogFailure?.error : undefined;
   const firstLoad = !!catalog && tables === undefined && !catalogError;
@@ -232,7 +242,7 @@ export default function TablesPage() {
               <span>{tr("msg-browse-tables-in")}</span>
               <span className="font-medium text-foreground">{selectedProfileLabel}</span>
               {!firstLoad && (
-                <span className="ml-1 text-xs">· {filtered.length} {tr("msg-table-s")}</span>
+                <span className="ml-1 text-xs">· {found} {tr("msg-table-s")}</span>
               )}
             </>
           }
@@ -273,7 +283,7 @@ export default function TablesPage() {
             <div className="min-w-0">
               <CardTitle className="text-base">{tr("gui-catalog")}</CardTitle>
               <CardDescription>
-                {firstLoad ? tr("msg-loading") : tr("dynamic-length-table-s", { length: filtered.length })}
+                {firstLoad ? tr("msg-loading") : tr("dynamic-length-table-s", { length: found })}
                 {q ? tr("dynamic-filtered-by-q", { q: q }) : ""}
                 {!firstLoad && !showSystem && hiddenSystemCount > 0
                   ? tr("dynamic-system-tables-hidden", { count: hiddenSystemCount })
@@ -310,7 +320,7 @@ export default function TablesPage() {
                 <Skeleton className="h-10 w-full" />
                 <Skeleton className="h-10 w-full" />
               </div>
-            ) : filtered.length === 0 ? (
+            ) : rows.length === 0 ? (
               <div className="py-10 text-center space-y-2">
                 <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
                 {q ? (
@@ -349,9 +359,12 @@ export default function TablesPage() {
             ) : (
               <>
                 <ul className="space-y-2 md:hidden" aria-label={tr("admin-tables-heading")}>
-                  {filtered.map((t, i) => {
+                  {rows.map((row) => {
+                    if (row.kind === "group") {
+                      return <li key={row.key}><GroupHeading row={row} disabled={searching} onToggle={() => toggleGroup(row)} /></li>;
+                    }
+                    const { name, table: t } = row.table.entry;
                     const tableName = workspaceTableName(t);
-                    const name = tableName || `table-${i}`;
                     const resolution = tableProfile(t, ws.selectedProfile);
                     const targetProfile = resolution.profile;
                     const warmOpen = () => prefetch(tableName, resolution, true);
@@ -363,7 +376,7 @@ export default function TablesPage() {
                     const pinnedNow = isPinned(tableName);
                     return (
                       <li
-                        key={`${targetProfile}.${name}`}
+                        key={row.key}
                         onMouseEnter={warmOpen}
                         className={`min-w-0 rounded-lg border p-3 ${isSelected ? "border-ring bg-muted" : "bg-card"}`}
                       >
@@ -459,9 +472,18 @@ export default function TablesPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {filtered.map((t, i) => {
+                      {rows.map((row) => {
+                        if (row.kind === "group") {
+                          return (
+                            <TableRow key={row.key} className="bg-muted/50 hover:bg-muted/50">
+                              <TableCell colSpan={4} className="p-0">
+                                <GroupHeading row={row} disabled={searching} onToggle={() => toggleGroup(row)} />
+                              </TableCell>
+                            </TableRow>
+                          );
+                        }
+                        const { name, table: t } = row.table.entry;
                         const tableName = workspaceTableName(t);
-                        const name = tableName || `table-${i}`;
                         const resolution = tableProfile(t, ws.selectedProfile);
                         const targetProfile = resolution.profile;
                         const warmOpen = () => prefetch(tableName, resolution, true);
@@ -474,7 +496,7 @@ export default function TablesPage() {
                         const pinnedNow = isPinned(tableName);
                         return (
                           <TableRow
-                            key={`${targetProfile}.${name}`}
+                            key={row.key}
                             onMouseEnter={warmOpen}
                             onClick={(event) => {
                               if (event.target instanceof Element && event.target.closest("button, a, [role='menu'], [role='menuitem']")) return;
@@ -482,7 +504,7 @@ export default function TablesPage() {
                             }}
                             className={`cursor-pointer ${isSelected ? "bg-muted" : ""}`}
                           >
-                            <TableCell className="break-all font-medium whitespace-normal">
+                            <TableCell className={`break-all font-medium whitespace-normal ${row.grouped ? "pl-8" : ""}`}>
                               <span className="flex flex-wrap items-center gap-2 break-all">
                                 <span className="break-all">{name}</span>
                                 {pinnedNow && (
