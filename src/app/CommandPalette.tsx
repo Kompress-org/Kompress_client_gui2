@@ -191,14 +191,14 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     }
     return list.sort((a, b) => a.name.localeCompare(b.name));
   }, [catalogTables, selectedProfile]);
-  const finderTables = useFinderTables(profileTables);
+  const finderTables = useFinderTables(profileTables, open);
   const tableByValue = useMemo(() => new Map(finderTables.map((table) => [tableValue(table.entry), table])), [finderTables]);
 
   function filterCommands(value: string, search: string, keywords?: string[]): number {
     const score = defaultFilter(value, search, keywords);
     const table = tableByValue.get(value);
     const match = table && matchTable(table, search);
-    return match ? Math.max(score, match.rank === 0 ? 0.9 : 0.5) : score;
+    return match ? Math.max(score, [0.9, 0.5, 0.1][match.rank]) : score;
   }
 
   const qrEnabledTables = useQrEnabledTables(selectedProfile);
@@ -351,17 +351,18 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
           {profileTables.length > 0 && (
             <>
               <CommandGroup heading={tr("omnibar-tables")}>
-                {finderTables.map(({ entry, label, group }) => (
-                  <CommandItem
+                {finderTables.map((table) => {
+                  const { entry, label, group } = table;
+                  return <CommandItem
                     key={`table:${entry.profile}:${entry.name}`}
                     value={tableValue(entry)}
                     onSelect={() => void openTable(entry.profile, entry.name)}
                   >
                     <Table2 />
-                    <span className="min-w-0 flex-1 truncate"><TableLabel name={entry.name} label={label} /></span>
+                    <span className="min-w-0 flex-1 truncate"><TableLabel name={entry.name} label={label} column={matchTable(table, commandLine.input)?.column} /></span>
                     <span className="text-xs text-muted-foreground">{group.kind === "other" ? entry.profile : group.label}</span>
-                  </CommandItem>
-                ))}
+                  </CommandItem>;
+                })}
               </CommandGroup>
               <CommandSeparator />
             </>

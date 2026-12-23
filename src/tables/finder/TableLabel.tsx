@@ -1,7 +1,11 @@
-/** The readable name of a table, followed by its real name where the two differ. */
-export function TableLabel({ name, label }: { name: string; label: string }) {
+import { useTranslation } from "@/i18n";
+
+/** The readable name of a table, followed by the column a search found it by or by its real name where that differs. */
+export function TableLabel({ name, label, column }: { name: string; label: string; column?: string }) {
+  const { t } = useTranslation();
+  const detail = column ? t("table-match-column", { column }) : label !== name && name;
   return <>
     {label}
-    {label !== name && <span className="ml-1.5 text-xs font-normal text-muted-foreground">{name}</span>}
+    {detail && <span className="ml-1.5 text-xs font-normal text-muted-foreground">{detail}</span>}
   </>;
 }

@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { hasTranslation, useTranslation } from "@/i18n";
 import { useWorkspace } from "@/workspace/store";
+import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import {
   matchTable, tableGroup, tableRows, type FinderEntry, type FinderTable, type TableGroup, type TableRow,
 } from "@/tables/finder/tableGroups";
@@ -16,14 +17,25 @@ function readOpenGroups(storageKey: string): OpenGroups {
   }
 }
 
-export function useFinderTables<E extends FinderEntry>(entries: E[]): FinderTable<E>[] {
+/** The tables with everything a search looks at. Their columns are loaded once `searching` needs them. */
+export function useFinderTables<E extends FinderEntry>(entries: E[], searching: boolean): FinderTable<E>[] {
   const { t } = useTranslation();
+  const session = useWorkspaceSession();
+  const profile = useWorkspace((state) => state.selectedProfile);
+  const resource = useMemo(() => profile ? session?.profileDetails(profile) : undefined, [session, profile]);
+  const details = useWorkspaceResource(resource);
+  useEffect(() => {
+    if (searching) void resource?.fetch().catch(() => {});
+  }, [resource, searching]);
+  const columns = useMemo(() => new Map((details?.tables ?? []).map((table) => (
+    [String(table.id), (table.columns ?? []).map((column) => column.name)] as const))), [details]);
   return useMemo(() => entries.map((entry) => {
     const group = tableGroup(entry.table, t);
     // Only a module's own tables have a readable name, a user's table may be called the same.
     const message = `system-table-${entry.name.replaceAll("_", "-")}`;
-    return { entry, group, label: group.kind === "module" && hasTranslation(message) ? t(message) : entry.name };
-  }), [entries, t]);
+    return { entry, group, label: group.kind === "module" && hasTranslation(message) ? t(message) : entry.name,
+      columns: columns.get(String(entry.table.id)) ?? [] };
+  }), [entries, columns, t]);
 }
 
 /** The grouped table list of one place in the app, which remembers the groups opened there. */
@@ -35,8 +47,8 @@ export function useTableFinder<E extends FinderEntry>(
   const selectedProfile = useWorkspace((state) => state.selectedProfileForTable);
   const storageKey = `ui:tableGroups:${place}`;
   const [openGroups, setOpenGroups] = useState(() => readOpenGroups(storageKey));
-  const tables = useFinderTables(entries);
   const searching = !!query.trim();
+  const tables = useFinderTables(entries, searching);
 
   const { rows, found } = useMemo(() => {
     const pinnedGroup: TableGroup = { kind: "pinned", key: "pinned", label: t("nav-pinned-tables") };

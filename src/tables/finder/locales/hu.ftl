@@ -1,5 +1,6 @@
 # Interface
 table-group-other = Egyéb
+table-match-column = van ilyen oszlopa: { $column }
 
 # Accounting
 system-table-ledger-accounts = Számlakatalógus

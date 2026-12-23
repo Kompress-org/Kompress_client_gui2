@@ -123,7 +123,7 @@ export function TableSelector() {
               const { entry, label } = row.table;
               return <CommandItem key={row.key} value={entry.value} aria-current={entry.value === selected?.value}
                 className={`aria-[current=true]:font-medium ${row.grouped ? "pl-8" : ""}`} onSelect={() => void choose(entry)}>
-                <span className="min-w-0 flex-1 break-words"><TableLabel name={entry.name} label={label} /></span>
+                <span className="min-w-0 flex-1 break-words"><TableLabel name={entry.name} label={label} column={row.match.column} /></span>
               </CommandItem>;
             }
             const heading = <>

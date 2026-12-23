@@ -7,9 +7,11 @@ const messages: Record<string, string> = {
 };
 const translate = (key: string) => messages[key] ?? key;
 
-function table(name: string, group: FinderEntry["table"]["group"] = null, links: string[] = []): FinderTable<FinderEntry> {
+function table(
+  name: string, group: FinderEntry["table"]["group"] = null, links: string[] = [], columns: string[] = [],
+): FinderTable<FinderEntry> {
   const source = { name, group, depends_on: links.map((table_name) => ({ table_name, column_name: "link" })) };
-  return { entry: { name, profile: "firma", table: source }, label: name, group: tableGroup(source, translate) };
+  return { entry: { name, profile: "firma", table: source }, label: name, group: tableGroup(source, translate), columns };
 }
 
 const einvoicing = { ModuleId: "einvoicing" };
@@ -57,9 +59,17 @@ test("searching for a group lists its tables after the tables with that name", (
 
 test("a table is found by its readable name and by its real name", () => {
   const received = { ...table("inbox_invoices", einvoicing), label: "Prijaté faktúry" };
-  assert.deepEqual(matchTable(received, "prijate"), { rank: 0 });
-  assert.deepEqual(matchTable(received, "inbox"), { rank: 0 });
+  assert.deepEqual(matchTable(received, "prijate"), { rank: 0, column: undefined });
+  assert.deepEqual(matchTable(received, "inbox"), { rank: 0, column: undefined });
   assert.equal(matchTable(received, "vydane"), null);
+});
+
+test("a table is found by a column, after the tables found by name", () => {
+  const partners = table("partneri", null, [], ["Názov", "IČO"]);
+  assert.deepEqual(matchTable(partners, "ico"), { rank: 2, column: "IČO" });
+  assert.deepEqual(matchTable(partners, "partneri ico"), { rank: 2, column: "IČO" });
+  assert.equal(matchTable(partners, "ic"), null);
+  assert.deepEqual(outline(tableRows([partners, table("zoznam_ico")], "ico", closed)), ["zoznam_ico", "partneri"]);
 });
 
 test("the heading for ungrouped tables is not something to search for", () => {

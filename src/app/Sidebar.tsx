@@ -424,7 +424,7 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
                         onClick={() => void openTable(entry, false)}
                       >
                         <Table2 />
-                        <span className="truncate"><TableLabel name={entry.name} label={label} /></span>
+                        <span className="truncate"><TableLabel name={entry.name} label={label} column={row.match.column} /></span>
                       </SidebarMenuButton>
                       <Button
                         type="button"

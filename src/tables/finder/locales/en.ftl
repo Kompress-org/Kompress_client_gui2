@@ -1,5 +1,6 @@
 # Interface
 table-group-other = Other
+table-match-column = has column { $column }
 
 # Accounting
 system-table-ledger-accounts = Chart of accounts

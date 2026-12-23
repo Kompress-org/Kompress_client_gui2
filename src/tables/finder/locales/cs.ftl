@@ -1,5 +1,6 @@
 # Interface
 table-group-other = Ostatní
+table-match-column = má sloupec { $column }
 
 # Accounting
 system-table-ledger-accounts = Účtová osnova

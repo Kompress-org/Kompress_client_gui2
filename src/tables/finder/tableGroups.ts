@@ -4,9 +4,10 @@ export type FinderEntry = { name: string; profile: string; table: WorkspaceTable
 
 export type TableGroup = { kind: "pinned" | "template" | "module" | "other"; key: string; label: string };
 
-export type FinderTable<E extends FinderEntry> = { entry: E; label: string; group: TableGroup };
+export type FinderTable<E extends FinderEntry> = { entry: E; label: string; group: TableGroup; columns: string[] };
 
-export type TableMatch = { rank: number };
+/** `column` is set when the table was found by that column. */
+export type TableMatch = { rank: number; column?: string };
 
 export type TableRow<E extends FinderEntry> =
   | { kind: "group"; key: string; group: TableGroup; count: number; open: boolean }
@@ -62,12 +63,19 @@ export function matchTable<E extends FinderEntry>(table: FinderTable<E>, query: 
   const name = fold(`${table.label} ${table.entry.name}`);
   const group = table.group.kind === "other" ? "" : fold(table.group.label);
   let rank = 0;
+  let column: string | undefined;
   for (const word of fold(query).split(/\s+/).filter(Boolean)) {
     if (name.includes(word)) continue;
-    if (!group.includes(word)) return null;
-    rank = 1;
+    if (group.includes(word)) {
+      rank = Math.max(rank, 1);
+      continue;
+    }
+    // One or two letters are found in a column of almost every table.
+    column = word.length > 2 ? table.columns.find((column) => fold(column).includes(word)) : undefined;
+    if (!column) return null;
+    rank = 2;
   }
-  return { rank };
+  return { rank, column };
 }
 
 function linksInto<E extends FinderEntry>(table: FinderTable<E>, names: ReadonlySet<string>): boolean {
