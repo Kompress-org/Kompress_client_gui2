@@ -2173,7 +2173,10 @@ ledger-negative-more = Záporné zostatky majú aj ďalšie záznamy. Najprv vyr
 ledger-reload-settings = Tabuľka sa zmenila. Načítajte ju znova a zobrazia sa aktuálne nastavenia evidencie.
 design-live-when-locked = Prepočítavanie v uzamknutých záznamoch
 design-live-when-locked-help = Vyberte stĺpce, ktoré sa majú prepočítavať aj po uzamknutí záznamu, napríklad Uhradené a Na úhradu na vystavenej faktúre.
-design-live-when-locked-inputs = Stĺpec { $column } používa aj hodnoty, ktoré zostávajú uzamknuté: { $inputs }.
+design-live-when-locked-inputs = Stĺpec { $column } používa aj { $count ->
+    [one] hodnotu, ktorá zostáva uzamknutá
+   *[other] hodnoty, ktoré zostávajú uzamknuté
+}: { $inputs }.
 design-live-when-locked-conversion = Prepočítaná hodnota { $converted } k stĺpcu { $column } zostáva uzamknutá.
 msg-column-staged = Stĺpec bol pripravený.
 msg-invalid-or-reserved-table-name = Neplatný alebo vyhradený názov tabuľky.
