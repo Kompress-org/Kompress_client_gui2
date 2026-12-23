@@ -9,7 +9,7 @@ import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layou
 import { formatTemporal } from "@/shared/temporal/temporal";
 import { normalizeDeleteConfirmation } from "@/shared/utils/deleteConfirmation";
 import { CatalogFeature, supportsCatalogFeature, ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
-import { translate as tr, translateError, translateSystemMessage } from "@/i18n";
+import { getLanguage, translate as tr, translateError, translateSystemMessage } from "@/i18n";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { tablesApi } from "@/tables/api";
 import { workspaceApi } from "@/workspace/api";
@@ -2372,6 +2372,15 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         {name}
                       </Label>
                     ))}
+                    {columnPolicy.warnings.length > 0 && <div role="alert" className="space-y-1 text-sm text-warning-text">
+                      {columnPolicy.warnings.map(({ column, locked_inputs, locked_conversion }) => <div key={column}>
+                        {locked_inputs.length > 0 && <p>{tr("design-live-when-locked-inputs", {
+                          column, count: locked_inputs.length,
+                          inputs: new Intl.ListFormat(getLanguage()).format(locked_inputs),
+                        })}</p>}
+                        {locked_conversion && <p>{tr("design-live-when-locked-conversion", { column, converted: locked_conversion })}</p>}
+                      </div>)}
+                    </div>}
                   </CardContent>
                 </Card>
               )}

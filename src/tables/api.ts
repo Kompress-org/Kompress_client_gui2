@@ -185,7 +185,10 @@ export type TablePolicyAction =
   | { kind: "read" }
   | { kind: "owner"; column: string | null; expected: number }
   | { kind: ColumnRule; column: string; allowed: boolean; expected: number };
-export type TablePolicy = { kind: "policy"; revision: number; restricted: string[]; live_when_locked: string[] };
+export type LiveWhenLockedWarning = { column: string; locked_inputs: string[]; locked_conversion: string | null };
+export type TablePolicy = {
+  kind: "policy"; revision: number; restricted: string[]; live_when_locked: string[]; warnings: LiveWhenLockedWarning[];
+};
 export type TablePolicyResult =
   | TablePolicy
   | { kind: "blocked"; records: string[]; more: boolean };
