@@ -180,12 +180,14 @@ export type CreateTableRequest = {
   global: boolean;
   generated_aliases: GeneratedColumnAlias[];
 };
+export type ColumnRule = "negative_balance" | "live_when_locked";
 export type TablePolicyAction =
   | { kind: "read" }
   | { kind: "owner"; column: string | null; expected: number }
-  | { kind: "negative_balance"; column: string; allowed: boolean; expected: number };
+  | { kind: ColumnRule; column: string; allowed: boolean; expected: number };
+export type TablePolicy = { kind: "policy"; revision: number; restricted: string[]; live_when_locked: string[] };
 export type TablePolicyResult =
-  | { kind: "policy"; revision: number; restricted: string[] }
+  | TablePolicy
   | { kind: "blocked"; records: string[]; more: boolean };
 
 export type CreateTableResponse = { success: boolean; sql: string };

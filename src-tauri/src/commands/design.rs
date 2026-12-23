@@ -765,12 +765,13 @@ pub enum TablePolicyAction {
     Read,
     Owner { column: Option<String>, expected: i64 },
     NegativeBalance { column: String, allowed: bool, expected: i64 },
+    LiveWhenLocked { column: String, allowed: bool, expected: i64 },
 }
 
 #[derive(serde::Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TablePolicyResult {
-    Policy { revision: i64, restricted: Vec<String> },
+    Policy { revision: i64, restricted: Vec<String>, live_when_locked: Vec<String> },
     Blocked { records: Vec<String>, more: bool },
 }
 
@@ -805,6 +806,7 @@ pub async fn table_policy(
     let expected_row_version = match action {
         TablePolicyAction::Read => return Ok(TablePolicyResult::Policy {
             revision: current.table_revision, restricted: policy.nonnegative_ledger_columns,
+            live_when_locked: policy.live_when_locked,
         }),
         TablePolicyAction::Owner { column, expected } => {
             policy.owner_link_column = column;
@@ -814,6 +816,13 @@ pub async fn table_policy(
             policy.nonnegative_ledger_columns.retain(|name| name != &column);
             if !allowed {
                 policy.nonnegative_ledger_columns.push(column);
+            }
+            expected
+        }
+        TablePolicyAction::LiveWhenLocked { column, allowed, expected } => {
+            policy.live_when_locked.retain(|name| name != &column);
+            if allowed {
+                policy.live_when_locked.push(column);
             }
             expected
         }
@@ -838,9 +847,11 @@ pub async fn table_policy(
         }
     };
     state.table_structures.clear();
+    let policy = saved.policy.ok_or("Missing lifecycle policy")?;
     Ok(TablePolicyResult::Policy {
         revision: saved.table_revision,
-        restricted: saved.policy.ok_or("Missing lifecycle policy")?.nonnegative_ledger_columns,
+        restricted: policy.nonnegative_ledger_columns,
+        live_when_locked: policy.live_when_locked,
     })
 }
 
