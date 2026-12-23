@@ -1,5 +1,4 @@
 // Port of `client/src/pages/forms/scripts.rs` data shapes + dependency helpers.
-// The Tauri save path evaluates Steel through the shared Rust runtime.
 // The browser uses metadata to mark computed fields and clear dependents on edit.
 
 import { hasManualValue } from "./computedScripts.ts";

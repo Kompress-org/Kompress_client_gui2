@@ -76,6 +76,22 @@ export function effectiveLinkValues(form: OverrideFields): Record<string, string
     field.isLink && acceptsOverride(field) ? [[field.dataKey, form.values[index]]] : []));
 }
 
+/** The fields the user changed. An amount and the currency of its row are always sent together.
+ * A duplicate sends every field, so that a cleared one is not filled from its source again. */
+export function recordSaveInputs(
+  form: OverrideFields & Pick<FormStateShape, "id" | "duplicateSource">, baseline: readonly string[], locked: (index: number) => boolean,
+): Record<string, string> {
+  const editable = (field: FieldDefinition, index: number) => !field.isComputed && !field.childReference
+    && !field.dataKey.startsWith("__") && !locked(index) && field.columnInfo?.origin !== "script_strict" && !acceptsOverride(field);
+  const group = (field: FieldDefinition) => field.currencyColumn ?? field.dataKey;
+  const changed = new Set(form.fields.filter((field, index) => acceptsOverride(field)
+    ? form.valueOverrides?.[field.dataKey]?.intent === "manual"
+    : editable(field, index) && (form.duplicateSource || (form.values[index] ?? "") !== (form.id ? baseline[index] ?? "" : ""))).map(group));
+  return Object.fromEntries(form.fields.flatMap((field, index) =>
+    changed.has(group(field)) && (editable(field, index) || field.sourcedCurrency || field.sourceCurrency)
+      ? [[field.dataKey, form.values[index] ?? ""]] : []));
+}
+
 /** Omission keeps the stored mode. The server may recalculate automatic values when inputs change. */
 export function overrideWriteData(
   data: Record<string, unknown>, form: OverrideFields & Pick<FormStateShape, "id" | "duplicateSource">,

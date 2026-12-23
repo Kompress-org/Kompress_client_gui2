@@ -3412,11 +3412,6 @@ conversion-evidence-no-access = Nemáte oprávnění číst tuto tabulku podklad
 conversion-confirm-profiles = Tuto verzi řádku používají profily: { $profiles }. Potvrďte její aktualizaci s vybraným kurzem.
 conversion-confirm-save = Potvrdit a uložit
 record-confirm-profiles = Tuto verzi řádku používají profily: { $profiles }. Uložením se změní i pro ně.
-record-calculation-changed = Vypočítané hodnoty se změnily
-record-calculation-review = Zobrazené hodnoty se při ukládání změnily. Před uložením zkontrolujte nové hodnoty.
-record-calculation-blank = Prázdné
-record-calculation-save = Uložit nové hodnoty
-record-calculation-cancelled = Řádek zůstal neuložený.
 record-date-outside-period-title = Datum mimo účetní období
 record-date-outside-period = Účetní období je od { $start } do { $end }. { $count ->
     [one] Toto datum je mimo něj. Chcete ho přesto uložit?

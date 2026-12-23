@@ -41,12 +41,11 @@ import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
 import { fetchTableMetadata } from "@/records/lib/recordPrefetch";
 import { clearDependentScriptFields, type FormTableScript } from "@/records/lib/scripts";
-import { applyScriptUpdates, ComputedScriptRunner, acceptsOverride, effectiveLinkValues, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, type ValueOverrideState } from "@/records/lib/computedScripts";
+import { applyScriptUpdates, ComputedScriptRunner, acceptsOverride, effectiveLinkValues, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, recordSaveInputs, type ValueOverrideState } from "@/records/lib/computedScripts";
 import { ModeChanges } from "../LedgerChanges";
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
 import { ensureRustChecks } from "@/records/lib/fieldChecks";
-import { saveWithScriptReview } from "@/records/components/confirmScriptChanges";
 import { confirmDatesOutsidePeriod, type DateToSave } from "@/records/components/confirmDatesOutsidePeriod";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
@@ -926,22 +925,18 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         failed.set(row.__key, translateError(error));
         continue;
       }
-      const validationError = validateFormBeforeSave(fields, values, validations.map((validation, index) => fields[index]?.isComputed ? null : validation))
-        ?? fields.map((field, index) => field.isComputed ? null : fieldError(field, values[index], validations[index])).find(Boolean)
+      const overrides = gridValueOverrides(row);
+      const derived = fields.map((field) => field.isComputed || (acceptsOverride(field) && !hasManualValue(overrides[field.dataKey])));
+      const validationError = validateFormBeforeSave(fields, values, validations.map((validation, index) => derived[index] ? null : validation))
+        ?? fields.map((field, index) => derived[index] ? null : fieldError(field, values[index], validations[index])).find(Boolean)
         ?? null;
       if (validationError) {
         failed.set(row.__key, validationError);
         continue;
       }
       const baselineRow = baselineRef.current.get(row.__key);
-      const payload = Object.fromEntries(fields.flatMap((field, index) => {
-        if (acceptsOverride(field)) return [];
-        return (!field.isComputed || field.sourcedCurrency || field.sourceCurrency) && !field.dataKey.startsWith("__") && (!validations[index]?.locked || field.sourcedCurrency || field.sourceCurrency)
-          && !tableScripts.some((script) => script.clientEvaluable && script.targetColumn === field.dataKey)
-          && (field.sourceCurrency || !conversionInputLocked(fields, field, (key) => row[key] ?? "") || row[field.dataKey] !== baselineRow?.[field.dataKey])
-          ? [[field.dataKey, row[field.dataKey] ?? ""]]
-          : [];
-      }));
+      const payload = recordSaveInputs(scriptForm(row), fields.map((field) => baselineRow?.[field.dataKey] ?? ""),
+        (index) => !!validations[index]?.locked);
       ready.push({ row, payload });
     }
 
@@ -1069,24 +1064,17 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       return false;
     }
 
-    let cancelled = false;
     for (const { row, payload } of ready) {
       try {
         const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
         if (createOperation) createOperations.current.set(row.__key, createOperation);
         const write = reviewed.get(row.__id);
         const data = createOperation ? writes(row, payload) : write!.data;
-        const result = await saveWithScriptReview(scriptForm(row), tableScripts, (reviewedValues) => createOperation
-          ? recordsApi.createRecord(profile, table, data, null, createOperation, reviewedValues)
-          : recordsApi.updateRecord(profile, table, row.__id, data, row.__rowRevision, null, null, write!.guard, reviewedValues),
-          rowName(row));
-        if (result === null) {
-          cancelled = true;
-          break;
-        }
-        const response: any = result.response;
+        const response = createOperation
+          ? await recordsApi.createRecord(profile, table, data, null, createOperation)
+          : await recordsApi.updateRecord(profile, table, row.__id, data, row.__rowRevision, null, null, write!.guard);
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
-        let committed: GridRow = { ...row, ...result.reviewed, __id: id, __key: id, __new: "false" };
+        let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
         const initOverrides = (source: any) => {
           const snapshot = { fields, values: fields.map((field) => committed[field.dataKey] ?? ""), valueOverrides: {} };
           initializeValueOverrides(snapshot, tableScripts, source);
@@ -1096,7 +1084,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         try {
           const refreshed: any = await recordsApi.getRecord(profile, table, id);
           const data: Record<string, unknown> = refreshed?.row?.data ?? refreshed?.data ?? refreshed?.row ?? refreshed ?? {};
-          committed = { ...committed, ...Object.fromEntries(fields.map((field) => [field.dataKey, data[field.dataKey] == null ? committed[field.dataKey] : String(data[field.dataKey])])) };
+          committed = { ...committed, ...Object.fromEntries(fields.map((field) => [field.dataKey, data[field.dataKey] == null ? "" : String(data[field.dataKey])])) };
           initOverrides(refreshed);
           const links = recordResolvedLinks(refreshed);
           for (const field of fields.filter((candidate) => candidate.isLink)) {
@@ -1130,13 +1118,12 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     }
     setDirtyKeys(new Set(pending.filter((row) => !saved.has(row.__key)).map((row) => row.__key)));
     setRowErrors(failed);
-    const saveError = cancelled ? tr("record-calculation-cancelled")
-      : failed.size > 0 ? tr("record-grid-save-errors", { count: failed.size }) : "";
+    const saveError = failed.size > 0 ? tr("record-grid-save-errors", { count: failed.size }) : "";
     setError(saveError);
     setSaving(false);
     onSaveStateChange(false, saveError);
     if (rateChoiceNeeded) setRateChoiceRequest((request) => request + 1);
-    return !cancelled && failed.size === 0;
+    return failed.size === 0;
   }
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);
