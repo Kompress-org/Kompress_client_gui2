@@ -1,7 +1,7 @@
 // Port of `client/src/pages/forms/scripts.rs` data shapes + dependency helpers.
 // The browser uses metadata to mark computed fields and clear dependents on edit.
 
-import { hasManualValue, scriptApplies } from "./computedScripts.ts";
+import { hasManualValue } from "./computedScripts.ts";
 import type { FormStateShape } from "./state";
 import {
   AggregateOperation, LedgerEffectOperation, ScriptDependencyKind, ScriptEnforcement, parseScriptEnforcement,
@@ -23,7 +23,6 @@ export type FormScriptDependency = {
 export type FormTableScript = {
   id: number;
   targetColumn: string;
-  appliesAfterId?: string;
   targetColumnType: string;
   script: string;
   description: string;
@@ -71,7 +70,6 @@ export function formScriptsFromResponse(scripts: unknown): FormTableScript[] {
     );
     return {
       id: Number(value.id ?? 0),
-      appliesAfterId: value.applies_after_id,
       targetColumn: value.target_column ?? value.targetColumn ?? "",
       targetColumnType: value.target_column_type ?? value.targetColumnType ?? "",
       script: value.script ?? "",
@@ -106,11 +104,11 @@ function scriptDependsOnField(script: FormTableScript, currentTable: string, cha
 
 // Mirrors `clear_dependent_script_fields` — transitively clears computed targets
 // when a dependency changes, without marking them dirty.
-export function clearDependentScriptFields(state: Pick<FormStateShape, "id" | "fields" | "values" | "tableName" | "valueOverrides">, changedFieldIndex: number, scripts: FormTableScript[]): void {
+export function clearDependentScriptFields(state: Pick<FormStateShape, "fields" | "values" | "tableName" | "valueOverrides">, changedFieldIndex: number, scripts: FormTableScript[]): void {
   if (scripts.length === 0) return;
   const changedField = state.fields[changedFieldIndex];
   if (!changedField) return;
-  const clientScripts = scripts.filter((s) => s.clientEvaluable && scriptApplies(s, state.id));
+  const clientScripts = scripts.filter((s) => s.clientEvaluable);
   if (clientScripts.length === 0) return;
   // map targetColumn -> field index for quick lookup
   const targetIndexByKey = new Map<string, number>();

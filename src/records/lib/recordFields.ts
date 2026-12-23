@@ -143,8 +143,6 @@ export function buildRecordFieldDefinitions(
   for (const definition of definitions) {
     const info = infoByKey.get(definition.dataKey);
     if (info) definition.columnInfo = info;
-    const afterId = scripts.find((script) => script.targetColumn === definition.dataKey)?.appliesAfterId;
-    if (afterId) definition.appliesAfterId = afterId;
   }
   return definitions;
 }

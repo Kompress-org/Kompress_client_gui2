@@ -663,7 +663,6 @@ gui-editing = editing
 gui-no-stored-dependencies = No stored dependencies.
 gui-target-column = Target column *
 gui-loading-table-columns-and-types = Loading table columns and types…
-formula-new-records = This formula applies only to records created after you save it.
 gui-saving-will-replace-the-existing-script-for = Saving will replace the existing script for
 gui-optional-purpose-or-maintenance-note = Optional purpose or maintenance note
 logic-description-placeholder = Optional note about why this formula exists

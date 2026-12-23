@@ -38,7 +38,7 @@ import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
 import { fetchTableMetadata } from "@/records/lib/recordPrefetch";
 import { clearDependentScriptFields, type FormTableScript } from "@/records/lib/scripts";
-import { fieldForRecord, scriptApplies, applyScriptUpdates, ComputedScriptRunner, acceptsOverride, isExchangeRateField, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, recordSaveInputs, type ValueOverrideState } from "@/records/lib/computedScripts";
+import { applyScriptUpdates, ComputedScriptRunner, acceptsOverride, isExchangeRateField, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, recordSaveInputs, type ValueOverrideState } from "@/records/lib/computedScripts";
 import { ModeChanges } from "../LedgerChanges";
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
@@ -545,7 +545,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       const { fields: nextFields, validations: nextValidations } = metadata;
       const serverRows = (searchResponse?.hits ?? []).map((hit: any) => {
         const row = rowFromHit(hit, nextFields);
-        const snapshot = { id: row.__id, fields: nextFields, values: nextFields.map((field) => row[field.dataKey]), valueOverrides: {} };
+        const snapshot = { fields: nextFields, values: nextFields.map((field) => row[field.dataKey]), valueOverrides: {} };
         initializeValueOverrides(snapshot, metadata.scripts, hit);
         row.__valueOverrides = JSON.stringify(snapshot.valueOverrides);
         return row;
@@ -696,7 +696,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         flex: type.includes("text") ? 1.3 : 1,
         editable: (params) => !savingRef.current && !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
           && (params.data?.__new === "true" ? canInsert : canUpdate)
-          && !!params.data && scriptApplies(field, params.data.__id) && !isKept(params.data)
+          && !!params.data && !isKept(params.data)
           && (dirtyKeysRef.current.size === 0 || dirtyKeysRef.current.has(params.data.__key)),
         filter: true,
         sortable: true,
@@ -748,10 +748,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
   function applyGridEdit(row: GridRow, fieldIndex: number, before: string, reset = false) {
     const fieldKey = fields[fieldIndex].dataKey;
-    if (!scriptApplies(fields[fieldIndex], row.__id)) {
-      row[fieldKey] = before;
-      return;
-    }
     const pending = scriptRunners.current.get(row.__key);
     if (pending) { pending.runner.cancel(); pending.key = ""; }
     row[fieldKey] = row[fieldKey] == null ? "" : String(row[fieldKey]);
@@ -1044,7 +1040,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
         let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
         const initOverrides = (source: any) => {
-          const snapshot = { id, fields, values: fields.map((field) => committed[field.dataKey] ?? ""), valueOverrides: {} };
+          const snapshot = { fields, values: fields.map((field) => committed[field.dataKey] ?? ""), valueOverrides: {} };
           initializeValueOverrides(snapshot, tableScripts, source);
           committed.__valueOverrides = JSON.stringify(snapshot.valueOverrides);
         };
@@ -1094,7 +1090,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);
   const focusedFieldIndex = focusedFieldKey === null ? -1 : fieldIndexByKey.get(focusedFieldKey) ?? -1;
-  const focusedField = fields[focusedFieldIndex] ? fieldForRecord(fields[focusedFieldIndex], selectedRow?.__id ?? "") : null;
+  const focusedField = focusedFieldIndex < 0 ? null : fields[focusedFieldIndex] ?? null;
   const focusedOverride = focusedField && selectedRow ? gridValueOverrides(selectedRow)[focusedField.dataKey] : undefined;
   const focusedSummary = focusedField && fieldSummaryInfo(focusedField, {
     override: hasManualValue(focusedOverride) ? focusedOverride : null,
