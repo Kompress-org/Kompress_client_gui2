@@ -223,6 +223,9 @@ type SidebarTableEntry = {
   profile: string;
 };
 
+// A hidden action takes no width, so the name of the table can use the whole row.
+const ROW_ACTION = "w-0 overflow-hidden opacity-0 group-hover/table-row:w-6 group-hover/table-row:opacity-100 focus-visible:w-6 focus-visible:opacity-100 max-md:w-6 max-md:opacity-100 [@media(pointer:coarse)]:w-6 [@media(pointer:coarse)]:opacity-100";
+
 function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
   const auth = useAuth();
   const ws = useWorkspace();
@@ -321,6 +324,8 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
     );
   }
 
+  const rowTitle = (name: string, label: string) => label === name ? name : `${label} (${name})`;
+
   return (
     <>
       {pinnedEntries.length > 0 && (
@@ -338,6 +343,7 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
                     <SidebarMenuButton
                       isActive={isActive}
                       tooltip={label}
+                      title={rowTitle(entry.name, label)}
                       className="min-w-0 flex-1"
                       onMouseEnter={() => warmTable(entry)}
                       onClick={() => void openTable(entry, false)}
@@ -349,7 +355,7 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
                       type="button"
                       variant="ghost"
                       size="icon-xs"
-                      className="size-6 shrink-0 text-sidebar-foreground opacity-0 transition-opacity group-hover/table-row:opacity-100 focus-visible:opacity-100 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground max-md:opacity-100"
+                      className={`shrink-0 text-sidebar-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground ${ROW_ACTION}`}
                       aria-label={t("nav-new-record-in-table", { table: label })}
                       title={t("nav-new-record-in-table", { table: label })}
                       onClick={() => void openTable(entry, true)}
@@ -415,22 +421,23 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
                   const isActive = onRecordPage && ws.selectedTable === entry.name && ws.selectedProfileForTable === entry.profile;
                   const pinnedNow = isPinned(entry.name);
                   return (
-                    <SidebarMenuItem key={row.key} className={`group/table-row flex items-center gap-0.5 ${row.grouped ? "pl-4 group-data-[collapsible=icon]:pl-0" : ""}`}>
+                    <SidebarMenuItem key={row.key} className={`group/table-row flex items-center gap-0.5 ${row.grouped ? "pl-6 group-data-[collapsible=icon]:pl-0" : ""}`}>
                       <SidebarMenuButton
                         isActive={isActive}
                         tooltip={label}
-                        className="min-w-0 flex-1"
+                        title={rowTitle(entry.name, label)}
+                        className={`min-w-0 flex-1 ${row.match.column ? "h-auto min-h-8" : ""}`}
                         onMouseEnter={() => warmTable(entry)}
                         onClick={() => void openTable(entry, false)}
                       >
-                        <Table2 />
-                        <span className="truncate"><TableLabel name={entry.name} label={label} column={row.match.column} /></span>
+                        <Table2 className={row.grouped ? "hidden group-data-[collapsible=icon]:block" : ""} />
+                        <span className={row.match.column ? "break-words whitespace-normal!" : "truncate"}><TableLabel name={entry.name} label={label} column={row.match.column} /></span>
                       </SidebarMenuButton>
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon-xs"
-                        className={`size-6 shrink-0 text-sidebar-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground ${pinnedNow ? "opacity-100 text-warning-text" : "opacity-0 group-hover/table-row:opacity-100 focus-visible:opacity-100 max-md:opacity-100"}`}
+                        className={`shrink-0 text-sidebar-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground ${pinnedNow ? "text-warning-text" : ROW_ACTION}`}
                         aria-label={t(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: label })}
                         title={t(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: label })}
                         aria-pressed={pinnedNow}
@@ -445,7 +452,7 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
                         type="button"
                         variant="ghost"
                         size="icon-xs"
-                        className="size-6 shrink-0 text-sidebar-foreground opacity-0 transition-opacity group-hover/table-row:opacity-100 focus-visible:opacity-100 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground max-md:opacity-100"
+                        className={`shrink-0 text-sidebar-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground ${ROW_ACTION}`}
                         aria-label={t("nav-new-record-in-table", { table: label })}
                         title={t("nav-new-record-in-table", { table: label })}
                         onClick={() => void openTable(entry, true)}

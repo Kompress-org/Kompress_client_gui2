@@ -6,6 +6,6 @@ export function TableLabel({ name, label, column }: { name: string; label: strin
   const detail = column ? t("table-match-column", { column }) : label !== name && name;
   return <>
     {label}
-    {detail && <span className="ml-1.5 text-xs font-normal text-muted-foreground">{detail}</span>}
+    {detail && <>{" "}<span className="ml-0.5 text-xs font-normal text-muted-foreground">{detail}</span></>}
   </>;
 }
