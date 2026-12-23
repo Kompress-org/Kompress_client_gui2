@@ -104,7 +104,6 @@ test("table column mapper auto-matches multilingual columns by type and name, re
     quantity_ledger: false,
     boolean_ledger: null,
     fixed_currency: null,
-    conversion_inputs: [],
     validation: null,
     carry: null,
     ...extra,
@@ -185,11 +184,12 @@ test("QR scan page profile and target table resolution honor query params withou
 
 test("direct QR inserts pin only mapped overrides and keep ordinary inputs plain", () => {
   const writable = [
-    { name: "Total", origin: "script_overridable" },
+    { name: "Total", origin: "script_overridable", editability: "auto_editable" },
     { name: "Reference" },
-    { name: "Discount", origin: "script_overridable" },
+    { name: "Rate", origin: "fx", editability: "auto_editable" },
+    { name: "Discount", origin: "script_overridable", editability: "auto_editable" },
   ] as ColumnInfo[];
-  assert.deepEqual(qrRecordWrites({ Total: "15", Reference: "A", ReadOnly: "excluded" }, writable), {
-    Total: { mode: "manual", value: "15" }, Reference: "A",
+  assert.deepEqual(qrRecordWrites({ Total: "15", Reference: "A", Rate: "1.25", ReadOnly: "excluded" }, writable), {
+    Total: { mode: "manual", value: "15" }, Reference: "A", Rate: { mode: "manual", value: "1.25" },
   });
 });

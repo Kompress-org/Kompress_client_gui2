@@ -24,7 +24,7 @@ function column(overrides: Partial<ColumnInfo> = {}): ColumnInfo {
     name: "Name", declared_type: "text", storage_type: "TEXT", origin: "plain", filter_category: "editable",
     editability: "editable", link_target: null, link_mode: null, link_display_script: null, coupled_linked_columns: [], linked_value: null,
     script: null, used_by: [], child_reference: null, unique: false, rounded: false, quantity_ledger: false,
-    boolean_ledger: null, fixed_currency: null, conversion_inputs: [], validation: null, carry: null,
+    boolean_ledger: null, fixed_currency: null, validation: null, carry: null,
     ...overrides,
   };
 }
@@ -260,9 +260,9 @@ test("downstream targets, coupled links, details, validation rules, and carry ru
 
   assert.deepEqual(fieldDetails(described(column({
     name: "Amount", origin: "fx", filter_category: "system", editability: "read_only", unique: true, rounded: true,
-    fixed_currency: "EUR", conversion_inputs: ["Date", "Currency"],
+    fixed_currency: "EUR",
   }))), {
-    editability: "read-only", fixedCurrency: "EUR", conversionInputs: ["Date", "Currency"], unique: true, rounded: true,
+    editability: "read-only", fixedCurrency: "EUR", unique: true, rounded: true,
   });
   assert.equal(fieldDetails(described(column({ origin: "ledger", filter_category: "system", editability: "read_only", boolean_ledger: "all" }))).booleanLedger, "ALL");
   assert.deepEqual(fieldDetails(described(column({ name: "Customer_Link", origin: "link_copied", link_target: "Customers", link_mode: "copied" }))).link,

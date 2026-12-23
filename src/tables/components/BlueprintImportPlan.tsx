@@ -19,7 +19,7 @@ function moduleName(id: string) {
 function TableDifferences({ differences }: { differences: BlueprintTableDifferences }) {
   const parts: Record<number, string> = {
     0: "blueprint-plan-part-other", 1: "blueprint-plan-part-links", 2: "blueprint-plan-part-projections",
-    4: "blueprint-plan-part-conversions", 5: "blueprint-plan-part-validations",
+    5: "blueprint-plan-part-validations",
     6: "blueprint-plan-part-scripts", 7: "blueprint-plan-part-indexes", 8: "blueprint-plan-part-settings", 9: "blueprint-plan-part-presentation",
     10: "blueprint-plan-part-ledger-postings",
   };

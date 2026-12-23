@@ -25,7 +25,8 @@ const LABELS: Record<string, string> = {
   option_aliases: "blueprint-detail-option-aliases", canonical_value: "blueprint-detail-value", display_alias: "td-col-name",
   global: "gui-shared-globally", create: "blueprint-detail-create", root_table: "blueprint-detail-root",
   indexes: "blueprint-detail-indexes", row_display_columns: "builder-row-display",
-  accounting: "blueprint-detail-accounting",
+  accounting: "blueprint-detail-accounting", name_column: "builder-accounting-name-column", tax_point_date_column: "builder-accounting-date-column",
+  accounting_amount_column: "builder-accounting-amount", exchange_rate: "builder-rate", currency_column: "builder-rate-currency", basis_date_column: "builder-rate-basis",
   name: "td-col-name", account: "blueprint-detail-account", tax_point_date: "blueprint-detail-tax-date",
   debit: "blueprint-detail-debit", credit: "blueprint-detail-credit", ordinal: "blueprint-detail-position",
   template_name: "blueprint-detail-template", input_table_name: "blueprint-detail-input-table",
@@ -116,7 +117,7 @@ function TableDefinition({ table }: { table: any }) {
             {table.hidden_from_forms?.includes(column.name) && <Badge variant="outline">{tr("blueprint-detail-hidden")}</Badge>}
           </div>
           {column.linked_value && <p className="text-muted-foreground">{tr("builder-from-link-column")}: {column.linked_value.link_column} → {column.linked_value.source_column}</p>}
-          <Values value={Object.fromEntries(Object.entries({ link_mode: column.link_mode, row_currency: column.row_currency, conversion: column.conversion, ledger_postings: column.ledger_postings }).filter(([, value]) => value != null))} />
+          <Values value={Object.fromEntries(Object.entries({ link_mode: column.link_mode, row_currency: column.row_currency, exchange_rate: column.exchange_rate, accounting: column.accounting, ledger_postings: column.ledger_postings }).filter(([, value]) => value != null))} />
           {!!table.option_aliases?.[column.name]?.length && <Values value={{ option_aliases: table.option_aliases?.[column.name] }} />}
         </TableCell>
       </TableRow>)}</TableBody>

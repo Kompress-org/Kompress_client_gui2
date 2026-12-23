@@ -13,8 +13,8 @@ Use a server running `feature/profile-module-selection`. Module management requi
 | **Exchange rates → choose a profile** | A disabled Exchange rates module shows a clear status. Currency-source editing is limited to users with table-management permission. |
 | **Exchange rates → Preview conversion** | Enter an amount, currency, and date. Try the default policy, official rates, and saved custom rates. Explicit dates require an audit reason. Previewing saves nothing. |
 | **Exchange rates → Conversion audit → Find evidence** | Inspect the conversion module and expand **Provider audit evidence**. Large record/evidence identifiers and the original provider evidence are preserved exactly. |
-| **Tables → an accounting or converted table → open a record → Edit** | Choose the row’s rate mode, publication date and saved rate. Inactive inputs clear on mode changes; a conversion proof locks the inputs. If another profile uses the row version, review the affected profiles and confirm. |
-| **An accounting record → Ledger → Open conversion evidence** | Open the exact evidence record using the table identity returned with the journal line. Access still requires permission to read that table. |
+| **Tables → a table with an exchange rate → open a record → Edit** | Enter a rate date or rate manually, save, then reset it to automatic. Check that the existing review shows changed posted amounts when requested by the server. |
+| **An accounting record → Ledger** | Check the accounting amount and the original amount and currency for a foreign account. |
 | **Accounting → Periods → Close → revaluation preview** | See the conversion module for each valuation and expand the provider audit evidence before confirming closure. |
 
 Global changes affect existing and future profiles. The server can refuse disabling a module while its structures or data are still in use; the UI displays that refusal without treating the change as saved.

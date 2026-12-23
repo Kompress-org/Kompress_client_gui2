@@ -101,7 +101,7 @@ export function buildRecordFieldDefinitions(
       ...(logicalType ? { fieldType: logicalType } : {}),
       generatedFrom,
       generatedRole: parseCompanionRole(column.generated_role ?? 0),
-      dataType: logicalType.toLowerCase().startsWith("account_revaluation_") || ["account_currency", "exchange_rate_mode"].includes(logicalType.toLowerCase()) ? logicalType.toLowerCase() : column.data_type ?? logicalType ?? "text",
+      dataType: logicalType.toLowerCase().startsWith("account_revaluation_") || logicalType.toLowerCase() === "account_currency" ? logicalType.toLowerCase() : column.data_type ?? logicalType ?? "text",
       ...(["pricing_table_ref", "sales_table_ref", "bank_reconciliation_table_ref", "eshop_table_ref"].includes(logicalType.toLowerCase()) ? { catalogReference: "table" as const }
         : ["pricing_column_ref", "sales_column_ref", "bank_reconciliation_column_ref", "eshop_column_ref"].includes(logicalType.toLowerCase()) ? { catalogReference: "column" as const } : {}),
       isLink,
@@ -109,23 +109,12 @@ export function buildRecordFieldDefinitions(
       isAccountNumber,
       isComputed,
       ...(overridableScript ? { overridableScript: true } : {}),
+      ...(column.currency_column ? { currencyColumn: column.currency_column } : {}),
       currencyChoice: !isComputed && column.currency_choice === true,
       linkTargetTable,
       ...(linkedValue ? { linkedValue } : {}),
       ...(isLink ? { linkDisplayColumns, linkDisplayTypes: linkDisplayColumns.map((name) => linkTargetDetail?.columns?.find((column: any) => column.name === name)?.field_type ?? "text") } : {}),
     });
-  }
-
-  for (const definition of definitions) {
-    if (definition.childReference) continue;
-    const declaration = detailColumns.get(definition.dataKey);
-    const dateColumn = declaration?.conversion?.date_column;
-    const amountColumn = columns.find((column: any) => column.name === definition.dataKey);
-    const currencyColumn = amountColumn?.currency_column;
-    if (currencyColumn) definition.currencyColumn = currencyColumn;
-    const currencySource = amountColumn?.currency_source_link || columns.find((column: any) => column.name === currencyColumn)?.currency_source_link;
-    definition.conversionInputs = [dateColumn, currencyColumn, currencySource, ...(definition.generatedFrom === "accounting"
-      ? definitions.filter((field) => field.generatedFrom === "accounting").map((field) => field.dataKey) : [])].filter((key): key is string => !!key);
   }
 
   for (const definition of [...definitions].filter((field) => field.isLink)) {

@@ -1,4 +1,3 @@
-import { translate as tr } from "../../i18n";
 import type { Money } from "@/shared/utils/money";
 import { isCanonicalDate } from "../../shared/temporal/temporalCalendar.ts";
 
@@ -80,57 +79,11 @@ export function exchangeRateSelection(draft: RateSelectionDraft): ExchangeRateSe
   };
 }
 
-export function currencyConversionOptions(draft: RateSelectionDraft): CurrencyConversionOptions | null {
-  const selection = exchangeRateSelection(draft);
-  return selection ? { module_id: "exchange_rates", options_json: JSON.stringify(selection) } : null;
-}
-
-export function hasMoneyConversion(columns: readonly { name: string; field_type?: string; read_only?: boolean; generated?: boolean; generated_from?: string; generated_role?: number }[]): boolean {
-  return columns.some((column) => column.generated_role === CompanionRole.Converted && column.read_only && column.field_type === "money"
-    && columns.some((source) => source.name === column.generated_from && source.field_type === "money"));
-}
-
 export const CompanionRole = { Unspecified: 0, Source: 1, Extension: 2, Type: 3, Country: 4, CallingCode: 5,
-  Bban: 6, BankIdentifier: 7, BranchIdentifier: 8, Converted: 9, Conversion: 10, RateMode: 11, RateDate: 12, Rate: 13 } as const;
+  Bban: 6, BankIdentifier: 7, BranchIdentifier: 8, ExchangeRateDate: 14, ExchangeRate: 15 } as const;
 export type CompanionRole = typeof CompanionRole[keyof typeof CompanionRole];
 
 export function parseCompanionRole(value: unknown): CompanionRole {
   if (typeof value === "number" && Object.values(CompanionRole).includes(value as CompanionRole)) return value as CompanionRole;
   throw new Error("Invalid companion role");
-}
-
-export const rateModeValues = ["none", "date", "rate", "date_and_rate"] as const;
-export type RateMode = typeof rateModeValues[number];
-
-export function parseRateMode(value: unknown): RateMode {
-  if (rateModeValues.includes(value as RateMode)) return value as RateMode;
-  throw new Error("conversion-invalid-mode");
-}
-
-export function rateModeLabel(value: string): string {
-  return tr(`conversion-row-mode-${parseRateMode(value)}`);
-}
-
-type ConversionField = { dataKey: string; generatedFrom?: string; generatedRole?: CompanionRole; conversionInputs?: string[] };
-
-export function conversionInputLocked(fields: readonly ConversionField[], field: ConversionField, value: (key: string) => string): boolean {
-  for (const proof of fields.filter((candidate) => candidate.generatedRole === CompanionRole.Conversion && value(candidate.dataKey))) {
-    const source = fields.find((candidate) => candidate.dataKey === proof.generatedFrom);
-    if (field.dataKey === proof.generatedFrom || field.generatedFrom === proof.generatedFrom
-      || source?.conversionInputs?.includes(field.dataKey)) return true;
-  }
-  if (field.generatedRole !== CompanionRole.RateDate && field.generatedRole !== CompanionRole.Rate) return false;
-  const mode = fields.find((candidate) => candidate.generatedRole === CompanionRole.RateMode && candidate.generatedFrom === field.generatedFrom);
-  const selected = mode ? value(mode.dataKey) : "none";
-  return field.generatedRole === CompanionRole.RateDate
-    ? selected !== "date" && selected !== "date_and_rate"
-    : selected !== "rate" && selected !== "date_and_rate";
-}
-
-export function clearRateModeInputs(fields: readonly ConversionField[], mode: ConversionField, value: string, clear: (key: string) => void): void {
-  const selected = parseRateMode(value);
-  for (const field of fields.filter((candidate) => candidate.generatedFrom === mode.generatedFrom)) {
-    if (field.generatedRole === CompanionRole.RateDate && selected !== "date" && selected !== "date_and_rate"
-      || field.generatedRole === CompanionRole.Rate && selected !== "rate" && selected !== "date_and_rate") clear(field.dataKey);
-  }
 }

@@ -218,7 +218,6 @@ pub fn run() {
             commands::accounting::get_accounting_period,
             commands::accounting::close_journal,
             commands::accounting::reopen_journal,
-            commands::accounting::resolve_conversion_evidence_target,
             commands::accounting::get_accounting_status,
             commands::accounting::list_unbalanced_journals,
             commands::accounting::configure_accounting_period,

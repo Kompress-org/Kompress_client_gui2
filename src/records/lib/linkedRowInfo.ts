@@ -1,5 +1,4 @@
 import { LinkMode } from "../../tables/lib/linkMode.ts";
-import { CompanionRole } from "../../modules/exchange_rates/currencyConversion.ts";
 import { normalizeRecordId } from "./openExactRecord.ts";
 import type { ResolvedLink } from "./linkVersions.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
@@ -18,27 +17,6 @@ export type LinkedRowSnapshot = {
   recordId: string;
   status: LinkedRowStatus;
   columns: LinkedRowColumn[];
-};
-
-export type ConversionFieldGroup = {
-  amountKey: string;
-  convertedKey?: string;
-  proofKey?: string;
-};
-
-export type ConversionEvidenceInfo = {
-  evidenceId: string;
-  originalAmount: string;
-  originalCurrency: string;
-  convertedAmount: string;
-  convertedCurrency: string;
-  basisDate: string;
-  rateDate: string;
-  sourceId: string;
-  accountingUnits: string;
-  foreignUnits: string;
-  foreignCurrency: string;
-  selectionReason: string;
 };
 
 export type AccountingPeriodSummary = {
@@ -142,56 +120,6 @@ export function linkedRowSnapshot(
     return { linkColumn: field.dataKey, targetTable, recordId: rawId, status: "current", columns };
   }
   return null;
-}
-
-/** Finds the money-conversion group for a field, if it participates in one. */
-export function conversionGroupForField(fields: readonly FieldDefinition[], fieldIndex: number): ConversionFieldGroup | null {
-  const field = fields[fieldIndex];
-  if (!field) return null;
-  let amountKey: string | null = null;
-  if (
-    field.generatedFrom
-    && (
-      field.generatedRole === CompanionRole.Converted
-      || field.generatedRole === CompanionRole.Conversion
-      || field.generatedRole === CompanionRole.RateMode
-      || field.generatedRole === CompanionRole.RateDate
-      || field.generatedRole === CompanionRole.Rate
-    )
-  ) {
-    amountKey = field.generatedFrom;
-  } else if (fields.some((c) => c.generatedFrom === field.dataKey && (c.generatedRole === CompanionRole.Converted || c.generatedRole === CompanionRole.Conversion))) {
-    amountKey = field.dataKey;
-  }
-  if (!amountKey) return null;
-  const companion = (role: CompanionRole) =>
-    fields.find((c) => c.generatedFrom === amountKey && c.generatedRole === role)?.dataKey;
-  return {
-    amountKey,
-    convertedKey: companion(CompanionRole.Converted),
-    proofKey: companion(CompanionRole.Conversion),
-  };
-}
-
-/** Normalizes one `exchangeRatesApi.listEvidence` item for display. */
-export function normalizeConversionEvidence(item: any): ConversionEvidenceInfo | null {
-  if (!item || typeof item !== "object") return null;
-  const evidenceId = String(item.evidence_id ?? item.evidenceId ?? "").trim();
-  if (!evidenceId) return null;
-  return {
-    evidenceId,
-    originalAmount: String(item.original?.amount ?? ""),
-    originalCurrency: String(item.original?.currency ?? ""),
-    convertedAmount: String(item.converted?.amount ?? ""),
-    convertedCurrency: String(item.converted?.currency ?? ""),
-    basisDate: String(item.conversion_basis_date ?? item.conversionBasisDate ?? ""),
-    rateDate: String(item.rate_date ?? item.rateDate ?? ""),
-    sourceId: String(item.source_id ?? item.sourceId ?? ""),
-    accountingUnits: String(item.accounting_units ?? item.accountingUnits ?? ""),
-    foreignUnits: String(item.foreign_units ?? item.foreignUnits ?? ""),
-    foreignCurrency: String(item.foreign_currency ?? item.foreignCurrency ?? ""),
-    selectionReason: String(item.selection_reason ?? item.selectionReason ?? ""),
-  };
 }
 
 /** Returns the accounting period summary only when it applies to the active field. */

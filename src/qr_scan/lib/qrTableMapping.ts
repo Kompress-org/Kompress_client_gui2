@@ -167,7 +167,7 @@ export function qrRecordWrites(values: Record<string, string>, writable: readonl
   return Object.fromEntries(writable.flatMap((column) => {
     if (!Object.hasOwn(values, column.name)) return [];
     const value = values[column.name];
-    return [[column.name, column.origin === "script_overridable" ? { mode: "manual", value } satisfies ValueWrite : value]];
+    return [[column.name, column.editability === "auto_editable" ? { mode: "manual", value } satisfies ValueWrite : value]];
   }));
 }
 

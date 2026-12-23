@@ -2,7 +2,7 @@ import { readRowRevision } from "@/records/lib/rowRevision";
 import { translate as tr } from "@/i18n";
 import { savedChildCount, savedChildGroups } from "@/records/history/historyPreview";
 import { journalIdFromRecordResponse, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
-import { initializeValueOverrides } from "@/records/lib/computedScripts";
+import { initializeValueOverrides, isExchangeRateField } from "@/records/lib/computedScripts";
 import type { StaleSaveReview } from "@/records/lib/conflict";
 import { applyHydratedLinkResponse, hydrateSavedLinks, recordLookupsSuspended, recordResolvedLinks } from "@/records/lib/linkVersions";
 import { layOutMoneyFields } from "@/records/lib/moneyLayout";
@@ -60,7 +60,7 @@ export function hydrateLoadedRecord(
     defs.forEach((def, idx) => {
       if (quantityNames.has(def.dataKey)) next.quantityLedgerFields.add(idx);
       const beh: any = behaviors[def.dataKey];
-      if (def.isComputed || (def.linkedValue && !def.linkedValue.overridable) || def.fixedCurrency || beh?.generated_from?.includes(".")) next.serverOwnedFields.add(idx);
+      if (def.isComputed || (def.linkedValue && !def.linkedValue.overridable) || def.fixedCurrency || (beh?.generated_from?.includes(".") && !isExchangeRateField(def))) next.serverOwnedFields.add(idx);
     });
   } catch {}
   const tableDetail = (details?.tables ?? []).find((t: any) => t.name === table);
@@ -80,7 +80,7 @@ export function hydrateLoadedRecord(
       continue;
     }
     // Computed script targets are hydrated from dependency cache server-side; keep placeholder until server recomputes
-    next.values[i] = data[dk] != null ? String(data[dk]) : defs[i].dataType === "exchange_rate_mode" ? "none" : "";
+    next.values[i] = data[dk] != null ? String(data[dk]) : "";
   }
   const idRaw = data.id ?? row?.id ?? loaded.last_id ?? loaded.lastId ?? exactRecordId ?? "";
   const normalizedId = normalizeRecordId(idRaw);

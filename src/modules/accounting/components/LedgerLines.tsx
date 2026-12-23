@@ -1,5 +1,4 @@
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
-import type { ReactNode } from "react";
 import { translate as tr } from "@/i18n";
 import type { JournalSide } from "@/modules/accounting/lib/journalPreview";
 import { uiTable } from "@/shared/utils/uiTable";
@@ -12,7 +11,6 @@ export type LedgerLine = {
   description?: string;
   // Shown under the amount when the line was converted from another currency.
   original?: { amount: string; currency: string };
-  extra?: ReactNode;
 };
 
 const columns = "grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] gap-3";
@@ -50,7 +48,6 @@ export function LedgerLineTable({ lines, emptyLabel }: { lines: LedgerLine[]; em
                     {line.description}
                   </div>
                 )}
-                {line.extra}
               </div>
               <div>{line.side === "debit" ? amount : null}</div>
               <div>{line.side === "debit" ? null : amount}</div>

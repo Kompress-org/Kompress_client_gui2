@@ -6,7 +6,6 @@ import { LedgerLineTable, LedgerTotals, type LedgerLine } from "@/modules/accoun
 import { PostingTemplateDialog } from "@/modules/accounting/components/PostingTemplateDialog";
 import type { AccountingRecordContext, AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
 import type { JournalPreview } from "@/modules/accounting/lib/journalPreview";
-import { RecordConversionDialog } from "@/modules/exchange_rates/components/RecordConversionDialog";
 import { PriceFieldTools, SavedPricingHistory } from "@/modules/pricing/components/PriceFieldTools";
 import type { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
 import { priceColumn, type PricingRow } from "@/modules/pricing/lib/pricingState";
@@ -49,10 +48,7 @@ export type RecordInspectorPanelProps = {
   mutationGuard: string | null;
   recordAccess: { canInsert: boolean; canUpdate: boolean };
   recordDataRevision: number;
-  error: string;
-  rateChoiceRequest: number;
   tableHasLedger: boolean;
-  tableHasConversion: boolean;
   pricing: ReturnType<typeof useRecordPricing>;
   pricingRow: PricingRow;
   pricingBaseline: PricingRow;
@@ -72,7 +68,6 @@ export type RecordInspectorPanelProps = {
   onSalesBusyChange: (saving: boolean) => void;
   onSalesReload: () => Promise<void>;
   onPostingApplied: (id?: string) => Promise<void>;
-  onConversionSave: (expectedAffectedProfiles: string[] | null) => Promise<boolean | void>;
   onOpenVersion: (target: ExactRecordTarget) => void;
   onOpenRoute: (path: string) => void;
 };
@@ -98,10 +93,7 @@ export function RecordInspectorPanel({
   mutationGuard,
   recordAccess,
   recordDataRevision,
-  error,
-  rateChoiceRequest,
   tableHasLedger,
-  tableHasConversion,
   pricing,
   pricingRow,
   pricingBaseline,
@@ -121,7 +113,6 @@ export function RecordInspectorPanel({
   onSalesBusyChange,
   onSalesReload,
   onPostingApplied,
-  onConversionSave,
   onOpenVersion,
   onOpenRoute,
 }: RecordInspectorPanelProps) {
@@ -130,8 +121,6 @@ export function RecordInspectorPanel({
   const hasTools = Boolean(
     accountingContext
     || accountingTable?.kind === "posting"
-    || tableHasLedger
-    || tableHasConversion
     || pricing.bindings.length > 0
     || (form.id && (pricing.history.length > 0 || pricing.historyError))
     || (salesEnabled && form.id),
@@ -174,21 +163,6 @@ export function RecordInspectorPanel({
             disabled={busy || editing || dirty || gridDirty || !!mutationGuard || !recordAccess.canInsert}
             onApplied={onPostingApplied}
           />
-        </div>
-      )}
-      {/* Outside edit mode a disabled copy keeps its place, so saving does not pull the tools below it up. */}
-      {(tableHasLedger || tableHasConversion) && !viewingSavedVersion && (
-        <div className="flex justify-end">
-          {editing ? <RecordConversionDialog
-            key={`${form.id}:${form.rowRevision}`}
-            profile={profile}
-            table={table}
-            recordId={form.id}
-            disabled={busy || !!mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)}
-            saveError={error}
-            openRequest={rateChoiceRequest}
-            onSave={onConversionSave}
-          /> : <Button variant="outline" size="sm" disabled>{tr("conversion-confirm-save")}</Button>}
         </div>
       )}
       {pricing.bindings.map((binding) => {
@@ -241,7 +215,7 @@ export function RecordInspectorPanel({
           )}
         </div>
 
-        {/* Keep Tools mounted even on other tabs so AccountingRecordTools period checks and conversion dialogs remain live. */}
+        {/* Keep Tools mounted even on other tabs so AccountingRecordTools period checks remain live. */}
         {toolsContent}
 
         {tableHasLedger && (

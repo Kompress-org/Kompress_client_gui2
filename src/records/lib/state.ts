@@ -29,7 +29,6 @@ export type FieldDefinition = {
   fieldType?: string;
   generatedFrom?: string;
   generatedRole?: CompanionRole;
-  conversionInputs?: string[];
   companySource?: { linkColumn: string; options: { value: string; directory: import("./companies").CompanyDirectory }[] };
   catalogReference?: "table" | "column";
   isLink: boolean;
@@ -112,7 +111,7 @@ export function createEmptyFormState(
   fields: FieldDefinition[],
   opts?: Partial<Pick<FormStateShape, "isGlobal" | "userTimezone" | "carry">>,
 ): FormStateShape {
-  const values = fields.map((field) => field.dataType === "exchange_rate_mode" ? "none" : "");
+  const values = fields.map(() => "");
   return {
     id: "",
     rowRevision: "0",
@@ -348,8 +347,7 @@ export function resetToEmpty(state: FormStateShape): void {
   state.rowRevision = "0";
   state.lookupsSuspended = false;
   state.valueOverrides = undefined;
-  state.values = state.fields.map((field, i) => {
-    if (field.dataType === "exchange_rate_mode") return "none";
+  state.values = state.fields.map((_, i) => {
     if (state.quantityLedgerFields.has(i)) return "0";
     if (state.childReferenceFields.has(i)) return "empty";
     return "";

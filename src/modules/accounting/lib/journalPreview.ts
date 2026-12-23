@@ -24,8 +24,6 @@ export type JournalPreviewLine = {
   originalAmount: string;
   postingDate: string;
   originalCurrency: string;
-  conversionEvidenceId: string;
-  conversionTableDefinitionId: string;
 };
 
 export type JournalPreview = {
@@ -112,8 +110,6 @@ export function normalizeJournalResponse(response: any): JournalPreview {
       originalAmount: text(line?.original?.amount),
       postingDate: text(value(line, "posting_date", "postingDate")),
       originalCurrency: text(line?.original?.currency),
-      conversionEvidenceId: text(value(line, "conversion_evidence_id", "conversionEvidenceId")),
-      conversionTableDefinitionId: text(line?.conversion_table_definition_id),
     })),
   };
 }

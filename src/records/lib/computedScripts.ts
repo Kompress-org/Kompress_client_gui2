@@ -2,6 +2,7 @@ import type { FieldDefinition, FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
 import type { RecordValueMode } from "./recordCell.ts";
 
+import { CompanionRole } from "../../modules/exchange_rates/currencyConversion.ts";
 import type { ValueOverride } from "../api";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
 
@@ -43,16 +44,20 @@ export function acceptsScriptOverride(field: FieldDefinition): boolean {
   return !!field.overridableScript || field.columnInfo?.origin === "script_overridable";
 }
 
-export function acceptsOverride(field: FieldDefinition): boolean {
-  return !!field.linkedValue?.overridable || acceptsScriptOverride(field);
+export function isExchangeRateField(field: FieldDefinition): boolean {
+  return field.generatedRole === CompanionRole.ExchangeRateDate || field.generatedRole === CompanionRole.ExchangeRate;
 }
 
-const OverrideSource = { Script: 1, CopiedLinkedValue: 2 } as const;
+export function acceptsOverride(field: FieldDefinition): boolean {
+  return !!field.linkedValue?.overridable || acceptsScriptOverride(field) || isExchangeRateField(field);
+}
+
+const OverrideSource = { Script: 1, CopiedLinkedValue: 2, ExchangeRate: 3 } as const;
 
 export function valueOverridesFromResponse(response: { value_overrides?: ValueOverride[]; row?: { value_overrides?: ValueOverride[] } }): ValueOverrideState {
   const entries: ValueOverrideState = Object.create(null);
   for (const warning of response.row?.value_overrides ?? response.value_overrides ?? []) {
-    if (warning.source !== OverrideSource.Script && warning.source !== OverrideSource.CopiedLinkedValue) {
+    if (warning.source !== OverrideSource.Script && warning.source !== OverrideSource.CopiedLinkedValue && warning.source !== OverrideSource.ExchangeRate) {
       throw new Error(`Invalid override source for ${warning.column}`);
     }
     entries[warning.column] = {
@@ -112,7 +117,7 @@ export function overrideWriteData(
       return;
     }
     if (!acceptsOverride(field)) return;
-    const intent = form.valueOverrides?.[column]?.intent ?? (form.id || form.duplicateSource ? "omitted" : "automatic");
+    const intent = form.valueOverrides?.[column]?.intent ?? (form.id || form.duplicateSource || isExchangeRateField(field) ? "omitted" : "automatic");
     switch (intent) {
       case "omitted":
         delete writes[column];
@@ -186,7 +191,7 @@ export function initializeValueOverrides(form: OverrideFields, scripts: readonly
     }
   }
   form.fields.forEach((field, index) => {
-    if (field.linkedValue?.overridable && !Object.hasOwn(entries, field.dataKey)) {
+    if ((field.linkedValue?.overridable || isExchangeRateField(field)) && !Object.hasOwn(entries, field.dataKey)) {
       entries[field.dataKey] = { expected: form.values[index] ?? "", intent: "omitted", baseline: "automatic" };
     }
   });

@@ -401,7 +401,6 @@ native-fe20ef20a362 = A mentett bejelentkezés nem állítható vissza. Jelentke
     { $detail0 }
 native-1c0e7806c037 = A másik helyi cím is sikertelen: { $detail0 }
 native-98b1024757db = Nincs kapcsolat
-native-f4fe27937f0e = Az átváltási bizonylatok táblája nem érhető el ebben a profilban
 native-febf174ad6b7 = Érvénytelen kimutatási alap
 native-f664c820fabe = Érvénytelen technikai zárástípus
 native-83f3e6c758d3 = A kapcsolat állapota nem érhető el
