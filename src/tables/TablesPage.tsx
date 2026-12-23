@@ -25,6 +25,7 @@ import { isTableQrEnabled } from "@/qr_scan/lib/qrTableConfig";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
 import { useTableFinder } from "@/tables/finder/useTableFinder";
+import { TableLabel } from "@/tables/finder/TableLabel";
 import type { FinderEntry, TableRow as FinderRow } from "@/tables/finder/tableGroups";
 import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession, type WorkspaceTable } from "@/workspace/workspaceCache";
 import { uiText } from "@/shared/utils/uiText";
@@ -382,7 +383,7 @@ export default function TablesPage() {
                       >
                         <div className="flex min-w-0 items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
-                            <p className="break-all text-sm font-medium leading-snug">{name}</p>
+                            <p className="break-words text-sm font-medium leading-snug"><TableLabel name={name} label={row.table.label} /></p>
                             <p className="mt-0.5 break-all text-xs text-muted-foreground">{targetProfile}</p>
                           </div>
                           <Button
@@ -504,9 +505,9 @@ export default function TablesPage() {
                             }}
                             className={`cursor-pointer ${isSelected ? "bg-muted" : ""}`}
                           >
-                            <TableCell className={`break-all font-medium whitespace-normal ${row.grouped ? "pl-8" : ""}`}>
-                              <span className="flex flex-wrap items-center gap-2 break-all">
-                                <span className="break-all">{name}</span>
+                            <TableCell className={`break-words font-medium whitespace-normal ${row.grouped ? "pl-8" : ""}`}>
+                              <span className="flex flex-wrap items-center gap-2">
+                                <span className="min-w-0 break-words"><TableLabel name={name} label={row.table.label} /></span>
                                 {pinnedNow && (
                                   <Badge variant="secondary" className="text-xs text-warning-text">
                                     {tr("tables-pinned-badge")}

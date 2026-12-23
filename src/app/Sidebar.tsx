@@ -5,6 +5,7 @@ import { useAuth } from "@/auth/store";
 import { recordBuffersSettled, useWorkspace, workspaceOwnerKey } from "@/workspace/store";
 import { usePinnedTables } from "@/workspace/usePinnedTables";
 import { useTableFinder } from "@/tables/finder/useTableFinder";
+import { TableLabel } from "@/tables/finder/TableLabel";
 import type { FinderEntry } from "@/tables/finder/tableGroups";
 import { ActiveConnection } from "@/connection_management/ActiveConnection";
 import { appApi, type NavFacts } from "@/app/api";
@@ -270,13 +271,13 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
     reconcile(new Set(entries.map((entry) => entry.name)));
   }, [catalogTables, entries, profile, reconcile]);
 
-  const entryByName = useMemo(() => new Map(entries.map((entry) => [entry.name, entry])), [entries]);
+  const { tables, rows, searching, toggle: toggleGroup } = useTableFinder("sidebar", entries, filter);
+  const tableByName = useMemo(() => new Map(tables.map((table) => [table.entry.name, table])), [tables]);
   const pinnedEntries = useMemo(
-    () => pinned.map((name) => entryByName.get(name) ?? { name, profile }).filter((entry) => entry.name && entry.profile),
-    [entryByName, pinned, profile],
+    () => pinned.map((name) => tableByName.get(name) ?? { entry: { name, profile }, label: name })
+      .filter(({ entry }) => entry.name && entry.profile),
+    [tableByName, pinned, profile],
   );
-
-  const { rows, searching, toggle: toggleGroup } = useTableFinder("sidebar", entries, filter);
 
   const onRecordPage = location.pathname === "/record";
   const onTablesPage = location.pathname === "/tables";
@@ -330,27 +331,27 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
           </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
-              {pinnedEntries.map((entry) => {
+              {pinnedEntries.map(({ entry, label }) => {
                 const isActive = onRecordPage && ws.selectedTable === entry.name && ws.selectedProfileForTable === entry.profile;
                 return (
                   <SidebarMenuItem key={`pinned:${entry.profile}:${entry.name}`} className="group/table-row flex items-center gap-0.5">
                     <SidebarMenuButton
                       isActive={isActive}
-                      tooltip={entry.name}
+                      tooltip={label}
                       className="min-w-0 flex-1"
                       onMouseEnter={() => warmTable(entry)}
                       onClick={() => void openTable(entry, false)}
                     >
                       <Table2 />
-                      <span className="truncate">{entry.name}</span>
+                      <span className="truncate"><TableLabel name={entry.name} label={label} /></span>
                     </SidebarMenuButton>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-xs"
                       className="size-6 shrink-0 text-sidebar-foreground opacity-0 transition-opacity group-hover/table-row:opacity-100 focus-visible:opacity-100 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground max-md:opacity-100"
-                      aria-label={t("nav-new-record-in-table", { table: entry.name })}
-                      title={t("nav-new-record-in-table", { table: entry.name })}
+                      aria-label={t("nav-new-record-in-table", { table: label })}
+                      title={t("nav-new-record-in-table", { table: label })}
                       onClick={() => void openTable(entry, true)}
                     >
                       <Plus className="size-3.5" />
@@ -410,28 +411,28 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
                       </SidebarMenuItem>
                     );
                   }
-                  const { entry } = row.table;
+                  const { entry, label } = row.table;
                   const isActive = onRecordPage && ws.selectedTable === entry.name && ws.selectedProfileForTable === entry.profile;
                   const pinnedNow = isPinned(entry.name);
                   return (
                     <SidebarMenuItem key={row.key} className={`group/table-row flex items-center gap-0.5 ${row.grouped ? "pl-4 group-data-[collapsible=icon]:pl-0" : ""}`}>
                       <SidebarMenuButton
                         isActive={isActive}
-                        tooltip={entry.name}
+                        tooltip={label}
                         className="min-w-0 flex-1"
                         onMouseEnter={() => warmTable(entry)}
                         onClick={() => void openTable(entry, false)}
                       >
                         <Table2 />
-                        <span className="truncate">{entry.name}</span>
+                        <span className="truncate"><TableLabel name={entry.name} label={label} /></span>
                       </SidebarMenuButton>
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon-xs"
                         className={`size-6 shrink-0 text-sidebar-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground ${pinnedNow ? "opacity-100 text-warning-text" : "opacity-0 group-hover/table-row:opacity-100 focus-visible:opacity-100 max-md:opacity-100"}`}
-                        aria-label={t(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: entry.name })}
-                        title={t(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: entry.name })}
+                        aria-label={t(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: label })}
+                        title={t(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: label })}
                         aria-pressed={pinnedNow}
                         onClick={(event) => {
                           event.stopPropagation();
@@ -445,8 +446,8 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
                         variant="ghost"
                         size="icon-xs"
                         className="size-6 shrink-0 text-sidebar-foreground opacity-0 transition-opacity group-hover/table-row:opacity-100 focus-visible:opacity-100 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground max-md:opacity-100"
-                        aria-label={t("nav-new-record-in-table", { table: entry.name })}
-                        title={t("nav-new-record-in-table", { table: entry.name })}
+                        aria-label={t("nav-new-record-in-table", { table: label })}
+                        title={t("nav-new-record-in-table", { table: label })}
                         onClick={() => void openTable(entry, true)}
                       >
                         <Plus className="size-3.5" />

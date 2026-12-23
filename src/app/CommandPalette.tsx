@@ -11,6 +11,7 @@ import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocol
 import { recentRecordsForProfile } from "@/records/lib/recentRecords";
 import { tableProfile } from "@/tables/lib/tableTarget";
 import { useFinderTables } from "@/tables/finder/useTableFinder";
+import { TableLabel } from "@/tables/finder/TableLabel";
 import { matchTable, type FinderEntry } from "@/tables/finder/tableGroups";
 import { useQrEnabledTables } from "@/qr_scan/lib/useQrTables";
 import { workspaceTableName } from "@/workspace/workspaceCache";
@@ -350,14 +351,14 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
           {profileTables.length > 0 && (
             <>
               <CommandGroup heading={tr("omnibar-tables")}>
-                {finderTables.map(({ entry, group }) => (
+                {finderTables.map(({ entry, label, group }) => (
                   <CommandItem
                     key={`table:${entry.profile}:${entry.name}`}
                     value={tableValue(entry)}
                     onSelect={() => void openTable(entry.profile, entry.name)}
                   >
                     <Table2 />
-                    <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+                    <span className="min-w-0 flex-1 truncate"><TableLabel name={entry.name} label={label} /></span>
                     <span className="text-xs text-muted-foreground">{group.kind === "other" ? entry.profile : group.label}</span>
                   </CommandItem>
                 ))}

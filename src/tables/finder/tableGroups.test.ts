@@ -55,6 +55,13 @@ test("searching for a group lists its tables after the tables with that name", (
   assert.deepEqual(outline(tableRows(tables, "faktura dph", closed)), ["- Faktura (1)", "Faktura_dph"]);
 });
 
+test("a table is found by its readable name and by its real name", () => {
+  const received = { ...table("inbox_invoices", einvoicing), label: "Prijaté faktúry" };
+  assert.deepEqual(matchTable(received, "prijate"), { rank: 0 });
+  assert.deepEqual(matchTable(received, "inbox"), { rank: 0 });
+  assert.equal(matchTable(received, "vydane"), null);
+});
+
 test("the heading for ungrouped tables is not something to search for", () => {
   assert.equal(matchTable(table("tovar"), "other"), null);
 });

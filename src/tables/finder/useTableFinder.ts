@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useTranslation } from "@/i18n";
+import { hasTranslation, useTranslation } from "@/i18n";
 import { useWorkspace } from "@/workspace/store";
 import {
   matchTable, tableGroup, tableRows, type FinderEntry, type FinderTable, type TableGroup, type TableRow,
@@ -18,7 +18,12 @@ function readOpenGroups(storageKey: string): OpenGroups {
 
 export function useFinderTables<E extends FinderEntry>(entries: E[]): FinderTable<E>[] {
   const { t } = useTranslation();
-  return useMemo(() => entries.map((entry) => ({ entry, label: entry.name, group: tableGroup(entry.table, t) })), [entries, t]);
+  return useMemo(() => entries.map((entry) => {
+    const group = tableGroup(entry.table, t);
+    // Only a module's own tables have a readable name, a user's table may be called the same.
+    const message = `system-table-${entry.name.replaceAll("_", "-")}`;
+    return { entry, group, label: group.kind === "module" && hasTranslation(message) ? t(message) : entry.name };
+  }), [entries, t]);
 }
 
 /** The grouped table list of one place in the app, which remembers the groups opened there. */
@@ -52,5 +57,5 @@ export function useTableFinder<E extends FinderEntry>(
     try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch {}
   }
 
-  return { rows, found, searching, toggle };
+  return { tables, rows, found, searching, toggle };
 }
