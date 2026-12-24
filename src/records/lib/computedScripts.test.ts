@@ -439,6 +439,32 @@ test("save sends an amount and its row currency together", () => {
   assert.deepEqual(payload(), { customer: "8" });
 });
 
+for (const kind of ["sourceCurrency", "sourcedCurrency"] as const) {
+  test(`changing ${kind} sends the existing amounts even when their digits stay the same`, () => {
+    const state = form();
+    state.fields[0].currencyColumn = "unit";
+    state.fields[1].currencyColumn = "unit";
+    state.fields[3] = { ...state.fields[3], dataKey: "unit", isComputed: true, [kind]: true };
+    state.baselineValues = ["5.00", "10.00", "7", "EUR"];
+    state.values = ["5.00", "10.00", "8", "CZK"];
+    const payload = () => recordSaveInputs(state, state.baselineValues, (index) => index === 3);
+    assert.deepEqual(payload(), { customer: "8", amount: "5.00", unit: "CZK" });
+    state.values[3] = "EUR";
+    assert.deepEqual(payload(), { customer: "8" });
+    state.baselineValues[3] = "";
+    assert.deepEqual(payload(), { customer: "8", amount: "5.00", unit: "EUR" });
+  });
+
+  test(`filling ${kind} on a new record leaves an untouched amount for the server to fill`, () => {
+    const state = form();
+    state.id = "";
+    state.fields[0].currencyColumn = "unit";
+    state.fields[3] = { ...state.fields[3], dataKey: "unit", isComputed: true, [kind]: true };
+    state.values = ["", "", "8", "CZK"];
+    assert.deepEqual(recordSaveInputs(state, [], () => false), { customer: "8" });
+  });
+}
+
 test("a duplicate also sends the fields the user cleared", () => {
   const state = form();
   state.id = "";

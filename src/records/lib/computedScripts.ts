@@ -79,9 +79,12 @@ export function recordSaveInputs(
   const editable = (field: FieldDefinition, index: number) => !field.isComputed && !field.childReference
     && !field.dataKey.startsWith("__") && !locked(index) && field.columnInfo?.origin !== "script_strict" && !acceptsOverride(field);
   const group = (field: FieldDefinition) => field.currencyColumn ?? field.dataKey;
-  const changed = new Set(form.fields.filter((field, index) => acceptsOverride(field)
-    ? form.valueOverrides?.[field.dataKey]?.intent === "manual"
-    : editable(field, index) && (form.duplicateSource || (form.values[index] ?? "") !== (form.id ? baseline[index] ?? "" : ""))).map(group));
+  const changed = new Set(form.fields.filter((field, index) => {
+    if (acceptsOverride(field)) return form.valueOverrides?.[field.dataKey]?.intent === "manual";
+    const followsSource = form.id && (field.sourceCurrency || field.sourcedCurrency);
+    return (editable(field, index) || followsSource)
+      && (form.duplicateSource || (form.values[index] ?? "") !== (form.id ? baseline[index] ?? "" : ""));
+  }).map(group));
   return Object.fromEntries(form.fields.flatMap((field, index) =>
     changed.has(group(field)) && (editable(field, index) || field.sourcedCurrency || field.sourceCurrency)
       ? [[field.dataKey, form.values[index] ?? ""]] : []));
