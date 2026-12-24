@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -24,7 +24,9 @@ import { CheckFindings } from "./CheckFindings";
 import { ReceivedInbox } from "./ReceivedInbox";
 import { OfficialReport } from "./local_validation/OfficialReport";
 import { hasFindings, permitsXml } from "./validation";
-import { archivePending, needsRefresh } from "./delivery";
+import { onRecordChanges } from "@/records/useRecordSync";
+import { affectsRecord } from "@/records/lib/recordRefresh";
+import { archivePending } from "./delivery";
 import { RecordDelivery, deliveryLabels } from "@/records/lib/lifecycle";
 import { MlsStatus, TransferStatus, transferLabel } from "./postman/model";
 import { DeliveryRecovery } from "./DeliveryRecovery";
@@ -80,38 +82,40 @@ function EinvoicingScope({ profile }: { profile: string }) {
     return channels.find(item => item.name === preferredChannel);
   }
   useEffect(() => { if (profile && !blocked) void run(load); }, [profile, blocked, modules.revision]);
+  const selected = channels.find(item => item.name === channel);
+  const sourceTable = mappings.find(item => item.name === selected?.mapping)?.table_name;
+  const deliveryRead = useRef(0);
+  const reloadDeliveries = useCallback(async () => {
+    const read = ++deliveryRead.current;
+    try {
+      const next = await einvoicingApi.einvoicingDeliveries(profile, channel);
+      if (read === deliveryRead.current) setDeliveries(next);
+    } catch (cause) {
+      if (read === deliveryRead.current) setError(translateError(cause));
+    }
+  }, [profile, channel]);
   useEffect(() => {
-    let current = true;
     setDeliveries([]);
-    if (profile && !blocked && channel) void einvoicingApi.einvoicingDeliveries(profile, channel)
-      .then(value => { if (current) setDeliveries(value); })
-      .catch(cause => { if (current) setError(translateError(cause)); });
-    return () => { current = false; };
-  }, [profile, blocked, channel]);
-  const waiting = deliveries.some(needsRefresh);
+    if (profile && !blocked && channel) void reloadDeliveries();
+    return () => { deliveryRead.current++; };
+  }, [profile, blocked, channel, reloadDeliveries]);
   useEffect(() => {
-    if (!waiting || blocked || busy || !channel) return;
-    let current = true;
-    let reading = false;
-    const timer = window.setInterval(async () => {
-      if (document.hidden || reading) return;
-      reading = true;
-      try {
-        const next = await einvoicingApi.einvoicingDeliveries(profile, channel);
-        if (current) setDeliveries(next);
-      } catch (cause) {
-        if (current) setError(translateError(cause));
-      } finally { reading = false; }
-    }, 5000);
-    return () => { current = false; window.clearInterval(timer); };
-  }, [waiting, profile, blocked, busy, channel, deliveries]);
+    if (!profile || blocked || !channel) return;
+    return onRecordChanges((activeProfile, rows) => {
+      if (activeProfile !== profile) return false;
+      if (!rows || (sourceTable && rows.has(sourceTable) && (!deliveries.length ||
+        deliveries.some(item => affectsRecord(rows, sourceTable, item.record_id))))) {
+        void reloadDeliveries();
+      }
+      return false;
+    });
+  }, [profile, blocked, channel, sourceTable, deliveries, reloadDeliveries]);
   useEffect(() => {
     if (check?.delivery_state !== RecordDelivery.Waiting) return;
     const latest = deliveries.find(item => item.record_id === recordId.trim() && !item.retried);
     if (latest && latest.status !== DeliveryStatus.Submitted && latest.status !== DeliveryStatus.Pending) setCheck(null);
   }, [check, deliveries, recordId]);
   const handedOver = deliveries.find(item => item.id === submitted);
-  const selected = channels.find(item => item.name === channel);
   const receives = !!selected;
   const canSend = (result: Check) => selected?.disabled === false && (result.freeze_state === RowFreezeState.Frozen || result.freeze_state === RowFreezeState.Sealed) && result.can_send && permitsXml(result);
 
@@ -132,9 +136,6 @@ function EinvoicingScope({ profile }: { profile: string }) {
     setCheck(null);
     const result = await einvoicingApi.einvoicingCheck(profile, channel, record());
     setCheck(result);
-  }
-  async function reloadDeliveries() {
-    setDeliveries(await einvoicingApi.einvoicingDeliveries(profile, channel));
   }
   async function sendDocument() {
     if (!check || !canSend(check)) return;

@@ -22,33 +22,15 @@ export function useRecordStatus(profile: string, table: string, id: string, revi
   useEffect(() => {
     if (!profile || !table || !id) return;
     let active = true;
-    let timer: number | undefined;
-    // Settlement can advance the row revision. Refresh only the lock and
-    // delivery metadata, leaving the form and its edit revision untouched.
-    async function read(polling: boolean) {
-      if (polling && document.hidden) {
-        timer = window.setTimeout(() => void read(true), 5000);
-        return;
-      }
-      try {
-        const row = await invoke<RecordStatus>("record_status", { profile, table, id });
-        if (!active) return;
-        const stale = row.supported && revision !== "0" && row.revision !== revision;
-        const settling = row.state === "locked" && (row.deliveryState === RecordDelivery.Accepted
-          || row.deliveryState === RecordDelivery.Delivered || row.deliveryState === RecordDelivery.Undelivered
-          || row.deliveryState === RecordDelivery.ReceiverRefused);
-        const waiting = row.deliveryState === RecordDelivery.Waiting || settling;
-        const showLock = restricted(row) && (polling || waiting);
-        setResult(stale && !showLock ? { key, error: tr("row-status-stale") } : { key, row });
-        if (!waiting) return;
-      } catch (error) {
-        if (!active) return;
-        if (!polling) { setResult({ key, error: translateError(error) }); return; }
-      }
-      timer = window.setTimeout(() => void read(true), 5000);
-    }
-    void read(false);
-    return () => { active = false; window.clearTimeout(timer); };
+    void invoke<RecordStatus>("record_status", { profile, table, id }).then(row => {
+      if (!active) return;
+      const stale = row.supported && revision !== "0" && row.revision !== revision;
+      // Settlement can advance the revision before the form reloads. Show the
+      // delivery lock without changing the revision used to save a draft.
+      const deliveryLock = restricted(row) && row.deliveryState !== RecordDelivery.None;
+      setResult(stale && !deliveryLock ? { key, error: tr("row-status-stale") } : { key, row });
+    }).catch(error => { if (active) setResult({ key, error: translateError(error) }); });
+    return () => { active = false; };
   }, [profile, table, id, revision, key]);
   return result?.key === key ? result : undefined;
 }

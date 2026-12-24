@@ -10,10 +10,6 @@ export function archivePending(delivery: Pick<Delivery, "status" | "archive_id">
   return delivery.status === DeliveryStatus.Accepted && !delivery.archive_id;
 }
 
-export function needsRefresh(delivery: Pick<Delivery, "status" | "archive_id">) {
-  return delivery.status === DeliveryStatus.Submitted || delivery.status === DeliveryStatus.Pending || archivePending(delivery);
-}
-
 export function mayReconcile(delivery: Pick<Delivery, "status" | "can_reconcile" | "retried" | "reconciliation">) {
   if (!delivery.can_reconcile || delivery.retried) return false;
   return !delivery.reconciliation &&
