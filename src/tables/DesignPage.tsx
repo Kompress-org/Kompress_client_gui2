@@ -1,7 +1,6 @@
 import { peekTableMetadata } from "@/records/lib/recordPrefetch";
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/tables/lib/linkMode";
-import { ColumnBindingField, emptyExchangeRate, ExchangeRateFields, rateBindingOptions } from "@/tables/components/ExchangeRateFields";
-import type { ChildReferenceDefinition, ColumnRule, ExchangeRateDefinition, LedgerPostingDefinition, TableDeletionPlan, TablePolicy } from "@/tables/api";
+import type { ChildReferenceDefinition, ColumnRule, LedgerPostingDefinition, TableDeletionPlan, TablePolicy } from "@/tables/api";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
 import { actionIn } from "@/shared/keybindings/keybindings";
 import { PageLayout } from "@/shared/layout/PageLayout";
@@ -70,7 +69,6 @@ type DetailColumn = {
   sql_type: string;
   currency: string;
   per_row_currency: boolean;
-  exchange_rate?: ExchangeRateDefinition;
   quantity_ledger: boolean;
   boolean_ledger: boolean;
   ledger_postings: LedgerPostingDefinition[];
@@ -231,8 +229,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [newLinkMode, setNewLinkMode] = useState<LinkMode>(LinkMode.Lookup);
   const [newLinkTarget, setNewLinkTarget] = useState("");
   const [newFromLink, setNewFromLink] = useState("");
-  const [newRate, setNewRate] = useState(emptyExchangeRate);
-  const [newAccountingAmount, setNewAccountingAmount] = useState("");
   const [newPush, setNewPush] = useState(false);
   const [newPerRow, setNewPerRow] = useState<PerRowCurrency | null>(null);
   const [newFromSource, setNewFromSource] = useState("");
@@ -405,13 +401,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const newCanBeUnique = !isLinkedValueType(newType) && !!(newTypeMeta.allows_unique ?? newTypeMeta.allowsUnique)
     && !newQuantityLedger && !newBooleanLedger;
   const newIsUnique = newCanBeUnique && newUnique;
-  const bindingOptions = (pending: NewPhysicalColumn[]) => rateBindingOptions([...formExistingColumns, ...pending],
-    availableFromLinks, projectionSourceTables, modules.configuration?.accounting_currency ?? "");
-  const rateOptions = bindingOptions(formPendingColumns);
-  const canAddRate = newConcreteType !== "exchange_rate" || (!isGlobalTable && ![...formExistingColumns, ...formPendingColumns].some((column) => column.exchange_rate)
-    && rateOptions.validRate(newRate));
-  const canAddColumn = !busy && !!table && canManageTables && canAddColumns && canAddRate
-    && (newConcreteType !== "accounting" || !newAccountingAmount || rateOptions.amounts.includes(newAccountingAmount));
+  const canAddColumn = !busy && !!table && canManageTables && canAddColumns;
 
   let newProjectionSummary = "";
   if (availableFromLinks.length > 0 && newFromLink) {
@@ -634,7 +624,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           link_mode: structureColumn?.link_mode ?? col.link_mode,
           sql_type: col.sql_type ?? col.sqlType ?? "",
           currency: structureColumn ? structureColumn.currency ?? "" : col.currency ?? "",
-          exchange_rate: col.exchange_rate,
           per_row_currency: !!structureColumn?.currency_column || !!col.row_currency,
           quantity_ledger: !!(col.quantity_ledger ?? col.quantityLedger ?? b.quantity_ledger),
           boolean_ledger: !!(col.boolean_ledger ?? col.booleanLedger),
@@ -826,9 +815,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         unique: newIsUnique,
         rounded: !isProjection && requiresCurrency && newRounded,
         currency: isProjection ? "" : currency,
-        exchange_rate: selectedType === "exchange_rate" ? newRate : null,
-        accounting: selectedType === "accounting" && newAccountingAmount
-          ? { name_column: "", tax_point_date_column: "", accounting_amount_column: newAccountingAmount } : null,
         pushes: !isGlobalTable && POSTABLE_TYPES.has(selectedType) && !newQuantityLedger && !newBooleanLedger && newPush, ledger_postings: [],
         row_currency: requiresCurrency && !isProjection && newPerRow ? rowCurrencyDefinition(newPerRow) : null,
     };
@@ -844,7 +830,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setNewFromMode(LinkMode.Lookup);
     setNewFromOverridable(false);
     setNewCurrency("");
-    setNewPerRow(null); setNewRate(emptyExchangeRate); setNewAccountingAmount(""); setNewPush(false);
+    setNewPerRow(null); setNewPush(false);
     setNewIndexed(false);
     setNewUnique(false);
     setNewQuantityLedger(false);
@@ -862,7 +848,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     for (let suffix = 2; taken.has(name); suffix++) name = `${target}_${suffix}`;
     const link = {
       name, field_type: `link(${target})`, link_mode: LinkMode.Copied as LinkMode, linked_value: null, indexed: false, quantity_ledger: false, boolean_ledger: 0 as const,
-      required: false, unique: false, rounded: false, currency: "", exchange_rate: null, ledger_postings: [], row_currency: null,
+      required: false, unique: false, rounded: false, currency: "", ledger_postings: [], row_currency: null,
     };
     if (editingPhysicalDefinition) {
       setPhysicalRows((current) => [...current, { kind: "new", key: crypto.randomUUID(), column: link }]);
@@ -877,8 +863,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setNewGroupType(value);
     setNewCurrency("");
     setNewPerRow(null);
-    setNewRate(emptyExchangeRate);
-    setNewAccountingAmount("");
     setNewIndexed(false);
     setNewUnique(false);
   }
@@ -890,7 +874,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   function columnTypeLabel(type: string): string {
     if (type === "link") return tr("td-fk-link");
-    if (type === "exchange_rate") return tr("builder-rate");
     if (isLinkedValueType(type)) return tr("builder-from-type");
     return type;
   }
@@ -905,8 +888,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
     setNewCurrency("");
     setNewPerRow(null);
-    setNewRate(emptyExchangeRate);
-    setNewAccountingAmount("");
     setNewIndexed(false);
     setNewUnique(false);
     setNewQuantityLedger(false);
@@ -939,13 +920,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   function removeStagedColumn(index: number) {
     const removed = staged[index];
     if (removed?.name === newFromLink) { setNewFromLink(""); setNewFromSource(""); }
-    setStaged((current) => {
-      const remaining = current.filter((column, columnIndex) => columnIndex !== index && projectionLinkFromColumn(column) !== removed?.name);
-      const bindings = bindingOptions(remaining);
-      return remaining.filter((column) => !column.exchange_rate || bindings.validRate(column.exchange_rate))
-        .map((column) => column.accounting?.accounting_amount_column && !bindings.amounts.includes(column.accounting.accounting_amount_column)
-          ? { ...column, accounting: null } : column);
-    });
+    setStaged((current) => current.filter((column, columnIndex) => columnIndex !== index && projectionLinkFromColumn(column) !== removed?.name));
   }
 
   async function applyDefinition(operation: "add" | "remove" | "rename") {
@@ -981,7 +956,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     try {
       const nonnegative_ledger_columns = nonnegativeLedgerColumns(stagedColumns);
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
-      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, exchange_rate: c.exchange_rate ?? undefined, accounting: c.accounting ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
+      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
         const res: any = await tablesApi.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, nonnegative_ledger_columns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
         if (res.success) {
@@ -1917,9 +1892,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         </p>}
                       </div>
                     )}
-                    {newConcreteType === "exchange_rate" && <ExchangeRateFields value={newRate} onChange={setNewRate} options={rateOptions} />}
-                    {newConcreteType === "accounting" && <ColumnBindingField label={tr("builder-accounting-amount")} value={newAccountingAmount}
-                      options={rateOptions.amounts} onChange={setNewAccountingAmount} empty={tr("builder-accounting-no-amount")} />}
                     {newPerRow && newTypeRequiresCurrency && (
                       <PerRowCurrencyFields value={newPerRow} onChange={setNewPerRow} links={availableFromLinks}
                         sourceColumnsOf={(target) => currencySourceTables.find((sourceTable) => sourceTable.name === target)?.columns ?? []} />
