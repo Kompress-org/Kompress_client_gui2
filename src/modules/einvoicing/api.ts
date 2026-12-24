@@ -28,7 +28,7 @@ export type Issue = { severity: Severity; path: string; message: string };
 export const RowFreezeState = { Open: 1, Frozen: 2, Sealed: 3 } as const;
 export type Check = {
   freeze_state: typeof RowFreezeState[keyof typeof RowFreezeState]; awaiting_delivery: boolean;
-  xml: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean;
+  xml: string; xml_sha256: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean;
   official_validation: OfficialValidation | null;
   requires_provider_validation: boolean; provider_findings_omitted: number;
 };
@@ -65,8 +65,8 @@ export const einvoicingApi = {
   einvoicingPutChannel: (channel: Channel) => invoke<Channel>("einvoicing_put_channel", { payload: { channel } }),
   einvoicingDeleteChannel: (profile_name: string, name: string) => invoke<void>("einvoicing_delete_channel", { payload: { profile_name, name } }),
   einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
-  einvoicingSend: (profile_name: string, channel: string, record_id: number, archive: boolean) =>
-    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, archive } }),
+  einvoicingSend: (profile_name: string, channel: string, record_id: number, xml_sha256: string, archive: boolean) =>
+    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, xml_sha256, archive } }),
   einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
     invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
   syncDelivery: (profileName: string, deliveryId: string) =>
