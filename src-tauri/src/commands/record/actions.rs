@@ -14,7 +14,6 @@ pub(super) fn connection(state: &AppState) -> Result<crate::grpc::GrpcClient, St
 pub enum RecordAction {
     Lock,
     Unlock,
-    Seal,
     Retire,
     Restore,
 }
@@ -49,7 +48,7 @@ pub async fn record_status(
     let retired = row.retired_at.map(wire::record_instant).transpose()?;
     Ok(json!({
         "supported": row.supported, "dynamic": row.dynamic, "state": state,
-        "manual": row.manually_locked, "retired": retired.map(|at| at.to_string()), "inherited": row.inherited,
+        "awaitingDelivery": row.awaiting_delivery, "manual": row.manually_locked, "retired": retired.map(|at| at.to_string()), "inherited": row.inherited,
         "ownerTable": row.owner_table, "ownerId": row.owner_id.map(|id| id.to_string()),
         "ownerRetired": row.owner_retired,
         "revision": row.row_revision.to_string(),
@@ -104,7 +103,6 @@ pub async fn change_record_status(
     match action {
         RecordAction::Lock => tables.freeze_row(request).await,
         RecordAction::Unlock => tables.unfreeze_row(request).await,
-        RecordAction::Seal => tables.seal_row(request).await,
         RecordAction::Retire => tables.retire_row(request).await,
         RecordAction::Restore => tables.unretire_row(request).await,
     }.map_err(|status| super::record_command_error(status.into()))?;
