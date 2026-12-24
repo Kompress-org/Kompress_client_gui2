@@ -25,21 +25,14 @@ export type XmlImportPage = { imports: XmlImport[]; next_before_id: number };
 export type Format = { name: string; root_element: string };
 export { Severity } from "./validation";
 export type Issue = { severity: Severity; path: string; message: string };
-export type InvoiceTarget = {
-  profile_name: string;
-  channel: string;
-  record_id: 0;
-  document_revision: { profile_name: string; document_id: string; expected_version_number: number };
-};
 export type Check = {
-  xml: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean; review_sha256: string;
-  official_validation: OfficialValidation | null; issued_official_validation: OfficialValidation | null;
+  xml: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean;
+  official_validation: OfficialValidation | null;
   requires_provider_validation: boolean; provider_findings_omitted: number;
 };
 export type Delivery = {
   id: string; channel: string; record_id: string; status: DeliveryStatus; http_status: number; response: string;
   document_sha256: string; created_at: string; provider_document_id: string;
-  document_revision: InvoiceTarget["document_revision"] | null;
   archive_requested: boolean; archive_id: string | null; retried: boolean; can_reconcile: boolean;
   protocol: Protocol; submission_origin: string; submission_key: string; tracking: DeliveryTracking | null;
   reconciliation: { previous_status: DeliveryStatus; evidence: string; decided_at: string; decided_by: string } | null;
@@ -70,11 +63,8 @@ export const einvoicingApi = {
   einvoicingPutChannel: (channel: Channel) => invoke<Channel>("einvoicing_put_channel", { payload: { channel } }),
   einvoicingDeleteChannel: (profile_name: string, name: string) => invoke<void>("einvoicing_delete_channel", { payload: { profile_name, name } }),
   einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
-  einvoicingSend: (profile_name: string, channel: string, record_id: number, resend: boolean, archive: boolean) =>
-    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, resend, archive } }),
-  checkRevision: (target: InvoiceTarget) => invoke<Check>("einvoicing_check", { payload: target }),
-  sendRevision: (target: InvoiceTarget, archive: boolean) =>
-    invoke<Sent>("einvoicing_send", { payload: { ...target, resend: false, archive } }),
+  einvoicingSend: (profile_name: string, channel: string, record_id: number, archive: boolean) =>
+    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, archive } }),
   einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
     invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
   syncDelivery: (profileName: string, deliveryId: string) =>

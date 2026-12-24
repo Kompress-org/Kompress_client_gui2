@@ -13,7 +13,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { einvoicingApi, type Format, type XmlMappingSummary } from "../api";
 import {
   capabilityLabels, channelForSave, credentialFields, discovering, emptyChannel, environmentLabels,
-  ipostarEndpoint, isPostman, knownProvider, Protocol, protocolCredentials, ProviderEnvironment, selectProvider,
+  ipostarEndpoint, knownProvider, Protocol, protocolCredentials, ProviderEnvironment, selectProvider,
   type Channel, type ChannelTest, type Provider,
 } from "./model";
 import { canTestChannel, connectionReadiness, sameTestTarget, saveChannel, storedCredential, testConnection, type ChannelReload } from "./setup";
@@ -79,9 +79,7 @@ export function ChannelSettings({ profile, channels, formats, mappings, provider
       <h2 className="mr-auto text-lg font-semibold">{tr("postman-title")}</h2>
       {admin && <>
         <Button size="sm" disabled={busy || !!editing}
-          onClick={() => setEditing(emptyChannel(profile, Protocol.SapiSk, formats, mappings))}>{tr("einvoicing-channel-add")}</Button>
-        <Button size="sm" variant="outline" disabled={busy || !!editing}
-          onClick={() => setEditing(emptyChannel(profile, Protocol.HttpPost))}>{tr("postman-add-http")}</Button>
+          onClick={() => setEditing(emptyChannel(profile, formats, mappings))}>{tr("einvoicing-channel-add")}</Button>
       </>}
     </div>
     <p className="text-sm text-muted-foreground">{tr("postman-help")}</p>
@@ -93,14 +91,14 @@ export function ChannelSettings({ profile, channels, formats, mappings, provider
           <div className="flex flex-wrap items-center gap-2">
             <bdi className="break-all font-semibold">{item.name}</bdi>
             <Badge variant={item.disabled ? "outline" : "secondary"}>{tr(item.disabled ? "postman-disabled" : "postman-enabled")}</Badge>
-            <span>{provider?.name ?? (item.protocol === Protocol.Ipostar ? "iPoštár" : item.protocol === Protocol.SapiSk ? "SAPI-SK" : "HTTP POST")}</span>
+            <span>{provider?.name ?? (item.protocol === Protocol.Ipostar ? "iPoštár" : "SAPI-SK")}</span>
           </div>
           <span className="break-words">{[item.format, item.mapping, item.participant_id].filter(Boolean).join(" · ")}</span>
           <span className="truncate text-xs text-muted-foreground">{item.endpoint}</span>
         </div>
         {admin && <div className="flex flex-wrap gap-2">
-          {isPostman(item.protocol) && <Button size="sm" variant="outline" disabled={busy || !!editing || !canTestChannel(item)}
-            onClick={() => change(() => { setTested(undefined); return testConnection(item, actions); })}>{tr("einvoicing-test")}</Button>}
+          <Button size="sm" variant="outline" disabled={busy || !!editing || !canTestChannel(item)}
+            onClick={() => change(() => { setTested(undefined); return testConnection(item, actions); })}>{tr("einvoicing-test")}</Button>
           <Button size="sm" variant="outline" disabled={busy || !!editing}
             onClick={() => setEditing(item)}>{tr("einvoicing-channel-edit")}</Button>
           <Button size="sm" variant="outline" disabled={busy || !!editing} onClick={() => change(async () => {
@@ -128,7 +126,6 @@ function ChannelEditor({ saved, channels, formats, mappings, providers, busy, sa
   const [draft, setDraft] = useState<Channel>({ ...saved, participant_id: discoveredId || saved.participant_id, credentials: {} });
   const [headers, setHeaders] = useState(() => Object.keys(saved.headers).map(name => `${name}: `).join("\n"));
   const native = draft.protocol === Protocol.Ipostar;
-  const postman = isPostman(draft.protocol);
   const provider = knownProvider(providers, draft);
   const fields = credentialFields(draft.protocol, provider);
   const { canSave, canSaveAndTest } = connectionReadiness(saved, draft, discoveredId);
@@ -142,7 +139,7 @@ function ChannelEditor({ saved, channels, formats, mappings, providers, busy, sa
       <Input value={draft.name} readOnly={!!saved.name} onChange={event => setDraft({ ...draft, name: event.target.value })} />
       {duplicate && <span className="text-destructive-text">{tr("postman-duplicate")}</span>}
     </label>
-    {postman ? <label className="grid min-w-0 gap-1">{tr("einvoicing-provider")}
+    <label className="grid min-w-0 gap-1">{tr("einvoicing-provider")}
       <select className={selectStyle} value={provider?.name ?? ""} onChange={event => {
         const name = event.target.value;
         const choice = providers.find(item => item.name === name);
@@ -158,7 +155,7 @@ function ChannelEditor({ saved, channels, formats, mappings, providers, busy, sa
           <option value="">{tr("postman-custom-sapi")}</option>
         </optgroup>
       </select>
-    </label> : <p className="self-center">{tr("einvoicing-protocol-http-post")}</p>}
+    </label>
     {provider && <div className="grid gap-2 sm:col-span-2">
       <p className="text-muted-foreground">{provider.description} <a className="underline" href={provider.documentation_url}
         target="_blank" rel="noreferrer">{tr("einvoicing-provider-docs")}</a></p>
@@ -170,15 +167,15 @@ function ChannelEditor({ saved, channels, formats, mappings, providers, busy, sa
     </div>}
     <label className="grid min-w-0 gap-1">{tr("einvoicing-endpoint")}
       <Input value={native ? ipostarEndpoint : draft.endpoint} readOnly={native} onChange={event => {
-        setDraft({ ...draft, endpoint: event.target.value, credentials: {}, disabled: postman || draft.disabled });
+        setDraft({ ...draft, endpoint: event.target.value, credentials: {}, disabled: true });
         setHeaders("");
       }} />
     </label>
-    {postman && <label className="grid min-w-0 gap-1">{tr("einvoicing-participant")}
+    <label className="grid min-w-0 gap-1">{tr("einvoicing-participant")}
       <Input value={draft.participant_id} required={native && !draft.disabled} onChange={event =>
         setDraft({ ...draft, participant_id: event.target.value, disabled: native || draft.disabled })} />
       {native && <span className="text-xs text-muted-foreground">{tr("postman-participant-help")}</span>}
-    </label>}
+    </label>
     {fields.map(name => <label key={name}
       className={native ? "grid min-w-0 gap-1 sm:col-span-2" : "grid min-w-0 gap-1"}>
       {native ? tr("postman-api-key") : name}
@@ -200,17 +197,17 @@ function ChannelEditor({ saved, channels, formats, mappings, providers, busy, sa
     {!native && <label className="grid gap-1 sm:col-span-2">{tr("einvoicing-headers")}
       <Textarea rows={3} value={headers} onChange={e => setHeaders(e.target.value)} />
     </label>}
-    {postman && <div className="grid gap-1 sm:col-span-2">
+    <div className="grid gap-1 sm:col-span-2">
       <label className="flex items-center gap-2 font-medium">
         <input type="checkbox" checked={!draft.disabled} disabled={discovering(draft)}
           onChange={event => setDraft({ ...draft, disabled: !event.target.checked })} />
         {tr("postman-enable")}
       </label>
       <p className="text-muted-foreground">{tr("postman-disable-help")}</p>
-    </div>}
+    </div>
     <div className="flex flex-wrap gap-2 sm:col-span-2">
       <Button disabled={!ready || !canSave} onClick={() => submit(false)}>{tr("einvoicing-channel-save")}</Button>
-      {postman && <Button variant="outline" disabled={!ready || !canSaveAndTest} onClick={() => submit(true)}>{tr("postman-save-test")}</Button>}
+      <Button variant="outline" disabled={!ready || !canSaveAndTest} onClick={() => submit(true)}>{tr("postman-save-test")}</Button>
       <Button variant="outline" onClick={cancel}>{tr("einvoicing-channel-cancel")}</Button>
     </div>
   </fieldset>;

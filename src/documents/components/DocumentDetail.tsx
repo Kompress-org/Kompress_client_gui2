@@ -9,7 +9,6 @@ import { useAuth } from "@/auth/store";
 import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type DocumentAction, type TextPdfLayout } from "@/documents/api";
 import { DocumentStatus } from "@/documents/components/DocumentStatus";
-import { InvoiceXmlDialog } from "@/documents/components/InvoiceXmlDialog";
 import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor";
 import { DocumentState, documentStatus, documentTitle, readDocument, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
 import { invoiceTemplatesFromResponse } from "@/documents/lib/invoiceTemplates";
@@ -118,7 +117,6 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   const [error, setError] = useState("");
   const [changing, setChanging] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [xmlOpen, setXmlOpen] = useState(false);
   const [layout, setLayout] = useState<TextPdfLayout | null>(null);
   const pdfViewer = useRef<HTMLObjectElement>(null);
   const active = useRef(true);
@@ -130,7 +128,6 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   const pinned = revision !== undefined && revision !== "draft";
   const canEdit = doc && !pinned && mayEditDocument(doc, auth.permissions, profile);
   const canApplyTemplate = canEdit && actions.applyTemplate;
-  const canIssueXml = canEdit && actions.issue && modules.configuration?.effective_modules.includes("einvoicing");
   const canArchive = modules.configuration?.effective_modules.includes("legal_archive")
     && permitsTable(auth.permissions, profile, "legal_archive", "insert");
   const createLabel = tr("documents-finalize");
@@ -183,7 +180,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
     if (!doc || changing) return;
     if (action === "finalize" || action === "discard_draft" || action === "archive") {
       const title = action === "finalize" ? createLabel : action === "archive" ? tr("legal-archive-store") : tr("documents-discard");
-      const description = action === "finalize" ? tr(canIssueXml ? "documents-xml-omitted" : "documents-finalize-warning")
+      const description = action === "finalize" ? tr("documents-finalize-warning")
         : action === "archive" ? tr("documents-archive-warning", { version: String(doc.document_version) }) : tr("documents-discard-warning");
       if (!await requestConfirm({ title: `${title} · ${documentTitle(doc)}`, description, confirmLabel: title })) return;
     }
@@ -290,11 +287,6 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
             {canEdit && actions.issue && (
               <Button size="sm" disabled={changing || !ready} onClick={() => void changeDocument("finalize")}>{createLabel}</Button>
             )}
-            {(canIssueXml || (actions.output && doc?.invoice_xml)) && (
-              <Button size="sm" variant="outline" disabled={changing || (!!canIssueXml && !ready)} onClick={() => setXmlOpen(true)}>
-                {tr("documents-invoice-xml")}
-              </Button>
-            )}
             {actions.output && <Button size="sm" disabled={changing || !ready} onClick={printDocument}><Printer />{tr("nav-print")}</Button>}
             {(actions.openDraft || (pinned && actions.issue)) && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect("draft")}>
               <FilePenLine />{tr("documents-open-draft")}
@@ -331,12 +323,6 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
       </div>
       {doc && historyOpen && <VersionHistory document={doc} onClose={() => setHistoryOpen(false)}
         onSelect={(version) => onSelect(version === activeDraft(doc.history) ? "draft" : version)} />}
-      {doc && xmlOpen && (doc.invoice_xml || (canIssueXml && ready)) && (
-        <InvoiceXmlDialog key={doc.version_number} profile={profile} document={doc} busy={changing} setBusy={setChanging}
-          canSend={!!modules.configuration?.effective_modules.includes("einvoicing") && !actions.historical && mayEditDocument(doc, auth.permissions, profile)}
-          canArchive={!!canArchive}
-          onClose={() => setXmlOpen(false)} onChanged={onChanged} />
-      )}
       {error && !layout && <ErrorAlert>{error}</ErrorAlert>}
       {previewError && <ErrorAlert>{previewError}</ErrorAlert>}
       <div className="relative min-w-0 rounded-b-xl bg-muted" aria-busy={rendering}>

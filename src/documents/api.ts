@@ -1,5 +1,4 @@
 import type { DocumentSnapshot } from "./lib/documentSnapshot";
-import type { InvoiceXmlReview } from "./lib/invoiceXml";
 import { invoke, wireRecordId, type RecordId } from "@/shared/api/transport";
 
 export type TextTemplateTag = {
@@ -62,9 +61,9 @@ export const documentsApi = {
     invoke<ArrayBuffer>("get_document_output", { profileName, documentId: wireRecordId(documentId), versionNumber }),
   getDocumentTemplate: (profileName: string, documentId: RecordId, templateVersionId: RecordId, versionNumber: number) =>
     invoke<any>("get_document_template", { profileName, versionNumber, documentId: wireRecordId(documentId), templateVersionId: wireRecordId(templateVersionId) }),
-  changeState: (action: DocumentAction, profileName: string, documentId: RecordId, expectedVersionNumber: number, applyTemplateVersionId?: string, invoiceXml?: InvoiceXmlReview) =>
+  changeState: (action: DocumentAction, profileName: string, documentId: RecordId, expectedVersionNumber: number, applyTemplateVersionId?: string) =>
     invoke<DocumentResponse>("change_document_state", {
-      action, profileName, documentId: wireRecordId(documentId), expectedVersionNumber, applyTemplateVersionId, invoiceXml,
+      action, profileName, documentId: wireRecordId(documentId), expectedVersionNumber, applyTemplateVersionId,
     }),
   parseInvoiceTemplateContract: (templateSource: string, format: InvoiceTemplateFormat) =>
     invoke<string[]>("parse_invoice_template_contract", { templateSource, format }),

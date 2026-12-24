@@ -28,7 +28,6 @@ import { archivePending, statusLabel } from "./delivery";
 import { DeliveryRecovery } from "./DeliveryRecovery";
 import { ChannelSettings } from "./postman/ChannelSettings";
 import { DeliveryTrackingPanel, submissionMessage } from "./postman/DeliveryTracking";
-import { isPostman } from "./postman/model";
 
 const selectStyle = "h-9 rounded-md border border-input bg-background px-2 max-sm:w-full max-sm:min-w-0";
 
@@ -51,7 +50,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
   const [check, setCheck] = useState<Check | null>(null); const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const updateTracking = useCallback((next: Delivery) => setDeliveries(items => items.map(item =>
     item.id === next.id && item.channel === next.channel ? { ...item, tracking: next.tracking } : item)), []);
-  const [archive, setArchive] = useState(false); const [resend, setResend] = useState(false);
+  const [archive, setArchive] = useState(false);
   const [error, setError] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -66,7 +65,6 @@ function EinvoicingScope({ profile }: { profile: string }) {
     if (!alive.current || (current && !current())) return;
     setCheck(null);
     setPresets(presets); setFormats(formats); setMappings(mappings); setChannels(channels); setProviders(providers);
-    setResend(false);
     setTracked(undefined);
     setChannel(current => channels.find(item => item.name === (preferredChannel ?? current))?.name ?? channels[0]?.name ?? "");
     return channels.find(item => item.name === preferredChannel);
@@ -81,7 +79,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
     return () => { current = false; };
   }, [profile, blocked, channel]);
   const selected = channels.find(item => item.name === channel);
-  const receives = !!selected && isPostman(selected.protocol);
+  const receives = !!selected;
   const canSend = (result: Check) => selected?.disabled === false && result.can_send && permitsXml(result);
 
   // A preset is a profile blueprint: tables, XML mapping, format and channel.
@@ -109,7 +107,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
   async function sendDocument() {
     const reviewed = check ?? await checkDocument();
     if (!alive.current || !canSend(reviewed)) return;
-    const sent = await einvoicingApi.einvoicingSend(profile, channel, record(), resend, archive);
+    const sent = await einvoicingApi.einvoicingSend(profile, channel, record(), archive);
     if (sent.check) setCheck(sent.check);
     const delivery = sent.delivery;
     if (delivery?.status === DeliveryStatus.Accepted) {
@@ -118,9 +116,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
       else if (!sent.archive_id) toast.warning(tr("legal-archive-not-archived"), { description: tr("legal-archive-not-archived-hint") });
     }
     await reloadDeliveries();
-    // Not sent: either the check found errors, or the record was already sent
-    // and the check's already-sent warning says how to send it again.
-    if (!delivery) { setError(tr(sent.check?.already_sent ? "documents-xml-duplicate" : "einvoicing-blocked")); return; }
+    if (!delivery) { setError(tr(sent.check?.already_sent ? "einvoicing-already-sent" : "einvoicing-blocked")); return; }
     if (delivery.status !== DeliveryStatus.Accepted) {
       setError(tr(delivery.status === DeliveryStatus.Rejected ? "einvoicing-not-accepted" : "einvoicing-unconfirmed-sent",
         { status: String(delivery.http_status), response: delivery.response }));
@@ -159,11 +155,10 @@ function EinvoicingScope({ profile }: { profile: string }) {
         <h2 className="text-lg font-semibold">{tr("einvoicing-send-heading")}</h2>
         <p className="text-sm text-muted-foreground">{tr("einvoicing-correct-invoice")}</p>
         <div className="flex flex-wrap items-end gap-3">
-          <label className="grid gap-1 text-sm">{tr("einvoicing-channel")}<select className={selectStyle} value={channel} disabled={busy} onChange={e => { setChannel(e.target.value); setTracked(undefined); setResend(false); setCheck(null); }}>
+          <label className="grid gap-1 text-sm">{tr("einvoicing-channel")}<select className={selectStyle} value={channel} disabled={busy} onChange={e => { setChannel(e.target.value); setTracked(undefined); setCheck(null); }}>
             {channels.map(item => <option key={item.name} value={item.name}>{item.name}{item.disabled && " · " + tr("postman-disabled")}</option>)}</select></label>
-          <label className="grid gap-1 text-sm">{tr("einvoicing-record")}<Input inputMode="numeric" value={recordId} disabled={busy} onChange={e => { setRecordId(e.target.value); setResend(false); setCheck(null); }} /></label>
+          <label className="grid gap-1 text-sm">{tr("einvoicing-record")}<Input inputMode="numeric" value={recordId} disabled={busy} onChange={e => { setRecordId(e.target.value); setCheck(null); }} /></label>
           <Button variant="outline" disabled={busy || !channel} onClick={() => run(async () => { await checkDocument(); })}>{tr("einvoicing-check")}</Button>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy || selected?.disabled} checked={resend} onChange={e => setResend(e.target.checked)} />{tr("einvoicing-resend")}</label>
           <label className="flex items-center gap-2 text-sm" title={archiveEnabled ? "" : tr("legal-archive-disabled")}>
             <input type="checkbox" disabled={!archiveEnabled} checked={archive && archiveEnabled} onChange={e => setArchive(e.target.checked)} />{tr("einvoicing-archive")}</label>
           <Button disabled={busy || !channel || selected?.disabled || (!!check && !canSend(check))}
@@ -192,10 +187,6 @@ function EinvoicingScope({ profile }: { profile: string }) {
         {deliveries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-deliveries")}</p>}
         {deliveries.map(delivery => <div key={delivery.id} className="flex flex-wrap gap-3 rounded-md border p-2 text-sm">
           <span>{formatLocalDateTime(delivery.created_at)}</span><span>#{delivery.record_id}</span>
-          {delivery.document_revision && <Link className="underline" to={`/documents?${new URLSearchParams({
-            profile: delivery.document_revision.profile_name, document: delivery.document_revision.document_id,
-            revision: String(delivery.document_revision.expected_version_number),
-          })}`}>{tr("documents-invoice-xml")} #{delivery.document_revision.document_id}</Link>}
           <span className={delivery.status === DeliveryStatus.Accepted ? "" : "text-destructive-text"}>{tr(statusLabel(delivery.status))} {delivery.http_status || ""}</span>
           {delivery.provider_document_id && <span>{delivery.provider_document_id}</span>}
           <span className="truncate text-muted-foreground max-sm:basis-full">{delivery.response}</span>

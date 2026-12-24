@@ -1,6 +1,5 @@
 postman-title = Digitális postás
-postman-help = A profil minden csatornájához egy szolgáltatót válasszon. A külön elérhető HTTP POST csak küldésre használható.
-postman-add-http = HTTP POST hozzáadása
+postman-help = A profil minden csatornájához egy szolgáltatót válasszon.
 postman-custom-sapi = Más SAPI-SK szolgáltató
 postman-enabled = Engedélyezve
 postman-disabled = Letiltva
@@ -47,7 +46,6 @@ postman-no-evidence = Még nincs mentett átviteli igazolás.
 postman-review-pending = A szolgáltatónál függőben
 postman-review-approved = A szolgáltatónál jóváhagyva
 postman-review-rejected = A szolgáltatónál elutasítva
-postman-review-help = A szolgáltató döntése nem módosítja a helyi döntést, és nem hoz létre könyvelési tételt.
 postman-more = További változások várnak. A folytatáshoz indítsa el újra a fogadást.
 postman-discovery = Csak a fiókot ellenőriztük. A beérkezett üzenetekhez való hozzáférés ellenőrzéséhez mentse és tesztelje a csatornát a Peppol-azonosítóval.
 postman-use-id = Peppol-azonosító használata ({ $id })

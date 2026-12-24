@@ -4,7 +4,7 @@ import { emptyChannel, ipostarEndpoint, Protocol, ProviderEnvironment, type Chan
 import { canTestChannel, connectionReadiness, saveChannel, storedCredential, testConnection } from "./setup.ts";
 
 const sapi: Channel = {
-  ...emptyChannel("company", Protocol.SapiSk), name: "test", endpoint: "https://example.invalid/sapi",
+  ...emptyChannel("company"), name: "test", endpoint: "https://example.invalid/sapi",
   credentials: { client_id: "", client_secret: "" },
 };
 const native: Channel = { ...sapi, endpoint: ipostarEndpoint, protocol: Protocol.Ipostar, credentials: { api_key: "" } };
@@ -48,8 +48,6 @@ test("postman setup requires a key to save discovery and credentials to enable S
   assert.deepEqual(connectionReadiness(partial, active), blocked);
   assert.deepEqual(connectionReadiness(partial, { ...active, credentials: { client_secret: "test" } }), ready);
   assert.deepEqual(connectionReadiness(sapi, active), ready);
-  const http = emptyChannel("company", Protocol.HttpPost);
-  assert.deepEqual(connectionReadiness(http, http), offline);
 });
 
 function scenario(cancelAt?: string, loaded = native) {

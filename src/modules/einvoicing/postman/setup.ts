@@ -1,4 +1,4 @@
-import { canReuseSecrets, isPostman, Protocol, protocolCredentials, sameParticipant, type Channel, type ChannelTest } from "./model.ts";
+import { canReuseSecrets, Protocol, protocolCredentials, sameParticipant, type Channel, type ChannelTest } from "./model.ts";
 
 /** Only the server's masked response can establish that a blank input retains a credential. */
 export function storedCredential(saved: Channel, draft: Channel, name: string, discoveredId?: string) {
@@ -8,7 +8,7 @@ export function storedCredential(saved: Channel, draft: Channel, name: string, d
 
 export function canTestChannel(saved: Channel, draft?: Channel, discoveredId?: string) {
   const channel = draft ?? saved;
-  return isPostman(channel.protocol) && !!channel.endpoint.trim()
+  return !!channel.endpoint.trim()
     && (channel.protocol !== Protocol.Ipostar || channel.disabled || !!channel.participant_id.trim())
     && protocolCredentials[channel.protocol].every(name =>
       !!draft?.credentials[name]?.trim() || storedCredential(saved, channel, name, discoveredId));
@@ -16,8 +16,7 @@ export function canTestChannel(saved: Channel, draft?: Channel, discoveredId?: s
 
 export function connectionReadiness(saved: Channel, draft: Channel, discoveredId?: string) {
   const canSaveAndTest = canTestChannel(saved, draft, discoveredId);
-  const canSave = canSaveAndTest || draft.protocol === Protocol.HttpPost
-    || (draft.protocol === Protocol.SapiSk && draft.disabled);
+  const canSave = canSaveAndTest || (draft.protocol === Protocol.SapiSk && draft.disabled);
   return { canSave, canSaveAndTest };
 }
 

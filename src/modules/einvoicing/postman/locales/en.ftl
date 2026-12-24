@@ -1,6 +1,5 @@
 postman-title = Digital Postman
-postman-help = Choose one provider per channel for this profile. HTTP POST is a separate send-only option.
-postman-add-http = Add HTTP POST
+postman-help = Choose one provider per channel for this profile.
 postman-custom-sapi = Other SAPI-SK provider
 postman-enabled = Enabled
 postman-disabled = Disabled
@@ -47,7 +46,6 @@ postman-no-evidence = No transfer evidence stored yet.
 postman-review-pending = Pending at provider
 postman-review-approved = Approved at provider
 postman-review-rejected = Rejected at provider
-postman-review-help = The provider's review does not change the local decision or create a journal entry.
 postman-more = More changes remain. Select Receive now again to continue.
 postman-discovery = Only the account was checked. Save and test with your Peppol ID to check inbox access.
 postman-use-id = Use Peppol ID { $id }

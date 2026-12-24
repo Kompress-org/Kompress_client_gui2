@@ -1,6 +1,5 @@
 postman-title = Digitálny poštár
-postman-help = Pre každý kanál tohto profilu vyberte jedného poskytovateľa. Samostatná možnosť HTTP POST slúži len na odosielanie.
-postman-add-http = Pridať HTTP POST
+postman-help = Pre každý kanál tohto profilu vyberte jedného poskytovateľa.
 postman-custom-sapi = Iný poskytovateľ SAPI-SK
 postman-enabled = Zapnutý
 postman-disabled = Vypnutý
@@ -47,7 +46,6 @@ postman-no-evidence = Doklad o prenose zatiaľ nie je uložený.
 postman-review-pending = Čaká u poskytovateľa
 postman-review-approved = Schválené u poskytovateľa
 postman-review-rejected = Zamietnuté u poskytovateľa
-postman-review-help = Schválenie u poskytovateľa nemení miestne rozhodnutie ani nevytvára účtovný zápis.
 postman-more = Zostávajú ďalšie zmeny. Pokračujte opätovným spustením príjmu.
 postman-discovery = Overili sme len účet. Ak chcete overiť prístup k schránke, uložte a otestujte kanál s Peppol ID.
 postman-use-id = Použiť Peppol ID { $id }
