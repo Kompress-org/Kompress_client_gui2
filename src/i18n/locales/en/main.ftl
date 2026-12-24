@@ -4948,7 +4948,7 @@ einvoicing-provider-omitted = { $count ->
     [one] This list omits { $count } finding from your digital postman.
    *[other] This list omits { $count } findings from your digital postman.
 }
-einvoicing-export-xml = XML export uses the current record data. For the issued copy, open Documents → Invoice XML.
+einvoicing-export-xml = XML export uses the current record data.
 einvoicing-deliveries = Deliveries
 einvoicing-no-deliveries = Nothing sent yet.
 einvoicing-accepted = Accepted by provider
@@ -5276,7 +5276,7 @@ invoice-update-layout = Update template
 invoice-use-layout = Use for new documents
 invoice-template-updated = Template saved. Open an existing document to apply it there.
 invoice-template-fields-unbound = These fields have no mapping: { $fields }. Remove them from the template or use a separate template.
-invoice-update-description = New documents in this profile will use this layout. Existing documents keep their layout until you apply the update. The template gets a version number when first used to issue a document. Fields removed from the template stay in the document data and the invoice XML.
+invoice-update-description = New documents in this profile will use this layout. Existing documents keep their layout until you apply the update. The template gets a version number when first used to issue a document. Fields removed from the template stay in the document data.
 documents-review-again = Nothing was issued. Review the latest data before issuing.
 documents-open-draft = Open draft
 documents-pending-draft = Draft available

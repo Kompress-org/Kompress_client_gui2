@@ -4967,7 +4967,7 @@ einvoicing-provider-omitted = { $count ->
     [few] V seznamu se nezobrazují { $count } další zjištění digitálního pošťáka.
    *[other] V seznamu se nezobrazuje { $count } dalších zjištění digitálního pošťáka.
 }
-einvoicing-export-xml = XML se exportuje z aktuálních údajů záznamu. Vystavenou verzi najdete v části Dokumenty → XML faktury.
+einvoicing-export-xml = XML se exportuje z aktuálních údajů záznamu.
 einvoicing-deliveries = Doručení
 einvoicing-no-deliveries = Zatím nic neodesláno.
 einvoicing-accepted = Přijato poskytovatelem
@@ -5295,7 +5295,7 @@ invoice-update-layout = Aktualizovat šablonu
 invoice-use-layout = Použít pro nové dokumenty
 invoice-template-updated = Šablona je uložena. Chcete-li ji použít ve stávajícím dokumentu, otevřete jej.
 invoice-template-fields-unbound = Tato pole nemají přiřazení: { $fields }. Odeberte je ze šablony nebo použijte samostatnou šablonu.
-invoice-update-description = Nové dokumenty v tomto profilu použijí toto rozvržení. Stávající dokumenty se změní až po použití aktualizace. Šablona dostane číslo verze při prvním vystavení dokumentu. Pole odebraná ze šablony zůstanou v údajích dokumentu i v XML faktury.
+invoice-update-description = Nové dokumenty v tomto profilu použijí toto rozvržení. Stávající dokumenty se změní až po použití aktualizace. Šablona dostane číslo verze při prvním vystavení dokumentu. Pole odebraná ze šablony zůstanou v údajích dokumentu.
 documents-review-again = Dokument nebyl vystaven. Před vystavením zkontrolujte aktuální údaje.
 documents-open-draft = Otevřít koncept
 documents-pending-draft = K dispozici je koncept
