@@ -103,7 +103,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
   }
   async function sendDocument() {
     if (!check || !canSend(check)) return;
-    const sent = await einvoicingApi.einvoicingSend(profile, channel, record());
+    const sent = await einvoicingApi.einvoicingSend(profile, channel, record(), check.xml_sha256);
     setCheck(sent.delivery ? null : sent.check);
     const delivery = sent.delivery;
     if (delivery?.status === DeliveryStatus.Accepted) {
