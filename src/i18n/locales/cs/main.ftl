@@ -2185,7 +2185,6 @@ design-live-when-locked-inputs = Sloupec { $column } používá také { $count -
     [one] hodnotu, která zůstává uzamčená
    *[other] hodnoty, které zůstávají uzamčené
 }: { $inputs }.
-design-live-when-locked-conversion = Přepočtená hodnota { $converted } ke sloupci { $column } zůstává uzamčená.
 msg-column-staged = Sloupec byl připraven.
 msg-invalid-or-reserved-table-name = Neplatný nebo vyhrazený název tabulky.
 msg-choose-or-enter-a-valid-profile-name = Vyberte nebo zadejte platný název profilu.

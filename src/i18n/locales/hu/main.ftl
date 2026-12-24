@@ -1935,7 +1935,6 @@ design-live-when-locked-inputs = A(z) { $column } oszlop olyan { $count ->
     [one] értéket is használ, amely zárolva marad
    *[other] értékeket is használ, amelyek zárolva maradnak
 }: { $inputs }.
-design-live-when-locked-conversion = A(z) { $column } oszlophoz tartozó átváltott { $converted } érték zárolva marad.
 msg-column-staged = Oszlop előkészítve.
 msg-invalid-or-reserved-table-name = Érvénytelen vagy fenntartott táblanév.
 msg-choose-or-enter-a-valid-profile-name = Válasszon vagy adjon meg érvényes profilnevet.

@@ -2396,13 +2396,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       </Label>
                     ))}
                     {columnPolicy.warnings.length > 0 && <div role="alert" className="space-y-1 text-sm text-warning-text">
-                      {columnPolicy.warnings.map(({ column, locked_inputs, locked_conversion }) => <div key={column}>
-                        {locked_inputs.length > 0 && <p>{tr("design-live-when-locked-inputs", {
+                      {columnPolicy.warnings.map(({ column, locked_inputs }) => <p key={column}>
+                        {tr("design-live-when-locked-inputs", {
                           column, count: locked_inputs.length,
                           inputs: new Intl.ListFormat(getLanguage()).format(locked_inputs),
-                        })}</p>}
-                        {locked_conversion && <p>{tr("design-live-when-locked-conversion", { column, converted: locked_conversion })}</p>}
-                      </div>)}
+                        })}
+                      </p>)}
                     </div>}
                   </CardContent>
                 </Card>
