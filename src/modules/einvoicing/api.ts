@@ -35,7 +35,7 @@ export type Check = {
 export type Delivery = {
   id: string; channel: string; record_id: string; status: DeliveryStatus; http_status: number; response: string;
   document_sha256: string; created_at: string; provider_document_id: string;
-  archive_requested: boolean; archive_id: string | null; retried: boolean; can_reconcile: boolean;
+  archive_id: string | null; retried: boolean; can_reconcile: boolean;
   protocol: Protocol; submission_origin: string; submission_key: string; tracking: DeliveryTracking | null;
   reconciliation: { previous_status: DeliveryStatus; evidence: string; decided_at: string; decided_by: string } | null;
 };
@@ -65,8 +65,8 @@ export const einvoicingApi = {
   einvoicingPutChannel: (channel: Channel) => invoke<Channel>("einvoicing_put_channel", { payload: { channel } }),
   einvoicingDeleteChannel: (profile_name: string, name: string) => invoke<void>("einvoicing_delete_channel", { payload: { profile_name, name } }),
   einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
-  einvoicingSend: (profile_name: string, channel: string, record_id: number, xml_sha256: string, archive: boolean) =>
-    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, xml_sha256, archive } }),
+  einvoicingSend: (profile_name: string, channel: string, record_id: number, xml_sha256: string) =>
+    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, xml_sha256 } }),
   einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
     invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
   syncDelivery: (profileName: string, deliveryId: string) =>
@@ -83,7 +83,7 @@ export const einvoicingApi = {
   einvoicingPresets: () => invoke<{ presets: Preset[] }>("einvoicing_list_presets", { payload: {} }).then(r => r.presets),
   einvoicingProviders: () => invoke<{ providers: Provider[] }>("einvoicing_list_providers", { payload: {} }).then(r => r.providers),
   einvoicingTestChannel: (profile_name: string, channel: string) => invoke<ChannelTest>("einvoicing_test_channel", { payload: { profile_name, channel } }),
-  einvoicingReceive: (profile_name: string, channel: string, archive: boolean) => invoke<Received>("einvoicing_receive", { payload: { profile_name, channel, archive } }),
+  einvoicingReceive: (profile_name: string, channel: string) => invoke<Received>("einvoicing_receive", { payload: { profile_name, channel } }),
   einvoicingReceived: (profileName: string, channel: string, beforeId = "0") =>
     invoke<ReceivedPage>("einvoicing_list_received", { profileName, channel, beforeId }),
   receivedDetail: (target: { profile_name: string; channel: string; id: string }) =>

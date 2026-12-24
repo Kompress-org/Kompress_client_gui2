@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { archivePending, DeliveryStatus, mayReconcile, statusLabel } from "./delivery.ts";
 
-test("archive recovery is independent of provider acceptance", () => {
-  const accepted = { status: DeliveryStatus.Accepted, archive_requested: true, archive_id: null };
+test("only accepted deliveries without an archive entry need recovery", () => {
+  const accepted = { status: DeliveryStatus.Accepted, archive_id: null };
   assert.equal(archivePending(accepted), true);
-  assert.equal(archivePending({ ...accepted, archive_requested: false }), false);
   assert.equal(archivePending({ ...accepted, archive_id: "9223372036854775807" }), false);
   for (const status of [DeliveryStatus.Pending, DeliveryStatus.Rejected, DeliveryStatus.Unconfirmed, DeliveryStatus.Failed]) {
     assert.equal(archivePending({ ...accepted, status }), false);
