@@ -53,10 +53,11 @@ export function statusLabel(row: RecordStatus) {
   return tr("row-editable");
 }
 
-export function RecordLifecycle({ profile, table, id, status, statusError, disabled, canUpdate, canCorrect, onCopiedFields, onBusy, onChange, onOpen }: {
+export function RecordLifecycle({ profile, table, id, status, statusError, disabled, canUpdate, canCorrect, onCopiedFields, onBusy, onChange, onUnlocked, onOpen }: {
   profile: string; table: string; id: string; status?: RecordStatus; statusError?: string;
   disabled: boolean; canUpdate: boolean; canCorrect: boolean; onBusy: (busy: boolean) => void;
   onCopiedFields?: () => void;
+  onUnlocked: (id: string) => Promise<void>;
   onChange: (id?: string) => Promise<void>; onOpen: (id: string) => void;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
@@ -98,6 +99,7 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
       setChoice(undefined);
       setBrowsing(false);
       await onChange(choice.action === "retire" ? undefined : choice.id);
+      if (choice.action === "unlock") await onUnlocked(choice.id);
     } catch (cause) {
       setError(translateError(cause));
     } finally {

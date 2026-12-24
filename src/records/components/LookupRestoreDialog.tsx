@@ -16,8 +16,9 @@ import { useWorkspace } from "@/workspace/store";
 const MAX_SELECTION = 500;
 const PAGE_SIZE = 20;
 
-export function LookupRestoreDialog({ profile, table, recordId, disabled, onClose, onSaving, onRestored }: {
+export function LookupRestoreDialog({ profile, table, recordId, initialPreview, disabled, onClose, onSaving, onRestored }: {
   profile: string; table: string; recordId: string; disabled: boolean;
+  initialPreview?: LookupRestorePreview;
   onClose: () => void; onSaving: (saving: boolean) => void; onRestored: () => void;
 }) {
   const [selected, setSelected] = useState<Record<string, string>>({ [recordId]: "" });
@@ -25,16 +26,21 @@ export function LookupRestoreDialog({ profile, table, recordId, disabled, onClos
   const [picking, setPicking] = useState(false);
   const [page, setPage] = useState(0);
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
-  const [preview, setPreview] = useState<LookupRestorePreview | null>(null);
+  const [preview, setPreview] = useState<LookupRestorePreview | null>(initialPreview ?? null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const applying = useRef(false);
   const buffers = useWorkspace(state => state.recordBuffers);
   const rows = preview?.rows ?? [];
   const draft = rows.find(row => hasRecordDraft(buffers, profile, row.table_name, row.id));
-  const pages = Math.ceil(rows.length / PAGE_SIZE);
+  const results = preview?.results ?? [];
+  const pages = Math.ceil((rows.length + results.length) / PAGE_SIZE);
+  const start = page * PAGE_SIZE;
+  const end = start + PAGE_SIZE;
+  const calculated = results.slice(Math.max(0, start - rows.length), Math.max(0, end - rows.length));
 
   useEffect(() => {
+    if (preview) return;
     let current = true;
     recordsApi.previewLookupRestore(profile, table, ids)
       .then(result => { if (current) setPreview(result); })
@@ -71,6 +77,17 @@ export function LookupRestoreDialog({ profile, table, recordId, disabled, onClos
     }
   }
 
+  function comparison(row: LookupRestorePreview["rows"][number]) {
+    return (
+      <section key={JSON.stringify([row.table_name, row.id])} className="min-w-0 rounded-md border p-3">
+        <h3 className="mb-1 text-sm font-medium [overflow-wrap:anywhere]">{row.table_name} #{row.id}</h3>
+        {row.changes.length ? <RecordValueComparison values={row.changes.map(change => ({
+          column: change.column, saved: display(change.before, change.field_type, change.before_label), latest: display(change.after, change.field_type, change.after_label),
+        }))} /> : <p className="text-sm text-muted-foreground">{tr("record-lookup-unchanged")}</p>}
+      </section>
+    );
+  }
+
   if (picking) return <RecordSelectionDialog open onOpenChange={setPicking} profile={profile} table={table}
     title={tr("record-lookup-select")} description={tr("record-lookup-select-help", { limit: MAX_SELECTION })}
     limit={MAX_SELECTION} required selected={selected} onApply={review} />;
@@ -97,14 +114,11 @@ export function LookupRestoreDialog({ profile, table, recordId, disabled, onClos
         {!saving && draft && <FeedbackAlert tone="warning">
           {tr("record-lookup-draft", { table: draft.table_name, id: draft.id })}
         </FeedbackAlert>}
-        {rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(row => (
-          <section key={JSON.stringify([row.table_name, row.id])} className="min-w-0 rounded-md border p-3">
-            <h3 className="mb-1 text-sm font-medium [overflow-wrap:anywhere]">{row.table_name} #{row.id}</h3>
-            {row.changes.length ? <RecordValueComparison values={row.changes.map(change => ({
-              column: change.column, saved: display(change.before, change.field_type, change.before_label), latest: display(change.after, change.field_type, change.after_label),
-            }))} /> : <p className="text-sm text-muted-foreground">{tr("record-lookup-unchanged")}</p>}
-          </section>
-        ))}
+        {rows.slice(start, end).map(comparison)}
+        {calculated.length > 0 && <>
+          <h2 className="text-sm font-semibold">{tr("record-lookup-results")}</h2>
+          {calculated.map(comparison)}
+        </>}
       </div>
       {pages > 1 && <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <Button type="button" size="sm" variant="outline" disabled={!page || saving} onClick={() => setPage(page - 1)}>{tr("admin-reindex-previous-page")}</Button>
@@ -112,7 +126,7 @@ export function LookupRestoreDialog({ profile, table, recordId, disabled, onClos
         <Button type="button" size="sm" variant="outline" disabled={page + 1 >= pages || saving} onClick={() => setPage(page + 1)}>{tr("admin-reindex-next-page")}</Button>
       </div>}
       <DialogFooter>
-        <Button type="button" variant="outline" disabled={saving} onClick={onClose}>{tr("common-cancel")}</Button>
+        <Button type="button" variant="outline" disabled={saving} onClick={onClose}>{tr(rows.length ? "record-lookup-keep" : "common-cancel")}</Button>
         {error ? <Button type="button" onClick={() => review(selected)}>{tr("record-lookup-retry")}</Button>
           : rows.length > 0 && <Button type="button" disabled={saving || disabled || !!draft || !preview?.preview_token}
               onClick={() => void restore()}>

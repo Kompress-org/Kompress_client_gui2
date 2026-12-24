@@ -15,16 +15,18 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { type Setup, type SaleState, transitions, businessSetupIssues } from "./contracts";
 
-export function SalesRecordTools({ form, disabled, onBusyChange, onReload }: {
+type Props = {
   form: FormStateShape; disabled: boolean; onBusyChange: (busy: boolean) => void; onReload: () => Promise<void>;
-}) {
+  onUnlocked: (id: string) => Promise<void>;
+};
+
+export function SalesRecordTools(props: Props) {
+  const { form } = props;
   const auth = useAuth(); const connection = useConnection();
   return <RecordWorkflow key={JSON.stringify([form.profileName, form.tableName, form.id, auth.serverId, auth.userId, auth.role, auth.permissions, connection.endpoint])}
-    form={form} disabled={disabled} onBusyChange={onBusyChange} onReload={onReload} />;
+    {...props} />;
 }
-function RecordWorkflow({ form, disabled, onBusyChange, onReload }: {
-  form: FormStateShape; disabled: boolean; onBusyChange: (busy: boolean) => void; onReload: () => Promise<void>;
-}) {
+function RecordWorkflow({ form, disabled, onBusyChange, onReload, onUnlocked }: Props) {
   useTranslation(); const auth = useAuth();
   const modules = useModuleConfiguration(moduleScope(form.profileName));
   const enabled = !!modules.configuration?.effective_modules.includes("sales");
@@ -62,7 +64,12 @@ function RecordWorkflow({ form, disabled, onBusyChange, onReload }: {
     try {
       await recordsApi.updateRecord(form.profileName, form.tableName, form.id, { [stateColumn.name]: action.state }, action.revision, action.affectedProfiles);
       committed = true;
-      if (alive.current) { setAction(null); setCommittedRevision(form.rowRevision); await onReload(); }
+      if (alive.current) {
+        setAction(null);
+        setCommittedRevision(form.rowRevision);
+        await onReload();
+        if (action.state === "draft") await onUnlocked(form.id);
+      }
     } catch (error) { if (alive.current) setError((committed ? tr("sales-refresh-after-save") + " " : "") + translateError(error)); }
     finally { running.current = false; if (alive.current) { setBusy(false); onBusyChange(false); } }
   }

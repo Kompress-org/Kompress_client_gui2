@@ -951,7 +951,7 @@ fn field_kind(raw: i32) -> Result<common::proto::kompress::tables_data::RecordFi
 fn lookup_restore_json(
     response: common::proto::kompress::tables_data::LookupRestoreResponse,
 ) -> Result<serde_json::Value, String> {
-    let rows = response.rows.into_iter().map(|row| {
+    let row_json = |row: common::proto::kompress::tables_data::LookupRestoreRow| {
         let changes = row.changes.iter().map(|change| Ok(serde_json::json!({
             "column": change.column, "field_type": field_kind(change.field_type)?,
             "before": cell_json(change.before.as_ref()), "after": cell_json(change.after.as_ref()),
@@ -960,9 +960,10 @@ fn lookup_restore_json(
         Ok(serde_json::json!({
             "table_name": row.table_name, "id": row.id.to_string(), "changes": changes,
         }))
-    }).collect::<Result<Vec<_>, String>>()?;
+    };
     Ok(serde_json::json!({
-        "rows": rows,
+        "rows": response.rows.into_iter().map(row_json).collect::<Result<Vec<_>, String>>()?,
+        "results": response.results.into_iter().map(row_json).collect::<Result<Vec<_>, String>>()?,
         "preview_token": response.preview_token,
         "skipped_count": response.skipped_count,
     }))
@@ -1101,6 +1102,7 @@ mod tests {
         let value = super::lookup_restore_json(LookupRestoreResponse {
             preview_token: "reviewed".into(),
             skipped_count: 1,
+            results: vec![],
             rows: vec![LookupRestoreRow {
                 table_name: "Orders".into(),
                 id: i64::MAX,
