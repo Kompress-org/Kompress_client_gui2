@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { translate as tr } from "@/i18n";
+import { CURRENCY_FILL_LOCKED_TO_SOURCE } from "./PerRowCurrencyFields";
 import type { LedgerPostingDefinition } from "@/tables/api";
 import type { LedgerTarget, LedgerTargetTable, ProjectionLink } from "@/tables/lib/linkProjections";
 import { X } from "lucide-react";
@@ -143,7 +144,7 @@ export function LedgerPushToggle({ checked, onChange, options, sourceType, dates
  * empty one for the next. Choosing a ledger whose table is not linked yet
  * adds that link. Takes a line of its own inside a wrapping flex row. */
 export function LedgerPushTargets({ column, onChange, links, targetTables, onAddLink, dates, disabled }: {
-  column: { field_type?: string; currency?: string; ledger_postings?: LedgerPostingDefinition[] };
+  column: { field_type?: string; currency?: string; row_currency?: { fill: number } | null; ledger_postings?: LedgerPostingDefinition[] };
   onChange: (value: LedgerPostingDefinition[]) => void;
   links: ProjectionLink[];
   targetTables: LedgerTargetTable[];
@@ -177,6 +178,12 @@ export function LedgerPushTargets({ column, onChange, links, targetTables, onAdd
       ? null
       : { link_column: linkColumn, target_column: option.target, date_column, direction: isQuantity ? direction : 0 };
   };
+  const canShareSource = (posting: LedgerPostingDefinition) => {
+    if (column.row_currency?.fill !== CURRENCY_FILL_LOCKED_TO_SOURCE) return false;
+    const table = links.find(link => link.name === posting.link_column)?.target;
+    const target = targetTables.find(candidate => candidate.name === table)?.columns.find(c => c.name === posting.target_column);
+    return target?.currencyFill === CURRENCY_FILL_LOCKED_TO_SOURCE;
+  };
   const unused = options.filter((option) => !postings.some((existing) => postingKey(existing) === option.key));
   const replace = (index: number, next: LedgerPostingDefinition | null) => {
     if (next) onChange(postings.map((existing, position) => position === index ? next : existing));
@@ -190,6 +197,13 @@ export function LedgerPushTargets({ column, onChange, links, targetTables, onAdd
       <LedgerPicker value={postingKey(current)} disabled={disabled}
         onPick={(key) => replace(index, posting(key, current.date_column, current.direction ?? 0))}
         options={options.filter((option) => option.key === postingKey(current) || unused.includes(option))} />
+      {(current.same_currency_source || canShareSource(current)) && (
+        <Label className="flex items-center gap-2 text-sm">
+          <Checkbox checked={!!current.same_currency_source} disabled={disabled}
+            onCheckedChange={checked => replace(index, { ...current, same_currency_source: checked === true })} />
+          {tr("ledger-share-source")}
+        </Label>
+      )}
       {isQuantity && <Select value={String(current.direction ?? 0)} disabled={disabled}
         onValueChange={(next) => replace(index, { ...current, direction: next === "1" ? 1 : 0 })}>
         <SelectTrigger className="w-auto min-w-28"><SelectValue /></SelectTrigger>

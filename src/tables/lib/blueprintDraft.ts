@@ -11,6 +11,7 @@ export type TableCreationDraft = {
     linked_value: { link_column: string; source_column: string; mode: LinkMode; overridable: boolean } | null;
     indexed: boolean;
     quantity_ledger: boolean;
+    ledger_override?: boolean;
     allow_negative_balance: boolean;
     required: boolean;
     unique: boolean;

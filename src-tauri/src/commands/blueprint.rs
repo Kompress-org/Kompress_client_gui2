@@ -64,6 +64,7 @@ struct DraftColumn {
     linked_value: Option<DraftLinkedValue>,
     indexed: bool,
     quantity_ledger: bool,
+    ledger_override: bool,
     allow_negative_balance: bool,
     required: bool,
     unique: bool,
@@ -163,6 +164,7 @@ fn table_draft(
                 }),
                 indexed: table.indexes.contains(&column.name),
                 quantity_ledger: column.quantity_ledger,
+                ledger_override: column.ledger_override,
                 allow_negative_balance: column.quantity_ledger && !table.lifecycle_policy
                     .nonnegative_ledger_columns.iter().any(|name| {
                         common::alias::canonical_alias(name) == common::alias::canonical_alias(&column.name)

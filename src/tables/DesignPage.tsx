@@ -69,6 +69,7 @@ type DetailColumn = {
   sql_type: string;
   currency: string;
   per_row_currency: boolean;
+  row_currency?: { fill: number };
   quantity_ledger: boolean;
   boolean_ledger: boolean;
   ledger_postings: LedgerPostingDefinition[];
@@ -219,6 +220,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [newIndexed, setNewIndexed] = useState(false);
   const [newUnique, setNewUnique] = useState(false);
   const [newQuantityLedger, setNewQuantityLedger] = useState(false);
+  const [newLedgerOverride, setNewLedgerOverride] = useState(false);
   const [newAllowNegative, setNewAllowNegative] = useState(false);
   const [columnPolicy, setColumnPolicy] = useState<TablePolicy | null>(null);
   const [liveChoices, setLiveChoices] = useState<string[]>([]);
@@ -625,6 +627,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           sql_type: col.sql_type ?? col.sqlType ?? "",
           currency: structureColumn ? structureColumn.currency ?? "" : col.currency ?? "",
           per_row_currency: !!structureColumn?.currency_column || !!col.row_currency,
+          row_currency: col.row_currency,
           quantity_ledger: !!(col.quantity_ledger ?? col.quantityLedger ?? b.quantity_ledger),
           boolean_ledger: !!(col.boolean_ledger ?? col.booleanLedger),
           ledger_postings: col.ledger_postings ?? [],
@@ -808,7 +811,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         link_mode: selectedType === "link" ? newLinkMode : LinkMode.Lookup,
         linked_value: isProjection ? { link_column: newFromLink, source_column: newFromSource, mode: newFromMode, overridable: newFromMode === LinkMode.Copied && newFromOverridable } : null,
         indexed: !isProjection && !compound && !newAutomaticallyIndexed && !newIsUnique && newIndexed,
-        quantity_ledger: !isProjection && newQuantityLedger,
+        quantity_ledger: !isProjection && newQuantityLedger, ledger_override: newQuantityLedger && selectedType === "money" && newLedgerOverride,
         allow_negative_balance: newAllowNegative,
         boolean_ledger: isProjection ? 0 as const : newBooleanLedger,
         required: !compound && newRequired,
@@ -833,7 +836,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setNewPerRow(null); setNewPush(false);
     setNewIndexed(false);
     setNewUnique(false);
-    setNewQuantityLedger(false);
+    setNewQuantityLedger(false); setNewLedgerOverride(false);
     setNewBooleanLedger(0);
     setNewRequired(false);
     setNewRounded(false);
@@ -890,7 +893,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setNewPerRow(null);
     setNewIndexed(false);
     setNewUnique(false);
-    setNewQuantityLedger(false);
+    setNewQuantityLedger(false); setNewLedgerOverride(false);
     setNewBooleanLedger(0);
     setNewRequired(false);
     setNewRounded(false);
@@ -956,7 +959,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     try {
       const nonnegative_ledger_columns = nonnegativeLedgerColumns(stagedColumns);
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
-      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
+      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, ledger_override: c.ledger_override, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
         const res: any = await tablesApi.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, nonnegative_ledger_columns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
         if (res.success) {
@@ -1919,9 +1922,15 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     )}
                     {!isLinkedValueType(newType) && <LedgerRoleField disabled={newPush}
                       allowNegative={newAllowNegative} onAllowNegativeChange={setNewAllowNegative}
-                      keeps={newQuantityLedger} onKeepsChange={setNewQuantityLedger} booleanLedger={newBooleanLedger} onBooleanLedgerChange={setNewBooleanLedger}
+                      keeps={newQuantityLedger} onKeepsChange={value => { setNewQuantityLedger(value); setNewLedgerOverride(false); }} booleanLedger={newBooleanLedger} onBooleanLedgerChange={setNewBooleanLedger}
                       canKeepBoolean={!isGlobalTable && !!(newTypeMeta.allows_boolean_ledger ?? newTypeMeta.allowsBooleanLedger)}
                       canKeep={!isGlobalTable && (newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) !== false} />}
+                    {newQuantityLedger && newConcreteType === "money" && (
+                      <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
+                        <Checkbox checked={newLedgerOverride} onCheckedChange={v => setNewLedgerOverride(!!v)} />
+                        {tr("ledger-allow-override")}
+                      </Label>
+                    )}
                     {!isGlobalTable && POSTABLE_TYPES.has(newConcreteType.trim().toLowerCase()) && <LedgerPushToggle checked={newPush} onChange={setNewPush}
                       options={ledgerPushOptions({ canPost: true, sourceType: newConcreteType.trim().toLowerCase(),
                         currency: newCurrency.trim().toUpperCase(), links: availableFromLinks, targetTables: ledgerTargetTables })}

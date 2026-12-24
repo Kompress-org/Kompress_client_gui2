@@ -113,6 +113,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [pendingPerRow, setPendingPerRow] = useState<PerRowCurrency | null>(null);
   const [pendingIndexed, setPendingIndexed] = useState(false);
   const [pendingQuantityLedger, setPendingQuantityLedger] = useState(false);
+  const [pendingLedgerOverride, setPendingLedgerOverride] = useState(false);
   const [allowNegative, setAllowNegative] = useState(false);
   const [pendingBooleanLedger, setPendingBooleanLedger] = useState<BooleanLedger>(0);
   const [pendingRequired, setPendingRequired] = useState(false);
@@ -305,7 +306,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     const postable = !global && POSTABLE_TYPES.has(t) && !pendingQuantityLedger && !pendingBooleanLedger;
     if (!isProjection && pendingQuantityLedger && !allowsQL) { showErrorDialog(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
     setColumns((prev) => [...prev, {
-      name, field_type: fieldType, link_mode: t === "link" ? pendingLinkMode : LinkMode.Lookup, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource, mode: pendingFromMode, overridable: pendingFromMode === LinkMode.Copied && pendingFromOverridable } : null, indexed: !isProjection && !isCompound && !automaticallyIndexed && !pendingIsUnique && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, allow_negative_balance: allowNegative, boolean_ledger: isProjection ? 0 : pendingBooleanLedger, required: !isCompound && pendingRequired, unique: pendingIsUnique, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
+      name, field_type: fieldType, link_mode: t === "link" ? pendingLinkMode : LinkMode.Lookup, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource, mode: pendingFromMode, overridable: pendingFromMode === LinkMode.Copied && pendingFromOverridable } : null, indexed: !isProjection && !isCompound && !automaticallyIndexed && !pendingIsUnique && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, ledger_override: pendingQuantityLedger && t === "money" && pendingLedgerOverride, allow_negative_balance: allowNegative, boolean_ledger: isProjection ? 0 : pendingBooleanLedger, required: !isCompound && pendingRequired, unique: pendingIsUnique, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
       exchange_rate: t === "exchange_rate" ? pendingRate : null,
       pushes: postable && pendingPush, ledger_postings: [],
@@ -314,7 +315,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         ? { name_column: pendingAccountingNameColumn, tax_point_date_column: pendingAccountingDateColumn, accounting_amount_column: pendingAccountingAmount }
         : null,
     }]);
-    setPendingName(""); setPendingLinkMode(LinkMode.Lookup); setPendingLinkTarget(""); setPendingEnumOptions(""); setPendingFromLink(""); setPendingFromSource(""); setPendingFromMode(LinkMode.Lookup); setPendingFromOverridable(false); setPendingCurrency(""); setPendingPerRow(null); setPendingRate(emptyExchangeRate); setPendingAccountingAmount(""); setPendingPush(false); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingBooleanLedger(0); setPendingRequired(false); setPendingUnique(false); setPendingRounded(false); setPendingAccountingNameColumn(""); setPendingAccountingDateColumn(""); toast.success(tr("msg-column-staged"));
+    setPendingName(""); setPendingLinkMode(LinkMode.Lookup); setPendingLinkTarget(""); setPendingEnumOptions(""); setPendingFromLink(""); setPendingFromSource(""); setPendingFromMode(LinkMode.Lookup); setPendingFromOverridable(false); setPendingCurrency(""); setPendingPerRow(null); setPendingRate(emptyExchangeRate); setPendingAccountingAmount(""); setPendingPush(false); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingLedgerOverride(false); setPendingBooleanLedger(0); setPendingRequired(false); setPendingUnique(false); setPendingRounded(false); setPendingAccountingNameColumn(""); setPendingAccountingDateColumn(""); toast.success(tr("msg-column-staged"));
   }
 
   /** Stages a link column to `target`, for a ledger push that needs one. */
@@ -454,7 +455,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     try {
       const res = await tablesApi.createTable({
         table_name: tableName.trim(),
-        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, unique: c.unique, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, exchange_rate: c.exchange_rate ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, accounting: c.accounting ?? undefined }),
+        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, ledger_override: c.ledger_override, currency: c.currency, required: c.required, unique: c.unique, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, exchange_rate: c.exchange_rate ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, accounting: c.accounting ?? undefined }),
         indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
@@ -719,7 +720,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   setPendingRate(emptyExchangeRate);
                   setPendingAccountingAmount("");
                   setPendingIndexed(false);
-                  setPendingQuantityLedger(false);
+                  setPendingQuantityLedger(false); setPendingLedgerOverride(false);
                   setPendingBooleanLedger(0);
                   setPendingRequired(false);
                   setPendingUnique(false);
@@ -945,9 +946,15 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
               )}
               {!isLinkedValueType(pendingType) && <LedgerRoleField disabled={pendingPush}
                 allowNegative={allowNegative} onAllowNegativeChange={setAllowNegative}
-                keeps={pendingQuantityLedger} onKeepsChange={setPendingQuantityLedger} booleanLedger={pendingBooleanLedger} onBooleanLedgerChange={setPendingBooleanLedger}
+                keeps={pendingQuantityLedger} onKeepsChange={value => { setPendingQuantityLedger(value); setPendingLedgerOverride(false); }} booleanLedger={pendingBooleanLedger} onBooleanLedgerChange={setPendingBooleanLedger}
                 canKeepBoolean={!global && !!(pendingMeta.allows_boolean_ledger ?? pendingMeta.allowsBooleanLedger)}
                 canKeep={!global && (pendingMeta.allows_quantity_ledger ?? pendingMeta.allowsQuantityLedger ?? true) !== false} />}
+              {pendingQuantityLedger && pendingType === "money" && (
+                <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
+                  <Checkbox checked={pendingLedgerOverride} onCheckedChange={v => setPendingLedgerOverride(!!v)} />
+                  {tr("ledger-allow-override")}
+                </Label>
+              )}
               {!global && POSTABLE_TYPES.has(pendingType) && <LedgerPushToggle checked={pendingPush} onChange={setPendingPush}
                 options={pendingPushOptions} sourceType={pendingType} disabled={pendingQuantityLedger || !!pendingBooleanLedger}
                 dates={requiredDates} />}

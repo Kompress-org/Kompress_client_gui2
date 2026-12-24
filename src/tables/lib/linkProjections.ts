@@ -101,7 +101,7 @@ export function linkTargetsFromCatalog(catalog: any, currentTable = "", sourceIs
   return Array.from(new Set<string>(targets)).sort();
 }
 
-export type LedgerTarget = ProjectionSourceColumn & { ledger: "quantity" | "boolean" | "enum" };
+export type LedgerTarget = ProjectionSourceColumn & { currencyFill?: number; ledger: "quantity" | "boolean" | "enum" };
 export type LedgerTargetTable = { name: string; columns: LedgerTarget[] };
 
 /** The ledger columns of each linked table, which a ledger posting can post into. */
@@ -114,7 +114,7 @@ export function ledgerTargetTablesFromDetails(details: any, linkTargets: string[
       const ledger = (column.quantity_ledger ?? column.quantityLedger) ? "quantity"
         : (column.boolean_ledger ?? column.booleanLedger) ? "boolean"
         : fieldType.trim().toLowerCase().startsWith("enum_ledger") ? "enum" : null;
-      return ledger ? [{ name: String(column.name), fieldType, currency: String(column.currency ?? ""), ledger }] : [];
+      return ledger ? [{ name: String(column.name), fieldType, currency: String(column.currency ?? ""), ...(column.row_currency ? { currencyFill: column.row_currency.fill } : {}), ledger }] : [];
     }),
   })).filter((table: LedgerTargetTable) => table.columns.length > 0);
 }

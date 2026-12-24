@@ -19,6 +19,7 @@ export type NewPhysicalColumn = {
   linked_value: LinkedValueDefinition | null;
   indexed: boolean;
   quantity_ledger: boolean;
+  ledger_override?: boolean;
   allow_negative_balance?: boolean;
   boolean_ledger: 0 | 1 | 2;
   required: boolean;
@@ -65,7 +66,7 @@ export function nonnegativeLedgerColumns(columns: ReadonlyArray<{
 export function physicalColumnDefinition(column: NewPhysicalColumn) {
   return column.linked_value
     ? { name: column.name, linked_value: column.linked_value, required: column.required }
-    : { name: column.name, field_type: column.field_type, ...(column.link_mode !== undefined ? { link_mode: column.link_mode } : {}), quantity_ledger: column.quantity_ledger, boolean_ledger: column.boolean_ledger,
+    : { name: column.name, field_type: column.field_type, ...(column.link_mode !== undefined ? { link_mode: column.link_mode } : {}), quantity_ledger: column.quantity_ledger, ...(column.ledger_override ? { ledger_override: true } : {}), boolean_ledger: column.boolean_ledger,
         currency: column.currency, ...(column.row_currency ? { row_currency: column.row_currency } : {}),
         ...(column.accounting ? { accounting: column.accounting } : {}),
         ...(column.exchange_rate ? { exchange_rate: column.exchange_rate } : {}),
