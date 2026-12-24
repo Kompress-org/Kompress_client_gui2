@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -6,7 +6,7 @@ import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { einvoicingApi } from "@/modules/einvoicing/api";
 import { workspaceApi } from "@/workspace/api";
 import { useAuth } from "@/auth/store";
-import { canManage, permitsTable, STRUCT_VALIDATION } from "@/auth/authz";
+import { canManage, STRUCT_VALIDATION } from "@/auth/authz";
 import { useConnection } from "@/connection_management/store";
 import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
@@ -54,7 +54,6 @@ function EinvoicingScope({ profile }: { profile: string }) {
   useTranslation();
   const modules = useModuleConfiguration(moduleScope(profile)); const blocked = moduleUnavailable(modules, "einvoicing");
   const permissions = useAuth(state => state.permissions);
-  const canRetryArchive = permitsTable(permissions, profile, "legal_archive", "insert");
   const [presets, setPresets] = useState<Preset[]>([]); const [formats, setFormats] = useState<Format[]>([]);
   const [mappings, setMappings] = useState<XmlMappingSummary[]>([]); const [channels, setChannels] = useState<Channel[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
@@ -62,8 +61,6 @@ function EinvoicingScope({ profile }: { profile: string }) {
   const [tracked, setTracked] = useState<string>();
   const [channel, setChannel] = useState(""); const [recordId, setRecordId] = useState("");
   const [check, setCheck] = useState<Check | null>(null); const [deliveries, setDeliveries] = useState<Delivery[]>([]);
-  const updateTracking = useCallback((next: Delivery) => setDeliveries(items => items.map(item =>
-    item.id === next.id && item.channel === next.channel ? next : item)), []);
   const [error, setError] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -239,10 +236,9 @@ function EinvoicingScope({ profile }: { profile: string }) {
             ? <details className="min-w-0 text-muted-foreground"><summary>{tr("einvoicing-response")}</summary><bdi className="break-words">{translateError(delivery.response)}</bdi></details>
             : <bdi className="break-words text-muted-foreground max-sm:basis-full">{translateError(delivery.response)}</bdi>)}
           {selected && delivery.protocol === Protocol.Ipostar && <DeliveryTrackingPanel
-            channel={selected} delivery={delivery} busy={busy} open={tracked === delivery.id}
-            toggle={() => setTracked(tracked === delivery.id ? undefined : delivery.id)}
-            onSync={updateTracking} />}
-          <DeliveryRecovery profile={profile} delivery={delivery} canRetryArchive={canRetryArchive} busy={busy} disabled={selected?.disabled !== false}
+            profile={profile} delivery={delivery} open={tracked === delivery.id}
+            toggle={() => setTracked(tracked === delivery.id ? undefined : delivery.id)} />}
+          <DeliveryRecovery profile={profile} delivery={delivery} busy={busy} disabled={selected?.disabled !== false}
             run={work => run(async () => { await work(); setCheck(null); await reloadDeliveries(); })} />
         </div>)}
       </section>}

@@ -36,7 +36,6 @@ postman-detail = Prenos a potvrdenia
 postman-scope = AS4 zachytáva prenos do prijímajúceho prístupového bodu. MLS je samostatná odpoveď na správu a nemusí prísť. Hlásenie finančnej správe a obchodné schválenie zostávajú nepotvrdené.
 postman-as4-received = Potvrdenie AS4 je evidované
 postman-as4-missing = Bez evidovaného potvrdenia AS4
-postman-refresh = Aktualizovať stav u poskytovateľa
 postman-history = Posledné zmeny stavu (najviac 50 záznamov)
 postman-json = Uložiť doklad o prenose (JSON)
 postman-receipt-xml = Uložiť podpísané potvrdenie AS4 (XML)

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { DeliveryStatus } from "../delivery.ts";
 import {
-  transferLabel, canReuseSecrets, canSync, channelForSave, credentialFields, discovering, emptyChannel,
+  transferLabel, canReuseSecrets, channelForSave, credentialFields, discovering, emptyChannel,
   ipostarEndpoint, knownProvider, MlsStatus, Protocol, ProviderCapability, ProviderEnvironment,
   selectProvider, TransferStatus, type DeliveryTracking, type Provider,
 } from "./model.ts";
@@ -65,22 +65,6 @@ test("postman discovery retains the masked key for the tested identity and no ot
   for (const change of [{ profile_name: "other" }, { name: "other" }, { endpoint: "https://other.invalid" },
     { protocol: Protocol.SapiSk }, { participant_id: "0245:0000000000" }]) {
     assert.ok(!canReuseSecrets(confirmed, { ...confirmed, ...change }));
-  }
-});
-
-test("postman status refresh is bound to the active channel and a trackable native submission", () => {
-  const channel = { ...selectProvider(draft, native), disabled: false, participant_id: "0245:1234567890" };
-  const submission = { protocol: Protocol.Ipostar, status: DeliveryStatus.Accepted, channel: channel.name, provider_document_id: "123" };
-  for (const status of [DeliveryStatus.Submitted, DeliveryStatus.Accepted, DeliveryStatus.Tested]) {
-    assert.ok(canSync(channel, { ...submission, status }));
-  }
-  assert.ok(!canSync({ ...channel, disabled: true }, submission));
-  assert.ok(!canSync({ ...channel, name: "changed" }, submission));
-  assert.ok(!canSync(channel, { ...submission, provider_document_id: "" }));
-  assert.ok(!canSync(channel, { ...submission, protocol: Protocol.SapiSk }));
-  assert.ok(!canSync({ ...channel, protocol: Protocol.SapiSk }, submission));
-  for (const status of [DeliveryStatus.Pending, DeliveryStatus.Rejected, DeliveryStatus.Unconfirmed, DeliveryStatus.Failed]) {
-    assert.ok(!canSync(channel, { ...submission, status }));
   }
 });
 

@@ -36,7 +36,6 @@ postman-detail = Átvitel és igazolások
 postman-scope = Az AS4 a fogadó hozzáférési pontnak történő átvitelt jelzi. Az MLS külön válaszüzenet, amely el is maradhat. Az adóhatósági adatszolgáltatás és az üzleti jóváhagyás nincs igazolva.
 postman-as4-received = AS4-nyugta rögzítve
 postman-as4-missing = Nincs rögzített AS4-nyugta
-postman-refresh = Szolgáltatói állapot frissítése
 postman-history = Legutóbbi állapotok (legfeljebb 50 bejegyzés)
 postman-json = Átviteli adatok mentése (JSON)
 postman-receipt-xml = Aláírt AS4-nyugta mentése (XML)

@@ -70,12 +70,8 @@ export const einvoicingApi = {
     invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, xml_sha256 } }),
   einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
     invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
-  syncDelivery: (profileName: string, deliveryId: string) =>
-    invoke<Delivery>("einvoicing_sync_delivery", { profileName, deliveryId }),
   deliveryEvidence: (profileName: string, deliveryId: string) =>
     invoke<DeliveryEvidence>("einvoicing_get_delivery_evidence", { profileName, deliveryId }),
-  archiveDelivery: (profileName: string, deliveryId: string) =>
-    invoke<{ archive_id: string; already_archived: boolean }>("einvoicing_archive_delivery", { profileName, deliveryId }),
   reconcileDelivery: (profile_name: string, delivery: Delivery, resolution: DeliveryResolution, evidence: string, provider_document_id: string) =>
     invoke<Delivery>("einvoicing_reconcile_delivery", { payload: {
       profile_name, delivery_id: delivery.id, document_sha256: delivery.document_sha256,

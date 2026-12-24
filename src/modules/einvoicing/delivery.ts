@@ -16,13 +16,8 @@ export function needsRefresh(delivery: Pick<Delivery, "status" | "archive_id">) 
 
 export function mayReconcile(delivery: Pick<Delivery, "status" | "can_reconcile" | "retried" | "reconciliation">) {
   if (!delivery.can_reconcile || delivery.retried) return false;
-  if (delivery.status === DeliveryStatus.Submitted) return true;
   return !delivery.reconciliation &&
     (delivery.status === DeliveryStatus.Failed || delivery.status === DeliveryStatus.Unconfirmed || delivery.status === DeliveryStatus.Pending);
-}
-
-export function resolutionChoices(status: DeliveryStatus) {
-  return status === DeliveryStatus.Submitted ? [DeliveryResolution.Accepted] : [DeliveryResolution.Accepted, DeliveryResolution.NotAccepted];
 }
 
 export function statusLabel(status: DeliveryStatus) {
