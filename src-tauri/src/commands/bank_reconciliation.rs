@@ -197,7 +197,8 @@ pub async fn bank_confirm_match(
 pub async fn bank_undo_match(
     state: State<'_, AppState>,
     payload: api::UndoMatchRequest,
-) -> Result<api::Match, String> {
+    preview: bool,
+) -> Result<serde_json::Value, String> {
     let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
@@ -207,11 +208,15 @@ pub async fn bank_undo_match(
         .max_encoding_message_size(9 * 1024 * 1024);
     let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    if preview {
+        let result = service.preview_undo_match(request).await.map_err(command_error)?;
+        return super::record::move_preview_json(result.into_inner());
+    }
+    let result = service
         .undo_match(request)
         .await
-        .map_err(command_error)?
-        .into_inner())
+        .map_err(|status| super::record::record_command_error(status.into()))?;
+    serde_json::to_value(result.into_inner()).map_err(command_error)
 }
 
 #[tauri::command]

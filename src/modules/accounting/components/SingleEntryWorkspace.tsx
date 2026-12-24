@@ -1,3 +1,4 @@
+import { unlockWithReview } from "@/records/components/OwnerMoveReview";
 import { amountOf } from "@/shared/utils/money";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
@@ -103,8 +104,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
     if (!session?.isCurrent() || saving.current || pending) return;
     saving.current = true; setActionBusy(true); setError("");
     try {
-      await operation();
-      if (!session.isCurrent()) return;
+      if (await operation() === null || !session.isCurrent()) return;
       useWorkspace.getState().bumpRecordDataRevision();
       if (!alive.current) return;
       if (editor?.kind === "period") setPeriodId("");
@@ -336,7 +336,13 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
               })();
             }}>{t(statements.final ? "single-entry-reopen" : "single-entry-close")}</Button>}
           </>}
-          {reopen && period && statements?.final && <form className="grid gap-3 rounded border p-3" data-dirty={reason ? "true" : undefined} onSubmit={event => { event.preventDefault(); void save(() => accountingApi.singleEntryReopenPeriod({ profile_name: profile, period_id: period.id, expected_fingerprint: statements.fingerprint, reason })); }}>
+          {reopen && period && statements?.final && <form className="grid gap-3 rounded border p-3" data-dirty={reason ? "true" : undefined} onSubmit={event => {
+            event.preventDefault();
+            const payload = { profile_name: profile, period_id: period.id, expected_fingerprint: statements.fingerprint, reason };
+            void save(() => unlockWithReview(t("single-entry-reopen"), period.id,
+              token => accountingApi.singleEntryReopenPeriod(payload, token),
+              () => accountingApi.previewSingleEntryReopenPeriod(payload)));
+          }}>
             <p>{t("single-entry-reopen-help")}</p><label className="grid gap-1">{t("single-entry-reason")}<Input required value={reason} onChange={event => setReason(event.target.value)} /></label><div className="flex gap-2"><Button type="submit">{t("single-entry-reopen")}</Button><Button type="button" variant="outline" onClick={() => { setReopen(false); setReason(""); }}>{t("common-cancel")}</Button></div>
           </form>}
         </>}

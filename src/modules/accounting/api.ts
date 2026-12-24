@@ -71,7 +71,10 @@ export const accountingApi = {
   singleEntrySaveRegisterItem: (payload: singleEntry.SaveRegisterItemRequest) => invoke<unknown>("single_entry_save_register_item", { payload }).then(singleEntry.parseRegisterItem),
   singleEntryGetStatements: (payload: singleEntry.StatementsRequest) => invoke<unknown>("single_entry_get_statements", { payload }).then(singleEntry.parseStatements),
   singleEntryClosePeriod: (payload: singleEntry.ClosePeriodRequest) => invoke<unknown>("single_entry_close_period", { payload }).then(singleEntry.parseStatements),
-  singleEntryReopenPeriod: (payload: singleEntry.ReopenPeriodRequest) => invoke<unknown>("single_entry_reopen_period", { payload }).then(singleEntry.parsePeriod),
+  singleEntryReopenPeriod: (payload: singleEntry.ReopenPeriodRequest, token: string | null) =>
+    invoke<unknown>("single_entry_reopen_period", { payload: { ...payload, preview_token: token ?? "" }, preview: false }).then(singleEntry.parsePeriod),
+  previewSingleEntryReopenPeriod: (payload: singleEntry.ReopenPeriodRequest) =>
+    invoke<OwnerMovePreview>("single_entry_reopen_period", { payload: { ...payload, preview_token: "" }, preview: true }),
   singleEntrySaveSettings: (payload: singleEntry.SaveSettingsRequest) => invoke<unknown>("single_entry_save_settings", { payload }).then(singleEntry.parseSettings),
   singleEntrySaveComparatives: (payload: singleEntry.SaveComparativesRequest) => invoke<unknown>("single_entry_save_comparatives", { payload }).then(singleEntry.parseComparatives),
   singleEntryGetTableWorkflow: (payload: singleEntry.TableWorkflowRequest) => invoke<unknown>("single_entry_get_table_workflow", { payload }).then(singleEntry.parseTableWorkflow),
