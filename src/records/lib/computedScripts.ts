@@ -3,13 +3,14 @@ import type { FormTableScript } from "./scripts.ts";
 import type { RecordValueMode } from "./recordCell.ts";
 
 import { CompanionRole } from "../../modules/exchange_rates/currencyConversion.ts";
-import type { ValueOverride } from "../api";
+import type { LedgerPoint, ValueOverride } from "../api";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
 
 export type ValueIntent = "omitted" | "automatic" | "manual" | "reset";
-export type ValueWrite = { mode: "manual"; value: unknown } | { mode: "automatic" };
+export type ValueWrite = ({ mode: "manual"; value: unknown } | { mode: "automatic" }) & { ledgerEntry?: string | null };
 
 export type ValueOverrideEntry = {
+  ledger?: { entry: string | null; currency: string; amount: string; original?: string | null; base?: string | null; carry?: string | null };
   intent: ValueIntent;
   baseline: "manual" | "automatic";
   expected?: string;
@@ -36,18 +37,39 @@ export function isExchangeRateField(field: FieldDefinition): boolean {
 }
 
 export function acceptsOverride(field: FieldDefinition): boolean {
-  return !!field.linkedValue?.overridable || acceptsScriptOverride(field) || isExchangeRateField(field);
+  return !!field.ledgerOverride || !!field.linkedValue?.overridable || acceptsScriptOverride(field) || isExchangeRateField(field);
 }
 
-const OverrideSource = { Script: 1, CopiedLinkedValue: 2, ExchangeRate: 3 } as const;
+const OverrideSource = { Script: 1, CopiedLinkedValue: 2, ExchangeRate: 3, QuantityLedger: 4 } as const;
 
-export function valueOverridesFromResponse(response: { value_overrides?: ValueOverride[]; row?: { value_overrides?: ValueOverride[] } }): ValueOverrideState {
+type OverrideResponse = { value_overrides?: ValueOverride[]; ledger_points?: Record<string, LedgerPoint> };
+
+function ledgerPreview(point: LedgerPoint) {
+  const entry = point.reference.entry_id;
+  if (entry !== null && (typeof entry !== "string" || !/^[1-9]\d*$/.test(entry))) throw new Error("Invalid movement ID");
+  return { entry, amount: point.balance.amount, currency: point.balance.currency };
+}
+
+export function valueOverridesFromResponse(response: OverrideResponse & { row?: OverrideResponse }): ValueOverrideState {
   const entries: ValueOverrideState = Object.create(null);
+  for (const [key, point] of Object.entries((response.row ?? response).ledger_points ?? {})) {
+    entries[key] = { intent: "omitted", baseline: "automatic", ledger: ledgerPreview(point), expected: point.balance.amount };
+  }
   for (const warning of response.row?.value_overrides ?? response.value_overrides ?? []) {
-    if (warning.source !== OverrideSource.Script && warning.source !== OverrideSource.CopiedLinkedValue && warning.source !== OverrideSource.ExchangeRate) {
+    let ledger: ValueOverrideEntry["ledger"];
+    if (warning.source === OverrideSource.QuantityLedger) {
+      if (!warning.ledger_current || !warning.ledger_decision) throw new Error("Missing ledger position");
+      const current = ledgerPreview(warning.ledger_current);
+      const original = ledgerPreview(warning.ledger_decision);
+      if (original.currency !== current.currency || (warning.keep_difference && warning.keep_difference.currency !== current.currency)) {
+        throw new Error("Invalid ledger currency");
+      }
+      ledger = { ...current, original: original.entry, base: original.amount, carry: warning.keep_difference?.amount };
+    } else if (warning.source !== OverrideSource.Script && warning.source !== OverrideSource.CopiedLinkedValue && warning.source !== OverrideSource.ExchangeRate) {
       throw new Error(`Invalid override source for ${warning.column}`);
     }
     entries[warning.column] = {
+      ...(ledger ? { ledger } : {}),
       intent: "omitted", baseline: "manual", expected: warning.expected_value,
       savedExpected: warning.expected_value, actual: warning.actual_value,
       ...(warning.overridden_at ? { overriddenAt: warning.overridden_at } : {}),
@@ -61,14 +83,15 @@ type OverrideFields = Pick<FormStateShape, "fields" | "values" | "valueOverrides
 export type ModeChange = { column: string; before: RecordValueMode; after: RecordValueMode };
 
 export function overrideModeChanged(entry: ValueOverrideEntry | undefined): boolean {
-  return !!entry && hasManualValue(entry) !== (entry.baseline === "manual");
+  return !!entry && (hasManualValue(entry) !== (entry.baseline === "manual")
+    || (!!entry.ledger && entry.intent === "manual"));
 }
 
 export function pendingValueModes(fields: readonly FieldDefinition[], overrides: ValueOverrideState): ModeChange[] {
   const changes: ModeChange[] = [];
   for (const field of fields) {
     const entry = overrides[field.dataKey];
-    if (!overrideModeChanged(entry)) continue;
+    if (!overrideModeChanged(entry) || (hasManualValue(entry) && entry.baseline === "manual")) continue;
     const automatic = field.linkedValue?.overridable ? "copied" : "calculated";
     changes.push({ column: field.displayName || field.dataKey,
       before: entry.baseline === "manual" ? "manual" : automatic, after: hasManualValue(entry) ? "manual" : automatic });
@@ -104,20 +127,35 @@ export function overrideWriteData(
     if (!acceptsOverride(field)) return;
     const column = field.dataKey;
     const intent = form.valueOverrides?.[column]?.intent ?? (form.id || form.duplicateSource || isExchangeRateField(field) ? "omitted" : "automatic");
+    const point = form.valueOverrides?.[column]?.ledger;
+    if (field.ledgerOverride && form.id && intent !== "omitted" && !point) throw new Error("Reload the row to review its ledger");
+    const reference = point && form.id ? { ledgerEntry: point.entry } : {};
     switch (intent) {
       case "omitted":
         delete writes[column];
         break;
       case "manual":
-        writes[column] = { mode: "manual", value: Object.hasOwn(data, column) ? data[column] : form.values[index] } satisfies ValueWrite;
+        writes[column] = { ...reference, mode: "manual", value: Object.hasOwn(data, column) ? data[column] : form.values[index] } satisfies ValueWrite;
         break;
       case "automatic":
       case "reset":
-        writes[column] = { mode: "automatic" } satisfies ValueWrite;
+        writes[column] = { ...reference, mode: "automatic" } satisfies ValueWrite;
         break;
     }
   });
   return writes;
+}
+
+export function reviewLedger(form: OverrideFields, index: number, choice: "amount" | "difference" | "automatic"): void {
+  const entry = form.valueOverrides?.[form.fields[index].dataKey];
+  if (choice === "automatic") return resetValueOverride(form, index);
+  if (!entry?.ledger || entry.baseline !== "manual" || entry.intent !== "omitted"
+    || entry.ledger.entry === entry.ledger.original) return;
+  if (choice === "difference") {
+    if (!entry.ledger.carry) return;
+    form.values[index] = entry.ledger.carry;
+  }
+  markManualValue(form, index);
 }
 
 export function markManualValue(form: OverrideFields, index: number): void {
@@ -149,7 +187,7 @@ export function resetValueOverride(form: OverrideFields, index: number): void {
   form.valueOverrides = { ...form.valueOverrides, [column]: {
     ...entry, intent: entry.baseline === "manual" ? "reset" : "automatic", actual: undefined, overriddenAt: undefined, overriddenBy: undefined,
   } };
-  form.values[index] = entry.liveExpected ?? entry.expected ?? "";
+  form.values[index] = entry.ledger?.amount ?? entry.liveExpected ?? entry.expected ?? "";
 }
 
 /** Refreshing the source changes the copy underneath a manual value. */

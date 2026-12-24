@@ -104,6 +104,26 @@ fn json_with_string_field<T: serde::Serialize>(
     Ok(value)
 }
 
+pub(super) fn ledger_ids_as_text(row: &mut serde_json::Value) {
+    let movement_id = |point: &mut serde_json::Value| {
+        if let Some(id) = point.pointer_mut("/reference/entry_id")
+            && let Some(number) = id.as_i64()
+        {
+            *id = number.to_string().into();
+        }
+    };
+    if let Some(points) = row.get_mut("ledger_points").and_then(serde_json::Value::as_object_mut) {
+        for point in points.values_mut() { movement_id(point) }
+    }
+    if let Some(warnings) = row.get_mut("value_overrides").and_then(serde_json::Value::as_array_mut) {
+        for warning in warnings {
+            for name in ["ledger_decision", "ledger_current"] {
+                if let Some(point) = warning.get_mut(name) { movement_id(point) }
+            }
+        }
+    }
+}
+
 fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
     let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
     let row = if value.get("row").is_some() {
@@ -111,6 +131,7 @@ fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::
     } else {
         &mut value
     };
+    ledger_ids_as_text(row);
     for key in ["row_revision", "row_version"] {
         if let Some(number) = row.get(key).and_then(serde_json::Value::as_i64) {
             row[key] = number.to_string().into();
@@ -222,10 +243,12 @@ enum ValueWrite {
     Automatic,
 }
 
+type ModeInput = (String, ValueWrite, Option<common::proto::kompress::common::LedgerReference>);
+
 /// Manual values go through ordinary field conversion. Automatic has no value.
 fn take_value_writes(
     data: &mut serde_json::Value,
-) -> Result<Vec<(String, ValueWrite)>, String> {
+) -> Result<Vec<ModeInput>, String> {
     let object = data.as_object_mut().ok_or("data must be object")?;
     let mut modes = Vec::new();
     for (name, value) in object.iter_mut() {
@@ -233,6 +256,14 @@ fn take_value_writes(
             continue;
         };
         let mode = serde_json::from_value(input.remove("mode").unwrap()).map_err(|error| error.to_string())?;
+        let reference = match input.remove("ledgerEntry") {
+            None => None,
+            Some(serde_json::Value::Null) => Some(Default::default()),
+            Some(serde_json::Value::String(id)) => Some(common::proto::kompress::common::LedgerReference {
+                entry_id: Some(parse_record_id(&id)?),
+            }),
+            Some(_) => return Err(format!("Invalid ledger reference for '{name}'")),
+        };
         match mode {
             ValueWrite::Manual if input.len() == 1 && input.contains_key("value") => {
                 *value = input.remove("value").unwrap();
@@ -240,9 +271,9 @@ fn take_value_writes(
             ValueWrite::Automatic if input.is_empty() => {}
             _ => return Err(format!("Invalid override input '{name}'")),
         }
-        modes.push((name.clone(), mode));
+        modes.push((name.clone(), mode, reference));
     }
-    for (name, mode) in &modes {
+    for (name, mode, _) in &modes {
         if !matches!(mode, ValueWrite::Manual) {
             object.remove(name);
         }
@@ -252,15 +283,16 @@ fn take_value_writes(
 
 fn attach_value_writes(
     mut values: HashMap<String, CellValue>,
-    modes: Vec<(String, ValueWrite)>,
+    modes: Vec<ModeInput>,
 ) -> Result<HashMap<String, CellWrite>, String> {
     let mut writes = HashMap::with_capacity(values.len());
-    for (name, mode) in modes {
-        let write = match mode {
+    for (name, mode, reference) in modes {
+        let mut write = match mode {
             ValueWrite::Manual => CellWrite::manual(values.remove(&name)
                 .ok_or_else(|| format!("Missing override input '{name}'"))?),
             ValueWrite::Automatic => CellWrite::automatic(),
         };
+        write.ledger_reference = reference;
         writes.insert(name, write);
     }
     writes.extend(values.into_iter().map(|(name, value)| (name, CellWrite::from(value))));
@@ -980,6 +1012,32 @@ mod tests {
         ] {
             assert!(super::take_value_writes(&mut invalid.clone()).is_err());
         }
+    }
+
+    #[test]
+    fn ledger_positions_preserve_empty_streams_and_full_width_ids_on_the_bridge() {
+        use common::proto::kompress::common::LedgerReference;
+        let response = super::record_response_json(serde_json::json!({"row": {
+            "ledger_points": {"total": {"reference": {"entry_id": i64::MAX}}},
+            "value_overrides": [{
+                "ledger_decision": {"reference": {"entry_id": null}},
+                "ledger_current": {"reference": {"entry_id": i64::MAX}}
+            }]
+        }})).unwrap();
+        let row = &response["row"];
+        let current = &row["ledger_points"]["total"]["reference"]["entry_id"];
+        assert_eq!(current.as_str(), Some("9223372036854775807"));
+        assert_eq!(current, &row["value_overrides"][0]["ledger_current"]["reference"]["entry_id"]);
+        let mut data = serde_json::json!({
+            "total": {"mode": "automatic", "ledgerEntry": current},
+            "empty": {"mode": "automatic", "ledgerEntry": null},
+            "other": {"mode": "automatic"},
+        });
+        let modes = super::take_value_writes(&mut data).unwrap();
+        let writes = super::attach_value_writes(Default::default(), modes).unwrap();
+        assert_eq!(writes["total"].ledger_reference, Some(LedgerReference { entry_id: Some(i64::MAX) }));
+        assert_eq!(writes["empty"].ledger_reference, Some(LedgerReference { entry_id: None }));
+        assert_eq!(writes["other"].ledger_reference, None);
     }
 
     #[test]

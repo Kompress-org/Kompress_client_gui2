@@ -109,6 +109,7 @@ export function buildRecordFieldDefinitions(
       isAccountNumber,
       isComputed,
       ...(overridableScript ? { overridableScript: true } : {}),
+      ...(!isComputed && (column.quantity_ledger ?? column.quantityLedger) ? { ledgerOverride: true } : {}),
       ...(column.currency_column ? { currencyColumn: column.currency_column } : {}),
       currencyChoice: !isComputed && column.currency_choice === true,
       linkTargetTable,

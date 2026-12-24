@@ -7,7 +7,7 @@ import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/compone
 import { restricted } from "@/records/lib/lifecycle";
 import { RowTimeline } from "@/records/history/RowTimeline";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
-import { acceptsOverride, acceptsScriptOverride, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData, recordSaveInputs } from "@/records/lib/computedScripts";
+import { acceptsOverride, acceptsScriptOverride, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, reviewLedger, overrideWriteData, recordSaveInputs } from "@/records/lib/computedScripts";
 import { ModeChanges } from "@/records/components/LedgerChanges";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/shared/keybindings/keybindings";
@@ -3273,7 +3273,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   };
   const canResetOverride = (f: FieldView) => hasManualValue(form.valueOverrides?.[f.def.dataKey])
     && !viewingSavedVersion && (form.id ? recordAccess.canUpdate : recordAccess.canInsert) && !f.filterLocked;
-  const resetFieldOverride = (index: number) => {
+  const chooseLedgerValue = (index: number, choice: "amount" | "difference" | "automatic") => {
     if (busy) return;
     const column = form.fields[index].dataKey;
     if (pendingPricingLinks[column]) {
@@ -3282,13 +3282,14 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     setForm((current) => {
       if (!current) return current;
       const next = { ...current, values: [...current.values] };
-      resetValueOverride(next, index);
+      reviewLedger(next, index, choice);
       if (next.values[index] !== current.values[index]) clearDependentScriptFields(next, index, tableScriptsRef.current);
       recomputeUnsavedChanges(next);
       return next;
     });
     setConflictReady(false);
   };
+  const resetFieldOverride = (index: number) => chooseLedgerValue(index, "automatic");
   // Moves the cursor to a column the way clicking it does.
   const selectFieldAt = (index: number) => {
     const f = fieldViews[index];
@@ -3478,6 +3479,32 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           {desktopForm && topBar}
           {dirty && (form.id || form.duplicateSource) && !filterEntry && !viewingSavedVersion &&
             <ModeChanges changes={pendingValueModes(form.fields, form.valueOverrides ?? {})} />}
+          {!filterEntry && fieldViews.map(field => {
+            const entry = form.valueOverrides?.[field.def.dataKey];
+            const ledger = entry?.ledger;
+            if (!entry || !ledger || entry.intent !== "omitted" || entry.baseline !== "manual") return null;
+            const moved = ledger.entry !== ledger.original;
+            const amount = (text: string | null | undefined) => `${text ?? ""} ${ledger.currency}`;
+            const point = (id: string | null | undefined) => id ? `#${id}` : tr("ledger-before-first");
+            return <div key={field.def.dataKey} role={moved ? "alert" : "status"}
+              className="flex flex-wrap items-center gap-2 border-b bg-muted/50 px-4 py-2 text-sm">
+              <strong>{field.def.displayName}</strong>
+              {moved && <strong>{tr("ledger-balance-changed")}</strong>}
+              <span>{point(ledger.original)} · {amount(ledger.base)} → {amount(entry.actual)}</span>
+              {moved && <span>{point(ledger.entry)} · {amount(ledger.amount)}</span>}
+              {moved && canResetOverride(field) && !field.def.isComputed && <>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => chooseLedgerValue(field.index, "amount")}>
+                  {tr("ledger-keep-amount")} {amount(entry.actual)}
+                </Button>
+                {ledger.carry && <Button size="sm" variant="outline" disabled={busy} onClick={() => chooseLedgerValue(field.index, "difference")}>
+                  {tr("ledger-keep-difference")} {amount(ledger.carry)}
+                </Button>}
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => resetFieldOverride(field.index)}>
+                  {tr("ledger-automatic")} {amount(ledger.amount)}
+                </Button>
+              </>}
+            </div>;
+          })}
           <div className="record-fields-scroll">
             {filterEntry ? (
               <RecordFilterFields

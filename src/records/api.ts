@@ -11,7 +11,15 @@ type RecordUpdate = {
   success: boolean; message: string; updated_id: string; row_revision: RowRevision; value_overrides: ValueOverride[];
 };
 
+export type LedgerPoint = {
+  reference: { entry_id: string | null };
+  balance: { currency: string; amount: string };
+};
+
 export type ValueOverride = {
+  ledger_decision?: LedgerPoint | null;
+  ledger_current?: LedgerPoint | null;
+  keep_difference?: LedgerPoint["balance"] | null;
   column: string;
   expected_value: string;
   actual_value: string;

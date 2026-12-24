@@ -40,6 +40,7 @@ pub(crate) fn search_response_json(
         .and_then(serde_json::Value::as_array_mut)
     {
         for hit in hits {
+            super::record::ledger_ids_as_text(hit);
             for key in ["id", "version_number"] {
                 if let Some(number) = hit.get(key).and_then(serde_json::Value::as_i64) {
                     hit[key] = number.to_string().into();
@@ -124,6 +125,7 @@ pub async fn search_table(
         .and_then(serde_json::Value::as_array_mut)
     {
         for hit in hits {
+            super::record::ledger_ids_as_text(hit);
             if ledger_accounts {
                 let content: serde_json::Value = serde_json::from_str(hit["content_json"].as_str().unwrap_or("{}"))
                     .map_err(crate::commands::command_error)?;
@@ -181,6 +183,7 @@ pub async fn search_table_by_column(
         .and_then(serde_json::Value::as_array_mut)
     {
         for hit in hits {
+            super::record::ledger_ids_as_text(hit);
             let id = hit.get("id").and_then(serde_json::Value::as_i64);
             if let (Some(id), Some(object)) = (id, hit.as_object_mut()) {
                 object.insert("id".to_owned(), serde_json::Value::String(id.to_string()));

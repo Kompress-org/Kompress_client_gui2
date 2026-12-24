@@ -38,6 +38,7 @@ export type FieldDefinition = {
   currencyColumn?: string;
   /** Target of an overridable script. */
   overridableScript?: boolean;
+  ledgerOverride?: boolean;
   linkTargetTable?: string;
   linkDisplayColumns?: string[];
   linkDisplayTypes?: string[];

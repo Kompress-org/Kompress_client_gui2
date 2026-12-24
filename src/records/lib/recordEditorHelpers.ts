@@ -71,7 +71,7 @@ export function recordFilterSummary(filter: ActiveRecordFilter): string {
 
 export function snapshotFieldKeys(form: FormStateShape): string[] {
   return form.fields.flatMap((field, index) => (
-    field.childReference || field.sourceCurrency || (field.isComputed && !field.sourcedCurrency) || field.dataKey.startsWith("__") || form.quantityLedgerFields.has(index)
+    field.childReference || field.sourceCurrency || (field.isComputed && !field.sourcedCurrency) || field.dataKey.startsWith("__") || (form.quantityLedgerFields.has(index) && !field.ledgerOverride)
       || (form.serverOwnedFields.has(index) && !field.sourcedCurrency) || form.referenceDisplayFields.has(index)
       ? [] : [field.dataKey]
   ));

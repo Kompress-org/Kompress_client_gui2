@@ -81,8 +81,21 @@ enum StoredMode {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LedgerReview {
+    entry: Option<String>,
+    currency: String,
+    amount: String,
+    original: Option<String>,
+    base: Option<String>,
+    carry: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ValueOverrideEntry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ledger: Option<LedgerReview>,
     intent: ValueIntent,
     baseline: StoredMode,
     #[serde(default, skip_serializing_if = "Option::is_none")]
