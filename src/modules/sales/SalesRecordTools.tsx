@@ -1,6 +1,7 @@
 import type { RowRevision } from "@/records/lib/rowRevision";
 import { useEffect, useRef, useState } from "react";
 import { salesApi } from "@/modules/sales/api";
+import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
 import { recordsApi } from "@/records/api";
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
@@ -60,7 +61,9 @@ function RecordWorkflow({ form, disabled, onBusyChange, onReload }: {
     running.current = true; setBusy(true); onBusyChange(true); setError("");
     let committed = false;
     try {
-      await recordsApi.updateRecord(form.profileName, form.tableName, form.id, { [stateColumn.name]: action.state }, action.revision, action.affectedProfiles);
+      setAction(null);
+      if (!await saveRecordWithReview(form.profileName, form.tableName, form.fields, form.id,
+        { [stateColumn.name]: action.state }, action.revision, action.affectedProfiles)) return;
       committed = true;
       if (alive.current) { setAction(null); setCommittedRevision(form.rowRevision); await onReload(); }
     } catch (error) { if (alive.current) setError((committed ? tr("sales-refresh-after-save") + " " : "") + translateError(error)); }

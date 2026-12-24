@@ -82,23 +82,33 @@ pub async fn list_retired_records(
 #[tauri::command]
 pub async fn change_record_status(
     state: State<'_, AppState>, profile: String, table: String, id: String,
-    revision: String, action: RecordAction, reason: String,
-) -> Result<(), String> {
+    revision: String, action: RecordAction, reason: String, review_token: Option<String>,
+) -> Result<Value, String> {
     let client = connection(&state)?;
     let mut tables = TablesDataClient::new(client.channel.clone());
+    let preview = review_token.as_deref() == Some("");
     let args = wire::RowLifecycleActionRequest {
+        preview_token: review_token.unwrap_or_default(),
         profile_name: profile, table_name: table, id: parse_record_id(&id)?,
         expected_revision: parse_record_id(&revision)?, reason,
     };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
+    if preview {
+        let response = match action {
+            RecordAction::Unlock => tables.preview_unfreeze_row(request).await,
+            RecordAction::Restore => tables.preview_unretire_row(request).await,
+            _ => return Err("Invalid unlock action".into()),
+        }.map_err(command_error)?;
+        return super::move_preview_json(response.into_inner());
+    }
     match action {
         RecordAction::Lock => tables.freeze_row(request).await,
         RecordAction::Unlock => tables.unfreeze_row(request).await,
         RecordAction::Seal => tables.seal_row(request).await,
         RecordAction::Retire => tables.retire_row(request).await,
         RecordAction::Restore => tables.unretire_row(request).await,
-    }.map_err(command_error)?;
-    Ok(())
+    }.map_err(|status| super::record_command_error(status.into()))?;
+    Ok(json!(true))
 }
 
 #[tauri::command]

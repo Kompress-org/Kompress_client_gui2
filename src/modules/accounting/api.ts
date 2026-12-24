@@ -1,3 +1,4 @@
+import type { OwnerMovePreview } from "@/records/lib/ownerMoves";
 import { invoke, type Availability } from "@/shared/api/transport";
 import type {
   AccountingPeriod, AccountingStatus, CarryForward, JournalPageQuery, JournalSummary,
@@ -29,7 +30,10 @@ export const accountingApi = {
   configureAccountingPeriod: (profileName: string, periodStart: string, previousPeriodId: string | null, periodType: number, periodEnd: string) =>
     invoke<AccountingPeriod>("configure_accounting_period", { profileName, periodStart, previousPeriodId, periodType, periodEnd }),
   closeAccountingPeriod: (periodId: string, revaluationPreview: string) => invoke<AccountingPeriod>("close_accounting_period", { periodId, revaluationPreview }),
-  reopenAccountingPeriod: (periodId: string) => invoke<AccountingPeriod>("reopen_accounting_period", { periodId }),
+  reopenAccountingPeriod: (periodId: string, reviewToken: string | null) =>
+    invoke<AccountingPeriod>("reopen_accounting_period", { periodId, reviewToken }),
+  previewReopenAccountingPeriod: (periodId: string) =>
+    invoke<OwnerMovePreview>("reopen_accounting_period", { periodId, reviewToken: "" }),
   approveProfile: (profileName: string) => invoke<ProfileApproval>("approve_profile", { profileName }),
   getProfileApproval: (profileName: string) => invoke<ProfileApproval>("get_profile_approval", { profileName }),
   listAccountingPeriods: (profileName: string) => invoke<{ periods: AccountingPeriod[] }>("list_accounting_periods", { profileName }),
@@ -67,7 +71,10 @@ export const accountingApi = {
   singleEntrySaveRegisterItem: (payload: singleEntry.SaveRegisterItemRequest) => invoke<unknown>("single_entry_save_register_item", { payload }).then(singleEntry.parseRegisterItem),
   singleEntryGetStatements: (payload: singleEntry.StatementsRequest) => invoke<unknown>("single_entry_get_statements", { payload }).then(singleEntry.parseStatements),
   singleEntryClosePeriod: (payload: singleEntry.ClosePeriodRequest) => invoke<unknown>("single_entry_close_period", { payload }).then(singleEntry.parseStatements),
-  singleEntryReopenPeriod: (payload: singleEntry.ReopenPeriodRequest) => invoke<unknown>("single_entry_reopen_period", { payload }).then(singleEntry.parsePeriod),
+  singleEntryReopenPeriod: (payload: singleEntry.ReopenPeriodRequest, token: string | null) =>
+    invoke<unknown>("single_entry_reopen_period", { payload: { ...payload, preview_token: token ?? "" }, preview: false }).then(singleEntry.parsePeriod),
+  previewSingleEntryReopenPeriod: (payload: singleEntry.ReopenPeriodRequest) =>
+    invoke<OwnerMovePreview>("single_entry_reopen_period", { payload: { ...payload, preview_token: "" }, preview: true }),
   singleEntrySaveSettings: (payload: singleEntry.SaveSettingsRequest) => invoke<unknown>("single_entry_save_settings", { payload }).then(singleEntry.parseSettings),
   singleEntrySaveComparatives: (payload: singleEntry.SaveComparativesRequest) => invoke<unknown>("single_entry_save_comparatives", { payload }).then(singleEntry.parseComparatives),
   singleEntryGetTableWorkflow: (payload: singleEntry.TableWorkflowRequest) => invoke<unknown>("single_entry_get_table_workflow", { payload }).then(singleEntry.parseTableWorkflow),

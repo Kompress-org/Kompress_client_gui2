@@ -181,11 +181,16 @@ pub async fn close_accounting_period(
 pub async fn reopen_accounting_period(
     state: State<'_, AppState>,
     period_id: String,
+    review_token: Option<String>,
 ) -> Result<serde_json::Value, String> {
-    let response = client(&state)?
-        .reopen_accounting_period(positive_id(&period_id, "period id")?)
-        .await
-        .map_err(crate::commands::command_error)?;
+    let period = positive_id(&period_id, "period id")?;
+    let mut client = client(&state)?;
+    if review_token.as_deref() == Some("") {
+        let preview = client.preview_reopen_accounting_period(period).await.map_err(crate::commands::command_error)?;
+        return super::record::move_preview_json(preview);
+    }
+    let response = client.reopen_accounting_period(period, review_token.unwrap_or_default())
+        .await.map_err(super::record::record_command_error)?;
     json_with_string_ids(response)
 }
 

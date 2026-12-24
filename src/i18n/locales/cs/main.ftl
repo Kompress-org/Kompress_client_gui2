@@ -52,23 +52,9 @@ record-link-newer = Novější hodnoty přes { $link }
 record-link-accept = Aktualizovat celý odkaz
 record-link-saved = Uložená hodnota
 record-link-latest = Nejnovější hodnota
-record-lookup-paused = Aktualizace hodnot LOOKUP je pozastavena. Propojené hodnoty zůstávají uložené.
-record-lookup-restore = Obnovit propojení LOOKUP
-record-lookup-explain = Zkontrolujte uvedené záznamy včetně jejich podřízených záznamů. Po obnovení propojení LOOKUP se použijí nejnovější hodnoty a další změny ve zdroji se projeví automaticky.
-record-lookup-select = Vybrat záznamy
-record-lookup-select-help = Na více stránkách můžete vybrat až { $limit } záznamů. Před obnovením propojení LOOKUP si můžete zkontrolovat změny.
-record-lookup-confirm = Obnovit propojení LOOKUP ({ $count })
-record-lookup-restored = Propojení LOOKUP byla obnovena { $count ->
-    [one] pro jeden záznam.
-    [few] pro { $count } záznamy.
-   *[other] pro { $count } záznamů.
-}
-record-lookup-skipped = Vynechané uzamčené, zapečetěné nebo vyřazené záznamy ({ $count })
-record-lookup-empty = Ve výběru nejsou žádná pozastavená propojení LOOKUP, která lze obnovit.
-record-lookup-unchanged = Hodnoty se shodují. Další změny se projeví automaticky.
+record-lookup-paused = Dokud je záznam zamčený, hodnoty LOOKUP zůstávají uložené beze změny.
 record-lookup-draft = Nejprve uložte nebo zahoďte změny v záznamu { $table } č. { $id }.
 record-lookup-unset = Bez hodnoty
-record-lookup-retry = Znovu zobrazit náhled
 record-link-snapshot-hint = Nejprve uložte nebo zahoďte změny. Aktualizace odkazu obnoví všechny jeho kopie a ponechá ruční hodnoty. Pro jednotlivá pole použijte Kopírované hodnoty.
 record-field-children-suffix = { " [ch]" }
 record-field-linked-suffix = { " [linked]" }
@@ -1454,7 +1440,7 @@ export-err-permission = Vyžaduje se oprávnění k exportu. Tabulka navíc pot�
 # --- Přidat logiku ----------------------------------------------------------------
 add-logic-title = Přidat logiku
 add-logic-eyebrow = Vypočítaný sloupec
-add-logic-lead = Vytvořte nebo aktualizujte Steel skript přes existující službu skriptů tabulek.
+add-logic-lead = Vzorec v jazyce Steel můžete přidat nebo změnit pouze v prázdném sloupci.
 add-logic-table = Tabulka
 add-logic-choose-table = Vyberte tabulku
 add-logic-name = Název logiky
@@ -3138,7 +3124,7 @@ accounting-approve-confirm = Schválení profilu { $profile } je nevratné. Vše
 accounting-close-confirm-title = Uzavřít knihy tohoto profilu?
 accounting-close-confirm = Uzavřít knihy od { $start } do { $end }, provést zkontrolované kurzové přecenění a zmrazit zůstatky? Změny zápisů pak vyžadují opětovné otevření.
 accounting-reopen-confirm-title = Znovu otevřít účetní období?
-accounting-reopen-confirm = Znovu otevřít období od { $start } do { $end }? Jeho zmrazený snímek zůstatků bude zneplatněn.
+accounting-reopen-confirm = Znovu otevřít období od { $start } do { $end }? Jeho zmrazený snímek zůstatků bude zneplatněn. Před odemknutím můžete zkontrolovat změny hodnot LOOKUP a výsledků výpočtů.
 accounting-period-created = Účetní nastavení profilu bylo uloženo.
 accounting-period-closed = Účetní období bylo uzavřeno a zůstatky zmrazeny.
 accounting-period-reopened = Účetní období bylo znovu otevřeno; zmrazené zůstatky byly zneplatněny.
@@ -5949,7 +5935,7 @@ row-retired-by = Vyřazeno spolu s { $owner }
 row-browse-retired = Vyřazené záznamy
 row-no-retired = Žádné vyřazené záznamy.
 row-permanent = Záznam i jeho podřízené záznamy zůstanou trvale pouze pro čtení. Tento krok nelze vrátit.
-row-keep-frozen = Hodnoty LOOKUP zůstanou zmrazené až do samostatné obnovy. Ostatní zámky zůstanou v platnosti.
+row-keep-frozen = Před odemknutím můžete zkontrolovat změny hodnot LOOKUP a výsledků výpočtů. Ostatní zámky zůstanou v platnosti.
 row-lock-detail = Zamknout záznam i jeho podřízené záznamy. Hodnoty LOOKUP zůstanou v aktuálním stavu.
 row-retire-detail = Skrýt záznam v běžném přehledu a při novém výběru. Podřízené záznamy budou chráněny a stávající odkazy zůstanou platné.
 row-reason = Důvod (nepovinný)

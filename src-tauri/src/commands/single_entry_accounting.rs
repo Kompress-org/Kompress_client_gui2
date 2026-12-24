@@ -341,7 +341,8 @@ pub async fn single_entry_close_period(
 pub async fn single_entry_reopen_period(
     state: State<'_, AppState>,
     payload: api::ReopenPeriodRequest,
-) -> Result<api::Period, String> {
+    preview: bool,
+) -> Result<serde_json::Value, String> {
     let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
@@ -351,11 +352,15 @@ pub async fn single_entry_reopen_period(
         .max_encoding_message_size(9 * 1024 * 1024);
     let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    if preview {
+        let result = service.preview_reopen_period(request).await.map_err(command_error)?;
+        return super::record::move_preview_json(result.into_inner());
+    }
+    let result = service
         .reopen_period(request)
         .await
-        .map_err(command_error)?
-        .into_inner())
+        .map_err(|status| super::record::record_command_error(status.into()))?;
+    serde_json::to_value(result.into_inner()).map_err(command_error)
 }
 
 #[tauri::command]

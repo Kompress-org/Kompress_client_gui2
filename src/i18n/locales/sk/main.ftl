@@ -52,23 +52,9 @@ record-link-newer = Novšie hodnoty cez { $link }
 record-link-accept = Aktualizovať celý odkaz
 record-link-saved = Uložená hodnota
 record-link-latest = Najnovšia hodnota
-record-lookup-paused = Aktualizácia hodnôt LOOKUP je pozastavená. Prepojené hodnoty zostávajú uložené.
-record-lookup-restore = Obnoviť prepojenia LOOKUP
-record-lookup-explain = Skontrolujte uvedené záznamy vrátane ich podradených záznamov. Po obnovení prepojení LOOKUP sa použijú najnovšie hodnoty a ďalšie zmeny v zdroji sa prejavia automaticky.
-record-lookup-select = Vybrať záznamy
-record-lookup-select-help = Na viacerých stranách môžete vybrať najviac { $limit } záznamov. Pred obnovením prepojení LOOKUP si môžete skontrolovať zmeny.
-record-lookup-confirm = Obnoviť prepojenia LOOKUP ({ $count })
-record-lookup-restored = Prepojenia LOOKUP boli obnovené { $count ->
-    [one] pre jeden záznam.
-    [few] pre { $count } záznamy.
-   *[other] pre { $count } záznamov.
-}
-record-lookup-skipped = Vynechané uzamknuté, zapečatené alebo vyradené záznamy ({ $count })
-record-lookup-empty = Vo výbere nie sú žiadne pozastavené prepojenia LOOKUP, ktoré možno obnoviť.
-record-lookup-unchanged = Hodnoty sa zhodujú. Ďalšie zmeny sa prejavia automaticky.
+record-lookup-paused = Kým je záznam zamknutý, hodnoty LOOKUP zostávajú uložené bez zmeny.
 record-lookup-draft = Najprv uložte alebo zahoďte zmeny v zázname { $table } č. { $id }.
 record-lookup-unset = Bez hodnoty
-record-lookup-retry = Znova zobraziť náhľad
 record-link-snapshot-hint = Najprv uložte alebo zahoďte zmeny. Aktualizácia odkazu obnoví všetky jeho kópie a ponechá ručne zadané hodnoty. Pre jednotlivé polia použite Kopírované hodnoty.
 record-field-children-suffix = { " [ch]" }
 record-field-linked-suffix = { " [linked]" }
@@ -1452,7 +1438,7 @@ export-err-permission = Vyžaduje sa oprávnenie na export. Tabuľka navyše pot
 # --- Pridať logiku ------------------------------------------------------------
 add-logic-title = Pridať logiku
 add-logic-eyebrow = Vypočítaný stĺpec
-add-logic-lead = Vytvorte alebo aktualizujte Steel skript cez existujúcu službu skriptov tabuliek.
+add-logic-lead = Vzorec v jazyku Steel môžete pridať alebo zmeniť iba v prázdnom stĺpci.
 add-logic-table = Tabuľka
 add-logic-choose-table = Vyberte tabuľku
 add-logic-name = Názov logiky
@@ -3137,7 +3123,7 @@ accounting-approve-confirm = Schválenie profilu { $profile } je nezvratné. Vš
 accounting-close-confirm-title = Uzavrieť knihy tohto profilu?
 accounting-close-confirm = Uzavrieť knihy od { $start } do { $end }, vykonať skontrolované kurzové precenenie a zmraziť zostatky? Zmeny zápisov potom vyžadujú opätovné otvorenie.
 accounting-reopen-confirm-title = Znovu otvoriť účtovné obdobie?
-accounting-reopen-confirm = Znovu otvoriť obdobie od { $start } do { $end }? Jeho zmrazená snímka zostatkov sa zneplatní.
+accounting-reopen-confirm = Znovu otvoriť obdobie od { $start } do { $end }? Jeho zmrazená snímka zostatkov sa zneplatní. Pred odomknutím môžete skontrolovať zmeny hodnôt LOOKUP a výsledkov výpočtov.
 accounting-period-created = Účtovné nastavenia profilu boli uložené.
 accounting-period-closed = Účtovné obdobie bolo uzatvorené a zostatky zmrazené.
 accounting-period-reopened = Účtovné obdobie bolo znovu otvorené; zmrazené zostatky sa zneplatnili.
@@ -5948,7 +5934,7 @@ row-retired-by = Vyradené spolu s { $owner }
 row-browse-retired = Vyradené záznamy
 row-no-retired = Žiadne vyradené záznamy.
 row-permanent = Záznam aj jeho podriadené záznamy zostanú natrvalo iba na čítanie. Tento krok sa nedá vrátiť.
-row-keep-frozen = Hodnoty LOOKUP zostanú zmrazené až do samostatnej obnovy. Ostatné zámky zostanú v platnosti.
+row-keep-frozen = Pred odomknutím môžete skontrolovať zmeny hodnôt LOOKUP a výsledkov výpočtov. Ostatné zámky zostanú v platnosti.
 row-lock-detail = Zamknúť záznam aj jeho podriadené záznamy. Hodnoty LOOKUP zostanú v aktuálnom stave.
 row-retire-detail = Skryť záznam v bežnom prehľade a pri novom výbere. Podriadené záznamy budú chránené a existujúce odkazy ostanú platné.
 row-reason = Dôvod (nepovinný)

@@ -1,3 +1,4 @@
+import { unlockWithReview } from "@/records/components/OwnerMoveReview";
 import { translateSystemMessage } from "@/i18n";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CheckCircle2, CircleAlert, Upload } from "lucide-react";
@@ -157,7 +158,14 @@ function BankWorkspaceView({ profile }: { profile: string }) {
     }, "bank-saving-resolution");
   }
   async function undo(id: string, reason: string) {
-    await perform(async () => { await bankReconciliationApi.bankUndoMatch(profile, id, reason); operation.current = null; if (alive.current) await analyse(bindingId, false); }, "bank-saving-resolution");
+    await perform(async () => {
+      const match = await unlockWithReview(tr("bank-undo"), id,
+        token => bankReconciliationApi.bankUndoMatch(profile, id, reason, token),
+        () => bankReconciliationApi.previewBankUndoMatch(profile, id, reason));
+      if (!match) return;
+      operation.current = null;
+      if (alive.current) await analyse(bindingId, false);
+    }, "bank-saving-resolution");
   }
   async function openItem(id: string) {
     if (await confirmDiscardUnsavedChanges() && alive.current) { setSelectedEntry(id); setDraft(null); }
