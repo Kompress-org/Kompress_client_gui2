@@ -33,9 +33,9 @@ function TransferSummary({ status }: { status: DeliveryTracking }) {
     {status.synced_at && <span className="text-xs text-muted-foreground">
       {tr("postman-updated", { date: formatLocalDateTime(status.synced_at) })}
     </span>}
-    {status.failure && <bdi className="basis-full break-words text-destructive-text">{status.failure}</bdi>}
+    {status.failure && <bdi className="basis-full break-words text-destructive-text">{translateError(status.failure)}</bdi>}
     {(status.mls_at || status.mls_reason) && <span className="basis-full break-words">
-      MLS {status.mls_at && formatLocalDateTime(status.mls_at)} · <bdi>{status.mls_reason}</bdi>
+      MLS {status.mls_at && formatLocalDateTime(status.mls_at)} · <bdi>{status.mls_reason && translateError(status.mls_reason)}</bdi>
     </span>}
   </div>;
 }

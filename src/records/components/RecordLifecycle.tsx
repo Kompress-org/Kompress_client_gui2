@@ -62,11 +62,15 @@ function actionName(action: RecordAction) {
   }
 }
 
+function lastAttempt(state: RecordDelivery) {
+  return state === RecordDelivery.Refused || state === RecordDelivery.Tested;
+}
+
 export function statusLabel(row: RecordStatus) {
   if (row.inherited) return tr(row.ownerRetired ? "row-retired-by" : "row-locked-by", {
     owner: row.ownerTable && row.ownerId ? row.ownerTable + " #" + row.ownerId : tr("row-owner"),
   });
-  if (row.deliveryState !== RecordDelivery.None && !row.retired) return tr(deliveryLabels[row.deliveryState]);
+  if (row.deliveryState !== RecordDelivery.None && !lastAttempt(row.deliveryState) && !row.retired) return tr(deliveryLabels[row.deliveryState]);
   if (row.state === "sealed") return tr("row-sealed");
   if (row.retired) return tr("row-retired");
   if (row.state === "locked") return tr(row.manual ? "row-locked" : "row-workflow-lock");
@@ -143,15 +147,16 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
       <DropdownMenuTrigger asChild>
         <Button type="button" className="h-7 max-w-64" variant={restricted(status) ? "secondary" : "ghost"} size="sm" disabled={disabled}>
           {restricted(status) && <LockKeyhole className="size-3.5" />}
-          <span className={status?.deliveryState === RecordDelivery.Tested || status?.deliveryState === RecordDelivery.ReceiverRefused
+          <span className={status?.deliveryState === RecordDelivery.ReceiverRefused
             || status?.deliveryState === RecordDelivery.Undelivered ? "truncate text-warning-text" : "truncate"}>{status ? statusLabel(status) : tr("row-options")}</span><ChevronDown />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {statusError && <p className="max-w-64 p-2 text-sm text-destructive">{statusError}</p>}
         {status && status.deliveryState !== RecordDelivery.None && <div className="max-w-72 space-y-1 break-words p-2 text-sm">
+          {lastAttempt(status.deliveryState) && <p className="font-medium">{tr("einvoicing-last-attempt")}</p>}
           <p>{tr(deliveryLabels[status.deliveryState])}</p>
-          {status.deliveryReason && <p><bdi>{status.deliveryReason}</bdi></p>}
+          {status.deliveryReason && <p><bdi>{translateError(status.deliveryReason)}</bdi></p>}
           {status.deliveryState === RecordDelivery.Undelivered && <p>{tr("einvoicing-give-xml")}</p>}
           {status.deliveryState === RecordDelivery.Tested && <p>{tr("einvoicing-sandbox-detail")}</p>}
           {status.state === "sealed" && <p>{tr("row-sealed")}</p>}

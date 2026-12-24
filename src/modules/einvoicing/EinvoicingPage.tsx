@@ -24,7 +24,7 @@ import { CheckFindings } from "./CheckFindings";
 import { ReceivedInbox } from "./ReceivedInbox";
 import { OfficialReport } from "./local_validation/OfficialReport";
 import { hasFindings, permitsXml } from "./validation";
-import { archivePending } from "./delivery";
+import { archivePending, needsRefresh } from "./delivery";
 import { RecordDelivery, deliveryLabels } from "@/records/lib/lifecycle";
 import { MlsStatus, TransferStatus, transferLabel } from "./postman/model";
 import { DeliveryRecovery } from "./DeliveryRecovery";
@@ -91,7 +91,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
       .catch(cause => { if (current) setError(translateError(cause)); });
     return () => { current = false; };
   }, [profile, blocked, channel]);
-  const waiting = deliveries.some(item => item.status === DeliveryStatus.Submitted || item.status === DeliveryStatus.Pending);
+  const waiting = deliveries.some(needsRefresh);
   useEffect(() => {
     if (!waiting || blocked || busy || !channel) return;
     let current = true;
@@ -156,7 +156,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
     if (delivery.status === DeliveryStatus.Submitted || delivery.status === DeliveryStatus.Tested) return;
     if (delivery.status !== DeliveryStatus.Accepted) {
       setError(tr(delivery.status === DeliveryStatus.Rejected ? "einvoicing-not-accepted" : "einvoicing-unconfirmed-sent",
-        { status: String(delivery.http_status), response: delivery.response }));
+        { status: String(delivery.http_status), response: delivery.response && translateError(delivery.response) }));
     }
   }
   async function exportXml(mapping: string) {
@@ -207,7 +207,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
           {check.delivery_state !== RecordDelivery.None && <FeedbackAlert
             tone={check.delivery_state === RecordDelivery.Waiting || check.delivery_state === RecordDelivery.Delivered
               || check.delivery_state === RecordDelivery.Accepted ? "info" : "warning"}>
-            {tr(deliveryLabels[check.delivery_state])} <bdi>{check.delivery_reason}</bdi>
+            {tr(deliveryLabels[check.delivery_state])} <bdi>{check.delivery_reason && translateError(check.delivery_reason)}</bdi>
             {check.delivery_state === RecordDelivery.Undelivered && <p>{tr("einvoicing-give-xml")}</p>}
             {check.delivery_state === RecordDelivery.Tested && <p>{tr("einvoicing-sandbox-detail")}</p>}
           </FeedbackAlert>}
@@ -236,8 +236,8 @@ function EinvoicingScope({ profile }: { profile: string }) {
           <DeliveryResult delivery={delivery} />
           {delivery.provider_document_id && <span>{delivery.provider_document_id}</span>}
           {delivery.response && (delivery.tracking
-            ? <details className="min-w-0 text-muted-foreground"><summary>{tr("einvoicing-response")}</summary><bdi className="break-words">{delivery.response}</bdi></details>
-            : <bdi className="break-words text-muted-foreground max-sm:basis-full">{delivery.response}</bdi>)}
+            ? <details className="min-w-0 text-muted-foreground"><summary>{tr("einvoicing-response")}</summary><bdi className="break-words">{translateError(delivery.response)}</bdi></details>
+            : <bdi className="break-words text-muted-foreground max-sm:basis-full">{translateError(delivery.response)}</bdi>)}
           {selected && delivery.protocol === Protocol.Ipostar && <DeliveryTrackingPanel
             channel={selected} delivery={delivery} busy={busy} open={tracked === delivery.id}
             toggle={() => setTracked(tracked === delivery.id ? undefined : delivery.id)}

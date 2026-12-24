@@ -6,14 +6,17 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { einvoicingApi, type Delivery } from "./api";
 import { Protocol } from "./postman/model";
-import { archivePending, DeliveryResolution, mayReconcile, statusLabel } from "./delivery";
+import { archivePending, DeliveryResolution, DeliveryStatus, mayReconcile, resolutionChoices, statusLabel } from "./delivery";
 
 export function DeliveryRecovery({ profile, delivery, canRetryArchive, busy, disabled, run }: {
   profile: string; delivery: Delivery; canRetryArchive: boolean; busy: boolean; disabled: boolean;
   run: (work: () => Promise<unknown>) => Promise<void>;
 }) {
-  const [resolution, setResolution] = useState<DeliveryResolution>();
-  const [providerId, setProviderId] = useState(delivery.provider_document_id);
+  const choices = resolutionChoices(delivery.status);
+  const [choice, setResolution] = useState<DeliveryResolution>();
+  const resolution = choice && choices.includes(choice) ? choice : undefined;
+  const [enteredId, setProviderId] = useState("");
+  const providerId = delivery.provider_document_id || enteredId;
   const [evidence, setEvidence] = useState("");
   const decision = delivery.reconciliation;
   const needsId = resolution === DeliveryResolution.Accepted;
@@ -34,11 +37,11 @@ export function DeliveryRecovery({ profile, delivery, canRetryArchive, busy, dis
     {mayReconcile(delivery) && <details className="min-w-0 basis-full">
       <summary className="cursor-pointer font-medium">{tr("delivery-reconcile")}</summary>
       <div className="mt-2 grid gap-2">
-        <p>{tr("delivery-reconcile-help")}</p>
+        <p>{tr(delivery.status === DeliveryStatus.Submitted ? "delivery-reconcile-issued" : "delivery-reconcile-help")}</p>
         {blocked && <p className="text-warning-text">{tr("postman-verify")}</p>}
         <p className="break-all font-mono text-xs">{delivery.submission_origin} · {delivery.submission_key}<br />SHA-256 {delivery.document_sha256}</p>
         <fieldset className="flex flex-wrap gap-3" disabled={busy}>
-          {[DeliveryResolution.Accepted, DeliveryResolution.NotAccepted].map(value =>
+          {choices.map(value =>
             <label key={value} className="flex items-center gap-1">
               <input type="radio" name={`resolution-${delivery.id}`} checked={resolution === value}
                 disabled={blocked && value === DeliveryResolution.Accepted} onChange={() => setResolution(value)} />
