@@ -46,7 +46,6 @@ postman-no-evidence = Doklad o prenose zatiaľ nie je uložený.
 postman-review-pending = Čaká u poskytovateľa
 postman-review-approved = Schválené u poskytovateľa
 postman-review-rejected = Zamietnuté u poskytovateľa
-postman-review-help = Schválenie u poskytovateľa nemení miestne rozhodnutie ani nevytvára účtovný zápis.
 postman-more = Zostávajú ďalšie zmeny. Pokračujte opätovným spustením príjmu.
 postman-discovery = Overili sme len účet. Ak chcete overiť prístup k schránke, uložte a otestujte kanál s Peppol ID.
 postman-use-id = Použiť Peppol ID { $id }
