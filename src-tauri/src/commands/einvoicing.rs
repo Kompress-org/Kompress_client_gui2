@@ -301,10 +301,9 @@ mod tests {
             "document_revision": {
                 "profile_name": "A", "document_id": i64::MAX.to_string(), "expected_version_number": 12,
             },
-            "resend": false, "archive": false, "correction_review_sha256": "",
+            "resend": false, "archive": false,
         });
         let send = invoice_request::<api::SendDocumentRequest>(wire.clone()).unwrap();
-        assert!(send.correction_review_sha256.is_empty());
         let revision = send.document_revision.unwrap();
         assert_eq!(revision.document_id, i64::MAX);
         assert_eq!(revision.expected_version_number, 12);
