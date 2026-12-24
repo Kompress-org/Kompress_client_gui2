@@ -1440,7 +1440,7 @@ export-err-permission = Vyžaduje se oprávnění k exportu. Tabulka navíc pot�
 # --- Přidat logiku ----------------------------------------------------------------
 add-logic-title = Přidat logiku
 add-logic-eyebrow = Vypočítaný sloupec
-add-logic-lead = Vytvořte nebo aktualizujte Steel skript přes existující službu skriptů tabulek.
+add-logic-lead = Vzorec v jazyce Steel můžete přidat nebo změnit pouze v prázdném sloupci.
 add-logic-table = Tabulka
 add-logic-choose-table = Vyberte tabulku
 add-logic-name = Název logiky

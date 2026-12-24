@@ -1430,7 +1430,7 @@ export-err-permission = Export permission is required. A table also needs read p
 # --- Add logic -------------------------------------------------------------
 add-logic-title = Add logic
 add-logic-eyebrow = Computed column
-add-logic-lead = Create or update a Steel script through the existing table-script service.
+add-logic-lead = You can add or change a Steel formula only while its column is empty.
 add-logic-table = Table
 add-logic-choose-table = Choose a table
 add-logic-name = Logic name
