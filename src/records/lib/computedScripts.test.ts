@@ -487,7 +487,7 @@ test("automatic values are requested on create and omitted on edit for either so
 
 test("override sources must be explicit and known on both record and row responses", () => {
   const warning = { column: "total", expected_value: "2", actual_value: "5", overridden_at: "2026-10-15T09:30:00Z" };
-  for (const source of [undefined, 0, 3]) {
+  for (const source of [undefined, 0, 4]) {
     assert.throws(() => valueOverridesFromResponse({ row: { value_overrides: [{ ...warning, source: source as number }] } }), /Invalid override source/);
   }
   assert.equal(valueOverridesFromResponse({ value_overrides: [{ ...warning, source: 1 }] }).total.overriddenAt, warning.overridden_at);
@@ -495,6 +495,8 @@ test("override sources must be explicit and known on both record and row respons
   const copied = valueOverridesFromResponse({ row: { value_overrides: [{ ...warning, source: 2, overridden_by: actor }] } });
   assert.equal(copied.total.overriddenAt, warning.overridden_at);
   assert.equal(copied.total.overriddenBy, actor);
+  const rate = valueOverridesFromResponse({ value_overrides: [{ ...warning, source: 3 }] });
+  assert.equal(rate.total.overriddenAt, warning.overridden_at);
 });
 
 test("explicit carry and locked assignments on new rows choose a mode without pinning hydration", () => {

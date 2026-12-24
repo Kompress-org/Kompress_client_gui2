@@ -5,7 +5,7 @@ import type { DataMenuPreference } from "./recordViewPreference.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 
 const {
-  accountingPeriodForField, conversionGroupForField, linkedRowSnapshot, normalizeConversionEvidence,
+  accountingPeriodForField, linkedRowSnapshot,
 } = loadSource("records/lib/linkedRowInfo") as typeof import("./linkedRowInfo.ts");
 const { createEmptyFormState, setFieldValue } = loadSource("records/lib/state") as typeof import("./state.ts");
 const { applyHydratedLinkResponse } = loadSource("records/lib/linkVersions") as typeof import("./linkVersions.ts");
@@ -14,8 +14,6 @@ const { dataMenuLayout, dataMenuItems } = loadSource("records/lib/dataMenu") as 
 const {
   dataMenuKey, readDataMenus, writeDataMenus,
 } = loadSource("records/lib/recordViewPreference") as typeof import("./recordViewPreference.ts");
-
-const CompanionRole = { Converted: 9, Conversion: 10, RateMode: 11, RateDate: 12, Rate: 13 } as const;
 
 const field = (dataKey: string, overrides: Partial<FieldDefinition> = {}): FieldDefinition => ({
   dataKey, originalDisplayName: dataKey, displayName: dataKey, dataType: "text", isLink: false, isComputed: false, ...overrides,
@@ -109,25 +107,7 @@ test("linkedRowSnapshot handles copied diffs, lookup normalization, and unavaila
   assert.deepEqual(deleted?.columns, []);
 });
 
-test("conversion helpers and accounting period matching", () => {
-  const fields = [
-    field("Amount", { dataType: "money" }),
-    field("Amount_converted", { dataType: "money", generatedFrom: "Amount", generatedRole: CompanionRole.Converted }),
-    field("Amount_conversion", { dataType: "bigint", generatedFrom: "Amount", generatedRole: CompanionRole.Conversion }),
-    field("Note"),
-  ];
-  assert.deepEqual(conversionGroupForField(fields, 0), { amountKey: "Amount", convertedKey: "Amount_converted", proofKey: "Amount_conversion" });
-  assert.deepEqual(conversionGroupForField(fields, 1), { amountKey: "Amount", convertedKey: "Amount_converted", proofKey: "Amount_conversion" });
-  assert.equal(conversionGroupForField(fields, 3), null);
-
-  const ev = normalizeConversionEvidence({
-    evidence_id: 77, original: { amount: "10.50", currency: "USD" }, converted: { amount: "9.66", currency: "EUR" },
-    conversion_basis_date: "2026-09-18", rate_date: "2026-09-17", source_id: "ecb", accounting_units: "0.92", foreign_units: "1", foreign_currency: "USD",
-  });
-  assert.equal(ev?.evidenceId, "77");
-  assert.equal(ev?.basisDate, "2026-09-18");
-  assert.equal(normalizeConversionEvidence({}), null);
-
+test("accounting period matching", () => {
   const period = { id: "5", start: "2026-01-01", end: "2026-12-31", status: "open" as const };
   assert.equal(accountingPeriodForField("journal_books", "accounting_period_id", "5", undefined, period), period);
   assert.equal(accountingPeriodForField("journal_books", "accounting_period_id", "6", undefined, period), null);

@@ -1,7 +1,6 @@
 import { peekTableMetadata } from "@/records/lib/recordPrefetch";
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/tables/lib/linkMode";
-import { MoneyConversionFields } from "@/tables/components/MoneyConversionFields";
-import type { ChildReferenceDefinition, ColumnRule, ConversionDefinition, LedgerPostingDefinition, TableDeletionPlan, TablePolicy } from "@/tables/api";
+import type { ChildReferenceDefinition, ColumnRule, LedgerPostingDefinition, TableDeletionPlan, TablePolicy } from "@/tables/api";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
 import { actionIn } from "@/shared/keybindings/keybindings";
 import { PageLayout } from "@/shared/layout/PageLayout";
@@ -23,7 +22,7 @@ import { blueprintImportTableStatuses, currentBlueprintPlan, type BlueprintPlanR
 import { BlueprintImportPlan } from "@/tables/components/BlueprintImportPlan";
 import { SingleEntryWorkflowEditor } from "@/modules/accounting/components/SingleEntryWorkflowEditor";
 import { ModuleSettings } from "@/modules/shared/ModuleSettings";
-import { EXCHANGE_RATES_MODULE, moduleAllowsFieldType, moduleScope } from "@/modules/shared/modules";
+import { moduleAllowsFieldType, moduleScope } from "@/modules/shared/modules";
 import { invalidateModuleConfiguration, useModuleConfiguration, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { canManage, permitsTable, STRUCT_TABLE } from "@/auth/authz";
 import { Button } from "@/shared/ui/button";
@@ -98,7 +97,7 @@ const TYPE_DISPLAY_ORDER = [
   "int", "bigint", "numeric", "temporal", "duration", "period", "phone",
   "iban", "email_address", "credit_card", "gtin", "link", "from",
 ];
-const PROFILE_ONLY_TYPES = ["account", "accounting"];
+const PROFILE_ONLY_TYPES = ["account", "accounting", "exchange_rate"];
 const ACCOUNTING_TYPES = ["account", "accounting", "account_group", "account_balance_side", "account_statement_class", "account_currency", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss", "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period", "accounting_payment_method"];
 const NEW_COPY_PROFILE = "__create_new_profile__";
 
@@ -230,7 +229,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [newLinkMode, setNewLinkMode] = useState<LinkMode>(LinkMode.Lookup);
   const [newLinkTarget, setNewLinkTarget] = useState("");
   const [newFromLink, setNewFromLink] = useState("");
-  const [newConversion, setNewConversion] = useState<ConversionDefinition | null>(null);
   const [newPush, setNewPush] = useState(false);
   const [newPerRow, setNewPerRow] = useState<PerRowCurrency | null>(null);
   const [newFromSource, setNewFromSource] = useState("");
@@ -817,7 +815,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         unique: newIsUnique,
         rounded: !isProjection && requiresCurrency && newRounded,
         currency: isProjection ? "" : currency,
-        conversion: selectedType === "money" && newConversion ? { ...newConversion, target_currency: newConversion.target_currency || (modules.configuration?.accounting_currency ?? "") } : null,
         pushes: !isGlobalTable && POSTABLE_TYPES.has(selectedType) && !newQuantityLedger && !newBooleanLedger && newPush, ledger_postings: [],
         row_currency: requiresCurrency && !isProjection && newPerRow ? rowCurrencyDefinition(newPerRow) : null,
     };
@@ -833,7 +830,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setNewFromMode(LinkMode.Lookup);
     setNewFromOverridable(false);
     setNewCurrency("");
-    setNewPerRow(null); setNewConversion(null); setNewPush(false);
+    setNewPerRow(null); setNewPush(false);
     setNewIndexed(false);
     setNewUnique(false);
     setNewQuantityLedger(false);
@@ -851,7 +848,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     for (let suffix = 2; taken.has(name); suffix++) name = `${target}_${suffix}`;
     const link = {
       name, field_type: `link(${target})`, link_mode: LinkMode.Copied as LinkMode, linked_value: null, indexed: false, quantity_ledger: false, boolean_ledger: 0 as const,
-      required: false, unique: false, rounded: false, currency: "", conversion: null, ledger_postings: [], row_currency: null,
+      required: false, unique: false, rounded: false, currency: "", ledger_postings: [], row_currency: null,
     };
     if (editingPhysicalDefinition) {
       setPhysicalRows((current) => [...current, { kind: "new", key: crypto.randomUUID(), column: link }]);
@@ -865,6 +862,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   function changeNewGroupType(value: string) {
     setNewGroupType(value);
     setNewCurrency("");
+    setNewPerRow(null);
     setNewIndexed(false);
     setNewUnique(false);
   }
@@ -889,6 +887,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setNewFromSource("");
     }
     setNewCurrency("");
+    setNewPerRow(null);
     setNewIndexed(false);
     setNewUnique(false);
     setNewQuantityLedger(false);
@@ -921,9 +920,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   function removeStagedColumn(index: number) {
     const removed = staged[index];
     if (removed?.name === newFromLink) { setNewFromLink(""); setNewFromSource(""); }
-    setStaged((current) => {
-      return current.filter((column, columnIndex) => columnIndex !== index && projectionLinkFromColumn(column) !== removed?.name);
-    });
+    setStaged((current) => current.filter((column, columnIndex) => columnIndex !== index && projectionLinkFromColumn(column) !== removed?.name));
   }
 
   async function applyDefinition(operation: "add" | "remove" | "rename") {
@@ -959,7 +956,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     try {
       const nonnegative_ledger_columns = nonnegativeLedgerColumns(stagedColumns);
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
-      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
+      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
         const res: any = await tablesApi.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, nonnegative_ledger_columns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
         if (res.success) {
@@ -1895,8 +1892,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         </p>}
                       </div>
                     )}
-                    {newType === "money" && <MoneyConversionFields value={newConversion} onChange={setNewConversion}
-                      currency={modules.configuration?.accounting_currency ?? ""} dates={[...formExistingColumns, ...formPendingColumns].filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} enabled={!!modules.configuration?.effective_modules.includes(EXCHANGE_RATES_MODULE) && !isGlobalTable} />}
                     {newPerRow && newTypeRequiresCurrency && (
                       <PerRowCurrencyFields value={newPerRow} onChange={setNewPerRow} links={availableFromLinks}
                         sourceColumnsOf={(target) => currencySourceTables.find((sourceTable) => sourceTable.name === target)?.columns ?? []} />
@@ -2373,13 +2368,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       </Label>
                     ))}
                     {columnPolicy.warnings.length > 0 && <div role="alert" className="space-y-1 text-sm text-warning-text">
-                      {columnPolicy.warnings.map(({ column, locked_inputs, locked_conversion }) => <div key={column}>
-                        {locked_inputs.length > 0 && <p>{tr("design-live-when-locked-inputs", {
+                      {columnPolicy.warnings.map(({ column, locked_inputs }) => <p key={column}>
+                        {tr("design-live-when-locked-inputs", {
                           column, count: locked_inputs.length,
                           inputs: new Intl.ListFormat(getLanguage()).format(locked_inputs),
-                        })}</p>}
-                        {locked_conversion && <p>{tr("design-live-when-locked-conversion", { column, converted: locked_conversion })}</p>}
-                      </div>)}
+                        })}
+                      </p>)}
                     </div>}
                   </CardContent>
                 </Card>
@@ -2639,7 +2633,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       ? `${column.linked_value.link_column} → ${column.linked_value.source_column}${column.linked_value.overridable ? ` · ${tr("column-flag-overridable")}` : ""}`
                       : column.field_type}
                       </span>
-                      {column.conversion && <Badge variant="outline">{tr("builder-conversion-generated", { name: column.conversion.column || `${column.name} in ${column.conversion.target_currency}` })}</Badge>}
                       <Button
                         size="icon"
                         variant="ghost"

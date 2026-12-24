@@ -1,6 +1,5 @@
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/tables/lib/linkMode";
-import { MoneyConversionFields } from "@/tables/components/MoneyConversionFields";
-import type { ConversionDefinition } from "@/tables/api";
+import { ColumnBindingField, emptyExchangeRate, ExchangeRateFields, rateBindingOptions } from "@/tables/components/ExchangeRateFields";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
@@ -61,7 +60,7 @@ const TYPE_DISPLAY_ORDER = [
   "from",
 ];
 
-const PROFILE_ONLY_TYPES = ["account", "accounting"];
+const PROFILE_ONLY_TYPES = ["account", "accounting", "exchange_rate"];
 const ACCOUNTING_TYPES = ["account", "accounting", "account_group", "account_balance_side", "account_statement_class", "account_currency", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss", "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period", "accounting_payment_method"];
 
 function isAutomaticallyIndexedFieldType(fieldType: unknown) {
@@ -108,8 +107,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [pendingFromMode, setPendingFromMode] = useState<LinkMode>(LinkMode.Lookup);
   const [pendingFromOverridable, setPendingFromOverridable] = useState(false);
   const [pendingCurrency, setPendingCurrency] = useState("");
-  const conversionCurrency = newProfile ? accountingCurrency : modules.configuration?.accounting_currency ?? "";
-  const [pendingConversion, setPendingConversion] = useState<ConversionDefinition | null>(null);
+  const [pendingRate, setPendingRate] = useState(emptyExchangeRate);
+  const [pendingAccountingAmount, setPendingAccountingAmount] = useState("");
   const [pendingPush, setPendingPush] = useState(false);
   const [pendingPerRow, setPendingPerRow] = useState<PerRowCurrency | null>(null);
   const [pendingIndexed, setPendingIndexed] = useState(false);
@@ -308,14 +307,14 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     setColumns((prev) => [...prev, {
       name, field_type: fieldType, link_mode: t === "link" ? pendingLinkMode : LinkMode.Lookup, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource, mode: pendingFromMode, overridable: pendingFromMode === LinkMode.Copied && pendingFromOverridable } : null, indexed: !isProjection && !isCompound && !automaticallyIndexed && !pendingIsUnique && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, allow_negative_balance: allowNegative, boolean_ledger: isProjection ? 0 : pendingBooleanLedger, required: !isCompound && pendingRequired, unique: pendingIsUnique, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
-      conversion: t === "money" && pendingConversion ? { ...pendingConversion, target_currency: pendingConversion.target_currency || conversionCurrency } : null,
+      exchange_rate: t === "exchange_rate" ? pendingRate : null,
       pushes: postable && pendingPush, ledger_postings: [],
       row_currency: requiresCurrency && !isProjection && pendingPerRow ? rowCurrencyDefinition(pendingPerRow) : null,
-      accounting: t === "accounting" && (pendingAccountingNameColumn || pendingAccountingDateColumn)
-        ? { name_column: pendingAccountingNameColumn, tax_point_date_column: pendingAccountingDateColumn }
+      accounting: t === "accounting" && (pendingAccountingNameColumn || pendingAccountingDateColumn || pendingAccountingAmount)
+        ? { name_column: pendingAccountingNameColumn, tax_point_date_column: pendingAccountingDateColumn, accounting_amount_column: pendingAccountingAmount }
         : null,
     }]);
-    setPendingName(""); setPendingLinkMode(LinkMode.Lookup); setPendingLinkTarget(""); setPendingEnumOptions(""); setPendingFromLink(""); setPendingFromSource(""); setPendingFromMode(LinkMode.Lookup); setPendingFromOverridable(false); setPendingCurrency(""); setPendingPerRow(null); setPendingConversion(null); setPendingPush(false); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingBooleanLedger(0); setPendingRequired(false); setPendingUnique(false); setPendingRounded(false); setPendingAccountingNameColumn(""); setPendingAccountingDateColumn(""); toast.success(tr("msg-column-staged"));
+    setPendingName(""); setPendingLinkMode(LinkMode.Lookup); setPendingLinkTarget(""); setPendingEnumOptions(""); setPendingFromLink(""); setPendingFromSource(""); setPendingFromMode(LinkMode.Lookup); setPendingFromOverridable(false); setPendingCurrency(""); setPendingPerRow(null); setPendingRate(emptyExchangeRate); setPendingAccountingAmount(""); setPendingPush(false); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingBooleanLedger(0); setPendingRequired(false); setPendingUnique(false); setPendingRounded(false); setPendingAccountingNameColumn(""); setPendingAccountingDateColumn(""); toast.success(tr("msg-column-staged"));
   }
 
   /** Stages a link column to `target`, for a ledger push that needs one. */
@@ -326,7 +325,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     const meta = typeMeta.link ?? {};
     setColumns((prev) => [...prev, {
       name, field_type: `link(${target})`, link_mode: LinkMode.Copied, linked_value: null, indexed: false, quantity_ledger: false, boolean_ledger: 0, required: false, unique: false, rounded: false, currency: "",
-      compound: false, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [], conversion: null, ledger_postings: [], row_currency: null,
+      compound: false, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [], exchange_rate: null, ledger_postings: [], row_currency: null,
     }]);
     return name;
   }
@@ -395,22 +394,27 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     const removedNames = new Set(
       columns.filter((column, columnIndex) => columnIndex === index || projectionLinkFromColumn(column) === removedColumn.name).map((column) => column.name),
     );
-    const nextColumns = columns
-      .filter((column, columnIndex) => columnIndex !== index && projectionLinkFromColumn(column) !== removedColumn.name)
+    const remaining = columns.filter((column) => !removedNames.has(column.name));
+    const bindings = bindingOptions(remaining);
+    const nextColumns = remaining
+      .filter((column) => !column.exchange_rate || bindings.validRate(column.exchange_rate))
       .map((column) => {
         if (!column.accounting) return column;
         const nameColumn = removedNames.has(column.accounting.name_column) ? "" : column.accounting.name_column;
         const dateColumn = removedNames.has(column.accounting.tax_point_date_column) ? "" : column.accounting.tax_point_date_column;
+        const amountColumn = removedNames.has(column.accounting.accounting_amount_column) ? "" : column.accounting.accounting_amount_column;
         return {
           ...column,
-          accounting: nameColumn || dateColumn ? { name_column: nameColumn, tax_point_date_column: dateColumn } : null,
+          accounting: nameColumn || dateColumn || amountColumn ? { name_column: nameColumn, tax_point_date_column: dateColumn, accounting_amount_column: amountColumn } : null,
         };
       });
     const available = new Set(rowDisplayNamesFor(nextColumns));
     setColumns(nextColumns);
+    if (removedNames.has(pendingRate.basis_date_column) || !bindings.currencies.includes(pendingRate.currency_column)) setPendingRate(emptyExchangeRate);
     if (ownerLink !== null && removedNames.has(ownerLink)) setOwnerLink(null);
     if (removedColumn.name === pendingFromLink) { setPendingFromLink(""); setPendingFromSource(""); }
     if (removedNames.has(pendingAccountingNameColumn)) setPendingAccountingNameColumn("");
+    if (removedNames.has(pendingAccountingAmount)) setPendingAccountingAmount("");
     if (removedNames.has(pendingAccountingDateColumn)) setPendingAccountingDateColumn("");
     setGeneratedAliases((current) => Object.fromEntries(Object.entries(current).filter(([source]) => !removedAliasSources.includes(source))));
     setRowDisplayColumns((current) => current.filter((column) => available.has(column)));
@@ -438,7 +442,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     if (columns.some((column) => !moduleAllowsFieldType(modules.configuration, String(column.field_type ?? "")))) {
       showErrorDialog(tr("modules-type-unavailable")); return;
     }
-    if (global && columns.some((c) => ["account","accounting"].includes((c.field_type ?? "").toLowerCase()))) { showErrorDialog(tr("msg-shared-tables-cannot-contain-profile-accounting-column-")); return; }
+    if (global && columns.some((c) => PROFILE_ONLY_TYPES.includes((c.field_type ?? "").toLowerCase()))) { showErrorDialog(tr("msg-shared-tables-cannot-contain-profile-accounting-column-")); return; }
     const generatedAliasRows = columns.flatMap(aliasableGeneratedColumnsFor);
     const aliases = generatedAliasRows.flatMap(({ source }) => {
       const alias = generatedAliases[source] ?? "";
@@ -450,7 +454,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     try {
       const res = await tablesApi.createTable({
         table_name: tableName.trim(),
-        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, unique: c.unique, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, conversion: c.conversion ? { ...c.conversion, target_currency: c.conversion.target_currency || conversionCurrency } : undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, accounting: c.accounting ?? undefined }),
+        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, unique: c.unique, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, exchange_rate: c.exchange_rate ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, accounting: c.accounting ?? undefined }),
         indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
@@ -487,24 +491,10 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const pendingMeta = typeMeta[pendingConcreteType] ?? {};
   const stagedLinkColumns = projectionLinksFromColumns(columns);
   const ownerChoices = ownerLinks(columns, ownerTargets);
-  const resolvedColumnType = (column: any): string => {
-    if (!column.linked_value) return String(column.field_type ?? "").trim().toLowerCase();
-    const link = stagedLinkColumns.find((candidate) => candidate.name === column.linked_value.link_column);
-    const source = projectionSourceTables
-      .find((sourceTable) => sourceTable.name === link?.target)
-      ?.columns.find((candidate) => candidate.name === column.linked_value.source_column);
-    return String(source?.fieldType ?? "").trim().toLowerCase();
-  };
-  const accountingNameCandidates = columns
-    .filter((column) => !column.compound)
-    .filter((column) => {
-      const effective = resolvedColumnType(column);
-      return effective === "text" || (effective.startsWith("link(") && effective !== "link(ledger_accounts)");
-    })
-    .map((column) => column.name);
-  const accountingDateCandidates = columns
-    .filter((column) => !column.compound && resolvedColumnType(column) === "date")
-    .map((column) => column.name);
+  const profileCurrency = newProfile ? accountingCurrency : modules.configuration?.accounting_currency ?? "";
+  const bindingOptions = (draft: typeof columns) => rateBindingOptions(draft, stagedLinkColumns, projectionSourceTables, profileCurrency,
+    newProfile ? profileCurrency : tableCurrency || profileCurrency, generatedAliases);
+  const rateOptions = bindingOptions(columns);
   const requiredDates = columns.filter((column) => column.field_type === "date" && column.required).map((column) => column.name);
   const pendingPushOptions = ledgerPushOptions({ canPost: !global && POSTABLE_TYPES.has(pendingType), sourceType: pendingType,
     currency: pendingCurrency.trim().toUpperCase(), links: stagedLinkColumns, targetTables: ledgerTargetTables });
@@ -516,7 +506,11 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const pendingIsUnique = pendingCanBeUnique && pendingUnique;
   const hasValidProjectionSource = stagedLinkColumns.some((column) => column.name === pendingFromLink)
     && pendingFromSourceColumns.some((column) => column.name === pendingFromSource);
-  const canStageColumn = !busy && !modules.loading && !modules.error && moduleAllowsFieldType(modules.configuration, pendingConcreteType) && (!isLinkedValueType(pendingType) || hasValidProjectionSource);
+  const canStageRate = pendingConcreteType !== "exchange_rate" || (!global && ratesEnabled && !columns.some((column) => column.exchange_rate)
+    && rateOptions.validRate(pendingRate));
+  const canStageColumn = canStageRate && !busy && !modules.loading && !modules.error && moduleAllowsFieldType(modules.configuration, pendingConcreteType)
+    && (pendingConcreteType !== "accounting" || !pendingAccountingAmount || rateOptions.amounts.includes(pendingAccountingAmount))
+    && (!isLinkedValueType(pendingType) || hasValidProjectionSource);
   const availableForeignCurrencies = currencyCodes.filter((currency) =>
     currency !== accountingCurrency && !foreignCurrencies.includes(currency));
 
@@ -721,6 +715,9 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   setPendingFromLink("");
                   setPendingFromSource("");
                   setPendingCurrency("");
+                  setPendingPerRow(null);
+                  setPendingRate(emptyExchangeRate);
+                  setPendingAccountingAmount("");
                   setPendingIndexed(false);
                   setPendingQuantityLedger(false);
                   setPendingBooleanLedger(0);
@@ -737,7 +734,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                 <SelectContent>
                   {visibleTypes.map((t) => (
                     <SelectItem key={t} value={t}>
-                      {t === "link" ? tr("td-fk-link") : isLinkedValueType(t) ? tr("builder-from-type") : t}
+                      {t === "link" ? tr("td-fk-link") : t === "exchange_rate" ? tr("builder-rate") : isLinkedValueType(t) ? tr("builder-from-type") : t}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -752,6 +749,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     setPendingGroupType(value);
                     setPendingIndexed(false);
                     setPendingUnique(false);
+                    setPendingAccountingAmount("");
                     setPendingAccountingNameColumn("");
                     setPendingAccountingDateColumn("");
                   }}
@@ -771,42 +769,15 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             )}
             {pendingConcreteType === "accounting" && (
               <>
-                <div className="space-y-2">
-                  <Label>{tr("builder-accounting-name-column")}</Label>
-                  <Select
-                    value={pendingAccountingNameColumn || "__generate__"}
-                    onValueChange={(value) => setPendingAccountingNameColumn(value === "__generate__" ? "" : value)}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__generate__">{tr("builder-accounting-generate-name")}</SelectItem>
-                      {accountingNameCandidates.map((columnName) => (
-                        <SelectItem key={columnName} value={columnName}>{columnName}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label>{tr("builder-accounting-date-column")}</Label>
-                  <Select
-                    value={pendingAccountingDateColumn || "__generate__"}
-                    onValueChange={(value) => setPendingAccountingDateColumn(value === "__generate__" ? "" : value)}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__generate__">{tr("builder-accounting-generate-date")}</SelectItem>
-                      {accountingDateCandidates.map((columnName) => (
-                        <SelectItem key={columnName} value={columnName}>{columnName}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <ColumnBindingField label={tr("builder-accounting-name-column")} value={pendingAccountingNameColumn}
+                  options={rateOptions.names} onChange={setPendingAccountingNameColumn} empty={tr("builder-accounting-generate-name")} />
+                <ColumnBindingField label={tr("builder-accounting-date-column")} value={pendingAccountingDateColumn}
+                  options={rateOptions.accountingDates} onChange={setPendingAccountingDateColumn} empty={tr("builder-accounting-generate-date")} />
+                <ColumnBindingField label={tr("builder-accounting-amount")} value={pendingAccountingAmount}
+                  options={rateOptions.amounts} onChange={setPendingAccountingAmount} empty={tr("builder-accounting-no-amount")} />
               </>
             )}
+            {pendingConcreteType === "exchange_rate" && <ExchangeRateFields value={pendingRate} onChange={setPendingRate} options={rateOptions} />}
             {pendingType === "link" && (
               <div className="space-y-2">
                 <Label>{tr("import-target-tables")}</Label>
@@ -917,8 +888,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                 </Select>
               </div>
             )}
-            {pendingType === "money" && <MoneyConversionFields value={pendingConversion} onChange={setPendingConversion}
-              currency={conversionCurrency} dates={columns.filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} enabled={ratesEnabled && !global} />}
             {pendingPerRow && (pendingMeta.requires_currency || pendingMeta.requiresCurrency) && (
               <PerRowCurrencyFields value={pendingPerRow} onChange={setPendingPerRow} links={stagedLinkColumns}
                 sourceColumnsOf={(target) => currencySourceTables.find((sourceTable) => sourceTable.name === target)?.columns ?? []} />
@@ -1056,7 +1025,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     )}
                     {col.boolean_ledger === 1 && <Badge variant="outline">{tr("builder-ledger-keep-any")}</Badge>}
                     {col.boolean_ledger === 2 && <Badge variant="outline">{tr("builder-ledger-keep-all")}</Badge>}
-                    {col.conversion && <Badge variant="outline">{tr("builder-conversion-generated", { name: col.conversion.column || `${col.name} in ${conversionCurrency}` })}</Badge>}
                     {(col.pushes || !!col.ledger_postings?.length) && <LedgerPushTargets column={col} links={stagedLinkColumns} targetTables={ledgerTargetTables}
                       onAddLink={addLinkColumn} dates={requiredDates} disabled={busy}
                       onChange={(postings) => setColumns((prev) => prev.map((entry, position) => position === idx ? { ...entry, ledger_postings: postings } : entry))} />}

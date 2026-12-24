@@ -1,5 +1,5 @@
 import type { LinkMode } from "./linkMode.ts";
-import type { ConversionDefinition, LedgerPostingDefinition, LinkedValueDefinition, RowCurrencyDefinition } from "@/tables/api";
+import type { AccountingDefinition, ExchangeRateDefinition, LedgerPostingDefinition, LinkedValueDefinition, RowCurrencyDefinition } from "@/tables/api";
 
 export type PhysicalColumn = {
   column_id: string;
@@ -26,7 +26,8 @@ export type NewPhysicalColumn = {
   rounded: boolean;
   currency: string;
   row_currency?: RowCurrencyDefinition | null;
-  conversion?: ConversionDefinition | null;
+  accounting?: AccountingDefinition | null;
+  exchange_rate?: ExchangeRateDefinition | null;
   ledger_postings?: LedgerPostingDefinition[];
   /** UI only: "Push to ledger" was ticked; the ledgers are chosen on the staged column. */
   pushes?: boolean;
@@ -66,7 +67,8 @@ export function physicalColumnDefinition(column: NewPhysicalColumn) {
     ? { name: column.name, linked_value: column.linked_value, required: column.required }
     : { name: column.name, field_type: column.field_type, ...(column.link_mode !== undefined ? { link_mode: column.link_mode } : {}), quantity_ledger: column.quantity_ledger, boolean_ledger: column.boolean_ledger,
         currency: column.currency, ...(column.row_currency ? { row_currency: column.row_currency } : {}),
-        ...(column.conversion ? { conversion: column.conversion } : {}),
+        ...(column.accounting ? { accounting: column.accounting } : {}),
+        ...(column.exchange_rate ? { exchange_rate: column.exchange_rate } : {}),
         ...(column.ledger_postings?.length ? { ledger_postings: column.ledger_postings } : {}), required: column.required,
         ...(column.unique ? { unique: true } : {}), rounding: column.rounded ? 1 : 0 };
 }

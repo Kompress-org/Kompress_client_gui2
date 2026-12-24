@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
-import { formatTemporal } from "@/shared/temporal/temporal";
+import { isExchangeRateField } from "@/records/lib/computedScripts";
+import { formatFieldValue, formatTemporal } from "@/shared/temporal/temporal";
 import {
   carryRuleSummary, classifyFieldOrigin, coupledLinkedColumns, downstreamScriptTargets, fieldDetails, fieldTagInfo,
   linkedFieldSource, scriptInputEntries, validationRuleLines,
@@ -12,7 +13,7 @@ import {
 } from "@/records/lib/fieldInfo";
 import { canPinField, type DataMenuLayout } from "@/records/lib/dataMenu";
 import type { DataMenuField } from "@/records/lib/recordViewPreference";
-import type { AccountingPeriodSummary, ConversionEvidenceInfo, LinkedRowSnapshot, LinkedRowStatus } from "@/records/lib/linkedRowInfo";
+import type { AccountingPeriodSummary, LinkedRowSnapshot, LinkedRowStatus } from "@/records/lib/linkedRowInfo";
 import type { EffectiveCarryRules } from "@/tables/lib/carryMappings";
 import type { ResolvedLink } from "@/records/lib/linkVersions";
 import type { FieldDefinition } from "@/records/lib/state";
@@ -31,8 +32,6 @@ export type FieldInspectorCardProps = {
   linkedRow?: LinkedRowSnapshot | null;
   dataMenu?: DataMenuLayout;
   newerLink?: NewerLinkInfo | null;
-  conversionEvidence?: ConversionEvidenceInfo | null;
-  conversionEvidenceLoading?: boolean;
   accountingPeriod?: AccountingPeriodSummary | null;
   filterLocked?: boolean;
   carry?: EffectiveCarryRules | null;
@@ -241,7 +240,7 @@ function PinField({ menu, field }: { menu: DataMenuLayout; field: DataMenuField 
 /** Everything the record page knows about one column: where its value comes from, what it feeds, and its rules. */
 export function FieldInspectorCard({
   field, fields, valuesByKey, linkDisplayByKey, modifiedKeys, override, resolvedLink, linkedRow,
-  dataMenu, newerLink, conversionEvidence, conversionEvidenceLoading, accountingPeriod,
+  dataMenu, newerLink, accountingPeriod,
   filterLocked, carry, facts, onJumpToField, onResetOverride,
 }: FieldInspectorCardProps) {
   const kind = classifyFieldOrigin(field);
@@ -363,14 +362,16 @@ export function FieldInspectorCard({
             </tbody>
           </table>
         )}
-        {overridden && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-warning/40 px-2 py-1">
-            <span>{tr("field-inspector-calculated")} <span className="font-mono">{override!.expected}</span></span>
-            <span className="text-warning-text">{tr("field-inspector-current")} <span className="font-mono">{override!.actual ?? valuesByKey?.[field.dataKey] ?? ""}</span></span>
-            {onResetOverride && (
-              <Button type="button" size="sm" variant="outline" className="ml-auto h-7 px-2 text-sm [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3" onClick={onResetOverride}>{tr("record-script-reset")}</Button>
-            )}
-          </div>
+      </div>,
+    );
+  }
+  if (override?.expected !== undefined && (script || isExchangeRateField(field))) {
+    origin.push(
+      <div key="override" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-warning/40 px-2 py-1">
+        <span>{tr("field-inspector-calculated")} <span className="font-mono">{formatFieldValue(override.expected, field.dataType)}</span></span>
+        <span className="text-warning-text">{tr("field-inspector-current")} <span className="font-mono">{formatFieldValue(override.actual ?? valuesByKey?.[field.dataKey] ?? "", field.dataType)}</span></span>
+        {onResetOverride && (
+          <Button type="button" size="sm" variant="outline" className="ml-auto h-7 px-2 text-sm [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3" onClick={onResetOverride}>{tr("record-script-reset")}</Button>
         )}
       </div>,
     );
@@ -461,19 +462,6 @@ export function FieldInspectorCard({
       </div>,
     );
   }
-  if (kind === "fx") {
-    origin.push(
-      <div key="fx" className="space-y-1">
-        <p>{tr("field-inspector-fx-explain")}</p>
-        {details.conversionInputs.length > 0 && (
-          <div>
-            <div className="text-muted-foreground">{tr("field-inspector-conversion-inputs")}</div>
-            <ColumnRefs columns={details.conversionInputs.map((dataKey) => ({ dataKey, name: nameOf(dataKey) }))} onJump={jump} />
-          </div>
-        )}
-      </div>,
-    );
-  }
   if (kind === "ledger") {
     origin.push(
       <div key="ledger" className="space-y-1.5">
@@ -493,16 +481,6 @@ export function FieldInspectorCard({
   if (kind === "readonly") origin.push(<p key="readonly">{tr("field-inspector-readonly-explain")}</p>);
 
   const linkedStatus = linkedRow ? linkedStatusText(linkedRow.status) : null;
-  const proofRows: Array<[string, string]> = conversionEvidence ? [
-    ...(conversionEvidence.originalAmount ? [[tr("data-menu-fx-original"), `${conversionEvidence.originalAmount}${conversionEvidence.originalCurrency ? ` ${conversionEvidence.originalCurrency}` : ""}`] as [string, string]] : []),
-    ...(conversionEvidence.convertedAmount ? [[tr("data-menu-fx-converted"), `${conversionEvidence.convertedAmount}${conversionEvidence.convertedCurrency ? ` ${conversionEvidence.convertedCurrency}` : ""}`] as [string, string]] : []),
-    ...(conversionEvidence.foreignUnits && conversionEvidence.accountingUnits ? [[tr("data-menu-fx-rate"), `${conversionEvidence.foreignUnits}${conversionEvidence.foreignCurrency ? ` ${conversionEvidence.foreignCurrency}` : ""} = ${conversionEvidence.accountingUnits}${conversionEvidence.convertedCurrency ? ` ${conversionEvidence.convertedCurrency}` : ""}`] as [string, string]] : []),
-    ...(conversionEvidence.basisDate ? [[tr("data-menu-fx-basis-date"), formatTemporal(conversionEvidence.basisDate)] as [string, string]] : []),
-    ...(conversionEvidence.rateDate ? [[tr("data-menu-fx-rate-date"), formatTemporal(conversionEvidence.rateDate)] as [string, string]] : []),
-    ...(conversionEvidence.sourceId ? [[tr("data-menu-fx-source"), conversionEvidence.sourceId] as [string, string]] : []),
-    ...(conversionEvidence.selectionReason ? [[tr("conversion-reason"), conversionEvidence.selectionReason] as [string, string]] : []),
-    [tr("data-menu-fx-proof"), `#${conversionEvidence.evidenceId}`],
-  ] : [];
   const lockedText = filterLocked ? tr("field-inspector-filter-locked") : details.editability === "locked" ? tr("field-inspector-validation-locked") : "";
   const hasRules = rules.length > 0 || !!carryText || shownFacts.length > 0 || !!lockedText || !!accountingPeriod;
 
@@ -539,22 +517,6 @@ export function FieldInspectorCard({
                 </div>
               ))}
             </dl>
-          )}
-        </Section>
-      )}
-      {(proofRows.length > 0 || conversionEvidenceLoading) && (
-        <Section title={tr("data-menu-fx-proof")}>
-          {proofRows.length > 0 ? (
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-              {proofRows.map(([label, value]) => (
-                <div key={label} className="contents">
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="min-w-0 truncate font-mono" title={value}>{value}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p className="text-muted-foreground">{tr("common-loading")}</p>
           )}
         </Section>
       )}

@@ -26,7 +26,6 @@ import { recordsApi, type SearchField } from "@/records/api";
 import { tablesApi } from "@/tables/api";
 import { eshopApi } from "@/modules/eshop/api";
 import { accountingApi } from "@/modules/accounting/api";
-import { exchangeRatesApi } from "@/modules/exchange_rates/api";
 import { recordFormApi, type RecordFormResponse, type RecordFormSync } from "@/records/recordForm";
 import { sameRow, type RowKey } from "@/records/lib/rowKey";
 import type { KeptEdits, RowDraft } from "@/records/buffers";
@@ -80,7 +79,6 @@ import { hasInteractionRules, type TableInteractionRule } from "@/interactions/t
 import type { MoneyCurrency } from "@/records/lib/interactionColumns";
 import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
-import { conversionInputLocked, clearRateModeInputs } from "@/modules/exchange_rates/currencyConversion";
 import type { CurrencySource } from "@/records/lib/moneyLayout";
 import { recordMutationGuard } from "@/records/lib/recordArchivePolicy";
 import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordLookupsSuspended, recordResolvedLinks, type HydratedLinkResult } from "@/records/lib/linkVersions";
@@ -124,7 +122,6 @@ import { duplicateInputs, duplicateRecordForm, duplicateRequestSource } from "@/
 import { useDuplicateReview } from "@/records/components/DuplicateRecordDialog";
 import { recordDisplayLabel } from "@/records/lib/recentRecords";
 import { useRecordLayout } from "@/records/lib/recordLayoutStore";
-import { useConversionProof } from "@/records/lib/useConversionProof";
 import type { AccountingPeriodSummary } from "@/records/lib/linkedRowInfo";
 import { dataMenuLayout } from "@/records/lib/dataMenu";
 import { RecordDataMenu } from "@/records/components/RecordDataMenu";
@@ -330,7 +327,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const [fieldEditing, setFieldEditing] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [saveConfirmation, setSaveConfirmation] = useState<"saved" | null>(null);
-  const [rateChoiceRequest, setRateChoiceRequest] = useState(0);
   useEffect(() => {
     if (!saveConfirmation) return;
     const timer = window.setTimeout(() => setSaveConfirmation(null), 4000);
@@ -354,10 +350,8 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const [journalPreview, setJournalPreview] = useState<JournalPreview | null>(null);
   const [journalLoading, setJournalLoading] = useState(false);
   const [journalError, setJournalError] = useState("");
-  const [evidenceOpening, setEvidenceOpening] = useState(false);
   const [ledgerFullscreen, setLedgerFullscreen] = useState(false);
   const [ledgerSearch, setLedgerSearch] = useState("");
-  const [tableHasConversion, setTableHasConversion] = useState(initial.metadata?.hasConversion ?? false);
   const [tableHasLedger, setTableHasLedger] = useState(initial.hydrated?.tableHasLedger ?? false);
   const [currencySources, setCurrencySources] = useState<CurrencySource[]>(initial.metadata?.currencySources ?? []);
   const [currencyNotice, setCurrencyNotice] = useState<{ source: string; currency: string; selected: string } | null>(null);
@@ -398,14 +392,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     }),
     [recordFormatting.field, recordFormatting.columns, recordFormatting.definition],
   );
-  const conversionProof = useConversionProof({
-    session,
-    enabled: !isPhone && isActive && viewMode !== "grid",
-    profile,
-    table,
-    form,
-    active,
-  });
   useEffect(() => {
     const query = typeof window === "undefined" ? undefined : window.matchMedia?.(RECORD_PHONE_MEDIA);
     if (!query) return;
@@ -836,7 +822,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       setForm(null);
       setAccountingPeriodState(null);
       setTableHasLedger(false);
-      setTableHasConversion(false);
       clearCommittedRowLedger();
     }
     if (!silent) {
@@ -876,7 +861,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       setTableScripts(metadata.scripts);
       setTableInteractions(metadata.interactions);
       setMoneyCurrencies(metadata.moneyCurrencies);
-      setTableHasConversion(metadata.hasConversion);
       setCurrencySources(metadata.currencySources);
       setFieldValidations(hydrated.fieldValidations);
       setTableHasLedger(hydrated.tableHasLedger);
@@ -1291,8 +1275,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         || !isDerivedFieldValue(form, idx) && value !== (form.baselineValues[idx] ?? ""));
       return presentField(def, idx, value, form.linkDisplayMap[idx], {
         modified,
-        filterLocked: isFilterLockedField(form, idx) || isSuspendedLookupLink(form, idx)
-          || conversionInputLocked(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? ""),
+        filterLocked: isFilterLockedField(form, idx) || isSuspendedLookupLink(form, idx),
         isComputedScript: computedSet.has(def.dataKey),
       });
     });
@@ -1392,23 +1375,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     };
   }, [committedLedger, committedLedgerKey, ledgerMatchesCurrent, profile, table]);
 
-  async function openConversionEvidence(tableDefinitionId: string, evidenceId: string) {
-    if (evidenceOpening) return;
-    const request = journalRequestRef.current;
-    setEvidenceOpening(true);
-    try {
-      const target = await exchangeRatesApi.resolveConversionEvidenceTarget(profile, tableDefinitionId, evidenceId);
-      if (request !== journalRequestRef.current) return;
-      if (!tableCapabilities(auth.permissions, target.profile_name, target.table_name).canRead) throw new Error(tr("conversion-evidence-no-access"));
-      ws.openExactRecord(target.profile_name, target.table_name, target.record_id);
-      nav("/record?view=form");
-    } catch (cause) {
-      if (request === journalRequestRef.current) toast.error(translateError(cause));
-    } finally {
-      setEvidenceOpening(false);
-    }
-  }
-
   const ledgerBalanced = !!journalPreview && /^-?0(?:\.0+)?$/.test(journalPreview.balance.trim());
   const normalizedLedgerSearch = ledgerFullscreen ? ledgerSearch.trim().toLocaleLowerCase() : "";
   const journalCurrency = journalPreview?.currency.toUpperCase() ?? "";
@@ -1426,11 +1392,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     description: line.description ? translateAccountingDescription(line.description) : "",
     original: line.originalCurrency && line.originalCurrency.toUpperCase() !== journalCurrency
       ? { amount: line.originalAmount, currency: line.originalCurrency } : undefined,
-    extra: /^[1-9]\d*$/.test(line.conversionEvidenceId) && /^[1-9]\d*$/.test(line.conversionTableDefinitionId) ? <Button
-      variant="link" size="sm" className="h-auto p-0 text-xs" disabled={evidenceOpening}
-      onClick={() => void openConversionEvidence(line.conversionTableDefinitionId, line.conversionEvidenceId)}>
-      {tr("conversion-open-evidence", { id: line.conversionEvidenceId })}
-    </Button> : undefined,
   })) ?? [];
 
   function beginFieldEdit(field: FieldView | undefined) {
@@ -1863,8 +1824,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     next.resolvedLinks = { ...next.resolvedLinks };
     for (const { index, value, pin } of changes) {
       const field = next.fields[index];
-      if (!field || isSuspendedLookupLink(form, index)
-        || conversionInputLocked(next.fields, field, (key) => next.values[next.fields.findIndex((candidate) => candidate.dataKey === key)] ?? "")) continue;
+      if (!field || isSuspendedLookupLink(form, index)) continue;
       const dataKey = field.dataKey;
       if (pendingPricingLinks[dataKey] && pendingPricingLinks[dataKey].id !== value) {
         setPricingLinks((before) => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== dataKey)) }));
@@ -1877,16 +1837,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       const before = next.values[index];
       setFieldValue(next, index, value, true);
       markManualValue(next, index);
-      if (field.dataType === "exchange_rate_mode") clearRateModeInputs(next.fields, field, value, (key) => {
-        const index = next.fields.findIndex((field) => field.dataKey === key);
-        setFieldValue(next, index, "", true);
-        delete next.resolvedLinks?.[key];
-        if (next.hydratedLinkData?.[key]) {
-          next.hydratedLinkData = { ...next.hydratedLinkData };
-          delete next.hydratedLinkData[key];
-        }
-        delete next.linkDisplayMap[index];
-      });
       // A mode-only edit does not trigger a new preview of dependent formulas.
       if (next.values[index] !== before) clearDependentScriptFields(next, index, tableScriptsRef.current);
       written = true;
@@ -1906,7 +1856,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       setPricingLinks((before) => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== linkColumn)) }));
     }
     if (!editing || !form || mutationGuard || isSuspendedLookupLink(form, fieldIndex)) return;
-    if (conversionInputLocked(form.fields, form.fields[fieldIndex], (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "")) return;
     const next: FormStateShape = {
       ...form,
       values: [...form.values],
@@ -2093,19 +2042,19 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     }
   }
 
-  async function handleSave(expectedAffectedProfiles: string[] | null = null) {
+  async function handleSave() {
     if (!form || !profile || !table || busy) return;
     // Freeze edits from the first async validation through the write. A reset
     // can change only the mode and would be lost when the saved row reloads.
     setBusy(true);
     try {
-      return await saveForm(form, expectedAffectedProfiles);
+      return await saveForm(form);
     } finally {
       setBusy(false);
     }
   }
 
-  async function saveForm(form: FormStateShape, expectedAffectedProfiles: string[] | null): Promise<boolean | void> {
+  async function saveForm(form: FormStateShape): Promise<boolean | void> {
     if (hasCompanyDraft(form.companyQueries)) { showSaveError(tr("companies-accept-required")); return; }
     setSaveConfirmation(null);
     if (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) {
@@ -2176,7 +2125,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       }
     }
     // Save-warning rules run before the save (skip on profile-impact retries).
-    if (expectedAffectedProfiles === null && hasInteractionRules(tableInteractionsRef.current)) {
+    if (hasInteractionRules(tableInteractionsRef.current)) {
       const valueOf = (dataKey: string) => {
         const index = form.fields.findIndex((field) => field.dataKey === dataKey);
         return index >= 0 ? (saveValues[index] ?? "") : "";
@@ -2211,10 +2160,8 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     // A changed date outside the accounting period is allowed once the user confirms it.
     // The retry that saves for other profiles follows a save that was confirmed already.
     // Global tables have no accounting period, and a posting date outside it is a hard error.
-    if (expectedAffectedProfiles === null && !form.isGlobal && profile !== "global") {
+    if (!form.isGlobal && profile !== "global") {
       const postingDateColumn = accountingTable?.kind === "posting" ? accountingTable.accountingDateColumn : undefined;
-      // Only the dates the save submits (mirrors the payload filter below; a locked conversion
-      // input is submitted when it changed, and only changed dates are asked about).
       const dates = form.fields.flatMap((field, index) => {
         const value = saveValues[index] ?? "";
         return semanticKindFor(field.dataType) === "jiff-date" && isCanonicalDate(value) && value !== form.baselineValues[index] && !field.isComputed
@@ -2244,7 +2191,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       const pricingChoices = pricing.choicesForSave();
       if (form.id) {
         const result = await saveRecordWithReview(
-          profile, table, form.fields, form.id, overrideWriteData(data, form), form.rowRevision, expectedAffectedProfiles, pricingChoices,
+          profile, table, form.fields, form.id, overrideWriteData(data, form), form.rowRevision, null, pricingChoices,
         );
         if (!result) return;
         setForm((current) => {
@@ -2306,7 +2253,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       return true;
     } catch (e: any) {
       const details = parseRecordCommandError(e);
-      if (details?.kind === "rate-selection-required") setRateChoiceRequest((request) => request + 1);
       if (details?.kind === "row-stale") {
         ws.updateRecordBuffer(buffer.key, { saveError: tr("record-changed-after-load") });
         await openConflictReview(tr("record-changed-after-load"));
@@ -3516,8 +3462,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       targetFormatter={targetFormatter}
       accountingPeriod={accountingPeriodSummary}
       accountingDateColumn={accountingTable?.accountingDateColumn}
-      conversionEvidence={conversionProof.evidence}
-      conversionEvidenceLoading={conversionProof.loading}
     />
   );
 
@@ -3684,10 +3628,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           mutationGuard={mutationGuard}
           recordAccess={recordAccess}
           recordDataRevision={recordDataRevision}
-          error={error}
-          rateChoiceRequest={rateChoiceRequest}
           tableHasLedger={tableHasLedger}
-          tableHasConversion={tableHasConversion}
           pricing={pricing}
           pricingRow={pricingRow}
           pricingBaseline={pricingBaseline}
@@ -3707,7 +3648,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           onSalesBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
           onSalesReload={async () => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(formRef.current?.id || undefined); }}
           onPostingApplied={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(id ?? (formRef.current?.id || undefined)); }}
-          onConversionSave={handleSave}
           onOpenVersion={(target) => openExactRecordNow(target)}
           onOpenRoute={(path) => { void leaveRecord(path); }}
         />

@@ -80,8 +80,7 @@ test("duplicateRecordForm copies editable values and links while excluding syste
     field({ dataKey: "stock_qty" }),
     field({ dataKey: "server_code" }),
     field({ dataKey: "lines", childReference: { profile: "books", table: "invoice_lines", column: "invoice_id" } }),
-    field({ dataKey: "fx_mode", dataType: "exchange_rate_mode" }),
-  ], ["42", "9", "Acme Corp", "Consulting", "1200.00", "15", "AUTO-9", "3", "manual"]);
+  ], ["42", "9", "Acme Corp", "Consulting", "1200.00", "15", "AUTO-9", "3"]);
 
   source.quantityLedgerFields.add(5);
   source.serverOwnedFields.add(6);
@@ -102,7 +101,6 @@ test("duplicateRecordForm copies editable values and links while excluding syste
   assert.equal(duplicate.values[5], "0"); // quantity ledger reset
   assert.equal(duplicate.values[6], ""); // server-owned excluded
   assert.equal(duplicate.values[7], "empty"); // child ref reset
-  assert.equal(duplicate.values[8], "manual"); // editable exchange_rate_mode kept
   assert.equal(duplicate.hasUnsavedChanges, true);
   assert.equal(duplicate.autofilledValues, undefined);
 

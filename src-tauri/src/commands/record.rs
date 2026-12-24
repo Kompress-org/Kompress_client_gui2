@@ -9,7 +9,7 @@ use common::proto::kompress::common::{CellValue, CellWrite};
 use common::proto::kompress::table_structure::TableStructureResponse;
 use std::collections::HashMap;
 use common::grpc_error::{
-    AFFECTED_PROFILES_METADATA_KEY, ERROR_REASON_METADATA_KEY, RATE_SELECTION_REQUIRED_REASON,
+    AFFECTED_PROFILES_METADATA_KEY, ERROR_REASON_METADATA_KEY,
     REVIEW_REQUIRED_REASON, ROW_STALE_REASON, VERSIONED_UPDATE_CONFIRMATION_REASON,
 };
 use tauri::State;
@@ -75,7 +75,7 @@ fn record_command_error(error: anyhow::Error) -> String {
             })
             .to_string();
         }
-        for kind in [ROW_STALE_REASON, REVIEW_REQUIRED_REASON, RATE_SELECTION_REQUIRED_REASON] {
+        for kind in [ROW_STALE_REASON, REVIEW_REQUIRED_REASON] {
             if reason == Some(kind) {
                 return serde_json::json!({
                   "kind": kind,

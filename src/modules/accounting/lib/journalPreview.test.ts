@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canPreviewJournal, journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey } from "./journalPreview.ts";
+import { loadSource } from "../../../shared/test/loadSource.ts";
+
+const { canPreviewJournal, journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey } =
+  loadSource("modules/accounting/lib/journalPreview") as typeof import("./journalPreview.ts");
 
 test("normalizes sides, active lines, totals, and signed balance", () => {
   const preview = normalizeJournalResponse({ id: "7", journal_name: "SALE", total_debit: { amount: "12.50", currency: "EUR" }, total_credit: { amount: "10.00", currency: "EUR" }, balance: { amount: "-2.50", currency: "EUR" }, lines: [
@@ -14,10 +17,9 @@ test("normalizes sides, active lines, totals, and signed balance", () => {
   assert.deepEqual([preview.totalDebit, preview.totalCredit, preview.balance], ["12.50", "10.00", "-2.50"]);
 });
 
-test("preserves original foreign currency and conversion evidence", () => {
-  const line = normalizeJournalResponse({ lines: [{ side: 2, source_table_name: "invoice", source_record_id: "12", source_row_revision: "4", original: { amount: "100", currency: "USD" }, conversion_evidence_id: "44", conversion_table_definition_id: "9007199254740993" }] }).lines[0];
-  assert.deepEqual([line.sourceTableName, line.sourceRecordId, line.sourceRowRevision, line.originalAmount, line.originalCurrency, line.conversionEvidenceId], ["invoice", "12", "4", "100", "USD", "44"]);
-  assert.equal(line.conversionTableDefinitionId, "9007199254740993");
+test("preserves original foreign currency", () => {
+  const line = normalizeJournalResponse({ lines: [{ side: 2, source_table_name: "invoice", source_record_id: "12", source_row_revision: "4", original: { amount: "100", currency: "USD" } }] }).lines[0];
+  assert.deepEqual([line.sourceTableName, line.sourceRecordId, line.sourceRowRevision, line.originalAmount, line.originalCurrency], ["invoice", "12", "4", "100", "USD"]);
 });
 
 test("maps absent and invalid journal metadata to not posted", () => {

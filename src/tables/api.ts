@@ -130,7 +130,6 @@ export type ColumnInfo = {
   ledger_sources?: LedgerSourceInfo[];
   ledger_targets?: LedgerTargetInfo[];
   fixed_currency: string | null;
-  conversion_inputs: string[];
   validation: ColumnValidationRules | null;
   carry: ColumnCarryRule | null;
 };
@@ -146,10 +145,10 @@ export interface TableDeletionPlan {
 export type GeneratedColumnAlias = { generated_name: string; alias: string };
 export type LinkedValueDefinition = { link_column: string; source_column: string; mode: LinkMode; overridable?: boolean };
 export type ChildReferenceDefinition = { profile_name: string; table_name: string; link_column: string };
-export type ConversionDefinition = { column: string; target_currency: string; date_column: string };
+export type ExchangeRateDefinition = { currency_column: string; basis_date_column: string };
 export type LedgerPostingDefinition = { link_column: string; target_column: string; date_column: string; direction?: number };
 export type RowCurrencyDefinition = { column: string; fill: number; source_link_column: string; source_column: string };
-export type AccountingDefinition = { name_column: string; tax_point_date_column: string };
+export type AccountingDefinition = { name_column: string; tax_point_date_column: string; accounting_amount_column: string };
 
 export type TableColumnDefinition = {
   name: string;
@@ -163,7 +162,7 @@ export type TableColumnDefinition = {
   boolean_ledger?: 0 | 1 | 2;
   linked_value?: LinkedValueDefinition | null;
   row_currency?: RowCurrencyDefinition | null;
-  conversion?: ConversionDefinition | null;
+  exchange_rate?: ExchangeRateDefinition | null;
   ledger_postings?: LedgerPostingDefinition[];
   accounting?: AccountingDefinition | null;
 };
@@ -185,7 +184,7 @@ export type TablePolicyAction =
   | { kind: "read" }
   | { kind: "owner"; column: string | null; expected: number }
   | { kind: ColumnRule; column: string; allowed: boolean; expected: number };
-export type LiveWhenLockedWarning = { column: string; locked_inputs: string[]; locked_conversion: string | null };
+export type LiveWhenLockedWarning = { column: string; locked_inputs: string[] };
 export type TablePolicy = {
   kind: "policy"; revision: number; restricted: string[]; live_when_locked: string[]; warnings: LiveWhenLockedWarning[];
 };

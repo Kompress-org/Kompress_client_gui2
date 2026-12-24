@@ -401,7 +401,6 @@ native-fe20ef20a362 = Uložené přihlášení nelze obnovit. Přihlaste se znov
     { $detail0 }
 native-1c0e7806c037 = Selhala i druhá místní adresa: { $detail0 }
 native-98b1024757db = Nepřipojeno
-native-f4fe27937f0e = Tabulka dokladů převodu není v tomto profilu dostupná
 native-febf174ad6b7 = Neplatný základ výkazu
 native-f664c820fabe = Neplatný druh technické uzávěrky
 native-83f3e6c758d3 = Stav připojení není dostupný

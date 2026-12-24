@@ -69,7 +69,7 @@ test("buildRecordFieldDefinitions attaches kompress_app columnInfo by column nam
     name: "Amount", declared_type: "money", storage_type: "NUMERIC", origin: "plain", filter_category: "editable",
     editability: "editable", link_target: null, link_mode: null, link_display_script: null, coupled_linked_columns: [], linked_value: null,
     script: null, used_by: [], child_reference: null, unique: false, rounded: true, quantity_ledger: false,
-    boolean_ledger: null, fixed_currency: null, conversion_inputs: [], validation: null, carry: null,
+    boolean_ledger: null, fixed_currency: null, validation: null, carry: null,
   };
   const [amount, note] = buildRecordFieldDefinitions(
     [{ name: "Amount", field_type: "money" }, { name: "Note", field_type: "text" }],

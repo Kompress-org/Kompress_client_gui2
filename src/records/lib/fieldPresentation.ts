@@ -1,7 +1,6 @@
 import { translate as tr } from "@/i18n";
 import type { AccountingPeriod } from "@/modules/accounting/lib/accounting";
 import { postingDateIssue } from "@/modules/accounting/lib/accountingWorkspace";
-import { rateModeLabel, rateModeValues } from "@/modules/exchange_rates/currencyConversion";
 import { catalogReferenceChoices } from "@/modules/pricing/lib/catalogReferences";
 import type { PricingCatalogTable } from "@/modules/pricing/lib/pricing";
 import { formatFieldValue, formatTemporal } from "@/shared/temporal/temporal";
@@ -60,12 +59,12 @@ export function createFieldPresenter(options: PresentationOptions) {
       index, def, value, diagnostic, diagnosticLevel,
       modified: state.modified, filterLocked: state.filterLocked, isComputedScript: state.isComputedScript,
       facts: diagnostic ? semanticFacts.filter(([label]) => label === tr("ui-corrected-value")) : semanticFacts,
-      displayValue: def.dataType === "exchange_rate_mode" && value ? rateModeLabel(value) : def.catalogReference && value
+      displayValue: def.catalogReference && value
         ? catalogReferenceChoices(pricingTables ?? [], def.catalogReference).find((choice) => choice.value === value)?.label ?? tr("pricing-selection-unavailable")
         : formatFieldValue(value, def.dataType) || "—",
       isBoolean: def.dataType.toLowerCase().includes("bool"),
       linkDisplay: rawLink?.split(" · ").map((part, i) => formatFieldValue(part, def.linkDisplayTypes?.[i] ?? "text")).join(" · "),
-      choices: def.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validation) ?? (def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
+      choices: allowedFieldValues(validation) ?? (def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
     };
     // These facts can depend on browser defaults outside the configured preferences.
     if ((kind !== "jiff-instant" || timezone) && (kind !== "phone" || phoneCountry)) {

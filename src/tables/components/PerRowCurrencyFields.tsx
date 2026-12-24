@@ -12,7 +12,7 @@ export const emptyPerRowCurrency: PerRowCurrency = { column: "", link: "", sourc
 
 const CURRENCY_FILL_MANUAL = 1;
 const CURRENCY_FILL_DEFAULT_FROM_SOURCE = 2;
-const CURRENCY_FILL_LOCKED_TO_SOURCE = 3;
+export const CURRENCY_FILL_LOCKED_TO_SOURCE = 3;
 const BY_HAND = "by_hand";
 
 export function rowCurrencyDefinition(value: PerRowCurrency): RowCurrencyDefinition {

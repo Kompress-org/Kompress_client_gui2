@@ -3,7 +3,6 @@ import { flushSync } from "react-dom";
 import { CircleAlert, ExternalLink, SquareFunction, TriangleAlert } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
-import { rateModeLabel } from "@/modules/exchange_rates/currencyConversion";
 import { revaluationChoices } from "@/modules/exchange_rates/revaluation";
 import { CatalogReferenceInput } from "@/modules/pricing/components/CatalogReferenceInput";
 import { PriceDecisionDetails } from "@/modules/pricing/components/PriceFieldTools";
@@ -24,7 +23,6 @@ import {
   accountingPeriodForField,
   linkedRowSnapshot,
   type AccountingPeriodSummary,
-  type ConversionEvidenceInfo,
   type TargetTableFormatter,
 } from "@/records/lib/linkedRowInfo";
 import type { DataMenuLayout } from "@/records/lib/dataMenu";
@@ -36,7 +34,7 @@ import type { FormStateShape } from "@/records/lib/state";
 import type { FieldValidation } from "@/records/lib/validation";
 import type { RecordFormSelection } from "@/records/recordForm";
 import { Placeholder } from "@/shared/layout/Placeholder";
-import { temporalInputType } from "@/shared/temporal/temporal";
+import { formatFieldValue, temporalInputType } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { DatePicker } from "@/shared/ui/date-picker";
 import { Input } from "@/shared/ui/input";
@@ -283,7 +281,7 @@ export function RecordFormFields({
                   {/* A phone label is one line, so its notes show only on the focused field, where it wraps. */}
                   {fieldTag && !showCalculation && (!isPhone || isFieldActive) && <FieldOriginIcon tag={fieldTag} />}
                   {hasManualValue(override) && (!isPhone || isFieldActive) && (
-                    <span className="shrink-0 text-xs text-warning-text" title={tr("record-script-override-detail", { expected: override!.expected!, actual: override!.actual ?? f.value })}>
+                    <span className="shrink-0 text-xs text-warning-text" title={tr("record-script-override-detail", { expected: formatFieldValue(override!.expected ?? "", f.def.dataType), actual: formatFieldValue(override!.actual ?? f.value, f.def.dataType) })}>
                       {tr("record-script-override")}
                     </span>
                   )}
@@ -393,7 +391,7 @@ export function RecordFormFields({
                       </SelectTrigger>
                       <SelectContent position="popper" onKeyDown={onFieldChoiceKeyDown}>
                         {!f.choices.includes(f.value) && <SelectItem value={`choice:${f.value}`} disabled>{f.value || "—"}</SelectItem>}
-                        {f.choices.map((value) => <SelectItem key={value} value={`choice:${value}`}>{f.def.dataType === "exchange_rate_mode" ? rateModeLabel(value) : value || "—"}</SelectItem>)}
+                        {f.choices.map((value) => <SelectItem key={value} value={`choice:${value}`}>{value || "—"}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.def.isAccountNumber ? (
@@ -666,8 +664,6 @@ export type RecordFieldDetailsProps = {
   targetFormatter: TargetTableFormatter;
   accountingPeriod?: AccountingPeriodSummary | null;
   accountingDateColumn?: string;
-  conversionEvidence?: ConversionEvidenceInfo | null;
-  conversionEvidenceLoading?: boolean;
 };
 
 export function RecordFieldDetails({
@@ -693,8 +689,6 @@ export function RecordFieldDetails({
   targetFormatter,
   accountingPeriod,
   accountingDateColumn,
-  conversionEvidence,
-  conversionEvidenceLoading,
 }: RecordFieldDetailsProps) {
   const activeField = fieldViews[active];
   const activeOverride = activeField && form.valueOverrides?.[activeField.def.dataKey];
@@ -744,8 +738,6 @@ export function RecordFieldDetails({
               linkedRow={activeLinkedRow}
               dataMenu={dataMenu}
               newerLink={activeNewerLinkColumn ? newerLinksByColumn[activeNewerLinkColumn] ?? null : null}
-              conversionEvidence={conversionEvidence}
-              conversionEvidenceLoading={conversionEvidenceLoading}
               accountingPeriod={activePeriod}
               filterLocked={activeField.filterLocked}
               carry={form.carry}

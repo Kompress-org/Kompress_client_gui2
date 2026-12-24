@@ -73,7 +73,7 @@ export function saveRecordWithReview(
     confirmProfiles: profiles => requestConfirm({
       title: tr("common-save"),
       description: tr("record-confirm-profiles", { profiles: profiles.join(", ") }),
-      confirmLabel: tr("conversion-confirm-save"),
+      confirmLabel: tr("record-confirm-save"),
       cancelLabel: tr("common-cancel"),
       tone: "warning",
     }),

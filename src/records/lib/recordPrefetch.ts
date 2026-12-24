@@ -6,7 +6,6 @@ import { interactionsApi } from "@/interactions/api";
 import type { TableInteractionRule } from "@/interactions/types";
 import { recordsApi } from "@/records/api";
 import { accountingTables, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
-import { hasMoneyConversion } from "@/modules/exchange_rates/currencyConversion";
 import type { WorkspaceSession } from "@/workspace/workspaceCache";
 import { useWorkspace } from "@/workspace/store";
 import { hydrateSavedLinks, recordResolvedLinks } from "./linkVersions";
@@ -29,7 +28,6 @@ export type RecordMetadata = {
   columnInfo: ColumnInfo[];
   carry: FormStateShape["carry"];
   accountingTable: AccountingTable | undefined;
-  hasConversion: boolean;
   hasLedger: boolean;
   currencySources: CurrencySource[];
   /** The table's interactive dialog rules; empty when they could not be loaded. */
@@ -135,7 +133,6 @@ async function loadMetadata(session: Session, profile: string, metadataProfile: 
     columnInfo: columnInfo ?? [],
     carry: { effective: carryRules.effective, defaults_changed: carryRules.defaults_changed },
     accountingTable: accountingTables(details, profile).find((candidate) => candidate.name === table),
-    hasConversion: hasMoneyConversion(structure.columns ?? structure.table_structure?.columns ?? []),
     hasLedger,
     currencySources: currencySourcesOf(structure),
     interactions,
@@ -195,7 +192,7 @@ async function loadTableOpen(session: Session, schemaRevision: number, profile: 
   const data = row?.data ?? row ?? {};
   fields.forEach((field, index) => {
     if (!field.childReference) form.values[index] = data[field.dataKey] != null
-      ? String(data[field.dataKey]) : field.dataType === "exchange_rate_mode" ? "none" : "";
+      ? String(data[field.dataKey]) : "";
   });
   form.resolvedLinks = recordResolvedLinks(loaded);
   hydrateSavedLinks(form);

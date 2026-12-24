@@ -7,13 +7,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/shared/ui/textarea";
 import { uiText } from "@/shared/utils/uiText";
 
-export function RateSelectionFields({ value, onChange, disabled = false, explicitOnly = false }: {
+export function RateSelectionFields({ value, onChange, disabled = false }: {
   value: RateSelectionDraft; onChange: (value: RateSelectionDraft) => void; disabled?: boolean;
-  explicitOnly?: boolean;
 }) {
   const id = useId();
   return <div className="space-y-3">
-    {!explicitOnly && <div className="space-y-1.5">
+    <div className="space-y-1.5">
       <Label htmlFor={`${id}-mode`}>{tr("conversion-selection")}</Label>
       <Select value={value.mode} disabled={disabled} onValueChange={(mode) => {
         if (mode === "automatic" || mode === "explicit") onChange({ ...value, mode });
@@ -24,7 +23,7 @@ export function RateSelectionFields({ value, onChange, disabled = false, explici
           <SelectItem value="explicit">{tr("conversion-explicit")}</SelectItem>
         </SelectContent>
       </Select>
-    </div>}
+    </div>
     {value.mode === "explicit" && <>
       <div className="layout-fields grid gap-3">
         <div className="space-y-1.5">

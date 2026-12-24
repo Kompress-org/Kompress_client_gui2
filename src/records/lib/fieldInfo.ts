@@ -3,6 +3,7 @@ import { translate as tr } from "@/i18n";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import { carryFieldsFor, type EffectiveCarryRules } from "../../tables/lib/carryMappings.ts";
 import type { ResolvedLink } from "./linkVersions.ts";
+import { isExchangeRateField } from "./computedScripts.ts";
 import type { FieldDefinition } from "./state";
 
 /** Where a record column's value comes from, in the terms a user reads on its tag. */
@@ -62,7 +63,7 @@ function sourcePath(table: string | null | undefined, column: string): string {
 }
 
 export function classifyFieldOrigin(field: FieldDefinition): FieldOriginKind {
-  if (isSyntheticCurrency(field)) return "fx";
+  if (isSyntheticCurrency(field) || isExchangeRateField(field)) return "fx";
   if (isPageReadOnly(field)) return "readonly";
   return field.columnInfo ? ORIGIN_KINDS[field.columnInfo.origin] : "plain";
 }
@@ -141,6 +142,7 @@ export function fieldTagInfo(field: FieldDefinition, opts: { overridden?: boolea
     case "ledger":
       return tag(tr("field-tag-ledger"), tr("field-tag-ledger-title"));
     case "fx":
+      if (isExchangeRateField(field)) return opts.overridden ? null : tag(tr("field-tag-auto-editable"), tr("builder-rate"));
       return tag(tr("field-tag-fx"), tr("field-tag-fx-title"));
     case "readonly":
       return tag(tr("field-tag-readonly"), tr("field-tag-readonly-title"));
@@ -238,6 +240,7 @@ export function fieldSummaryInfo(field: FieldDefinition, opts: FieldSummaryOptio
         : summary(tr("field-summary-ledger"), { typeText: type });
     }
     case "fx":
+      if (isExchangeRateField(field)) return summary(tr("field-summary-auto-editable"), { typeText: type, ...muted(undefined) });
       return summary(tr("field-summary-fx"), { typeText: type, ...muted(undefined) });
     case "readonly":
       return summary(tr("field-summary-readonly"), { typeText: type });
@@ -348,7 +351,6 @@ export type FieldDetails = {
   ledgerSources?: LedgerSourceEntry[];
   ledgerTargets?: LedgerTargetEntry[];
   fixedCurrency?: string;
-  conversionInputs: string[];
   unique: boolean;
   rounded: boolean;
 };
@@ -359,7 +361,6 @@ export function fieldDetails(field: FieldDefinition): FieldDetails {
     return {
       editability: field.isComputed ? "read-only" : "editable",
       ...(field.fixedCurrency ? { fixedCurrency: field.fixedCurrency } : {}),
-      conversionInputs: [],
       unique: false,
       rounded: false,
     };
@@ -391,7 +392,6 @@ export function fieldDetails(field: FieldDefinition): FieldDetails {
     ...(ledgerSources.length > 0 ? { ledgerSources } : {}),
     ...(ledgerTargets.length > 0 ? { ledgerTargets } : {}),
     ...(info.fixed_currency ? { fixedCurrency: info.fixed_currency } : field.fixedCurrency ? { fixedCurrency: field.fixedCurrency } : {}),
-    conversionInputs: info.conversion_inputs,
     unique: info.unique,
     rounded: info.rounded,
   };

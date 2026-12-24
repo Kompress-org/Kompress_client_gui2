@@ -115,7 +115,6 @@ export function duplicateInputs(form: FormStateShape, data: Record<string, unkno
 
 function emptyDefaultValue(source: FormStateShape, index: number): string {
   const field = source.fields[index];
-  if (field?.dataType === "exchange_rate_mode") return "none";
   if (source.quantityLedgerFields.has(index)) return "0";
   if (source.childReferenceFields.has(index) || field?.childReference) return "empty";
   return "";

@@ -30,18 +30,15 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { buildRecordFieldDefinitions } from "@/records/lib/recordFields";
 import { CurrencySourceNotice } from "@/modules/exchange_rates/components/CurrencySourceNotice";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/records/lib/moneyLayout";
-import { parseRecordCommandError } from "@/records/lib/recordCommandError";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { hasMoneyConversion, conversionInputLocked, clearRateModeInputs, rateModeValues, rateModeLabel } from "@/modules/exchange_rates/currencyConversion";
-import { RecordConversionDialog } from "@/modules/exchange_rates/components/RecordConversionDialog";
 import { allowedFieldValues } from "@/records/lib/fieldChoices";
 import { catalogReferenceChoices } from "@/modules/pricing/lib/catalogReferences";
 import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
 import { fetchTableMetadata } from "@/records/lib/recordPrefetch";
 import { clearDependentScriptFields, type FormTableScript } from "@/records/lib/scripts";
-import { applyScriptUpdates, ComputedScriptRunner, acceptsOverride, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, recordSaveInputs, type ValueOverrideState } from "@/records/lib/computedScripts";
+import { applyScriptUpdates, ComputedScriptRunner, acceptsOverride, isExchangeRateField, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, recordSaveInputs, type ValueOverrideState } from "@/records/lib/computedScripts";
 import { ModeChanges } from "../LedgerChanges";
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
@@ -256,7 +253,7 @@ function rowKeyOf(row: GridRow): RowKey {
 
 function blankRow(key: string, fields: readonly FieldDefinition[]): GridRow {
   const row: GridRow = { __key: key, __id: "", __rowRevision: "0", __new: "true" };
-  for (const field of fields) row[field.dataKey] = field.dataType === "exchange_rate_mode" ? "none" : "";
+  for (const field of fields) row[field.dataKey] = "";
   return row;
 }
 
@@ -303,7 +300,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     interactions: TableInteractionRule[];
     moneyCurrencies: Record<string, MoneyCurrency>;
     currencySources: CurrencySource[];
-    hasConversion: boolean;
     displayColumns: string[];
     global: boolean;
     postingDateColumn: string | undefined;
@@ -328,7 +324,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const currencyGeneration = useRef(0);
   const currencyRequests = useRef(new Map<string, number>());
   const pairedCurrencies = useRef(new Map<string, string>());
-  const [rateChoiceRequest, setRateChoiceRequest] = useState(0);
   const discardRef = useRef<() => void>(() => {});
   const [rows, setRows] = useState<GridRow[]>([]);
   const [fields, setFields] = useState<FieldDefinition[]>([]);
@@ -532,14 +527,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             .filter((column: any) => !!(column.quantity_ledger ?? column.quantityLedger) || !!behaviors[column.name]?.generated_from?.includes("."))
             .map((column: any) => column.name),
         );
-        const nextFields = layOutMoneyFields(buildRecordFieldDefinitions(columns, details, table, scripts, columnInfo).filter((field) => !field.childReference).map((field) => protectedFields.has(field.dataKey)
+        const nextFields = layOutMoneyFields(buildRecordFieldDefinitions(columns, details, table, scripts, columnInfo).filter((field) => !field.childReference).map((field) => protectedFields.has(field.dataKey) && !isExchangeRateField(field)
           ? { ...field, isComputed: true, displayName: `${field.originalDisplayName} ${tr("gui-auto")}` }
           : field), structure);
         const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;
         const displayColumns: string[] = tableDetail?.row_display_columns ?? tableDetail?.rowDisplayColumns ?? [];
         const accountingTable = accountingTables(details, profile).find((candidate) => candidate.name === table);
         const postingDateColumn = accountingTable?.kind === "posting" ? accountingTable.accountingDateColumn : undefined;
-        return { profile, table, complete, fields: nextFields, validations: nextValidations, scripts, interactions, moneyCurrencies, hasConversion: hasMoneyConversion(columns), currencySources: currencySourcesOf(structure), displayColumns, global: Boolean(tableDetail?.global), postingDateColumn };
+        return { profile, table, complete, fields: nextFields, validations: nextValidations, scripts, interactions, moneyCurrencies, currencySources: currencySourcesOf(structure), displayColumns, global: Boolean(tableDetail?.global), postingDateColumn };
       };
       const [metadata, searchResponse] = await Promise.all([
         loadMetadata(),
@@ -688,7 +683,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const dataColumns = fields.map((field): ColDef<GridRow> => {
       const type = field.dataType.toLowerCase();
       const validationIndex = fieldIndexByKey.get(field.dataKey) ?? -1;
-      const choices = field.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validations[validationIndex]) ?? (field.companySource ? ["", ...field.companySource.options.map((option) => option.value)] : field.currencyChoice ? ["", ...currencyCodes] : null);
+      const choices = allowedFieldValues(validations[validationIndex]) ?? (field.companySource ? ["", ...field.companySource.options.map((option) => option.value)] : field.currencyChoice ? ["", ...currencyCodes] : null);
       const references = field.catalogReference ? catalogReferenceChoices(pricingCatalog.tables, field.catalogReference) : null;
       const tag = fieldTagInfo(field);
       return {
@@ -700,7 +695,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         minWidth: type.includes("text") ? 180 : 130,
         flex: type.includes("text") ? 1.3 : 1,
         editable: (params) => !savingRef.current && !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
-          && !conversionInputLocked(fields, field, (key) => params.data?.[key] ?? "")
           && (params.data?.__new === "true" ? canInsert : canUpdate)
           && !!params.data && !isKept(params.data)
           && (dirtyKeysRef.current.size === 0 || dirtyKeysRef.current.has(params.data.__key)),
@@ -710,7 +704,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         cellDataType: field.isAccountNumber || temporalInputType(type) ? false : undefined,
         filterValueGetter: temporalInputType(type) ? (params) => formatFieldValue(String(params.data?.[field.dataKey] ?? ""), type) : undefined,
         cellEditorParams: references ? { values: ["", ...references.map((choice) => choice.value)] } : choices ? { values: choices } : type.includes("bool") ? { values: ["", "true", "false"] } : temporalInputType(type) ? { useFormatter: true } : undefined,
-        valueFormatter: type === "exchange_rate_mode" ? (params) => params.value ? rateModeLabel(String(params.value)) : "" : references ? (params) => params.value ? references.find((choice) => choice.value === String(params.value))?.label ?? tr("pricing-selection-unavailable") : ""
+        valueFormatter: references ? (params) => params.value ? references.find((choice) => choice.value === String(params.value))?.label ?? tr("pricing-selection-unavailable") : ""
           : field.isLink ? (params) => {
             // The label belongs to the id the row was loaded with; an edited link shows its id until saved.
             const baseline = params.data ? baselineRef.current.get(params.data.__key) : undefined;
@@ -733,7 +727,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           if (!params.data) return "";
           const override = gridValueOverrides(params.data)[field.dataKey];
           return cellErrors.get(`${params.data.__key}:${field.dataKey}`)
-            ?? (hasManualValue(override) ? tr("record-script-override-detail", { expected: override!.expected!, actual: override!.actual ?? params.data[field.dataKey] }) : undefined)
+            ?? (hasManualValue(override) ? tr("record-script-override-detail", { expected: formatFieldValue(override!.expected ?? "", type), actual: formatFieldValue(override!.actual ?? params.data[field.dataKey], type) }) : undefined)
             ?? (isKept(params.data) ? tr("msg-unsaved-changes-save-or-discard-first") : undefined)
             ?? (validationIndex >= 0 && validations[validationIndex]?.locked ? tr("record-grid-locked") : "");
         },
@@ -766,9 +760,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         if (override && hasManualValue(override)) continue;
         if (field.linkedValue?.linkColumn === companyLink || field.dataKey.startsWith(`__link_display_${companyLink}_`)) row[field.dataKey] = "";
       }
-    }
-    if (fields[fieldIndex].dataType === "exchange_rate_mode") {
-      clearRateModeInputs(fields, fields[fieldIndex], row[fieldKey], (key) => { row[key] = ""; });
     }
     const snapshot = scriptForm(row);
     if (reset) resetValueOverride(snapshot, fieldIndex);
@@ -905,7 +896,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }
 
   async function savePendingRows(pending: GridRow[]): Promise<boolean> {
-    let rateChoiceNeeded = false;
     setSaving(true);
     setError("");
     onSaveStateChange(true, "");
@@ -1072,7 +1062,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         createOperations.current.delete(row.__key);
         saved.set(row.__key, committed);
       } catch (saveError: any) {
-        if (parseRecordCommandError(saveError)?.kind === "rate-selection-required") rateChoiceNeeded = true;
         failed.set(row.__key, translateError(saveError));
       }
     }
@@ -1096,7 +1085,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     setError(saveError);
     setSaving(false);
     onSaveStateChange(false, saveError);
-    if (rateChoiceNeeded) setRateChoiceRequest((request) => request + 1);
     return saved.size === pending.length;
   }
 
@@ -1232,7 +1220,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     // What the grid's cell shows for the value.
     const cardValue = (row: GridRow, field: FieldDefinition): string => {
       const raw = field.fixedCurrency ?? row[field.dataKey] ?? "";
-      if (field.dataType === "exchange_rate_mode") return raw ? rateModeLabel(raw) : "";
       const choices = references(field);
       if (choices) return raw ? choices.find((choice) => choice.value === raw)?.label ?? tr("pricing-selection-unavailable") : "";
       if (field.isLink) {
@@ -1615,7 +1602,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             {!isPhone && <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.columnInfo?.script?.script} />}
             {selectedRow && acceptsOverride(focusedField)
               && !focusedField.isComputed && !validations[focusedFieldIndex]?.locked && !isKept(selectedRow)
-              && !conversionInputLocked(fields, focusedField, key => selectedRow[key] ?? "")
               && (selectedRow.__new === "true" ? canInsert : canUpdate)
               && (dirtyKeys.size === 0 || dirtyKeys.has(selectedRow.__key)) && (
               <Button type="button" variant="outline" size="sm" disabled={saving || loading}
@@ -1655,10 +1641,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             <Button variant="ghost" size="sm" className={isPhone ? "h-11" : "h-7 max-md:h-9"} disabled={saving} onClick={discardChanges}>
               {tr("common-discard")}
             </Button>
-          )}
-          {(metadataRef.current?.hasConversion || (metadataRef.current?.currencySources ?? []).length > 0) && (
-            <RecordConversionDialog profile={profile} table={table} recordId="" disabled={dirtyKeys.size === 0 || saving}
-              saveError={error} openRequest={rateChoiceRequest} onSave={() => saveChanges()} />
           )}
           <Button
             size="sm"

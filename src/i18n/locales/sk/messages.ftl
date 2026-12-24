@@ -401,7 +401,6 @@ native-fe20ef20a362 = Uložené prihlásenie nemožno obnoviť. Prihláste sa zn
     { $detail0 }
 native-1c0e7806c037 = Zlyhala aj druhá miestna adresa: { $detail0 }
 native-98b1024757db = Nepripojené
-native-f4fe27937f0e = Tabuľka dokladov prevodu nie je v tomto profile dostupná
 native-febf174ad6b7 = Neplatný základ výkazu
 native-f664c820fabe = Neplatný druh technickej uzávierky
 native-83f3e6c758d3 = Stav pripojenia nie je dostupný

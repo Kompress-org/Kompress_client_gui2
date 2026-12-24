@@ -7,7 +7,7 @@ use common::blueprint::{Blueprint, ParseError};
 use common::field_type::FieldType;
 use common::money::MoneyRounding;
 use common::proto::kompress::table_definition::{
-    AccountingDefinition, ColumnTypeSpelling, ConversionDefinition, LedgerPostingDefinition,
+    AccountingDefinition, ColumnTypeSpelling, ExchangeRateDefinition, LedgerPostingDefinition,
     LinkMode, RowCurrencyDefinition,
 };
 use common::proto::kompress::table_definition::list_column_types_response::ColumnType;
@@ -72,7 +72,7 @@ struct DraftColumn {
     compound: bool,
     boolean_ledger: i32,
     row_currency: Option<RowCurrencyDefinition>,
-    conversion: Option<ConversionDefinition>,
+    exchange_rate: Option<ExchangeRateDefinition>,
     ledger_postings: Vec<LedgerPostingDefinition>,
     accounting: Option<AccountingDefinition>,
 }
@@ -174,7 +174,7 @@ fn table_draft(
                 compound: meta.is_some_and(|meta| meta.compound),
                 boolean_ledger: definition.boolean_ledger,
                 row_currency: definition.row_currency,
-                conversion: definition.conversion,
+                exchange_rate: definition.exchange_rate,
                 ledger_postings: definition.ledger_postings,
                 accounting: definition.accounting,
             })
@@ -224,6 +224,8 @@ mod tests {
         vec![
             ColumnType { name: "money".into(), declarable: true, ..Default::default() },
             ColumnType { name: "boolean".into(), declarable: true, ..Default::default() },
+            ColumnType { name: "date".into(), declarable: true, ..Default::default() },
+            ColumnType { name: "exchange_rate".into(), declarable: true, compound: true, ..Default::default() },
             ColumnType { name: "accounting".into(), declarable: true, compound: true, ..Default::default() },
             ColumnType { name: "link".into(), declarable: true,
                 spelling: ColumnTypeSpelling::Link.into(), ..Default::default() },
@@ -289,18 +291,26 @@ mod tests {
     fn advanced_creation_settings_use_the_common_request_contract() {
         let source = blueprint(json!({ "name": "orders", "columns": [
             { "name": "Amount", "field_type": "money", "row_currency": {
-                "column": "Currency", "fill": { "kind": "locked_to_source", "source": {
+                "column": "Currency", "fill": { "kind": "default_from_source", "source": {
                     "link_column": "Customer", "source_column": "Currency" } } },
-              "conversion": { "column": "Converted", "target_currency": "USD", "date_column": "Date" },
               "ledger_postings": [{ "link_column": "Customer", "target_column": "Balance", "date_column": "Date" }] },
             { "name": "Paid", "field_type": "boolean", "boolean_ledger": "all" },
+            { "name": "exchange_rate", "field_type": "exchange_rate", "exchange_rate": {
+                "currency_column": "Currency", "basis_date_column": "Date" } },
+            { "name": "accounting", "field_type": "accounting", "accounting": { "accounting_amount_column": "Total" } },
+            { "name": "Date", "field_type": "date", "required": true },
+            { "name": "Total", "field_type": "money", "currency": "EUR" },
+            { "name": "Customer", "field_type": "link(customers)" },
         ] }));
         let draft = table_draft(&source, 0, &types()).unwrap();
         let definition = source.tables[0].columns[0].to_definition();
         assert_eq!(draft.columns[0].row_currency, definition.row_currency);
-        assert_eq!(draft.columns[0].conversion, definition.conversion);
         assert_eq!(draft.columns[0].ledger_postings, definition.ledger_postings);
         assert_eq!(draft.columns[1].boolean_ledger, 2);
+        assert_eq!(draft.columns[2].exchange_rate, Some(ExchangeRateDefinition {
+            currency_column: "Currency".into(), basis_date_column: "Date".into(),
+        }));
+        assert_eq!(draft.columns[3].accounting.as_ref().unwrap().accounting_amount_column, "Total");
     }
 
     #[test]

@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildRecordFieldDefinitions } from "./recordFields.ts";
-import { CompanionRole, conversionInputLocked } from "../../modules/exchange_rates/currencyConversion.ts";
+import { loadSource } from "../../shared/test/loadSource.ts";
 import { carrySourceFromSavedRow } from "../../tables/lib/carrySource.ts";
-import { applyCarryMappings, beginNewRow, createEmptyFormState, hasUnsavedChangesBeyondFilterLock, hasUserEdits, markAutofilled, nextRowFromCommitted, recomputeUnsavedChanges, resetToEmpty, setFieldValue, type FormStateShape } from "./state.ts";
-import { currencySourcesOf, layOutMoneyFields } from "./moneyLayout.ts";
+import type { FormStateShape } from "./state.ts";
+import { initializeValueOverrides, markManualValue, overrideWriteData, resetValueOverride } from "./computedScripts.ts";
+
+const { buildRecordFieldDefinitions } = loadSource("records/lib/recordFields") as typeof import("./recordFields.ts");
+const { applyCarryMappings, beginNewRow, createEmptyFormState, hasUnsavedChangesBeyondFilterLock, hasUserEdits, markAutofilled, nextRowFromCommitted, recomputeUnsavedChanges, setFieldValue } = loadSource("records/lib/state") as typeof import("./state.ts");
+const { currencySourcesOf, layOutMoneyFields } = loadSource("records/lib/moneyLayout") as typeof import("./moneyLayout.ts");
 
 test("source currency is laid out after its link without a stored currency column", () => {
   const definitions = buildRecordFieldDefinitions([
@@ -56,47 +59,27 @@ test("Save & next creates a new row carrying the inserted row", () => {
   assert.deepEqual(next.lastRowValues, { description: "saved value" });
 });
 
-
-test("new rows default exchange rate mode to none, including after reset", () => {
-  const state = createEmptyFormState("profile", "orders", [{
-    originalDisplayName: "Rate choice", displayName: "Rate choice", dataKey: "choice",
-    dataType: "exchange_rate_mode", isLink: false, isComputed: false,
-  }]);
-  assert.deepEqual(state.values, ["none"]);
-  assert.deepEqual(state.baselineValues, ["none"]);
-  state.values[0] = "date_and_rate";
-  resetToEmpty(state);
-  assert.deepEqual(state.values, ["none"]);
-  assert.deepEqual(state.baselineValues, ["none"]);
-});
-
-
-test("source currency conversion inputs include the source link without a currency column", () => {
+test("aliased rate fields omit untouched values and use ordinary manual and automatic writes", () => {
   const fields = buildRecordFieldDefinitions([
-    { name: "Amount", field_type: "money", data_type: "NUMERIC", currency_column: "Currency", currency_fill: 3, currency_source_link: "Account" },
-    { name: "Account", field_type: "account", data_type: "TEXT", account_number: true },
+    { name: "Publication", field_type: "date", data_type: "DATE", generated_role: 14, generated_from: "Day" },
+    { name: "Quote", field_type: "numeric", data_type: "NUMERIC", generated_role: 15, generated_from: "Currency" },
   ]);
-  assert.deepEqual(fields.find((field) => field.dataKey === "Amount")?.conversionInputs, ["Currency", "Account"]);
-  assert.equal(fields.some((field) => field.dataKey === "Currency"), false);
-});
+  const row = createEmptyFormState("profile", "orders", fields);
+  assert.deepEqual(overrideWriteData({}, row), {});
+  setFieldValue(row, 0, "2026-09-07", true);
+  markManualValue(row, 0);
+  assert.deepEqual(overrideWriteData({}, row), { Publication: { mode: "manual", value: "2026-09-07" } });
 
-test("structure roles preserve aliased conversion relationships and logical mode types", () => {
-  const fields = buildRecordFieldDefinitions([
-    { name: "Amount", field_type: "money", data_type: "NUMERIC", currency_column: "Currency" },
-    { name: "Currency", field_type: "currency", data_type: "TEXT" },
-    { name: "Day", field_type: "date", data_type: "DATE" },
-    { name: "Evidence", field_type: "link(conversions)", link_target: "conversions", data_type: "BIGINT",
-      generated_from: "Amount", generated_role: CompanionRole.Conversion, read_only: true },
-    { name: "Choice", field_type: "exchange_rate_mode", data_type: "TEXT",
-      generated_from: "Amount", generated_role: CompanionRole.RateMode },
-  ], { tables: [{ name: "orders", columns: [{ name: "Amount", field_type: "money",
-    conversion: { date_column: "Day" } }] }] }, "orders");
-  const choice = fields.find((field) => field.dataKey === "Choice")!;
-  assert.equal(choice.dataType, "exchange_rate_mode");
-  assert.equal(choice.generatedRole, CompanionRole.RateMode);
-  assert.equal(choice.generatedFrom, "Amount");
-  const read = (key: string) => key === "Evidence" ? "42" : "";
-  for (const field of fields) assert.equal(conversionInputLocked(fields, field, read), true);
+  row.id = "17";
+  row.values[1] = "1.25";
+  initializeValueOverrides(row, [], { value_overrides: [
+    { column: "Publication", source: 3, expected_value: "2026-09-04", actual_value: row.values[0], overridden_at: "" },
+  ] });
+  assert.deepEqual(overrideWriteData({}, row), {});
+  resetValueOverride(row, 0);
+  setFieldValue(row, 1, "1.27", true);
+  markManualValue(row, 1);
+  assert.deepEqual(overrideWriteData({}, row), { Publication: { mode: "automatic" }, Quote: { mode: "manual", value: "1.27" } });
 });
 
 test("hasUnsavedChangesBeyondFilterLock ignores auto-filled locked parent FK on a new row", () => {
