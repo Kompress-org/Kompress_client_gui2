@@ -5,7 +5,6 @@ import type { CompanyDirectory, CompanySearch, CompanySelection, CompanySuggesti
 import type { CompanyApproval, CompanyResult, CompanyTarget, CompanyUpdatePage } from "@/records/lib/companyUpdates";
 import type { DuplicateOptions, DuplicatePreview, DuplicateRequestSource } from "@/records/lib/recordDuplicate";
 import type { OwnerMovePreview } from "./lib/ownerMoves";
-import type { ValueChange } from "./lib/recordCell";
 import type { SaveOperation } from "@/records/lib/saveOperation";
 
 type RecordUpdate = {
@@ -33,24 +32,9 @@ export type SearchResponse = { hits: SearchHit[]; total_hits?: number; totalHits
 export type SearchTableResponse = { hits: SearchHit[]; total_count: number };
 export type ReindexResponse = { row_count: number; affected_tables: number };
 
-type LookupRestoreRow = {
-  table_name: string;
-  id: string;
-  changes: (ValueChange & { before_label: string | null; after_label: string | null })[];
-};
-export type LookupRestorePreview = {
-  preview_token: string;
-  skipped_count: number;
-  rows: LookupRestoreRow[];
-  results: LookupRestoreRow[];
-};
 export type FollowedCurrency = { currency: string; paired: string; clear_amounts: boolean; notice: string | null };
 
 export const recordsApi = {
-  previewLookupRestore: (profile: string, table: string, ids: string[]) =>
-    invoke<LookupRestorePreview>("preview_lookup_restore", { profile, table, ids }),
-  restoreLookups: (profile: string, table: string, ids: string[], previewToken: string) =>
-    invoke<LookupRestorePreview>("restore_lookups", { profile, table, ids, previewToken }),
   getLastRecord: (profileName: string, tableName: string, navigationMode: "id" | "position") =>
     invoke<any>("get_last_record", { profileName, tableName, navigationMode }),
   getRecord: (profileName: string, tableName: string, id: RecordId) =>

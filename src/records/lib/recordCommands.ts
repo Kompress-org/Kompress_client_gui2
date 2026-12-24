@@ -8,7 +8,6 @@ import type { FormStateShape } from "@/records/lib/state";
 export type BuildRecordCommandsArgs = {
   viewMode: RecordViewMode;
   gridDirty: boolean;
-  gridHasSelection: boolean;
   dirty: boolean;
   userDirty: boolean;
   filterDirty: boolean;
@@ -33,7 +32,6 @@ export type BuildRecordCommandsArgs = {
     onFind: () => void;
     onFindTables: () => void;
     onPrint: () => void;
-    onRestoreLookups: () => void;
     onNextTab: () => void;
     onPreviousTab: () => void;
     onCloseTab: () => void;
@@ -84,11 +82,6 @@ export function buildRecordCommands(args: BuildRecordCommandsArgs): RecordComman
     { id: "previousTab", label: tr("keybindings-action-previous-buffer"), keys: keysFor("previous_buffer"), group: "tabs", run: actions.onPreviousTab },
     { id: "closeTab", label: tr("keybindings-action-close-buffer"), keys: keysFor("close_buffer"), group: "tabs", run: actions.onCloseTab },
   ];
-  // An owner can have paused descendants even when it has no LOOKUPs itself.
-  if (recordAccess.canUpdate && !viewingSavedVersion && !filterEntry && (viewMode === "grid" ? args.gridHasSelection : recordId)) {
-    appCommands.push({ id: "restoreLookups", label: tr("record-lookup-restore"), group: "record",
-      blocked: working ?? editingBlock, run: actions.onRestoreLookups });
-  }
   if (viewMode === "grid") {
     return [find, findTables, { id: "view", label: tr("record-view-form"), keys: keysFor("toggle_grid_view"), inBar: true, group: "view",
       run: actions.onSwitchToForm }, ...appCommands];

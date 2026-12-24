@@ -39,13 +39,24 @@ function OwnerMoveReview({ table, moves }: { table: string; moves: readonly Prev
           </div>
         ))}
         {move.changes.length ? <ValueChanges changes={move.changes} />
-          : <p className="text-muted-foreground">{tr("owner-move-unchanged")}</p>}
+          : !move.records.length && !move.hidden_records && <p className="text-muted-foreground">{tr("owner-move-unchanged")}</p>}
         <UnderlyingCopies changes={move.underlying_copies} />
         <RecordChanges records={move.records} title={tr("save-other-records")} />
         {move.hidden_records > 0 && <p>{tr("save-hidden-records", { count: move.hidden_records })}</p>}
       </section>
     ))}
   </div>;
+}
+
+export function unlockWithReview<T>(
+  table: string, id: string, save: (token: string | null) => Promise<T>, preview: () => Promise<OwnerMovePreview>,
+) {
+  return saveWithReview({
+    save: (_, token) => save(token),
+    preview,
+    confirm: result => confirmMovePreviews(table, [{ ...result, id }]),
+    confirmProfiles: async () => false,
+  }, []);
 }
 
 export function saveRecordWithReview(

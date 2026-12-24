@@ -22,7 +22,7 @@ import { translate as tr, translateError, translateAccountingDescription, useTra
 import { lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { recordsApi, type LookupRestorePreview, type SearchField } from "@/records/api";
+import { recordsApi, type SearchField } from "@/records/api";
 import { tablesApi } from "@/tables/api";
 import { eshopApi } from "@/modules/eshop/api";
 import { accountingApi } from "@/modules/accounting/api";
@@ -135,7 +135,6 @@ import { RecordInspectorPanel, type RecordInspectorHandle } from "@/records/comp
 import { historyPreviewValue, normalizeHistoryPreview } from "@/records/history/historyPreview";
 import { SavedChildren, type SavedChildrenHandle } from "@/records/history/SavedChildren";
 import { RecordModals } from "@/records/components/RecordModals";
-import { LookupRestoreDialog } from "@/records/components/LookupRestoreDialog";
 import { QrScanRecordDialog } from "@/qr_scan/components/QrScanRecordDialog";
 import { useTableQrInputConfig } from "@/qr_scan/lib/useQrTables";
 
@@ -419,8 +418,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const [viewingSavedVersion, setViewingSavedVersion] = useState(!!initial.hydrated && !!initial.version);
   const [savedVersion, setSavedVersion] = useState<RecordVersion | null>(initial.hydrated ? initial.version ?? null : null);
   const [ownedChildren, setOwnedChildren] = useState(initial.hydrated?.ownedChildren ?? null);
-  const [lookupRestore, setLookupRestore] = useState<{ id: string; preview?: LookupRestorePreview }>();
-  const lookupRestoreId = lookupRestore?.id ?? "";
   const savedChildrenRef = useRef<SavedChildrenHandle>(null);
   const [exactPositionKnown, setExactPositionKnown] = useState(initial.hydrated?.exactPositionKnown ?? true);
   const [conflictState, setConflictState] = useState<ConflictState | null>(null);
@@ -472,11 +469,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const handledNarrow = useRef(0);
 
   const recordId = form ? (form.id ? String(form.id) : "") : "";
-  useEffect(() => {
-    if (lookupRestoreId && (!isActive || viewingSavedVersion || (viewMode !== "grid" && recordId !== lookupRestoreId))) {
-      setLookupRestore(undefined);
-    }
-  }, [isActive, viewingSavedVersion, viewMode, recordId, lookupRestoreId]);
   const canvasRowId = form ? JSON.stringify([form.profileName, form.tableName, form.id, form.rowRevision, savedVersion, form.id ? 0 : newCanvasRow.current]) : "";
   const pricingLinkKey = JSON.stringify([profile, table, recordId, form?.rowRevision]);
   const pendingPricingLinks = pricingLinks.key === pricingLinkKey ? pricingLinks.values : {};
@@ -1155,7 +1147,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const refreshDecision = recordRefreshDecision({
     shown: viewMode !== "grid", editing, fieldEditing: fieldEditing !== null, busy, saving: !!buffer.saving,
     conflict: conflictState !== null, viewingSavedVersion, filterEntry: filterEntry !== null, linkPickerOpen,
-    confirmOpen: confirmDelete || !!lookupRestoreId, shownKeptRow: shownKeptRowRef.current !== null, unsaved: dirty,
+    confirmOpen: confirmDelete, shownKeptRow: shownKeptRowRef.current !== null, unsaved: dirty,
   });
   useEffect(() => {
     const current = formRef.current;
@@ -1650,7 +1642,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   });
 
   const canvasEnabled = isActive && viewMode !== "grid" && !editing && !filterEntry && !searchOpen && fieldViews.length > 0
-    && !confirmDelete && !commandsOpen && !noticesOpen && !copiedOpen && !conflictState && !lookupRestoreId;
+    && !confirmDelete && !commandsOpen && !noticesOpen && !copiedOpen && !conflictState;
   const canvasSync: RecordFormSync | null = form && {
     rowId: canvasRowId,
     fields: fieldViews.map((field) => ({
@@ -2958,7 +2950,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const commands = buildRecordCommands({
     viewMode,
     gridDirty,
-    gridHasSelection,
     dirty,
     userDirty,
     filterDirty,
@@ -2983,7 +2974,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       onFind,
       onFindTables,
       onPrint: openRecordDocument,
-      onRestoreLookups: () => setLookupRestore({ id: viewMode === "grid" ? gridSelectedIdRef.current : recordId }),
       onNextTab: () => ws.switchRecordBuffer(true),
       onPreviousTab: () => ws.switchRecordBuffer(false),
       onCloseTab: closeCurrentTab,
@@ -3011,23 +3001,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       onDelete: () => void reviewDelete(),
     },
   });
-  const restoreCommand = commands.find(command => command.id === "restoreLookups");
-  const lookupDialog = isActive && lookupRestoreId && (
-    <LookupRestoreDialog key={JSON.stringify([profile, table, lookupRestoreId])}
-      profile={profile} table={table} recordId={lookupRestoreId} initialPreview={lookupRestore?.preview}
-      disabled={!restoreCommand || !!restoreCommand.blocked || buffer.saving || lookupRestoreId !== (viewMode === "grid" ? gridSelectedIdRef.current : recordId)}
-      onClose={() => setLookupRestore(undefined)}
-      onSaving={saving => ws.updateRecordBuffer(buffer.key, { saving })}
-      onRestored={() => {
-        setLookupRestore(undefined);
-        announceRecordWrite();
-        if (viewMode !== "grid" && formRef.current?.id === lookupRestoreId && !formRef.current.hasUnsavedChanges) {
-          void loadRecord(lookupRestoreId, true, { afterWrite: true });
-        }
-      }}
-    />
-  );
-
   function runCommand(id: string) {
     const command = commands.find((candidate) => candidate.id === id);
     if (!command) { setStatusHint(tr("msg-command-not-available-here")); return; }
@@ -3106,14 +3079,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     setBusy(saving);
     ws.updateRecordBuffer(buffer.key, { saving });
   }
-  async function offerLookupRestore(id: string) {
-    // Unlock already succeeded. The manual command remains available if preview fails.
-    const preview = await recordsApi.previewLookupRestore(profile, table, [id]).catch(() => null);
-    const current = formRef.current;
-    if (preview?.rows.length && current?.id === id && current.profileName === profile && current.tableName === table) {
-      setLookupRestore({ id, preview });
-    }
-  }
   async function reloadAfterAction(id?: string) {
     announceRecordWrite();
     await loadRecord(id, true, { afterWrite: true });
@@ -3127,7 +3092,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     onBusy={setActionBusy}
     onOpen={id => { ws.openExactRecord(profile, table, id); }}
     onChange={reloadAfterAction}
-    onUnlocked={offerLookupRestore}
   />;
   const timeline = !!recordId && !filterEntry && viewMode !== "grid" && <RowTimeline
     profile={profile} table={table} recordId={recordId}
@@ -3158,7 +3122,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     const checkingGridAccess = busy || (accountingTable?.kind === "posting" && accountingPeriodState === null);
     return (
       <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"}>
-        {lookupDialog}
         <div className="record-topline border-b bg-card">
           {recordTitle(table)}
           {carrySettings}
@@ -3199,7 +3162,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
             canUpdate={recordAccess.canUpdate && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
             checkingAccess={checkingGridAccess}
             bufferKey={buffer.key}
-            isActive={isActive && !lookupRestoreId}
+            isActive={isActive}
             onSelectedRecordChange={rememberGridSelection}
             onHeldRowChange={rememberGridHeldRow}
             kept={buffer.kept}
@@ -3478,7 +3441,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   return (
     <div className="record-shell" data-mode={barMode} data-desktop-form={desktopForm || undefined}>
       {!desktopForm && topBar}
-      {lookupDialog}
       {duplicateReview.dialog}
       {isActive && blockers && blockers.id === recordId && !viewingSavedVersion &&
         <DeletionReview profile={profile} table={table} id={recordId} initial={blockers.data}
@@ -3486,10 +3448,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       {form.id && form.lookupsSuspended && !viewingSavedVersion && !filterEntry && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-muted/50 px-4 py-1 text-sm">
           <span>{tr("record-lookup-paused")}</span>
-          {restoreCommand && <Button type="button" size="sm" variant="link" className="h-7 px-0"
-            disabled={!!restoreCommand.blocked} title={restoreCommand.blocked} onClick={() => runCommand(restoreCommand.id)}>
-            {restoreCommand.label}
-          </Button>}
         </div>
       )}
       {tableHasLedger && ledgerFullscreen && (
@@ -3656,7 +3614,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           onSetLedgerFullscreen={setLedgerFullscreen}
           onSetLedgerSearch={setLedgerSearch}
           onSalesBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
-          onUnlocked={offerLookupRestore}
           onSalesReload={async () => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(formRef.current?.id || undefined); }}
           onPostingApplied={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(id ?? (formRef.current?.id || undefined)); }}
           onOpenVersion={(target) => openExactRecordNow(target)}

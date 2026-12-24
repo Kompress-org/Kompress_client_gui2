@@ -1,3 +1,4 @@
+import type { OwnerMovePreview } from "@/records/lib/ownerMoves";
 import { invoke, type Availability } from "@/shared/api/transport";
 import type {
   AccountingPeriod, AccountingStatus, CarryForward, JournalPageQuery, JournalSummary,
@@ -29,7 +30,10 @@ export const accountingApi = {
   configureAccountingPeriod: (profileName: string, periodStart: string, previousPeriodId: string | null, periodType: number, periodEnd: string) =>
     invoke<AccountingPeriod>("configure_accounting_period", { profileName, periodStart, previousPeriodId, periodType, periodEnd }),
   closeAccountingPeriod: (periodId: string, revaluationPreview: string) => invoke<AccountingPeriod>("close_accounting_period", { periodId, revaluationPreview }),
-  reopenAccountingPeriod: (periodId: string) => invoke<AccountingPeriod>("reopen_accounting_period", { periodId }),
+  reopenAccountingPeriod: (periodId: string, reviewToken: string | null) =>
+    invoke<AccountingPeriod>("reopen_accounting_period", { periodId, reviewToken }),
+  previewReopenAccountingPeriod: (periodId: string) =>
+    invoke<OwnerMovePreview>("reopen_accounting_period", { periodId, reviewToken: "" }),
   approveProfile: (profileName: string) => invoke<ProfileApproval>("approve_profile", { profileName }),
   getProfileApproval: (profileName: string) => invoke<ProfileApproval>("get_profile_approval", { profileName }),
   listAccountingPeriods: (profileName: string) => invoke<{ periods: AccountingPeriod[] }>("list_accounting_periods", { profileName }),

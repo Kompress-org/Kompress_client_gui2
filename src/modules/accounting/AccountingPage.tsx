@@ -1,3 +1,4 @@
+import { unlockWithReview } from "@/records/components/OwnerMoveReview";
 import { YearClosing } from "@/modules/accounting/components/YearClosing";
 import { carryAccountsMode } from "@/modules/shared/modules";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
@@ -298,7 +299,11 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
         await accountingApi.closeAccountingPeriod(confirmAction.period.id, revaluationPreview);
         setNotice(t("accounting-period-closed"));
       } else if (confirmAction.kind === "reopen") {
-        await accountingApi.reopenAccountingPeriod(confirmAction.period.id);
+        const { id } = confirmAction.period;
+        setConfirmAction(null);
+        if (!await unlockWithReview(t("accounting-reopen"), id,
+          token => accountingApi.reopenAccountingPeriod(id, token),
+          () => accountingApi.previewReopenAccountingPeriod(id))) return;
         setNotice(t("accounting-period-reopened"));
       } else { await accountingApi.approveProfile(profile); setNotice(t("accounting-profile-approved")); }
       setConfirmAction(null); setRevision((value) => value + 1);

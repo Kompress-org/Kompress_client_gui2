@@ -67,7 +67,6 @@ export type RecordInspectorPanelProps = {
   onSetLedgerSearch: (value: string) => void;
   onSalesBusyChange: (saving: boolean) => void;
   onSalesReload: () => Promise<void>;
-  onUnlocked: (id: string) => Promise<void>;
   onPostingApplied: (id?: string) => Promise<void>;
   onOpenVersion: (target: ExactRecordTarget) => void;
   onOpenRoute: (path: string) => void;
@@ -113,7 +112,6 @@ export function RecordInspectorPanel({
   onSetLedgerSearch,
   onSalesBusyChange,
   onSalesReload,
-  onUnlocked,
   onPostingApplied,
   onOpenVersion,
   onOpenRoute,
@@ -156,7 +154,6 @@ export function RecordInspectorPanel({
         disabled={busy || editing || dirty || gridDirty || viewingSavedVersion}
         onBusyChange={onSalesBusyChange}
         onReload={onSalesReload}
-        onUnlocked={onUnlocked}
       />
       {accountingTable?.kind === "posting" && !viewingSavedVersion && (
         <div className="flex flex-wrap justify-end gap-2">

@@ -10,6 +10,7 @@ import { Input } from "@/shared/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { LedgerCorrectionDialog } from "./LedgerCorrectionDialog";
+import { unlockWithReview } from "./OwnerMoveReview";
 import { availableActions, restricted, type RecordAction, type RecordStatus } from "@/records/lib/lifecycle";
 
 type Retired = { id: string; revision: string; at: string; label: string[]; sealed: boolean; ownerRetired: boolean };
@@ -53,11 +54,10 @@ export function statusLabel(row: RecordStatus) {
   return tr("row-editable");
 }
 
-export function RecordLifecycle({ profile, table, id, status, statusError, disabled, canUpdate, canCorrect, onCopiedFields, onBusy, onChange, onUnlocked, onOpen }: {
+export function RecordLifecycle({ profile, table, id, status, statusError, disabled, canUpdate, canCorrect, onCopiedFields, onBusy, onChange, onOpen }: {
   profile: string; table: string; id: string; status?: RecordStatus; statusError?: string;
   disabled: boolean; canUpdate: boolean; canCorrect: boolean; onBusy: (busy: boolean) => void;
   onCopiedFields?: () => void;
-  onUnlocked: (id: string) => Promise<void>;
   onChange: (id?: string) => Promise<void>; onOpen: (id: string) => void;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
@@ -95,12 +95,21 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
     onBusy(true);
     setError("");
     try {
-      await invoke("change_record_status", { profile, table, ...choice, reason });
+      const args = { profile, table, ...choice, reason };
+      const save = (reviewToken: string | null) => invoke<boolean>("change_record_status", { ...args, reviewToken });
+      if (choice.action === "unlock" || choice.action === "restore") {
+        setChoice(undefined);
+        setBrowsing(false);
+        if (!await unlockWithReview(table, choice.id, save,
+          () => invoke("change_record_status", { ...args, reviewToken: "" }))) return;
+      } else {
+        await save(null);
+      }
       setChoice(undefined);
       setBrowsing(false);
       await onChange(choice.action === "retire" ? undefined : choice.id);
-      if (choice.action === "unlock") await onUnlocked(choice.id);
     } catch (cause) {
+      setChoice(choice);
       setError(translateError(cause));
     } finally {
       running.current = false;
