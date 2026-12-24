@@ -1,4 +1,3 @@
-import type { InvoiceCorrection } from "./correction";
 import { invoke } from "@/shared/api/transport";
 import type { OfficialValidation } from "./local_validation/report";
 import type { Severity } from "./validation";
@@ -34,7 +33,6 @@ export type InvoiceTarget = {
 };
 export type Check = {
   xml: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean; review_sha256: string;
-  correction: InvoiceCorrection | null;
   official_validation: OfficialValidation | null; issued_official_validation: OfficialValidation | null;
   requires_provider_validation: boolean; provider_findings_omitted: number;
 };
@@ -72,11 +70,11 @@ export const einvoicingApi = {
   einvoicingPutChannel: (channel: Channel) => invoke<Channel>("einvoicing_put_channel", { payload: { channel } }),
   einvoicingDeleteChannel: (profile_name: string, name: string) => invoke<void>("einvoicing_delete_channel", { payload: { profile_name, name } }),
   einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
-  einvoicingSend: (profile_name: string, channel: string, record_id: number, resend: boolean, archive: boolean, correction_review_sha256: string) =>
-    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, resend, archive, correction_review_sha256 } }),
+  einvoicingSend: (profile_name: string, channel: string, record_id: number, resend: boolean, archive: boolean) =>
+    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, resend, archive } }),
   checkRevision: (target: InvoiceTarget) => invoke<Check>("einvoicing_check", { payload: target }),
   sendRevision: (target: InvoiceTarget, archive: boolean) =>
-    invoke<Sent>("einvoicing_send", { payload: { ...target, resend: false, archive, correction_review_sha256: "" } }),
+    invoke<Sent>("einvoicing_send", { payload: { ...target, resend: false, archive } }),
   einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
     invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
   syncDelivery: (profileName: string, deliveryId: string) =>
