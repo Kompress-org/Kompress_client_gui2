@@ -25,7 +25,9 @@ export type XmlImportPage = { imports: XmlImport[]; next_before_id: number };
 export type Format = { name: string; root_element: string };
 export { Severity } from "./validation";
 export type Issue = { severity: Severity; path: string; message: string };
+export const RowFreezeState = { Open: 1, Frozen: 2, Sealed: 3 } as const;
 export type Check = {
+  freeze_state: typeof RowFreezeState[keyof typeof RowFreezeState]; awaiting_delivery: boolean;
   xml: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean;
   official_validation: OfficialValidation | null;
   requires_provider_validation: boolean; provider_findings_omitted: number;

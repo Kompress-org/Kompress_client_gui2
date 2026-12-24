@@ -4,7 +4,7 @@ import { availableActions, restricted, type RecordStatus } from "./lifecycle.ts"
 
 const row: RecordStatus = {
   supported: true, dynamic: true, state: "open", manual: false, retired: null, inherited: false,
-  ownerTable: null, ownerId: null, ownerRetired: false, revision: "5",
+  ownerTable: null, ownerId: null, ownerRetired: false, awaitingDelivery: false, revision: "5",
 };
 
 test("a manual unlock is offered only for the record's own lock", () => {
@@ -13,6 +13,7 @@ test("a manual unlock is offered only for the record's own lock", () => {
   assert.equal(availableActions(locked).includes("unlock"), false);
   assert.equal(availableActions({ ...locked, manual: true }).includes("unlock"), true);
   assert.deepEqual(availableActions({ ...locked, manual: true, inherited: true }), []);
+  assert.deepEqual(availableActions({ ...locked, manual: true, awaitingDelivery: true }), []);
   assert.ok(restricted({ ...row, inherited: true }));
 });
 

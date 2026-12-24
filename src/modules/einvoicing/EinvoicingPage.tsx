@@ -19,7 +19,7 @@ import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { DeliveryStatus, Protocol, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
+import { DeliveryStatus, Protocol, RowFreezeState, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
 import { CheckFindings } from "./CheckFindings";
 import { ReceivedInbox } from "./ReceivedInbox";
 import { OfficialReport } from "./local_validation/OfficialReport";
@@ -80,7 +80,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
   }, [profile, blocked, channel]);
   const selected = channels.find(item => item.name === channel);
   const receives = !!selected;
-  const canSend = (result: Check) => selected?.disabled === false && result.can_send && permitsXml(result);
+  const canSend = (result: Check) => selected?.disabled === false && result.freeze_state === RowFreezeState.Frozen && result.can_send && permitsXml(result);
 
   // A preset is a profile blueprint: tables, XML mapping, format and channel.
   async function applyPreset(preset: Preset) {
@@ -99,16 +99,14 @@ function EinvoicingScope({ profile }: { profile: string }) {
     setCheck(null);
     const result = await einvoicingApi.einvoicingCheck(profile, channel, record());
     setCheck(result);
-    return result;
   }
   async function reloadDeliveries() {
     setDeliveries(await einvoicingApi.einvoicingDeliveries(profile, channel));
   }
   async function sendDocument() {
-    const reviewed = check ?? await checkDocument();
-    if (!alive.current || !canSend(reviewed)) return;
+    if (!check || !canSend(check)) return;
     const sent = await einvoicingApi.einvoicingSend(profile, channel, record(), archive);
-    if (sent.check) setCheck(sent.check);
+    setCheck(sent.delivery ? null : sent.check);
     const delivery = sent.delivery;
     if (delivery?.status === DeliveryStatus.Accepted) {
       setMessage(submissionMessage(delivery, sent.archive_id));
@@ -161,12 +159,15 @@ function EinvoicingScope({ profile }: { profile: string }) {
           <Button variant="outline" disabled={busy || !channel} onClick={() => run(async () => { await checkDocument(); })}>{tr("einvoicing-check")}</Button>
           <label className="flex items-center gap-2 text-sm" title={archiveEnabled ? "" : tr("legal-archive-disabled")}>
             <input type="checkbox" disabled={!archiveEnabled} checked={archive && archiveEnabled} onChange={e => setArchive(e.target.checked)} />{tr("einvoicing-archive")}</label>
-          <Button disabled={busy || !channel || selected?.disabled || (!!check && !canSend(check))}
+          <Button disabled={busy || !channel || !check || !canSend(check)}
             onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
         </div>
         {selected?.disabled && <FeedbackAlert>{tr("postman-disable-help")}</FeedbackAlert>}
         {!selected?.disabled && (check ? check.requires_provider_validation : receives) && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
         {check && <div className="grid gap-2 max-sm:grid-cols-1">
+          {check.freeze_state === RowFreezeState.Sealed ? <FeedbackAlert>{tr("row-sealed")}</FeedbackAlert>
+            : check.awaiting_delivery ? <FeedbackAlert>{tr("einvoicing-waiting")}</FeedbackAlert>
+            : canSend(check) && <FeedbackAlert tone="success">{tr("einvoicing-checked-locked")}</FeedbackAlert>}
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
           <CheckFindings check={check} />

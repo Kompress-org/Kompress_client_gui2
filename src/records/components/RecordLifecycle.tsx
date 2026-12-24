@@ -48,6 +48,7 @@ export function statusLabel(row: RecordStatus) {
   if (row.inherited) return tr(row.ownerRetired ? "row-retired-by" : "row-locked-by", {
     owner: row.ownerTable && row.ownerId ? row.ownerTable + " #" + row.ownerId : tr("row-owner"),
   });
+  if (row.awaitingDelivery) return tr("einvoicing-waiting");
   if (row.state === "sealed") return tr("row-sealed");
   if (row.retired) return tr("row-retired");
   if (row.state === "locked") return tr(row.manual ? "row-locked" : "row-workflow-lock");

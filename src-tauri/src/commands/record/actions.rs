@@ -49,7 +49,7 @@ pub async fn record_status(
     let retired = row.retired_at.map(wire::record_instant).transpose()?;
     Ok(json!({
         "supported": row.supported, "dynamic": row.dynamic, "state": state,
-        "manual": row.manually_locked, "retired": retired.map(|at| at.to_string()), "inherited": row.inherited,
+        "awaitingDelivery": row.awaiting_delivery, "manual": row.manually_locked, "retired": retired.map(|at| at.to_string()), "inherited": row.inherited,
         "ownerTable": row.owner_table, "ownerId": row.owner_id.map(|id| id.to_string()),
         "ownerRetired": row.owner_retired,
         "revision": row.row_revision.to_string(),
