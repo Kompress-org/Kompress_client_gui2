@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadAccountingPredecessors, accountingLocation, accountingPeriodEnd, accountingRangeLabel, accountingRecordScope, accountingTables, accountingView, accountContains, isBalanced, journalSources, profilePeriod, postingDateIssue } from "./accountingWorkspace.ts";
+import { loadAccountingPredecessors, accountingLocation, accountingPeriodEnd, accountingRangeLabel, accountingRecordScope, accountingTables, accountingView, accountContains, isBalanced, journalShortfall, journalSources, profilePeriod, postingDateIssue } from "./accountingWorkspace.ts";
 import { PERIOD_CLOSED, PERIOD_OPEN, PERIOD_YEAR, PERIOD_MONTH, PERIOD_PARTIAL, type AccountingPeriod } from "./accounting.ts";
 
 const period = (id: string, profile: string, status: number, previous = "0"): AccountingPeriod => ({ id, profile_name: profile, status, previous_period_id: previous, period_type: PERIOD_YEAR, period_start: "2027-01-01", period_end: "2027-12-31", closed_at: "", closed_by_user_id: "" });
@@ -144,4 +144,12 @@ test("predecessor discovery preserves the current link when another profile is u
   assert.deepEqual(result.unavailable, ["rok_2016"]);
   const empty = await loadAccountingPredecessors("rok_2017", ["rok_2017"], async () => { throw new Error("Must not query the selected profile"); });
   assert.deepEqual(empty, { periods: [], unavailable: [] });
+});
+
+test("journal shortfall names the missing side and preserves the exact currency scale", () => {
+  assert.deepEqual(journalShortfall("0.01"), { side: "debit", amount: "0.01" });
+  assert.deepEqual(journalShortfall("-0.010"), { side: "credit", amount: "0.010" });
+  assert.deepEqual(journalShortfall("9007199254740993.0001"), { side: "debit", amount: "9007199254740993.0001" });
+  assert.deepEqual(journalShortfall("-2"), { side: "credit", amount: "2" });
+  for (const balance of ["0", "-0.00", "0.00", "", "?", "1e10"]) assert.equal(journalShortfall(balance), null);
 });

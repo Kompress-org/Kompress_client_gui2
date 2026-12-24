@@ -1,7 +1,7 @@
 import { peekTableMetadata } from "@/records/lib/recordPrefetch";
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/tables/lib/linkMode";
 import { MoneyConversionFields } from "@/tables/components/MoneyConversionFields";
-import type { ChildReferenceDefinition, ConversionDefinition, LedgerPostingDefinition, TableDeletionPlan } from "@/tables/api";
+import type { ChildReferenceDefinition, ColumnRule, ConversionDefinition, LedgerPostingDefinition, TableDeletionPlan, TablePolicy } from "@/tables/api";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
 import { actionIn } from "@/shared/keybindings/keybindings";
 import { PageLayout } from "@/shared/layout/PageLayout";
@@ -9,7 +9,7 @@ import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layou
 import { formatTemporal } from "@/shared/temporal/temporal";
 import { normalizeDeleteConfirmation } from "@/shared/utils/deleteConfirmation";
 import { CatalogFeature, supportsCatalogFeature, ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
-import { translate as tr, translateError, translateSystemMessage } from "@/i18n";
+import { getLanguage, translate as tr, translateError, translateSystemMessage } from "@/i18n";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { tablesApi } from "@/tables/api";
 import { workspaceApi } from "@/workspace/api";
@@ -221,7 +221,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [newUnique, setNewUnique] = useState(false);
   const [newQuantityLedger, setNewQuantityLedger] = useState(false);
   const [newAllowNegative, setNewAllowNegative] = useState(false);
-  const [restrictedLedgers, setRestrictedLedgers] = useState<string[] | null>(null);
+  const [columnPolicy, setColumnPolicy] = useState<TablePolicy | null>(null);
+  const [liveChoices, setLiveChoices] = useState<string[]>([]);
   const [pendingLedger, setPendingLedger] = useState<string | null>(null);
   const [balanceBlockers, setBalanceBlockers] = useState<{ column: string; records: string[]; more: boolean } | null>(null);
   const [newBooleanLedger, setNewBooleanLedger] = useState<BooleanLedger>(0);
@@ -494,7 +495,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   async function load() {
     const request = ++loadRequest.current;
-    setRestrictedLedgers(null);
+    setColumnPolicy(null);
     setPendingLedger(null);
     setBalanceBlockers(null);
     if (!session?.isCurrent()) return;
@@ -516,12 +517,16 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     try {
       const detailsResource = session.profileDetails(presentationProfile);
       const catalogResource = session.tableCatalog(profile);
-      const cachedStructure = table ? peekTableMetadata(session, useWorkspace.getState().schemaRevision, profile, presentationProfile, table)?.structure : undefined;
-      const [details, types, catalog, structure] = await Promise.all([
+      const cached = table ? peekTableMetadata(session, useWorkspace.getState().schemaRevision, profile, presentationProfile, table) : undefined;
+      const [details, types, catalog, structure, columnInfo] = await Promise.all([
         detailsResource.fetch(),
         session.columnTypes.fetch(),
         catalogResource.fetch(),
-        cachedStructure ?? (table ? tablesApi.getTableStructure(presentationProfile, table).catch(() => null) : null),
+        cached?.structure ?? (table ? tablesApi.getTableStructure(presentationProfile, table).catch(() => null) : null),
+        table && canManageTables ? cached?.columnInfo ?? tablesApi.getTableColumnInfo(profile, table, presentationProfile).catch((e) => {
+          if (isCurrent()) setError(translateError(e));
+          return [];
+        }) : [],
       ]);
       if (!isCurrent()) return;
       setLedgerEditor(null);
@@ -648,12 +653,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           })),
         };
       });
-      if (canManageTables && cols.some((col) => col.quantity_ledger)) {
+      const choices = columnInfo.filter((info) => info.origin === "ledger" || info.origin === "script_strict").map((info) => info.name);
+      if (canManageTables && (choices.length || cols.some((col) => col.quantity_ledger))) {
         try {
           const policy = await tablesApi.tablePolicy(profile, table, { kind: "read" });
           if (!isCurrent()) return;
           if (policy.kind === "policy" && policy.revision === (detail.row_version ?? detail.rowVersion)) {
-            setRestrictedLedgers(policy.restricted);
+            setLiveChoices(choices);
+            setColumnPolicy(policy);
           } else {
             setError(tr("ledger-reload-settings"));
           }
@@ -1089,23 +1096,22 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       : [...current, name]);
   }
 
-  async function saveLedgerRule(column: string, allowed: boolean) {
-    if (busy || switchingTable || !canManageTables || !restrictedLedgers || pendingLedger !== column) return;
+  async function saveColumnRule(kind: ColumnRule, column: string, allowed: boolean) {
+    if (busy || switchingTable || !canManageTables || !columnPolicy) return;
+    if (kind === "negative_balance" && pendingLedger !== column) return;
     const request = loadRequest.current;
     setBusy(true);
     setError("");
     setOk("");
     try {
-      const result = await tablesApi.tablePolicy(profile, table, {
-        kind: "negative_balance", column, allowed, expected: rowVersion,
-      });
+      const result = await tablesApi.tablePolicy(profile, table, { kind, column, allowed, expected: rowVersion });
       if (request !== loadRequest.current) return;
       setPendingLedger(null);
       if (result.kind === "blocked") {
         setBalanceBlockers({ column, records: result.records, more: result.more });
         return;
       }
-      setRestrictedLedgers(result.restricted);
+      setColumnPolicy(result);
       setRowVersion(result.revision);
       setOk(tr("msg-saved"));
       schemaChanged();
@@ -2312,7 +2318,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   </CardContent>
                 </Card>
               )}
-              {canManageTables && !switchingTable && restrictedLedgers && columns.some((col) => col.quantity_ledger) && (
+              {canManageTables && !switchingTable && columnPolicy && columns.some((col) => col.quantity_ledger) && (
                 <Card>
                   <CardHeader className="pb-2">
                     <CardTitle className="text-base">{tr("ledger-balance-rules")}</CardTitle>
@@ -2321,7 +2327,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <CardContent className="space-y-3">
                     {columns.filter((col) => col.quantity_ledger).map((col) => {
                       const editing = pendingLedger === col.name;
-                      const allowed = !restrictedLedgers.includes(col.name);
+                      const allowed = !columnPolicy.restricted.includes(col.name);
                       return <div key={col.column_id} className="flex flex-wrap items-center gap-3">
                         <Label className="flex flex-1 items-center gap-3 text-sm">
                           <span className="w-40 break-words font-semibold">{col.name}</span>
@@ -2337,7 +2343,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                           <Button type="button" size="sm" variant="outline" disabled={busy}
                             onClick={() => setPendingLedger(null)}>{tr("common-cancel")}</Button>
                           <Button type="button" size="sm" disabled={busy}
-                            onClick={() => saveLedgerRule(col.name, !allowed)}><Save />{tr("common-save")}</Button>
+                            onClick={() => saveColumnRule("negative_balance", col.name, !allowed)}><Save />{tr("common-save")}</Button>
                         </>}
                       </div>;
                     })}
@@ -2348,6 +2354,32 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                           disabled={busy} onClick={() => openBalanceBlocker(id)}>{table} #{id}</Button>)}
                       </div>
                       {balanceBlockers.more && <p>{tr("ledger-negative-more")}</p>}
+                    </div>}
+                  </CardContent>
+                </Card>
+              )}
+              {canManageTables && !switchingTable && columnPolicy && liveChoices.length > 0 && (
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-base">{tr("design-live-when-locked")}</CardTitle>
+                    <CardDescription>{tr("design-live-when-locked-help")}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {liveChoices.map((name) => (
+                      <Label key={name} className="flex items-center gap-3 text-sm">
+                        <Checkbox checked={columnPolicy.live_when_locked.includes(name)} disabled={busy || pendingLedger !== null}
+                          onCheckedChange={(checked) => saveColumnRule("live_when_locked", name, checked === true)} />
+                        {name}
+                      </Label>
+                    ))}
+                    {columnPolicy.warnings.length > 0 && <div role="alert" className="space-y-1 text-sm text-warning-text">
+                      {columnPolicy.warnings.map(({ column, locked_inputs, locked_conversion }) => <div key={column}>
+                        {locked_inputs.length > 0 && <p>{tr("design-live-when-locked-inputs", {
+                          column, count: locked_inputs.length,
+                          inputs: new Intl.ListFormat(getLanguage()).format(locked_inputs),
+                        })}</p>}
+                        {locked_conversion && <p>{tr("design-live-when-locked-conversion", { column, converted: locked_conversion })}</p>}
+                      </div>)}
                     </div>}
                   </CardContent>
                 </Card>

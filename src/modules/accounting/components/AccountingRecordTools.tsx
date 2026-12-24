@@ -7,7 +7,7 @@ import { permissionsPermit, permitsTable } from "@/auth/authz";
 import { PERIOD_OPEN, type ProfileApproval } from "@/modules/accounting/lib/accounting";
 import { accountingLocation, isBalanced, journalSources, periodLabel, profilePeriod, type ProfilePeriodState, type AccountingRecordContext, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
 import { openAccountingRecords } from "@/modules/accounting/lib/accountingNavigation";
-import { normalizeJournalResponse, type JournalPreview } from "@/modules/accounting/lib/journalPreview";
+import { journalDifference, journalSideLabel, normalizeJournalResponse, type JournalPreview } from "@/modules/accounting/lib/journalPreview";
 import { useAuth } from "@/auth/store";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
@@ -122,9 +122,19 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           <span className="font-medium">{journal.name} · {t(journal.closed ? "accounting-closed" : "accounting-open")}</span>
           <span>{t("accounting-debit")}: {journal.totalDebit} {journal.currency} · {t("accounting-credit")}: {journal.totalCredit} {journal.currency}</span>
-          {!isBalanced(journal.balance) && <span className="text-destructive-text">{t("accounting-journal-difference", { amount: journal.balance, currency: journal.currency })}</span>}
+          {!isBalanced(journal.balance) && <span className="text-destructive-text">{journalDifference(journal)}</span>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {!isBalanced(journal.balance) && <details className="w-full text-xs">
+            <summary className="cursor-pointer font-medium">{t("accounting-inspect-lines")}</summary>
+            <ul className="divide-y">
+              {journal.lines.map(line => <li key={line.id} className="flex flex-wrap justify-between gap-2 py-1">
+                <span>{line.account} · {journalSideLabel(line.side)}</span>
+                <span className="tabular-nums">{line.originalAmount && line.originalCurrency && line.originalCurrency !== journal.currency
+                  && <>{line.originalAmount} {line.originalCurrency} → </>}{line.amount} {journal.currency}</span>
+              </li>)}
+            </ul>
+          </details>}
           {journalSources(journal.lines).map((source) => <Button key={`${source.table}:${source.id}`} variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={!permitsTable(auth.permissions, profile, source.table, "read")} onClick={() => openSource(source)}>{source.table} · {source.id}</Button>)}
           {permissionsPermit(auth.permissions, `journal:${profile}`, "update") && <Button variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={disabled || (!journal.closed && !isBalanced(journal.balance))} onClick={() => setAction({ kind: journal.closed ? "reopen-journal" : "close-journal" })}>{t(journal.closed ? "accounting-reopen-journal" : "accounting-close-journal")}</Button>}
         </div>

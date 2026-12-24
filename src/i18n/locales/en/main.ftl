@@ -2157,6 +2157,13 @@ ledger-balance-help = When unchecked, an operation must leave this column at zer
 ledger-negative-records = Negative balances are still allowed for { $column }. Open these records and resolve their negative balances before trying again.
 ledger-negative-more = More records have negative balances. Resolve these first and try again to see the next group.
 ledger-reload-settings = The table changed. Reload it to see the latest ledger settings.
+design-live-when-locked = Recalculation on locked records
+design-live-when-locked-help = Select the columns that should keep updating after a record is locked, such as Paid and Due on an issued invoice.
+design-live-when-locked-inputs = { $column } also reads { $inputs }, which { $count ->
+    [one] stays
+   *[other] stay
+} locked.
+design-live-when-locked-conversion = The converted value of { $column }, { $converted }, stays locked.
 msg-column-staged = Column staged.
 msg-invalid-or-reserved-table-name = Invalid or reserved table name.
 msg-choose-or-enter-a-valid-profile-name = Choose or enter a valid profile name.
@@ -3394,11 +3401,6 @@ conversion-evidence-no-access = You do not have permission to read this conversi
 conversion-confirm-profiles = This row version is used by these profiles: { $profiles }. Confirm updating it with the selected rate.
 conversion-confirm-save = Confirm and save
 record-confirm-profiles = This row version is used by these profiles: { $profiles }. Saving changes it for them too.
-record-calculation-changed = Calculated values changed
-record-calculation-review = The values shown changed during save. Review the new values before saving.
-record-calculation-blank = Empty
-record-calculation-save = Save new values
-record-calculation-cancelled = The row was left unsaved.
 record-date-outside-period-title = Date outside the accounting period
 record-date-outside-period = The accounting period is from { $start } through { $end }. { $count ->
     [one] This date is outside it. Save it anyway?
@@ -3802,7 +3804,11 @@ accounting-tab-closing = Close
 accounting-records-menu = Records
 accounting-no-journals-yet = No documents in this period yet.
 accounting-open-document-records = Open document records in Records
-accounting-journal-difference = Credit minus debit: { $amount } { $currency }. Correct the source postings in Records.
+accounting-short-debit = Debit is short by { $amount } { $currency }.
+accounting-short-credit = Credit is short by { $amount } { $currency }.
+accounting-journal-balance-unknown = The balance could not be verified. Reload the document.
+accounting-review-lines = Review the lines and their source records before closing.
+accounting-inspect-lines = Inspect journal lines
 accounting-side = Side
 accounting-amount = Amount
 accounting-source-record = Source record
@@ -5979,9 +5985,13 @@ owner-move-from = Current owner
 owner-move-to = New owner
 owner-move-unchanged = No other displayed values will change.
 owner-move-confirm = Move and save
-owner-move-unavailable = The link change could not be verified. Reload the record and review the links again.
-link-change-title = Review linked records
-link-change-help = Review the new references, copied values, calculations and balances. Manual values stay in place unless you change or clear them.
+link-change-title = Review changes before saving
+link-change-help = Check how saving this record will affect its values and other records.
+save-other-records = Changes to other records
+save-hidden-records = Saving will also change { $count ->
+    [one] one other record you cannot view.
+   *[other] { $count } other records you cannot view.
+}
 
 row-history-title = Compare versions
 row-history-version = Version
@@ -6057,7 +6067,7 @@ row-history-action-move = Move this item from #{ $from } back to #{ $to } and re
 row-history-action-delete = Delete this item after review
 row-history-confirm-delete = Restore and delete selected items
 row-history-item-ledger = This would change a ledger movement. Correct the transaction separately.
-owner-move-overlap = These moves affect the same balance. Each preview shows one move on its own. Use Move ledger records to review and save them together.
+owner-move-overlap = These changes affect the same record. Review and save them one at a time.
 owner-move-underlying = Saved copies behind manual values
 ledger-preview-title = Balance changes and recalculations
 ledger-preview-blocked = A balance would fall below zero. Resolve the shortage before saving.

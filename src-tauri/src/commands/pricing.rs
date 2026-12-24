@@ -228,7 +228,7 @@ pub async fn preview_pricing(
     conversions: Vec<ConversionInput>,
 ) -> Result<serde_json::Value, String> {
     let mut client = client(&state)?;
-    let (data, _) = super::record::prepare_record_values(&state, &mut client, &profile_name, &table_name, data).await?;
+    let data = super::record::prepare_record_values(&state, &mut client, &profile_name, &table_name, data).await?;
     let conversions = conversions
         .into_iter()
         .map(|input| {

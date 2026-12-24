@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
-import { applyCopiedValue, applyScriptPreview, effectiveLinkValues, hasManualValue, initializeValueOverrides, keepCleanAfterPreview, markManualValue, resetValueOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, pendingValueModes, valueOverridesFromResponse, scriptPreviewInput, overrideWriteData } from "./computedScripts.ts";
+import { applyCopiedValue, applyScriptPreview, hasManualValue, initializeValueOverrides, keepCleanAfterPreview, markManualValue, resetValueOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, pendingValueModes, valueOverridesFromResponse, scriptPreviewInput, overrideWriteData, recordSaveInputs } from "./computedScripts.ts";
 
 import { loadSource } from "../../shared/test/loadSource.ts";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
@@ -198,7 +198,7 @@ function overridableForm(amount = "1") {
   return current;
 }
 
-test("a changed dependency requests a calculated link for review and leaves a manual one untouched", () => {
+test("a changed dependency recalculates a link and leaves a manual one untouched", () => {
   const current = overridableForm();
   current.fields[1].isLink = true;
   current.values[1] = "15";
@@ -206,8 +206,8 @@ test("a changed dependency requests a calculated link for review and leaves a ma
   clearDependentScriptFields(current, 2, overridableScripts);
   const input = scriptPreviewInput(current, overridableScripts, "editor")!;
   const updated = applyScriptPreview(current, overridableScripts, "editor", input, { total: "16" });
-  assert.deepEqual(effectiveLinkValues(updated), { total: "16" });
-  assert.deepEqual(overrideWriteData({}, updated), { total: { mode: "automatic" } });
+  assert.equal(updated.values[1], "16");
+  assert.deepEqual(overrideWriteData({}, updated), {});
   initializeValueOverrides(updated, overridableScripts, { value_overrides: [
     { column: "total", source: 1, expected_value: "16", actual_value: "16", overridden_at: "" },
   ] });
@@ -412,6 +412,66 @@ function copiedForm(): FormStateShape {
   state.values[1] = "2";
   return state;
 }
+
+test("save sends edits and explicit overrides without strict previews or unchanged fields", () => {
+  const state = form();
+  state.fields[0].overridableScript = true;
+  state.values = ["7", "14", "7", ""];
+  state.baselineValues = ["7", "10", "7", "2026-10-15T09:30:00+02:00"];
+  markManualValue(state, 0);
+  const payload = () => overrideWriteData(recordSaveInputs(state, state.baselineValues, () => false), state);
+  assert.deepEqual(payload(), { amount: { mode: "manual", value: "7" }, instant: "" });
+  state.id = "";
+  assert.deepEqual(payload(), { amount: { mode: "manual", value: "7" }, customer: "7" });
+});
+
+test("save sends an amount and its row currency together", () => {
+  const state = form();
+  state.fields[0].currencyColumn = "unit";
+  state.fields[3].dataKey = "unit";
+  state.values = ["5.25", "10.50", "7", "EUR"];
+  state.baselineValues = ["5.00", "10.00", "7", "EUR"];
+  const payload = () => overrideWriteData(recordSaveInputs(state, state.baselineValues, () => false), state);
+  assert.deepEqual(payload(), { amount: "5.25", unit: "EUR" });
+  state.values = ["5.00", "10.00", "7", "CZK"];
+  assert.deepEqual(payload(), { amount: "5.00", unit: "CZK" });
+  state.values = ["5.00", "10.00", "8", "EUR"];
+  assert.deepEqual(payload(), { customer: "8" });
+});
+
+for (const kind of ["sourceCurrency", "sourcedCurrency"] as const) {
+  test(`changing ${kind} sends the existing amounts even when their digits stay the same`, () => {
+    const state = form();
+    state.fields[0].currencyColumn = "unit";
+    state.fields[1].currencyColumn = "unit";
+    state.fields[3] = { ...state.fields[3], dataKey: "unit", isComputed: true, [kind]: true };
+    state.baselineValues = ["5.00", "10.00", "7", "EUR"];
+    state.values = ["5.00", "10.00", "8", "CZK"];
+    const payload = () => recordSaveInputs(state, state.baselineValues, (index) => index === 3);
+    assert.deepEqual(payload(), { customer: "8", amount: "5.00", unit: "CZK" });
+    state.values[3] = "EUR";
+    assert.deepEqual(payload(), { customer: "8" });
+    state.baselineValues[3] = "";
+    assert.deepEqual(payload(), { customer: "8", amount: "5.00", unit: "EUR" });
+  });
+
+  test(`filling ${kind} on a new record leaves an untouched amount for the server to fill`, () => {
+    const state = form();
+    state.id = "";
+    state.fields[0].currencyColumn = "unit";
+    state.fields[3] = { ...state.fields[3], dataKey: "unit", isComputed: true, [kind]: true };
+    state.values = ["", "", "8", "CZK"];
+    assert.deepEqual(recordSaveInputs(state, [], () => false), { customer: "8" });
+  });
+}
+
+test("a duplicate also sends the fields the user cleared", () => {
+  const state = form();
+  state.id = "";
+  state.duplicateSource = { id: "42", revision: "1" };
+  state.values = ["", "", "7", ""];
+  assert.deepEqual(recordSaveInputs(state, state.baselineValues, () => false), { amount: "", customer: "7", instant: "" });
+});
 
 test("automatic values are requested on create and omitted on edit for either source", () => {
   const state = copiedForm();

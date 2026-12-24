@@ -51,8 +51,7 @@ pub async fn record_status(
         "supported": row.supported, "dynamic": row.dynamic, "state": state,
         "manual": row.manually_locked, "retired": retired.map(|at| at.to_string()), "inherited": row.inherited,
         "ownerTable": row.owner_table, "ownerId": row.owner_id.map(|id| id.to_string()),
-        "ownerRetired": row.owner_retired, "ownerColumn": row.owner_link_column,
-        "reviewLinkColumns": row.review_link_columns,
+        "ownerRetired": row.owner_retired,
         "revision": row.row_revision.to_string(),
     }))
 }

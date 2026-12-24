@@ -38,8 +38,8 @@ export function buildRecordFieldDefinitions(
     });
   }
 
-  const computedTargets = new Set(scripts.filter((script) => script.clientEvaluable && isStrictScript(script)).map((script) => script.targetColumn));
-  const overridableTargets = new Set(scripts.filter((script) => script.clientEvaluable && isOverridableScript(script)).map((script) => script.targetColumn));
+  const computedTargets = new Set(scripts.filter(isStrictScript).map((script) => script.targetColumn));
+  const overridableTargets = new Set(scripts.filter(isOverridableScript).map((script) => script.targetColumn));
   const definitions: FieldDefinition[] = [];
 
   for (const column of columns) {
@@ -122,6 +122,7 @@ export function buildRecordFieldDefinitions(
     const dateColumn = declaration?.conversion?.date_column;
     const amountColumn = columns.find((column: any) => column.name === definition.dataKey);
     const currencyColumn = amountColumn?.currency_column;
+    if (currencyColumn) definition.currencyColumn = currencyColumn;
     const currencySource = amountColumn?.currency_source_link || columns.find((column: any) => column.name === currencyColumn)?.currency_source_link;
     definition.conversionInputs = [dateColumn, currencyColumn, currencySource, ...(definition.generatedFrom === "accounting"
       ? definitions.filter((field) => field.generatedFrom === "accounting").map((field) => field.dataKey) : [])].filter((key): key is string => !!key);

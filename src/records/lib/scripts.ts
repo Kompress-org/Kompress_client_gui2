@@ -1,5 +1,4 @@
 // Port of `client/src/pages/forms/scripts.rs` data shapes + dependency helpers.
-// The Tauri save path evaluates Steel through the shared Rust runtime.
 // The browser uses metadata to mark computed fields and clear dependents on edit.
 
 import { hasManualValue } from "./computedScripts.ts";
@@ -138,12 +137,7 @@ export function clearDependentScriptFields(state: Pick<FormStateShape, "fields" 
       state.values[targetIndex] = "";
       if (override?.intent === "omitted") {
         state.valueOverrides = { ...state.valueOverrides };
-        // A recalculated owner or reference must participate in move review.
-        if (state.fields[targetIndex].isLink) {
-          state.valueOverrides[script.targetColumn] = { ...override, intent: "automatic" };
-        } else {
-          delete state.valueOverrides[script.targetColumn];
-        }
+        delete state.valueOverrides[script.targetColumn];
       }
       queue.push(script.targetColumn);
     }

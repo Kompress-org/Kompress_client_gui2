@@ -27,7 +27,7 @@ export type ValueChange = {
   mode_after?: RecordValueMode | null;
 };
 
-export type LedgerTargetChange = {
+export type RecordChange = {
   table_name: string; id: string; changes: ValueChange[]; blocked_columns: string[];
 };
 

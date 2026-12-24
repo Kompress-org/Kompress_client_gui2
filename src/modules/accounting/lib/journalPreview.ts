@@ -1,5 +1,6 @@
 import type { RowRevision } from "@/records/lib/rowRevision";
 import { translate as tr } from "@/i18n";
+import { journalShortfall } from "./accountingWorkspace.ts";
 export type RecordLedgerIdentity = {
   profile: string;
   table: string;
@@ -56,6 +57,13 @@ function journalSide(input: unknown): JournalSide {
 
 export function journalSideLabel(side: JournalSide): string {
   return side === "debit" ? tr("gui-debit") : side === "credit" ? tr("gui-credit") : tr("ui-unknown");
+}
+
+export function journalDifference(journal: JournalPreview) {
+  const missing = journalShortfall(journal.balance);
+  if (!missing || !journal.currency) return tr("accounting-journal-balance-unknown");
+  return tr(missing.side === "debit" ? "accounting-short-debit" : "accounting-short-credit",
+    { amount: missing.amount, currency: journal.currency });
 }
 
 export function journalIdFromRecordResponse(response: any): string | null {

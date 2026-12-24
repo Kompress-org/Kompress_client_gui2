@@ -1,5 +1,5 @@
 import { readRowRevision, requireRowRevision, type RowRevision } from "@/records/lib/rowRevision";
-import { reviewOwnerMoves } from "@/records/components/OwnerMoveReview";
+import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
 import { LinkMode } from "@/tables/lib/linkMode";
@@ -7,7 +7,7 @@ import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/compone
 import { restricted } from "@/records/lib/lifecycle";
 import { RowTimeline } from "@/records/history/RowTimeline";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
-import { acceptsOverride, acceptsScriptOverride, effectiveLinkValues, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData } from "@/records/lib/computedScripts";
+import { acceptsOverride, acceptsScriptOverride, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData, recordSaveInputs } from "@/records/lib/computedScripts";
 import { ModeChanges } from "@/records/components/LedgerChanges";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/shared/keybindings/keybindings";
@@ -74,8 +74,6 @@ import { isMultilineField } from "@/records/lib/mobileInput";
 import { activeRecordFilterFromCarry, normalizeRecordFilterQuery } from "@/records/lib/recordFilter";
 import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
 import { recordTabCanClose } from "@/records/lib/recordTabStatus";
-import { requestConfirm } from "@/shared/utils/confirmService";
-import { saveWithScriptReview } from "@/records/components/confirmScriptChanges";
 import { confirmDatesOutsidePeriod } from "@/records/components/confirmDatesOutsidePeriod";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
@@ -519,7 +517,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const openCopies = copiedKey ? () => setCopiedRecord(copiedKey) : undefined;
   const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
     form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]),
-    !!form && isActive && viewMode !== "grid" && !busy && !viewingSavedVersion,
+    !!form && (!form.id || form.hasUnsavedChanges) && isActive && viewMode !== "grid" && !busy && !viewingSavedVersion,
     fieldEditing === null ? 0 : SCRIPT_RECOMPUTE_DELAY, setForm,
   );
 
@@ -1284,7 +1282,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
 
   const fieldViews: FieldView[] = useMemo(() => {
     if (!form) return [];
-    const computedSet = new Set(tableScripts.filter((s) => s.clientEvaluable && isStrictScript(s)).map((s) => s.targetColumn));
+    const computedSet = new Set(tableScripts.filter(isStrictScript).map((s) => s.targetColumn));
     return form.fields.map((def, idx) => {
       const value = def.fixedCurrency ?? form.values[idx] ?? "";
       // Overrides, baselines and locks can change even when this field's text stays the same.
@@ -2083,17 +2081,8 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     setError("");
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
-      const reviewed = await reviewOwnerMoves(profile, table, form.fields, [{
-        id: form.id, revision: form.rowRevision, baseline: { [linkColumn]: id },
-        data: manualLink ? { [linkColumn]: { mode: "manual", value: { id, version } } } : acceptLinkVersionData(linkColumn, id, version),
-      }]);
-      if (!reviewed) return;
-      const write = reviewed.get(form.id);
-      if (!write?.guard) throw new Error(tr("owner-move-unavailable"));
-      const result = await saveWithScriptReview(form, tableScripts, (reviewedValues) =>
-        recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, null, null, write.guard, reviewedValues));
-      if (result === null) return;
-      setForm((current) => current?.id === form.id ? { ...current, values: result.values } : current);
+      const data = manualLink ? { [linkColumn]: { mode: "manual", value: { id, version } } } : acceptLinkVersionData(linkColumn, id, version);
+      if (!await saveRecordWithReview(profile, table, form.fields, form.id, data, form.rowRevision)) return;
       announceRecordWrite();
       await loadRecord(form.id, false, { afterWrite: true });
     } catch (error) {
@@ -2143,8 +2132,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     const validationError = validateFormBeforeSave(
       form.fields.map((f) => ({ dataKey: f.dataKey, dataType: f.dataType })),
       saveValues,
-      fieldValidationsRef.current.map((validation, index) => (form.fields[index]?.linkedValue && !form.fields[index]?.linkedValue?.overridable)
-        || tableScriptsRef.current.some((script) => script.clientEvaluable && isStrictScript(script) && script.targetColumn === form.fields[index]?.dataKey) ? null : validation),
+      fieldValidationsRef.current.map((validation, index) => isDerivedFieldValue(form, index) ? null : validation),
     );
     if (validationError) {
       // Focus the failing field like the TUI does
@@ -2165,11 +2153,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       return;
     }
     for (let i = 0; i < form.fields.length; i++) {
-      if (form.referenceDisplayFields.has(i) || form.childReferenceFields.has(i)) continue;
-      if (form.serverOwnedFields.has(i) || form.quantityLedgerFields.has(i)) continue;
-      // Skip computed Steel targets — server recomputes them (mirrors FormState::canonical_row_data filter)
-      const dk = form.fields[i].dataKey;
-      if (tableScriptsRef.current.some((s) => s.clientEvaluable && isStrictScript(s) && s.targetColumn === dk)) continue;
+      if (isDerivedFieldValue(form, i)) continue;
       const kind = semanticKindFor(form.fields[i].dataType);
       if (kind === "decimal") {
         const raw = saveValues[i] ?? "";
@@ -2252,35 +2236,21 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     }
     setError("");
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
-    let confirmProfiles: string[] | null = null;
     try {
-      const data: Record<string, unknown> = {};
-      form.fields.forEach((f, idx) => {
-        if (f.childReference || acceptsOverride(f)) return;
-        if (form.quantityLedgerFields.has(idx) || (f.isComputed || form.serverOwnedFields.has(idx)) && !f.sourcedCurrency && !f.sourceCurrency) return;
-        // Tauri calculates unpinned targets against the submitted row.
-        if (tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === f.dataKey)) return;
-        if (!f.sourceCurrency && conversionInputLocked(form.fields, f, (key) => saveValues[form.fields.findIndex((field) => field.dataKey === key)] ?? "")
-          && saveValues[idx] === form.baselineValues[idx]) return;
-        data[f.dataKey] = saveValues[idx] ?? "";
-      });
+      const data = recordSaveInputs(form, form.baselineValues, (idx) =>
+        form.quantityLedgerFields.has(idx) || form.serverOwnedFields.has(idx) || form.referenceDisplayFields.has(idx));
       Object.assign(data, pendingPricingLinks);
       let savedRecordId = form.id;
       const pricingChoices = pricing.choicesForSave();
       if (form.id) {
-        const reviewed = await reviewOwnerMoves(profile, table, form.fields, [{
-          id: form.id, revision: form.rowRevision, data: overrideWriteData(data, form), effectiveLinks: effectiveLinkValues(form),
-          baseline: Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])),
-        }], expectedAffectedProfiles, pricingChoices);
-        if (!reviewed) return;
-        const write = reviewed.get(form.id)!;
-        const result = await saveWithScriptReview(form, tableScripts, (reviewedValues) =>
-          recordsApi.updateRecord(profile, table, form.id, write.data, form.rowRevision, expectedAffectedProfiles, pricingChoices, write.guard, reviewedValues));
-        if (result === null) return;
+        const result = await saveRecordWithReview(
+          profile, table, form.fields, form.id, overrideWriteData(data, form), form.rowRevision, expectedAffectedProfiles, pricingChoices,
+        );
+        if (!result) return;
         setForm((current) => {
           if (current?.id !== form.id) return current;
-          const next = { ...current, values: result.values };
-          initializeValueOverrides(next, tableScriptsRef.current, result.response);
+          const next = { ...current };
+          initializeValueOverrides(next, tableScriptsRef.current, result);
           return next;
         });
       } else {
@@ -2288,7 +2258,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         const keyed: FormStateShape = { ...form, createOperation };
         setForm(keyed);
         let res: any;
-        let committedValues = saveValues;
         if (form.duplicateSource) {
           if (pricingChoices !== null || Object.keys(pendingPricingLinks).some(name =>
             !isCompanyTable(form.fields.find(field => field.dataKey === name)?.linkTargetTable))) {
@@ -2305,11 +2274,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           if (!normalizeRecordId(res.inserted_id)) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
         } else {
           const writes = overrideWriteData(data, form);
-          const result = await saveWithScriptReview(form, tableScripts, (reviewedValues) =>
-            recordsApi.createRecord(profile, table, writes, pricingChoices, createOperation, reviewedValues));
-          if (result === null) return;
-          res = result.response;
-          committedValues = result.values;
+          res = await recordsApi.createRecord(profile, table, writes, pricingChoices, createOperation);
         }
         const insertedId = res.inserted_id ?? res.insertedId ?? res.id ?? 0;
         if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {
@@ -2325,7 +2290,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           next.stickyValues = { ...form.stickyValues };
           next.lastRowValues = { ...form.lastRowValues };
           next.linkDisplayMap = { ...form.linkDisplayMap };
-          next.values = [...committedValues];
+          next.values = [...saveValues];
           next.baselineValues = [...form.baselineValues];
           syncBaseline(next);
           setForm(next);
@@ -2349,18 +2314,9 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       }
       const msg = e instanceof Error && e.message.startsWith("pricing-") ? tr(e.message) : translateError(e);
       showSaveError(msg);
-      if (details?.kind === "versioned-update-confirmation" && expectedAffectedProfiles === null) confirmProfiles = details.affected_profiles ?? [];
     } finally {
       ws.updateRecordBuffer(buffer.key, { saving: false });
     }
-    // Other profiles use this row: like the TUI, ask before saving it for them too.
-    if (confirmProfiles && await requestConfirm({
-      title: tr("common-save"),
-      description: tr("record-confirm-profiles", { profiles: confirmProfiles.join(", ") }),
-      confirmLabel: tr("conversion-confirm-save"),
-      cancelLabel: tr("common-cancel"),
-      tone: "warning",
-    })) return await saveForm(form, confirmProfiles);
   }
 
   async function loadFilteredRecord(filter: ActiveRecordFilter, offset: number, entering = false, { silent = false }: { silent?: boolean } = {}) {

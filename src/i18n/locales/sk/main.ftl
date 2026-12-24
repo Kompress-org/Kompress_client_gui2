@@ -2171,6 +2171,13 @@ ledger-balance-help = Ak políčko nie je začiarknuté, zostatok v stĺpci mus�
 ledger-negative-records = Pre stĺpec { $column } sú záporné zostatky stále povolené. Otvorte tieto záznamy, vyrovnajte záporné zostatky a skúste to znova.
 ledger-negative-more = Záporné zostatky majú aj ďalšie záznamy. Najprv vyrovnajte tieto a skúste to znova, aby sa zobrazila ďalšia skupina.
 ledger-reload-settings = Tabuľka sa zmenila. Načítajte ju znova a zobrazia sa aktuálne nastavenia evidencie.
+design-live-when-locked = Prepočítavanie v uzamknutých záznamoch
+design-live-when-locked-help = Vyberte stĺpce, ktoré sa majú prepočítavať aj po uzamknutí záznamu, napríklad Uhradené a Na úhradu na vystavenej faktúre.
+design-live-when-locked-inputs = Stĺpec { $column } používa aj { $count ->
+    [one] hodnotu, ktorá zostáva uzamknutá
+   *[other] hodnoty, ktoré zostávajú uzamknuté
+}: { $inputs }.
+design-live-when-locked-conversion = Prepočítaná hodnota { $converted } k stĺpcu { $column } zostáva uzamknutá.
 msg-column-staged = Stĺpec bol pripravený.
 msg-invalid-or-reserved-table-name = Neplatný alebo vyhradený názov tabuľky.
 msg-choose-or-enter-a-valid-profile-name = Vyberte alebo zadajte platný názov profilu.
@@ -3411,11 +3418,6 @@ conversion-evidence-no-access = Nemáte oprávnenie čítať túto tabuľku podk
 conversion-confirm-profiles = Túto verziu riadka používajú profily: { $profiles }. Potvrďte jej aktualizáciu s vybraným kurzom.
 conversion-confirm-save = Potvrdiť a uložiť
 record-confirm-profiles = Túto verziu riadka používajú profily: { $profiles }. Uložením sa zmení aj pre ne.
-record-calculation-changed = Vypočítané hodnoty sa zmenili
-record-calculation-review = Zobrazené hodnoty sa pri ukladaní zmenili. Pred uložením skontrolujte nové hodnoty.
-record-calculation-blank = Prázdne
-record-calculation-save = Uložiť nové hodnoty
-record-calculation-cancelled = Riadok zostal neuložený.
 record-date-outside-period-title = Dátum mimo účtovného obdobia
 record-date-outside-period = Účtovné obdobie je od { $start } do { $end }. { $count ->
     [one] Tento dátum je mimo neho. Chcete ho napriek tomu uložiť?
@@ -3819,7 +3821,11 @@ accounting-tab-closing = Uzávierka
 accounting-records-menu = Záznamy
 accounting-no-journals-yet = V tomto období zatiaľ nie sú žiadne doklady.
 accounting-open-document-records = Otvoriť záznamy dokladu v Záznamoch
-accounting-journal-difference = Rozdiel D mínus MD: { $amount } { $currency }. Opravte zdrojové zápisy v Záznamoch.
+accounting-short-debit = Na strane Má dať chýba { $amount } { $currency }.
+accounting-short-credit = Na strane Dal chýba { $amount } { $currency }.
+accounting-journal-balance-unknown = Zostatok sa nepodarilo overiť. Znova načítajte doklad.
+accounting-review-lines = Pred uzavretím skontrolujte riadky a ich zdrojové záznamy.
+accounting-inspect-lines = Skontrolovať riadky dokladu
 accounting-side = Strana
 accounting-amount = Suma
 accounting-source-record = Zdrojový záznam
@@ -6002,9 +6008,14 @@ owner-move-from = Súčasný vlastník
 owner-move-to = Nový vlastník
 owner-move-unchanged = Ostatné zobrazené hodnoty sa nezmenia.
 owner-move-confirm = Presunúť a uložiť
-owner-move-unavailable = Zmenu odkazu sa nepodarilo overiť. Obnovte záznam a znova skontrolujte odkazy.
-link-change-title = Skontrolovať prepojené záznamy
-link-change-help = Skontrolujte nové odkazy, skopírované hodnoty, výpočty a zostatky. Ručne zadané hodnoty zostanú zachované, kým ich nezmeníte alebo nevymažete.
+link-change-title = Skontrolovať zmeny pred uložením
+link-change-help = Skontrolujte, ako uloženie tohto záznamu ovplyvní jeho hodnoty a ostatné záznamy.
+save-other-records = Zmeny v ostatných záznamoch
+save-hidden-records = Uloženie ovplyvní aj { $count ->
+    [one] jeden ďalší záznam, ku ktorému nemáte prístup.
+    [few] { $count } ďalšie záznamy, ku ktorým nemáte prístup.
+   *[other] { $count } ďalších záznamov, ku ktorým nemáte prístup.
+}
 
 row-history-title = Porovnať verzie
 row-history-version = Verzia
@@ -6080,7 +6091,7 @@ row-history-action-move = Presunúť položku zo záznamu č. { $from } späť d
 row-history-action-delete = Po kontrole odstrániť túto položku
 row-history-confirm-delete = Obnoviť a odstrániť vybrané položky
 row-history-item-ledger = Zmenil by sa pohyb v evidencii. Opravte transakciu samostatne.
-owner-move-overlap = Tieto presuny ovplyvňujú rovnaký zostatok. Každý náhľad zobrazuje jeden samostatný presun. Na spoločnú kontrolu a uloženie použite presun záznamov evidencie.
+owner-move-overlap = Tieto zmeny ovplyvňujú rovnaký záznam. Skontrolujte a uložte každú zmenu samostatne.
 owner-move-underlying = Uložené kópie pod ručnými hodnotami
 ledger-preview-title = Zmeny zostatkov a prepočty
 ledger-preview-blocked = Zostatok by klesol pod nulu. Pred uložením vyriešte nedostatok.

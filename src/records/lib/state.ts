@@ -36,7 +36,8 @@ export type FieldDefinition = {
   linkMode?: LinkMode;
   isAccountNumber?: boolean;
   isComputed: boolean;
-  /** Target of a client-evaluable overridable script (editable, but auto-calculated until overridden). */
+  currencyColumn?: string;
+  /** Target of an overridable script. */
   overridableScript?: boolean;
   linkTargetTable?: string;
   linkDisplayColumns?: string[];

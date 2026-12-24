@@ -87,6 +87,14 @@ export function isBalanced(value: string): boolean {
   return /^-?0(?:\.0+)?$/.test(value.trim());
 }
 
+/** The server reports credit minus debit. Keep its exact decimal scale. */
+export function journalShortfall(balance: string) {
+  if (!/^-?\d+(?:\.\d+)?$/.test(balance) || isBalanced(balance)) return null;
+  return balance.startsWith("-")
+    ? { side: "credit" as const, amount: balance.slice(1) }
+    : { side: "debit" as const, amount: balance };
+}
+
 export function periodLabel(period: AccountingPeriod): string {
   return `${period.profile_name} · ${formatTemporal(period.period_start)} – ${formatTemporal(period.period_end)}`;
 }

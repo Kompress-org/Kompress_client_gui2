@@ -1,7 +1,6 @@
 import { normalizeRecordId, normalizeRecordVersion } from "./openExactRecord.ts";
 import type { SourceRecordTarget } from "../history/sourceRecord.ts";
-import type { RecordCell, RecordFieldKind } from "./recordCell.ts";
-import type { LedgerTargetChange, ValueChange } from "../components/LedgerChanges";
+import type { RecordCell, RecordChange, RecordFieldKind, ValueChange } from "./recordCell.ts";
 
 export type CopiedField = {
   column: string;
@@ -27,7 +26,7 @@ export type CopiedPreview = {
   fields: CopiedField[];
   preview_token: string;
   changes: ValueChange[];
-  ledgers: LedgerTargetChange[];
+  ledgers: RecordChange[];
 };
 
 export type CopiedChoice = "keep" | CopiedSelection["action"];

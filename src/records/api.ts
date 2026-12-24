@@ -4,7 +4,7 @@ import type { PricingChoice } from "@/modules/pricing/lib/pricing";
 import type { CompanyDirectory, CompanySearch, CompanySelection, CompanySuggestion } from "@/records/lib/companies";
 import type { CompanyApproval, CompanyResult, CompanyTarget, CompanyUpdatePage } from "@/records/lib/companyUpdates";
 import type { DuplicateOptions, DuplicatePreview, DuplicateRequestSource } from "@/records/lib/recordDuplicate";
-import type { OwnerMoveGuard, OwnerMovePreview, OwnerMoveRequest } from "./lib/ownerMoves";
+import type { OwnerMovePreview } from "./lib/ownerMoves";
 import type { ValueChange } from "./lib/recordCell";
 import type { SaveOperation } from "@/records/lib/saveOperation";
 
@@ -82,12 +82,12 @@ export const recordsApi = {
   confirmDuplicate: (profileName: string, tableName: string, source: DuplicateRequestSource, data: Record<string, unknown>, options: DuplicateOptions, approval: {
     preview_token: string; operation: SaveOperation;
   }) => invoke<{ inserted_id: string }>("record_duplicate", { profileName, tableName, source, data, options, approval }),
-  createRecord: (profileName: string, tableName: string, data: Record<string, any>, pricingChoices: PricingChoice[] | null = null, operation: SaveOperation | null = null, reviewedScriptValues?: Record<string, string>) =>
-    invoke<any>("create_record", { profileName, tableName, data, pricingChoices, operation, reviewedScriptValues }),
-  previewOwnerMove: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, expectedAffectedProfiles: string[] | null, pricingChoices: PricingChoice[] | null, ownerMove: OwnerMoveRequest) =>
-    invoke<OwnerMovePreview>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), expectedAffectedProfiles, pricingChoices, ownerMove }),
-  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null, ownerMove: OwnerMoveGuard | null = null, reviewedScriptValues?: Record<string, string>) =>
-    invoke<RecordUpdate>("update_record", { reviewedScriptValues, profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), expectedAffectedProfiles, pricingChoices, ownerMove }),
+  createRecord: (profileName: string, tableName: string, data: Record<string, any>, pricingChoices: PricingChoice[] | null = null, operation: SaveOperation | null = null) =>
+    invoke<any>("create_record", { profileName, tableName, data, pricingChoices, operation }),
+  previewOwnerMove: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, expectedAffectedProfiles: string[] | null, pricingChoices: PricingChoice[] | null) =>
+    invoke<OwnerMovePreview>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), expectedAffectedProfiles, pricingChoices, reviewToken: "" }),
+  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null, reviewToken: string | null = null) =>
+    invoke<RecordUpdate>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), expectedAffectedProfiles, pricingChoices, reviewToken }),
   getRecordUpdateImpact: (profileName: string, tableName: string, id: RecordId) =>
     invoke<string[]>("get_record_update_impact", { profileName, tableName, id: wireRecordId(id) }),
   deleteRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: RowRevision) =>
