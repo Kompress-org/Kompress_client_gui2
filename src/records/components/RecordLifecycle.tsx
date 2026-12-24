@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { LedgerCorrectionDialog } from "./LedgerCorrectionDialog";
 import { unlockWithReview } from "./OwnerMoveReview";
-import { availableActions, restricted, type RecordAction, type RecordStatus } from "@/records/lib/lifecycle";
+import { availableActions, deliveryLabels, RecordDelivery, restricted, type RecordAction, type RecordStatus } from "@/records/lib/lifecycle";
 
 type Retired = { id: string; revision: string; at: string; label: string[]; sealed: boolean; ownerRetired: boolean };
 type Choice = { id: string; revision: string; action: RecordAction };
@@ -22,14 +22,33 @@ export function useRecordStatus(profile: string, table: string, id: string, revi
   useEffect(() => {
     if (!profile || !table || !id) return;
     let active = true;
-    invoke<RecordStatus>("record_status", { profile, table, id })
-      .then(row => {
+    let timer: number | undefined;
+    // Settlement can advance the row revision. Refresh only the lock and
+    // delivery metadata, leaving the form and its edit revision untouched.
+    async function read(polling: boolean) {
+      if (polling && document.hidden) {
+        timer = window.setTimeout(() => void read(true), 5000);
+        return;
+      }
+      try {
+        const row = await invoke<RecordStatus>("record_status", { profile, table, id });
         if (!active) return;
         const stale = row.supported && revision !== "0" && row.revision !== revision;
-        setResult(stale ? { key, error: tr("row-status-stale") } : { key, row });
-      })
-      .catch(error => { if (active) setResult({ key, error: translateError(error) }); });
-    return () => { active = false; };
+        const settling = row.state === "locked" && (row.deliveryState === RecordDelivery.Accepted
+          || row.deliveryState === RecordDelivery.Delivered || row.deliveryState === RecordDelivery.Undelivered
+          || row.deliveryState === RecordDelivery.ReceiverRefused);
+        const waiting = row.deliveryState === RecordDelivery.Waiting || settling;
+        const showLock = restricted(row) && (polling || waiting);
+        setResult(stale && !showLock ? { key, error: tr("row-status-stale") } : { key, row });
+        if (!waiting) return;
+      } catch (error) {
+        if (!active) return;
+        if (!polling) { setResult({ key, error: translateError(error) }); return; }
+      }
+      timer = window.setTimeout(() => void read(true), 5000);
+    }
+    void read(false);
+    return () => { active = false; window.clearTimeout(timer); };
   }, [profile, table, id, revision, key]);
   return result?.key === key ? result : undefined;
 }
@@ -47,7 +66,7 @@ export function statusLabel(row: RecordStatus) {
   if (row.inherited) return tr(row.ownerRetired ? "row-retired-by" : "row-locked-by", {
     owner: row.ownerTable && row.ownerId ? row.ownerTable + " #" + row.ownerId : tr("row-owner"),
   });
-  if (row.awaitingDelivery) return tr("einvoicing-waiting");
+  if (row.deliveryState !== RecordDelivery.None && !row.retired) return tr(deliveryLabels[row.deliveryState]);
   if (row.state === "sealed") return tr("row-sealed");
   if (row.retired) return tr("row-retired");
   if (row.state === "locked") return tr(row.manual ? "row-locked" : "row-workflow-lock");
@@ -124,11 +143,19 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
       <DropdownMenuTrigger asChild>
         <Button type="button" className="h-7 max-w-64" variant={restricted(status) ? "secondary" : "ghost"} size="sm" disabled={disabled}>
           {restricted(status) && <LockKeyhole className="size-3.5" />}
-          <span className="truncate">{status ? statusLabel(status) : tr("row-options")}</span><ChevronDown />
+          <span className={status?.deliveryState === RecordDelivery.Tested || status?.deliveryState === RecordDelivery.ReceiverRefused
+            || status?.deliveryState === RecordDelivery.Undelivered ? "truncate text-warning-text" : "truncate"}>{status ? statusLabel(status) : tr("row-options")}</span><ChevronDown />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {statusError && <p className="max-w-64 p-2 text-sm text-destructive">{statusError}</p>}
+        {status && status.deliveryState !== RecordDelivery.None && <div className="max-w-72 space-y-1 break-words p-2 text-sm">
+          <p>{tr(deliveryLabels[status.deliveryState])}</p>
+          {status.deliveryReason && <p><bdi>{status.deliveryReason}</bdi></p>}
+          {status.deliveryState === RecordDelivery.Undelivered && <p>{tr("einvoicing-give-xml")}</p>}
+          {status.deliveryState === RecordDelivery.Tested && <p>{tr("einvoicing-sandbox-detail")}</p>}
+          {status.state === "sealed" && <p>{tr("row-sealed")}</p>}
+        </div>}
         {status && actions.map(action => <DropdownMenuItem key={action} onSelect={() => review({ id, revision: status.revision, action })}>
           {actionName(action)}
         </DropdownMenuItem>)}

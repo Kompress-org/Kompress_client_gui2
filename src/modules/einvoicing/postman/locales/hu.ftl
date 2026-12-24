@@ -37,7 +37,6 @@ postman-scope = Az AS4 a fogadó hozzáférési pontnak történő átvitelt jel
 postman-as4-received = AS4-nyugta rögzítve
 postman-as4-missing = Nincs rögzített AS4-nyugta
 postman-refresh = Szolgáltatói állapot frissítése
-postman-auto = Amíg a részletek láthatók, percenként ellenőrizzük az állapotot, legfeljebb ötször.
 postman-history = Legutóbbi állapotok (legfeljebb 50 bejegyzés)
 postman-json = Átviteli adatok mentése (JSON)
 postman-receipt-xml = Aláírt AS4-nyugta mentése (XML)

@@ -1,5 +1,5 @@
 import type { Delivery } from "../api.ts";
-import { DeliveryStatus } from "../delivery.ts";
+import { DeliveryStatus, statusLabel } from "../delivery.ts";
 
 /** As declared in einvoicing.proto. */
 export const Protocol = { SapiSk: 2, Ipostar: 3 } as const;
@@ -132,12 +132,16 @@ export function channelForSave(draft: Channel, headers: string): Channel {
 
 export function canSync(channel: Channel, delivery: Pick<Delivery, "channel" | "protocol" | "status" | "provider_document_id">) {
   return channel.disabled === false && channel.name === delivery.channel && channel.protocol === Protocol.Ipostar
-    && delivery.protocol === channel.protocol && delivery.status === DeliveryStatus.Accepted && !!delivery.provider_document_id;
+    && delivery.protocol === channel.protocol && !!delivery.provider_document_id
+    && (delivery.status === DeliveryStatus.Submitted || delivery.status === DeliveryStatus.Accepted
+      || delivery.status === DeliveryStatus.Tested);
 }
 
-export function awaitsUpdate(tracking: DeliveryTracking | null) {
-  if (!tracking) return true;
-  return tracking.transfer === TransferStatus.Unspecified || tracking.transfer === TransferStatus.Queued
-    || tracking.transfer === TransferStatus.Sending
-    || (tracking.transfer === TransferStatus.Sent && (tracking.mls === MlsStatus.Unspecified || !tracking.has_evidence));
+export function transferLabel(delivery: Pick<Delivery, "status" | "tracking">) {
+  if (delivery.status === DeliveryStatus.Accepted) {
+    if (delivery.tracking?.transfer === TransferStatus.Failed) return "einvoicing-undelivered";
+    if (delivery.tracking?.mls === MlsStatus.Rejected) return "einvoicing-receiver-refused";
+    if (delivery.tracking?.transfer === TransferStatus.Sent) return "einvoicing-delivered";
+  }
+  return statusLabel(delivery.status);
 }

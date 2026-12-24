@@ -24,12 +24,26 @@ import { CheckFindings } from "./CheckFindings";
 import { ReceivedInbox } from "./ReceivedInbox";
 import { OfficialReport } from "./local_validation/OfficialReport";
 import { hasFindings, permitsXml } from "./validation";
-import { archivePending, statusLabel } from "./delivery";
+import { archivePending } from "./delivery";
+import { RecordDelivery, deliveryLabels } from "@/records/lib/lifecycle";
+import { MlsStatus, TransferStatus, transferLabel } from "./postman/model";
 import { DeliveryRecovery } from "./DeliveryRecovery";
 import { ChannelSettings } from "./postman/ChannelSettings";
 import { DeliveryTrackingPanel, submissionMessage } from "./postman/DeliveryTracking";
 
 const selectStyle = "h-9 rounded-md border border-input bg-background px-2 max-sm:w-full max-sm:min-w-0";
+
+function DeliveryResult({ delivery }: { delivery: Delivery }) {
+  const { status, tracking } = delivery;
+  const failed = status === DeliveryStatus.Accepted && tracking?.transfer === TransferStatus.Failed;
+  const warning = status === DeliveryStatus.Tested || failed || tracking?.mls === MlsStatus.Rejected;
+  const error = status === DeliveryStatus.Rejected || status === DeliveryStatus.Failed || status === DeliveryStatus.Unconfirmed;
+  return <span className={warning ? "text-warning-text" : error ? "text-destructive-text" : ""}>
+    {tr(transferLabel(delivery))} {delivery.http_status || ""}
+    {failed && <p>{tr("einvoicing-give-xml")}</p>}
+    {status === DeliveryStatus.Tested && <p>{tr("einvoicing-sandbox-detail")}</p>}
+  </span>;
+}
 
 export default function EinvoicingPage() {
   const profile = useWorkspace(s => s.selectedProfile); const auth = useAuth(); const connection = useConnection();
@@ -44,17 +58,18 @@ function EinvoicingScope({ profile }: { profile: string }) {
   const [presets, setPresets] = useState<Preset[]>([]); const [formats, setFormats] = useState<Format[]>([]);
   const [mappings, setMappings] = useState<XmlMappingSummary[]>([]); const [channels, setChannels] = useState<Channel[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
+  const [submitted, setSubmitted] = useState<string>();
   const [tracked, setTracked] = useState<string>();
   const [channel, setChannel] = useState(""); const [recordId, setRecordId] = useState("");
   const [check, setCheck] = useState<Check | null>(null); const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const updateTracking = useCallback((next: Delivery) => setDeliveries(items => items.map(item =>
-    item.id === next.id && item.channel === next.channel ? { ...item, tracking: next.tracking } : item)), []);
+    item.id === next.id && item.channel === next.channel ? next : item)), []);
   const [error, setError] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   async function run(work: () => Promise<unknown>) {
-    setBusy(true); setError(""); setMessage("");
+    setBusy(true); setError(""); setMessage(""); setSubmitted(undefined);
     try { await work(); } catch (cause) { if (alive.current) setError(translateError(cause)); }
     finally { if (alive.current) setBusy(false); }
   }
@@ -76,6 +91,29 @@ function EinvoicingScope({ profile }: { profile: string }) {
       .catch(cause => { if (current) setError(translateError(cause)); });
     return () => { current = false; };
   }, [profile, blocked, channel]);
+  const waiting = deliveries.some(item => item.status === DeliveryStatus.Submitted || item.status === DeliveryStatus.Pending);
+  useEffect(() => {
+    if (!waiting || blocked || busy || !channel) return;
+    let current = true;
+    let reading = false;
+    const timer = window.setInterval(async () => {
+      if (document.hidden || reading) return;
+      reading = true;
+      try {
+        const next = await einvoicingApi.einvoicingDeliveries(profile, channel);
+        if (current) setDeliveries(next);
+      } catch (cause) {
+        if (current) setError(translateError(cause));
+      } finally { reading = false; }
+    }, 5000);
+    return () => { current = false; window.clearInterval(timer); };
+  }, [waiting, profile, blocked, busy, channel, deliveries]);
+  useEffect(() => {
+    if (check?.delivery_state !== RecordDelivery.Waiting) return;
+    const latest = deliveries.find(item => item.record_id === recordId.trim() && !item.retried);
+    if (latest && latest.status !== DeliveryStatus.Submitted && latest.status !== DeliveryStatus.Pending) setCheck(null);
+  }, [check, deliveries, recordId]);
+  const handedOver = deliveries.find(item => item.id === submitted);
   const selected = channels.find(item => item.name === channel);
   const receives = !!selected;
   const canSend = (result: Check) => selected?.disabled === false && (result.freeze_state === RowFreezeState.Frozen || result.freeze_state === RowFreezeState.Sealed) && result.can_send && permitsXml(result);
@@ -106,12 +144,16 @@ function EinvoicingScope({ profile }: { profile: string }) {
     const sent = await einvoicingApi.einvoicingSend(profile, channel, record(), check.xml_sha256);
     setCheck(sent.delivery ? null : sent.check);
     const delivery = sent.delivery;
-    if (delivery?.status === DeliveryStatus.Accepted) {
+    if (delivery?.status === DeliveryStatus.Submitted) {
+      setSubmitted(delivery.id);
+      setDeliveries(items => [delivery, ...items.filter(item => item.id !== delivery.id)]);
+    } else if (delivery?.status === DeliveryStatus.Accepted) {
       setMessage(submissionMessage(delivery, sent.archive_id));
       if (archivePending(delivery)) toast.warning(tr("delivery-archive-pending"), { duration: Infinity });
     }
     await reloadDeliveries();
     if (!delivery) { setError(tr(sent.check?.already_sent ? "einvoicing-already-sent" : "einvoicing-blocked")); return; }
+    if (delivery.status === DeliveryStatus.Submitted || delivery.status === DeliveryStatus.Tested) return;
     if (delivery.status !== DeliveryStatus.Accepted) {
       setError(tr(delivery.status === DeliveryStatus.Rejected ? "einvoicing-not-accepted" : "einvoicing-unconfirmed-sent",
         { status: String(delivery.http_status), response: delivery.response }));
@@ -134,6 +176,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
     {!profile && <p>{tr("modules-choose-profile")}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
+    {handedOver?.status === DeliveryStatus.Submitted && <FeedbackAlert>{tr("einvoicing-submitted")}</FeedbackAlert>}
     {profile && !blocked && <div className="grid gap-6 max-sm:grid-cols-1">
       <section className="grid gap-2 max-sm:grid-cols-1">
         <h2 className="text-lg font-semibold">{tr("einvoicing-presets")}</h2>
@@ -161,8 +204,14 @@ function EinvoicingScope({ profile }: { profile: string }) {
         {selected?.disabled && <FeedbackAlert>{tr("postman-disable-help")}</FeedbackAlert>}
         {!selected?.disabled && (check ? check.requires_provider_validation : receives) && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
         {check && <div className="grid gap-2 max-sm:grid-cols-1">
+          {check.delivery_state !== RecordDelivery.None && <FeedbackAlert
+            tone={check.delivery_state === RecordDelivery.Waiting || check.delivery_state === RecordDelivery.Delivered
+              || check.delivery_state === RecordDelivery.Accepted ? "info" : "warning"}>
+            {tr(deliveryLabels[check.delivery_state])} <bdi>{check.delivery_reason}</bdi>
+            {check.delivery_state === RecordDelivery.Undelivered && <p>{tr("einvoicing-give-xml")}</p>}
+            {check.delivery_state === RecordDelivery.Tested && <p>{tr("einvoicing-sandbox-detail")}</p>}
+          </FeedbackAlert>}
           {check.freeze_state === RowFreezeState.Sealed ? <FeedbackAlert>{tr("row-sealed")}</FeedbackAlert>
-            : check.awaiting_delivery ? <FeedbackAlert>{tr("einvoicing-waiting")}</FeedbackAlert>
             : canSend(check) && <FeedbackAlert tone="success">{tr("einvoicing-checked-locked")}</FeedbackAlert>}
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
@@ -184,9 +233,11 @@ function EinvoicingScope({ profile }: { profile: string }) {
         {deliveries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-deliveries")}</p>}
         {deliveries.map(delivery => <div key={delivery.id} className="flex flex-wrap gap-3 rounded-md border p-2 text-sm">
           <span>{formatLocalDateTime(delivery.created_at)}</span><span>#{delivery.record_id}</span>
-          <span className={delivery.status === DeliveryStatus.Accepted ? "" : "text-destructive-text"}>{tr(statusLabel(delivery.status))} {delivery.http_status || ""}</span>
+          <DeliveryResult delivery={delivery} />
           {delivery.provider_document_id && <span>{delivery.provider_document_id}</span>}
-          <span className="truncate text-muted-foreground max-sm:basis-full">{delivery.response}</span>
+          {delivery.response && (delivery.tracking
+            ? <details className="min-w-0 text-muted-foreground"><summary>{tr("einvoicing-response")}</summary><bdi className="break-words">{delivery.response}</bdi></details>
+            : <bdi className="break-words text-muted-foreground max-sm:basis-full">{delivery.response}</bdi>)}
           {selected && delivery.protocol === Protocol.Ipostar && <DeliveryTrackingPanel
             channel={selected} delivery={delivery} busy={busy} open={tracked === delivery.id}
             toggle={() => setTracked(tracked === delivery.id ? undefined : delivery.id)}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, RefreshCw } from "lucide-react";
 import { currentGeneration, isCurrentGeneration } from "@/connection_management/context";
 import { translate as tr, translateError } from "@/i18n";
@@ -9,7 +9,7 @@ import { Button } from "@/shared/ui/button";
 import { einvoicingApi, type Channel, type Delivery } from "../api";
 import { EvidenceFile } from "./EvidenceFile";
 import {
-  awaitsUpdate, canSync, environmentLabels, mlsLabels, MlsStatus, Protocol, ProviderEnvironment, transferLabels,
+  canSync, environmentLabels, mlsLabels, MlsStatus, Protocol, ProviderEnvironment, transferLabels,
   TransferStatus, type DeliveryEvidence, type DeliveryTracking,
 } from "./model";
 
@@ -60,20 +60,18 @@ export function DeliveryTrackingPanel({ open, toggle, ...props }: TrackingProps 
 
 function TrackingDetail({ channel, delivery, busy, onSync }: TrackingProps) {
   const [generation] = useState(currentGeneration);
-  const [remaining, setRemaining] = useState(5);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const profile = channel.profile_name;
   const { id, tracking } = delivery;
   const allowed = canSync(channel, delivery);
-  const automatic = allowed && remaining > 0 && awaitsUpdate(tracking);
   const active = useRef(false);
   useEffect(() => {
     active.current = true;
     return () => { active.current = false; };
   }, []);
 
-  const refresh = useCallback(async () => {
+  async function refresh() {
     if (!active.current || !allowed || !isCurrentGeneration(generation)) return;
     setError("");
     setRefreshing(true);
@@ -82,18 +80,8 @@ function TrackingDetail({ channel, delivery, busy, onSync }: TrackingProps) {
       if (active.current && next.id === id && next.channel === channel.name) onSync(next);
     } catch (cause) {
       setError(translateError(cause));
-      setRemaining(0);
     } finally { setRefreshing(false); }
-  }, [generation, profile, id, channel.name, allowed, onSync]);
-
-  useEffect(() => {
-    if (!automatic || busy || refreshing) return;
-    const timer = window.setTimeout(() => {
-      setRemaining(count => count - 1);
-      if (!document.hidden) void refresh();
-    }, 60_000);
-    return () => window.clearTimeout(timer);
-  }, [automatic, remaining, busy, refreshing, refresh]);
+  }
 
   return <div className="grid min-w-0 gap-2 border-t pt-2">
     <p className="text-muted-foreground">{tr("postman-scope")}</p>
@@ -103,7 +91,6 @@ function TrackingDetail({ channel, delivery, busy, onSync }: TrackingProps) {
       <Button variant="outline" size="sm" disabled={busy || refreshing} onClick={() => void refresh()}>
         <RefreshCw className={refreshing ? "animate-spin" : ""} />{tr("postman-refresh")}
       </Button>
-      {automatic && <span className="text-xs text-muted-foreground">{tr("postman-auto")}</span>}
     </div>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <StoredEvidence key={tracking?.synced_at} profile={profile} id={id} />
