@@ -12,7 +12,7 @@ export type RecordStatus = {
   revision: string;
 };
 
-export type RecordAction = "lock" | "unlock" | "seal" | "retire" | "restore";
+export type RecordAction = "lock" | "unlock" | "retire" | "restore";
 
 export function availableActions(row: RecordStatus): RecordAction[] {
   if (!row.supported || row.awaitingDelivery || row.inherited || row.state === "sealed" || row.state === "unknown") return [];
@@ -20,7 +20,7 @@ export function availableActions(row: RecordStatus): RecordAction[] {
   const actions: RecordAction[] = [];
   if (row.manual) actions.push("unlock");
   else if (row.state === "open") actions.push("lock");
-  actions.push("retire", "seal");
+  actions.push("retire");
   return actions;
 }
 

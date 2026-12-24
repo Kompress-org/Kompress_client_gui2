@@ -8,7 +8,7 @@ const row: RecordStatus = {
 };
 
 test("a manual unlock is offered only for the record's own lock", () => {
-  assert.deepEqual(availableActions(row), ["lock", "retire", "seal"]);
+  assert.deepEqual(availableActions(row), ["lock", "retire"]);
   const locked = { ...row, state: "locked" as const };
   assert.equal(availableActions(locked).includes("unlock"), false);
   assert.equal(availableActions({ ...locked, manual: true }).includes("unlock"), true);

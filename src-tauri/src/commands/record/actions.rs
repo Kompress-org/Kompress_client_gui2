@@ -14,7 +14,6 @@ pub(super) fn connection(state: &AppState) -> Result<crate::grpc::GrpcClient, St
 pub enum RecordAction {
     Lock,
     Unlock,
-    Seal,
     Retire,
     Restore,
 }
@@ -104,7 +103,6 @@ pub async fn change_record_status(
     match action {
         RecordAction::Lock => tables.freeze_row(request).await,
         RecordAction::Unlock => tables.unfreeze_row(request).await,
-        RecordAction::Seal => tables.seal_row(request).await,
         RecordAction::Retire => tables.retire_row(request).await,
         RecordAction::Restore => tables.unretire_row(request).await,
     }.map_err(|status| super::record_command_error(status.into()))?;

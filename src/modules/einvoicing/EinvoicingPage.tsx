@@ -78,7 +78,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
   }, [profile, blocked, channel]);
   const selected = channels.find(item => item.name === channel);
   const receives = !!selected;
-  const canSend = (result: Check) => selected?.disabled === false && result.freeze_state === RowFreezeState.Frozen && result.can_send && permitsXml(result);
+  const canSend = (result: Check) => selected?.disabled === false && (result.freeze_state === RowFreezeState.Frozen || result.freeze_state === RowFreezeState.Sealed) && result.can_send && permitsXml(result);
 
   // A preset is a profile blueprint: tables, XML mapping, format and channel.
   async function applyPreset(preset: Preset) {
@@ -156,6 +156,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
           <Button variant="outline" disabled={busy || !channel} onClick={() => run(async () => { await checkDocument(); })}>{tr("einvoicing-check")}</Button>
           <Button disabled={busy || !channel || !check || !canSend(check)}
             onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
+          {!check && <span className="self-center text-sm text-muted-foreground">{tr("einvoicing-check-first")}</span>}
         </div>
         {selected?.disabled && <FeedbackAlert>{tr("postman-disable-help")}</FeedbackAlert>}
         {!selected?.disabled && (check ? check.requires_provider_validation : receives) && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
