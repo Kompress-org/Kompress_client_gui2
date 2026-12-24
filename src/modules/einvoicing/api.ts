@@ -1,6 +1,7 @@
 import { invoke } from "@/shared/api/transport";
 import type { OfficialValidation } from "./local_validation/report";
 import type { Severity } from "./validation";
+import type { RecordDelivery } from "@/records/lib/lifecycle";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
 import type { Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, Protocol, Provider, ProviderApproval } from "./postman/model";
 export { Protocol, type Channel, type ChannelTest, type Provider } from "./postman/model";
@@ -27,7 +28,7 @@ export { Severity } from "./validation";
 export type Issue = { severity: Severity; path: string; message: string };
 export const RowFreezeState = { Open: 1, Frozen: 2, Sealed: 3 } as const;
 export type Check = {
-  freeze_state: typeof RowFreezeState[keyof typeof RowFreezeState]; awaiting_delivery: boolean;
+  freeze_state: typeof RowFreezeState[keyof typeof RowFreezeState]; delivery_state: RecordDelivery; delivery_reason: string;
   xml: string; xml_sha256: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean;
   official_validation: OfficialValidation | null;
   requires_provider_validation: boolean; provider_findings_omitted: number;
@@ -69,12 +70,8 @@ export const einvoicingApi = {
     invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, xml_sha256 } }),
   einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
     invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
-  syncDelivery: (profileName: string, deliveryId: string) =>
-    invoke<Delivery>("einvoicing_sync_delivery", { profileName, deliveryId }),
   deliveryEvidence: (profileName: string, deliveryId: string) =>
     invoke<DeliveryEvidence>("einvoicing_get_delivery_evidence", { profileName, deliveryId }),
-  archiveDelivery: (profileName: string, deliveryId: string) =>
-    invoke<{ archive_id: string; already_archived: boolean }>("einvoicing_archive_delivery", { profileName, deliveryId }),
   reconcileDelivery: (profile_name: string, delivery: Delivery, resolution: DeliveryResolution, evidence: string, provider_document_id: string) =>
     invoke<Delivery>("einvoicing_reconcile_delivery", { payload: {
       profile_name, delivery_id: delivery.id, document_sha256: delivery.document_sha256,

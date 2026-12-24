@@ -4,14 +4,15 @@ import { ChevronDown, LockKeyhole, ArchiveRestore } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
-import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Badge } from "@/shared/ui/badge";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { LedgerCorrectionDialog } from "./LedgerCorrectionDialog";
 import { unlockWithReview } from "./OwnerMoveReview";
-import { availableActions, restricted, type RecordAction, type RecordStatus } from "@/records/lib/lifecycle";
+import { availableActions, deliveryInfo, RecordDelivery, restricted, type RecordAction, type RecordStatus } from "@/records/lib/lifecycle";
 
 type Retired = { id: string; revision: string; at: string; label: string[]; sealed: boolean; ownerRetired: boolean };
 type Choice = { id: string; revision: string; action: RecordAction };
@@ -22,13 +23,14 @@ export function useRecordStatus(profile: string, table: string, id: string, revi
   useEffect(() => {
     if (!profile || !table || !id) return;
     let active = true;
-    invoke<RecordStatus>("record_status", { profile, table, id })
-      .then(row => {
-        if (!active) return;
-        const stale = row.supported && revision !== "0" && row.revision !== revision;
-        setResult(stale ? { key, error: tr("row-status-stale") } : { key, row });
-      })
-      .catch(error => { if (active) setResult({ key, error: translateError(error) }); });
+    void invoke<RecordStatus>("record_status", { profile, table, id }).then(row => {
+      if (!active) return;
+      const stale = row.supported && revision !== "0" && row.revision !== revision;
+      // Settlement can advance the revision before the form reloads. Show the
+      // delivery lock without changing the revision used to save a draft.
+      const deliveryLock = restricted(row) && row.deliveryState !== RecordDelivery.None;
+      setResult(stale && !deliveryLock ? { key, error: tr("row-status-stale") } : { key, row });
+    }).catch(error => { if (active) setResult({ key, error: translateError(error) }); });
     return () => { active = false; };
   }, [profile, table, id, revision, key]);
   return result?.key === key ? result : undefined;
@@ -43,11 +45,19 @@ function actionName(action: RecordAction) {
   }
 }
 
+export function DeliveryNotice({ status }: { status: RecordStatus }) {
+  const info = deliveryInfo(status.deliveryState, status.state === "sealed");
+  if (!info || (!info.notice && !status.deliveryReason)) return null;
+  return <FeedbackAlert tone={info.tone} className="max-h-[30dvh] shrink-0 overflow-auto">
+    {status.deliveryReason && <bdi>{translateError(status.deliveryReason)}</bdi>}
+    {info.notice && <p>{tr(info.notice)}</p>}
+  </FeedbackAlert>;
+}
+
 export function statusLabel(row: RecordStatus) {
   if (row.inherited) return tr(row.ownerRetired ? "row-retired-by" : "row-locked-by", {
     owner: row.ownerTable && row.ownerId ? row.ownerTable + " #" + row.ownerId : tr("row-owner"),
   });
-  if (row.awaitingDelivery) return tr("einvoicing-waiting");
   if (row.state === "sealed") return tr("row-sealed");
   if (row.retired) return tr("row-retired");
   if (row.state === "locked") return tr(row.manual ? "row-locked" : "row-workflow-lock");
@@ -118,6 +128,7 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
   }
 
   if (status && !status.supported) return null;
+  const delivery = status && deliveryInfo(status.deliveryState, status.state === "sealed");
   const actions = status && canUpdate ? availableActions(status) : [];
   return <>
     <DropdownMenu>
@@ -141,6 +152,10 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    {delivery && <Badge variant="outline" className={delivery.tone === "warning" ? "border-warning-text text-warning-text" : ""}>
+      {status?.deliveryState === RecordDelivery.Refused && tr("einvoicing-last-attempt") + " · "}
+      {tr(delivery.label)}
+    </Badge>}
     {correcting && <LedgerCorrectionDialog profile={profile} table={table} id={id} onBusy={onBusy}
       onClose={() => setCorrecting(false)} onChange={onChange} />}
     <Dialog open={browsing || !!choice} onOpenChange={open => {

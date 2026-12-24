@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { deliveryInfo } from "../../../records/lib/lifecycle.ts";
 import { DeliveryStatus } from "../delivery.ts";
 import {
-  awaitsUpdate, canReuseSecrets, canSync, channelForSave, credentialFields, discovering, emptyChannel,
+  transferState, canReuseSecrets, channelForSave, credentialFields, discovering, emptyChannel,
   ipostarEndpoint, knownProvider, MlsStatus, Protocol, ProviderCapability, ProviderEnvironment,
   selectProvider, TransferStatus, type DeliveryTracking, type Provider,
 } from "./model.ts";
@@ -68,34 +69,21 @@ test("postman discovery retains the masked key for the tested identity and no ot
   }
 });
 
-test("postman status refresh is bound to the active channel and an accepted native submission", () => {
-  const channel = { ...selectProvider(draft, native), disabled: false, participant_id: "0245:1234567890" };
-  const submission = { protocol: Protocol.Ipostar, status: DeliveryStatus.Accepted, channel: channel.name, provider_document_id: "123" };
-  assert.ok(canSync(channel, submission));
-  assert.ok(!canSync({ ...channel, disabled: true }, submission));
-  assert.ok(!canSync({ ...channel, name: "changed" }, submission));
-  assert.ok(!canSync(channel, { ...submission, provider_document_id: "" }));
-  assert.ok(!canSync(channel, { ...submission, protocol: Protocol.SapiSk }));
-  assert.ok(!canSync({ ...channel, protocol: Protocol.SapiSk }, submission));
-  for (const status of [DeliveryStatus.Pending, DeliveryStatus.Rejected, DeliveryStatus.Unconfirmed, DeliveryStatus.Failed]) {
-    assert.ok(!canSync(channel, { ...submission, status }));
-  }
-});
-
-test("postman transfer completion does not imply an MLS response or recorded evidence", () => {
+test("postman transfer labels distinguish issuance from delivery and sandbox tests", () => {
   const sent: DeliveryTracking = {
     transfer: TransferStatus.Sent, environment: ProviderEnvironment.Production, mls: MlsStatus.Unspecified,
     failure: "", mls_reason: "", mls_at: "", synced_at: "2026-02-02T09:00:00Z",
     receipt_received: true, has_evidence: true, has_receipt: true,
   };
-  assert.ok(awaitsUpdate(sent));
-  for (const mls of [MlsStatus.Rejected, MlsStatus.Accepted, MlsStatus.Simulated]) {
-    assert.ok(!awaitsUpdate({ ...sent, mls }));
-    assert.ok(awaitsUpdate({ ...sent, mls, has_evidence: false }));
-  }
-  assert.ok(awaitsUpdate({ ...sent, transfer: TransferStatus.Queued }));
-  assert.ok(!awaitsUpdate({ ...sent, transfer: TransferStatus.Failed }));
-  assert.ok(!awaitsUpdate({ ...sent, transfer: TransferStatus.Issued }));
+  const delivery = { status: DeliveryStatus.Accepted, tracking: sent };
+  const transferLabel = (item: Parameters<typeof transferState>[0]) => deliveryInfo(transferState(item), false)?.label;
+  assert.equal(transferLabel(delivery), "einvoicing-delivered");
+  assert.equal(transferLabel({ ...delivery, tracking: { ...sent, mls: MlsStatus.Rejected } }), "einvoicing-receiver-refused");
+  const failed = { ...sent, transfer: TransferStatus.Failed };
+  assert.equal(transferLabel({ ...delivery, tracking: failed }), "einvoicing-undelivered");
+  assert.equal(transferLabel({ status: DeliveryStatus.Tested, tracking: failed }), "einvoicing-tested");
+  assert.equal(transferLabel({ status: DeliveryStatus.Submitted, tracking: null }), "einvoicing-waiting");
+  assert.equal(transferLabel({ status: DeliveryStatus.Accepted, tracking: null }), "einvoicing-accepted");
 });
 
 test("postman locales cover every feature label and preserve Fluent arguments", () => {

@@ -1,7 +1,7 @@
 import type { Delivery } from "./api";
 
 /** As declared in einvoicing.proto. */
-export const DeliveryStatus = { Accepted: 1, Rejected: 2, Failed: 3, Unconfirmed: 4, Pending: 5 } as const;
+export const DeliveryStatus = { Accepted: 1, Rejected: 2, Failed: 3, Unconfirmed: 4, Pending: 5, Submitted: 6, Tested: 7 } as const;
 export type DeliveryStatus = typeof DeliveryStatus[keyof typeof DeliveryStatus];
 export const DeliveryResolution = { Accepted: 1, NotAccepted: 2 } as const;
 export type DeliveryResolution = typeof DeliveryResolution[keyof typeof DeliveryResolution];
@@ -11,12 +11,15 @@ export function archivePending(delivery: Pick<Delivery, "status" | "archive_id">
 }
 
 export function mayReconcile(delivery: Pick<Delivery, "status" | "can_reconcile" | "retried" | "reconciliation">) {
-  return delivery.can_reconcile && !delivery.retried && !delivery.reconciliation &&
+  if (!delivery.can_reconcile || delivery.retried) return false;
+  return !delivery.reconciliation &&
     (delivery.status === DeliveryStatus.Failed || delivery.status === DeliveryStatus.Unconfirmed || delivery.status === DeliveryStatus.Pending);
 }
 
 export function statusLabel(status: DeliveryStatus) {
   switch (status) {
+    case DeliveryStatus.Submitted: return "einvoicing-waiting";
+    case DeliveryStatus.Tested: return "einvoicing-tested";
     case DeliveryStatus.Accepted: return "einvoicing-accepted";
     case DeliveryStatus.Rejected: return "einvoicing-rejected";
     case DeliveryStatus.Failed: return "einvoicing-failed";

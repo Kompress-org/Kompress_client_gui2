@@ -1,4 +1,5 @@
 import type { Delivery } from "../api.ts";
+import { RecordDelivery } from "../../../records/lib/lifecycle.ts";
 import { DeliveryStatus } from "../delivery.ts";
 
 /** As declared in einvoicing.proto. */
@@ -130,14 +131,16 @@ export function channelForSave(draft: Channel, headers: string): Channel {
   };
 }
 
-export function canSync(channel: Channel, delivery: Pick<Delivery, "channel" | "protocol" | "status" | "provider_document_id">) {
-  return channel.disabled === false && channel.name === delivery.channel && channel.protocol === Protocol.Ipostar
-    && delivery.protocol === channel.protocol && delivery.status === DeliveryStatus.Accepted && !!delivery.provider_document_id;
-}
-
-export function awaitsUpdate(tracking: DeliveryTracking | null) {
-  if (!tracking) return true;
-  return tracking.transfer === TransferStatus.Unspecified || tracking.transfer === TransferStatus.Queued
-    || tracking.transfer === TransferStatus.Sending
-    || (tracking.transfer === TransferStatus.Sent && (tracking.mls === MlsStatus.Unspecified || !tracking.has_evidence));
+export function transferState(delivery: Pick<Delivery, "status" | "tracking">) {
+  if (delivery.status === DeliveryStatus.Accepted) {
+    if (delivery.tracking?.transfer === TransferStatus.Failed) return RecordDelivery.Undelivered;
+    if (delivery.tracking?.mls === MlsStatus.Rejected) return RecordDelivery.ReceiverRefused;
+    if (delivery.tracking?.transfer === TransferStatus.Sent) return RecordDelivery.Delivered;
+    return RecordDelivery.Accepted;
+  }
+  if (delivery.status === DeliveryStatus.Submitted) return RecordDelivery.Waiting;
+  if (delivery.status === DeliveryStatus.Tested) return RecordDelivery.Tested;
+  if (delivery.status === DeliveryStatus.Rejected) return RecordDelivery.Refused;
+  if (delivery.status === DeliveryStatus.Pending) return RecordDelivery.Waiting;
+  return RecordDelivery.Unknown;
 }

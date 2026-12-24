@@ -132,19 +132,6 @@ pub async fn einvoicing_list_deliveries(
 }
 
 #[tauri::command]
-pub async fn einvoicing_archive_delivery(
-    state: State<'_, AppState>,
-    profile_name: String,
-    delivery_id: String,
-) -> Result<serde_json::Value, String> {
-    let payload = api::ArchiveDeliveryRequest { profile_name, delivery_id: positive_id(&delivery_id)? };
-    let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
-        .map_err(command_error)?;
-    json_with_string_ids(service.archive_delivery(request).await.map_err(command_error)?.into_inner())
-}
-
-#[tauri::command]
 pub async fn einvoicing_reconcile_delivery(
     state: State<'_, AppState>,
     mut payload: serde_json::Value,

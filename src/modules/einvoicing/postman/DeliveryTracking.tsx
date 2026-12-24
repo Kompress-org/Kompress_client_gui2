@@ -1,15 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, RefreshCw } from "lucide-react";
-import { currentGeneration, isCurrentGeneration } from "@/connection_management/context";
+import { useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
-import { einvoicingApi, type Channel, type Delivery } from "../api";
+import { einvoicingApi, type Delivery } from "../api";
 import { EvidenceFile } from "./EvidenceFile";
 import {
-  awaitsUpdate, canSync, environmentLabels, mlsLabels, MlsStatus, Protocol, ProviderEnvironment, transferLabels,
+  environmentLabels, mlsLabels, MlsStatus, Protocol, ProviderEnvironment, transferLabels,
   TransferStatus, type DeliveryEvidence, type DeliveryTracking,
 } from "./model";
 
@@ -33,80 +32,31 @@ function TransferSummary({ status }: { status: DeliveryTracking }) {
     {status.synced_at && <span className="text-xs text-muted-foreground">
       {tr("postman-updated", { date: formatLocalDateTime(status.synced_at) })}
     </span>}
-    {status.failure && <bdi className="basis-full break-words text-destructive-text">{status.failure}</bdi>}
+    {status.failure && <bdi className="basis-full break-words text-destructive-text">{translateError(status.failure)}</bdi>}
     {(status.mls_at || status.mls_reason) && <span className="basis-full break-words">
-      MLS {status.mls_at && formatLocalDateTime(status.mls_at)} · <bdi>{status.mls_reason}</bdi>
+      MLS {status.mls_at && formatLocalDateTime(status.mls_at)} · <bdi>{status.mls_reason && translateError(status.mls_reason)}</bdi>
     </span>}
   </div>;
 }
 
-type TrackingProps = {
-  channel: Channel; delivery: Delivery; busy: boolean; onSync: (delivery: Delivery) => void;
-};
-
-export function DeliveryTrackingPanel({ open, toggle, ...props }: TrackingProps & { open: boolean; toggle: () => void }) {
-  const { delivery } = props;
+export function DeliveryTrackingPanel({ profile, delivery, open, toggle }: {
+  profile: string; delivery: Delivery; open: boolean; toggle: () => void;
+}) {
+  const { tracking } = delivery;
   if (!delivery.tracking && !delivery.provider_document_id) return null;
   return <div className="grid min-w-0 basis-full gap-2">
     <div className="flex flex-wrap items-center gap-2">
-      {delivery.tracking && <TransferSummary status={delivery.tracking} />}
+      {tracking && <TransferSummary status={tracking} />}
       <Button variant="outline" size="sm" aria-expanded={open} onClick={toggle}>
         <ChevronDown className={open ? "rotate-180" : ""} />{tr("postman-detail")}
       </Button>
     </div>
-    {open && <TrackingDetail {...props} />}
-  </div>;
-}
-
-function TrackingDetail({ channel, delivery, busy, onSync }: TrackingProps) {
-  const [generation] = useState(currentGeneration);
-  const [remaining, setRemaining] = useState(5);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState("");
-  const profile = channel.profile_name;
-  const { id, tracking } = delivery;
-  const allowed = canSync(channel, delivery);
-  const automatic = allowed && remaining > 0 && awaitsUpdate(tracking);
-  const active = useRef(false);
-  useEffect(() => {
-    active.current = true;
-    return () => { active.current = false; };
-  }, []);
-
-  const refresh = useCallback(async () => {
-    if (!active.current || !allowed || !isCurrentGeneration(generation)) return;
-    setError("");
-    setRefreshing(true);
-    try {
-      const next = await einvoicingApi.syncDelivery(profile, id);
-      if (active.current && next.id === id && next.channel === channel.name) onSync(next);
-    } catch (cause) {
-      setError(translateError(cause));
-      setRemaining(0);
-    } finally { setRefreshing(false); }
-  }, [generation, profile, id, channel.name, allowed, onSync]);
-
-  useEffect(() => {
-    if (!automatic || busy || refreshing) return;
-    const timer = window.setTimeout(() => {
-      setRemaining(count => count - 1);
-      if (!document.hidden) void refresh();
-    }, 60_000);
-    return () => window.clearTimeout(timer);
-  }, [automatic, remaining, busy, refreshing, refresh]);
-
-  return <div className="grid min-w-0 gap-2 border-t pt-2">
-    <p className="text-muted-foreground">{tr("postman-scope")}</p>
-    {tracking && tracking.receipt_received !== null &&
-      <p>{tr(tracking.receipt_received ? "postman-as4-received" : "postman-as4-missing")}</p>}
-    {allowed && <div className="flex flex-wrap items-center gap-2">
-      <Button variant="outline" size="sm" disabled={busy || refreshing} onClick={() => void refresh()}>
-        <RefreshCw className={refreshing ? "animate-spin" : ""} />{tr("postman-refresh")}
-      </Button>
-      {automatic && <span className="text-xs text-muted-foreground">{tr("postman-auto")}</span>}
+    {open && <div className="grid min-w-0 gap-2 border-t pt-2">
+      <p className="text-muted-foreground">{tr("postman-scope")}</p>
+      {tracking && tracking.receipt_received !== null &&
+        <p>{tr(tracking.receipt_received ? "postman-as4-received" : "postman-as4-missing")}</p>}
+      <StoredEvidence key={tracking?.synced_at} profile={profile} id={delivery.id} />
     </div>}
-    {error && <ErrorAlert>{error}</ErrorAlert>}
-    <StoredEvidence key={tracking?.synced_at} profile={profile} id={id} />
   </div>;
 }
 

@@ -8,12 +8,13 @@ import { einvoicingApi, type Delivery } from "./api";
 import { Protocol } from "./postman/model";
 import { archivePending, DeliveryResolution, mayReconcile, statusLabel } from "./delivery";
 
-export function DeliveryRecovery({ profile, delivery, canRetryArchive, busy, disabled, run }: {
-  profile: string; delivery: Delivery; canRetryArchive: boolean; busy: boolean; disabled: boolean;
+export function DeliveryRecovery({ profile, delivery, busy, disabled, run }: {
+  profile: string; delivery: Delivery; busy: boolean; disabled: boolean;
   run: (work: () => Promise<unknown>) => Promise<void>;
 }) {
   const [resolution, setResolution] = useState<DeliveryResolution>();
-  const [providerId, setProviderId] = useState(delivery.provider_document_id);
+  const [enteredId, setProviderId] = useState("");
+  const providerId = delivery.provider_document_id || enteredId;
   const [evidence, setEvidence] = useState("");
   const decision = delivery.reconciliation;
   const needsId = resolution === DeliveryResolution.Accepted;
@@ -24,9 +25,6 @@ export function DeliveryRecovery({ profile, delivery, canRetryArchive, busy, dis
     {delivery.retried && <span>{tr("delivery-retried")}</span>}
     {delivery.archive_id && <span>{tr("delivery-archived", { id: delivery.archive_id })}</span>}
     {archivePending(delivery) && <span className="text-warning-text">{tr("delivery-archive-pending")}</span>}
-    {canRetryArchive && archivePending(delivery) &&
-      <Button size="sm" variant="outline" disabled={busy}
-        onClick={() => run(() => einvoicingApi.archiveDelivery(profile, delivery.id))}>{tr("delivery-archive")}</Button>}
     {decision && <p className="basis-full break-words">
       {tr("delivery-resolved", { previous: tr(statusLabel(decision.previous_status)), actor: decision.decided_by,
         date: formatLocalDateTime(decision.decided_at) })} {decision.evidence}

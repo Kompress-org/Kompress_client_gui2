@@ -45,10 +45,12 @@ pub async fn record_status(
         wire::RowFreezeState::Unspecified if !row.supported => RecordState::Unknown,
         wire::RowFreezeState::Unspecified => return Err("Missing record state".into()),
     };
+    let delivery = wire::RecordDelivery::try_from(row.delivery_state).map_err(command_error)?;
     let retired = row.retired_at.map(wire::record_instant).transpose()?;
     Ok(json!({
         "supported": row.supported, "dynamic": row.dynamic, "state": state,
-        "awaitingDelivery": row.awaiting_delivery, "manual": row.manually_locked, "retired": retired.map(|at| at.to_string()), "inherited": row.inherited,
+        "deliveryState": delivery as i32, "deliveryReason": row.delivery_reason,
+        "manual": row.manually_locked, "retired": retired.map(|at| at.to_string()), "inherited": row.inherited,
         "ownerTable": row.owner_table, "ownerId": row.owner_id.map(|id| id.to_string()),
         "ownerRetired": row.owner_retired,
         "revision": row.row_revision.to_string(),
