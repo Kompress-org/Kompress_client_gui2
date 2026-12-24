@@ -13,14 +13,13 @@ import { useWorkspace } from "@/workspace/store";
 import { einvoicingApi, type ReceivedDocument } from "./api";
 import { approvalLabels, ProviderApproval } from "./postman/model";
 
-export function ReceivedInbox({ profile, channel, disabled, archiveEnabled }: {
-  profile: string; channel: string; disabled: boolean; archiveEnabled: boolean;
+export function ReceivedInbox({ profile, channel, disabled }: {
+  profile: string; channel: string; disabled: boolean;
 }) {
   const navigate = useNavigate();
   const permissions = useAuth(state => state.permissions);
   const read = permitsTable(permissions, profile, "e_inbox", "read");
   const receive = !disabled && read && permitsTable(permissions, profile, "e_inbox", "import");
-  const [archive, setArchive] = useState(false);
   const [entries, setEntries] = useState<ReceivedDocument[]>([]);
   const [older, setOlder] = useState("0");
   const [xml, setXml] = useState<string>();
@@ -29,14 +28,14 @@ export function ReceivedInbox({ profile, channel, disabled, archiveEnabled }: {
   const [busy, setBusy] = useState(false);
   const sequence = useRef(0);
 
-  const refresh = useCallback(async (before = "0", receiveWithArchive?: boolean) => {
+  const refresh = useCallback(async (before = "0", fetchNew = false) => {
     const request = ++sequence.current;
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      if (receiveWithArchive !== undefined) {
-        const result = await einvoicingApi.einvoicingReceive(profile, channel, receiveWithArchive);
+      if (fetchNew) {
+        const result = await einvoicingApi.einvoicingReceive(profile, channel);
         if (sequence.current !== request) return;
         setMessage(tr("einvoicing-received-count", { count: String(result.documents.length) })
           + (result.has_more ? " " + tr("postman-more") : ""));
@@ -82,9 +81,7 @@ export function ReceivedInbox({ profile, channel, disabled, archiveEnabled }: {
     <div className="flex flex-wrap items-center gap-2">
       <h2 className="mr-auto text-lg font-semibold">{tr("einvoicing-received")} · {channel}</h2>
       <Button variant="outline" size="sm" disabled={busy} onClick={() => refresh()}><RefreshCw />{tr("gui-refresh")}</Button>
-      {receive && archiveEnabled && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={archive}
-        disabled={busy} onChange={event => setArchive(event.target.checked)} />{tr("einvoicing-archive")}</label>}
-      {receive && <Button size="sm" disabled={busy} onClick={() => refresh("0", archiveEnabled && archive)}>{tr("einvoicing-receive")}</Button>}
+      {receive && <Button size="sm" disabled={busy} onClick={() => refresh("0", true)}>{tr("einvoicing-receive")}</Button>}
     </div>
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
     {error && <ErrorAlert>{error}</ErrorAlert>}

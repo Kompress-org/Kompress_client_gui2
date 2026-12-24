@@ -6,8 +6,8 @@ export type DeliveryStatus = typeof DeliveryStatus[keyof typeof DeliveryStatus];
 export const DeliveryResolution = { Accepted: 1, NotAccepted: 2 } as const;
 export type DeliveryResolution = typeof DeliveryResolution[keyof typeof DeliveryResolution];
 
-export function archivePending(delivery: Pick<Delivery, "status" | "archive_requested" | "archive_id">) {
-  return delivery.status === DeliveryStatus.Accepted && delivery.archive_requested && !delivery.archive_id;
+export function archivePending(delivery: Pick<Delivery, "status" | "archive_id">) {
+  return delivery.status === DeliveryStatus.Accepted && !delivery.archive_id;
 }
 
 export function mayReconcile(delivery: Pick<Delivery, "status" | "can_reconcile" | "retried" | "reconciliation">) {

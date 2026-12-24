@@ -40,8 +40,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
   useTranslation();
   const modules = useModuleConfiguration(moduleScope(profile)); const blocked = moduleUnavailable(modules, "einvoicing");
   const permissions = useAuth(state => state.permissions);
-  const archiveEnabled = !!modules.configuration?.effective_modules.includes("legal_archive")
-    && permitsTable(permissions, profile, "legal_archive", "insert");
+  const canRetryArchive = permitsTable(permissions, profile, "legal_archive", "insert");
   const [presets, setPresets] = useState<Preset[]>([]); const [formats, setFormats] = useState<Format[]>([]);
   const [mappings, setMappings] = useState<XmlMappingSummary[]>([]); const [channels, setChannels] = useState<Channel[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
@@ -50,7 +49,6 @@ function EinvoicingScope({ profile }: { profile: string }) {
   const [check, setCheck] = useState<Check | null>(null); const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const updateTracking = useCallback((next: Delivery) => setDeliveries(items => items.map(item =>
     item.id === next.id && item.channel === next.channel ? { ...item, tracking: next.tracking } : item)), []);
-  const [archive, setArchive] = useState(false);
   const [error, setError] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -105,13 +103,12 @@ function EinvoicingScope({ profile }: { profile: string }) {
   }
   async function sendDocument() {
     if (!check || !canSend(check)) return;
-    const sent = await einvoicingApi.einvoicingSend(profile, channel, record(), archive);
+    const sent = await einvoicingApi.einvoicingSend(profile, channel, record());
     setCheck(sent.delivery ? null : sent.check);
     const delivery = sent.delivery;
     if (delivery?.status === DeliveryStatus.Accepted) {
       setMessage(submissionMessage(delivery, sent.archive_id));
       if (archivePending(delivery)) toast.warning(tr("delivery-archive-pending"), { duration: Infinity });
-      else if (!sent.archive_id) toast.warning(tr("legal-archive-not-archived"), { description: tr("legal-archive-not-archived-hint") });
     }
     await reloadDeliveries();
     if (!delivery) { setError(tr(sent.check?.already_sent ? "einvoicing-already-sent" : "einvoicing-blocked")); return; }
@@ -123,7 +120,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
   async function exportXml(mapping: string) {
     const xml = await einvoicingApi.xmlExport(profile, mapping, record());
     const path = await save({ defaultPath: `${mapping}-${recordId.trim()}.xml`, filters: [{ name: "XML", extensions: ["xml"] }] });
-    if (path) { await writeTextFile(path, xml); toast.warning(tr("legal-archive-not-archived"), { description: tr("legal-archive-not-archived-hint") }); }
+    if (path) { await writeTextFile(path, xml); toast.success(tr("einvoicing-xml-saved")); }
   }
 
   return <PageLayout>
@@ -157,8 +154,6 @@ function EinvoicingScope({ profile }: { profile: string }) {
             {channels.map(item => <option key={item.name} value={item.name}>{item.name}{item.disabled && " · " + tr("postman-disabled")}</option>)}</select></label>
           <label className="grid gap-1 text-sm">{tr("einvoicing-record")}<Input inputMode="numeric" value={recordId} disabled={busy} onChange={e => { setRecordId(e.target.value); setCheck(null); }} /></label>
           <Button variant="outline" disabled={busy || !channel} onClick={() => run(async () => { await checkDocument(); })}>{tr("einvoicing-check")}</Button>
-          <label className="flex items-center gap-2 text-sm" title={archiveEnabled ? "" : tr("legal-archive-disabled")}>
-            <input type="checkbox" disabled={!archiveEnabled} checked={archive && archiveEnabled} onChange={e => setArchive(e.target.checked)} />{tr("einvoicing-archive")}</label>
           <Button disabled={busy || !channel || !check || !canSend(check)}
             onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
         </div>
@@ -195,12 +190,12 @@ function EinvoicingScope({ profile }: { profile: string }) {
             channel={selected} delivery={delivery} busy={busy} open={tracked === delivery.id}
             toggle={() => setTracked(tracked === delivery.id ? undefined : delivery.id)}
             onSync={updateTracking} />}
-          <DeliveryRecovery profile={profile} delivery={delivery} archiveEnabled={archiveEnabled} busy={busy} disabled={selected?.disabled !== false}
+          <DeliveryRecovery profile={profile} delivery={delivery} canRetryArchive={canRetryArchive} busy={busy} disabled={selected?.disabled !== false}
             run={work => run(async () => { await work(); setCheck(null); await reloadDeliveries(); })} />
         </div>)}
       </section>}
 
-      {selected && receives && <ReceivedInbox key={channel} profile={profile} channel={channel} disabled={selected.disabled} archiveEnabled={archiveEnabled} />}
+      {selected && receives && <ReceivedInbox key={channel} profile={profile} channel={channel} disabled={selected.disabled} />}
     </div>}
   </PageLayout>;
 }
