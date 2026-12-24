@@ -1931,6 +1931,11 @@ ledger-negative-more = További rekordok egyenlege is negatív. Rendezze ezeket,
 ledger-reload-settings = A táblázat megváltozott. Töltse be újra az aktuális főkönyvi beállítások megtekintéséhez.
 design-live-when-locked = Újraszámítás zárolt rekordokban
 design-live-when-locked-help = Válassza ki azokat az oszlopokat, amelyek a rekord zárolása után is frissüljenek, például a kiállított számlán a Fizetve és a Fizetendő oszlopot.
+design-live-when-locked-inputs = A(z) { $column } oszlop olyan { $count ->
+    [one] értéket is használ, amely zárolva marad
+   *[other] értékeket is használ, amelyek zárolva maradnak
+}: { $inputs }.
+design-live-when-locked-conversion = A(z) { $column } oszlophoz tartozó átváltott { $converted } érték zárolva marad.
 msg-column-staged = Oszlop előkészítve.
 msg-invalid-or-reserved-table-name = Érvénytelen vagy fenntartott táblanév.
 msg-choose-or-enter-a-valid-profile-name = Válasszon vagy adjon meg érvényes profilnevet.

@@ -771,7 +771,13 @@ pub enum TablePolicyAction {
 #[derive(serde::Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TablePolicyResult {
-    Policy { revision: i64, restricted: Vec<String>, live_when_locked: Vec<String> },
+    Policy {
+        revision: i64,
+        restricted: Vec<String>,
+        live_when_locked: Vec<String>,
+        /// Known only after a save.
+        warnings: Vec<common::proto::kompress::table_definition::LiveWhenLockedWarning>,
+    },
     Blocked { records: Vec<String>, more: bool },
 }
 
@@ -806,7 +812,7 @@ pub async fn table_policy(
     let expected_row_version = match action {
         TablePolicyAction::Read => return Ok(TablePolicyResult::Policy {
             revision: current.table_revision, restricted: policy.nonnegative_ledger_columns,
-            live_when_locked: policy.live_when_locked,
+            live_when_locked: policy.live_when_locked, warnings: Vec::new(),
         }),
         TablePolicyAction::Owner { column, expected } => {
             policy.owner_link_column = column;
@@ -852,6 +858,7 @@ pub async fn table_policy(
         revision: saved.table_revision,
         restricted: policy.nonnegative_ledger_columns,
         live_when_locked: policy.live_when_locked,
+        warnings: saved.warnings,
     })
 }
 

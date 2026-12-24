@@ -2165,6 +2165,11 @@ ledger-negative-more = More records have negative balances. Resolve these first 
 ledger-reload-settings = The table changed. Reload it to see the latest ledger settings.
 design-live-when-locked = Recalculation on locked records
 design-live-when-locked-help = Select the columns that should keep updating after a record is locked, such as Paid and Due on an issued invoice.
+design-live-when-locked-inputs = { $column } also reads { $inputs }, which { $count ->
+    [one] stays
+   *[other] stay
+} locked.
+design-live-when-locked-conversion = The converted value of { $column }, { $converted }, stays locked.
 msg-column-staged = Column staged.
 msg-invalid-or-reserved-table-name = Invalid or reserved table name.
 msg-choose-or-enter-a-valid-profile-name = Choose or enter a valid profile name.
