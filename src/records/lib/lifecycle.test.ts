@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { availableActions, restricted, RecordDelivery, type RecordStatus } from "./lifecycle.ts";
+import { availableActions, deliveryInfo, restricted, RecordDelivery, type RecordStatus } from "./lifecycle.ts";
 
 const row: RecordStatus = {
   supported: true, dynamic: true, state: "open", manual: false, retired: null, inherited: false,
@@ -27,3 +27,21 @@ test("restoring retirement is separate from unlocking and cannot undo a seal", (
   assert.deepEqual(availableActions({ ...retired, deliveryState: RecordDelivery.Tested }), ["restore"]);
   assert.deepEqual(availableActions({ ...row, supported: false }), []);
 })
+
+test("delivery badges distinguish issued failures from attempts that can be corrected and sent again", () => {
+  assert.equal(deliveryInfo(RecordDelivery.None, false), undefined);
+  for (const state of [RecordDelivery.Waiting, RecordDelivery.Delivered, RecordDelivery.Accepted]) {
+    assert.equal(deliveryInfo(state, false)?.tone, "info");
+    assert.equal(deliveryInfo(state, false)?.notice, undefined);
+  }
+  for (const [state, label, notice] of [
+    [RecordDelivery.Undelivered, "einvoicing-undelivered", "einvoicing-give-xml"],
+    [RecordDelivery.ReceiverRefused, "einvoicing-receiver-refused", "einvoicing-correct-issued"],
+    [RecordDelivery.Refused, "einvoicing-rejected", "einvoicing-fix-refused"],
+    [RecordDelivery.Unknown, "einvoicing-unknown", "einvoicing-verify-outcome"],
+  ] as const) {
+    assert.deepEqual(deliveryInfo(state, false), { label, tone: "warning", notice });
+  }
+  assert.equal(deliveryInfo(RecordDelivery.Refused, true)?.notice, undefined);
+  assert.equal(deliveryInfo(RecordDelivery.Undelivered, true)?.notice, "einvoicing-give-xml");
+});

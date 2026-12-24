@@ -26,9 +26,9 @@ import { OfficialReport } from "./local_validation/OfficialReport";
 import { hasFindings, permitsXml } from "./validation";
 import { onRecordChanges } from "@/records/useRecordSync";
 import { affectsRecord } from "@/records/lib/recordRefresh";
-import { archivePending } from "./delivery";
-import { RecordDelivery, deliveryLabels } from "@/records/lib/lifecycle";
-import { MlsStatus, TransferStatus, transferLabel } from "./postman/model";
+import { archivePending, statusLabel } from "./delivery";
+import { RecordDelivery, deliveryInfo } from "@/records/lib/lifecycle";
+import { transferState } from "./postman/model";
 import { DeliveryRecovery } from "./DeliveryRecovery";
 import { ChannelSettings } from "./postman/ChannelSettings";
 import { DeliveryTrackingPanel, submissionMessage } from "./postman/DeliveryTracking";
@@ -36,15 +36,15 @@ import { DeliveryTrackingPanel, submissionMessage } from "./postman/DeliveryTrac
 const selectStyle = "h-9 rounded-md border border-input bg-background px-2 max-sm:w-full max-sm:min-w-0";
 
 function DeliveryResult({ delivery }: { delivery: Delivery }) {
-  const { status, tracking } = delivery;
-  const failed = status === DeliveryStatus.Accepted && tracking?.transfer === TransferStatus.Failed;
-  const warning = status === DeliveryStatus.Tested || failed || tracking?.mls === MlsStatus.Rejected;
-  const error = status === DeliveryStatus.Rejected || status === DeliveryStatus.Failed || status === DeliveryStatus.Unconfirmed;
-  return <span className={warning ? "text-warning-text" : error ? "text-destructive-text" : ""}>
-    {tr(transferLabel(delivery))} {delivery.http_status || ""}
-    {failed && <p>{tr("einvoicing-give-xml")}</p>}
-    {status === DeliveryStatus.Tested && <p>{tr("einvoicing-sandbox-detail")}</p>}
-  </span>;
+  const state = transferState(delivery);
+  const info = deliveryInfo(state, false);
+  const label = state === RecordDelivery.Unknown || delivery.status === DeliveryStatus.Pending
+    ? statusLabel(delivery.status) : info?.label;
+  return <div className={info?.tone === "warning" ? "text-warning-text" : ""}>
+    {label && tr(label)} {delivery.http_status || ""}
+    {info?.notice && (delivery.status === DeliveryStatus.Accepted || delivery.status === DeliveryStatus.Tested) &&
+      <p>{tr(info.notice)}</p>}
+  </div>;
 }
 
 export default function EinvoicingPage() {
@@ -115,6 +115,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
     const latest = deliveries.find(item => item.record_id === recordId.trim() && !item.retried);
     if (latest && latest.status !== DeliveryStatus.Submitted && latest.status !== DeliveryStatus.Pending) setCheck(null);
   }, [check, deliveries, recordId]);
+  const checkedDelivery = check && deliveryInfo(check.delivery_state, check.freeze_state === RowFreezeState.Sealed);
   const handedOver = deliveries.find(item => item.id === submitted);
   const receives = !!selected;
   const canSend = (result: Check) => selected?.disabled === false && (result.freeze_state === RowFreezeState.Frozen || result.freeze_state === RowFreezeState.Sealed) && result.can_send && permitsXml(result);
@@ -202,12 +203,9 @@ function EinvoicingScope({ profile }: { profile: string }) {
         {selected?.disabled && <FeedbackAlert>{tr("postman-disable-help")}</FeedbackAlert>}
         {!selected?.disabled && (check ? check.requires_provider_validation : receives) && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
         {check && <div className="grid gap-2 max-sm:grid-cols-1">
-          {check.delivery_state !== RecordDelivery.None && <FeedbackAlert
-            tone={check.delivery_state === RecordDelivery.Waiting || check.delivery_state === RecordDelivery.Delivered
-              || check.delivery_state === RecordDelivery.Accepted ? "info" : "warning"}>
-            {tr(deliveryLabels[check.delivery_state])} <bdi>{check.delivery_reason && translateError(check.delivery_reason)}</bdi>
-            {check.delivery_state === RecordDelivery.Undelivered && <p>{tr("einvoicing-give-xml")}</p>}
-            {check.delivery_state === RecordDelivery.Tested && <p>{tr("einvoicing-sandbox-detail")}</p>}
+          {checkedDelivery && <FeedbackAlert tone={checkedDelivery.tone}>
+            {tr(checkedDelivery.label)} <bdi>{check.delivery_reason && translateError(check.delivery_reason)}</bdi>
+            {checkedDelivery.notice && <p>{tr(checkedDelivery.notice)}</p>}
           </FeedbackAlert>}
           {check.freeze_state === RowFreezeState.Sealed ? <FeedbackAlert>{tr("row-sealed")}</FeedbackAlert>
             : canSend(check) && <FeedbackAlert tone="success">{tr("einvoicing-checked-locked")}</FeedbackAlert>}

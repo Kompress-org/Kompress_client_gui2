@@ -259,7 +259,7 @@ export function RecordTopBar({
           <>
             <RecordTitle text={titleText} isPhone tabSwitcher={tabSwitcher} />
             {carrySettings}
-            <div className="ml-auto flex shrink-0 items-center gap-1">
+            <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
               {documentsButton}
               {onScanQr && recordAccess.canInsert && !viewingSavedVersion && (
                 <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" disabled={busy || !canScanQr} aria-label={tr("qr-scan-action")} title={tr("qr-scan-action")} onClick={onScanQr}>

@@ -1,5 +1,6 @@
 import type { Delivery } from "../api.ts";
-import { DeliveryStatus, statusLabel } from "../delivery.ts";
+import { RecordDelivery } from "../../../records/lib/lifecycle.ts";
+import { DeliveryStatus } from "../delivery.ts";
 
 /** As declared in einvoicing.proto. */
 export const Protocol = { SapiSk: 2, Ipostar: 3 } as const;
@@ -130,11 +131,16 @@ export function channelForSave(draft: Channel, headers: string): Channel {
   };
 }
 
-export function transferLabel(delivery: Pick<Delivery, "status" | "tracking">) {
+export function transferState(delivery: Pick<Delivery, "status" | "tracking">) {
   if (delivery.status === DeliveryStatus.Accepted) {
-    if (delivery.tracking?.transfer === TransferStatus.Failed) return "einvoicing-undelivered";
-    if (delivery.tracking?.mls === MlsStatus.Rejected) return "einvoicing-receiver-refused";
-    if (delivery.tracking?.transfer === TransferStatus.Sent) return "einvoicing-delivered";
+    if (delivery.tracking?.transfer === TransferStatus.Failed) return RecordDelivery.Undelivered;
+    if (delivery.tracking?.mls === MlsStatus.Rejected) return RecordDelivery.ReceiverRefused;
+    if (delivery.tracking?.transfer === TransferStatus.Sent) return RecordDelivery.Delivered;
+    return RecordDelivery.Accepted;
   }
-  return statusLabel(delivery.status);
+  if (delivery.status === DeliveryStatus.Submitted) return RecordDelivery.Waiting;
+  if (delivery.status === DeliveryStatus.Tested) return RecordDelivery.Tested;
+  if (delivery.status === DeliveryStatus.Rejected) return RecordDelivery.Refused;
+  if (delivery.status === DeliveryStatus.Pending) return RecordDelivery.Waiting;
+  return RecordDelivery.Unknown;
 }

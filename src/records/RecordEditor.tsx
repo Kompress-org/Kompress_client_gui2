@@ -3,7 +3,7 @@ import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
 import { LinkMode } from "@/tables/lib/linkMode";
-import { RecordLifecycle, statusLabel, useRecordStatus } from "@/records/components/RecordLifecycle";
+import { DeliveryNotice, RecordLifecycle, statusLabel, useRecordStatus } from "@/records/components/RecordLifecycle";
 import { restricted } from "@/records/lib/lifecycle";
 import { RowTimeline } from "@/records/history/RowTimeline";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
@@ -3357,6 +3357,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     setPanelOpen(true);
   }
 
+  const deliveryNotice = !filterEntry && lifecycle?.row && <DeliveryNotice status={lifecycle.row} />;
   const topBar = (
     <RecordTopBar
       onReviewCompanies={onReviewCompanies}
@@ -3441,6 +3442,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   return (
     <div className="record-shell" data-mode={barMode} data-desktop-form={desktopForm || undefined}>
       {!desktopForm && topBar}
+      {!desktopForm && deliveryNotice}
       {duplicateReview.dialog}
       {isActive && blockers && blockers.id === recordId && !viewingSavedVersion &&
         <DeletionReview profile={profile} table={table} id={recordId} initial={blockers.data}
@@ -3476,6 +3478,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         )}
         <section className="record-fields-pane">
           {desktopForm && topBar}
+          {desktopForm && deliveryNotice}
           {dirty && (form.id || form.duplicateSource) && !filterEntry && !viewingSavedVersion &&
             <ModeChanges changes={pendingValueModes(form.fields, form.valueOverrides ?? {})} />}
           <div className="record-fields-scroll">

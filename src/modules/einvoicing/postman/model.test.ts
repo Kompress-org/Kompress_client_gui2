@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { deliveryInfo } from "../../../records/lib/lifecycle.ts";
 import { DeliveryStatus } from "../delivery.ts";
 import {
-  transferLabel, canReuseSecrets, channelForSave, credentialFields, discovering, emptyChannel,
+  transferState, canReuseSecrets, channelForSave, credentialFields, discovering, emptyChannel,
   ipostarEndpoint, knownProvider, MlsStatus, Protocol, ProviderCapability, ProviderEnvironment,
   selectProvider, TransferStatus, type DeliveryTracking, type Provider,
 } from "./model.ts";
@@ -75,6 +76,7 @@ test("postman transfer labels distinguish issuance from delivery and sandbox tes
     receipt_received: true, has_evidence: true, has_receipt: true,
   };
   const delivery = { status: DeliveryStatus.Accepted, tracking: sent };
+  const transferLabel = (item: Parameters<typeof transferState>[0]) => deliveryInfo(transferState(item), false)?.label;
   assert.equal(transferLabel(delivery), "einvoicing-delivered");
   assert.equal(transferLabel({ ...delivery, tracking: { ...sent, mls: MlsStatus.Rejected } }), "einvoicing-receiver-refused");
   const failed = { ...sent, transfer: TransferStatus.Failed };

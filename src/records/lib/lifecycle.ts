@@ -4,17 +4,26 @@ export const RecordDelivery = {
 } as const;
 export type RecordDelivery = typeof RecordDelivery[keyof typeof RecordDelivery];
 
-export const deliveryLabels: Record<RecordDelivery, string> = {
-  [RecordDelivery.None]: "",
-  [RecordDelivery.Waiting]: "einvoicing-waiting",
-  [RecordDelivery.Delivered]: "einvoicing-delivered",
-  [RecordDelivery.ReceiverRefused]: "einvoicing-receiver-refused",
-  [RecordDelivery.Refused]: "einvoicing-rejected",
-  [RecordDelivery.Tested]: "einvoicing-tested",
-  [RecordDelivery.Unknown]: "einvoicing-unknown",
-  [RecordDelivery.Undelivered]: "einvoicing-undelivered",
-  [RecordDelivery.Accepted]: "einvoicing-accepted",
-};
+type DeliveryInfo = { label: string; tone: "info" | "warning"; notice?: string };
+
+export function deliveryInfo(state: RecordDelivery, sealed: boolean): DeliveryInfo | undefined {
+  switch (state) {
+    case RecordDelivery.None: return undefined;
+    case RecordDelivery.Waiting: return { label: "einvoicing-waiting", tone: "info" };
+    case RecordDelivery.Delivered: return { label: "einvoicing-delivered", tone: "info" };
+    case RecordDelivery.Accepted: return { label: "einvoicing-accepted", tone: "info" };
+    case RecordDelivery.ReceiverRefused:
+      return { label: "einvoicing-receiver-refused", tone: "warning", notice: "einvoicing-correct-issued" };
+    case RecordDelivery.Refused:
+      return { label: "einvoicing-rejected", tone: "warning", notice: sealed ? undefined : "einvoicing-fix-refused" };
+    case RecordDelivery.Tested:
+      return { label: "einvoicing-tested", tone: "warning", notice: "einvoicing-sandbox-detail" };
+    case RecordDelivery.Unknown:
+      return { label: "einvoicing-unknown", tone: "warning", notice: "einvoicing-verify-outcome" };
+    case RecordDelivery.Undelivered:
+      return { label: "einvoicing-undelivered", tone: "warning", notice: "einvoicing-give-xml" };
+  }
+}
 
 export type RecordStatus = {
   supported: boolean;
