@@ -2,7 +2,7 @@ use crate::state::AppState;
 use common::proto::kompress::document_data::{
     DocumentDataChangeKind, DocumentFormat, DocumentRevisionRequest, DocumentState,
     FinalizeDocumentRequest, GetDocumentResponse, GetDocumentTemplateVersionRequest,
-    GetDocumentVersionRequest, InvoiceXmlReview, RefreshDocumentDraftRequest,
+    GetDocumentVersionRequest, RefreshDocumentDraftRequest,
 };
 use tauri::State;
 
@@ -370,7 +370,6 @@ pub async fn get_document_output(
 async fn issue_document(
     client: &mut crate::grpc::GrpcClient,
     revision: DocumentRevisionRequest,
-    invoice_xml: Option<InvoiceXmlReview>,
 ) -> Result<(), String> {
     let draft = client.get_document_version(GetDocumentVersionRequest {
         profile_name: revision.profile_name.clone(),
@@ -399,7 +398,6 @@ async fn issue_document(
     client.finalize_document(FinalizeDocumentRequest {
         revision: Some(revision),
         pdf,
-        invoice_xml,
     }).await.map_err(crate::commands::command_error)?;
     Ok(())
 }
@@ -420,7 +418,6 @@ pub async fn change_document_state(
     document_id: String,
     expected_version_number: i32,
     apply_template_version_id: Option<String>,
-    invoice_xml: Option<InvoiceXmlReview>,
 ) -> Result<serde_json::Value, String> {
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
@@ -438,7 +435,7 @@ pub async fn change_document_state(
         }).await,
         DocumentAction::DiscardDraft => client.discard_document_draft(request).await,
         DocumentAction::Finalize => {
-            issue_document(&mut client, request, invoice_xml).await?;
+            issue_document(&mut client, request).await?;
             return document_detail(None);
         }
     }.map_err(crate::commands::command_error)?;

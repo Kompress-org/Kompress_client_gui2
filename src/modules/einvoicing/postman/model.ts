@@ -2,7 +2,7 @@ import type { Delivery } from "../api.ts";
 import { DeliveryStatus } from "../delivery.ts";
 
 /** As declared in einvoicing.proto. */
-export const Protocol = { HttpPost: 1, SapiSk: 2, Ipostar: 3 } as const;
+export const Protocol = { SapiSk: 2, Ipostar: 3 } as const;
 export type Protocol = typeof Protocol[keyof typeof Protocol];
 export const ProviderCapability = { Send: 1, Receive: 2, Validate: 3, Track: 4, Evidence: 5, Receipt: 6 } as const;
 export type ProviderCapability = typeof ProviderCapability[keyof typeof ProviderCapability];
@@ -70,22 +70,17 @@ export const approvalLabels: Record<ProviderApproval, string> = {
 };
 
 export const protocolCredentials = {
-  [Protocol.HttpPost]: [],
   [Protocol.SapiSk]: ["client_id", "client_secret"],
   [Protocol.Ipostar]: ["api_key"],
 } as const;
 export const ipostarEndpoint = "https://ipostar.app/api/v1";
 
-export function isPostman(protocol: Protocol) {
-  return protocol === Protocol.SapiSk || protocol === Protocol.Ipostar;
-}
-
-export function emptyChannel(profile_name: string, protocol: typeof Protocol.HttpPost | typeof Protocol.SapiSk,
+export function emptyChannel(profile_name: string,
   formats: { name: string }[] = [], mappings: { name: string }[] = []): Channel {
   const format = formats.find(item => item.name === "Peppol BIS Billing 3.0 (SK eFaktúra)")?.name ?? "";
   const mapping = mappings.find(item => item.name === "Peppol invoice")?.name ?? "";
-  return { profile_name, protocol, name: "", format, mapping, endpoint: "", headers: {}, credentials: {},
-    participant_id: "", disabled: isPostman(protocol) };
+  return { profile_name, protocol: Protocol.SapiSk, name: "", format, mapping, endpoint: "", headers: {}, credentials: {},
+    participant_id: "", disabled: true };
 }
 
 export function credentialFields(protocol: Protocol, provider?: Provider) {

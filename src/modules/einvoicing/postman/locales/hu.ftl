@@ -1,6 +1,5 @@
 postman-title = Digitális postás
-postman-help = A profil minden csatornájához egy szolgáltatót válasszon. A külön elérhető HTTP POST csak küldésre használható.
-postman-add-http = HTTP POST hozzáadása
+postman-help = A profil minden csatornájához egy szolgáltatót válasszon.
 postman-custom-sapi = Más SAPI-SK szolgáltató
 postman-enabled = Engedélyezve
 postman-disabled = Letiltva

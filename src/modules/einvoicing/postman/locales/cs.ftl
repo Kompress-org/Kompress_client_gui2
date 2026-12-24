@@ -1,6 +1,5 @@
 postman-title = Digitální pošťák
-postman-help = Pro každý kanál tohoto profilu vyberte jednoho poskytovatele. Samostatná možnost HTTP POST slouží jen k odesílání.
-postman-add-http = Přidat HTTP POST
+postman-help = Pro každý kanál tohoto profilu vyberte jednoho poskytovatele.
 postman-custom-sapi = Jiný poskytovatel SAPI-SK
 postman-enabled = Zapnutý
 postman-disabled = Vypnutý

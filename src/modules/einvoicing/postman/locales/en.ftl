@@ -1,6 +1,5 @@
 postman-title = Digital Postman
-postman-help = Choose one provider per channel for this profile. HTTP POST is a separate send-only option.
-postman-add-http = Add HTTP POST
+postman-help = Choose one provider per channel for this profile.
 postman-custom-sapi = Other SAPI-SK provider
 postman-enabled = Enabled
 postman-disabled = Disabled

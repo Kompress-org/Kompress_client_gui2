@@ -4,7 +4,7 @@ import test from "node:test";
 import { DeliveryStatus } from "../delivery.ts";
 import {
   awaitsUpdate, canReuseSecrets, canSync, channelForSave, credentialFields, discovering, emptyChannel,
-  ipostarEndpoint, isPostman, knownProvider, MlsStatus, Protocol, ProviderCapability, ProviderEnvironment,
+  ipostarEndpoint, knownProvider, MlsStatus, Protocol, ProviderCapability, ProviderEnvironment,
   selectProvider, TransferStatus, type DeliveryTracking, type Provider,
 } from "./model.ts";
 
@@ -18,21 +18,21 @@ const sapi: Provider = {
   credential_names: ["client_id", "client_secret"], test_participant_id: "0245:1000000000",
   test_credentials: { client_id: "public", client_secret: "test" },
 };
-const draft = { ...emptyChannel("profile", Protocol.SapiSk), name: "test", mapping: "mapping", format: "format" };
+const draft = { ...emptyChannel("profile"), name: "test", mapping: "mapping", format: "format" };
 
 test("postman setup fills available Slovak preset defaults and respects edited mappings", () => {
   const format = "Peppol BIS Billing 3.0 (SK eFaktúra)";
   const mapping = "Peppol invoice";
-  const channel = emptyChannel("profile", Protocol.SapiSk, [{ name: format }], [{ name: mapping }]);
+  const channel = emptyChannel("profile", [{ name: format }], [{ name: mapping }]);
   assert.equal(channel.format, format);
   assert.equal(channel.mapping, mapping);
   assert.ok(channel.disabled);
-  assert.equal(emptyChannel("different", Protocol.SapiSk).mapping, "");
+  assert.equal(emptyChannel("different").mapping, "");
   assert.equal(selectProvider(draft, native).mapping, draft.mapping);
   assert.equal(selectProvider(draft, sapi).format, draft.format);
 });
 
-test("postman switching providers clears secrets, pins native URL and keeps HTTP POST separate", () => {
+test("postman switching providers clears secrets and pins native URL", () => {
   const sample = selectProvider(draft, sapi);
   assert.deepEqual(sample.credentials, sapi.test_credentials);
   const other = selectProvider(sample, { ...native, test_credentials: sapi.test_credentials, endpoint: sapi.endpoint });
@@ -46,10 +46,8 @@ test("postman switching providers clears secrets, pins native URL and keeps HTTP
   assert.equal(knownProvider([sapi, native], saved), native);
   assert.deepEqual(selectProvider(saved).credentials, {});
   assert.deepEqual(channelForSave(selectProvider(saved), "").credentials, { client_id: "", client_secret: "" });
-  const http = channelForSave({ ...saved, protocol: Protocol.HttpPost }, "X-Mode: a:b\nX-Token:");
-  assert.equal(isPostman(http.protocol), false);
-  assert.deepEqual(http.credentials, {});
-  assert.deepEqual(http.headers, { "X-Mode": "a:b", "X-Token": "" });
+  const custom = channelForSave(sample, "X-Mode: a:b\nX-Token:");
+  assert.deepEqual(custom.headers, { "X-Mode": "a:b", "X-Token": "" });
 });
 
 test("postman discovery retains the masked key for the tested identity and no other account", () => {
@@ -77,10 +75,8 @@ test("postman status refresh is bound to the active channel and an accepted nati
   assert.ok(!canSync({ ...channel, disabled: true }, submission));
   assert.ok(!canSync({ ...channel, name: "changed" }, submission));
   assert.ok(!canSync(channel, { ...submission, provider_document_id: "" }));
-  for (const protocol of [Protocol.SapiSk, Protocol.HttpPost]) {
-    assert.ok(!canSync(channel, { ...submission, protocol }));
-    assert.ok(!canSync({ ...channel, protocol }, submission));
-  }
+  assert.ok(!canSync(channel, { ...submission, protocol: Protocol.SapiSk }));
+  assert.ok(!canSync({ ...channel, protocol: Protocol.SapiSk }, submission));
   for (const status of [DeliveryStatus.Pending, DeliveryStatus.Rejected, DeliveryStatus.Unconfirmed, DeliveryStatus.Failed]) {
     assert.ok(!canSync(channel, { ...submission, status }));
   }
@@ -105,7 +101,7 @@ test("postman transfer completion does not imply an MLS response or recorded evi
 test("postman locales cover every feature label and preserve Fluent arguments", () => {
   const keys = new Set<string>();
   for (const path of ["model.ts", "ChannelSettings.tsx", "DeliveryTracking.tsx", "../DeliveryRecovery.tsx",
-    "../ReceivedInbox.tsx", "../EinvoicingPage.tsx", "../../../documents/components/InvoiceXmlDialog.tsx"]) {
+    "../ReceivedInbox.tsx", "../EinvoicingPage.tsx"]) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
     for (const match of source.matchAll(/"(postman-[a-z0-9-]+)"/g)) keys.add(match[1]);
   }
