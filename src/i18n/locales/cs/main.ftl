@@ -2165,12 +2165,6 @@ ledger-balance-help = Pokud políčko není zaškrtnuté, zůstatek ve sloupci m
 ledger-negative-records = Ve sloupci { $column } jsou záporné zůstatky stále povolené. Otevřete tyto záznamy, vyrovnejte záporné zůstatky a zkuste to znovu.
 ledger-negative-more = Záporné zůstatky mají i další záznamy. Nejprve vyrovnejte tyto a zkuste to znovu pro zobrazení další skupiny.
 ledger-reload-settings = Tabulka se změnila. Načtěte ji znovu pro zobrazení aktuálního nastavení evidence.
-design-live-when-locked = Přepočítávání v uzamčených záznamech
-design-live-when-locked-help = Vyberte sloupce, které se mají přepočítávat i po uzamčení záznamu, například Uhrazeno a K úhradě na vystavené faktuře.
-design-live-when-locked-inputs = Sloupec { $column } používá také { $count ->
-    [one] hodnotu, která zůstává uzamčená
-   *[other] hodnoty, které zůstávají uzamčené
-}: { $inputs }.
 msg-column-staged = Sloupec byl připraven.
 msg-invalid-or-reserved-table-name = Neplatný nebo vyhrazený název tabulky.
 msg-choose-or-enter-a-valid-profile-name = Vyberte nebo zadejte platný název profilu.
