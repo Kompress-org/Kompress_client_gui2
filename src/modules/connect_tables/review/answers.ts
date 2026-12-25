@@ -66,13 +66,23 @@ export function sourceSummary(group: Group, source: ReviewRow["source"]) {
   const title = source.find(field => field.value?.kind && "Text" in field.value.kind && names.includes(field.name));
   const matched = group.targets.flatMap(target => target.find.flatMap(match => match.pairs.flatMap(({ value: { kind } }) =>
     kind && "Source" in kind ? [kind.Source.name] : [])));
+  const keys = group.targets.flatMap(target => target.remember?.keys.flatMap(({ value: { kind } }) =>
+    kind && "Source" in kind ? [kind.Source.name] : []) ?? []);
   const amounts = source.filter(field => field.value?.kind && "Money" in field.value.kind);
   const ordinary = source.filter(field => field !== title && !amounts.includes(field));
-  const keyFields = ordinary.filter(field => matched.includes(field.name));
-  const visible = group.each ? [
-    ...ordinary.filter(field => field.value?.kind && ("Decimal" in field.value.kind || "Integer" in field.value.kind)).slice(0, 1),
-    ...amounts.filter(({ value }, i) => i === 0 || value?.kind && "Money" in value.kind && value.kind.Money.amount.startsWith("-")),
-  ] : keyFields;
+  const visible = ordinary.filter(field => matched.includes(field.name));
+  if (group.each) {
+    const quantity = ordinary.find(field => field.value?.kind && ("Decimal" in field.value.kind || "Integer" in field.value.kind));
+    const base = values.map(kind => kind && "Divide" in kind ? kind.Divide.left.kind : kind)
+      .find(kind => kind && "Reduced" in kind);
+    const amount = base && "Reduced" in base && amounts.find(field => field.name === base.Reduced.amount.name) || amounts[0];
+    for (const field of ordinary) {
+      if ((field === quantity || keys.includes(field.name)) && !visible.includes(field)) visible.push(field);
+    }
+    if (amount) visible.push(amount);
+    visible.push(...amounts.filter(field => field !== amount && field.value?.kind &&
+      "Money" in field.value.kind && field.value.kind.Money.amount.startsWith("-")));
+  }
   if (!visible.length) visible.push(...ordinary.slice(0, 2));
   return { title, visible, rest: source.filter(field => field !== title && !visible.includes(field)) };
 }

@@ -25,7 +25,7 @@ export function ReviewDocument(props: DocumentProps & { back: () => void; next: 
     const field = line?.querySelector<HTMLElement>('[data-missing="choice"]')
       ?? line?.querySelector<HTMLElement>('[data-missing="question"]')
       ?? line?.querySelector<HTMLElement>('[data-missing="column"]');
-    const control = field?.querySelector<HTMLElement>("input,button") ?? line?.querySelector<HTMLElement>("button, input:checked");
+    const control = field?.querySelector<HTMLElement>("input, button") ?? field;
     (field ?? line)?.scrollIntoView({ block: "center" });
     control?.focus({ preventScroll: true });
   }

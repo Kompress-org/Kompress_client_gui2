@@ -84,10 +84,16 @@ test("a line keeps its name and discount with the original amount, ahead of othe
         initial: { kind: { Source: name } } } } } },
     ] }] };
   const amount = (name: string, value: string) => ({ name, value: { kind: { Money: { amount: value, currency: "EUR" } } } });
-  const source: ReviewRow["source"] = [amount("Amount", "60.00"), { name: name.name, value: { kind: { Text: "Chocolate" } } },
-    amount("Unit", "30.00"), amount("Discount", "-6.00")];
+  const unit = { ...name, name: "Unit" };
+  group.targets[0].remember = { table, keys: [{ column: unit, value: { kind: { Source: unit } } }], row: name, inputs: [] };
+  group.targets[0].pairs.push({ column: name, value: { kind: { Reduced: {
+    amount: { ...name, name: "Amount" }, via: name, column: name, find: [], label: "Discount",
+  } } } });
+  const source: ReviewRow["source"] = [amount("Unit price", "30.00"), { name: name.name, value: { kind: { Text: "Chocolate" } } },
+    { name: "Quantity", value: { kind: { Decimal: "2" } } }, { name: "Unit", value: { kind: { Text: "boxes" } } },
+    amount("Amount", "60.00"), amount("Discount", "-6.00")];
   const summary = sourceSummary(group, source);
   assert.equal(summary.title, source[1]);
-  assert.deepEqual(summary.visible, [source[0], source[3]]);
-  assert.deepEqual(summary.rest, [source[2]]);
+  assert.deepEqual(summary.visible, source.slice(2));
+  assert.deepEqual(summary.rest, [source[0]]);
 });

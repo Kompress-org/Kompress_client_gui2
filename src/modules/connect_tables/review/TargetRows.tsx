@@ -88,7 +88,8 @@ export function TargetRows({ profile, definition, targets, main, multiple, answe
 function ColumnValue({ cell, onAccept }: { cell: ReviewCell; onAccept: (checked: boolean) => void }) {
   const before = cellText(cell.before, cell.before_display) || tr("connect-review-blank");
   const after = cellText(cell.after, cell.after_display) || tr("connect-review-blank");
-  return <div className="flex min-w-0 flex-wrap items-center gap-x-2 py-0.5 tabular-nums" data-missing={cell.missing ? "column" : undefined}>
+  return <div className="flex min-w-0 flex-wrap items-center gap-x-2 py-0.5 tabular-nums"
+    tabIndex={cell.missing ? -1 : undefined} data-missing={cell.missing ? "column" : undefined}>
     <span className="text-muted-foreground">{cell.column.name}</span>
     {cell.missing && <strong className="font-semibold">{tr("connect-review-missing")}</strong>}
     {cell.state === CellState.Different ? <label className="flex min-w-0 cursor-pointer items-start gap-2">
