@@ -1,6 +1,7 @@
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use tauri::Manager;
 use ux_config::theme::{Theme, ThemeColor, ThemeInheritanceError, ThemeModifier, ThemeStyle};
 
@@ -9,6 +10,23 @@ pub struct ResolvedTheme {
     pub name: String,
     pub variables: BTreeMap<String, String>,
     pub dark: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct BundledThemes {
+    scopes: toml::Table,
+    palettes: BTreeMap<String, toml::Table>,
+}
+
+static T3_THEMES: LazyLock<BundledThemes> = LazyLock::new(|| {
+    toml::from_str(include_str!("ux/t3/palettes.toml")).expect("valid bundled T3 themes")
+});
+
+fn bundled_theme(name: &str) -> Option<toml::Value> {
+    let palette = T3_THEMES.palettes.get(name)?;
+    let mut theme = T3_THEMES.scopes.clone();
+    theme.insert("palette".into(), toml::Value::Table(palette.clone()));
+    Some(toml::Value::Table(theme))
 }
 
 fn theme_directories(app: &tauri::AppHandle) -> Vec<PathBuf> {
@@ -62,28 +80,24 @@ pub fn theme_names(app: &tauri::AppHandle) -> Vec<String> {
         names.insert("modus_operandi_deuteranopia".into());
         names.insert("acme".into());
     }
+    names.extend(T3_THEMES.palettes.keys().cloned());
     names.into_iter().collect()
 }
 
-fn find_theme(app: &tauri::AppHandle, name: &str) -> Result<PathBuf, String> {
+fn read_theme_value(app: &tauri::AppHandle, name: &str) -> Result<toml::Value, String> {
     if name.is_empty() || Path::new(name).components().count() != 1 {
         return Err("Theme name must not contain a path".into());
     }
     for directory in theme_directories(app) {
         let path = directory.join(format!("{name}.toml"));
         if path.is_file() {
-            return Ok(path);
+            let source = std::fs::read_to_string(&path)
+                .map_err(|error| format!("Failed to read theme '{}': {error}", path.display()))?;
+            return toml::from_str(&source)
+                .map_err(|error| format!("Failed to parse theme '{}': {error}", path.display()));
         }
     }
-    Err(format!("Theme '{name}' was not found"))
-}
-
-fn read_theme_value(app: &tauri::AppHandle, name: &str) -> Result<toml::Value, String> {
-    let path = find_theme(app, name)?;
-    let source = std::fs::read_to_string(&path)
-        .map_err(|error| format!("Failed to read theme '{}': {error}", path.display()))?;
-    toml::from_str(&source)
-        .map_err(|error| format!("Failed to parse theme '{}': {error}", path.display()))
+    bundled_theme(name).ok_or_else(|| format!("Theme '{name}' was not found"))
 }
 
 fn inheritance_error(error: ThemeInheritanceError<String>) -> String {
@@ -411,20 +425,23 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
     let background = page.background();
     let get = |scope: &str| theme.get(scope);
     let first = |scopes: &[&str]| first_scope(theme, scopes);
+    let foreground = |scope: &str| theme.try_get_exact(scope).and_then(|style| colour(style.foreground));
 
     let card = choose([page.patch(&first(&["ui.popup", "ui.menu"]))], None, page);
     let popover = choose([page.patch(&first(&["ui.menu", "ui.popup"]))], None, page);
-    let muted = if contrast(page.foreground(), card.background()) >= READABLE {
-        card.background()
+    let muted_background = theme
+        .try_get_exact("gui.muted")
+        .and_then(|style| colour(style.background))
+        .unwrap_or(card.background());
+    let muted = if contrast(page.foreground(), muted_background) >= READABLE {
+        muted_background
     } else {
         background
     };
     let muted_foreground = ink(
         READABLE,
         &[background, muted, card.background(), popover.background()],
-        [theme
-            .try_get_exact("ui.text.inactive")
-            .and_then(|style| colour(style.foreground))],
+        [foreground("ui.text.inactive")],
         page.foreground(),
     );
 
@@ -484,8 +501,11 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
         Some(popover.background()),
         popover.inverted(),
     );
+    let sidebar_selection = theme
+        .try_get_exact("gui.sidebar.selected")
+        .unwrap_or(&selection_style);
     let sidebar_selected = choose(
-        [statusline.patch(&selection_style), statusline.patch(&menu_selected)],
+        [statusline.patch(sidebar_selection), statusline.patch(&menu_selected)],
         Some(statusline.background()),
         statusline.inverted(),
     );
@@ -564,15 +584,13 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
         ink(
             READABLE,
             &[statusline.background()],
-            [theme
-                .try_get_exact("ui.text.inactive")
-                .and_then(|style| colour(style.foreground))],
+            [foreground("gui.sidebar.inactive"), foreground("ui.text.inactive")],
             statusline.foreground(),
         ),
     );
     variables.set("--border", border);
-    variables.set("--input", border);
-    variables.set("--sidebar-border", border);
+    variables.set("--input", foreground("gui.input").unwrap_or(border));
+    variables.set("--sidebar-border", foreground("gui.sidebar.border").unwrap_or(border));
     variables.set("--ring", ring);
     variables.set("--sidebar-ring", ring);
     for (name, scopes) in [
@@ -770,6 +788,38 @@ mod tests {
         let expected = hsl(ThemeColor::Rgb(108, 112, 134));
         for key in ["--border", "--input", "--sidebar-border"] {
             assert_eq!(palette.get(key), expected.as_ref(), "{key}");
+        }
+    }
+
+    #[test]
+    fn t3_themes_preserve_desktop_colors_and_readable_pairs() {
+        for family in ["code", "chat", "grove", "ocean", "ember", "iris"] {
+            for (appearance, dark) in [("dark", true), ("light", false)] {
+                let name = format!("t3_{family}_{appearance}");
+                let source = bundled_theme(&name).unwrap();
+                let theme = ux_config::theme::parse_theme_value(&name, &source).unwrap();
+                let resolved = project_theme(&theme).unwrap();
+                assert_eq!(resolved.dark, dark, "{name}");
+                assert_visible(&name, &resolved.variables);
+                for (key, role) in [
+                    ("--background", "canvas"),
+                    ("--foreground", "text"),
+                    ("--primary", "messageAction"),
+                    ("--ring", "focus"),
+                    ("--muted", "muted"),
+                    ("--muted-foreground", "mutedForeground"),
+                    ("--input", "input"),
+                    ("--selection", "terminalSelection"),
+                    ("--sidebar", "sidebar"),
+                    ("--sidebar-primary", "sidebarRowSelected"),
+                    ("--sidebar-muted-foreground", "sidebarMutedForeground"),
+                    ("--sidebar-border", "sidebarBorder"),
+                ] {
+                    let (r, g, b) = rgb_of(&resolved.variables[key]);
+                    let expected = source["palette"][role].as_str().unwrap();
+                    assert_eq!(format!("#{r:02x}{g:02x}{b:02x}"), expected, "{name}: {key}");
+                }
+            }
         }
     }
 

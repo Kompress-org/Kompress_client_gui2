@@ -15,6 +15,12 @@ Components that paint an opaque surface must select its foreground too. Secondar
 
 Incomplete, malformed, or identical core color pairs fail loading instead of replacing the current palette. Settings records a theme selection only after successful resolution. Cached palettes are versioned; switching clears properties absent from the next palette.
 
+## T3 Code themes
+
+The GUI embeds the light and dark palettes in [palettes.toml](../src-tauri/src/commands/ux/t3/palettes.toml). Each palette uses the same editor scopes. A local theme file with the same name takes precedence. Custom themes can also use `inherits = "t3_code_dark"` and override individual palette entries.
+
+The optional `gui.muted` background, `gui.input` foreground, and `gui.sidebar.border` foreground let these surfaces and outlines differ from the card and border defaults. The sidebar can supply its own muted text with `gui.sidebar.inactive` and its own selection pair with `gui.sidebar.selected`.
+
 ## Regression checks
 
 The edited frontend suite is artifact-free:
