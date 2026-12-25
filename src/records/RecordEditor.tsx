@@ -128,6 +128,7 @@ import { useRecordLayout } from "@/records/lib/recordLayoutStore";
 import type { AccountingPeriodSummary } from "@/records/lib/linkedRowInfo";
 import { dataMenuLayout } from "@/records/lib/dataMenu";
 import { RecordDataMenu } from "@/records/components/RecordDataMenu";
+import { useRecordCursor } from "@/records/useRecordCursor";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { dataMenuKey, resolveInitialRecordView } from "@/records/lib/recordViewPreference";
 import { RecordNavigation, RecordTitle, RecordTopBar, RecordViewSwitcher } from "@/records/components/RecordTopBar";
@@ -352,7 +353,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
   const fieldValidationsRef = useRef<Array<FieldValidation | null>>([]);
   fieldValidationsRef.current = fieldValidations;
 
-  const [active, setActive] = useState(0);
+  const { active, visitedFields, setActive, forgetVisitedFields: clearVisitedFields, visitFields } = useRecordCursor(
+    form ? `${form.profileName}/${form.tableName}/${form.id}` : "",
+  );
   const [canvasPosition, setCanvasPosition] = useState<Pick<RecordFormResponse, "mode" | "field" | "cursor" | "selection"> & { rowId: string } | null>(null);
   const recordFieldsRef = useRef<HTMLDivElement>(null);
   const canvasIo = useRef<Promise<unknown>>(Promise.resolve());
@@ -360,10 +363,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
   const leftInsert = useRef<{ rowId: string; field: number; cursor: number } | null>(null);
   const insertCaret = useRef<{ field: number; cursor: number } | null>(null);
   const newCanvasRow = useRef(0);
-  // Fields the cursor has left on this row. Only these show their problems.
-  const [visitedFields, setVisitedFields] = useState<ReadonlySet<number>>(() => new Set());
-  const visitedRowRef = useRef("");
-  const lastCursorRef = useRef<number | null>(null);
   const [editing, setRecordEditing] = useState(false);
   const qrInputConfig = useTableQrInputConfig(metadataProfile, table, profile);
   const [qrDialogOpen, setQrDialogOpen] = useState(false);
@@ -575,7 +574,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
   function showSaveError(message: string) {
     setError(message);
     ws.updateRecordBuffer(buffer.key, { saveError: message });
-    setVisitedFields(new Set(formRef.current?.fields.map((_, index) => index)));
+    visitFields(formRef.current?.fields.length ?? 0);
   }
 
   /** Other buffers reload what this one saved; this one already shows it. */
@@ -588,9 +587,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
   }
 
   function forgetVisitedFields() {
-    lastCursorRef.current = null;
     newCanvasRow.current += 1;
-    setVisitedFields(new Set());
+    clearVisitedFields();
   }
 
   useEffect(() => {
@@ -1390,18 +1388,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eshopAvailable, profile, table]);
-
-  const visitedRow = form ? `${form.profileName}/${form.tableName}/${form.id}` : "";
-  useEffect(() => {
-    const left = lastCursorRef.current;
-    if (visitedRowRef.current !== visitedRow) {
-      visitedRowRef.current = visitedRow;
-      setVisitedFields(new Set());
-    } else if (left !== null && left !== active) {
-      setVisitedFields((before) => new Set(before).add(left));
-    }
-    lastCursorRef.current = active;
-  }, [active, visitedRow]);
 
   const rustCheckRevision = useSyncExternalStore(subscribeRustChecks, rustChecksVersion);
   const fieldEditingActive = fieldEditing !== null;
