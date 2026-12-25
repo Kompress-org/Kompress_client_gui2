@@ -13,7 +13,8 @@ export type Ask = { key: string; label: string; initial?: Value | null; suggest_
 export type Operands = { left: Value; right: Value };
 export type Value = { kind: { Source: Column } | { Fixed: CellValue } | { Row: string } | { Ask: Ask }
   | { Multiply: Operands } | { Divide: Operands } | { First: { values: Value[] } } | { Lookup: { table: Table; find: Match[] } }
-  | { Child: { via: Column; column: Column; find: Match[] } } | null; only_when?: Condition[] };
+  | { Child: { via: Column; column: Column; find: Match[] } } | { Reduced: Reduced } | null; only_when?: Condition[] };
+export type Reduced = { amount: Column; via: Column; column: Column; find: Match[]; label: string };
 export type Remember = { table: Table; keys: Pair[]; row: Column; inputs: { ask: string; column: Column }[] };
 export type Target = { key: string; label: string; table: Table; find: Match[]; remember?: Remember | null;
   reached_by?: Column | null; can_create: boolean; pairs: Pair[] };

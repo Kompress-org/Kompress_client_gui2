@@ -80,6 +80,17 @@ test("editing a question keeps its conditional starting value and the conditions
   });
 });
 
+test("editing a question keeps the discount spread over the lines", () => {
+  const discount = { amount: named(lines, "Amount"), via, column: named(lines, "Discount"), label: "Discount",
+    find: [{ pairs: [pair({ kind: { Source: named(lines, "Rate") } }, "Rate")], only_when: [] }] };
+  const pieces: Value = { kind: { Ask: { key: "pieces", label: "Pieces", suggest_next: false } } };
+  const target = row("receipt");
+  target.pairs = [pair({ kind: { Divide: { left: { kind: { Reduced: discount } }, right: pieces } } })];
+  const { kind } = mapQuestions(group("line", [target]), item => ({ ...item, label: "Units" })).targets[0].pairs[0].value;
+  assert.ok(kind && "Divide" in kind);
+  assert.deepEqual(kind.Divide.left, { kind: { Reduced: discount } });
+});
+
 test("renaming a table to be created updates every remembered column together", () => {
   const target = row("item");
   target.remember = { table: own, row: named(own, "Item"), keys: [pair({ kind: { Row: "company" } }, "Company")],

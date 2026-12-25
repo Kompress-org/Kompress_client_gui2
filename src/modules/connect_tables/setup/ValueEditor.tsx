@@ -4,10 +4,10 @@ import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Input } from "@/shared/ui/input";
-import type { Ask, Table, Target, Value } from "../api";
+import type { Ask, Reduced, Table, Target, Value } from "../api";
 import { CellEditor } from "./CellEditor";
 import { Add, Choose, Conditions, Labeled, Remove, Tick } from "./controls";
-import { asSource, blankTable, named, nextKey, pickSource, replace } from "./editing";
+import { asSource, blankTable, named, nextKey, pickSource, replace, sameTable } from "./editing";
 import { Matches } from "./Mapping";
 import { SourceChoice, type SourceSection } from "./Sources";
 import { TablePicker, type Field } from "./tables";
@@ -31,7 +31,8 @@ function ValueMenu({ value, field, starting, onChange }: Props) {
   const source = !k || asSource(value);
   const title = tr(!k || source ? "connect-setup-other" : "Fixed" in k ? "connect-setup-fixed"
     : "Ask" in k ? "connect-setup-ask" : "Row" in k ? "connect-setup-row" : "First" in k ? "connect-setup-first"
-    : "Multiply" in k ? "connect-setup-multiply" : "Divide" in k ? "connect-setup-divide" : "connect-setup-lookup");
+    : "Multiply" in k ? "connect-setup-multiply" : "Divide" in k ? "connect-setup-divide"
+    : "Reduced" in k ? "connect-setup-reduced" : "connect-setup-lookup");
   const left = source ? value : { kind: null };
   return <DropdownMenu>
     <DropdownMenuTrigger asChild>
@@ -52,6 +53,10 @@ function ValueMenu({ value, field, starting, onChange }: Props) {
       <DropdownMenuItem onSelect={() => onChange({ kind: { First: { values: [left, { kind: null }] } }, only_when: [] })}>{tr("connect-setup-first")}</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => onChange({ kind: { Multiply: { left, right: { kind: null } } }, only_when: [] })}>{tr("connect-setup-multiply")}</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => onChange({ kind: { Divide: { left, right: { kind: null } } }, only_when: [] })}>{tr("connect-setup-divide")}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onChange({ kind: { Reduced: {
+        amount: k && "Source" in k ? k.Source : named(blankTable()), via: named(blankTable()), column: named(blankTable()), find: [],
+        label: tr("connect-setup-discount"),
+      } } })}>{tr("connect-setup-reduced")}</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => onChange({ kind: { Lookup: { table: blankTable(), find: [] } } })}>{tr("connect-setup-lookup")}</DropdownMenuItem>
       {k && !value.only_when?.length && <DropdownMenuItem
         onSelect={() => onChange({ ...value, only_when: [{ column: named(record), values: [""] }] })}>
@@ -102,6 +107,23 @@ function ValueKind({ value, field, number, untyped, starting, onChange }: Props)
       <ValueEditor value={operands.left} number starting={starting} onChange={left => set({ ...operands, left })} />
       <span className="block text-center">{"Multiply" in kind ? "×" : "÷"}</span>
       <ValueEditor value={operands.right} number starting={starting} onChange={right => set({ ...operands, right })} />
+    </div>;
+  }
+
+  if ("Reduced" in kind) {
+    const { amount, via, column, find, label } = kind.Reduced;
+    const update = (patch: Partial<Reduced>) => onChange({ kind: { Reduced: { ...kind.Reduced, ...patch } } });
+    return <div className="min-w-0 space-y-1">
+      {menu}
+      <SourceChoice sections={sections.slice(0, 1)} selected={amount.name ? { column: amount } : undefined}
+        onChange={option => update({ amount: option.column })} />
+      <span className="block text-center">−</span>
+      <SourceChoice sections={sections.filter(section => section.options[0]?.via)} selected={column.name ? { column, via } : undefined}
+        onChange={option => option.via && update({ column: option.column, via: option.via,
+          find: sameTable(option.via.table, via.table) ? find : [] })} />
+      {via.table.name && <Matches table={via.table} childrenOnly find={find} onChange={find => update({ find })} />}
+      <Input className="h-8" aria-label={tr("connect-setup-row-name")} placeholder={tr("connect-setup-row-name")} value={label}
+        onChange={e => update({ label: e.target.value })} />
     </div>;
   }
 
