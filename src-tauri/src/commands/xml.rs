@@ -39,7 +39,7 @@ pub async fn xml_list_mappings(
 pub async fn xml_get_mapping(
     state: State<'_, AppState>,
     payload: api::GetXmlMappingRequest,
-) -> Result<api::XmlMapping, String> {
+) -> Result<api::XmlMappingDefinition, String> {
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
@@ -53,8 +53,8 @@ pub async fn xml_get_mapping(
 #[tauri::command]
 pub async fn xml_put_mapping(
     state: State<'_, AppState>,
-    payload: api::PutXmlMappingRequest,
-) -> Result<api::XmlMapping, String> {
+    payload: api::XmlMappingDefinition,
+) -> Result<api::XmlMappingDefinition, String> {
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
