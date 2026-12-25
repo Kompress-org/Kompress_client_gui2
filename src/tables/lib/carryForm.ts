@@ -15,8 +15,9 @@ export function cloneCarryForm(form: FormStateShape): FormStateShape {
   return structuredClone(form);
 }
 
+/** Runs on every keystroke, so it keeps the form itself. Shown forms are replaced, never changed, and readers get a copy. */
 export function rememberCarryForm(server: string, user: string, form: FormStateShape): void {
-  snapshots.set(key(server, user, form.profileName, form.tableName), cloneCarryForm(form));
+  snapshots.set(key(server, user, form.profileName, form.tableName), form);
 }
 
 export function rememberedCarryForm(server: string, user: string, profile: string, table: string): FormStateShape | undefined {
