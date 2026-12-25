@@ -29,11 +29,17 @@ export function Review({ job, row, data, days, close, open }: Props) {
   const [created, done] = useState(0);
   const [party, choose] = useState(0);
   const changed = useRef(false);
+  const numberEdited = useRef(false);
+  const cardsEdited = useRef(new Set<number>());
   const sequence = useRef(0);
   const question = result?.preview?.questions[0];
   const missing = !!result?.missing.length;
   const same = differences && !result?.preview?.rows.length && !question;
   function patch(fields: Partial<Job>) {
+    if (fields.number !== undefined) numberEdited.current = true;
+    for (const g of fields.goods ?? []) {
+      if (g.card !== values.goods.find(v => v.line === g.line)?.card) cardsEdited.current.add(g.line);
+    }
     set(current => ({ ...current, ...fields }));
     if (!receipt) confirm(false);
   }
@@ -41,7 +47,11 @@ export function Review({ job, row, data, days, close, open }: Props) {
     const n = ++sequence.current;
     wait(true); fail("");
     try {
-      const response = await run({ ...input, apply });
+      const response = await run({
+        ...input, apply,
+        number: numberEdited.current ? input.number : "",
+        goods: input.goods.map(g => cardsEdited.current.has(g.line) ? g : { ...g, card: "" }),
+      });
       if (sequence.current !== n) return;
       const unresolved = !!response.preview?.questions.length || !!response.missing.length;
       if (apply && !unresolved) {
