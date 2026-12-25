@@ -7,7 +7,7 @@ import { useWorkspace } from "@/workspace/store";
 import type { Table } from "../api";
 
 export function RecordButton({ profile, table, row, label }: {
-  profile: string; table: Table; row: number; label: string;
+  profile: string; table: Table; row: number | string; label: string;
 }) {
   const navigate = useNavigate();
   function open() {

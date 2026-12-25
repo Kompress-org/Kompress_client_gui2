@@ -3,7 +3,7 @@ import { formatTemporal } from "@/shared/temporal/temporal";
 import { amountOf } from "@/shared/utils/money";
 import type { CellValue } from "../api";
 
-export function rowLabel(display: string, row: number): string {
+export function rowLabel(display: string, row: number | string): string {
   return display && display !== `#${row}` ? display : tr("connect-review-unnamed");
 }
 

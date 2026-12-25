@@ -4,6 +4,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Choice, RowState, type Answer, type Group, type ReviewRow } from "../api";
+import { LinkedRecords } from "./LinkedRecords";
 import { QuestionInput } from "./QuestionInput";
 import { RecordButton } from "./RecordButton";
 import { TargetRows } from "./TargetRows";
@@ -39,6 +40,7 @@ export function ReviewLine({ profile, group, row, answer, change, reopen }: {
           <Button size="sm" variant="outline" onClick={reopen}><RotateCcw />{tr("connect-review-reopen")}</Button>
         </div> : row.state === RowState.Linked ? <>
           <Badge variant="secondary">{tr("connect-review-taken")}</Badge>
+          {!row.targets.length && group.link_back && <LinkedRecords profile={profile} link={group.link_back} source={row.source_row} />}
           {row.targets.map(target => {
             const definition = group.targets.find(item => item.key === target.key);
             return definition && target.row > 0 && <div key={JSON.stringify([target.key, target.row])} className="flex flex-wrap items-center gap-2">
