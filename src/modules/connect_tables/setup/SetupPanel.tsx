@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
-import { canManage, STRUCT_PROFILE } from "@/auth/authz";
+import { canManage, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -18,7 +18,7 @@ import { EditorTables } from "./tables";
 export function SetupPanel({ profile }: { profile: string }) {
   useTranslation();
   const session = useWorkspaceSession();
-  const editable = useAuth(state => canManage(state.permissions, STRUCT_PROFILE));
+  const editable = useAuth(state => canManage(state.permissions, STRUCT_TABLE));
   const [connections, setConnections] = useState<Connection[]>([]);
   const [presets, setPresets] = useState<Connection[]>([]);
   const [draft, setDraft] = useState<Connection>();
@@ -92,7 +92,7 @@ export function SetupPanel({ profile }: { profile: string }) {
   async function remove(connection: Connection) {
     if (busy || !editable || !await requestConfirm({ title: tr("connect-setup-delete-title", { name: connection.name }),
       confirmLabel: tr("connect-setup-delete"), destructive: true })) return;
-    if (!canManage(useAuth.getState().permissions, STRUCT_PROFILE)) return;
+    if (!canManage(useAuth.getState().permissions, STRUCT_TABLE)) return;
     await run(async current => {
       await connectApi.delete(profile, connection.name, connection.revision);
       if (current()) setConnections(items => items.filter(item => item.name !== connection.name));
