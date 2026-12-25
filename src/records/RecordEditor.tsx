@@ -3085,7 +3085,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     await loadRecord(id, true, { afterWrite: true });
   }
   const lifecycleMenu = !viewingSavedVersion && !filterEntry && <>
-    {!!actionId && enabledModules.includes("efaktura_workflow") && <OrderAction key={profile} profile={profile} table={table}
+    {!!actionId && enabledModules.includes("efaktura_workflow") && <OrderAction key={profile} profile={profile} table={table} order={String(actionId)}
       disabled={busy || dirty || gridDirty || editing}
       open={() => { void leaveRecord(`/efaktura-workflow?${new URLSearchParams({ profile, order: actionId })}`); }} />}
     <RecordLifecycle
