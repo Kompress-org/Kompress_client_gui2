@@ -825,7 +825,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
         .then(apply, () => apply(references.map(() => ({ error: tr("ui-message-c582f93f4ef0") }))));
     }
     return () => { cancelled = true; };
-  }, [form?.id, form?.rowRevision, form?.fields, childCountRefresh, viewingSavedVersion]);
+  }, [form?.id, form?.rowRevision, form?.fields, form?.resolvedLinks, childCountRefresh, viewingSavedVersion]);
 
   function hydrateCachedLinksSync(next: FormStateShape): boolean {
     hydrateSavedLinks(next);
