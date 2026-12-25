@@ -67,6 +67,12 @@ const serverMessagePatterns = new FluentResource(serverEn + "\n" + messagesEn + 
   return [{ key: message.id, variables, specificity, pattern: new RegExp(pattern + "$") }];
 }).sort((left, right) => right.specificity - left.specificity);
 const bundles: Partial<Record<Language, FluentBundle>> = {};
+const plainCache: Record<Language, Map<string, string>> = {
+  en: new Map(),
+  sk: new Map(),
+  cs: new Map(),
+  hu: new Map(),
+};
 
 function getBundle(language: Language): FluentBundle {
   const cached = bundles[language];
@@ -104,6 +110,27 @@ export function initializeLanguage(language: unknown) {
 }
 
 export function translate(key: string, args?: TranslationArgs): string {
+  if (args === undefined) {
+    const cache = plainCache[current];
+    const cached = cache.get(key);
+    if (cached !== undefined) return cached;
+    let bundle = getBundle(current);
+    let message = bundle.getMessage(key);
+    if (!message && current !== "en") {
+      bundle = getBundle("en");
+      message = bundle.getMessage(key);
+    }
+    if (!message?.value) {
+      const missing = `⟪${key}⟫`;
+      cache.set(key, missing);
+      return missing;
+    }
+    const errors: Error[] = [];
+    const value = bundle.formatPattern(message.value, undefined, errors);
+    if (errors.length > 0) console.error(`Could not format Fluent message "${key}"`, errors);
+    cache.set(key, value);
+    return value;
+  }
   let bundle = getBundle(current);
   let message = bundle.getMessage(key);
   if (!message && current !== "en") {
