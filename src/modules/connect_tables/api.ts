@@ -30,7 +30,7 @@ export type Answer = { group: string; source_row: number; choice: Choice; main_r
   create: string[]; inputs: Record<string, CellValue>; accepted: { target: string; row: number; column: number }[] };
 export type ReviewRequest = { profile: string; connection: string; source: number; answers: Answer[] };
 export type ReviewCell = { column: Column; state: CellState; before?: CellValue | null; after?: CellValue | null;
-  before_display: string; after_display: string; accepted: boolean };
+  before_display: string; after_display: string; accepted: boolean; missing: boolean };
 export type ReviewTarget = { key: string; row: number; display: string; needs_choice: boolean;
   candidates: { row: number; display: string }[]; cells: ReviewCell[] };
 export type Question = { key: string; label: string; field_type: string; value?: CellValue | null; missing: boolean };
