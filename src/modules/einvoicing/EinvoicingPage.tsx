@@ -78,7 +78,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
     finally { if (alive.current) setBusy(false); }
   }
   async function createDraft(delivery: Delivery, kind: DraftKind) {
-    if (creatingDraft.current) return;
+    if (creatingDraft.current || !sourceTable) return;
     creatingDraft.current = true;
     try {
       const key = JSON.stringify([delivery.id, kind]);
@@ -86,7 +86,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
       draftKeys.current.set(key, operation);
       const draft = await einvoicingApi.createDraft(profile, delivery.id, kind, operation);
       if (!alive.current) return;
-      if (!useWorkspace.getState().openExactRecord(profile, "einvoices", draft.record_id)) {
+      if (!useWorkspace.getState().openExactRecord(profile, sourceTable, draft.record_id)) {
         throw new Error(tr("msg-cannot-open-the-selected-record"));
       }
       draftKeys.current.delete(key);
