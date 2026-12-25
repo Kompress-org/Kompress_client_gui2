@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
@@ -206,7 +206,7 @@ export function RecordTopBar({
   onCancelFilterEntry,
   onClearRecordFilter,
 }: RecordTopBarProps) {
-  const factsByKey = Object.fromEntries(fieldViews.map((f) => [f.def.dataKey, f.facts]));
+  const factsByKey = useMemo(() => Object.fromEntries(fieldViews.map((f) => [f.def.dataKey, f.facts])), [fieldViews]);
   const handleResetByKey = (dataKey: string) => {
     const f = fieldViews.find((view) => view.def.dataKey === dataKey);
     if (f && canResetOverride(f) && !busy) onResetOverride(f.index);

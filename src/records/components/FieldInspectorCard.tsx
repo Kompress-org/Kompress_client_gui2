@@ -565,7 +565,7 @@ export function FieldInspectorCard({
 }
 
 /** A compact Details button that opens the active column's inspector card. */
-export function FieldDetailsPopover({ inStatusBar, ...props }: FieldInspectorCardProps & { inStatusBar?: boolean }) {
+export function FieldDetailsPopover({ inStatusBar, getLinkedRow, ...props }: FieldInspectorCardProps & { inStatusBar?: boolean; getLinkedRow?: () => LinkedRowSnapshot | null }) {
   const [open, setOpen] = useState(false);
   // Moving to a column hands focus to the form, so closing must not return it to the button.
   const keepFocusRef = useRef(false);
@@ -587,7 +587,13 @@ export function FieldDetailsPopover({ inStatusBar, ...props }: FieldInspectorCar
       <PopoverContent align={inStatusBar ? "start" : "end"} side="top" className="max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-2rem))] overflow-y-auto p-3.5 max-md:max-h-[min(36rem,70dvh)] max-md:p-3"
         aria-label={tr("field-inspector-details-title", { column: props.field.originalDisplayName })}
         onCloseAutoFocus={(event) => { if (keepFocusRef.current) event.preventDefault(); }}>
-        <FieldInspectorCard {...props} onJumpToField={jump} />
+        {open && (
+          <FieldInspectorCard
+            {...props}
+            linkedRow={props.linkedRow !== undefined ? props.linkedRow : getLinkedRow?.() ?? null}
+            onJumpToField={jump}
+          />
+        )}
       </PopoverContent>
     </Popover>
   );

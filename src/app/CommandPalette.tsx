@@ -311,6 +311,8 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
       </div>
       <CommandDialog open={open} onOpenChange={setOpen} showCloseButton={false}
         commandProps={{ value: commandLine.selection, onValueChange: commandLine.setSelection, filter: filterCommands }}>
+        {open && (
+          <>
         <CommandInput placeholder={tr("omnibar-placeholder")} value={commandLine.input} onValueChange={commandLine.changeInput} />
         {commandLine.message && <div className="px-3 py-2 text-sm text-muted-foreground" role="status">{commandLine.message}</div>}
         <CommandList>
@@ -453,6 +455,8 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
           </CommandGroup>
           <CursorZoomCommandGroup onSelect={() => setOpen(false)} />
         </CommandList>
+          </>
+        )}
       </CommandDialog>
     </>
   );

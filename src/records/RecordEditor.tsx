@@ -83,7 +83,7 @@ import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
 import type { CurrencySource } from "@/records/lib/moneyLayout";
 import { recordMutationGuard } from "@/records/lib/recordArchivePolicy";
-import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordLookupsSuspended, recordResolvedLinks, type HydratedLinkResult } from "@/records/lib/linkVersions";
+import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordLookupsSuspended, recordResolvedLinks, type HydratedLinkResult, type NewerLinkedValues } from "@/records/lib/linkVersions";
 import { RecordCommandBar, type RecordBarConfirm, type RecordPhoneNav } from "@/records/components/RecordCommandBar";
 import type { CommandLineAction } from "@/shared/keybindings/commandLine";
 import type { RecordTabSwitcher } from "@/records/components/RecordTabs";
@@ -162,6 +162,8 @@ const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 59.9375rem) and
 const coarsePointer = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 const EMPTY_PRICING_LINKS: Record<string, { id: string; version: string }> = {};
 const EMPTY_PRICING_ROW: PricingRow = {};
+const EMPTY_NEWER_LINKS: NewerLinkedValues[] = [];
+const EMPTY_STRING_MAP: Record<string, string> = {};
 const RecordGridView = lazy(() => import("@/records/components/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
 
 export type RecordEditorProps = {
@@ -527,8 +529,11 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
   const lifecycle = useRecordStatus(profile, table, actionId, form?.rowRevision ?? "0", recordDataRevision);
   const lifecycleGuard = lifecycle?.row && restricted(lifecycle.row) ? statusLabel(lifecycle.row) : null;
   const mutationGuard = recordMutationGuard({ viewingSavedVersion }) ?? lifecycleGuard;
-  const permissions = tableCapabilities(auth.permissions, profile, table);
-  const recordAccess = lifecycleGuard ? { ...permissions, canUpdate: false, canDelete: false } : permissions;
+  const permissions = useMemo(() => tableCapabilities(auth.permissions, profile, table), [auth.permissions, profile, table]);
+  const recordAccess = useMemo(
+    () => (lifecycleGuard ? { ...permissions, canUpdate: false, canDelete: false } : permissions),
+    [permissions, lifecycleGuard],
+  );
   const copiedKey = actionId && lifecycle?.row?.dynamic
     && form?.fields.some(field => field.linkedValue?.mode === LinkMode.Copied || field.linkedValue?.overridable)
     ? JSON.stringify([profile, table, actionId, lifecycle.row.revision]) : undefined;
@@ -1426,7 +1431,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
   const ledgerBalanced = !!journalPreview && /^-?0(?:\.0+)?$/.test(journalPreview.balance.trim());
   const normalizedLedgerSearch = ledgerFullscreen ? ledgerSearch.trim().toLocaleLowerCase() : "";
   const journalCurrency = journalPreview?.currency.toUpperCase() ?? "";
-  const visibleJournalLines: LedgerLine[] = journalPreview?.lines.filter((line) => !normalizedLedgerSearch || [
+  const visibleJournalLines = useMemo<LedgerLine[]>(() => journalPreview?.lines.filter((line) => !normalizedLedgerSearch || [
     line.account,
     line.description,
     line.amount,
@@ -1440,7 +1445,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
     description: line.description ? translateAccountingDescription(line.description) : "",
     original: line.originalCurrency && line.originalCurrency.toUpperCase() !== journalCurrency
       ? { amount: line.originalAmount, currency: line.originalCurrency } : undefined,
-  })) ?? [];
+  })) ?? [], [journalPreview, normalizedLedgerSearch, journalCurrency]);
 
   function beginFieldEdit(field: FieldView | undefined) {
     const current = formRef.current;
@@ -3109,6 +3114,40 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
     if (editing && viewMode !== "grid") { runCommand("done"); return true; }
     return false;
   };
+  const newerLinks = useMemo(() => (form ? newerLinkedValues(form) : EMPTY_NEWER_LINKS), [form]);
+  const staleLinkColumns = useMemo(() => new Set(newerLinks.map((link) => link.linkColumn)), [newerLinks]);
+  const newerLinksByColumn = useMemo(
+    () => Object.fromEntries(newerLinks.map((link) => [link.linkColumn, link])),
+    [newerLinks],
+  );
+  const fieldValuesByKey = useMemo(
+    () => (form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""])) : EMPTY_STRING_MAP),
+    [form?.fields, form?.values],
+  );
+  const fieldLinkDisplayByKey = useMemo(
+    () => Object.fromEntries(fieldViews.flatMap((f) => f.linkDisplay === undefined ? [] : [[f.def.dataKey, f.linkDisplay]])),
+    [fieldViews],
+  );
+  const modifiedFieldKeys = useMemo(
+    () => new Set(fieldViews.filter((f) => f.modified).map((f) => f.def.dataKey)),
+    [fieldViews],
+  );
+  const displayedFields = useMemo(
+    () => (form ? fieldViews.filter((field) => !hiddenPhoneExtension(form.fields, form.values, field.index, active, semanticKindFor)) : fieldViews),
+    [form?.fields, form?.values, fieldViews, active],
+  );
+  const setTableDataMenu = useCallback(
+    (next: Parameters<typeof setDataMenu>[1]) => setDataMenu(menuKey, next),
+    [setDataMenu, menuKey],
+  );
+  const rawUiHelper = form
+    ? recordFormatting.uiHelper(form.tableName)
+      ?? metadataRef.current?.details?.tables?.find((item: any) => item?.name === form.tableName)?.ui_helper
+    : undefined;
+  const dataMenu = useMemo(
+    () => dataMenuLayout(rawUiHelper, menuPreference, setTableDataMenu),
+    [rawUiHelper, menuPreference, setTableDataMenu],
+  );
   barConfirmRef.current = null;
 
   if (!table) {
@@ -3272,8 +3311,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
   const modeIndex = form.fields.findIndex((field) => field.dataKey === "mode");
   const fxHelp = fxHelpKey(table ?? "", form.fields[active], modeIndex < 0 ? "" : form.values[modeIndex] ?? "");
   const pricingNotice = pricing.setupError || (editing ? pricing.previewError : "");
-  const newerLinks = newerLinkedValues(form);
-  const staleLinkColumns = new Set(newerLinks.map((link) => link.linkColumn));
   const noticeCount = newerLinks.length + (fxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
   const barError = error || computedScriptError;
   const barMode = confirmDelete ? "confirm" : (filterEntry ? filterEditing : editing) ? "edit" : dirty ? "unsaved" : "read";
@@ -3354,13 +3391,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
     if (editing) beginFieldEdit(f);
   };
   const selectFieldByKey = (dataKey: string) => selectFieldAt(form.fields.findIndex((field) => field.dataKey === dataKey));
-  const fieldValuesByKey = Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""]));
-  const fieldLinkDisplayByKey = Object.fromEntries(fieldViews.flatMap((f) => f.linkDisplay === undefined ? [] : [[f.def.dataKey, f.linkDisplay]]));
-  const modifiedFieldKeys = new Set(fieldViews.filter((f) => f.modified).map((f) => f.def.dataKey));
-  const newerLinksByColumn = Object.fromEntries(newerLinks.map((link) => [link.linkColumn, link]));
-  const rawUiHelper = recordFormatting.uiHelper(form.tableName)
-    ?? metadataRef.current?.details?.tables?.find((item: any) => item?.name === form.tableName)?.ui_helper;
-  const dataMenu = dataMenuLayout(rawUiHelper, menuPreference, (next) => setDataMenu(menuKey, next));
   const accountingPeriodSummary: AccountingPeriodSummary | null = accountingPeriod ? {
     id: accountingPeriod.id,
     start: accountingPeriod.period_start,
@@ -3403,7 +3433,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
   const lastSelectedCursor = anchorField === active ? Math.max(anchorCursor, cursor) : anchorField < active ? cursor : anchorCursor;
 
   const desktopForm = !isPhone && !filterEntry;
-  const displayedFields = fieldViews.filter((field) => !hiddenPhoneExtension(form.fields, form.values, field.index, active, semanticKindFor));
   const fieldPosition = displayedFields.findIndex((field) => field.index === active) + 1;
 
   function openInspector(tab: "ledger" | "documents") {
@@ -3751,6 +3780,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
         onCloseCurrencyNotice={() => setCurrencyNotice(null)}
         noticesOpen={noticesOpen}
         onNoticesOpenChange={setNoticesOpen}
+        newerLinks={newerLinks}
         barError={barError}
         pricingNotice={pricingNotice}
         onRefreshPricing={pricing.refresh}

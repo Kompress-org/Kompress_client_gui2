@@ -5,7 +5,7 @@ import { RecordPickDialog } from "@/records/components/RecordPickDialog";
 import { modeLabel } from "@/records/components/LedgerChanges";
 import { hasManualValue } from "@/records/lib/computedScripts";
 import { conflictClassificationLabel } from "@/records/lib/hydrateRecord";
-import { newerLinkedValues } from "@/records/lib/linkVersions";
+import { newerLinkedValues, type NewerLinkedValues } from "@/records/lib/linkVersions";
 import type { ConflictState } from "@/records/lib/recordEditorHelpers";
 import type { FormStateShape } from "@/records/lib/state";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
@@ -66,6 +66,7 @@ export type RecordModalsProps = {
   onCloseCurrencyNotice: () => void;
   noticesOpen: boolean;
   onNoticesOpenChange: (open: boolean) => void;
+  newerLinks?: NewerLinkedValues[];
   barError: string;
   pricingNotice: string;
   onRefreshPricing: () => void;
@@ -99,6 +100,7 @@ export function RecordModals({
   onCloseCurrencyNotice,
   noticesOpen,
   onNoticesOpenChange,
+  newerLinks,
   barError,
   pricingNotice,
   onRefreshPricing,
@@ -123,46 +125,50 @@ export function RecordModals({
 
       <Dialog open={isActive && noticesOpen} onOpenChange={onNoticesOpenChange}>
         <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{tr("record-notices-title")}</DialogTitle>
-            <DialogDescription className="sr-only">{tr("record-notices-title")}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            {barError && <ErrorAlert descriptionClassName="whitespace-pre-wrap break-words text-xs">{barError}</ErrorAlert>}
-            {pricingNotice && (
-              <ErrorAlert>
-                {pricingNotice}
-                <Button type="button" variant="link" onClick={onRefreshPricing}>{tr("msg-refresh")}</Button>
-              </ErrorAlert>
-            )}
-            {fxHelp && <p className="text-sm text-muted-foreground">{tr(fxHelp)}</p>}
-            {newerLinkedValues(form).map((link) => (
-              <section
-                key={link.linkColumn}
-                className="rounded-lg border border-warning-text bg-warning-surface text-warning-surface-foreground p-3 space-y-2"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-medium">{tr("record-link-newer", { link: link.linkColumn })}</h2>
-                  {onCopiedFields && <Button type="button" size="sm" variant="outline"
-                    disabled={busy || editing || dirty}
-                    onClick={() => { onNoticesOpenChange(false); onCopiedFields(); }}>
-                    {tr("copied-fields-title")}
-                  </Button>}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={busy || editing || dirty || viewingSavedVersion || !!mutationGuard || !canUpdate}
-                    onClick={() => { onNoticesOpenChange(false); onAcceptLinkedVersion(link.linkColumn, link.id, link.version); }}
+          {isActive && noticesOpen && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{tr("record-notices-title")}</DialogTitle>
+                <DialogDescription className="sr-only">{tr("record-notices-title")}</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-3">
+                {barError && <ErrorAlert descriptionClassName="whitespace-pre-wrap break-words text-xs">{barError}</ErrorAlert>}
+                {pricingNotice && (
+                  <ErrorAlert>
+                    {pricingNotice}
+                    <Button type="button" variant="link" onClick={onRefreshPricing}>{tr("msg-refresh")}</Button>
+                  </ErrorAlert>
+                )}
+                {fxHelp && <p className="text-sm text-muted-foreground">{tr(fxHelp)}</p>}
+                {(newerLinks ?? newerLinkedValues(form)).map((link) => (
+                  <section
+                    key={link.linkColumn}
+                    className="rounded-lg border border-warning-text bg-warning-surface text-warning-surface-foreground p-3 space-y-2"
                   >
-                    {tr("record-link-accept")}
-                  </Button>
-                </div>
-                <p className={uiText.hint}>{tr("record-link-snapshot-hint")}</p>
-                <RecordValueComparison values={link.values} />
-              </section>
-            ))}
-          </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-sm font-medium">{tr("record-link-newer", { link: link.linkColumn })}</h2>
+                      {onCopiedFields && <Button type="button" size="sm" variant="outline"
+                        disabled={busy || editing || dirty}
+                        onClick={() => { onNoticesOpenChange(false); onCopiedFields(); }}>
+                        {tr("copied-fields-title")}
+                      </Button>}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busy || editing || dirty || viewingSavedVersion || !!mutationGuard || !canUpdate}
+                        onClick={() => { onNoticesOpenChange(false); onAcceptLinkedVersion(link.linkColumn, link.id, link.version); }}
+                      >
+                        {tr("record-link-accept")}
+                      </Button>
+                    </div>
+                    <p className={uiText.hint}>{tr("record-link-snapshot-hint")}</p>
+                    <RecordValueComparison values={link.values} />
+                  </section>
+                ))}
+              </div>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 
@@ -184,19 +190,20 @@ export function RecordModals({
         }}
       >
         <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-4xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
-          <DialogHeader>
-            <DialogTitle>{tr("gui-review-concurrent-changes")}</DialogTitle>
-            <DialogDescription>
-              {tr("gui-this-record-changed-on-the-server-after-you-opened-it-c")}
-            </DialogDescription>
-          </DialogHeader>
-          {conflictState && (() => {
+          {isActive && conflictState && (() => {
             const changedFields = conflictState.review.fields.filter((field) => field.classification !== "unchanged");
             const missingChoices = conflictState.review.divergentFields.some((field) => {
               const choice = conflictState.choices[field.dataKey];
               return choice !== "mine" && choice !== "server";
             });
             return (
+              <>
+              <DialogHeader>
+                <DialogTitle>{tr("gui-review-concurrent-changes")}</DialogTitle>
+                <DialogDescription>
+                  {tr("gui-this-record-changed-on-the-server-after-you-opened-it-c")}
+                </DialogDescription>
+              </DialogHeader>
               <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4">
                 <div className="min-h-0 space-y-2 overflow-y-auto pr-1">
                   {changedFields.length === 0 ? (
@@ -272,6 +279,7 @@ export function RecordModals({
                   </Button>
                 </DialogFooter>
               </div>
+              </>
             );
           })()}
         </DialogContent>

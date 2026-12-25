@@ -269,31 +269,35 @@ export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop
       ) : (
       <CommandDialog open={commandsOpen} onOpenChange={onCommandsOpenChange} title={tr("record-all-commands")} description={tr("record-all-commands")}
         commandProps={{ value: commandLine.selection, onValueChange: commandLine.setSelection }}>
-        <CommandInput placeholder={tr("record-all-commands")} value={commandLine.input} onValueChange={commandLine.changeInput} />
-        {commandLine.message && <div className="px-3 py-2 text-sm text-muted-foreground" role="status">{commandLine.message}</div>}
-        <CommandList>
-          {commandLine.action ? (
-            <CommandGroup forceMount value="typed-command">
-              <CommandItem forceMount value={typedCommandValue} onSelect={() => {
-                if (!commandLine.action) return;
-                onCommandsOpenChange(false);
-                onRunCommandLine(commandLine.action);
-              }}>
-                <span>{commandLineLabel(commandLine.action)}</span>
-                <span className="text-muted-foreground">{commandLine.input}</span>
-              </CommandItem>
-            </CommandGroup>
-          ) : <CommandEmpty>{tr("msg-no-results")}</CommandEmpty>}
-          <CommandGroup>
-            {commands.map((command) => (
-              <CommandItem key={command.id} value={command.label} disabled={!!command.blocked} onSelect={() => { onCommandsOpenChange(false); onRun(command.id); }}>
-                <span className="min-w-0 truncate">{command.label}</span>
-                {command.blocked && <span className="min-w-0 truncate text-xs text-muted-foreground">{command.blocked}</span>}
-                {command.keys && <CommandShortcut>{command.keys}</CommandShortcut>}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        </CommandList>
+        {commandsOpen && (
+          <>
+            <CommandInput placeholder={tr("record-all-commands")} value={commandLine.input} onValueChange={commandLine.changeInput} />
+            {commandLine.message && <div className="px-3 py-2 text-sm text-muted-foreground" role="status">{commandLine.message}</div>}
+            <CommandList>
+              {commandLine.action ? (
+                <CommandGroup forceMount value="typed-command">
+                  <CommandItem forceMount value={typedCommandValue} onSelect={() => {
+                    if (!commandLine.action) return;
+                    onCommandsOpenChange(false);
+                    onRunCommandLine(commandLine.action);
+                  }}>
+                    <span>{commandLineLabel(commandLine.action)}</span>
+                    <span className="text-muted-foreground">{commandLine.input}</span>
+                  </CommandItem>
+                </CommandGroup>
+              ) : <CommandEmpty>{tr("msg-no-results")}</CommandEmpty>}
+              <CommandGroup>
+                {commands.map((command) => (
+                  <CommandItem key={command.id} value={command.label} disabled={!!command.blocked} onSelect={() => { onCommandsOpenChange(false); onRun(command.id); }}>
+                    <span className="min-w-0 truncate">{command.label}</span>
+                    {command.blocked && <span className="min-w-0 truncate text-xs text-muted-foreground">{command.blocked}</span>}
+                    {command.keys && <CommandShortcut>{command.keys}</CommandShortcut>}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </>
+        )}
       </CommandDialog>
       )}
     </>
@@ -336,24 +340,28 @@ function RecordJumpSheet({ open, onOpenChange, nav, byId, onRun, onRunCommandLin
     <Sheet open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) setTarget(""); }}>
       {/* No field takes focus on open: the keyboard comes up only when the jump box is tapped. */}
       <SheetContent side="bottom" className="gap-3 px-4" onOpenAutoFocus={(event) => event.preventDefault()}>
-        <SheetHeader className="p-0 pt-2 pr-12">
-          <SheetTitle>{tr("record-command-go-to")}</SheetTitle>
-          <SheetDescription className="font-mono tabular-nums">{nav.positionLabel}</SheetDescription>
-        </SheetHeader>
-        <div className="grid grid-cols-2 gap-2">
-          {quick("first")}
-          {quick("last")}
-          {nav.canCreate && <div className="col-span-2 grid">{quick("new")}</div>}
-        </div>
-        <form className="grid gap-1.5" onSubmit={submit}>
-          <label htmlFor="record-jump-target" className="text-sm font-medium">{nav.jumpLabel}</label>
-          <div className="flex gap-2">
-            <Input id="record-jump-target" inputMode="numeric" pattern="[0-9]*" enterKeyHint="go" autoComplete="off"
-              className="h-11 text-[max(1rem,16px)] md:text-[max(1rem,16px)]" value={target} aria-invalid={value !== "" && !valid ? true : undefined}
-              onChange={(event) => setTarget(event.target.value)} />
-            <Button type="submit" className="h-11 min-w-16 text-base" disabled={!valid}>{tr("ui-go")}</Button>
-          </div>
-        </form>
+        {open && (
+          <>
+            <SheetHeader className="p-0 pt-2 pr-12">
+              <SheetTitle>{tr("record-command-go-to")}</SheetTitle>
+              <SheetDescription className="font-mono tabular-nums">{nav.positionLabel}</SheetDescription>
+            </SheetHeader>
+            <div className="grid grid-cols-2 gap-2">
+              {quick("first")}
+              {quick("last")}
+              {nav.canCreate && <div className="col-span-2 grid">{quick("new")}</div>}
+            </div>
+            <form className="grid gap-1.5" onSubmit={submit}>
+              <label htmlFor="record-jump-target" className="text-sm font-medium">{nav.jumpLabel}</label>
+              <div className="flex gap-2">
+                <Input id="record-jump-target" inputMode="numeric" pattern="[0-9]*" enterKeyHint="go" autoComplete="off"
+                  className="h-11 text-[max(1rem,16px)] md:text-[max(1rem,16px)]" value={target} aria-invalid={value !== "" && !valid ? true : undefined}
+                  onChange={(event) => setTarget(event.target.value)} />
+                <Button type="submit" className="h-11 min-w-16 text-base" disabled={!valid}>{tr("ui-go")}</Button>
+              </div>
+            </form>
+          </>
+        )}
       </SheetContent>
     </Sheet>
   );
@@ -368,8 +376,8 @@ function RecordCommandSheet({ open, onOpenChange, commands, commandLine, onRun, 
   onRun: (id: string) => void;
   onRunCommandLine: (action: CommandLineAction) => void;
 }) {
-  const query = commandLine.input.trim().replace(/^:/, "").toLowerCase();
-  const shown = query ? commands.filter((command) => command.label.toLowerCase().includes(query)) : commands;
+  const query = open ? commandLine.input.trim().replace(/^:/, "").toLowerCase() : "";
+  const shown = open ? (query ? commands.filter((command) => command.label.toLowerCase().includes(query)) : commands) : [];
   const runTyped = () => {
     if (!commandLine.action) return;
     onOpenChange(false);
@@ -379,45 +387,49 @@ function RecordCommandSheet({ open, onOpenChange, commands, commandLine, onRun, 
     <Sheet open={open} onOpenChange={onOpenChange}>
       {/* Nothing is focused on open, so the keyboard stays down for a plain tap on a command. */}
       <SheetContent side="bottom" className="gap-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onOpenAutoFocus={(event) => event.preventDefault()}>
-        <SheetHeader className="px-4 pt-2 pb-2 pr-14">
-          <SheetTitle>{tr("record-all-commands")}</SheetTitle>
-          <SheetDescription className="sr-only">{tr("record-all-commands")}</SheetDescription>
-        </SheetHeader>
-        <form className="px-4 pb-2" onSubmit={(event) => { event.preventDefault(); runTyped(); }}>
-          <Input type="search" enterKeyHint="go" autoComplete="off" autoCapitalize="off" spellCheck={false}
-            className="h-11 text-[max(1rem,16px)] md:text-[max(1rem,16px)]" aria-label={tr("record-all-commands")} placeholder={tr("record-all-commands")}
-            value={commandLine.input} onChange={(event) => commandLine.changeInput(event.target.value)} />
-        </form>
-        {commandLine.message && <div className="px-4 py-2 text-sm text-muted-foreground" role="status">{commandLine.message}</div>}
-        <div className="px-2">
-          {commandLine.action && (
-            <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-left text-base hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring" onClick={runTyped}>
-              <span className="min-w-0 truncate">{commandLineLabel(commandLine.action)}</span>
-              <span className="min-w-0 truncate text-muted-foreground">{commandLine.input}</span>
-            </button>
-          )}
-          {!commandLine.action && shown.length === 0 && <div className="px-3 py-6 text-center text-sm text-muted-foreground">{tr("msg-no-results")}</div>}
-          {commandGroups.map((group) => {
-            const items = shown.filter((command) => (command.group ?? "record") === group);
-            if (!items.length) return null;
-            return (
-              <section key={group} aria-label={groupLabel(group)} className="py-1">
-                <h3 className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">{groupLabel(group)}</h3>
-                {items.map((command) => (
-                  <button key={command.id} type="button" {...blockedProps(command)}
-                    className={`flex min-h-11 w-full flex-col items-start justify-center rounded-md px-3 py-2 text-left text-base hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring aria-disabled:hover:bg-transparent ${group === "danger" && !command.blocked ? "text-destructive-text" : ""}`}
-                    onClick={() => { onOpenChange(false); onRun(command.id); }}>
-                    <span className={`flex w-full min-w-0 items-center gap-2 ${command.blocked ? "opacity-60" : ""}`}>
-                      {command.icon}
-                      <span className="min-w-0 truncate">{command.label}</span>
-                    </span>
-                    {command.blocked && <span className="text-xs text-muted-foreground">{command.blocked}</span>}
-                  </button>
-                ))}
-              </section>
-            );
-          })}
-        </div>
+        {open && (
+          <>
+            <SheetHeader className="px-4 pt-2 pb-2 pr-14">
+              <SheetTitle>{tr("record-all-commands")}</SheetTitle>
+              <SheetDescription className="sr-only">{tr("record-all-commands")}</SheetDescription>
+            </SheetHeader>
+            <form className="px-4 pb-2" onSubmit={(event) => { event.preventDefault(); runTyped(); }}>
+              <Input type="search" enterKeyHint="go" autoComplete="off" autoCapitalize="off" spellCheck={false}
+                className="h-11 text-[max(1rem,16px)] md:text-[max(1rem,16px)]" aria-label={tr("record-all-commands")} placeholder={tr("record-all-commands")}
+                value={commandLine.input} onChange={(event) => commandLine.changeInput(event.target.value)} />
+            </form>
+            {commandLine.message && <div className="px-4 py-2 text-sm text-muted-foreground" role="status">{commandLine.message}</div>}
+            <div className="px-2">
+              {commandLine.action && (
+                <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-left text-base hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring" onClick={runTyped}>
+                  <span className="min-w-0 truncate">{commandLineLabel(commandLine.action)}</span>
+                  <span className="min-w-0 truncate text-muted-foreground">{commandLine.input}</span>
+                </button>
+              )}
+              {!commandLine.action && shown.length === 0 && <div className="px-3 py-6 text-center text-sm text-muted-foreground">{tr("msg-no-results")}</div>}
+              {commandGroups.map((group) => {
+                const items = shown.filter((command) => (command.group ?? "record") === group);
+                if (!items.length) return null;
+                return (
+                  <section key={group} aria-label={groupLabel(group)} className="py-1">
+                    <h3 className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">{groupLabel(group)}</h3>
+                    {items.map((command) => (
+                      <button key={command.id} type="button" {...blockedProps(command)}
+                        className={`flex min-h-11 w-full flex-col items-start justify-center rounded-md px-3 py-2 text-left text-base hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring aria-disabled:hover:bg-transparent ${group === "danger" && !command.blocked ? "text-destructive-text" : ""}`}
+                        onClick={() => { onOpenChange(false); onRun(command.id); }}>
+                        <span className={`flex w-full min-w-0 items-center gap-2 ${command.blocked ? "opacity-60" : ""}`}>
+                          {command.icon}
+                          <span className="min-w-0 truncate">{command.label}</span>
+                        </span>
+                        {command.blocked && <span className="text-xs text-muted-foreground">{command.blocked}</span>}
+                      </button>
+                    ))}
+                  </section>
+                );
+              })}
+            </div>
+          </>
+        )}
       </SheetContent>
     </Sheet>
   );

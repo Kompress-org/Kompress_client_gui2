@@ -122,21 +122,22 @@ export function RecordColumnsMenu({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const itemRefs = useRef<Array<HTMLLIElement | null>>([]);
 
-  const categories = useMemo(() => fields.map(fieldFilterCategory), [fields]);
+  const categories = useMemo(() => (open ? fields.map(fieldFilterCategory) : []), [open, fields]);
   const hiddenCount = useMemo(
-    () => (hiddenColumns ? fields.reduce((count, field) => count + (hiddenColumns.has(field.dataKey) ? 1 : 0), 0) : 0),
-    [fields, hiddenColumns],
+    () => (hiddenColumns && (open || onToggleColumn) ? fields.reduce((count, field) => count + (hiddenColumns.has(field.dataKey) ? 1 : 0), 0) : 0),
+    [open, onToggleColumn, fields, hiddenColumns],
   );
   const visibleCount = fields.length - hiddenCount;
   const counts = useMemo(() => {
     const result: Record<ColumnFilter, number> = { all: fields.length, visible: visibleCount, editable: 0, links: 0, formulas: 0, system: 0 };
+    if (!open) return result;
     for (const category of categories) result[category] += 1;
     return result;
-  }, [fields.length, visibleCount, categories]);
-  const searchIndex = useMemo(() => fields.map(searchText), [fields]);
-  const needle = query.trim().toLowerCase();
+  }, [open, fields.length, visibleCount, categories]);
+  const searchIndex = useMemo(() => (open ? fields.map(searchText) : []), [open, fields]);
+  const needle = open ? query.trim().toLowerCase() : "";
   const isNarrowed = needle.length > 0 || filter !== "all";
-  const shown = fields
+  const shown = open ? fields
     .map((field, index) => ({ field, index }))
     .filter(({ field, index }) => {
       const matchesFilter = filter === "all"
@@ -145,7 +146,7 @@ export function RecordColumnsMenu({
           ? !hiddenColumns?.has(field.dataKey)
           : categories[index] === filter;
       return matchesFilter && (!needle || searchIndex[index]!.includes(needle));
-    });
+    }) : [];
   const clampedHighlight = shown.length === 0 ? -1 : Math.min(highlightedIndex, shown.length - 1);
 
   useEffect(() => {
@@ -164,9 +165,9 @@ export function RecordColumnsMenu({
     [onToggleColumn, hiddenCount, filter],
   );
 
-  const shownKeys = shown.map(({ field }) => field.dataKey);
-  const shownVisibleCount = shown.reduce((count, { field }) => count + (hiddenColumns?.has(field.dataKey) ? 0 : 1), 0);
-  const alreadyOnlyMatching = shown.length > 0 && shownVisibleCount === shown.length && visibleCount === shown.length;
+  const shownKeys = open ? shown.map(({ field }) => field.dataKey) : [];
+  const shownVisibleCount = open ? shown.reduce((count, { field }) => count + (hiddenColumns?.has(field.dataKey) ? 0 : 1), 0) : 0;
+  const alreadyOnlyMatching = open && shown.length > 0 && shownVisibleCount === shown.length && visibleCount === shown.length;
   const hasActiveFilter = Boolean(onToggleColumn && hiddenCount > 0);
 
   const selectField = onSelectField && ((index: number) => {
@@ -214,6 +215,8 @@ export function RecordColumnsMenu({
             if (!coarsePointer()) searchInputRef.current?.focus();
           }}
           onCloseAutoFocus={(event) => { if (keepFocusRef.current) event.preventDefault(); }}>
+          {open && (
+          <>
           {onToggleColumn && savedFilter && (
             <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/50 px-2 py-1.5 text-xs">
               <label className="flex min-w-0 cursor-pointer items-center gap-2">
@@ -422,6 +425,8 @@ export function RecordColumnsMenu({
               );
             })}
           </ul>
+          </>
+          )}
         </ColumnsMenuContent>
       </MenuRoot>
       {hasActiveFilter && savedFilter?.enabled && (

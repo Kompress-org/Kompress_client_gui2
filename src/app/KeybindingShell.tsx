@@ -62,16 +62,20 @@ export function KeybindingShell() {
   return <>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-h-[80dvh] overflow-y-auto">
-        <DialogHeader><DialogTitle>{tr("keybindings-title")}</DialogTitle></DialogHeader>
-        {!!settings && settings.issues.length + settings.conflicts.length > 0 && <p className="text-sm">
-          <Link className="text-primary-text underline" to="/diagnostics/keybindings" onClick={() => setOpen(false)}>{tr("keybindings-diagnostics-link", { count: settings.issues.length + settings.conflicts.length })}</Link>
-        </p>}
-        {Object.entries(settings?.modes ?? {}).filter(([, bindings]) => bindings.length > 0).map(([mode, bindings]) => <section key={mode} className="space-y-2">
-          <h3 className="text-sm font-semibold">{keybindingModeLabel(mode)}</h3>
-          {bindings.map(({ action, sequences }) => <div key={action} className="flex justify-between gap-4 text-sm">
-            <span>{keybindingLabel(action)}</span><kbd>{sequences.map((sequence) => sequence.map(formatStep).join(" ")).join(" / ")}</kbd>
-          </div>)}
-        </section>)}
+        {open && (
+          <>
+            <DialogHeader><DialogTitle>{tr("keybindings-title")}</DialogTitle></DialogHeader>
+            {!!settings && settings.issues.length + settings.conflicts.length > 0 && <p className="text-sm">
+              <Link className="text-primary-text underline" to="/diagnostics/keybindings" onClick={() => setOpen(false)}>{tr("keybindings-diagnostics-link", { count: settings.issues.length + settings.conflicts.length })}</Link>
+            </p>}
+            {Object.entries(settings?.modes ?? {}).filter(([, bindings]) => bindings.length > 0).map(([mode, bindings]) => <section key={mode} className="space-y-2">
+              <h3 className="text-sm font-semibold">{keybindingModeLabel(mode)}</h3>
+              {bindings.map(({ action, sequences }) => <div key={action} className="flex justify-between gap-4 text-sm">
+                <span>{keybindingLabel(action)}</span><kbd>{sequences.map((sequence) => sequence.map(formatStep).join(" ")).join(" / ")}</kbd>
+              </div>)}
+            </section>)}
+          </>
+        )}
       </DialogContent>
     </Dialog>
     {pending.pending.length > 0 && showKeyHints() && <div className="pointer-events-none fixed right-4 bottom-4 z-50 max-w-sm rounded-md border bg-popover p-3 text-popover-foreground shadow-md" aria-live="polite">
