@@ -86,7 +86,8 @@ pub struct RecordFormResponse {
     field: usize,
     cursor: usize,
     selection: Option<Selection>,
-    values: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    values: Option<Vec<String>>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -124,6 +125,7 @@ enum Selection {
 struct GuiRecordForm {
     fields: Vec<RecordFormField>,
     values: Vec<String>,
+    values_changed: bool,
     phone_group: PhoneNumberFieldGroup,
     extension_numbers: Vec<Option<usize>>,
 }
@@ -151,6 +153,7 @@ impl GuiRecordForm {
         Self {
             fields,
             values,
+            values_changed: false,
             phone_group: phone_group(phone_country),
             extension_numbers,
         }
@@ -197,8 +200,10 @@ impl DataProvider for GuiRecordForm {
             .fields
             .get(index)
             .is_some_and(RecordFormField::editable)
+            && self.values[index] != value
         {
             self.values[index] = value;
+            self.values_changed = true;
         }
     }
 
@@ -288,6 +293,7 @@ fn dispatch_key(editor: &mut TextFormState<GuiRecordForm>, step: &Step) -> HostK
 
 fn apply_key(entry: &mut RecordFormEntry, step: &Step) -> RecordFormResponse {
     let editor = &mut entry.editor;
+    editor.data_provider_mut().values_changed = false;
     let outcome = match dispatch_key(editor, step) {
         HostKeyEventOutcome::Consumed(_) if editor.is_sequence_pending() => Outcome::Pending,
         HostKeyEventOutcome::PendingSequence => Outcome::Pending,
@@ -309,13 +315,17 @@ fn apply_key(entry: &mut RecordFormEntry, step: &Step) -> RecordFormResponse {
         }),
         SelectionState::Linewise { anchor_field } => Some(Selection::Lines { anchor_field }),
     };
+    let values = editor
+        .data_provider()
+        .values_changed
+        .then(|| editor.data_provider().values.clone());
     RecordFormResponse {
         outcome,
         mode,
         field: editor.current_field(),
         cursor: editor.cursor_position(),
         selection,
-        values: editor.data_provider().values.clone(),
+        values,
     }
 }
 
@@ -446,9 +456,11 @@ mod tests {
         initial.active = DERIVED;
         let entry = sync_entry(entries.entry(1), initial, &profile).unwrap();
 
-        assert_eq!(key(entry, "x").values[DERIVED], "derived");
+        assert!(key(entry, "x").values.is_none());
+        assert_eq!(entry.editor.data_provider().field_value(DERIVED), "derived");
         assert_eq!(key(entry, "d").outcome, Outcome::Pending);
-        assert_eq!(key(entry, "w").values[DERIVED], "derived");
+        assert!(key(entry, "w").values.is_none());
+        assert_eq!(entry.editor.data_provider().field_value(DERIVED), "derived");
     }
 
     #[test]
@@ -460,7 +472,7 @@ mod tests {
         assert_eq!(key(entry, "d").outcome, Outcome::Pending);
         let response = key(entry, "w");
         assert_eq!(response.outcome, Outcome::Consumed);
-        assert_ne!(response.values[NOTE], "one two");
+        assert_ne!(response.values.as_ref().unwrap()[NOTE], "one two");
     }
 
     #[test]
@@ -474,7 +486,7 @@ mod tests {
         typed.values[NOTE] = "new value".into();
         let entry = sync_entry(entries.entry(1), typed, &profile).unwrap();
         assert_eq!(entry.editor.data_provider().field_value(NOTE), "new value");
-        assert_eq!(key(entry, "u").values[NOTE], "one two");
+        assert_eq!(key(entry, "u").values.as_ref().unwrap()[NOTE], "one two");
         assert!(!entry.editor.can_undo());
     }
 
@@ -515,7 +527,8 @@ mod tests {
         different_row.values[NOTE] = "new row".into();
         let entry = sync_entry(entries.entry(1), different_row, &profile).unwrap();
         assert!(!entry.editor.can_undo());
-        assert_eq!(key(entry, "u").values[NOTE], "new row");
+        assert!(key(entry, "u").values.is_none());
+        assert_eq!(entry.editor.data_provider().field_value(NOTE), "new row");
     }
 
     #[test]

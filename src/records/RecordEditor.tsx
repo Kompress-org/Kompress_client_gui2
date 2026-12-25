@@ -166,6 +166,24 @@ const EMPTY_NEWER_LINKS: NewerLinkedValues[] = [];
 const EMPTY_STRING_MAP: Record<string, string> = {};
 const RecordGridView = lazy(() => import("@/records/components/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
 
+function sameCanvasSync(a: RecordFormSync | undefined, b: RecordFormSync): boolean {
+  if (!a) return false;
+  if (a.rowId !== b.rowId || a.active !== b.active || a.leftInsertAt !== b.leftInsertAt || a.phoneCountry !== b.phoneCountry) return false;
+  if (a.values.length !== b.values.length || a.fields.length !== b.fields.length) return false;
+  for (let i = 0; i < a.values.length; i += 1) {
+    if (a.values[i] !== b.values[i]) return false;
+  }
+  if (a.fields !== b.fields) {
+    for (let i = 0; i < a.fields.length; i += 1) {
+      const af = a.fields[i];
+      const bf = b.fields[i];
+      if (af.name !== bf.name || af.dataKey !== bf.dataKey || af.dataType !== bf.dataType
+        || af.scriptComputed !== bf.scriptComputed || af.locked !== bf.locked || af.readOnly !== bf.readOnly) return false;
+    }
+  }
+  return true;
+}
+
 export type RecordEditorProps = {
   buffer: RecordBuffer;
   isActive: boolean;
@@ -337,7 +355,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
   const [canvasPosition, setCanvasPosition] = useState<Pick<RecordFormResponse, "mode" | "field" | "cursor" | "selection"> & { rowId: string } | null>(null);
   const recordFieldsRef = useRef<HTMLDivElement>(null);
   const canvasIo = useRef<Promise<unknown>>(Promise.resolve());
-  const lastCanvasSync = useRef<string | undefined>(undefined);
+  const lastCanvasSync = useRef<RecordFormSync | undefined>(undefined);
   const leftInsert = useRef<{ rowId: string; field: number; cursor: number } | null>(null);
   const insertCaret = useRef<{ field: number; cursor: number } | null>(null);
   const newCanvasRow = useRef(0);
@@ -1292,10 +1310,19 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
   }, [active, visitedRow]);
 
   const rustCheckRevision = useSyncExternalStore(subscribeRustChecks, rustChecksVersion);
+  const fieldEditingActive = fieldEditing !== null;
   useEffect(() => {
     if (!form) return;
-    ensureRustChecks(form.fields.map((field, idx) => ({ dataType: field.dataType, value: form.values[idx] ?? "" })), auth.phoneCountry).catch(() => {});
-  }, [form, auth.phoneCountry]);
+    const run = () => {
+      ensureRustChecks(form.fields.map((field, idx) => ({ dataType: field.dataType, value: form.values[idx] ?? "" })), auth.phoneCountry).catch(() => {});
+    };
+    if (!fieldEditingActive) {
+      run();
+      return;
+    }
+    const timer = window.setTimeout(run, 180);
+    return () => window.clearTimeout(timer);
+  }, [form?.fields, form?.values, auth.phoneCountry, fieldEditingActive]);
 
   /** An empty extension of an empty number stays hidden even when it would be focused, so moves skip it. */
   function extensionHiddenWhenActive(index: number) {
@@ -1703,18 +1730,22 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
 
   const canvasEnabled = isActive && viewMode !== "grid" && !editing && !filterEntry && !searchOpen && fieldViews.length > 0
     && !confirmDelete && !commandsOpen && !noticesOpen && !copiedOpen && !conflictState;
-  const canvasSync: RecordFormSync | null = form && {
-    rowId: canvasRowId,
-    fields: fieldViews.map((field) => ({
+  const canvasFields = useMemo(
+    () => (canvasEnabled ? fieldViews.map((field) => ({
       name: field.def.originalDisplayName, dataKey: field.def.dataKey, dataType: field.def.dataType,
       scriptComputed: field.isComputedScript, locked: field.filterLocked, readOnly: field.def.isComputed,
-    })),
+    })) : null),
+    [canvasEnabled, fieldViews],
+  );
+  const canvasSync: RecordFormSync | null = canvasFields && form ? {
+    rowId: canvasRowId,
+    fields: canvasFields,
     values: form.values,
     active,
     leftInsertAt: null,
     phoneCountry: auth.phoneCountry,
-  };
-  const canvasFieldsKey = JSON.stringify(canvasSync?.fields);
+  } : null;
+  const canvasFieldsKey = useMemo(() => (canvasFields ? JSON.stringify(canvasFields) : ""), [canvasFields]);
   const canvasState = useRef({ enabled: canvasEnabled, sync: canvasSync, mode: canvasMode, enterEditMode, updateFields });
   canvasState.current = { enabled: canvasEnabled, sync: canvasSync, mode: canvasMode, enterEditMode, updateFields };
 
@@ -1740,7 +1771,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
         if (!registered || !enabled || !current || barConfirmRef.current) return "notHandled";
         const left = leftInsert.current;
         const sync = { ...current, values: [...current.values], leftInsertAt: left?.rowId === current.rowId && left.field === current.active ? left.cursor : null };
-        const request = canvasIo.current.then(() => recordFormApi.key(key, step, JSON.stringify(sync) === lastCanvasSync.current ? undefined : sync));
+        const request = canvasIo.current.then(() => recordFormApi.key(key, step, sameCanvasSync(lastCanvasSync.current, sync) ? undefined : sync));
         canvasIo.current = request.catch(() => {});
         let response: RecordFormResponse;
         try {
@@ -1758,14 +1789,17 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
           lastCanvasSync.current = undefined;
           return outcome;
         }
-        lastCanvasSync.current = JSON.stringify({ ...sync, values, active: field, leftInsertAt: null });
+        lastCanvasSync.current = { ...sync, values: values ?? sync.values, active: field, leftInsertAt: null };
         const currentForm = formRef.current;
         flushSync(() => {
-          if (currentForm) latest.updateFields(currentForm, values.flatMap((value, index) => {
-            const field = nextSync.fields[index];
-            return field && !field.readOnly && !field.locked && !field.scriptComputed
-              && value !== sync.values[index] && currentForm.values[index] === sync.values[index] ? [{ index, value }] : [];
-          }));
+          if (currentForm && values) {
+            const changes = values.flatMap((value, index) => {
+              const fieldDef = nextSync.fields[index];
+              return fieldDef && !fieldDef.readOnly && !fieldDef.locked && !fieldDef.scriptComputed
+                && value !== sync.values[index] && currentForm.values[index] === sync.values[index] ? [{ index, value }] : [];
+            });
+            if (changes.length) latest.updateFields(currentForm, changes);
+          }
           setCanvasPosition({ rowId: sync.rowId, mode, field, cursor, selection });
           if (nextSync.active === sync.active) setActive(field);
           if (outcome !== "notHandled") setStatusHint("");
@@ -1805,14 +1839,18 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
     return () => { unblock(); stopHint(); window.removeEventListener("keydown", confirm); };
   }, [isActive, editing, viewMode, viewingSavedVersion]);
 
+  const editKeyStateRef = useRef({ fieldEditing, busy, active, fieldViews, leaveEditMode, beginFieldEdit });
+  editKeyStateRef.current = { fieldEditing, busy, active, fieldViews, leaveEditMode, beginFieldEdit };
+
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive || !editing) return;
     const handler = (event: KeyboardEvent) => {
+      const state = editKeyStateRef.current;
       const target = event.target;
       // A field's suggestion popup claims Esc to close itself; the same press still leaves edit mode.
-      if (event.defaultPrevented && editing && !event.isComposing && !barConfirmRef.current && target instanceof Element
+      if (event.defaultPrevented && !event.isComposing && !barConfirmRef.current && target instanceof Element
         && target.closest("[data-record-field-editor]") && actionIn(event, "ins", "tauri", "general", "common", "global") === "exit") {
-        leaveEditMode();
+        state.leaveEditMode();
         return;
       }
       if (event.defaultPrevented || event.isComposing || barConfirmRef.current) return;
@@ -1820,20 +1858,18 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
       const inFieldEditor = target instanceof Element && target.closest("[data-record-field-editor]");
       if (!inFieldEditor && target instanceof Element && target.closest("button, a[href], [role='tab']")) return;
 
-      if (editing && fieldEditing === null && !busy && actionIn(event, "tauri") === "edit_field") {
+      if (state.fieldEditing === null && !state.busy && actionIn(event, "tauri") === "edit_field") {
         const element = target as HTMLElement | null;
         if (!element || (element.tagName !== "INPUT" && element.tagName !== "TEXTAREA" && !element.isContentEditable)) {
           event.preventDefault();
-          beginFieldEdit(fieldViews[active]);
+          state.beginFieldEdit(state.fieldViews[state.active]);
           return;
         }
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-    // The state dependencies refresh the handler with the current save/load closures.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing, fieldEditing, busy, dirty, active, fieldViews, isActive, viewingSavedVersion, recordAccess.canUpdate, recordAccess.canInsert]);
+  }, [editing, isActive]);
 
   // A `[date_words]` today word in a date field: Rust turns it into today when the user's timezone is known, otherwise says why not.
   function fillTodayWord(dataKey: string, text: string) {

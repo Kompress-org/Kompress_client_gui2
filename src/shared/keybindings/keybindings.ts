@@ -20,6 +20,10 @@ let canvasLayer: CanvasLayer | undefined;
 let pendingOwners: LayerOwner[] = [];
 let routingRevision = 0;
 let canvasQueue = Promise.resolve();
+const EMPTY_PENDING: PendingKeybindings = { pending: [], continuations: [] };
+let lastPublishedEmpty = true;
+const allKeysCache = new Map<string, string[]>();
+const keysForCache = new Map<string, string | undefined>();
 
 export type KeymapMode = "carry_fields" | "confirm" | "general" | "global" | "common" | "nor" | "ins" | "sel" | "tauri" | "command" | "palette" | "picker" | "carry" | "form_search" | "company_completion" | "magnify";
 const surfaces: Array<{ modes: KeymapMode[]; text: boolean; root: Element | null }> = [];
@@ -29,12 +33,14 @@ export function pushModes(modes: KeymapMode[], options?: { text?: boolean }): ()
   const surface = { modes: [...modes], text: options?.text ?? false,
     root: typeof document === "undefined" ? null : document.activeElement?.closest('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]') ?? null };
   surfaces.push(surface);
+  keysForCache.clear();
   clearRouting();
   notifyGuideSurface();
   return () => {
     const index = surfaces.indexOf(surface);
     if (index < 0) return;
     surfaces.splice(index, 1);
+    keysForCache.clear();
     clearRouting();
     notifyGuideSurface();
   };
@@ -89,7 +95,15 @@ function snapshot(): PendingKeybindings {
 }
 
 function publish() {
-  for (const subscriber of subscribers) subscriber(snapshot());
+  if (pending.length === 0) {
+    if (lastPublishedEmpty) return;
+    lastPublishedEmpty = true;
+    for (const subscriber of subscribers) subscriber(EMPTY_PENDING);
+    return;
+  }
+  lastPublishedEmpty = false;
+  const current = snapshot();
+  for (const subscriber of subscribers) subscriber(current);
 }
 
 function clearPending() {
@@ -120,6 +134,8 @@ export function registerCanvasLayer(layer: CanvasLayer): () => void {
 
 export function configureKeybindings(keybindings: KeybindingsSettings | undefined) {
   configured = keybindings ?? { preset: "default", show_key_hints: true, modes: {}, unavailable: [], issues: [], conflicts: [] };
+  allKeysCache.clear();
+  keysForCache.clear();
   clearRouting();
   notifyGuideSurface();
 }
@@ -414,20 +430,32 @@ export function keysForIn(mode: KeymapMode, action: string): string | undefined 
 
 /** Every key configured for `action` in exactly this mode, formatted for display. */
 export function allKeysForIn(mode: KeymapMode, action: string): string[] {
+  const key = `${mode}\0${action}`;
+  const cached = allKeysCache.get(key);
+  if (cached) return cached;
   const binding = configured.modes[mode]?.find((binding) => binding.action === action);
-  return binding?.sequences.filter((sequence) => sequence.length > 0).map((sequence) => sequence.map(formatStep).join(" ")) ?? [];
+  const formatted = binding?.sequences.filter((sequence) => sequence.length > 0).map((sequence) => sequence.map(formatStep).join(" ")) ?? [];
+  allKeysCache.set(key, formatted);
+  return formatted;
 }
 
 export function keysFor(action: string): string | undefined {
+  if (keysForCache.has(action)) return keysForCache.get(action);
+  let found: string | undefined;
   for (const mode of [...activeModes(), ...Object.keys(configured.modes)]) {
     const binding = configured.modes[mode]?.find((binding) => binding.action === action);
-    if (binding) return binding.sequences[0]?.map(formatStep).join(" ");
+    if (binding) {
+      found = binding.sequences[0]?.map(formatStep).join(" ");
+      break;
+    }
   }
+  keysForCache.set(action, found);
+  return found;
 }
 
 export function subscribePending(subscriber: (state: PendingKeybindings) => void): () => void {
   subscribers.add(subscriber);
-  subscriber(snapshot());
+  subscriber(pending.length === 0 ? EMPTY_PENDING : snapshot());
   return () => { subscribers.delete(subscriber); };
 }
 

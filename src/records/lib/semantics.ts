@@ -257,15 +257,34 @@ export function dataFactsFor(
         const datePart = raw.trim().slice(0, 10);
         if (!isCanonicalDate(datePart)) return [];
         const rows: Array<[string, string]> = [
-          [tr("ui-weekday"), new Intl.DateTimeFormat(getLanguage(), { weekday: "long", timeZone: "UTC" }).format(calendarDate(datePart))],
+          [tr("ui-weekday"), weekdayFormatter(getLanguage()).format(calendarDate(datePart))],
           [tr("ui-day-of-year"), String(calendarDayOfYear(datePart))],
         ];
-        if (kind === "jiff-instant") rows.unshift([tr("field-timezone"), preferences.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || tr("ui-unavailable")]);
+        if (kind === "jiff-instant") rows.unshift([tr("field-timezone"), preferences.timezone || localTimeZone() || tr("ui-unavailable")]);
         return rows;
       } catch { return []; }
     }
     default: return [];
   }
+}
+
+const weekdayFormatters = new Map<string, Intl.DateTimeFormat>();
+let cachedLocalTimeZone: string | undefined;
+
+function weekdayFormatter(language: string): Intl.DateTimeFormat {
+  let formatter = weekdayFormatters.get(language);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" });
+    weekdayFormatters.set(language, formatter);
+  }
+  return formatter;
+}
+
+function localTimeZone(): string {
+  if (cachedLocalTimeZone === undefined) {
+    cachedLocalTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
+  }
+  return cachedLocalTimeZone;
 }
 
 function cardBrand(digits: string): string | null {

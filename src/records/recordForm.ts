@@ -19,7 +19,7 @@ export type RecordFormResponse = {
   field: number;
   cursor: number;
   selection: RecordFormSelection;
-  values: string[];
+  values?: string[];
 };
 
 export const recordFormApi = {
