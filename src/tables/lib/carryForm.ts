@@ -16,7 +16,8 @@ export function cloneCarryForm(form: FormStateShape): FormStateShape {
 }
 
 export function rememberCarryForm(server: string, user: string, form: FormStateShape): void {
-  snapshots.set(key(server, user, form.profileName, form.tableName), cloneCarryForm(form));
+  // The editor replaces shown forms, so only readers need a copy.
+  snapshots.set(key(server, user, form.profileName, form.tableName), form);
 }
 
 export function rememberedCarryForm(server: string, user: string, profile: string, table: string): FormStateShape | undefined {
