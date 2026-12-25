@@ -16,7 +16,9 @@ export type MlsStatus = typeof MlsStatus[keyof typeof MlsStatus];
 export const ProviderApproval = { Unspecified: 0, Pending: 1, Approved: 2, Rejected: 3 } as const;
 export type ProviderApproval = typeof ProviderApproval[keyof typeof ProviderApproval];
 
+export type ChannelLayout = { type_codes: string[]; format: string; mapping: string };
 export type Channel = {
+  layouts: ChannelLayout[];
   profile_name: string; name: string; format: string; mapping: string; endpoint: string; headers: Record<string, string>;
   protocol: Protocol; credentials: Record<string, string>; participant_id: string; disabled: boolean;
 };
@@ -80,7 +82,7 @@ export function emptyChannel(profile_name: string,
   formats: { name: string }[] = [], mappings: { name: string }[] = []): Channel {
   const format = formats.find(item => item.name === "Peppol BIS Billing 3.0 (SK eFaktúra 2027)")?.name ?? "";
   const mapping = mappings.find(item => item.name === "Peppol invoice")?.name ?? "";
-  return { profile_name, protocol: Protocol.SapiSk, name: "", format, mapping, endpoint: "", headers: {}, credentials: {},
+  return { profile_name, layouts: [], protocol: Protocol.SapiSk, name: "", format, mapping, endpoint: "", headers: {}, credentials: {},
     participant_id: "", disabled: true };
 }
 

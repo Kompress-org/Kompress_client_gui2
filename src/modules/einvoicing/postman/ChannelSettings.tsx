@@ -93,7 +93,7 @@ export function ChannelSettings({ profile, channels, formats, mappings, provider
             <Badge variant={item.disabled ? "outline" : "secondary"}>{tr(item.disabled ? "postman-disabled" : "postman-enabled")}</Badge>
             <span>{provider?.name ?? (item.protocol === Protocol.Ipostar ? "iPoštár" : "SAPI-SK")}</span>
           </div>
-          <span className="break-words">{[item.format, item.mapping, item.participant_id].filter(Boolean).join(" · ")}</span>
+          <span className="break-words">{[...(item.layouts.length ? [] : [item.format, item.mapping]), item.participant_id].filter(Boolean).join(" · ")}</span>
           <span className="truncate text-xs text-muted-foreground">{item.endpoint}</span>
         </div>
         {admin && <div className="flex flex-wrap gap-2">
@@ -184,6 +184,7 @@ function ChannelEditor({ saved, channels, formats, mappings, providers, busy, sa
         value={draft.credentials[name] ?? ""} onChange={event =>
           setDraft({ ...draft, credentials: { ...draft.credentials, [name]: event.target.value } })} />
     </label>)}
+    {!draft.layouts.length && <>
     <label className="grid min-w-0 gap-1">{tr("einvoicing-format")}
       <select className={selectStyle} value={draft.format} onChange={e => setDraft({ ...draft, format: e.target.value })}>
         <option value="" />{formats.map(format => <option key={format.name} value={format.name}>{format.name}</option>)}
@@ -194,6 +195,7 @@ function ChannelEditor({ saved, channels, formats, mappings, providers, busy, sa
         <option value="" />{mappings.map(mapping => <option key={mapping.name} value={mapping.name}>{mapping.name}</option>)}
       </select>
     </label>
+    </>}
     {!native && <label className="grid gap-1 sm:col-span-2">{tr("einvoicing-headers")}
       <Textarea rows={3} value={headers} onChange={e => setHeaders(e.target.value)} />
     </label>}

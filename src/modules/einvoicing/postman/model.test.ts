@@ -107,3 +107,10 @@ test("postman locales cover every feature label and preserve Fluent arguments", 
     }
   }
 });
+
+test("choosing a provider preserves all document layouts of one account", () => {
+  const layouts = [{ type_codes: ["381", "396"], mapping: "Credit", format: "Credit note" }];
+  const saved = channelForSave(selectProvider({ ...draft, layouts }, native), "");
+  assert.deepEqual(saved.layouts, layouts);
+  assert.equal(saved.mapping, draft.mapping);
+});
