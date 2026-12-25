@@ -29,6 +29,7 @@ const moduleNav: ModuleNavItem[] = [
   { module: "eshop", section: "data", to: "/eshop", labelKey: "eshop-title", icon: Tags },
   { module: "sales", section: "data", to: "/sales", labelKey: "sales-title", icon: Tags },
   { module: "einvoicing", section: "data", to: "/einvoicing", labelKey: "einvoicing-title", icon: Send },
+  { module: "efaktura_workflow", section: "data", to: "/efaktura-workflow", labelKey: "wf-title", icon: BookOpenCheck },
   { module: "legal_archive", section: "data", to: "/legal-archive", labelKey: "legal-archive-title", icon: Archive },
   { module: ACCOUNTING_MODULE, section: "data", to: "/accounting", labelKey: "nav-accounting", icon: BookOpenCheck, needPerm: canOpenAccounting },
   { module: BANK_RECONCILIATION_MODULE, section: "data", to: "/bank-reconciliation", labelKey: "bank-title", icon: ArrowLeftRight },

@@ -3,6 +3,7 @@ import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
 import { LinkMode } from "@/tables/lib/linkMode";
+import { OrderAction } from "@/modules/efaktura_workflow/OrderAction";
 import { DeliveryNotice, RecordLifecycle, statusLabel, useRecordStatus } from "@/records/components/RecordLifecycle";
 import { restricted } from "@/records/lib/lifecycle";
 import { RowTimeline } from "@/records/history/RowTimeline";
@@ -3083,7 +3084,11 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     announceRecordWrite();
     await loadRecord(id, true, { afterWrite: true });
   }
-  const lifecycleMenu = !viewingSavedVersion && !filterEntry && <RecordLifecycle
+  const lifecycleMenu = !viewingSavedVersion && !filterEntry && <>
+    {!!actionId && enabledModules.includes("efaktura_workflow") && <OrderAction key={profile} profile={profile} table={table}
+      disabled={busy || dirty || gridDirty || editing}
+      open={() => { void leaveRecord(`/efaktura-workflow?${new URLSearchParams({ profile, order: actionId })}`); }} />}
+    <RecordLifecycle
     key={JSON.stringify([profile, table, actionId])} profile={profile} table={table} id={actionId}
     status={lifecycle?.row} statusError={lifecycle?.error}
     onCopiedFields={openCopies}
@@ -3092,7 +3097,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     onBusy={setActionBusy}
     onOpen={id => { ws.openExactRecord(profile, table, id); }}
     onChange={reloadAfterAction}
-  />;
+  /></>;
   const timeline = !!recordId && !filterEntry && viewMode !== "grid" && <RowTimeline
     profile={profile} table={table} recordId={recordId}
     initialVersion={viewingSavedVersion && savedVersion ? String(savedVersion) : undefined}

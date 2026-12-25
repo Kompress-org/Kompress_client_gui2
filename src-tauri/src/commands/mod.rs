@@ -26,6 +26,7 @@ pub mod permissions;
 pub mod posting_templates;
 pub mod xml;
 pub mod einvoicing;
+pub mod efaktura_workflow;
 pub mod legal_archive;
 pub mod pricing;
 pub mod print;
