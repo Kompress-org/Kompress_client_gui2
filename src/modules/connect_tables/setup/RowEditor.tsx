@@ -1,0 +1,88 @@
+import { translate as tr } from "@/i18n";
+import { Input } from "@/shared/ui/input";
+import { requestConfirm } from "@/shared/utils/confirmService";
+import { mappingStyles } from "@/shared/utils/mappingStyles";
+import type { Connection, Group, Target } from "../api";
+import { Add, ColumnChoice, Labeled, Remove, Tick } from "./controls";
+import { blankTable, earlierRows, emptyPair, mapQuestions, matchByName, memoryTable, named, questions, replace, sameColumn } from "./editing";
+import { Matches, Pairs } from "./Mapping";
+import { RememberEditor } from "./RememberEditor";
+import { MarkColumns, useSources } from "./Sources";
+import { TablePicker, useColumns, useTables } from "./tables";
+import { Values } from "./ValueEditor";
+
+export function RowEditor({ connection, group, target, onChange }: {
+  connection: Connection; group: Group; target: Target; onChange: (group: Group) => void;
+}) {
+  const { entries } = useTables();
+  const { table, pairs } = target;
+  const index = group.targets.indexOf(target);
+  const allFields = useColumns(table);
+  const fields = allFields.filter(f => !f.readOnly && (!group.link_back || !sameColumn(f.column, group.link_back)));
+  const sources = [connection.source, ...connection.groups.flatMap(part => part.each ? [part.each.table] : [])];
+  const sections = useSources(connection.source, group.each);
+  const source = useColumns(connection.source);
+  const paths = group.targets.slice(index + 1).flatMap(later => entries.find(entry => entry.ref.id === later.table.id)
+    ?.fields.filter(field => field.link === table.name).map(field => field.column) ?? []);
+  const update = (patch: Partial<Target>) => onChange({ ...group,
+    targets: replace(group.targets, index, { ...target, ...patch }),
+  });
+
+  return <Values.Provider value={{
+    source: connection.source, conditions: source, sections, earlier: earlierRows(connection, group, target),
+    asks: questions(group), editQuestion: next => onChange(mapQuestions(group, ask => ask.key === next.key ? next : ask)),
+  }}>
+    <div className="@container min-w-0 space-y-3">
+      <details open={!table.name || undefined}>
+        <summary className="cursor-pointer pb-2 text-sm font-medium">{tr("connect-setup-mark")}</summary>
+        <MarkColumns table={table} sections={sections} columns={fields.map(f => f.column)} pairs={pairs}
+          onChange={pairs => update({ pairs })} />
+      </details>
+      <div className="grid gap-3 @lg:grid-cols-2">
+        <Labeled label={tr("connect-setup-one-row")}>
+          <TablePicker sources={sources} label={tr("connect-setup-one-row")} table={table} onPick={async (next, columns) => {
+            if (table.name && !await requestConfirm({ title: tr("connect-setup-change-table"),
+              description: tr("connect-setup-reset-row"), destructive: true })) return;
+            const label = !target.label || target.label === table.name ? next.name : target.label;
+            const row = { ...target, table: next, label, find: [], reached_by: null, remember: null,
+              pairs: matchByName(pairs.map(p => ({ ...p, column: named(next) })),
+                columns.filter(c => !c.readOnly).map(c => c.column)) };
+            onChange({ ...group, label: group.label || label, link_back: group.main === target.key ? null : group.link_back,
+              targets: replace(group.targets, index, row) });
+          }} />
+        </Labeled>
+        {table.name && <Labeled label={tr("connect-setup-row-name")}>
+          <Input aria-label={tr("connect-setup-row-name")} value={target.label} onChange={e => update({ label: e.target.value })} />
+        </Labeled>}
+      </div>
+      {table.name && <>
+        <section className={mappingStyles.panel}>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h4 className="min-w-0 break-words text-sm font-semibold">{tr("connect-setup-map", { table: table.name })}</h4>
+            <Add label={tr("connect-setup-add-column")} onClick={() => update({ pairs: [...pairs, emptyPair(table)] })} />
+          </div>
+          <Pairs table={table} fields={fields} pairs={pairs} onChange={pairs => update({ pairs })}
+            findOnly={pair => update({
+              pairs: pairs.filter(item => item !== pair),
+              find: [...target.find, { pairs: matchByName([pair], allFields.map(f => f.column)), only_when: [] }],
+            })} />
+        </section>
+        <section className="space-y-2">
+          <h4 className="text-sm font-semibold">{tr("connect-setup-find")}</h4>
+          <Matches table={table} mapped={pairs} find={target.find} onChange={find => update({ find })} />
+          <Tick label={tr("connect-setup-create")} checked={target.can_create} onChange={can_create => update({ can_create })} />
+        </section>
+        {group.main !== target.key && <Labeled label={tr("connect-setup-reached")}>
+          <div className="flex items-center gap-1">
+            <ColumnChoice label={tr("connect-setup-column")} columns={paths} qualified selected={target.reached_by}
+              onChange={reached_by => update({ reached_by })} />
+            {target.reached_by && <Remove onClick={() => update({ reached_by: null })} />}
+          </div>
+        </Labeled>}
+        <Tick label={tr("connect-setup-remember")} checked={!!target.remember}
+          onChange={yes => update({ remember: yes ? memoryTable(target, blankTable(), false) : null })} />
+        {target.remember && <RememberEditor target={target} memory={target.remember} onChange={remember => update({ remember })} />}
+      </>}
+    </div>
+  </Values.Provider>;
+}
