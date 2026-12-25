@@ -7,7 +7,8 @@ export type XmlMappingNode = {
 };
 export type XmlMapping = XmlMappingSummary & { profile_name: string; nodes: XmlMappingNode[] };
 
-const media = new Map([
+// Some webviews report a generic type or an archive type for spreadsheets.
+const fallbackTypes = new Map([
   ["pdf", "application/pdf"],
   ["ods", "application/vnd.oasis.opendocument.spreadsheet"],
   ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
@@ -17,7 +18,18 @@ const media = new Map([
   ["csv", "text/csv"],
 ]);
 
-export const attachmentAccept = Array.from(media.keys(), extension => "." + extension).join(",");
+function mediaType(file: Pick<File, "name" | "type">) {
+  const dot = file.name.lastIndexOf(".");
+  const extension = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : "";
+  const type = file.type.split(";", 1)[0].trim().toLowerCase();
+  if (!type || type === "application/octet-stream"
+    || (extension === "csv" && ["application/vnd.ms-excel", "text/plain", "application/csv"].includes(type))
+    || (["ods", "xlsx"].includes(extension) && ["application/zip", "application/x-zip-compressed"].includes(type))) {
+    return fallbackTypes.get(extension) ?? "application/octet-stream";
+  }
+  return type;
+}
+
 // Keep an encoded row and metadata below the desktop TablesDataClient's
 // default 4 MiB response limit when a saved attachment is opened again.
 export const attachmentLimitMiB = 2;
@@ -58,15 +70,13 @@ function base64(data: Uint8Array) {
 export async function attachDocument(
   target: NonNullable<ReturnType<typeof attachmentTarget>>,
   record: number,
-  file: Pick<File, "name" | "size" | "arrayBuffer">,
+  file: Pick<File, "name" | "type" | "size" | "arrayBuffer">,
   current: () => boolean,
   insert: (table: string, data: Record<string, string>) => Promise<unknown>,
 ) {
   if (!current()) return;
-  const dot = file.name.lastIndexOf(".");
-  const mime = media.get(file.name.slice(dot + 1).toLowerCase());
-  if (!mime || dot <= 0 || file.name.trim() !== file.name || /[/\\\p{Cc}]/u.test(file.name)) {
-    return "postman-attachment-type";
+  if (!file.name || file.name === "." || file.name === ".." || file.name.trim() !== file.name || /[/\\\p{Cc}]/u.test(file.name)) {
+    return "postman-attachment-name";
   }
   if (!file.size || file.size > attachmentLimitMiB * 1024 * 1024) return "postman-attachment-size";
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -76,7 +86,7 @@ export async function attachDocument(
     [target.parent]: String(record),
     "Document ID": file.name,
     "File name": file.name,
-    "MIME type": mime,
+    "MIME type": mediaType(file),
     Content: base64(bytes),
   });
   return current() ? "postman-attachment-added" : undefined;

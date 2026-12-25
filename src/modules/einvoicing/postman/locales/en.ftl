@@ -49,6 +49,6 @@ postman-discovery = Only the account was checked. Save and test with your Peppol
 postman-use-id = Use Peppol ID { $id }
 postman-verify = To confirm acceptance, Kompress will retrieve the provider's copy and compare it with the original XML. Enable the channel first.
 postman-attach = Attach file
-postman-attachment-type = Choose a PDF, ODS, XLSX, JPEG, PNG or CSV file with a valid file name.
+postman-attachment-name = Choose a file with a valid name.
 postman-attachment-size = Choose a nonempty file of at most { $limit } MiB.
 postman-attachment-added = Attached { $name }. Check the document again before sending.

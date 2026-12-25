@@ -49,6 +49,6 @@ postman-discovery = Ověřili jsme jen účet. Pro ověření přístupu ke schr
 postman-use-id = Použít Peppol ID { $id }
 postman-verify = Pro potvrzení přijetí Kompress načte kopii od poskytovatele a porovná ji s původním XML. Nejprve zapněte kanál.
 postman-attach = Přiložit soubor
-postman-attachment-type = Vyberte soubor PDF, ODS, XLSX, JPEG, PNG nebo CSV s platným názvem.
+postman-attachment-name = Vyberte soubor s platným názvem.
 postman-attachment-size = Vyberte neprázdný soubor o velikosti nejvýše { $limit } MiB.
 postman-attachment-added = Soubor { $name } byl přiložen. Před odesláním doklad znovu zkontrolujte.

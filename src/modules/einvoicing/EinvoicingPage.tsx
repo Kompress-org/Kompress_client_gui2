@@ -25,7 +25,7 @@ import { ReceivedInbox } from "./ReceivedInbox";
 import { OfficialReport } from "./local_validation/OfficialReport";
 import { hasFindings, permitsXml } from "./validation";
 import { recordsApi } from "@/records/api";
-import { attachDocument, attachmentAccept, attachmentLimitMiB, attachmentTarget, exportsAttachments } from "./attachments";
+import { attachDocument, attachmentLimitMiB, attachmentTarget, exportsAttachments } from "./attachments";
 import { onRecordChanges } from "@/records/useRecordSync";
 import { affectsRecord } from "@/records/lib/recordRefresh";
 import { archivePending, statusLabel } from "./delivery";
@@ -225,7 +225,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
             {channels.map(item => <option key={item.name} value={item.name}>{item.name}{item.disabled && " · " + tr("postman-disabled")}</option>)}</select></label>
           <label className="grid gap-1 text-sm">{tr("einvoicing-record")}<Input inputMode="numeric" value={recordId} disabled={busy} onChange={e => { setRecordId(e.target.value); setCheck(null); }} /></label>
           {attachment && <>
-            <input ref={picker} type="file" hidden accept={attachmentAccept}
+            <input ref={picker} type="file" hidden
               key={JSON.stringify([channel, selected?.mapping, sourceTable, recordId, modules.revision])}
               onChange={event => {
                 const input = event.currentTarget;
