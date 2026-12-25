@@ -2,7 +2,7 @@ import { listAction } from "@/shared/keybindings/keybindings";
 import { Command, CommandItem, CommandList } from "@/shared/ui/command";
 import { RecordPickDialog } from "@/records/components/RecordPickDialog";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { recordsApi } from "@/records/api";
 import { translate as tr, translateError } from "@/i18n";
 import { linkSelectedValue, linkSuggestionsFromResponse, type LinkSuggestion } from "@/records/lib/linkSuggestions";
@@ -145,6 +145,18 @@ export function RecordLinkInput({
   }
 
   const open = focused && !dismissed;
+  const formattedSuggestions = useMemo(
+    () => (open ? suggestions.map((suggestion) => {
+      const rawValues = suggestion.values.length > 0 ? suggestion.values : [suggestion.display];
+      const cells = rawValues.map((value, valueIndex) => recordFormatting.field(targetTable, columns[valueIndex], value));
+      return {
+        suggestion,
+        cells,
+        stackedValues: cells.filter((value) => value.trim()),
+      };
+    }) : []),
+    [open, suggestions, columns, targetTable, recordFormatting],
+  );
   // Like the TUI's lists, an open list always has a row selected, so Enter and Tab take the row that is shown selected.
   // Until something is typed, that row is the value the field already holds.
   const keptIndex = selected && !typed.current ? suggestions.findIndex((suggestion) => selectedText(suggestion) === selectedDisplay) : -1;
@@ -201,10 +213,12 @@ export function RecordLinkInput({
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
+        {open && (
+          <>
         {problem}
         <Command ref={menuRef} shouldFilter={false} value={current === null ? "none" : String(current)}>
           <CommandList className="max-h-72 overflow-auto max-md:max-h-[min(18rem,40dvh)] max-md:overscroll-contain">
-          {!stacked && columns.length > 0 && suggestions.length > 0 && (
+          {!stacked && columns.length > 0 && formattedSuggestions.length > 0 && (
             <div
               className="sticky top-0 grid border-b bg-muted text-xs font-semibold uppercase tracking-wide text-muted-foreground"
               style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(9rem, 1fr))` }}
@@ -214,26 +228,21 @@ export function RecordLinkInput({
               ))}
             </div>
           )}
-          {stacked && suggestions.map((suggestion, index) => {
-            const values = (suggestion.values.length > 0 ? suggestion.values : [suggestion.display])
-              .map((value, valueIndex) => recordFormatting.field(targetTable, columns[valueIndex], value))
-              .filter((value) => value.trim());
-            return (
-              <CommandItem
-                key={suggestion.id}
-                value={String(index)}
-                onSelect={() => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && menuRef.current?.contains(selection.anchorNode)) return; choose(suggestion); }}
-                className="flex min-h-11 w-full flex-col items-stretch gap-0.5 px-3 py-2 text-left"
-                onPointerDown={keepInputFocusOnTouch}
-                onPointerMove={() => setHighlighted(index)}
-                tabIndex={-1}
-              >
-                <span className="truncate font-medium">{values[0] || "—"}</span>
-                {values.length > 1 && <span className="truncate text-xs text-muted-foreground">{values.slice(1).join(" · ")}</span>}
-              </CommandItem>
-            );
-          })}
-          {!stacked && suggestions.map((suggestion, index) => (
+          {stacked && formattedSuggestions.map(({ suggestion, stackedValues: values }, index) => (
+            <CommandItem
+              key={suggestion.id}
+              value={String(index)}
+              onSelect={() => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && menuRef.current?.contains(selection.anchorNode)) return; choose(suggestion); }}
+              className="flex min-h-11 w-full flex-col items-stretch gap-0.5 px-3 py-2 text-left"
+              onPointerDown={keepInputFocusOnTouch}
+              onPointerMove={() => setHighlighted(index)}
+              tabIndex={-1}
+            >
+              <span className="truncate font-medium">{values[0] || "—"}</span>
+              {values.length > 1 && <span className="truncate text-xs text-muted-foreground">{values.slice(1).join(" · ")}</span>}
+            </CommandItem>
+          ))}
+          {!stacked && formattedSuggestions.map(({ suggestion, cells }, index) => (
             <CommandItem
               key={suggestion.id}
               value={String(index)}
@@ -244,13 +253,13 @@ export function RecordLinkInput({
               onPointerMove={() => setHighlighted(index)}
               tabIndex={-1}
             >
-              {(suggestion.values.length > 0 ? suggestion.values : [suggestion.display]).map((value, valueIndex) => (
+              {cells.map((formatted, valueIndex) => (
                 <span
                   key={`${columns[valueIndex] ?? valueIndex}`}
                   className="truncate px-3 py-2.5"
-                  title={recordFormatting.field(targetTable, columns[valueIndex], value)}
+                  title={formatted}
                 >
-                  {recordFormatting.field(targetTable, columns[valueIndex], value) || "—"}
+                  {formatted || "—"}
                 </span>
               ))}
             </CommandItem>
@@ -274,6 +283,8 @@ export function RecordLinkInput({
           </CommandItem>
           </CommandList>
         </Command>
+          </>
+        )}
       </PopoverContent>
     </Popover>
     {!onOpenPicker && (

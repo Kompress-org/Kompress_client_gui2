@@ -18,6 +18,9 @@ import { nextPickerIndex } from "@/records/lib/pickerNavigation";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
 import { formatFieldValue } from "@/shared/temporal/temporal";
 import { workspaceTableName } from "@/workspace/workspaceCache";
+import { useIsMobile } from "@/shared/utils/use-mobile";
+
+const EMPTY_CONTENT: Record<string, string> = {};
 
 const PAGE_SIZE = 50;
 export type SearchMode = "tables" | "data";
@@ -136,6 +139,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
 
   const inputRef = useRef<HTMLInputElement>(null);
   const tableInputRef = useRef<HTMLInputElement>(null);
+  const isMobile = useIsMobile();
   const recordFormatting = useRecordFormatting(open && mode === "data" ? profile : "");
 
   const scopedFilter = tableFilter === narrowTable ? activeFilter : null;
@@ -191,13 +195,20 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
       { id: assessment.id, version: assessment.kind === "saved_version" ? assessment.version : undefined }), 50);
     return () => clearTimeout(timer);
   }, [open, mode, selectedResult, session, catalogProfile]);
-  const selectedContent = selectedResult ? hitContent(selectedResult.raw) : {};
   const resultContents = useMemo(() => new Map(results.map((result) => [result.key, hitContent(result.raw)])), [results]);
+  const selectedContent = selectedResult ? resultContents.get(selectedResult.key) ?? EMPTY_CONTENT : EMPTY_CONTENT;
   // Columns in the table's order, like the form; before the schema arrives, the hit's own keys.
   const schemaColumns = selectedResult ? recordFormatting.columns(selectedResult.table_name) : [];
-  const previewColumns = schemaColumns.length
-    ? schemaColumns.filter((column) => column in selectedContent)
-    : Object.keys(selectedContent).sort();
+  const previewColumns = useMemo(
+    () => (schemaColumns.length
+      ? schemaColumns.filter((column) => column in selectedContent)
+      : Object.keys(selectedContent).sort()),
+    [schemaColumns, selectedContent],
+  );
+  const resultLabels = useMemo(
+    () => (open && mode === "data" ? results.map((result) => recordFormatting.label(result.raw, result.label, result.table_name)) : []),
+    [open, mode, results, recordFormatting],
+  );
 
   useEffect(() => {
     if (!open || mode !== "data" || current === null) return;
@@ -236,11 +247,13 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   const tableMessage = tableError || catalogError || (!catalogProfile ? tr("msg-choose-a-workspace-first-home-workspace") : "");
 
   const typedTable = tableQuery.trim().toLocaleLowerCase();
-  // The table named exactly as typed comes first, then names starting with it, then the rest that contain it.
-  const tableRank = (name: string) => name === typedTable ? 0 : name.startsWith(typedTable) ? 1 : 2;
-  const visibleTables = tableResults
-    .filter((table) => table.name.toLocaleLowerCase().includes(typedTable))
-    .sort((a, b) => tableRank(a.name.toLocaleLowerCase()) - tableRank(b.name.toLocaleLowerCase()));
+  const visibleTables = useMemo(() => {
+    // The table named exactly as typed comes first, then names starting with it, then the rest that contain it.
+    const tableRank = (name: string) => name === typedTable ? 0 : name.startsWith(typedTable) ? 1 : 2;
+    return tableResults
+      .filter((table) => table.name.toLocaleLowerCase().includes(typedTable))
+      .sort((a, b) => tableRank(a.name.toLocaleLowerCase()) - tableRank(b.name.toLocaleLowerCase()));
+  }, [tableResults, typedTable]);
   // Like the TUI's lists, a non-empty list always has a row selected, and that row is the one Enter opens.
   const tableCurrent = visibleTables.length > 0 ? Math.min(tableHighlight ?? 0, visibleTables.length - 1) : null;
   const selectedTable = tableCurrent === null ? null : visibleTables[tableCurrent];
@@ -285,11 +298,15 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   }, [selectedTableKey, tableSamples]);
 
   const sampleRows = selectedTableKey ? tableSamples[selectedTableKey] : undefined;
+  const sampleRowContents = useMemo(() => (sampleRows ? sampleRows.map(hitContent) : []), [sampleRows]);
   const showPreviewLoading = useDeferredLoading(!!selectedTableKey && !selectedTableDetail && (sampleRows === undefined || detailsLoading));
   // Every column of the table; before its details arrive, the keys the rows carry.
-  const sampleColumns = selectedTableDetail?.columns?.length
-    ? selectedTableDetail.columns.filter((column) => !column.child_reference).map((column) => ({ name: column.name, fieldType: column.field_type ?? "text" }))
-    : [...new Set((sampleRows ?? []).flatMap((hit) => Object.keys(hitContent(hit))))].map((name) => ({ name, fieldType: "text" }));
+  const sampleColumns = useMemo(
+    () => (selectedTableDetail?.columns?.length
+      ? selectedTableDetail.columns.filter((column) => !column.child_reference).map((column) => ({ name: column.name, fieldType: column.field_type ?? "text" }))
+      : [...new Set(sampleRowContents.flatMap((content) => Object.keys(content)))].map((name) => ({ name, fieldType: "text" }))),
+    [selectedTableDetail, sampleRowContents],
+  );
   // Rows come newest first and a row's position is its number in the table, so the newest one's position is the row count.
   const tableRowCount = sampleRows?.length ? Number(sampleRows[0].position) || null : sampleRows ? 0 : null;
   const linkedFrom = [...new Set((selectedTableDetail?.columns ?? []).flatMap((column) => column.child_reference ? [column.child_reference.table_name] : []))];
@@ -501,26 +518,31 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
 
   // On phones the preview pane is hidden, so a result shows its first display value as a title and
   // the other display values, plus a few more filled columns, on a second line.
-  function phoneResultCard(result: SearchResult, fallback: string) {
-    const table = result.table_name;
-    const parts = recordFormatting.labelParts(result.raw, table).filter(Boolean);
-    const content = resultContents.get(result.key) ?? {};
-    const shown = new Set(recordFormatting.displayColumns(result.raw, table));
-    const schema = recordFormatting.columns(table);
-    const extra = (schema.length ? schema.filter((column) => column in content) : Object.keys(content).sort())
-      .filter((column) => column !== "id" && !shown.has(column) && content[column])
-      .map((column) => recordFormatting.field(table, column, content[column]))
-      .filter(Boolean)
-      .slice(0, PHONE_SNIPPET_FIELDS);
-    return { title: parts[0] ?? fallback, detail: [...parts.slice(1), ...extra].join(" · ") };
-  }
+  const phoneResultCards = useMemo(() => {
+    if (!open || !isMobile || mode !== "data") return null;
+    return results.map((result, index) => {
+      const fallback = resultLabels[index] ?? result.label;
+      const table = result.table_name;
+      const parts = recordFormatting.labelParts(result.raw, table).filter(Boolean);
+      const content = resultContents.get(result.key) ?? EMPTY_CONTENT;
+      const shown = new Set(recordFormatting.displayColumns(result.raw, table));
+      const schema = recordFormatting.columns(table);
+      const extra = (schema.length ? schema.filter((column) => column in content) : Object.keys(content).sort())
+        .filter((column) => column !== "id" && !shown.has(column) && content[column])
+        .map((column) => recordFormatting.field(table, column, content[column]))
+        .filter(Boolean)
+        .slice(0, PHONE_SNIPPET_FIELDS);
+      return { title: parts[0] ?? fallback, detail: [...parts.slice(1), ...extra].join(" · ") };
+    });
+  }, [open, isMobile, mode, results, resultLabels, recordFormatting, resultContents]);
 
   // A table's newest row on phones: its first filled column as a title, the next few under it.
-  function phoneSampleRow(hit: SearchHit) {
-    const content = hitContent(hit);
+  function phoneSampleRow(hit: SearchHit, content: Record<string, string>) {
     const values = sampleColumns.map((column) => formatFieldValue(content[column.name] ?? "", column.fieldType)).filter(Boolean);
     return { title: values[0] ?? `#${String(hit.id)}`, detail: values.slice(1, 4).join(" · ") };
   }
+
+  if (!open) return <div data-record-search />;
 
   return (
     <div className="space-y-4 max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col" data-record-search>
@@ -606,7 +628,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                 </p>
               )}
             </div>
-            {!tableLoading && selectedTable && (
+            {!isMobile && !tableLoading && selectedTable && (
               <div className="hidden max-h-[min(60dvh,560px)] min-w-0 content-start gap-3 overflow-y-auto rounded-md border p-3 text-sm md:grid">
                 <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] gap-x-3 gap-y-1">
                   {tableRowCount !== null && (
@@ -644,7 +666,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                       </thead>
                       <tbody>
                         {sampleRows?.map((hit, index) => {
-                          const content = hitContent(hit);
+                          const content = sampleRowContents[index] ?? EMPTY_CONTENT;
                           return (
                             <tr key={`${String(hit.id)}:${index}`} className="cursor-pointer border-t hover:bg-accent hover:text-accent-foreground" onClick={() => openSampleRow(selectedTable, hit)}>
                               {sampleColumns.map((column) => {
@@ -663,7 +685,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
               </div>
             )}
             {/* Phones have no preview pane: the selected table's newest rows fold under the list instead. */}
-            {!tableLoading && selectedTable && sampleRows && sampleRows.length > 0 && (
+            {isMobile && !tableLoading && selectedTable && sampleRows && sampleRows.length > 0 && (
               <details className="group shrink-0 rounded-md border text-sm md:hidden">
                 <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 active:bg-accent [&::-webkit-details-marker]:hidden">
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
@@ -671,7 +693,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                 </summary>
                 <div className="max-h-[min(40dvh,18rem)] overflow-y-auto overscroll-contain border-t">
                   {sampleRows.map((hit, index) => {
-                    const row = phoneSampleRow(hit);
+                    const row = phoneSampleRow(hit, sampleRowContents[index] ?? EMPTY_CONTENT);
                     return (
                       <button
                         key={`${String(hit.id)}:${index}`}
@@ -807,9 +829,9 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
               }}
             >
               {results.map((r, index) => {
-                const label = recordFormatting.label(r.raw, r.label, r.table_name);
+                const label = resultLabels[index] ?? r.label;
                 const stale = r.stale || r.assessment.kind === "stale";
-                const card = phoneResultCard(r, label);
+                const card = phoneResultCards?.[index];
                 // A link points at the current row, so a saved version is shown but cannot be chosen.
                 const unavailable = picking && r.assessment.kind === "saved_version";
                 const status = validatingKey === r.key
@@ -831,21 +853,24 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                     onClick={() => { if (!unavailable) void openResult(r); }}
                     className={`flex min-w-0 ${unavailable ? "cursor-not-allowed opacity-60" : "cursor-pointer"} items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:items-center max-md:border-b max-md:py-2.5 max-md:last:border-b-0 max-md:active:bg-accent ${current === index ? "bg-accent text-accent-foreground" : ""}`}
                   >
-                    <div className="contents max-md:hidden">
-                      <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
-                      {tableFilter === "__all__" && <span className="shrink-0 font-mono text-xs text-muted-foreground">{r.table_name}</span>}
-                      {status}
-                    </div>
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5 md:hidden">
-                      <div className="flex min-w-0 items-baseline gap-2">
-                        <span className="min-w-0 flex-1 truncate font-medium">{card.title}</span>
-                        {tableFilter === "__all__"
-                          ? <span className="max-w-[40%] shrink-0 truncate rounded bg-muted px-1.5 font-mono text-xs text-muted-foreground">{r.table_name}</span>
-                          : r.assessment.id && <span className="shrink-0 font-mono text-xs text-muted-foreground">#{r.assessment.id}</span>}
+                    {isMobile && card ? (
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5 md:hidden">
+                        <div className="flex min-w-0 items-baseline gap-2">
+                          <span className="min-w-0 flex-1 truncate font-medium">{card.title}</span>
+                          {tableFilter === "__all__"
+                            ? <span className="max-w-[40%] shrink-0 truncate rounded bg-muted px-1.5 font-mono text-xs text-muted-foreground">{r.table_name}</span>
+                            : r.assessment.id && <span className="shrink-0 font-mono text-xs text-muted-foreground">#{r.assessment.id}</span>}
+                          {status}
+                        </div>
+                        {card.detail && <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{card.detail}</span>}
+                      </div>
+                    ) : (
+                      <div className="contents max-md:hidden">
+                        <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
+                        {tableFilter === "__all__" && <span className="shrink-0 font-mono text-xs text-muted-foreground">{r.table_name}</span>}
                         {status}
                       </div>
-                      {card.detail && <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{card.detail}</span>}
-                    </div>
+                    )}
                   </div>
                 );
               })}
@@ -855,7 +880,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                 </p>
               )}
             </div>
-            {selectedResult && (
+            {!isMobile && selectedResult && (
               <dl className="hidden max-h-[min(60dvh,560px)] grid-cols-[auto_minmax(0,1fr)] content-start gap-x-3 gap-y-1 overflow-y-auto rounded-md border p-3 text-sm md:grid">
                 {previewColumns.map((column) => (
                   <div key={column} className="contents">
