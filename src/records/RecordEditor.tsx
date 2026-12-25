@@ -465,7 +465,8 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     return registerAndroidBackHandler(() => androidBackRef.current());
   }, [isActive]);
   // The confirm bar blocks keys through a ref set during render, which nothing else announces.
-  useEffect(() => notifyGuideSurface());
+  const hasBarConfirm = Boolean(table && viewMode !== "grid" && form && confirmDelete && !viewingSavedVersion);
+  useEffect(() => notifyGuideSurface(), [hasBarConfirm]);
   const handledNarrow = useRef(0);
 
   const recordId = form ? (form.id ? String(form.id) : "") : "";
@@ -722,13 +723,18 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       if (cancelled) return;
       setForm((current) => {
         if (cancelled || !current || current.id !== id || current.fields !== fields) return current;
+        let changed = false;
         const values = [...current.values];
         references.forEach((reference, index) => {
           const count = counts?.[index]?.count;
           // A recount keeps the shown count until the new one arrives.
-          values[reference.index] = !id ? "empty" : !counts ? current.values[reference.index] || "…" : count === "0" ? "empty" : count ?? "?";
+          const nextValue = !id ? "empty" : !counts ? current.values[reference.index] || "…" : count === "0" ? "empty" : count ?? "?";
+          if (values[reference.index] !== nextValue) {
+            values[reference.index] = nextValue;
+            changed = true;
+          }
         });
-        return { ...current, values };
+        return changed ? { ...current, values } : current;
       });
     };
     apply();
@@ -737,7 +743,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         .then(apply, () => apply(references.map(() => ({ error: tr("ui-message-c582f93f4ef0") }))));
     }
     return () => { cancelled = true; };
-  }, [form?.id, form?.rowRevision, form?.fields, form?.resolvedLinks, childCountRefresh, viewingSavedVersion]);
+  }, [form?.id, form?.rowRevision, form?.fields, childCountRefresh, viewingSavedVersion]);
 
   async function fetchPendingLinks(next: FormStateShape) {
     const pendings = pendingLinkHydrations(next);
@@ -1814,7 +1820,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       childReferenceFields: new Set(form.childReferenceFields),
     };
     let written = false;
-    next.resolvedLinks = { ...next.resolvedLinks };
     for (const { index, value, pin } of changes) {
       const field = next.fields[index];
       if (!field || isSuspendedLookupLink(form, index)) continue;
