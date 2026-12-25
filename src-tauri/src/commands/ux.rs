@@ -161,8 +161,7 @@ type Rgb = (u8, u8, u8);
 
 /// WCAG contrast for normal text: what the GUI requires wherever a pair carries information.
 const READABLE: f64 = 4.5;
-/// Coloured text that marks a state (diagnostics, the active label), as helix shows it in
-/// its gutter and statusline: the hue carries meaning, so it may be dimmer than plain text.
+/// Non-text indicators such as focus rings, outlines and selection markers.
 const VISIBLE: f64 = 3.0;
 
 fn hsl(color: ThemeColor) -> Option<String> {
@@ -371,11 +370,12 @@ fn page(theme: &Theme) -> Option<Paint> {
 /// diagnostic's own underline, text or fill colour.
 struct Tone {
     text: Rgb,
+    marker: Rgb,
     surface: Paint,
     fill: Paint,
 }
 
-/// `panels` are the backgrounds the coloured text appears on: page, cards and popups.
+/// Text also sits on muted table footers. A hue too faint for text can still mark a banner.
 fn tone(theme: &Theme, page: Paint, panels: &[Rgb], ink_scopes: &[&str], diagnostic: &str) -> Tone {
     let page_background = page.background();
     let diagnostic_style = theme.try_get_exact(diagnostic).cloned().unwrap_or_default();
@@ -390,7 +390,8 @@ fn tone(theme: &Theme, page: Paint, panels: &[Rgb], ink_scopes: &[&str], diagnos
     }
     candidates.push(colour(diagnostic_style.background));
     let fallback = ink(VISIBLE, panels, candidates.iter().copied(), page.foreground());
-    let text = accent_ink(panels, &candidates, fallback);
+    let accent = accent_ink(panels, &candidates, fallback);
+    let text = ink(READABLE, panels, [Some(accent)], page.foreground());
     let plain = Paint {
         background: page_background,
         foreground: text,
@@ -409,10 +410,11 @@ fn tone(theme: &Theme, page: Paint, panels: &[Rgb], ink_scopes: &[&str], diagnos
     let fill = if surface.background() != page_background {
         surface
     } else {
-        filled(text, &[page_background, page.foreground()]).unwrap_or_else(|| page.inverted())
+        filled(accent, &[page_background, page.foreground()]).unwrap_or_else(|| page.inverted())
     };
     Tone {
         text,
+        marker: ink(VISIBLE, &[surface.background()], [Some(accent)], surface.foreground()),
         surface,
         fill,
     }
@@ -437,8 +439,17 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
 
     let fg = |scope: &str| theme.try_get_exact(scope).and_then(|style| colour(style.foreground));
     let bg = |scope: &str| theme.try_get_exact(scope).and_then(|style| colour(style.background));
-    let card = choose([page.patch(&first(&["ui.popup", "ui.menu"]))], None, page);
-    let popover = choose([page.patch(&first(&["ui.menu", "ui.popup"]))], None, card);
+    // Shared labels can fall back to page text inside cards and menus.
+    let panel = |scopes: &[&str]| choose(
+        scopes.iter()
+            .filter_map(|scope| theme.try_get_exact(scope))
+            .map(|style| page.patch(style))
+            .filter(|paint| contrast(paint.background(), page.foreground()) >= READABLE),
+        None,
+        page,
+    );
+    let card = panel(&["ui.popup", "ui.menu"]);
+    let popover = panel(&["ui.menu", "ui.popup"]);
     let panels = [background, card.background(), popover.background()];
     let muted = ink(
         READABLE,
@@ -450,9 +461,10 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
         fg("ui.text.inactive"), fg("ui.linenr"), fg("ui.statusline.inactive"),
         fg("ui.bufferline"), fg("ui.statusline"),
     ];
+    let text_panels = [background, muted, card.background(), popover.background()];
     let muted_foreground = ink(
         READABLE,
-        &[background, muted, card.background(), popover.background()],
+        &text_panels,
         quiet_text,
         page.foreground(),
     );
@@ -504,11 +516,16 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
         ));
     let link_fallback = ink(
         READABLE,
-        &panels,
+        &text_panels,
         [Some(primary.background()), fg("ui.text.focus")],
         page.foreground(),
     );
-    let primary_text = accent_ink(&panels, &links, link_fallback);
+    let primary_text = ink(
+        READABLE,
+        &text_panels,
+        links.into_iter().filter(|color| color.is_some_and(chromatic)),
+        link_fallback,
+    );
     let focus_colors = [Some(cursor.background()), Some(primary.background()), Some(primary_text)];
     let ring_fallback = ink(VISIBLE, &panels, focus_colors, page.foreground());
     let ring = accent_ink(&panels, &focus_colors, ring_fallback);
@@ -521,13 +538,19 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
         Some(background),
         page.inverted(),
     );
-    let linenr_selected = accent_ink(
+    let linenr_selected = ink(
+        READABLE,
         &[cursorline.background()],
-        &[fg("ui.linenr.selected"), Some(primary_text), Some(ring)],
+        [fg("ui.linenr.selected"), Some(primary_text), Some(ring)]
+            .into_iter().filter(|color| color.is_some_and(chromatic)),
         cursorline.foreground(),
     );
+    let menu_selection = theme.try_get_exact("ui.menu.selected").map(|style| page.patch(style));
     let selection = choose(
-        [page.patch(&selection_style), page.patch(&menu_selected)],
+        menu_selection
+            .filter(|paint| paint.background() != cursorline.background())
+            .into_iter()
+            .chain([page.patch(&selection_style), page.patch(&menu_selected)]),
         Some(background),
         page.inverted(),
     );
@@ -550,10 +573,7 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
         card,
     );
     let sidebar_selected = choose(
-        theme.try_get_exact("ui.menu.selected")
-            .map(|style| page.patch(style))
-            .into_iter()
-            .chain([selection, accent]),
+        menu_selection.into_iter().chain([selection, accent]),
         Some(sidebar.background()),
         sidebar.inverted(),
     );
@@ -631,18 +651,15 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
         ("info", &["info", "ui.text.info", "markup.link.text"][..], "diagnostic.info"),
         ("success", &["diff.plus", "diff.plus.gutter", "string"][..], "diagnostic.hint"),
         ("warning", &["warning"][..], "diagnostic.warning"),
-        ("destructive", &["error"][..], "diagnostic.error"),
+        ("destructive", &["error", "diff.minus"][..], "diagnostic.error"),
     ] {
-        let tone = tone(theme, page, &panels, ink_scopes, diagnostic);
+        let tone = tone(theme, page, &text_panels, ink_scopes, diagnostic);
         variables.set(&format!("--{name}-text"), tone.text);
         variables.set(
             &format!("--statusline-{name}-text"),
             ink(READABLE, &[statusline.background()], [Some(tone.text)], statusline.foreground()),
         );
-        variables.set(
-            &format!("--{name}-marker"),
-            ink(VISIBLE, &[tone.surface.background()], [Some(tone.text)], tone.surface.foreground()),
-        );
+        variables.set(&format!("--{name}-marker"), tone.marker);
         variables.pair(
             &format!("--{name}-surface"),
             &format!("--{name}-surface-foreground"),
@@ -796,9 +813,30 @@ mod tests {
         ("--warning-surface", "--warning-surface-foreground"),
         ("--destructive", "--destructive-foreground"),
         ("--destructive-surface", "--destructive-surface-foreground"),
+        ("--cursorline", "--linenr-selected"),
+        ("--background", "--primary-text"),
+        ("--background", "--info-text"),
+        ("--background", "--success-text"),
+        ("--background", "--warning-text"),
+        ("--background", "--destructive-text"),
+        ("--muted", "--primary-text"),
+        ("--muted", "--info-text"),
+        ("--muted", "--success-text"),
+        ("--muted", "--warning-text"),
+        ("--muted", "--destructive-text"),
+        ("--card", "--primary-text"),
+        ("--card", "--info-text"),
+        ("--card", "--success-text"),
+        ("--card", "--warning-text"),
+        ("--card", "--destructive-text"),
+        ("--popover", "--primary-text"),
+        ("--popover", "--info-text"),
+        ("--popover", "--success-text"),
+        ("--popover", "--warning-text"),
+        ("--popover", "--destructive-text"),
     ];
 
-    /// Coloured state text, which helix shows at lower contrast than plain text.
+    /// Non-text indicators can use an accent too faint for a label.
     const VISIBLE_INKS: &[(&str, &str)] = &[
         ("--sidebar", "--sidebar-ring"),
         ("--sidebar-primary", "--sidebar-marker"),
@@ -808,19 +846,6 @@ mod tests {
         ("--success-surface", "--success-marker"),
         ("--warning-surface", "--warning-marker"),
         ("--destructive-surface", "--destructive-marker"),
-        ("--cursorline", "--linenr-selected"),
-        ("--background", "--primary-text"),
-        ("--background", "--success-text"),
-        ("--background", "--warning-text"),
-        ("--background", "--destructive-text"),
-        ("--card", "--primary-text"),
-        ("--card", "--success-text"),
-        ("--card", "--warning-text"),
-        ("--card", "--destructive-text"),
-        ("--popover", "--primary-text"),
-        ("--popover", "--success-text"),
-        ("--popover", "--warning-text"),
-        ("--popover", "--destructive-text"),
     ];
 
     /// Highlights that must stand apart from the surface they mark.
@@ -887,6 +912,8 @@ mod tests {
             assert_eq!(rgb_of(&palette["--primary-text"]), action);
             assert_eq!(rgb_of(&palette["--ring"]), focus);
             assert_eq!(rgb_of(&palette["--sidebar-primary"]), selected);
+            assert_eq!(rgb_of(&palette["--selection"]), selected);
+            assert_ne!(palette["--selection"], palette["--cursorline"]);
             assert_ne!(palette["--sidebar-primary"], palette["--sidebar-accent"]);
             assert_ne!(palette["--sidebar"], palette["--statusline"]);
             for panel in ["--background", "--card", "--popover"] {
@@ -896,6 +923,20 @@ mod tests {
                 assert!(contrast(rgb_of(&palette["--input"]), surface) >= VISIBLE);
             }
         }
+    }
+
+    #[test]
+    fn a_faint_warning_can_mark_a_message_without_colouring_small_text() {
+        let palette = variables("warning", r##"
+            "ui.background" = { bg = "#ffffff" }
+            "ui.text" = "#000000"
+            "ui.statusline.inactive" = { bg = "#eeeeee" }
+            "warning" = "#808000"
+        "##);
+        assert_visible("warning", &palette);
+        assert_eq!(palette["--warning-text"], palette["--foreground"]);
+        assert_eq!(rgb_of(&palette["--warning-marker"]), (128, 128, 0));
+        assert_eq!(palette["--warning"], palette["--warning-marker"]);
     }
 
     #[test]

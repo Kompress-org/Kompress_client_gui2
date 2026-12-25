@@ -7,7 +7,7 @@ export function themeProperties(palette: ThemeVars) {
   return Object.fromEntries(Object.entries(palette).map(([key, value]) => [key, `hsl(${value})`]));
 }
 
-const mappingVersion = 4;
+const mappingVersion = 5;
 let appliedProperties = new Set<string>();
 let windowTheme = Promise.resolve();
 
