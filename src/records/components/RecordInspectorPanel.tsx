@@ -19,6 +19,7 @@ import { Placeholder } from "@/shared/layout/Placeholder";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import { usePageMark } from "@/shared/utils/pageMarks";
 import { useEnabledModules } from "@/workspace/useModuleConfiguration";
 
 type InspectorTab = "ledger" | "tools" | "documents" | "history";
@@ -148,6 +149,7 @@ export function RecordInspectorPanel({
 
   const showTools = panelOpen && effectiveTab === "tools";
   const showLedger = tableHasLedger && ((panelOpen && effectiveTab === "ledger") || ledgerFullscreen);
+  usePageMark("record-ledger", showLedger);
   const toolsContent = (
     <div hidden={!showTools} className={showTools ? "flex flex-col gap-2.5 p-3" : "hidden"}>
       {accountingTools}

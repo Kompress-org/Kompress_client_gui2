@@ -3374,7 +3374,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
       : undefined;
     const checkingGridAccess = busy || (accountingTable?.kind === "posting" && accountingPeriodState === null);
     return (
-      <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"}>
+      <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"} data-grid="">
         <div className="record-topline border-b bg-card">
           {recordTitle(table)}
           {carrySettings}
@@ -3434,7 +3434,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
 
   if (!form) {
     return (
-      <div className="record-shell" data-mode="read">
+      <div className="record-shell" data-mode="read" data-grid="">
         {isPhone && tabSwitcher && <div className="record-topline">{recordTitle(table)}</div>}
         <div className="record-grid-pane space-y-4 p-4">
           {lifecycleMenu}
@@ -3683,7 +3683,14 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
   );
 
   return (
-    <div className="record-shell" data-mode={barMode} data-desktop-form={desktopForm || undefined}>
+    <div
+      className="record-shell"
+      data-mode={barMode}
+      data-desktop-form={desktopForm || undefined}
+      data-side={panelOpen || undefined}
+      data-rail={(!isPhone && viewMode === "split") || undefined}
+      data-wide={(filterEntry ? filterEntry.length : fieldViews.length) > 24 || undefined}
+    >
       {!desktopForm && topBar}
       {!desktopForm && deliveryNotice}
       {duplicateReview.dialog}

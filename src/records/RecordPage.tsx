@@ -10,6 +10,7 @@ import { RecordTabs } from "@/records/components/RecordTabs";
 import type { ActiveRecordFilter } from "@/records/lib/recordEditorHelpers";
 import { actionIn, registerActions, useKeymapModes } from "@/shared/keybindings/keybindings";
 import { Button } from "@/shared/ui/button";
+import { usePageMark } from "@/shared/utils/pageMarks";
 import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 import "@/records/styles/mobile-record.css";
 
@@ -17,6 +18,7 @@ type NarrowRequest = { key: string; filter: ActiveRecordFilter; sequence: number
 
 /** The page stays mounted while the user is elsewhere; `routeActive` is false then and nothing on it reacts to keys. */
 export default function RecordPage({ routeActive = true, companyUpdates }: { routeActive?: boolean; companyUpdates: CompanyUpdates }) {
+  usePageMark("record-shown", routeActive);
   const selectedProfile = useWorkspace((state) => state.selectedProfile);
   const recordBuffers = useWorkspace((state) => state.recordBuffers);
   const activeRecordBufferKey = useWorkspace((state) => state.activeRecordBufferKey);
