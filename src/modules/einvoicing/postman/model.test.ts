@@ -89,7 +89,7 @@ test("postman transfer labels distinguish issuance from delivery and sandbox tes
 test("postman locales cover every feature label and preserve Fluent arguments", () => {
   const keys = new Set<string>();
   for (const path of ["model.ts", "ChannelSettings.tsx", "DeliveryTracking.tsx", "../DeliveryRecovery.tsx",
-    "../ReceivedInbox.tsx", "../EinvoicingPage.tsx"]) {
+    "../attachments.ts", "../ReceivedInbox.tsx", "../EinvoicingPage.tsx"]) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
     for (const match of source.matchAll(/"(postman-[a-z0-9-]+)"/g)) keys.add(match[1]);
   }

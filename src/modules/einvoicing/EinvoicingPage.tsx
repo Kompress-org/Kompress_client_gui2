@@ -24,6 +24,8 @@ import { CheckFindings } from "./CheckFindings";
 import { ReceivedInbox } from "./ReceivedInbox";
 import { OfficialReport } from "./local_validation/OfficialReport";
 import { hasFindings, permitsXml } from "./validation";
+import { recordsApi } from "@/records/api";
+import { attachDocument, attachmentAccept, attachmentLimitMiB, attachmentTarget } from "./attachments";
 import { onRecordChanges } from "@/records/useRecordSync";
 import { affectsRecord } from "@/records/lib/recordRefresh";
 import { archivePending, statusLabel } from "./delivery";
@@ -84,6 +86,8 @@ function EinvoicingScope({ profile }: { profile: string }) {
   useEffect(() => { if (profile && !blocked) void run(load); }, [profile, blocked, modules.revision]);
   const selected = channels.find(item => item.name === channel);
   const sourceTable = mappings.find(item => item.name === selected?.mapping)?.table_name;
+  const attachment = attachmentTarget(sourceTable);
+  const picker = useRef<HTMLInputElement>(null);
   const deliveryRead = useRef(0);
   const reloadDeliveries = useCallback(async () => {
     const read = ++deliveryRead.current;
@@ -133,6 +137,20 @@ function EinvoicingScope({ profile }: { profile: string }) {
     if (!Number.isSafeInteger(id) || id <= 0) throw new Error(tr("einvoicing-record-invalid"));
     return id;
   };
+  async function attach(input: HTMLInputElement, file: File) {
+    if (!attachment || busy || (check && check.freeze_state !== RowFreezeState.Open)) return;
+    const result = await attachDocument(attachment, record(), file, () => alive.current && picker.current === input,
+      (table, data) => {
+        setCheck(null);
+        return recordsApi.createRecord(profile, table, data);
+      });
+    if (result === "postman-attachment-added") {
+      useWorkspace.getState().bumpRecordDataRevision();
+      setMessage(tr(result, { name: file.name }));
+    } else if (result) {
+      setError(tr(result, { limit: attachmentLimitMiB }));
+    }
+  }
   async function checkDocument() {
     setCheck(null);
     const result = await einvoicingApi.einvoicingCheck(profile, channel, record());
@@ -195,6 +213,18 @@ function EinvoicingScope({ profile }: { profile: string }) {
           <label className="grid gap-1 text-sm">{tr("einvoicing-channel")}<select className={selectStyle} value={channel} disabled={busy} onChange={e => { setChannel(e.target.value); setTracked(undefined); setCheck(null); }}>
             {channels.map(item => <option key={item.name} value={item.name}>{item.name}{item.disabled && " · " + tr("postman-disabled")}</option>)}</select></label>
           <label className="grid gap-1 text-sm">{tr("einvoicing-record")}<Input inputMode="numeric" value={recordId} disabled={busy} onChange={e => { setRecordId(e.target.value); setCheck(null); }} /></label>
+          {attachment && <>
+            <input ref={picker} type="file" hidden accept={attachmentAccept}
+              key={JSON.stringify([channel, selected?.mapping, sourceTable, recordId, modules.revision])}
+              onChange={event => {
+                const input = event.currentTarget;
+                const file = input.files?.[0];
+                input.value = "";
+                if (file) void run(() => attach(input, file));
+              }} />
+            <Button variant="outline" disabled={busy || !recordId.trim() || (!!check && check.freeze_state !== RowFreezeState.Open)}
+              onClick={() => picker.current?.click()}>{tr("postman-attach")}</Button>
+          </>}
           <Button variant="outline" disabled={busy || !channel} onClick={() => run(async () => { await checkDocument(); })}>{tr("einvoicing-check")}</Button>
           <Button disabled={busy || !channel || !check || !canSend(check)}
             onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
