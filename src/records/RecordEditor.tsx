@@ -117,7 +117,7 @@ import {
   type NavigationMode,
   type RecordViewMode,
 } from "@/records/lib/recordEditorHelpers";
-import { applyHydratedLink, hydrateLoadedRecord, navigationBounds } from "@/records/lib/hydrateRecord";
+import { applyHydratedLink, hydrateLoadedRecord, markChildCounts, navigationBounds } from "@/records/lib/hydrateRecord";
 import { buildRecordCommands } from "@/records/lib/recordCommands";
 import { duplicateInputs, duplicateRecordForm, duplicateRequestSource } from "@/records/lib/recordDuplicate";
 import { useDuplicateReview } from "@/records/components/DuplicateRecordDialog";
@@ -2299,6 +2299,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       next.hydratedLinkData = {};
       initializeValueOverrides(next, tableScriptsRef.current, response);
       syncBaseline(next);
+      markChildCounts(next);
       await hydrateLinks(next);
       if (loadGeneration !== loadGenerationRef.current) return;
       recomputeUnsavedChanges(next);
@@ -2453,6 +2454,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           next.hydratedLinkData = {};
           initializeValueOverrides(next, tableScriptsRef.current, last);
           syncBaseline(next);
+          markChildCounts(next);
           await hydrateLinks(next);
           recomputeUnsavedChanges(next);
           currencyGeneration.current += 1;
@@ -2546,6 +2548,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       next.hydratedLinkData = {};
       initializeValueOverrides(next, tableScriptsRef.current, r);
       syncBaseline(next);
+      markChildCounts(next, form);
       await hydrateLinks(next);
       if (loadGeneration !== loadGenerationRef.current) return;
       recomputeUnsavedChanges(next);
