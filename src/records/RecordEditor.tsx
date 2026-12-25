@@ -240,6 +240,16 @@ function RecordComparison({ profile, table, rowId }: ComparisonProps) {
   </div>;
 }
 
+/** The editor writes its row, label and save state to its tab. Reading them back would draw the record a second time. */
+function sameTab(before: RecordBuffer, now: RecordBuffer) {
+  return before.key === now.key && before.profile === now.profile && before.table === now.table && before.request === now.request
+    && before.saving === now.saving && before.kept === now.kept && before.accountingContext === now.accountingContext;
+}
+
+function sameEditor(before: RecordEditorProps, now: RecordEditorProps) {
+  return (Object.keys(now) as (keyof RecordEditorProps)[]).every((name) => name === "buffer" ? sameTab(before.buffer, now.buffer) : Object.is(before[name], now[name]));
+}
+
 const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequest, initialViewParam, reportReturn, onFilterChange, onFind, onFindTables, onReviewCompanies, onReady, tabSwitcher }: RecordEditorProps) {
   useKeybindingSettings();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
@@ -1195,10 +1205,12 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
       });
       return () => { cancelled = true; };
     }
+    // `buffer` does not follow the tab's row, see `sameTab`.
+    const tab = useWorkspace.getState().recordBuffers.find((candidate) => candidate.key === buffer.key) ?? buffer;
     const initialTarget = request
       ? request.kind === "record" ? request.target : undefined
-      : buffer.id ? exactRecordTarget(profile, table, buffer.id, buffer.version) ?? undefined : undefined;
-    pendingNewRowRef.current = (request ? request.kind === "new" : buffer.newRecord) ? `${profile}/${table}` : "";
+      : tab.id ? exactRecordTarget(profile, table, tab.id, tab.version) ?? undefined : undefined;
+    pendingNewRowRef.current = (request ? request.kind === "new" : tab.newRecord) ? `${profile}/${table}` : "";
     pendingCarryRef.current = request?.kind === "new" ? request.initialCarry : undefined;
     // A filter belongs to its table.
     recordFilterRef.current = null;
@@ -3967,4 +3979,4 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
       )}
     </div>
   );
-});
+}, sameEditor);
