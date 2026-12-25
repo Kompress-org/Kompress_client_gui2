@@ -50,7 +50,7 @@ function DeliveryResult({ delivery }: { delivery: Delivery }) {
 }
 
 export default function EinvoicingPage() {
-  const profile = useWorkspace(s => s.selectedProfile); const auth = useAuth(); const connection = useConnection();
+  const profile = "global"; const auth = useAuth(); const connection = useConnection();
   return <EinvoicingScope key={JSON.stringify([profile, auth.serverId, auth.userId, auth.role, connection.endpoint])} profile={profile} />;
 }
 
@@ -83,7 +83,13 @@ function EinvoicingScope({ profile }: { profile: string }) {
     setChannel(current => channels.find(item => item.name === (preferredChannel ?? current))?.name ?? channels[0]?.name ?? "");
     return channels.find(item => item.name === preferredChannel);
   }
-  useEffect(() => { if (profile && !blocked) void run(load); }, [profile, blocked, modules.revision]);
+  useEffect(() => {
+    if (!blocked) void run(load);
+    else void run(async () => {
+      const available = await einvoicingApi.einvoicingPresets();
+      if (alive.current) setPresets(available);
+    });
+  }, [profile, blocked, modules.revision]);
   const selected = channels.find(item => item.name === channel);
   const sourceTable = mappings.find(item => item.name === selected?.mapping)?.table_name;
   const [supportsFiles, setSupportsFiles] = useState<Channel>();
@@ -140,7 +146,8 @@ function EinvoicingScope({ profile }: { profile: string }) {
     if (!plan?.can_import) throw new Error(tr("einvoicing-preset-blocked", { actions: JSON.stringify(plan?.actions ?? []) }));
     await workspaceApi.importProfileBlueprint({ target_profile_name: profile, blueprint_json: preset.blueprint_json, expected_plan_sha256: plan.plan_sha256 });
     invalidateModuleConfiguration();
-    await load(); setMessage(tr("einvoicing-preset-applied", { name: preset.name }));
+    if (!blocked) await load();
+    setMessage(tr("einvoicing-preset-applied", { name: preset.name }));
   }
   const record = () => {
     const id = Number(recordId.trim());
@@ -199,12 +206,11 @@ function EinvoicingScope({ profile }: { profile: string }) {
         <Link to="/admin" state={{ tab: "invoice-validation" }}>{tr("validator-title")}</Link>
       </Button>}
     </PageHeaderRow>
-    {profile && <ModuleNotice state={modules} module="einvoicing" />}
-    {!profile && <p>{tr("modules-choose-profile")}</p>}
+    <ModuleNotice state={modules} module="einvoicing" />
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
     {handedOver?.status === DeliveryStatus.Submitted && <FeedbackAlert>{tr("einvoicing-submitted")}</FeedbackAlert>}
-    {profile && !blocked && <div className="grid gap-6 max-sm:grid-cols-1">
+    <div className="grid gap-6 max-sm:grid-cols-1">
       <section className="grid gap-2 max-sm:grid-cols-1">
         <h2 className="text-lg font-semibold">{tr("einvoicing-presets")}</h2>
         {presets.map(preset => <div key={preset.name} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
@@ -213,6 +219,8 @@ function EinvoicingScope({ profile }: { profile: string }) {
         </div>)}
       </section>
 
+    </div>
+    {!blocked && <div className="grid gap-6 max-sm:grid-cols-1">
       <ChannelSettings profile={profile} channels={channels} providers={providers} formats={formats}
         mappings={mappings} busy={busy} run={run} reload={load} />
 
